@@ -80,6 +80,7 @@ import {
   createSession,
   deterministicEnvironmentSource,
   evaluate,
+  openOrderSurface,
   waitForCondition,
 } from "./check-menu-browser-quality.mjs";
 import {
@@ -124,6 +125,14 @@ const ACCOUNT_STORE_FIXTURE = Object.freeze({
     couponConfirmation: true,
   },
   requireCustomerAccountBeforePayment: true,
+  /*
+   * ETAPAS DECLARADAS (onda R3, m36). Ate a R3 exigir conta FORCAVA as etapas,
+   * e estes casos dependiam disso sem dizer ("Continuar" no passo 1 levando a
+   * entrada). A forma agora e da variante: a filial do dono publica `STEPS`
+   * (#404), e o fixture passa a dize-lo. A pagina unica com conta exigida tem
+   * casos proprios (`checkout-account-single-*`).
+   */
+  variants: { checkout: "STEPS" },
   captcha: { provider: "turnstile", siteKey: "quality-turnstile-site-key" },
   welcomeCoupon: {
     code: COUPON,
@@ -221,7 +230,60 @@ const CASES = [
     auth: "login",
     account: "legacy-returning",
   },
+  /*
+   * A CONTA EXIGIDA NUMA FILIAL DE PAGINA UNICA (onda R3, m36 + X17). Ate a R3
+   * exigir conta forcava as etapas; agora a variante decide a forma e a conta
+   * so decide o acesso. O caso prova as tres coisas que o plano pede, nos dois
+   * tamanhos em que o X17 ja reprovou: o verbo "Entrar para fazer o pedido"
+   * esta ALCANCAVEL sem rolar (teste de ponto no centro dele), o toque leva a
+   * entrada, e a volta continua em pagina unica, sem o seletor de etapas — e
+   * o pedido sai com a conta.
+   */
+  {
+    id: "checkout-account-single-desktop",
+    title:
+      "Conta exigida em filial de pagina unica (1280x800): o verbo leva a entrada, a volta continua em pagina unica e o pedido sai",
+    flow: "account-single",
+    account: "new",
+    viewport: { name: "desktop", width: 1280, height: 800, deviceScaleFactor: 1 },
+  },
+  {
+    id: "checkout-account-single-mobile",
+    title:
+      "Conta exigida em filial de pagina unica (390x844): o verbo leva a entrada, a volta continua em pagina unica e o pedido sai",
+    flow: "account-single",
+    account: "new",
+  },
+  /*
+   * A CONTA QUE JA PEDIU NAO GANHA O PRESENTE (onda R3, UX m6). Antes, quem ja
+   * tinha pedido via o pop-up de boas-vindas ao abrir a loja, tocava "Usar este
+   * cupom" e so no fechamento lia que o cupom era do 1º pedido: a loja prometia
+   * e voltava atras. Agora o App espera a conta restaurada e pergunta a lista
+   * de cupons COM a conta antes de pintar o pop-up. O caso abre a loja com a
+   * sessao ja guardada na aba (como quem volta no dia seguinte) e prova tres
+   * coisas: a lista foi lida com o Bearer, o pop-up nao aparece em 3 s, e o
+   * aparelho marca o cupom como visto (para nao perguntar de novo a cada
+   * visita). O visitante continua vendo o pop-up: os casos `welcome-*` acima.
+   */
+  {
+    id: "welcome-account-returning-no-popup",
+    title:
+      "Conta restaurada que ja pediu: a lista de cupons com a conta diz FIRST_ORDER_USED, o pop-up de boas-vindas nao aparece e o aparelho marca o cupom como visto",
+    flow: "welcome-returning",
+    account: "returning",
+    restoredSession: true,
+  },
 ];
+
+/**
+ * A FILIAL DE PAGINA UNICA com conta exigida: a do dono sem a variante de
+ * etapas e sem o pop-up de boas-vindas (o caso nao e sobre cupom).
+ */
+const { welcomeCoupon: _welcomeCoupon, ...ACCOUNT_STORE_WITHOUT_WELCOME } = ACCOUNT_STORE_FIXTURE;
+const SINGLE_ACCOUNT_STORE_FIXTURE = Object.freeze({
+  ...ACCOUNT_STORE_WITHOUT_WELCOME,
+  variants: { checkout: "SINGLE" },
+});
 
 const requestedCases = process.argv
   .filter((argument) => argument.startsWith("--case="))
@@ -284,7 +346,18 @@ function accountServer(spec) {
     typeof value === "string"
       ? value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "").toUpperCase().slice(0, 32)
       : "";
-  let signedIn = false;
+  // SESSAO RESTAURADA (UX m6): a pessoa ja entrou nesta aba antes. A loja le o
+  // token curto do `sessionStorage` (state/customer-session.ts) e confere com
+  // `GET /me` — o duble ja a conhece. A aba e nova a cada caso, entao isto nao
+  // vaza para os outros.
+  let signedIn = Boolean(spec.restoredSession);
+  if (spec.restoredSession) {
+    try {
+      sessionStorage.setItem(`shop:account-session:v1:${spec.sessionScope}`, TOKEN);
+    } catch {
+      /* sem armazenamento a sessao nao restaura, e o caso reprova pelo livro */
+    }
+  }
 
   // O Turnstile do cadastro/login e do envio: o widget "resolve" sozinho.
   globalThis.turnstile = {
@@ -458,11 +531,148 @@ function screenFacts() {
 
 const digits = (value) => (value ?? "").replace(/\D/g, "");
 
+/** A forma do checkout e o verbo do rodape, lidos na pagina. */
+function singlePageFacts() {
+  const form = document.querySelector("form.shop-co");
+  const verb = document.querySelector(".shop-bar button");
+  const rect = verb?.getBoundingClientRect();
+  let reachable = false;
+  if (verb && rect && rect.width > 0 && rect.height > 0) {
+    // SEM ROLAR: o centro do verbo dentro da janela e o elemento que o
+    // navegador acha ali e o proprio verbo (nada por cima dele).
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const inside = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
+    const hit = inside ? document.elementFromPoint(x, y) : null;
+    reachable = Boolean(hit && (hit === verb || verb.contains(hit)));
+  }
+  return {
+    step: form?.getAttribute("data-checkout-step") ?? null,
+    stepChips: Boolean(document.querySelector(".shop-checkout-steps")),
+    verb: verb ? verb.textContent.replace(/\s+/g, " ").trim() : null,
+    verbType: verb?.getAttribute("type") ?? null,
+    verbReachable: reachable,
+    verbRect: rect ? [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)] : null,
+    viewport: [innerWidth, innerHeight],
+  };
+}
+
+async function driveAccountSingle(session, cdp) {
+  await session.waitFor(".shop-card__add", 12_000);
+  await session.tap(".shop-card__add", { label: "Adicionar item" });
+  const scope = await openOrderSurface(session);
+  await session.tap(`${scope} .shop-order__cta`, { label: "Continuar (sacola)" });
+  await session.waitFor(".shop-co", 10_000);
+  await new Promise((done) => setTimeout(done, 400));
+  const before = await evaluate(cdp, singlePageFacts);
+  await session.tapByText(".shop-bar button", "Entrar para fazer o pedido", { label: "Entrar para fazer o pedido" });
+  await session.waitFor(".shop-entry__form", 10_000);
+  await session.fill(".shop-entry__form input[type='tel']", "11987654321", { label: "Celular" });
+  await session.fill(".shop-entry__form input[type='password']", "senha5", { label: "Senha" });
+  await session.tap(".shop-entry__submit", { label: "Entrar" });
+  await session.waitFor(".shop-co .shop-checkout-payment", 15_000);
+  await waitForCondition(
+    cdp,
+    () => Boolean(document.querySelector(".shop-bar button[type='submit']")),
+    null,
+    10_000,
+    "verbo de envio depois da entrada",
+  );
+  await new Promise((done) => setTimeout(done, 400));
+  const after = await evaluate(cdp, singlePageFacts);
+  if (await session.visible(".shop-change__choice label:first-child")) {
+    await session.tap(".shop-change__choice label:first-child", { label: "Levo o valor exato" });
+  }
+  await session.advanceClock(4_000);
+  await session.tap(".shop-bar button[type='submit']", { label: "Fazer pedido" });
+  await waitForCondition(
+    cdp,
+    () => Boolean(document.querySelector("[data-screen='tracking'], [data-screen='pix'], .shop-done2")),
+    null,
+    20_000,
+    "confirmacao do pedido com a conta",
+  );
+  const ledger = await evaluate(cdp, () => globalThis.__menuGate.account);
+  return { before, after, ledger, done: true };
+}
+
+/**
+ * A CONTA QUE JA PEDIU ABRE A LOJA (UX m6). Nada a tocar: a prova e o que NAO
+ * acontece (o pop-up) e o que o livro e o aparelho registram.
+ */
+async function driveWelcomeReturning(session, cdp) {
+  await session.waitFor(".shop-card__add", 12_000);
+  await waitForCondition(
+    cdp,
+    () => globalThis.__menuGate.account.couponLists.some((entry) => entry.authorized),
+    null,
+    10_000,
+    "lista de cupons lida com a conta",
+  );
+  // A JANELA EM QUE O POP-UP NAO PODE APARECER: 3 s depois de a resposta da
+  // lista chegar, tempo de sobra para a fila do App pinta-lo se fosse pintar.
+  let popupSeen = false;
+  const deadline = Date.now() + 3_000;
+  while (Date.now() < deadline) {
+    if (await evaluate(cdp, () => Boolean(document.querySelector(".shop-welcome")))) {
+      popupSeen = true;
+      break;
+    }
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  const facts = await evaluate(cdp, (slug) => {
+    let seen = null;
+    try {
+      seen = JSON.parse(localStorage.getItem(`shop:welcome-seen:v2:${encodeURIComponent(slug)}`) ?? "null");
+    } catch {
+      seen = "ilegivel";
+    }
+    return {
+      ledger: globalThis.__menuGate.account,
+      seen,
+      runtimeErrors: globalThis.__menuGate?.runtimeErrors ?? [],
+    };
+  }, SLUG);
+  return { popupSeen, ...facts };
+}
+
+/** O VEREDITO do caso da conta que ja pediu: sem pop-up, cupom marcado. */
+function verdictWelcomeReturning(result) {
+  const problems = [];
+  const authorizedLists = result.ledger.couponLists.filter((entry) => entry.authorized);
+  if (!authorizedLists.length) problems.push("NO_ACCOUNT_COUPON_LIST: a loja nao perguntou a lista de cupons com a conta antes de decidir o pop-up");
+  if (result.popupSeen) problems.push("WELCOME_SHOWN_TO_RETURNING: o pop-up de boas-vindas apareceu para a conta que ja pediu");
+  const campaign = typeof result.seen?.campaign === "string" ? result.seen.campaign : "";
+  if (result.seen?.version !== 2 || !campaign.includes(`"${COUPON}"`)) {
+    problems.push(`WELCOME_NOT_MARKED_SEEN: o aparelho nao marcou o cupom como visto (${JSON.stringify(result.seen)})`);
+  }
+  if (result.ledger.orders.length) problems.push(`UNEXPECTED_ORDER: ${result.ledger.orders.length} envio(s) sem a pessoa pedir`);
+  return problems;
+}
+
+/** O VEREDITO do caso de pagina unica com conta exigida. */
+function verdictAccountSingle(result) {
+  const problems = [];
+  const { before, after, ledger } = result;
+  if (before.step !== null || before.stepChips) problems.push(`SINGLE_TURNED_STEPS: a conta exigida virou etapas (${JSON.stringify(before)})`);
+  if (!/Entrar para fazer o pedido/.test(before.verb ?? "") || before.verbType !== "button") problems.push(`SIGN_IN_VERB: o rodape sem conta diz ${JSON.stringify(before.verb)} (${before.verbType})`);
+  if (!before.verbReachable) problems.push(`SIGN_IN_VERB_UNREACHABLE: o verbo nao esta alcancavel sem rolar (${JSON.stringify(before)})`);
+  if (after.step !== null || after.stepChips) problems.push(`RETURN_TURNED_STEPS: a volta da entrada virou etapas (${JSON.stringify(after)})`);
+  if (after.verbType !== "submit") problems.push(`RETURN_VERB: depois da entrada o rodape e ${JSON.stringify(after.verb)} (${after.verbType})`);
+  if (!after.verbReachable) problems.push(`RETURN_VERB_UNREACHABLE: o verbo de envio nao esta alcancavel sem rolar (${JSON.stringify(after)})`);
+  if (ledger.auth.length !== 1) problems.push(`AUTH_COUNT: ${ledger.auth.length} entradas`);
+  const sent = ledger.orders.at(-1) ?? null;
+  if (ledger.orders.length !== 1 || !sent?.authorized || (sent.status !== 200 && sent.status !== 202)) problems.push(`ORDER: ${JSON.stringify(ledger.orders)}`);
+  if (!result.done) problems.push("NO_CONFIRMATION: o pedido nao chegou a confirmacao");
+  return problems;
+}
+
 async function driveCase(session, cdp, testCase) {
   await session.waitFor(".shop-card__add", 12_000);
 
   // 1. O CUPOM ENTRA — pelo pop-up de boas-vindas (aparelho novo) ou pela
   //    tela Cupons, com a sacola ja montada.
+  let welcomeDismissFocus = null;
   if (testCase.entry === "welcome") {
     await session.waitFor(".shop-welcome .shop-action", 12_000);
     await session.tap(".shop-welcome .shop-action", { label: "Usar este cupom (pop-up)" });
@@ -474,6 +684,20 @@ async function driveCase(session, cdp, testCase) {
     await session.waitFor(".shop-welcome__later", 12_000);
     await session.tap(".shop-welcome__later", { label: "Agora nao (pop-up)" });
     await waitForCondition(cdp, () => !document.querySelector(".shop-welcome"), null, 5_000, "pop-up fechado");
+    // O FOCO DEPOIS DO "AGORA NAO" (UX m12): o pop-up abre sozinho, sem botao de
+    // origem, e o foco caia no `body` (o proximo Tab recomecava do topo). O App
+    // o entrega ao titulo da home num quadro de animacao depois da folha sair.
+    welcomeDismissFocus = await waitForCondition(
+      cdp,
+      () => {
+        const active = document.activeElement;
+        if (!active || active === document.body) return false;
+        return active.getAttribute("data-step-title") ?? active.tagName.toLowerCase();
+      },
+      null,
+      3_000,
+      "foco depois de fechar o pop-up",
+    ).catch(() => "body");
     await session.tap(".shop-card__add", { label: "Adicionar item" });
     await session.tapByText(".shop-tabbar a, .shop-tabbar button", "Cupons", { label: "Aba Cupons" });
     await session.waitFor(".shop-coupons__card", 10_000);
@@ -636,7 +860,7 @@ async function driveCase(session, cdp, testCase) {
     confirmationTotal:
       document.querySelector(".shop-order__items h2 > span, .shop-order__amount")?.textContent?.trim() ?? null,
   }));
-  return { bagBefore, bagAfterReload, review, beforeSubmit, removedCoupon, remediation, ...after };
+  return { bagBefore, bagAfterReload, review, beforeSubmit, removedCoupon, remediation, welcomeDismissFocus, ...after };
 }
 
 /**
@@ -646,6 +870,9 @@ function verdict(testCase, result) {
   const problems = [];
   const accountQuotes = result.ledger.quotes.filter((quote) => quote.authorized);
   const sent = result.ledger.orders.at(-1) ?? null;
+  if (testCase.entry === "coupons" && result.welcomeDismissFocus !== "menu") {
+    problems.push(`WELCOME_DISMISS_FOCUS: depois do "Agora nao" o foco ficou em ${JSON.stringify(result.welcomeDismissFocus)}, nao no titulo da home`);
+  }
   if (!result.bagBefore.discountRow) problems.push("BAG_DISCOUNT_MISSING: a sacola do visitante nao mostrou o desconto");
   if (testCase.reloadAfterBag && !result.bagAfterReload?.discountRow) {
     problems.push(`RELOAD_LOST_COUPON: depois de recarregar a aba a sacola voltou sem o desconto (${JSON.stringify(result.bagAfterReload)})`);
@@ -746,9 +973,10 @@ async function runCase(browserUrl, previewUrl, testCase) {
         { name: "prefers-color-scheme", value: "light" },
       ],
     });
+    const caseViewport = testCase.viewport ?? viewport;
     await cdp.send("Emulation.setDeviceMetricsOverride", {
-      width: viewport.width,
-      height: viewport.height,
+      width: caseViewport.width,
+      height: caseViewport.height,
       deviceScaleFactor: 1,
       mobile: false,
     });
@@ -771,7 +999,9 @@ async function runCase(browserUrl, previewUrl, testCase) {
           // O caso do Pix (F4): a mesma filial, com Pix online oferecido
           // (a politica do percurso `pix-online` do gate de navegador) e o
           // acompanhamento esperando o pagamento.
-          store: testCase.pay === "pix"
+          store: testCase.flow === "account-single"
+            ? SINGLE_ACCOUNT_STORE_FIXTURE
+            : testCase.pay === "pix"
             ? { ...ACCOUNT_STORE_FIXTURE, onlinePayment: { pix: "offered", requiredAboveCents: 0, card: null } }
             : ACCOUNT_STORE_FIXTURE,
           ...(testCase.pay === "pix" ? { tracking: { paymentStatus: "PENDING", awaitingPayment: true } } : {}),
@@ -786,10 +1016,41 @@ async function runCase(browserUrl, previewUrl, testCase) {
           meDelayMs: 120,
           quoteDelayMs: 220,
           orderDelayMs: 150,
+          restoredSession: Boolean(testCase.restoredSession),
+          // O escopo da sessao e o da loja (state/customer-session.ts):
+          // `tenantRef`, ou o slug quando a carga nao traz um.
+          sessionScope: ACCOUNT_STORE_FIXTURE.tenantRef ?? SLUG,
         })});`,
     });
     await cdp.send("Page.navigate", { url: `${previewUrl}/pedir/${SLUG}` });
-    const session = createSession({ cdp, viewport, journey: { id: `coupon-journey-${testCase.id}` } });
+    const session = createSession({ cdp, viewport: caseViewport, journey: { id: `coupon-journey-${testCase.id}` } });
+    if (testCase.flow === "account-single") {
+      const single = await driveAccountSingle(session, cdp);
+      const problems = verdictAccountSingle(single);
+      Object.assign(result, {
+        status: problems.length ? "FAILED" : "PASS",
+        problems,
+        before: single.before,
+        after: single.after,
+        auth: single.ledger.auth,
+        orders: single.ledger.orders,
+      });
+      return result;
+    }
+    if (testCase.flow === "welcome-returning") {
+      const returning = await driveWelcomeReturning(session, cdp);
+      const problems = verdictWelcomeReturning(returning);
+      Object.assign(result, {
+        status: problems.length ? "FAILED" : "PASS",
+        problems,
+        popupSeen: returning.popupSeen,
+        welcomeSeen: returning.seen,
+        couponLists: returning.ledger.couponLists,
+        auth: returning.ledger.auth,
+        runtimeErrors: returning.runtimeErrors,
+      });
+      return result;
+    }
     const outcome = await driveCase(session, cdp, testCase);
     const problems = verdict(testCase, outcome);
     Object.assign(result, {
@@ -806,6 +1067,7 @@ async function runCase(browserUrl, previewUrl, testCase) {
       couponLists: outcome.ledger.couponLists,
       serverOrder: outcome.order,
       confirmationTotal: outcome.confirmationTotal,
+      welcomeDismissFocus: outcome.welcomeDismissFocus,
     });
   } catch (error) {
     result.error = String(error?.message ?? error).slice(0, 2_000);
@@ -910,4 +1172,4 @@ async function main() {
 const isEntrypoint = Boolean(process.argv[1]) && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isEntrypoint) await main();
 
-export { ACCOUNT_STORE_FIXTURE, CASES, accountServer, verdict };
+export { ACCOUNT_STORE_FIXTURE, CASES, accountServer, verdict, verdictAccountSingle, verdictWelcomeReturning };

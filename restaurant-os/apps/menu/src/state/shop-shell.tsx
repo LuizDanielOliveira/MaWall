@@ -22,7 +22,6 @@ export type ShopShell = {
   availability: StoreAvailabilityObservation;
   capabilities: Store["capabilities"] | null;
   canOrder: boolean;
-  canScheduleWhenClosed: boolean;
   fulfillment: Fulfillment;
   changeFulfillment: (next: Fulfillment) => void;
   /** TABLE is explicit service context; guest Fulfillment remains PICKUP | DELIVERY. */

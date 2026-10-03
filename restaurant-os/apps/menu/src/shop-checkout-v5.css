@@ -3,18 +3,20 @@
   .shop-co--v5 { color: var(--store-text); min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .shop-co--v5 [hidden] { display: none; }
   .shop-co--v5 .shop-co__main { display: flex; flex-direction: column; gap: .875rem; }
-  .shop-co--v5 .shop-co__block,
-  .shop-co--v5 .shop-co__mobilesummary { margin: 0; padding: 1.125rem; border: 0; border-radius: 1.5rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+  .shop-co--v5 .shop-co__block { margin: 0; padding: 1.125rem; border: 0; border-radius: 1.5rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
   .shop-co--v5 .shop-co__blocktitle { margin: 0; font-size: var(--store-text-item); }
   .shop-co--v5 .shop-co__blocktitle::before { display: none; }
-  .shop-co--v5 .shop-checkout-receive .shop-co__blocktitle::before,
-  .shop-co--v5 .shop-checkout-when .shop-co__blocktitle::before,
-  .shop-co--v5 .shop-checkout-payment > .shop-co__blocktitle::before,
-  .shop-co--v5 #checkout-contact-title::before { display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; margin-inline-end: .625rem; border-radius: .5625rem; background: var(--store-ink-surface); color: var(--store-ink-on); font-size: var(--store-text-label); }
-  .shop-co--v5 .shop-checkout-receive .shop-co__blocktitle::before { content: "1"; }
-  .shop-co--v5 .shop-checkout-when .shop-co__blocktitle::before { content: "2"; }
-  .shop-co--v5 .shop-checkout-payment > .shop-co__blocktitle::before { content: "3"; }
-  .shop-co--v5 #checkout-contact-title::before { content: "4"; }
+  /*
+   * A NUMERACAO DOS BLOCOS CONTA O QUE ESTA NA TELA (onda R3, UX m12). Eram
+   * numeros fixos 1 a 4 com o "Quando" (o 2) escondido: a pagina unica pulava
+   * do 1 para o 3. O contador so incrementa no bloco que tem caixa — o
+   * `[hidden]` acima e `display: none`, e pseudo de bloco sem caixa nao
+   * conta. Nas etapas nao ha numero: o seletor de etapas ja diz a posicao.
+   */
+  .shop-co--v5 .shop-co__main { counter-reset: shop-co-block; }
+  .shop-co--v5:not([data-checkout-step]) .shop-checkout-receive .shop-co__blocktitle::before,
+  .shop-co--v5:not([data-checkout-step]) .shop-checkout-payment > .shop-co__blocktitle::before,
+  .shop-co--v5:not([data-checkout-step]) #checkout-contact-title::before { counter-increment: shop-co-block; content: counter(shop-co-block); display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; margin-inline-end: .625rem; border-radius: .5625rem; background: var(--store-ink-surface); color: var(--store-ink-on); font-size: var(--store-text-label); }
   .shop-co--v5 .shop-co__head { padding-block: .875rem; flex-wrap: wrap; }
   .shop-co--v5 .shop-co__head > div { min-width: 0; flex: 1 1 12rem; }
   .shop-co--v5 .shop-co__grid,
@@ -35,21 +37,6 @@
   .shop-checkout-pickup div { min-width: 0; flex: 1 1 7rem; }
   .shop-checkout-pickup p { margin: .125rem 0 0; overflow-wrap: anywhere; color: var(--store-text-muted); font-size: var(--store-text-support); }
   .shop-checkout-pickup a { display: grid; place-items: center; padding: .375rem; min-height: var(--store-target-block); min-width: var(--store-target-block); font-size: var(--store-text-support); font-weight: 800; color: var(--store-brand-strong); }
-  .shop-checkout-addresses { border: 0; padding: 0; margin: 1rem 0 0; display: flex; flex-direction: column; gap: .5rem; }
-  .shop-checkout-addresses legend { padding: .5rem 0; font-size: var(--store-text-support); font-weight: 700; }
-  .shop-checkout-addresses label { display: flex; align-items: center; gap: .75rem; padding: .8125rem; border: 1px solid var(--ros-border); border-radius: 1rem; }
-  .shop-checkout-addresses label > span { display: flex; flex-direction: column; gap: .25rem; }
-  .shop-checkout-addresses label > span > span { font-size: var(--store-text-support); color: var(--store-text-muted); }
-  .shop-checkout-addresses button { min-height: var(--store-target-block); border: 1px dashed var(--ros-border); border-radius: .875rem; color: var(--store-brand-strong); font-weight: 800; }
-  .shop-schedule-slots { margin-block-start: .875rem; }
-  .shop-schedule-slots__days { display: flex; gap: .5rem; overflow-x: auto; padding-block: .25rem; }
-  .shop-schedule-slots__days { scrollbar-width: none; }
-  .shop-schedule-slots__days::-webkit-scrollbar { display: none; }
-  .shop-schedule-slots__days button { flex: 0 0 auto; display: flex; flex-direction: column; gap: .125rem; min-height: var(--store-target-block); padding: .625rem .875rem; border-radius: .875rem; border: 1px solid var(--ros-border); font-size: var(--store-text-support); }
-  .shop-schedule-slots__times { display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: .5rem; margin-block-start: .625rem; }
-  .shop-schedule-slots__times button { min-height: var(--store-target-block); border: 1px solid var(--ros-border); border-radius: .75rem; font-family: var(--store-font-display); font-weight: 700; }
-  .shop-schedule-slots button { background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
-  .shop-schedule-slots button[aria-pressed="true"] { background: var(--store-ink-surface); color: var(--store-ink-on); border-color: var(--store-ink-surface); }
   .shop-checkout-review__row { display: flex; align-items: center; gap: .75rem; padding-block: .8125rem; border-block-end: 1px solid var(--ros-border); }
   .shop-checkout-review__row strong { overflow-wrap: anywhere; font-size: var(--store-text-support); }
   .shop-co--v5 .shop-co__back { border: 0; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
@@ -70,7 +57,7 @@
   .shop-co--v5 .shop-pay__card.is-off { opacity: 1; color: var(--store-text-muted); border-color: var(--ros-border); }
   .shop-pay__group { padding-block-start: .375rem; margin: 0; font-weight: 800; color: var(--store-text-muted); font-size: var(--store-text-support); }
   .shop-co--v5 .shop-pay__expand { border: 0; border-radius: 1rem; padding: .875rem; background: var(--store-bg); }
-  .shop-checkout-card-open, .shop-cardpay__open { display: block; width: 100%; min-height: var(--store-target-block); border-radius: .875rem; padding: .625rem; color: var(--store-brand-strong); background: var(--store-surface); font-weight: 800; }
+  .shop-cardpay__open { display: block; width: 100%; min-height: var(--store-target-block); border-radius: .875rem; padding: .625rem; color: var(--store-brand-strong); background: var(--store-surface); font-weight: 800; }
   .shop-cardpay--v5 .shop-cardpay__preview-glare { position: absolute; inset-block: -50%; left: 20%; width: 60%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent); transform: translateX(-160%) skewX(-12deg); animation: shop-cardpay-glare 4.2s .5s ease-in-out infinite; }
   .shop-cardpay--v5 .shop-cardpay__preview-frame { position: absolute; pointer-events: none; border-radius: .75rem; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.85); opacity: 0; transition: left .42s cubic-bezier(.3,1.2,.5,1), top .42s cubic-bezier(.3,1.2,.5,1), width .42s cubic-bezier(.3,1.2,.5,1), height .42s, opacity .3s; }
   .shop-cardpay--v5 .shop-cardpay__preview-frame[data-active="true"] { opacity: 1; }
@@ -90,8 +77,15 @@
   @keyframes shop-cardpay-invalid { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
   @media (prefers-reduced-motion: reduce) { .shop-cardpay--v5 .shop-cardpay__preview-glare { animation: none; opacity: 0; } .shop-cardpay--v5 .shop-cardpay__preview-frame { transition: none; } .shop-cardpay--v5 .shop-field:has(input[aria-invalid="true"]) { animation: none; } }
   .shop-co--v5 .shop-co__contact-summary { padding: 0; border: 0; background: var(--store-surface); }
+  /* O cartao recusado de vez (P0 de 02/10/2026): o motivo do servidor e as
+     duas saidas lado a lado, quebrando em coluna no celular estreito. */
+  .shop-co__cardrefusal { display: flex; flex-direction: column; gap: .75rem; }
+  .shop-co__cardrefusal > p { margin: 0; }
+  .shop-co__cardrefusal-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .shop-co__cardrefusal-actions > .shop-btn { flex: 1 1 10rem; }
+  /* A conta exigida no cartao online (onda R3, m36): a frase e o "Entrar". */
+  .shop-co__signin-card { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   .shop-co--v5 .shop-co__privacybox { border-radius: 1.5rem; padding: 1.125rem; background: var(--store-surface); }
-  .shop-co--v5 .shop-co__consent { margin-block-end: 0; }
   .shop-co__privacy-link { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; border: 0; background: transparent; color: var(--store-text-muted); padding: 0; text-align: start; font: 700 var(--store-text-support)/1.4 var(--store-font-body); }
   .shop-co__privacy-link .shop-icon { flex: 0 0 1rem; width: 1rem; }
   .shop-co--v5 .shop-co__privacybox { padding: .875rem 1rem; }

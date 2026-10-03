@@ -351,20 +351,6 @@
     text-align: left;
   }
 
-  .shop-done2__main {
-    grid-column: 1;
-    min-width: 0;
-  }
-
-  .shop-done2__side {
-    grid-column: 2;
-    min-width: 0;
-  }
-
-  /* A marca deixa de centrar: a coluna de leitura é à esquerda. */
-  .shop-done2__main .shop-done2__mark {
-    margin-left: 0;
-  }
 }
 
 /* A CHEGADA PERSISTE como estado, não só como animação (B-07/D12): quem
@@ -443,21 +429,6 @@
   align-self: center;
 }
 
-/* A contagem regressiva com papel próprio: aviso, número tabular, relógio. */
-.shop-pix__clock {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--store-warning);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.shop-pix__clock .shop-icon {
-  width: 1rem;
-  height: 1rem;
-}
-
 :root[data-theme='dark'] .shop-pix {
   box-shadow:
     0 0 0 1px var(--store-hairline),
@@ -472,11 +443,7 @@
   }
 }
 
-/* ═══ Notas com variante semântica (B-10) ════════════════════════════════ */
-
-.shop-note.is-reject {
-  border-left: 3px solid var(--store-danger);
-}
+/* ═══ Ícone dentro das notas (B-10) ═══════════════════════════════════════ */
 
 .shop-note .shop-icon {
   width: 1.125rem;
@@ -484,19 +451,6 @@
   vertical-align: -0.25em;
   margin-right: 0.375rem;
   color: var(--ros-ink-muted);
-}
-
-/* ═══ A hora honesta na trilha (B-14) ════════════════════════════════════ */
-
-/* Só o degrau cuja hora o payload público REALMENTE traz (`placedAt`). Hora
-   por degrau exige timestamps que a API ainda não manda — ver C-02. */
-.shop-track__time {
-  margin-left: auto;
-  padding-left: 0.5rem;
-  font-size: var(--store-text-support);
-  font-variant-numeric: tabular-nums;
-  color: var(--ros-ink-muted);
-  white-space: nowrap;
 }
 
 /* ═══ Mapa ausente como quadro estável (B-11) ════════════════════════════ */

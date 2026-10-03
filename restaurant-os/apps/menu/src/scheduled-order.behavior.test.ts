@@ -13,7 +13,6 @@ import {
   writeOrderTransaction,
   type TransactionStorage,
 } from './state/public-order-transaction.ts';
-import { resolveSchedule } from './state/schedule.ts';
 import { t } from './strings.ts';
 
 /**
@@ -36,7 +35,6 @@ import { t } from './strings.ts';
  * que repassa o campo passaria por todos os testes desta pasta.
  */
 
-const SP = 'America/Sao_Paulo';
 // Criacao, confirmacao e leitura usam o mesmo relogio: Date.now() na criacao
 // faria createdAt ultrapassar expiresAt da confirmacao fixa apos sete dias.
 const AGORA = Date.parse('2026-08-28T18:00:00.000Z');
@@ -83,8 +81,9 @@ test('sem agendamento o corpo continua sendo o de sempre, byte a byte', async ()
 });
 
 test('com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta', async () => {
-  const escolha = resolveSchedule('2026-08-29T20:00', SP);
-  const frozen = await createOrderTransaction(comando(escolha!.iso), {
+  // O seletor saiu da loja (R3, C9), mas o comando congelado ainda carrega
+  // `scheduledFor` gravado antes do corte: o formato do corpo continua provado.
+  const frozen = await createOrderTransaction(comando('2026-08-29T20:00:00-03:00'), {
     id: ID,
     now: AGORA,
   });
@@ -274,19 +273,21 @@ test('agendamento corrompido no aparelho nao vira frase — o tombstone e podado
   assert.deepEqual(readConfirmedOrders('cantina', storage, AGORA + 1_000), []);
 });
 
-test('CONTRATO: o campo atravessa a costura que so roda com DOM', () => {
+test('CONTRATO: a loja nao pergunta mais quando, e o comando congelado continua carregando o campo', () => {
   /*
-   * As duas pontas do caminho moram dentro de callbacks de componente — o
-   * congelamento do comando e a passagem para a confirmacao — e nenhum teste
-   * desta pasta as executa. Sem esta leitura, apagar qualquer uma das linhas
-   * abaixo deixaria a loja verde e sem agendamento nenhum.
+   * R3, C9 (decisao do dono, 02/10/2026): a loja deixou de oferecer o
+   * agendamento. O fechamento manda `scheduledFor: null` sempre, e nenhum
+   * modulo de seletor de horario viaja no pedaco dele. O SERVIDOR continua
+   * aceitando o campo, e o envio congelado do App continua sabendo leva-lo
+   * (um comando gravado antes do corte pode ser reenviado) — por isso a
+   * costura do corpo e a passagem para a confirmacao seguem afirmadas aqui.
    */
   const ler = (caminho: string) =>
     readFileSync(fileURLToPath(new URL(caminho, import.meta.url)), 'utf8');
   const app = ler('./App.tsx');
   const checkout = ler('./screens/CheckoutScreen.tsx');
-  // O checkout resolve a hora escolhida e a entrega ja em ISO.
-  assert.match(checkout, /scheduledFor:\s*scheduling\s*\?/);
+  assert.match(checkout, /scheduledFor:\s*null/);
+  assert.doesNotMatch(checkout, /state\/schedule|ScheduleSlots|resolveSchedule/);
   // O App poe o que recebeu no corpo congelado, e `undefined` quando e para
   // agora — nunca `null`, que criaria uma chave nova em todo pedido.
   assert.match(app, /scheduledFor:\s*form\.scheduledFor\s*\?\?\s*undefined/);
@@ -295,52 +296,32 @@ test('CONTRATO: o campo atravessa a costura que so roda com DOM', () => {
   assert.match(app, /scheduledFor=\{placed\?\.scheduledFor/);
 });
 
-test('CONTRATO: as TRES paredes da loja fechada cederam ao agendado', () => {
+test('CONTRATO: com a loja fechada a tela nao vende — nem "agendar"', () => {
   /*
-   * A CORRECAO INTEIRA MORA EM QUATRO ARQUIVOS, E TRES DELES SAO TELA.
-   *
-   * O servidor passou a aceitar o pedido agendado com a loja fechada (29/08).
-   * Do lado do cliente havia TRES bloqueios independentes, e qualquer um deles
-   * de pe mantinha a inversao como codigo que ninguem alcanca:
-   *
-   *   1. `canSchedule` escondia o campo de horario;
-   *   2. o `disabled` do botao de envio media `!open`;
-   *   3. `submitBlock` recusava tudo que nao fosse `availability === 'open'`.
-   *
-   * O item 3 tem teste de comportamento proprio (`checkout-rules.test.ts`); os
-   * itens 1 e 2 moram dentro do render de um componente que nenhum teste desta
-   * pasta monta. Sem esta leitura de fonte, alguem que "simplificasse" o
-   * `disabled` de volta para `!open` deixaria a loja verde e a venda da
-   * madrugada morta de novo — que e exatamente como ela estava.
+   * ATE 02/10/2026 a loja fechada vendia para um horario futuro: tres paredes
+   * da tela tinham cedido ao agendado (o campo, o botao de envio e
+   * `submitBlock`). Com o agendamento fora da loja (R3, C9) as tres voltam a
+   * medir so "aberta": sem isto, a sacola deixaria montar e enviar um pedido
+   * PARA AGORA com a loja fechada, e o servidor recusaria no ultimo toque.
    */
-  const checkout = readFileSync(
-    fileURLToPath(new URL('./screens/CheckoutScreen.tsx', import.meta.url)),
-    'utf8',
-  );
-  // 1. O campo deixou de depender de a loja estar aberta.
-  assert.match(checkout, /const canSchedule = store !== null && store\.schedule\?\.enabled !== false;/);
-  assert.doesNotMatch(checkout, /const canSchedule = open && store !== null;/);
-  // 2. O botao mede a parede nova, que ja considera o agendamento.
-  assert.match(
-    checkout,
-    /disabled=\{\s*sending \|\| locked \|\| submitBlockedByClosed \|\| cart\.count === 0\s*\}/,
-  );
-  assert.match(
-    checkout,
-    /const submitBlockedByClosed =\s*!allowsOrderAtAvailability\(\s*availability,/,
-  );
-  // 3. E a regra pura recebe a chave, medida no relogio do TOQUE.
-  assert.match(checkout, /scheduledForValidWindow:/);
-  // Com a loja fechada, "para agora" continua impossivel: e a metade da regra
-  // que nao pode ceder, ou a inversao viraria "loja fechada aceita tudo".
-  assert.match(
-    checkout,
-    /disabled=\{scheduleForced && option\.value === (['"])now\1\}/,
-  );
+  const ler = (caminho: string) =>
+    readFileSync(fileURLToPath(new URL(caminho, import.meta.url)), 'utf8');
+  const app = ler('./App.tsx');
+  const menu = ler('./screens/MenuScreen.tsx');
+  const home = ler('./components/HomeContent.tsx');
+  const checkout = ler('./screens/CheckoutScreen.tsx');
+  assert.match(app, /const canOrder = orderingEnabled && availability\.state === "open";/);
+  assert.doesNotMatch(app, /canScheduleWhenClosed/);
+  assert.doesNotMatch(ler('./state/shop-shell.tsx'), /canScheduleWhenClosed/);
+  assert.match(menu, /const canOrder = open;/);
+  assert.doesNotMatch(menu, /canScheduleWhenClosed|Agendar pedido/);
+  assert.doesNotMatch(home, /canScheduleWhenClosed|agende/i);
+  // O envio do fechamento mede a loja sem a chave do agendado.
+  assert.match(checkout, /allowsOrderAtAvailability\(\s*availability,\s*false\s*\)/);
 
-  // E o servidor precisa continuar concordando: a inversao de la e datada e
-  // condicionada a haver faixa cadastrada. Sem esta segunda metade, filial sem
-  // horario aceitaria pedido as tres da manha.
+  // O servidor CONTINUA aceitando o agendado com a loja fechada (a remocao do
+  // lado dele nao e desta onda): a regra de la segue datada e condicionada a
+  // haver faixa cadastrada.
   const servico = readFileSync(
     fileURLToPath(
       new URL(

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 /**
@@ -16,6 +19,13 @@ import test from "node:test";
  *  3. duas animações infinitas no canto do olho, durante o serviço, que
  *     `prefers-reduced-motion` não desligava;
  *  4. o botão nomeava um aviso e levava a uma conversa vazia.
+ *
+ * DESLIGADO EM 03/10/2026, por decisão do dono ("desativar o pergunte à
+ * Sinapse — ele vai ficar em outro lugar futuramente"). O botão não aparece
+ * em tela nenhuma; a Sinapse segue inteira na seção dela no trilho. O código
+ * fica atrás de UMA constante (`SINAPSE_FLOATING_LAUNCHER` no AppShell) para a
+ * casa nova reaproveitar o caminho e o contador — e as quatro regras acima
+ * continuam valendo para quando ele voltar.
  */
 
 const [shell, dashboard, shellCss, globalCss] = await Promise.all([
@@ -143,4 +153,79 @@ test("o botão leva ao lugar que o rótulo promete", () => {
     shell,
     /\.filter\(\s*\(nudge\) => nudge\.severity !== "INFO",?\s*\)/,
   );
+});
+
+test("o botão flutuante está desligado em todo o painel (decisão do dono, 03/10/2026)", () => {
+  // Uma chave só, desligada, com a decisão escrita ao lado.
+  assert.match(shell, /const SINAPSE_FLOATING_LAUNCHER = false;/);
+  const decision = shell.slice(
+    shell.lastIndexOf("/*", shell.indexOf("const SINAPSE_FLOATING_LAUNCHER")),
+    shell.indexOf("const SINAPSE_FLOATING_LAUNCHER"),
+  );
+  assert.match(decision, /decisao do dono/);
+  assert.match(decision, /03\/10\/2026/);
+
+  // O botão só existe atrás dela...
+  const fab = shell.indexOf("className={`sinapse-fab");
+  assert.notEqual(fab, -1, "o botão continua no código, para a casa nova");
+  const gate = shell.lastIndexOf("{SINAPSE_FLOATING_LAUNCHER && onAskSinapse", fab);
+  assert.notEqual(gate, -1, "o botão renderiza sem passar pela chave");
+  assert.ok(fab - gate < 200, "a chave é a condição do próprio botão, não de outro bloco");
+  // ...e a consulta de avisos, que só alimentava o contador dele, não roda.
+  assert.match(
+    shell,
+    /enabled: Boolean\(SINAPSE_FLOATING_LAUNCHER && token && onAskSinapse\)/,
+  );
+
+  // Nenhum outro componente desenha o botão por fora da chave.
+  const src = fileURLToPath(new URL("..", import.meta.url));
+  const culpados = [];
+  const visit = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (/\.tsx?$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+        const code = readFileSync(path, "utf8");
+        if (/sinapse-fab/.test(code) && !path.endsWith(join("layout", "AppShell.tsx")))
+          culpados.push(path.slice(src.length));
+      }
+    }
+  };
+  visit(src);
+  assert.deepEqual(culpados, [], `botão da Sinapse desenhado fora do AppShell: ${culpados.join(", ")}`);
+
+  // A Sinapse continua alcançável pela seção dela: o caminho que o botão usava
+  // continua ligado no painel, só sem botão que o chame.
+  assert.match(dashboard, /onAskSinapse=\{\s*visibleSections\.includes\("ai"\)/);
+});
+
+test("nenhuma tela guarda mais o canto de baixo para o botão", () => {
+  // A cessão do canto (X23) e o atributo dela saíram com o botão.
+  const layout = fileURLToPath(new URL("../components/layout/", import.meta.url));
+  assert.ok(
+    !readdirSync(layout).includes("sinapse-launcher-yield.ts"),
+    "a cessão do canto voltou",
+  );
+  assert.doesNotMatch(shellCss, /data-sinapse-yield/);
+  // As reservas que cada tela fazia para o círculo de 50 px.
+  const kds = readFileSync(new URL("../kds/kds.css", import.meta.url), "utf8");
+  assert.doesNotMatch(kds, /--kds-fab-reserve/);
+  const delivery = readFileSync(
+    new URL("../components/delivery/delivery-v2.css", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    delivery,
+    /inset-inline-end: calc\(var\(--rd-gutter\) \+ 3\.875rem\)/,
+  );
+  const dock = readFileSync(
+    new URL("../components/delivery/delivery-workspace.css", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(dock, /margin-inline-end: 3\.75rem/);
+  const panels = readFileSync(
+    new URL("../components/settings/storefront/storefront-panels.css", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(panels, /\.sfx-pvnav \{[^}]*padding-right/);
 });

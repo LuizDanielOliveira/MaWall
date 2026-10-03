@@ -100,6 +100,15 @@ export function WelcomeCouponPopup(props: ComponentProps<typeof import("../compo
 export function prefetchWelcomeCoupon(): Promise<boolean> {
   return welcomeLoader.prefetch();
 }
+/**
+ * O pop-up ainda vale para a conta? (R3, UX m6). A regra mora no pedaco do
+ * pop-up (`welcomeCouponVerdict`) para a entrada nao crescer; o App so pergunta
+ * depois do `prefetchWelcomeCoupon`, entao o pedaco ja esta na memoria. Pedaco
+ * que nao carrega vira `unknown`: sem pop-up nesta visita.
+ */
+export function welcomeCouponVerdict(...args: Parameters<typeof import("../components/WelcomeCouponPopup")["welcomeCouponVerdict"]>): Promise<"show" | "used" | "unknown"> {
+  return welcomeLoader.load().then((module) => module.welcomeCouponVerdict(...args), () => "unknown" as const);
+}
 
 // [freeze:lazy:card-form:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — CardPaymentForm e prefetchCardForm
 /**

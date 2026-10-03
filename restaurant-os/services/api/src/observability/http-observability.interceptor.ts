@@ -23,6 +23,7 @@ import { resolveBuildIdentity } from '../config/build-identity';
 import { pseudonymousOperationalRef } from './safe-log';
 import {
   CLIENT_IP_BRIDGE,
+  clientIpFamilyOf,
   clientIpKindOf,
   ipRangeOf,
 } from '../security/client-ip';
@@ -44,12 +45,14 @@ type HttpRequest = CorrelatedHttpRequest & {
  * DE ONDE VEM O IP DE QUEM PEDE, SEM O IP (02/10/2026, achado X11).
  *
  * So nas rotas `/api/public/` — as do cliente final, onde todo teto por IP e
- * o "1o pedido" dependem de `req.ip` ser o cliente e nao o proxy. Quatro
+ * o "1o pedido" dependem de `req.ip` ser o cliente e nao o proxy. Cinco
  * campos, todos de cardinalidade fechada e nenhum com endereco:
  *
  *   - `clientIpKind`: a classe de `req.ip` depois do `trust proxy` — em
  *     producao saudavel e `public`; `private` quer dizer que um salto interno
  *     da Railway ainda esta fora de `TRUST_PROXY`;
+ *   - `clientIpFamily`: `v4` ou `v6` (onda R3, seg m10) — mede a fatia de
+ *     clientes em IPv6, que desde a R3 contam por /64 nos tetos por IP;
  *   - `peerIpRange`: a faixa de quem CONECTOU no processo (o proxy) — e o
  *     numero que diz qual CIDR `TRUST_PROXY` precisa listar;
  *   - `forwardedHops`: quantos enderecos o X-Forwarded-For trouxe (ate 9);
@@ -58,6 +61,7 @@ type HttpRequest = CorrelatedHttpRequest & {
  */
 function clientIpDiagnostics(request: HttpRequest): {
   clientIpKind?: ReturnType<typeof clientIpKindOf>;
+  clientIpFamily?: ReturnType<typeof clientIpFamilyOf>;
   peerIpRange?: ReturnType<typeof ipRangeOf>;
   forwardedHops?: number;
   clientIpBridge?: string;
@@ -72,6 +76,7 @@ function clientIpDiagnostics(request: HttpRequest): {
   const bridge = request[CLIENT_IP_BRIDGE];
   return {
     clientIpKind: clientIpKindOf(request.ip),
+    clientIpFamily: clientIpFamilyOf(request.ip),
     peerIpRange: ipRangeOf(request.socket?.remoteAddress),
     forwardedHops,
     ...(bridge ? { clientIpBridge: bridge } : {}),

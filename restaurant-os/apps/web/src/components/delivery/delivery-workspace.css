@@ -857,15 +857,9 @@
     overscroll-behavior: auto;
   }
 
-  /* O launcher da Sinapse (fixo no canto de baixo) cai sobre a folha: ela
-     fechada guarda o canto direito para ele; aberta, ele sai enquanto ela
-     esta aberta (`data-rd-dock`, posto pela Central). */
-  [data-ui-version="2"]
-    .rd-page[data-dock="closed"]
-    .rd-panel
-    > :is(.rd-dock-header, .rd-tabs) {
-    margin-inline-end: 3.75rem;
-  }
+  /* A folha fechada usa a largura inteira: ate 03/10/2026 o titulo e as
+     etapas paravam 3,75rem antes da borda direita, guardando o canto do botao
+     flutuante da Sinapse, que saiu do painel (decisao do dono). */
   [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-dock-header {
     padding-block-end: 0.25rem;
   }
@@ -878,6 +872,8 @@
     .rd-tab:not([aria-pressed="true"]) {
     display: inline-flex;
   }
+  /* O launcher flutuante (desligado: `SINAPSE_FLOATING_LAUNCHER`) sai
+     enquanto a folha esta aberta (`data-rd-dock`, posto pela Central). */
   html[data-rd-dock="open"] .sinapse-fab {
     display: none;
   }

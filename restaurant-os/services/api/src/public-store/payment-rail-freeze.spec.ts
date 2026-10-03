@@ -372,10 +372,84 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * com `savedCardId` ANTES de qualquer escrita (nada e cobrado). Por isso o
  * teste real D1 comeca ligando esse interruptor; e por isso a autorizacao do
  * cartao salvo ganhou o proprio congelamento logo abaixo (F3).
+ *
+ * REPINADO EM 03/10/2026 (onda R3, P0 "recusa definitiva do Mercado Pago vira
+ * desfecho desconhecido"): 47 → 47 arquivos, um so alterado. O MOTIVO, medido
+ * no teste real do dono em 02/10 17:49 UTC: cartao de R$ 0,10, o provedor
+ * respondeu 400 com a causa `4037` e o `catch` da criacao gravou `unknown` —
+ * cobranca PENDING sem saida, ticket em "verificando pagamento", cliente
+ * cancelando a mao. A decisao e a ordem de corrigir estao no adendo do
+ * orquestrador de `auditoria/loja-app-v5/correcoes-20261002/r3-plan.md`
+ * ("P0 novo"), que manda corrigir com re-pino e o motivo ao lado, sob a regra
+ * escrita do dono de 30/09 citada acima ("ele precisa continuar
+ * funcionando"). Este repino NAO dispensa a revisao de pagamento antes do
+ * merge.
+ *
+ * O DIFF REVISADO (`git diff 8a4c7355 -- services/api/src/payments`, fora
+ * specs, exatamente um arquivo): `payment-charges.service.ts` ganhou
+ * `recusaComprovadaNaCriacao` (tabela FECHADA de causas de validacao do
+ * `POST /v1/payments`, com frase pt-BR por familia e generica de reserva) e
+ * `recordCardCreationRefusal`; o `catch` de `chargeReservedCard` so a chama
+ * DEPOIS dos dois caminhos tipados que ja existiam (2034/2131). O FAILED exige
+ * dois fatos — 4xx nao retentavel do codigo da criacao com TODAS as causas na
+ * tabela, e a busca pela referencia (`findChargeByReference`) devolvendo
+ * nenhum pagamento — e a escrita e CAS sobre CARD/PENDING/sem id/sem
+ * `paidAt`. Timeout, 5xx, 429, corpo ilegivel, causa ausente, desconhecida ou
+ * mista continuam `unknown`, como antes. O desfecho novo e o `declined` que ja
+ * existia, entao o bloco congelado `cobrarCartaoSeNecessario` trata a recusa
+ * pelo caminho do emissor sem mudar um byte (402 `PUBLIC_ORDER_CARD_DECLINED`
+ * e `recusarPorCartaoNaoAutorizado`). Payload, valor e chave de idempotencia
+ * (`charge.id`) do cartao novo, do cartao salvo e do Pix sao byte-identicos.
+ * Provas: `card-creation-refusal.spec.ts` e o caso novo de
+ * `cartao-online-no-link.spec.ts`.
+ *
+ * REPINADO DE NOVO NA INTEGRACAO DA R3 (03/10/2026), ainda o mesmo P0 e o
+ * mesmo arquivo: `08d9ab49…` → `bc11e70f…`. So as SETE FRASES de
+ * `MENSAGEM_DE_RECUSA_NA_CRIACAO` (e o comentario delas) mudaram, encurtadas
+ * para no maximo 50 caracteres pela regra do dono do mesmo dia ("mensagem com
+ * no maximo 2 linhas"): na loja, titulo + frase passavam de 3 linhas a 360 px.
+ * A saida (Pix, outro cartao) ja e dada pelos botoes do bloco da recusa. A
+ * tabela de causas, as familias, o marcador, o CAS e a busca pela referencia
+ * sao byte-identicos ao pino anterior. Prova: `card-creation-refusal.spec.ts`
+ * (frase por familia e o teto de 50) e o percurso `card-online-refused` do
+ * gate de navegador, que confere a frase inteira e mede as duas linhas.
+ *
+ * REPINADO NO CORRETOR DA R3 (03/10/2026): `bc11e70f…` → `fd4c53cf…`, 47
+ * arquivos, DOIS alterados, pelas revisoes de pagamento (m1, m2) e de UX (B1)
+ * da propria R3 — ainda o mesmo P0, sob a mesma regra escrita do dono ("Pix e
+ * cartao precisam continuar funcionando; repinar so com o diff revisado e o
+ * motivo ao lado do pino"). O DIFF, contra `bc11e70f…`:
+ *
+ *   1. `payment-charges.service.ts`, `recusaComprovadaNaCriacao`: (m1) sairam
+ *      da tabela fechada as causas de token invalido/vencido/JA USADO (`2006`,
+ *      `2062`, `3003`, `3006`, `3008`) — numa fase 2 duplicada e simultanea,
+ *      "ja usado" pode ser o pagamento da outra chamada, e a busca pela
+ *      referencia ainda nao o acharia; voltam a `unknown`, como antes do P0.
+ *      Fica so `4000` (token ausente, deterministico). (m2) a prova passou a
+ *      exigir `httpStatus === 400`: 404, 408 (timeout) e 409 (conflito de
+ *      idempotencia) chegavam nao retentaveis e viravam FAILED. E a reserva
+ *      `CARD_DECLINED_FALLBACK_MESSAGE` ficou curta e acentuada (B1).
+ *   2. `mercadopago-card.client.ts`: `recusa()` anexa `httpStatus` ao erro
+ *      (campo opcional novo de `IntegrationAdapterError`, fora de
+ *      `payments/**`), e `CARD_DECLINE_MESSAGES` (a recusa do EMISSOR) caiu
+ *      para "Nada foi cobrado: …" com no maximo 46 caracteres (B1): as frases
+ *      de 90 a 160 caracteres davam 3 a 4 linhas a 360 px no bloco da loja.
+ *
+ * O QUE NAO MUDOU, conferido: payload, valor, chave de idempotencia
+ * (`charge.id`), o CAS, a busca pela referencia, o marcador, as outras causas
+ * da tabela, `mercadopago.client.ts` (Pix) e todo o resto do manifesto. As
+ * mudancas so podem DEIXAR de gravar FAILED (m1, m2) ou trocar texto (B1) —
+ * nenhuma cria cobranca. Provas: `card-creation-refusal.spec.ts` (3003, 408,
+ * 409 e 404 em `unknown`), `card-creation-refusal.adapter.spec.ts` (o
+ * adaptador real ate o classificador), `cartao-online.adapter-proof.spec.ts`
+ * (toda recusa do emissor com "Nada foi cobrado" e no maximo 46 caracteres) e
+ * os percursos `card-online-refused`/`card-online-declined` do gate de
+ * navegador, com o dublê exigindo o 400. Este repino NAO dispensa a revisao
+ * de pagamento antes do merge.
  */
 const PAYMENTS_MANIFEST = {
   files: 47,
-  sha256: '95eee35b4aca0243b93943ee7e088694415d01807ca526547a504739e7ecf7e2',
+  sha256: 'fd4c53cf5fdf0c8e3985736ea3b7a2526179a96b7ef54c9fbae49731b7d3a53a',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {

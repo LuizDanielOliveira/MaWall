@@ -2,7 +2,7 @@
 export const tu = {
   profile: {
     title: 'Seus dados', device: 'Neste aparelho', guest: 'Sua conta',
-    intro: 'O login por SMS ainda não está disponível. Você pode pedir como visitante e salvar seus dados neste aparelho.',
+    intro: 'Esta loja ainda não oferece conta online. Você pode pedir como visitante e salvar seus dados neste aparelho.',
     entry: 'Preencher meus dados', edit: 'Editar dados neste aparelho', name: 'Seu nome', nameHint: 'Como você quer ser chamado',
     phone: 'Celular', invalidPhone: 'Informe um celular com DDD e 11 dígitos.',
     save: 'Salvar', cancel: 'Cancelar', saved: 'Perfil atualizado neste aparelho.',
@@ -16,11 +16,16 @@ export const tu = {
   },
   login: {
     title: 'Facilite seu próximo pedido', question: 'Qual seu celular?',
-    subtitle: 'Preencha seus dados neste aparelho para facilitar o pedido. O acesso à conta por SMS ainda não está disponível nesta loja.', enter: 'Salvar neste aparelho', guest: 'Continuar sem perfil',
+    subtitle: 'Preencha seus dados neste aparelho para facilitar o pedido. Esta loja ainda não oferece conta online.', enter: 'Salvar neste aparelho', guest: 'Continuar sem perfil',
     device: 'Perfil neste aparelho', address: 'Endereços salvos neste aparelho', history: 'Histórico e pedir de novo neste aparelho',
     privacy: 'Seus dados e privacidade', changed: 'Usar outro telefone?',
     changedBody: 'Os dados de perfil e endereços deste aparelho serão substituídos. Digitar um número não recupera uma conta existente.',
     changedConfirm: 'Usar este telefone',
+    // "Não deu para…", e nao "Não abrimos…": em pt-BR a primeira pessoa soa
+    // como recusa deliberada da loja, e e uma falha (revisao de UX da R3, m8;
+    // a mesma troca nas falhas da entrada, do Clube e do cartao salvo).
+    unavailable: 'Conta indisponível', unavailableBody: 'Não deu para abrir a conta agora. Tente de novo em instantes.',
+    backToBag: 'Voltar para a sacola',
   },
   addresses: {
     title: 'Meus endereços', empty: 'Você ainda não salvou um endereço neste aparelho.',

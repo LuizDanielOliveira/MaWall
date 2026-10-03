@@ -9,13 +9,8 @@
   .shop-payment-approved__receipt { font-weight: 800; }
   .shop-payment-approved .shop-payment-approved__status { margin-top: 1.5rem; color: #eee9e3; }
   .shop-payment-approved__continue { min-height: var(--store-target-block); margin-top: 1rem; padding: .625rem 1rem; border: 1px solid rgba(255,255,255,.4); border-radius: var(--store-radius-pill); background: transparent; color: #fff; font: 700 var(--store-text-support)/1.4 var(--store-font-body); cursor: pointer; }
-  .shop-payment-approved__confetti { position: absolute; inset: 0; pointer-events: none; }
-  .shop-payment-approved__confetti i { position: absolute; left: calc(5% + var(--piece) * 6.5%); top: -1rem; width: .4rem; height: .8rem; background: var(--store-brand); animation: shop-approval-fall 2.1s calc(var(--piece) * .035s) ease-out both; }
-  .shop-payment-approved__confetti i:nth-child(3n) { background: var(--store-success); }
-  .shop-payment-approved__confetti i:nth-child(3n + 1) { background: var(--store-ink-on); }
   @keyframes shop-approval-pop { from { transform: scale(.65); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  @keyframes shop-approval-fall { from { transform: translateY(0) rotate(0deg); opacity: 1; } to { transform: translateY(75vh) rotate(280deg); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .shop-payment-approved__seal, .shop-payment-approved__confetti i { animation: none; } .shop-payment-approved__confetti { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .shop-payment-approved__seal { animation: none; } }
   .shop-order { position: relative; min-height: 100dvh; max-width: 44rem; margin-inline: auto; padding: 0 0 calc(11rem + env(safe-area-inset-bottom)); background: var(--store-bg); color: var(--store-text); font-family: var(--store-font-ui); }
   .shop-order.shop-order--scroll { height: 100dvh; min-height: 0; padding: 0; overflow: hidden; }
   .shop-order--scroll > .shop-order__content::-webkit-scrollbar { display: none; }

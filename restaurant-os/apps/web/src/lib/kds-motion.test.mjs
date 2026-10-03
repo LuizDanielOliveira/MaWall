@@ -252,11 +252,14 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
   for (const hidden of css.matchAll(/([^{}]*is-fit-fill[^{}]*)\{\s*display: none;/g)) {
     assert.doesNotMatch(hidden[1], /kds-ticket-(?:items|action|undo-button|head|band)\b|kds-timer/, "o cartao que enche a coluna nunca esconde lista, acao, desfazer, cabeca ou alerta");
   }
-  // Verificacao 4 (v3b, Fluxo 1366x768): a copia que sai entra como ultimo
-  // filho do palco; com ":last-child" a reserva do botao da Sinapse sumia por
-  // 200ms, o encaixe media Prontos sem ela e a porta ficava por baixo do botao.
-  assert.match(css, /\.kds-stage\.view-flow \.kds-column:last-of-type \.kds-column-scroll \{\s*padding-bottom: var\(--kds-fab-reserve\);/);
-  assert.doesNotMatch(css, /\.kds-column:last-child/, "a reserva nao depende de a copia que sai estar no palco");
+  // Verificacao 4 (v3b, Fluxo 1366x768) valia enquanto a ultima coluna
+  // guardava o canto do botao flutuante da Sinapse. O botao saiu do painel
+  // (decisao do dono, 03/10/2026): nenhuma coluna nem o trilho do passe
+  // reservam canto, e nenhuma regra volta a depender de `:last-child` (a copia
+  // que sai entra por 200ms como ultimo filho do palco).
+  assert.doesNotMatch(css, /--kds-fab-reserve/, "a cozinha nao guarda mais o canto do botao da Sinapse");
+  assert.doesNotMatch(css, /\.kds-column:last-of-type \.kds-column-scroll \{\s*padding-bottom/, "a ultima coluna do Fluxo tem a mesma altura util das outras");
+  assert.doesNotMatch(css, /\.kds-column:last-child/, "nenhuma regra depende de a copia que sai estar no palco");
   const flowSource = read("../kds/KdsFlowView.tsx");
   assert.match(flowSource, /after: name,\s*host: name,/, "a lista do cartao que enche a coluna responde a propria coluna");
   assert.match(fit, /step\.kind === "cap-host"/, "a coluna limita a protecao quando nem a casca cabe");

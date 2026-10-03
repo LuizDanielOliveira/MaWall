@@ -32,7 +32,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { totalWithCoupon } from '../coupons/coupon-rules';
 import { CouponsService } from '../coupons/coupons.service';
 import { assertTokenCarriesConfirmedCoupon } from './confirmed-coupon';
-import { clientIpKindOf } from '../security/client-ip';
+import { clientIpKindOf, ipBucketOf } from '../security/client-ip';
 import { PrismaService } from '../database/prisma.service';
 import {
   DomainEventsService,
@@ -3100,10 +3100,15 @@ export class PublicOrderService {
   /**
    * IP é dado pessoal sob a LGPD. O hash com sal por filial permite reconhecer
    * um repetidor sem guardar o endereço de ninguém.
+   *
+   * O endereco entra pelo BALDE (`ipBucketOf`): IPv4 igual a antes (os hashes
+   * ja gravados continuam batendo); IPv6 pelo /64, para que girar o endereco
+   * temporario dentro da mesma linha nao vire "outro cliente" no 1o pedido nem
+   * na contagem de reincidencia (seg m10, onda R3).
    */
   private hashIp(ip: string, branchId: string) {
     return createHash('sha256')
-      .update(`${this.tokenKeyring().current}:${branchId}:${ip}`)
+      .update(`${this.tokenKeyring().current}:${branchId}:${ipBucketOf(ip)}`)
       .digest('hex');
   }
 

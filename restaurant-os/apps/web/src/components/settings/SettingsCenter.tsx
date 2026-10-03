@@ -353,10 +353,10 @@ export function SettingsCenter({
    * Loja publica" do trilho da aba (SPEC §12.4), que abre ESTES mesmos botoes
    * — com o ponto de rascunho de cada secao e a mesma troca de URL.
    *
-   * O botao da Sinapse NAO some mais com a aba aberta (era o `ref` de
-   * `sinapseLauncherYieldRef` nesta div, X23, feito para o paginador). A casa
-   * nova reserva o canto de 96x96 em todos os estados, e so a folha cheia do
-   * celular (gaveta ou previa) cede o canto — decisao do dono de 02/10/2026.
+   * Nenhum canto guardado para a Sinapse: o botao flutuante saiu do painel
+   * inteiro (decisao do dono de 03/10/2026, `SINAPSE_FLOATING_LAUNCHER` no
+   * AppShell), e com ele a cessao do canto (X23) e a reserva de 96x96 que
+   * empurrava o paginador da previa para fora do eixo do celular.
    */
   const sectionButtons = (
     <>

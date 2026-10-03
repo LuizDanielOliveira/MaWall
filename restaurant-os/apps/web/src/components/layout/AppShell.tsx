@@ -97,6 +97,25 @@ const MyPersonalDataModal = retryableLazyComponent(
   () => import("../privacy/MyPersonalDataModal"),
 );
 
+/*
+ * O BOTAO FLUTUANTE "PERGUNTE A SINAPSE" ESTA DESLIGADO (decisao do dono,
+ * 03/10/2026: "desativar o pergunte a Sinapse — ele vai ficar em outro lugar
+ * futuramente").
+ *
+ * Desligado, e nao apagado: o botao, o contador de avisos e o caminho que ele
+ * abre (`onAskSinapse`, que leva ao painel ou a conversa) continuam aqui, para
+ * a casa nova reaproveitar. Enquanto a constante for `false`, nada flutua no
+ * canto de nenhuma tela e a consulta de avisos (`brainInitiative`, a cada
+ * minuto) nao roda — ela so existia para o contador do botao. A Sinapse
+ * continua inteira na secao dela no trilho.
+ *
+ * Ligar de novo NAO e so trocar para `true`: as telas pararam de guardar o
+ * canto de baixo para o circulo (paginador da previa da Loja publica, rodapes
+ * da aba, Entregas e cozinha) e a cessao `sinapse-launcher-yield` saiu. O
+ * lugar novo precisa do proprio desenho.
+ */
+const SINAPSE_FLOATING_LAUNCHER = false;
+
 export type AppSection = DashboardSection;
 
 export type NavBadgeTone = "critical" | "warning" | "normal" | "info";
@@ -135,7 +154,10 @@ type AppShellProps = {
   onLogout?: () => void;
   onOpenAlerts?: (alertId?: string) => void;
   canViewAlerts?: boolean;
-  /** Launcher global da Sinapse — presente em toda tela. Rotulos via i18n. */
+  /**
+   * Caminho "pergunte a Sinapse" de qualquer tela. Hoje nenhum botao o usa: o
+   * flutuante esta desligado (`SINAPSE_FLOATING_LAUNCHER`). Rotulos via i18n.
+   */
   /** `openChat` = abrir a conversa; falso leva ao painel, onde o aviso mora. */
   onAskSinapse?: (openChat: boolean) => void;
   helpEnabled?: boolean;
@@ -659,11 +681,12 @@ export function AppShell({
       );
   }, [visibleIds, visibleSections]);
 
-  // Sinapse: badge de nudge no launcher global.
+  // Sinapse: badge de nudge no launcher flutuante. Com ele desligado, a
+  // consulta nao roda — ninguem leria o contador.
   const initiativeQuery = useQuery({
     queryKey: ["brain", "initiative"],
     queryFn: () => api.brainInitiative(token as string),
-    enabled: Boolean(token && onAskSinapse),
+    enabled: Boolean(SINAPSE_FLOATING_LAUNCHER && token && onAskSinapse),
     refetchInterval: 60_000,
     staleTime: 30_000,
     retry: false,
@@ -2101,8 +2124,8 @@ export function AppShell({
         <div className="app-content">{children}</div>
       </main>
 
-      {/* ===== Sinapse (launcher global) ===== */}
-      {onAskSinapse && activeSection !== "ai" && (
+      {/* ===== Sinapse (launcher flutuante, desligado: ver a constante) ===== */}
+      {SINAPSE_FLOATING_LAUNCHER && onAskSinapse && activeSection !== "ai" && (
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? " has-nudge" : ""}`}

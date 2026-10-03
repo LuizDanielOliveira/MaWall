@@ -45,7 +45,9 @@ const inputs = (patch = {}) => ({ data: config(), hours, published: published(),
 
 test("every panel of the registry has an area, a component file and valid preview screens", () => {
   const registry = read("../components/settings/storefront/panels/registry.ts");
-  assert.equal(areas.STOREFRONT_PANEL_IDS.length, 32, "o desenho tem 32 paineis");
+  // 32 no desenho; o de "Codigos por SMS" saiu com o SMS (decisao do dono de
+  // 02/10/2026, D-R3-1).
+  assert.equal(areas.STOREFRONT_PANEL_IDS.length, 31, "o desenho tem 31 paineis");
   for (const id of areas.STOREFRONT_PANEL_IDS) {
     const def = areas.STOREFRONT_PANELS[id];
     assert.equal(def.id, id);
@@ -94,10 +96,11 @@ test("every registry text exists in both catalogs: areas, panels, tabs and short
 test("every index entry opens a panel and a tab that exist", () => {
   const entries = settingsIndexEntries();
   // Os 88 ajustes do desenho (SPEC §3): 6 no Inicio, 12 em Aparencia, 11 no
-  // Cardapio, 16 em Pedidos, 11 em Pagamentos, 18 em Clientes, 14 em Avancado.
-  assert.equal(entries.length, 88, `${entries.length} entradas`);
+  // Cardapio, 16 em Pedidos, 11 em Pagamentos, 18 em Clientes, 14 em Avancado
+  // — menos "Codigos por SMS", que saiu com o SMS (D-R3-1, 02/10/2026): 87.
+  assert.equal(entries.length, 87, `${entries.length} entradas`);
   const perArea = Object.fromEntries(areas.STOREFRONT_AREA_IDS.map((area) => [area, entries.filter((entry) => entry.area === area).length]));
-  assert.deepEqual(perArea, { inicio: 6, aparencia: 12, vitrine: 11, pedidos: 16, pagamentos: 11, clientes: 18, avancado: 14 });
+  assert.deepEqual(perArea, { inicio: 6, aparencia: 12, vitrine: 11, pedidos: 16, pagamentos: 11, clientes: 18, avancado: 13 });
   const keys = new Set();
   for (const entry of entries) {
     assert.ok(!keys.has(entry.key), `entrada repetida ${entry.key}`); keys.add(entry.key);
@@ -393,19 +396,37 @@ test("closing, switching panel or area with a composite draft asks in the footer
   } finally { await app.unmount(); client.clear(); }
 });
 
-test("the Sinapse launcher keeps its corner except while a full-screen phone sheet is open", () => {
-  const center = read("../components/settings/SettingsCenter.tsx");
-  assert.doesNotMatch(center, /import { sinapseLauncherYieldRef }/, "a aba inteira nao esconde mais a Sinapse");
-  assert.doesNotMatch(center, /ref={[^}]*sinapseLauncherYieldRef/);
-  const drawer = read("../components/settings/storefront/StorefrontDrawer.tsx");
-  assert.match(drawer, /const yieldCorner = shell\.mobile && Boolean\(open\);/);
-  assert.match(drawer, /return yieldCorner \? sinapseLauncherYieldRef\(node\) : undefined;/);
-  const shell = read("../components/settings/storefront/StorefrontShell.tsx");
-  assert.match(shell, /ref=\{previewSheet && mobile \? sinapseLauncherYieldRef : undefined\}/);
-  // O canto continua reservado: o fim da coluna da previa e o rodape da
-  // gaveta sem a previa deixam 96x96 livres.
-  const css = read("../components/settings/storefront/storefront-panels.css");
-  assert.match(css, /@container sfx \(max-width: 1119px\) \{\s*\.sfx-foot \{\s*padding-right: 5rem;/);
+/*
+ * O botao flutuante da Sinapse saiu do painel (decisao do dono, 03/10/2026):
+ * a aba nao cede nem guarda mais o canto de baixo, e o paginador da previa
+ * ("‹ Inicio da loja ›") fica no eixo do celular. Ate entao a folha cheia do
+ * celular cedia o canto (`sinapseLauncherYieldRef`) e o paginador, os rodapes
+ * e a faixa do Inicio recuavam ~5,75rem a direita.
+ */
+test("the storefront tab neither yields nor reserves the Sinapse corner, and the preview pager shares the phone axis", () => {
+  for (const path of [
+    "../components/settings/SettingsCenter.tsx",
+    "../components/settings/storefront/StorefrontShell.tsx",
+    "../components/settings/storefront/StorefrontDrawer.tsx",
+    "../components/settings/storefront/index/SettingsIndex.tsx",
+  ])
+    assert.doesNotMatch(read(path), /sinapseLauncherYieldRef|sinapse-launcher-yield/, `${path}: ainda cede o canto`);
+  const panels = read("../components/settings/storefront/storefront-panels.css");
+  const pager = panels.match(/\n\.sfx-pvnav \{([^}]*)\}/);
+  assert.ok(pager, "a regra base do paginador existe");
+  assert.doesNotMatch(pager[1], /padding-(?:right|inline-end)/, "o paginador nao recua para canto nenhum");
+  assert.doesNotMatch(panels, /\.sfx-pvnav \{\s*padding-right/, "nem no celular nem no tablet");
+  assert.doesNotMatch(panels, /\.sfx-foot \{\s*padding-right: 5rem;/, "o rodape do tablet nao guarda o canto");
+  // As duas setas tem o mesmo tamanho e o rotulo cresce entre elas: o centro
+  // do rotulo e o centro da coluna, que e onde o celular esta.
+  const preview = read("../components/settings/storefront/preview/StorefrontPreview.tsx");
+  const nav = preview.slice(preview.indexOf('<div className="sfx-pvnav">'), preview.indexOf("</div>", preview.indexOf('<div className="sfx-pvnav">')));
+  assert.equal((nav.match(/className="sfx-btn sfx-btn--icon sfx-btn--ghost"/g) ?? []).length, 2);
+  assert.match(panels, /\.sfx-pvnav__scr \{\s*flex: 1;/);
+  const home = read("../components/settings/storefront/storefront-home.css");
+  assert.doesNotMatch(home, /\.sfx-mfoot \{[^}]*padding-right/, "o rodape do Inicio no celular usa a largura inteira");
+  assert.doesNotMatch(home, /\.sfx-strip \{\s*margin-right: 5\.5rem;/);
+  assert.doesNotMatch(home, /\.sfx-journey \{\s*padding-bottom: 4\.5rem;/);
 });
 
 /*

@@ -168,80 +168,11 @@
   }
 }
 
-/*
- * A IDENTIDADE SOBRE A CAPA (Onda Beleza, diretiva 1). O bloco de identidade
- * virou um CARTAO branco que SOBREPOE a base da capa em 40px — o gesto
- * iFood/Uber Eats que assenta a marca sobre a foto. Quem sobe agora e o
- * cartao inteiro, nao so a logo; o irmao adjacente continua sendo o teste de
- * existencia da capa.
- */
-.shop-cover + .shop-identity {
-  margin-top: -2.5rem;
-  padding-top: 0;
-}
-
 /* --- Identidade da loja ------------------------------------------------- */
-/*
- * SEM CAPA, a marca abraca o topo mesmo assim: uma FAIXA de fundo suave da
- * marca (~120px) atras do cartao. E um irmao/fundo do container — NUNCA um
- * ancestral de texto, entao a catraca de contraste nem a ve; quem carrega o
- * texto e o cartao branco por cima.
- */
-.shop-identity__band {
-  width: 100%;
-  height: 7.5rem;
-  background: var(--store-brand-soft);
-}
 
-.shop-identity__band + .shop-identity {
-  margin-top: -3.5rem;
-  padding-top: 0;
-}
-
-.shop-identity {
-  /* Acima do scrim/da faixa: o cartao e quem pinta por ultimo. */
-  position: relative;
-  z-index: 2;
-  padding: 1.25rem var(--shop-gutter) 0.75rem;
-  max-width: 84rem;
-  margin: 0 auto;
-}
-
-/*
- * O CARTAO DE IDENTIDADE: superficie, raio grande, sombra media e padding
- * generoso. E ele que da presenca ao topo — o cabecalho cru sobre o papel era
- * exatamente o "vazio" vetado pelo dono.
- */
-.shop-identity__inner {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  /*
-   * space-5 com TETO de 6vw, medido no gate: com texto a 200% o rem dobra e
-   * um padding de 96px somado ao botao "Informacoes" (nowrap) empurrava o
-   * min-content do cabecalho a 398-413px num viewport de 390 — overflow
-   * horizontal GLOBAL, a falha de reflow da WCAG. 6vw = 23,4px em 390px
-   * (o proprio space-5 em escala normal) e nao cresce com a fonte.
-   */
-  padding: min(var(--store-space-5), 6vw);
-  border-radius: var(--store-radius-lg);
-  background: var(--store-surface);
-  box-shadow: var(--store-shadow-md);
-  /*
-   * QUEBRA DE LINHA, e nao uma fileira rigida.
-   *
-   * Com o botao "Informacoes" na ponta, o gate de navegador mediu **133px de
-   * transbordo horizontal em 390px com o texto a 200%** — a pagina inteira
-   * passava a rolar de lado, que e a falha de reflow da WCAG e nao um detalhe
-   * estetico. Numa fileira sem quebra, o botao nao tem para onde ir: ele empurra
-   * o proprio cabecalho para fora da tela.
-   *
-   * Deixando quebrar, o botao desce para a linha de baixo quando o texto cresce,
-   * e a leitura continua numa coluna so.
-   */
-  flex-wrap: wrap;
-}
-
+/* A marca da loja (logo, ou as iniciais no campo de cor). O cartao de
+   identidade da v2 que a envolvia saiu na R3 (m19): a home, a barra compacta e
+   a entrada desenham a marca sem ele. */
 .shop-mark {
   flex: 0 0 auto;
   width: 3.25rem;
@@ -268,124 +199,6 @@
   font-size: var(--store-text-label);
 }
 
-/*
- * A LOGO DO CARTAO DE IDENTIDADE: 88px, com anel da superficie e sombra —
- * presenca de marca, nao um favicon. Escopo em `.shop-identity` de proposito:
- * a barra compacta usa a mesma `.shop-mark` em 2rem e nao pode engordar.
- * O anel entra pelo box-shadow (primeira camada) para nao mexer na caixa.
- */
-.shop-identity .shop-mark {
-  width: 5.5rem;
-  height: 5.5rem;
-  border-radius: var(--store-radius-md);
-  /* Sombra media DIRETO na marca: um anel da cor do proprio cartao era
-     invisivel nos dois temas (no-op apontado pela auditoria). */
-  box-shadow: var(--store-shadow-md);
-}
-
-.shop-identity .shop-mark.is-fallback {
-  font-size: var(--store-text-title);
-}
-
-.shop-identity__text {
-  min-width: 0;
-  /* Cresce e ENCOLHE: sem o `1 1`, o bloco de texto mantinha a largura do
-     conteudo e nao sobrava espaco para o botao caber na mesma linha. */
-  flex: 1 1 10rem;
-}
-
-.shop-identity h1 {
-  margin: 0;
-  font-family: var(--ros-font-display);
-  font-size: var(--store-text-title);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ros-ink);
-  line-height: 1.15;
-}
-
-/* O nome em TEXT-HERO (diretiva 1). O terceiro seletor de classe existe para
-   vencer o `.shop h1` do invariante de acessibilidade (mesma especificidade
-   que `.shop-identity h1`, e aquela folha carrega por ultimo). */
-.shop .shop-identity h1 {
-  font-size: var(--store-text-hero);
-  line-height: 1.1;
-}
-
-.shop-identity__ops {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.3rem 0 0;
-  font-size: var(--store-text-support);
-  font-weight: 600;
-  color: var(--ros-ink);
-}
-
-/*
- * A LINHA DE STATUS EM PILULAS CHEIAS (diretiva 1): "Aberto agora" numa
- * pilula verde solida-suave e o prazo numa pilula neutra. O separador "·"
- * morre SO aqui — entre pilulas ele e ruido; o `:not([class])` poupa o
- * esqueleto do estado pendente, que tambem e um span[aria-hidden].
- */
-.shop-identity__ops {
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.shop-identity__ops > span[aria-hidden]:not([class]) {
-  display: none;
-}
-
-.shop-identity__ops .shop-state-dot {
-  padding: 0.3rem 0.75rem;
-  border-radius: var(--store-radius-pill);
-  font-weight: 700;
-}
-
-/* Texto --store-success sobre --store-success-soft: 6,16:1 claro / 7,22:1
-   escuro — medidos nos tokens, os fundos sao SOLIDOS por isso. */
-.shop-identity__ops .shop-state-dot.is-open {
-  background: var(--store-success-soft);
-  color: var(--store-success);
-}
-
-/* Fechado: pilula neutra sobre a TINTA da propria tinta (8% do ink compoe
-   sobre qualquer superficie — auditoria: o elevado media 1,11:1 contra o
-   cartao e sumia). Muted sobre a tinta: 5,10:1 claro / 5,52:1 escuro. */
-.shop-identity__ops .shop-state-dot.is-closed {
-  background: color-mix(in srgb, var(--store-text) 8%, transparent);
-  border: 1px solid var(--store-border-ui);
-  color: var(--store-text-muted);
-}
-
-/* O prazo ("20-40 min") em pilula neutra: tinta + borda de controle. Ink
-   sobre a tinta: 14,93:1 claro / 11,64:1 escuro. */
-.shop-ops-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.3rem 0.75rem;
-  border: 1px solid var(--store-border-ui);
-  border-radius: var(--store-radius-pill);
-  background: color-mix(in srgb, var(--store-text) 8%, transparent);
-  color: var(--store-text);
-}
-
-.shop-identity__meta {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.15rem 0 0;
-  font-size: var(--store-text-label);
-  color: var(--ros-ink-muted);
-}
-
-.shop-identity__ops > span[aria-hidden],
-.shop-identity__meta > span[aria-hidden] {
-  color: var(--ros-ink-faint);
-}
-
 /* Estado: ponto + palavra. Cor sozinha nao comunica para quem nao distingue. */
 .shop-state-dot {
   display: inline-flex;
@@ -405,16 +218,6 @@
 }
 .shop-state-dot.is-closed {
   color: var(--ros-ink-muted);
-}
-
-.shop-identity__notice {
-  max-width: 84rem;
-  margin: 0.75rem 0 0;
-  padding: 0.625rem 0.875rem;
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-brand-soft);
-  color: var(--ros-ink);
-  font-size: var(--store-text-support);
 }
 
 /* --- Barra reduzida ----------------------------------------------------- */
@@ -1024,7 +827,6 @@
   color: hsl(var(--h, 20) 62% 82%);
   background: hsl(var(--h, 20) 34% 24%);
 }
-
 
 .shop-card__action {
   position: absolute;
@@ -1734,7 +1536,6 @@
   background: hsl(var(--h, 20) 34% 24%);
 }
 
-
 .shop-conf__price {
   display: flex;
   align-items: baseline;
@@ -2129,109 +1930,6 @@
   font-weight: 700;
 }
 
-/* ---------------------------------------------------------------------------
-   D3 — "PEDIR DE NOVO". A lista dos ultimos pedidos DESTE aparelho.
-
-   Fica no topo do cardapio, acima das categorias, porque e ali que o cliente
-   que volta decide o que vai pedir. Discreta de proposito: quem chega pela
-   primeira vez nao ve nada (a secao so existe se houver historico), e quem
-   volta encontra o pedido de sempre a um toque, sem conta e sem login.
-   --------------------------------------------------------------------------- */
-.shop-past {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.875rem;
-  margin-bottom: 0.875rem;
-  border-radius: var(--ros-radius-md);
-  border: 1px solid var(--ros-border);
-  background: var(--shop-elev-1);
-}
-
-.shop-past__head h2 {
-  margin: 0;
-  font-size: var(--store-text-support);
-  font-weight: 700;
-  color: var(--ros-ink);
-}
-
-.shop-past__head p {
-  margin: 0.125rem 0 0;
-  font-size: var(--store-text-label);
-  color: var(--ros-ink-muted);
-}
-
-.shop-past__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/* Fatos a esquerda, acoes a direita — e em tela estreita as acoes descem para
-   a linha de baixo INTEIRAS, em vez de espremer dois botoes em 40px cada. */
-.shop-past__item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: var(--ros-radius-sm);
-  border: 1px solid var(--ros-border);
-  background: var(--shop-surface);
-}
-
-.shop-past__facts {
-  display: flex;
-  flex-direction: column;
-  min-width: 8rem;
-}
-
-.shop-past__facts strong {
-  font-size: var(--store-text-support);
-  color: var(--ros-ink);
-}
-
-.shop-past__facts span {
-  font-size: var(--store-text-label);
-  color: var(--ros-ink-muted);
-}
-
-.shop-past__actions {
-  display: flex;
-  gap: 0.5rem;
-  flex: 1 1 auto;
-  justify-content: flex-end;
-}
-
-/* Os dois botoes mantem o alvo de toque de 44px; `width: auto` desfaz o
-   `width: 100%` que `.shop-btn` usa quando ele e o CTA de uma tela — e
-   coadjuvante nao herda os 52px nem a sombra do CTA principal. */
-.shop-past__actions .shop-btn {
-  width: auto;
-  min-height: 2.5rem;
-  padding: 0 0.875rem;
-  font-size: var(--store-text-support);
-  border-radius: var(--ros-radius-sm);
-  box-shadow: none;
-}
-
-/* A porta de saida. Dado guardado no aparelho de uma pessoa precisa dela
-   VISIVEL — a mesma decisao de "esquecer meus dados" no checkout. */
-.shop-past__forget {
-  align-self: flex-start;
-  padding: 0.25rem 0;
-  border: none;
-  background: none;
-  color: var(--ros-ink-muted);
-  font-size: var(--store-text-label);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 /* Aviso de mudanca no pedido: precisa ser lido, nao decorado. O `#b7791f`
    cru que morava aqui era o UNICO hex semantico fora dos tokens — e sumia no
    escuro; `--store-warning` acompanha o tema (E10). Fundo em mix SOLIDO
@@ -2357,13 +2055,6 @@
   animation: shop-shimmer 1.4s linear infinite;
 }
 
-/* A MESMA caixa da logo real do cartao de identidade (5.5rem): esqueleto de
-   outra medida viraria salto de layout quando os dados chegassem. */
-.shop-skeleton--logo {
-  width: 5.5rem;
-  height: 5.5rem;
-  border-radius: var(--ros-radius-md);
-}
 .shop-skeleton--title {
   width: 11rem;
   height: 1.25rem;
@@ -2392,20 +2083,6 @@
   height: calc(var(--store-tap-min) + 0.625rem);
   border-radius: var(--store-radius-pill);
 }
-/* O lugar do estado da loja enquanto o status nao chegou: um pill com a
-   LARGURA do rotulo final ("Aberto agora"), para a linha de operacao nascer
-   com a geometria em que vai ficar. A frase "Conferindo se esta aberto"
-   quebrava a linha e o encolhimento para o rotulo final media 0.125 de CLS
-   no gate — o texto segue no .shop-sr ao lado, so para o leitor de tela.
-   Altura menor que a linha de texto vizinha de proposito: e o prazo quem
-   define a altura da fileira, entao o pill nao adiciona um pixel. */
-.shop-ops-pending {
-  display: inline-block;
-  inline-size: 5.5rem;
-  block-size: 0.75rem;
-  border-radius: var(--store-radius-pill);
-}
-
 @keyframes shop-shimmer {
   to {
     background-position: -200% 0;
@@ -2487,29 +2164,6 @@
  * decide uma compra.
  */
 
-/* O botao que abre a gaveta. Fica na ponta do cabecalho, alinhado ao nome, e
-   nao numa terceira linha: o cabecalho ja tinha tres. */
-.shop-identity__info {
-  /* `0 1 auto` e nao `0 0 auto`: pode encolher antes de forcar a quebra. */
-  flex: 0 1 auto;
-  margin-inline-start: auto;
-  align-self: center;
-  white-space: nowrap;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-pill);
-  background: transparent;
-  color: var(--ros-ink);
-  font-family: inherit;
-  font-size: var(--store-text-support);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.shop-identity__info:hover {
-  background: var(--ros-surface-soft);
-}
-
 /* A gaveta de informacoes — conteudo dentro do `Sheet`, que ja traz painel,
    foco preso e fechamento. Aqui so o ritmo vertical do texto. */
 .shop-info {
@@ -2529,10 +2183,6 @@
   margin: 0;
   color: var(--ros-ink-muted);
   line-height: 1.55;
-}
-
-.shop-info__hint {
-  font-size: var(--store-text-support);
 }
 
 /* Alvo de 2.75rem porque telefone e "como chegar" sao tocados com pressa, e
@@ -2828,7 +2478,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--store-brand);
 }
-
 
 /* ======================================================================= *
  * ONDA 1 - FUNDACAO DA REPAGINADA (27/08/2026)                            *
@@ -3200,8 +2849,7 @@
   outline-offset: -3px;
 }
 
-.shop-fulfillment:disabled .shop-choice,
-.shop-schedule:disabled .shop-choice {
+.shop-fulfillment:disabled .shop-choice {
   cursor: not-allowed;
 }
 
@@ -3325,14 +2973,6 @@
   }
 }
 
-/* O cartao de identidade: luz de topo + fio + a sombra que ja tinha. */
-:root[data-theme='dark'] .shop-identity__inner {
-  box-shadow:
-    inset 0 1px 0 rgba(245, 241, 234, 0.07),
-    0 0 0 1px var(--store-hairline),
-    var(--store-shadow-md);
-}
-
 :root[data-theme='dark'] .shop-aside__panel {
   box-shadow:
     0 0 0 1px var(--store-hairline),
@@ -3415,13 +3055,6 @@
       background: var(--store-surface-raised);
       box-shadow: var(--ros-shadow-sm);
     }
-  }
-
-  :root[data-theme='auto'] .shop-identity__inner {
-    box-shadow:
-      inset 0 1px 0 rgba(245, 241, 234, 0.07),
-      0 0 0 1px var(--store-hairline),
-      var(--store-shadow-md);
   }
 
   :root[data-theme='auto'] .shop-aside__panel {

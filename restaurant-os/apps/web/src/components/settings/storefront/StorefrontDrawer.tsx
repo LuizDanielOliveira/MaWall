@@ -1,6 +1,5 @@
 import {
   Suspense,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -8,7 +7,6 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, Eye, LoaderCircle, TriangleAlert, X } from "lucide-react";
-import { sinapseLauncherYieldRef } from "../../layout/sinapse-launcher-yield";
 import { STOREFRONT_PANELS, type StorefrontPanelId } from "./areas";
 import { useStorefrontEngine } from "./engine-context";
 import {
@@ -31,8 +29,9 @@ import { StorefrontIcon } from "./storefront-icons";
  * dono) ao abrir, fica preso dentro enquanto ela esta aberta, Esc fecha (ou,
  * com rascunho composto, pergunta no rodape) e, ao fechar, volta para o cartao
  * que a abriu. A gaveta mora DENTRO do palco e encosta na previa: no desktop
- * ela nao cobre o celular e nao esconde o botao da Sinapse; no celular ela vira
- * folha cheia, e so ai a Sinapse cede o canto (decisao do dono, 02/10).
+ * ela nao cobre o celular; no celular ela vira folha cheia. Nao ha mais canto
+ * a ceder: o botao flutuante da Sinapse saiu do painel (decisao do dono,
+ * 03/10/2026), e a gaveta nao reserva nem esconde nada por ele.
  *
  * Os paineis ja visitados continuam montados e escondidos: o que um bloco
  * antigo guarda em memoria (um formulario de cupom pela metade) nao some ao
@@ -126,14 +125,6 @@ export function StorefrontDrawer({
 
   const dialog = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const yieldCorner = shell.mobile && Boolean(open);
-  const setDialog = useCallback(
-    (node: HTMLElement | null) => {
-      dialog.current = node;
-      return yieldCorner ? sinapseLauncherYieldRef(node) : undefined;
-    },
-    [yieldCorner],
-  );
 
   // O foco vai para a pergunta do dono quando o painel abre ou troca — a
   // menos que algo DENTRO da gaveta ja o tenha recebido nesse meio quadro
@@ -205,7 +196,7 @@ export function StorefrontDrawer({
         />
       ) : null}
       <section
-        ref={setDialog}
+        ref={dialog}
         className={`sfx-drawer${def ? ` sfx-tone--${def.area}` : ""}`}
         role="dialog"
         aria-modal="true"

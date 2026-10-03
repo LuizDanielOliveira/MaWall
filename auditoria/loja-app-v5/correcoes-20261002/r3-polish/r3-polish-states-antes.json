@@ -1,0 +1,1166 @@
+{
+  "status": "failed",
+  "gate": "menu-browser-quality (--only-message-states)",
+  "sourceSha": "8a4c73550719d319ceb4235e155c1971fdee95b0",
+  "browser": "Chrome/154.0.8037.95",
+  "artifact": "../../../../AppData/Local/Temp/claude/C--Users-Luiz-Documents-GitHub-MaWall/3af1ba94-91c0-454b-8072-d8dffe519426/scratchpad/polish-before-dist",
+  "artifactFreshness": {
+    "builtAt": "2026-10-03T04:59:33.830Z",
+    "newestSourceAt": "2026-10-03T05:43:19.928Z",
+    "stale": true,
+    "staleByMinutes": 44,
+    "note": "o codigo-fonte mudou DEPOIS deste build: os numeros abaixo sao do artefato, nao do fonte. Reconstrua (pnpm --filter @restaurant-os/menu build) antes de congelar baseline."
+  },
+  "failures": [
+    "duas linhas: fechada-hoje@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+    "duas linhas: fechada-hoje@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-hoje@360-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+    "duas linhas: fechada-hoje@360-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-hoje@390-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+    "duas linhas: fechada-hoje@390-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-hoje@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+    "duas linhas: fechada-hoje@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-amanha@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre amanhã às 06:00Você pode ver \"",
+    "duas linhas: fechada-amanha@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre amanhã às 06:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-amanha@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre amanhã às 06:00Você pode ver \"",
+    "duas linhas: fechada-amanha@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre amanhã às 06:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-outro-dia@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre domingo às 18:00Você pode ver\"",
+    "duas linhas: fechada-outro-dia@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre domingo às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-outro-dia@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre domingo às 18:00Você pode ver\"",
+    "duas linhas: fechada-outro-dia@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre domingo às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: pausada@360-light: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+    "duas linhas: pausada@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: pausada@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+    "duas linhas: pausada@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-sem-horario@360-light: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+    "duas linhas: fechada-sem-horario@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: fechada-sem-horario@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+    "duas linhas: fechada-sem-horario@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")",
+    "duas linhas: status-velho@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Estamos conferindo se a loja está aceitando pedidos.Você pod\"",
+    "duas linhas: status-velho@360-light: o aviso nao e o do estado (\"Estamos conferindo se a loja está aceitando pedidos.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")",
+    "duas linhas: status-velho@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Estamos conferindo se a loja está aceitando pedidos.Você pod\"",
+    "duas linhas: status-velho@390-dark: o aviso nao e o do estado (\"Estamos conferindo se a loja está aceitando pedidos.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")",
+    "duas linhas: sem-pedidos@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Esta loja não está recebendo pedidos pelo site agora.Você po\"",
+    "duas linhas: sem-pedidos@360-light: o aviso nao e o do estado (\"Esta loja não está recebendo pedidos pelo site agora.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")",
+    "duas linhas: sem-pedidos@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Esta loja não está recebendo pedidos pelo site agora.Você po\"",
+    "duas linhas: sem-pedidos@390-dark: o aviso nao e o do estado (\"Esta loja não está recebendo pedidos pelo site agora.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")",
+    "duas linhas: mesa-nao-achada@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+    "duas linhas: mesa-nao-achada@360-light: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@360-light: texto a -18 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@360-light: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")",
+    "duas linhas: mesa-nao-achada@360-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+    "duas linhas: mesa-nao-achada@360-dark: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@360-dark: texto a -18 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@360-dark: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")",
+    "duas linhas: mesa-nao-achada@390-light: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+    "duas linhas: mesa-nao-achada@390-light: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@390-light: texto a -12 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@390-light: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")",
+    "duas linhas: mesa-nao-achada@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+    "duas linhas: mesa-nao-achada@390-dark: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@390-dark: texto a -12 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+    "duas linhas: mesa-nao-achada@390-dark: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")",
+    "duas linhas: mesa-desligada@360-light: o aviso nao e o do estado (\"Identificando a mesa…\")",
+    "duas linhas: mesa-desligada@390-dark: o aviso nao e o do estado (\"Identificando a mesa…\")",
+    "duas linhas: sacola-no-topo@360-light: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+    "duas linhas: sacola-no-topo@360-light: o numero da sacola encosta na borda da pilula (1 px)",
+    "duas linhas: sacola-no-topo@360-dark: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+    "duas linhas: sacola-no-topo@360-dark: o numero da sacola encosta na borda da pilula (1 px)",
+    "duas linhas: sacola-no-topo@390-light: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+    "duas linhas: sacola-no-topo@390-light: o numero da sacola encosta na borda da pilula (1 px)",
+    "duas linhas: sacola-no-topo@390-dark: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+    "duas linhas: sacola-no-topo@390-dark: o numero da sacola encosta na borda da pilula (1 px)",
+    "duas linhas: cartao-fechado@360-light: mensagem com 3 linhas (maximo 2): <p.shop-card__blocked> \"A loja está fechada e não aceita pedidos agora. Dá para esco\"",
+    "duas linhas: cartao-fechado@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+    "duas linhas: cartao-fechado@390-dark: mensagem com 3 linhas (maximo 2): <p.shop-card__blocked> \"A loja está fechada e não aceita pedidos agora. Dá para esco\""
+  ],
+  "messageStates": [
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-360-claro.png",
+      "violations": [
+        "fechada-hoje@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+        "fechada-hoje@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-360-escuro.png",
+      "violations": [
+        "fechada-hoje@360-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+        "fechada-hoje@360-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-390-claro.png",
+      "violations": [
+        "fechada-hoje@390-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+        "fechada-hoje@390-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-390-escuro.png",
+      "violations": [
+        "fechada-hoje@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre hoje às 18:00Você pode ver o \"",
+        "fechada-hoje@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre hoje às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre amanhã às 06:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre amanhã às 06:00Você pode ver \"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-amanha-360-claro.png",
+      "violations": [
+        "fechada-amanha@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre amanhã às 06:00Você pode ver \"",
+        "fechada-amanha@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre amanhã às 06:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre amanhã às 06:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre amanhã às 06:00Você pode ver \"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-amanha-390-escuro.png",
+      "violations": [
+        "fechada-amanha@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre amanhã às 06:00Você pode ver \"",
+        "fechada-amanha@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre amanhã às 06:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre domingo às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre domingo às 18:00Você pode ver\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-outro-dia-360-claro.png",
+      "violations": [
+        "fechada-outro-dia@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre domingo às 18:00Você pode ver\"",
+        "fechada-outro-dia@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Abre domingo às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "A loja está fechada agora.Abre domingo às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre domingo às 18:00Você pode ver\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-outro-dia-390-escuro.png",
+      "violations": [
+        "fechada-outro-dia@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Abre domingo às 18:00Você pode ver\"",
+        "fechada-outro-dia@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Abre domingo às 18:00Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "pausada-360-claro.png",
+      "violations": [
+        "pausada@360-light: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+        "pausada@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "pausada-390-escuro.png",
+      "violations": [
+        "pausada@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+        "pausada@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-sem-horario-360-claro.png",
+      "violations": [
+        "fechada-sem-horario@360-light: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+        "fechada-sem-horario@360-light: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-sem-horario-390-escuro.png",
+      "violations": [
+        "fechada-sem-horario@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+        "fechada-sem-horario@390-dark: o aviso nao e o do estado (\"A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.\")"
+      ]
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Estamos conferindo se a loja está aceitando pedidos.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Estamos conferindo se a loja está aceitando pedidos.Você pod\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "status-velho-360-claro.png",
+      "violations": [
+        "status-velho@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Estamos conferindo se a loja está aceitando pedidos.Você pod\"",
+        "status-velho@360-light: o aviso nao e o do estado (\"Estamos conferindo se a loja está aceitando pedidos.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")"
+      ]
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Estamos conferindo se a loja está aceitando pedidos.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Estamos conferindo se a loja está aceitando pedidos.Você pod\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "status-velho-390-escuro.png",
+      "violations": [
+        "status-velho@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Estamos conferindo se a loja está aceitando pedidos.Você pod\"",
+        "status-velho@390-dark: o aviso nao e o do estado (\"Estamos conferindo se a loja está aceitando pedidos.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")"
+      ]
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Esta loja não está recebendo pedidos pelo site agora.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Esta loja não está recebendo pedidos pelo site agora.Você po\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "sem-pedidos-360-claro.png",
+      "violations": [
+        "sem-pedidos@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Esta loja não está recebendo pedidos pelo site agora.Você po\"",
+        "sem-pedidos@360-light: o aviso nao e o do estado (\"Esta loja não está recebendo pedidos pelo site agora.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")"
+      ]
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Esta loja não está recebendo pedidos pelo site agora.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Esta loja não está recebendo pedidos pelo site agora.Você po\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "sem-pedidos-390-escuro.png",
+      "violations": [
+        "sem-pedidos@390-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"Esta loja não está recebendo pedidos pelo site agora.Você po\"",
+        "sem-pedidos@390-dark: o aviso nao e o do estado (\"Esta loja não está recebendo pedidos pelo site agora.Você pode ver o cardápio; o envio fica bloqueado até o status voltar.\")"
+      ]
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para enviar seu pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": -18,
+          "height": 60
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-360-claro.png",
+      "violations": [
+        "mesa-nao-achada@360-light: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+        "mesa-nao-achada@360-light: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+        "mesa-nao-achada@360-light: texto a -18 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+        "mesa-nao-achada@360-light: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")"
+      ]
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para enviar seu pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+          "lines": 4
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": -18,
+          "height": 60
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-360-escuro.png",
+      "violations": [
+        "mesa-nao-achada@360-dark: mensagem com 4 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+        "mesa-nao-achada@360-dark: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+        "mesa-nao-achada@360-dark: texto a -18 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+        "mesa-nao-achada@360-dark: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")"
+      ]
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para enviar seu pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": -12,
+          "height": 60
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-390-claro.png",
+      "violations": [
+        "mesa-nao-achada@390-light: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+        "mesa-nao-achada@390-light: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+        "mesa-nao-achada@390-light: texto a -12 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+        "mesa-nao-achada@390-light: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")"
+      ]
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para enviar seu pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": -12,
+          "height": 60
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-390-escuro.png",
+      "violations": [
+        "mesa-nao-achada@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso> \"Não foi possível identificar esta mesa. Tente novamente ou p\"",
+        "mesa-nao-achada@390-dark: rotulo do botao quebra em 2 linhas: <button> \"Tentar novamente\"",
+        "mesa-nao-achada@390-dark: texto a -12 px da borda do botao (minimo 8): <button> \"Tentar novamente\"",
+        "mesa-nao-achada@390-dark: o aviso nao e o do estado (\"Não foi possível identificar esta mesa. Tente novamente ou peça ajuda à loja.Tentar novamente\")"
+      ]
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Identificando a mesa…",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Identificando a mesa…\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-desligada-360-claro.png",
+      "violations": [
+        "mesa-desligada@360-light: o aviso nao e o do estado (\"Identificando a mesa…\")"
+      ]
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Identificando a mesa…",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Identificando a mesa…\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-desligada-390-escuro.png",
+      "violations": [
+        "mesa-desligada@390-dark: o aviso nao e o do estado (\"Identificando a mesa…\")"
+      ]
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": 448,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"vale até 31/10mínimo R$ 20,00\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 83,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": 448,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"vale até 31/10mínimo R$ 20,00\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 83,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": 451,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"vale até 31/10mínimo R$ 20,00\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 98,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": 451,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"vale até 31/10mínimo R$ 20,00\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 98,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 283,
+          "right": 31,
+          "top": 8,
+          "width": 46,
+          "height": 44,
+          "countInside": false,
+          "countRightInset": 1
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 1,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-360-claro.png",
+      "violations": [
+        "sacola-no-topo@360-light: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+        "sacola-no-topo@360-light: o numero da sacola encosta na borda da pilula (1 px)"
+      ]
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 283,
+          "right": 31,
+          "top": 8,
+          "width": 46,
+          "height": 44,
+          "countInside": false,
+          "countRightInset": 1
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 1,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-360-escuro.png",
+      "violations": [
+        "sacola-no-topo@360-dark: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+        "sacola-no-topo@360-dark: o numero da sacola encosta na borda da pilula (1 px)"
+      ]
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 313,
+          "right": 31,
+          "top": 8,
+          "width": 46,
+          "height": 44,
+          "countInside": false,
+          "countRightInset": 1
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 1,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-390-claro.png",
+      "violations": [
+        "sacola-no-topo@390-light: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+        "sacola-no-topo@390-light: o numero da sacola encosta na borda da pilula (1 px)"
+      ]
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 313,
+          "right": 31,
+          "top": 8,
+          "width": 46,
+          "height": 44,
+          "countInside": false,
+          "countRightInset": 1
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 1,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-390-escuro.png",
+      "violations": [
+        "sacola-no-topo@390-dark: texto a 1 px da borda do botao (minimo 8): <button.shop-sticky__action.is-order> \"15\"",
+        "sacola-no-topo@390-dark: o numero da sacola encosta na borda da pilula (1 px)"
+      ]
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<p.shop-card__blocked> \"A loja está fechada e não aceita pedidos agora. Dá para esco\"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "cartao-fechado-360-claro.png",
+      "violations": [
+        "cartao-fechado@360-light: mensagem com 3 linhas (maximo 2): <p.shop-card__blocked> \"A loja está fechada e não aceita pedidos agora. Dá para esco\""
+      ]
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "A loja está fechada agora.Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+          "lines": 3
+        },
+        {
+          "kind": "message",
+          "element": "<p.shop-card__blocked> \"A loja está fechada e não aceita pedidos agora. Dá para esco\"",
+          "lines": 3
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "cartao-fechado-390-escuro.png",
+      "violations": [
+        "cartao-fechado@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-home-aviso.is-closed> \"A loja está fechada agora.Você pode ver o cardápio, mas não \"",
+        "cartao-fechado@390-dark: mensagem com 3 linhas (maximo 2): <p.shop-card__blocked> \"A loja está fechada e não aceita pedidos agora. Dá para esco\""
+      ]
+    }
+  ]
+}

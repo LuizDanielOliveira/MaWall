@@ -1,0 +1,121 @@
+node : $ node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core
+No linha:1 caractere:562
++ ... build.txt'; node ./scripts/check-frontend-contracts.mjs --app=menu -- ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ node ../../sc...t-os/money-core:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+build-injected-deps: construir (invocacao direta (Railway, portao local, dev): ninguem construiu os pacotes antes): @restaurant-os/money-core
+$ tsc -p tsconfig.json
+$ tsc -b && vite build && vite build --config vite.courier.config.ts
+vite v8.3.0 building client environment for production...
+transforming...
+✓ 227 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/version.json                                                   0.18 kB │ gzip:   0.16 kB
+dist/3ds.js                                                         1.15 kB
+dist/index.html                                                     2.70 kB │ gzip:   1.21 kB
+dist/assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2     6.71 kB
+dist/assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2    9.32 kB
+dist/assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2     18.94 kB
+dist/assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2    19.58 kB
+dist/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2         22.28 kB
+dist/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2        34.70 kB
+dist/assets/TrackingScreen-COFD-Hwf.css                             0.68 kB │ gzip:   0.32 kB
+dist/assets/AddressStep-_JKZa2Zz.css                                0.96 kB │ gzip:   0.41 kB
+dist/assets/shop-wallet-Fa6A65jy.css                                1.17 kB │ gzip:   0.44 kB
+dist/assets/PrivacyNotice-BKQ-eoC_.css                              1.42 kB │ gzip:   0.52 kB
+dist/assets/DoneScreen-ByBzQtnI.css                                 1.86 kB │ gzip:   0.61 kB
+dist/assets/CardPaymentForm-CZgTTYmR.css                            3.12 kB │ gzip:   1.00 kB
+dist/assets/CouponRefusalNotice-DMMPDDD8.css                        4.04 kB │ gzip:   1.03 kB
+dist/assets/OrdersScreen-BVGUNDcW.css                               4.21 kB │ gzip:   1.08 kB
+dist/assets/TableCheckoutScreen-DEo8sMtw.css                        6.05 kB │ gzip:   1.45 kB
+dist/assets/StoryViewer-_HJcnoiM.css                                6.12 kB │ gzip:   1.69 kB
+dist/assets/CouponsScreen-S1BLfpol.css                              6.19 kB │ gzip:   1.57 kB
+dist/assets/AccountScreen-DNW1SSWU.css                              7.47 kB │ gzip:   1.89 kB
+dist/assets/CheckoutScreen-BWes1AB_.css                            17.62 kB │ gzip:   3.63 kB
+dist/assets/index-i51kv3ag.css                                    221.05 kB │ gzip:  37.41 kB
+dist/assets/rolldown-runtime-BpQH8Ho1.js                            0.22 kB │ gzip:   0.19 kB
+dist/assets/device-session-eb5UHxfg.js                              0.54 kB │ gzip:   0.37 kB
+dist/assets/device-profile-uMexMMAL.js                              0.57 kB │ gzip:   0.38 kB
+dist/assets/copy-text-frHzTjap.js                                   0.59 kB │ gzip:   0.37 kB
+dist/assets/OrderFreshness-JbheKj6A.js                              0.80 kB │ gzip:   0.46 kB
+dist/assets/StoreInfoDrawer-BFqxBpwU.js                             0.99 kB │ gzip:   0.43 kB
+dist/assets/catalog-footer-BNbJUZU2.js                              1.07 kB │ gzip:   0.59 kB
+dist/assets/table-lifecycle-DT9oRJjg.js                             1.34 kB │ gzip:   0.61 kB
+dist/assets/CaptchaDialog-ABOGa0UE.js                               1.51 kB │ gzip:   0.79 kB
+dist/assets/WelcomeCouponPopup-BSXxbe_C.js                          2.03 kB │ gzip:   0.90 kB
+dist/assets/strings-catalog-BlSOWPW4.js                             2.23 kB │ gzip:   1.08 kB
+dist/assets/catalog-draft-CYXyAgPk.js                               2.32 kB │ gzip:   0.94 kB
+dist/assets/PixScreen-_GDCDIDa.js                                   2.43 kB │ gzip:   1.09 kB
+dist/assets/api-catalog-CvwDMlBM.js                                 2.56 kB │ gzip:   1.18 kB
+dist/assets/shop-wallet-BklVhuXt.js                                 2.64 kB │ gzip:   1.31 kB
+dist/assets/api-order-context-DYIU91g-.js                           2.75 kB │ gzip:   1.19 kB
+dist/assets/api-review-t7Ljne2Q.js                                  2.79 kB │ gzip:   1.06 kB
+dist/assets/BranchSwitcher-CXi6tHqp.js                              3.05 kB │ gzip:   1.38 kB
+dist/assets/PrivacyNotice-CmtN93AI.js                               3.44 kB │ gzip:   1.57 kB
+dist/assets/OrderHeader-DpE29ajj.js                                 3.48 kB │ gzip:   1.55 kB
+dist/assets/AccountWallet-DU2rWFZF.js                               4.87 kB │ gzip:   1.99 kB
+dist/assets/BuilderScreen-DyCagNvh.js                               5.15 kB │ gzip:   1.91 kB
+dist/assets/CouponRefusalNotice-B4L-Vv69.js                         5.43 kB │ gzip:   1.76 kB
+dist/assets/StoryViewer-BejxGN6n.js                                 5.87 kB │ gzip:   2.24 kB
+dist/assets/store-secondary-text-CoBRJDAL.js                        6.63 kB │ gzip:   2.81 kB
+dist/assets/OrderPanel-CGg28b8q.js                                  6.91 kB │ gzip:   2.28 kB
+dist/assets/RateScreen-BqcqbAU7.js                                  6.92 kB │ gzip:   2.40 kB
+dist/assets/CouponsScreen-BBKxceQs.js                               7.14 kB │ gzip:   2.54 kB
+dist/assets/AccountCardPaymentForm-DQSoOZkr.js                      7.81 kB │ gzip:   2.91 kB
+dist/assets/ProductScreen-Ba14gOHp.js                               9.93 kB │ gzip:   3.72 kB
+dist/assets/TableCheckoutScreen-4x48a0Dc.js                        10.41 kB │ gzip:   3.36 kB
+dist/assets/TrackingScreen-DhyrlJtS.js                             11.38 kB │ gzip:   3.77 kB
+dist/assets/DoneScreen-DRxhfDMw.js                                 11.53 kB │ gzip:   4.33 kB
+dist/assets/CartScreen-QbqqWo_3.js                                 12.63 kB │ gzip:   4.22 kB
+dist/assets/OrdersScreen-niJ02sfE.js                               13.59 kB │ gzip:   4.11 kB
+dist/assets/AddressStep-BmpmYrdA.js                                15.86 kB │ gzip:   5.17 kB
+dist/assets/LoginScreen-B8DRVVpW.js                                16.42 kB │ gzip:   5.62 kB
+dist/assets/CardPaymentForm-BHYv1eNc.js                            26.44 kB │ gzip:   8.40 kB
+dist/assets/CheckoutScreen-BFqS-Hn3.js                             41.39 kB │ gzip:  11.75 kB
+dist/assets/AccountScreen-DoUHbEkA.js                              45.76 kB │ gzip:  12.23 kB
+dist/assets/store-core-rHwGR0UT.js                                 93.15 kB │ gzip:  30.14 kB
+dist/assets/index-BD3AfOnD.js                                     346.59 kB │ gzip: 109.05 kB
+
+✓ built in 24.36s
+[33m[PLUGIN_TIMINGS] [0mPlugin hooks ran for 24.2s of this 24.3s build (99%).
+The slowest hooks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is 
+included):
+  - menu-dictionary-keys buildStart (70%, 17.0s, 1 call)
+Additional hook time came from the hooks below and from hooks under 1s.
+2 hooks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. 
+To find their cost, profile the build with `node --cpu-prof`:
+  - vite:terser renderChunk (42 calls)
+  - vite:css transform (34 calls)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+
+vite v8.3.0 building client environment for production...
+transforming...
+✓ 28 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/3ds.js                                                         1.15 kB
+dist/courier.html                                                   2.14 kB │ gzip:  1.03 kB
+dist/assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2     6.71 kB
+dist/assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2    9.32 kB
+dist/assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2     18.94 kB
+dist/assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2    19.58 kB
+dist/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2         22.28 kB
+dist/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2        34.70 kB
+dist/assets/courier-DSMIyXqY.css                                   65.66 kB │ gzip: 12.64 kB
+dist/assets/courier-CmVggj1r.js                                   123.79 kB │ gzip: 40.26 kB
+
+✓ built in 22.04s
+[33m[PLUGIN_TIMINGS] [0mPlugin hooks ran for 22.0s of this 22.0s build (100%).
+The slowest hooks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is 
+included):
+  - menu-dictionary-keys buildStart (92%, 20.3s, 1 call)
+  - vite:terser renderChunk (7%, 1.5s, 1 call)
+Additional hook time came from the hooks below and from hooks under 1s.
+1 hook is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To 
+find its cost, profile the build with `node --cpu-prof`:
+  - vite:css transform (5 calls)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+

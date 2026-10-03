@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import {
   accountRateLimitTracker,
@@ -61,5 +62,18 @@ describe('accountRateLimitTracker / hashPublicStoreIp', () => {
       hashPublicStoreIp('sal', 'filial-2', ip),
     );
     expect(hashPublicStoreIp('sal', 'filial-1', ip)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('IPv6 por /64 (seg m10): dois enderecos temporarios da mesma linha dao o MESMO hash; IPv4 nao muda', () => {
+    expect(
+      hashPublicStoreIp('sal', 'filial-1', '2804:1b3:a:b:1111:2222:3333:4444'),
+    ).toBe(hashPublicStoreIp('sal', 'filial-1', '2804:1b3:a:b::9'));
+    expect(hashPublicStoreIp('sal', 'filial-1', '2804:1b3:a:b::9')).not.toBe(
+      hashPublicStoreIp('sal', 'filial-1', '2804:1b3:a:c::9'),
+    );
+    // O hash do IPv4 e o MESMO de antes desta mudanca: sha256(sal:filial:ip).
+    expect(hashPublicStoreIp('sal', 'filial-1', '203.0.113.7')).toBe(
+      createHash('sha256').update('sal:filial-1:203.0.113.7').digest('hex'),
+    );
   });
 });

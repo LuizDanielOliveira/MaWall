@@ -1,0 +1,29 @@
+# R3 corretor, 03/10/2026 — apps/menu/dist construido pelo gate:local (etapa 46) na arvore final, SHA 8a4c7355
+# pedaco	Brotli q11 (B)
+index-BJG8TW8x.js	92670
+courier-CmVggj1r.js	34666
+store-core-viSmiiCZ.js	25865
+AccountScreen-Demzgb3i.js	11036
+CheckoutScreen-D8eNLegI.js	10475
+CardPaymentForm-D33vmbsW.js	7559
+LoginScreen-B_Pmk801.js	4988
+AddressStep-DVGwnRwN.js	4670
+DoneScreen-DAqVbR1N.js	3901
+CartScreen-BW_8xOZl.js	3810
+OrdersScreen-CVmCqJsF.js	3729
+TrackingScreen-pC2q1GGy.js	3407
+ProductScreen-Bp0f4gBS.js	3316
+TableCheckoutScreen-B_cMlbW1.js	3004
+AccountCardPaymentForm-6Sv_alLF.js	2631
+store-secondary-text-DuoZ6hA_.js	2570
+CouponsScreen-BxQJS4on.js	2262
+RateScreen-C5CoQqLA.js	2127
+OrderPanel-DNIMpNWb.js	2042
+StoryViewer-D0PfVQx0.js	2036
+AccountWallet-DyjJo62Z.js	1820
+BuilderScreen-DjRtiTs3.js	1731
+CouponRefusalNotice-CU7ooIb7.js	1631
+PrivacyNotice-BwcW5hw1.js	1458
+OrderHeader-RdOpnIe7.js	1379
+# ... 19 pedacos menores
+# JS TOTAL 247966 B em 44 arquivos

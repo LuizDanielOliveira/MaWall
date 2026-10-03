@@ -87,162 +87,6 @@
   padding-inline-end: 0.375rem;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   DELTA 2 — "ABERTO AGORA" SOLIDA + PRAZO COM RELOGIO (.pill.ok / .pill)
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* Fundo CHEIO de sucesso com texto claro — par medido nos tokens
-   (success-onfill sobre success-fill: 7,39:1 claro / 6,56:1 escuro). */
-.shop-identity__ops .shop-state-dot.is-open {
-  background: var(--store-success-fill);
-  color: var(--store-success-onfill);
-  height: 1.875rem;
-  padding: 0 0.8125rem;
-}
-
-/* O ponto ganha o ANEL do mockup: um halo claro de 18% — grafismo sobre o
-   fundo solido, nunca texto. */
-.shop-identity__ops .shop-state-dot.is-open i {
-  width: 0.4375rem;
-  height: 0.4375rem;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
-}
-
-/* A pilula neutra do prazo vira o .pill do mockup: chip solido, sem moldura
-   — quem separa e a luminosidade do chip. Ink sobre --store-chip: 12,6:1
-   claro / 11,9:1 escuro (tokens). O relogio entra pelo TSX (Icon). */
-.shop-ops-pill {
-  gap: 0.375rem;
-  height: 1.875rem;
-  padding: 0 0.8125rem;
-  border-color: transparent;
-  background: var(--store-chip);
-  font-weight: 700;
-}
-
-.shop-ops-pill .shop-icon {
-  width: 0.8125rem;
-  height: 0.8125rem;
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   DELTA 3 — O CARTAO DE IDENTIDADE (.idcard)
-   Logo REDONDA de 88px com borda 4px da cor do cartao sobrepondo o topo em
-   -34px, kicker uppercase acima do nome, nome em display grande. O cartao
-   deixa de ser uma fileira flex e vira o bloco do mockup.
-   ═══════════════════════════════════════════════════════════════════════ */
-
-.shop-identity__inner {
-  display: block;
-  /* 0 20px 18px do mockup — com TETO em vw, a defesa que as ondas anteriores
-     ja tinham medido: a 200% de texto o rem dobra, o botao "Informacoes"
-     (nowrap) soma 238px de min-content, e o cartao — item do flex-coluna
-     `.shop`, min-width auto — recusava encolher: 382px de scrollWidth num
-     viewport de 375 (gate, rodada 3; reproduzido no laboratorio). 5.2vw =
-     os 20px do mockup em 390px, e nao cresce com a fonte. */
-  padding: 0 min(1.25rem, 5.2vw) 1.125rem;
-  border-radius: 1.5rem; /* 24px */
-}
-
-/* A sobreposicao sobre a capa cresce para os -46px literais do mockup. */
-.shop-cover + .shop-identity {
-  margin-top: -2.875rem;
-}
-
-/* A LOGO: circulo de 88px, borda 4px do proprio cartao (e ela que "recorta"
-   a logo sobre a capa), subindo -34px alem do topo do cartao. */
-.shop-identity .shop-mark {
-  width: 5.5rem;
-  height: 5.5rem;
-  border-radius: 50%;
-  border: 4px solid var(--store-surface);
-  margin-top: -2.125rem;
-  box-shadow: var(--store-shadow-md);
-}
-
-.shop-skeleton--logo {
-  border-radius: 50%;
-}
-
-/* O KICKER: etiqueta uppercase apagada acima do nome. So existe quando o
-   payload traz descricao — conteudo real, nunca inventado. `p` e travado em
-   0.875rem pelo invariante; o sussurro vem de caixa+entreletra+peso+cor
-   (faint: 4,78:1 papel / 5,29:1 cartao). Uma linha só: e etiqueta. */
-.shop-identity__kicker {
-  margin: 0.875rem 0 0;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--store-text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* Largura intrinseca ZERO, largura real 100%: uma descricao longa em
-     nowrap nunca pode virar min-content do cartao — e o cartao e item de
-     flex e propagaria o excesso para a pagina inteira. */
-  inline-size: 0;
-  min-inline-size: 100%;
-}
-
-/* O NOME em display 27px/1.08/-0.025em (31px no desktop) — o clamp anda de um
-   ao outro. (0,3,0)+ para vencer o h1 do invariante, o padrao da casa. */
-.shop .shop-identity h1 {
-  margin-top: 0.1875rem;
-  font-size: var(--store-text-display);
-  line-height: 1.08;
-  letter-spacing: -0.025em;
-}
-
-.shop-identity__text {
-  flex: none;
-}
-
-/* O NOME com o "i" ao lado (veredito 28/08, 2a rodada): o botao de
-   Informacoes vira um circulo quieto de 44px que pertence a identidade —
-   nem linha propria, nem chip disputando com as pilulas. */
-.shop-identity__titlerow {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-}
-
-.shop-identity__titlerow h1 {
-  min-width: 0;
-}
-
-.shop .shop-identity__info {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--store-text-muted);
-  cursor: pointer;
-  transition: background-color 140ms var(--shop-ease), color 140ms var(--shop-ease);
-}
-
-.shop .shop-identity__info:hover:not(:disabled) {
-  background: var(--store-field);
-  color: var(--ros-ink);
-}
-
-.shop .shop-identity__info .shop-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-/* A coluna direita do cartao so existe no desktop (o App decide o conteudo
-   por viewport); no celular a caixa nem monta. */
-.shop-identity__side {
-  min-width: 0;
-}
-
 /*
  * TELA 04 — O CARTAO DE IDENTIDADE DESKTOP (.d-idcard, veredito do dono):
  * cartao LARGO com margens de ~56px sobrepondo a capa em -58px; logo a
@@ -250,71 +94,6 @@
  * "Informacoes" quieto; coluna direita de 320px com o segmented e a nota.
  */
 @media (min-width: 62rem) {
-  .shop-identity {
-    padding: 0 3.5rem 0.75rem;
-  }
-
-  .shop-cover + .shop-identity {
-    margin-top: -3.625rem; /* -58px */
-  }
-
-  .shop-identity__inner {
-    display: flex;
-    align-items: flex-start;
-    gap: 1.625rem; /* 26px */
-    padding: 0 1.75rem 1.375rem; /* 0 28px 22px */
-  }
-
-  .shop-identity__text {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .shop .shop-identity h1 {
-    font-size: var(--store-text-display); /* 31px */
-  }
-
-  .shop-identity__side {
-    flex: 0 0 auto;
-    width: 20rem; /* 320px */
-    padding-top: 1.375rem;
-  }
-
-  /* Loja de UMA modalidade: a coluna direita carrega so a nota — solta no
-     canto ela parecia texto perdido (veredito 28/08). Vira um chip rebaixado
-     centrado na altura do cartao. :has = melhoria progressiva. */
-  .shop-identity__side:has(.shop-fulfillment__solo) {
-    align-self: center;
-    padding-top: 0;
-  }
-
-  .shop-identity__side .shop-fulfillment__solo {
-    margin: 0;
-    padding: 0.625rem 0.875rem;
-    border-radius: 0.8125rem;
-    background: var(--store-field);
-  }
-
-  .shop-identity__side .shop-fulfillment {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  /* O titulo do fieldset ja esta dito pelo proprio segmented no contexto do
-     cartao; a legenda fica para o leitor de tela (mockup .d-side: trilho +
-     nota, sem titulo visivel). */
-  .shop-identity__side .shop-fulfillment > legend {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-  }
 
   /* A CAPA CONTIDA da Tela 04: raio 24 e a margem de 26px. */
   .shop-cover {
@@ -368,7 +147,6 @@
 /* A nota sob o segmented ganha o pino do mockup (seg-note) — inclusive na
    forma colapsada de modalidade unica, que vive fora do fieldset. */
 .shop-fulfillment .shop-field__hint,
-.shop-schedule .shop-field__hint,
 .shop-fulfillment__solo {
   display: flex;
   align-items: flex-start;
@@ -376,7 +154,6 @@
 }
 
 .shop-fulfillment .shop-field__hint > .shop-icon,
-.shop-schedule .shop-field__hint > .shop-icon,
 .shop-fulfillment__solo > .shop-icon {
   width: 0.8125rem;
   height: 0.8125rem;
@@ -674,171 +451,6 @@
   }
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   DELTA 7 — ACOMPANHAMENTO = TELA 03 (.eta/.tl)
-   ETA gigante, timeline com nos de 26px (concluido = marca cheia com check,
-   ativo = pulso, pendente = ponto), linha de 3px colorindo ate o ativo, chip
-   de pagamento aprovado no cabecalho e "Falar com a loja" fixo no rodape.
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* O chip "Pix aprovado" (mockup .okchip): suave de sucesso — o par ja medido
-   dos tokens (success sobre success-soft: 6,16:1 claro / 7,22:1 escuro). */
-.shop-okchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  margin: 0.625rem 0 0;
-  padding: 0.375rem 0.75rem;
-  border-radius: var(--store-radius-pill);
-  background: var(--store-success-soft);
-  color: var(--store-success);
-  font-weight: 800;
-}
-
-.shop-okchip .shop-icon {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-
-/* O ETA: kicker uppercase, numero em display gigante, legenda embaixo. */
-.shop-eta {
-  margin: 1.5rem 0 0.25rem;
-}
-
-/* span com (0,2,0) para escolher o proprio tamanho acima do piso. */
-.shop .shop-eta__kicker {
-  display: block;
-  font-size: var(--store-text-label);
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--store-text-faint);
-}
-
-.shop-eta__hero {
-  display: block;
-  margin-top: 0.5rem;
-  font-family: var(--store-font-display);
-  font-size: var(--store-text-hero);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  color: var(--ros-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Quando o hero e um RELOGIO curto ("20:05"), ele cresce para os ~76px do
-   mockup; frases longas ficam no hero padrao para nao quebrar em serrilha. */
-.shop-eta__hero.is-clock {
-  font-size: var(--store-glyph-clock);
-  letter-spacing: -0.045em;
-}
-
-/* O sufixo "~ N min": 26px/600 muted, na mesma linha do numero. */
-.shop .shop-eta__small {
-  margin-left: 0.375rem;
-  font-family: var(--store-font-display);
-  font-size: var(--store-text-title);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--store-text-muted);
-}
-
-.shop-eta__legend {
-  display: block;
-  margin-top: 0.5rem;
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--store-text-muted);
-}
-
-/* A TIMELINE (mockup .tl): nos de 26px, linha de 3px. A geometria da linha e
-   recalculada junto com o no — centro do no = 0.25rem (padding do li) +
-   0.8125rem (raio) = 1.0625rem. */
-.shop-track__dot {
-  width: 1.625rem;
-  height: 1.625rem;
-  margin-left: 0;
-  background: var(--store-field);
-}
-
-.shop-track > li:not(:last-child)::before,
-.shop-track > li:not(:last-child)::after {
-  left: calc(1.0625rem - 1.5px);
-  top: 2.5rem;
-  bottom: -1rem;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--store-field);
-}
-
-/* PENDENTE: um ponto apagado dentro do no. Escopado com :not() de proposito:
-   um ::after global aqui venceria (por ordem de fonte) o PULSO do no ativo,
-   que mora no bloco no-preference de shop-checkout.css. */
-.shop-track > li:not(.is-done):not(.is-now) .shop-track__dot::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--store-text-faint);
-  opacity: 0.55;
-  border: 0;
-}
-
-/* CONCLUIDO: marca CHEIA com o check em on-brand (mockup .tl-row.done) — o
-   par brand/on-brand e medido nos tokens (5,28:1 claro / 6,35:1 escuro). */
-.shop-track > li.is-done .shop-track__dot {
-  background: var(--ros-brand);
-  box-shadow: none;
-}
-
-.shop-track > li.is-done .shop-track__dot::after {
-  content: '';
-  left: 50%;
-  top: 46%;
-  width: 0.375rem;
-  height: 0.6875rem;
-  border-radius: 0;
-  border: solid var(--ros-on-brand);
-  border-width: 0 2.5px 2.5px 0;
-  transform: translate(-50%, -55%) rotate(45deg);
-  background: transparent;
-  opacity: 1;
-}
-
-/* A linha do trecho vencido pinta na COR DA MARCA (mockup), nao mais em
-   verde; o trecho do degrau ATIVO desvanece de brand para o trilho. Gradiente
-   em pseudo-elemento sem texto — a catraca de contraste nem o ve. */
-.shop-track > li:not(:last-child)::after {
-  background: var(--ros-brand);
-}
-
-.shop-track > li.is-now:not(:last-child)::after {
-  transform: scaleY(1);
-  background: linear-gradient(180deg, var(--ros-brand), transparent);
-}
-
-/* ATIVO: no cheio da marca (ja vinha assim) com halo estatico; o pulso vive
-   no bloco no-preference de shop-checkout.css e continua valendo intacto. */
-.shop-track > li.is-now .shop-track__dot {
-  box-shadow: 0 0 0 4px var(--ros-brand-soft);
-}
-
-/* O bloco da timeline veste a anatomia de bloco (titulo com o traco). */
-.shop-trackblk {
-  margin-top: 1.5rem;
-  text-align: left;
-}
-
-.shop-trackblk .shop-track {
-  margin-top: 0.25rem;
-}
-
 /* O RODAPE FIXO do acompanhamento (mockup .trk-footer): veu de papel por
    ::before (o gradiente NUNCA e ancestral de texto — e um irmao pintado por
    baixo), CTA cheio e o convite discreto de cancelar. */
@@ -861,31 +473,6 @@
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(180deg, transparent, var(--store-bg) 46%);
-}
-
-.shop-trkfooter__cta {
-  max-width: 26rem;
-  margin: 0 auto;
-}
-
-.shop-trkfooter__ghost {
-  display: block;
-  width: 100%;
-  max-width: 26rem;
-  margin: 0.125rem auto 0;
-  padding: 0.5rem;
-  border: 0;
-  background: none;
-  color: var(--store-text-faint);
-  font-size: var(--store-text-support);
-  font-weight: 600;
-  cursor: pointer;
-  text-align: center;
-}
-
-.shop-trkfooter__ghost:hover {
-  color: var(--store-text-muted);
-  text-decoration: underline;
 }
 
 /* O conteudo precisa rolar por inteiro para CIMA do rodape fixo. */
@@ -969,9 +556,6 @@
 
   /* O resumo recolhido fica um fio mais baixo: cada pixel acima do link de
      privacidade e folga contra a barra fixa. */
-  .shop-co__toggle {
-    min-height: 3rem;
-  }
 
   .shop-address__body {
     gap: 1rem;
@@ -1458,10 +1042,6 @@ a.shop-skip {
    sombra nao separa no escuro — fios ja vem das ondas anteriores.)
    ═══════════════════════════════════════════════════════════════════════ */
 
-:root[data-theme='dark'] .shop-track > li.is-done .shop-track__dot {
-  box-shadow: none;
-}
-
 :root[data-theme='dark'] .shop-pay__card {
   box-shadow: 0 0 0 1px var(--store-hairline);
 }
@@ -1505,9 +1085,6 @@ a.shop-skip {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root[data-theme='auto'] .shop-track > li.is-done .shop-track__dot {
-    box-shadow: none;
-  }
 
   :root[data-theme='auto'] .shop-pay__card {
     box-shadow: 0 0 0 1px var(--store-hairline);
@@ -1626,37 +1203,6 @@ a.shop-skip {
   }
 }
 
-/* O RESUMO "SEU PEDIDO" ABERTO (Tela 02): a fileira do toggle assume a voz
-   de titulo de bloco — traco da marca acima do nome, display 700 — e o
-   total fala na voz de preco. O chevron continua recolhendo. */
-.shop-co__toggle {
-  padding-top: 0.625rem;
-  padding-bottom: 0.375rem;
-}
-
-.shop-co__toggle > span {
-  font-family: var(--store-font-display);
-  font-size: var(--store-text-body);
-  font-weight: 700;
-  letter-spacing: -0.015em;
-}
-
-.shop-co__toggle > span::before {
-  content: '';
-  display: block;
-  width: 1.625rem;
-  height: 0.25rem;
-  margin-bottom: 0.5rem;
-  border-radius: 0.25rem;
-  background: var(--ros-brand);
-}
-
-.shop-co__toggle strong {
-  font-family: var(--store-font-display);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
 /* A COREOGRAFIA DO MOCKUP nos controles do checkout: paybtn sobe 2px no
    hover e assenta no toque; o circulo de voltar recua; o radio-card
    levita 1px. So transform, so com ponteiro de verdade — e o invariante de
@@ -1713,41 +1259,6 @@ a.shop-skip {
   border-block-start: 1px solid var(--store-hairline);
 }
 
-/* A PRIVACIDADE ATRAS DE UMA LINHA (veredito 28/08): o disclosure nativo —
-   summary com a voz do link de sempre; aberto, a prosa e o botao de
-   esquecer aparecem com o respiro de sempre. */
-.shop-co__privacy > summary {
-  cursor: pointer;
-  min-height: 2.75rem;
-  display: flex;
-  align-items: center;
-  font-size: var(--store-text-support);
-  font-weight: 700;
-  color: var(--ros-brand-strong);
-  text-decoration: underline;
-  text-underline-offset: 0.1875rem;
-  list-style: none;
-}
-
-.shop-co__privacy > summary::-webkit-details-marker {
-  display: none;
-}
-
-.shop-co__privacy > summary::after {
-  content: '';
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-left: 0.5rem;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-  transition: transform var(--store-dur-micro) var(--store-ease);
-}
-
-.shop-co__privacy[open] > summary::after {
-  transform: rotate(225deg);
-}
-
 /* O AVISO ABERTO, uma linha por fato (02/09/2026): quem trata, para que, por
    quanto tempo, como falar e qual versao. Lista e nao paragrafo porque cada
    linha e um fato separado — e porque prosa corrida dentro de um disclosure no
@@ -1764,190 +1275,11 @@ a.shop-skip {
   }
 }
 
-/* ── Tela 03: o relogio do ETA nos 76px do mockup A 390px (nao so no
-   desktop). O piso em rem protege o zoom de texto; frases longas continuam
-   no hero padrao. */
-.shop-eta__hero.is-clock {
-  font-size: var(--store-glyph-clock);
-}
-
-.shop .shop-eta__small {
-  font-size: var(--store-text-title);
-}
-
-/* ── Tela 03: a fileira do cabecalho (ck-head) — circulo de voltar, titulo
-   "Pedido #N" com a loja embaixo, okchip na ponta. No celular estreito o
-   chip desce para a linha de baixo, alinhado ao titulo. */
-.shop-done2__head {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  text-align: left;
-  margin-bottom: 0.375rem;
-}
-
-.shop-done2__id {
-  flex: 1;
-  min-width: 0;
-}
-
-.shop-done2__head .shop-done2__title {
-  margin: 0;
-  font-size: var(--store-text-title);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-
-.shop-done2__sub {
-  margin: 0.125rem 0 0;
-  font-size: var(--store-text-support);
-  font-weight: 600;
-  color: var(--store-text-muted);
-}
-
-.shop-done2__head .shop-okchip {
-  margin: 0 0 0 auto;
-  flex: none;
-}
-
 /* Com o ck-head o corpo tambem alinha a esquerda (o centro era a anatomia
    antiga da marca gigante); o ETA continua centrado por regra propria. */
 .shop .shop-done2__body {
   text-align: left;
   margin: 0 0 0 3.625rem;
-}
-
-.shop-eta {
-  text-align: center;
-}
-
-/* ── O CODIGO DA PORTA: o numero que o cliente dita ao entregador.
-   Mora logo abaixo do ETA porque e a MESMA pergunta ("o que acontece agora
-   que ele esta chegando?"), e e o unico bloco da tela que existe para ser
-   lido em voz alta — dai o tamanho do mockup de relogio, o agrupamento de
-   tres em tres e `tabular-nums`, que mantem a largura dos digitos igual e
-   impede o numero de "dancar" a cada atualizacao do acompanhamento.
-
-   Sem bloco de tema proprio de proposito: os quatro valores vem de tokens
-   que `shop-tokens.css` ja redefine no escuro explicito E no `auto` sob
-   `prefers-color-scheme`. Uma cor literal aqui teria de ser escrita tres
-   vezes, e a terceira e a que sempre falta. */
-.shop-doorcode {
-  margin: 1rem 0 0;
-  padding: 1rem 0.875rem 0.875rem;
-  border-radius: var(--ros-radius-md);
-  border: 1px solid var(--store-border-strong);
-  background: var(--shop-elev-2);
-  box-shadow: var(--store-shadow-sm);
-  text-align: center;
-}
-
-.shop .shop-doorcode__label {
-  display: block;
-  font-size: var(--store-text-label);
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--store-text-faint);
-}
-
-.shop-doorcode__value {
-  display: block;
-  margin-top: 0.375rem;
-  font-family: var(--store-font-display);
-  font-size: var(--store-glyph-clock);
-  font-weight: 700;
-  /* Positivo, e nao o negativo do hero: o hero aperta um relogio conhecido
-     ("20:05"); aqui cada digito e uma informacao nova que a pessoa le em voz
-     alta, e juntar os tracos e o que faz 6 virar 5 no interfone. */
-  letter-spacing: 0.06em;
-  line-height: 1;
-  color: var(--ros-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.shop-doorcode__hint {
-  display: block;
-  margin-top: 0.625rem;
-  font-size: var(--store-text-support);
-  font-weight: 600;
-  color: var(--store-text-muted);
-}
-
-/* No celular o chip mora SEMPRE na linha de baixo: dividir a fileira com o
-   titulo espremia "Aguardando a confirmacao da loja" numa coluna de meia
-   palavra (iPhone 12, captura 28/08) — o flex encolhe antes de quebrar, e o
-   overflow-wrap do invariante partia no meio da palavra. */
-@media (max-width: 61.9375rem) {
-  .shop-done2__head {
-    flex-wrap: wrap;
-  }
-
-  .shop-done2__id {
-    flex: 1 1 calc(100% - 3.625rem);
-    min-width: calc(100% - 3.625rem);
-  }
-
-  .shop-done2__head .shop-okchip {
-    margin: 0.25rem 0 0 3.625rem;
-  }
-}
-
-/* ── Tela 03: a trilha ganha a SEGUNDA LINHA por degrau (tl-txt) — titulo
-   firme em cima, frase apagada embaixo — e o no ativo carrega a panela.
-   Com duas linhas o no ancora no TOPO da fileira (a geometria absoluta das
-   linhas ja supunha isso). */
-.shop-track > li {
-  align-items: flex-start;
-  gap: 1rem;
-}
-
-.shop-track__label {
-  display: block;
-  margin-top: 0.125rem;
-  font-weight: 700;
-  color: var(--store-text-muted);
-}
-
-.shop-track > li.is-done .shop-track__label,
-.shop-track > li.is-now .shop-track__label {
-  font-weight: 800;
-  color: var(--ros-ink);
-}
-
-.shop-track__label em {
-  margin-left: 0.4rem;
-}
-
-.shop-track__hint {
-  display: block;
-  margin-top: 0.125rem;
-  font-weight: 500;
-  color: var(--store-text-muted);
-}
-
-.shop .shop-track__dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.shop-track > li.is-now .shop-track__dot .shop-icon {
-  /* Acima do halo do pulso (::after posicionado pinta por cima dos filhos
-     em fluxo): sem o z-index a panela piscava a cada ciclo. */
-  position: relative;
-  z-index: 1;
-  width: 0.8125rem;
-  height: 0.8125rem;
-  color: var(--ros-on-brand);
-}
-
-/* Com o no no topo, a linha parte logo abaixo dele e o excesso segue por
-   baixo do proximo (os nos sao solidos, z-index 1). */
-.shop-track > li:not(:last-child)::before,
-.shop-track > li:not(:last-child)::after {
-  top: 2.625rem;
-  bottom: -0.875rem;
 }
 
 /* ── Tela 03: o CTA do rodape veste o MESMO paybtn do checkout. */
@@ -1969,81 +1301,6 @@ a.shop-skip {
 .shop-trkfooter .shop-btn--primary .shop-icon {
   width: 1.1875rem;
   height: 1.1875rem;
-}
-
-/* ── Tela 03: o MAPA decorativo da retirada (mockup .map): 190px, raio 20,
-   fundo field; pin em gota com a inicial da loja; chip de endereco que E o
-   link para o mapa de verdade. O bloco que o envolve so da o padding de
-   10px do mockup. */
-.shop-trkmap__blk {
-  padding: 0.625rem;
-}
-
-.shop-trkmap {
-  position: relative;
-  height: 11.875rem;
-  border-radius: 1.25rem;
-  overflow: hidden;
-  background: var(--store-field);
-}
-
-.shop-trkmap__streets {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.shop-trkmap__pin {
-  position: absolute;
-  left: 58%;
-  top: 34%;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 50% 50% 50% 6px;
-  transform: rotate(-45deg);
-  /* Cor CHAPADA da marca, como o disco das iniciais: o gradiente literal do
-     mockup e terracota fixo e trairia a filial com accent proprio. */
-  background: var(--ros-brand);
-  box-shadow: 0 10px 22px var(--store-brand-ring);
-}
-
-.shop-trkmap__pin b {
-  transform: rotate(45deg);
-  font-family: var(--store-font-display);
-  font-weight: 700;
-  font-size: var(--store-text-item);
-  color: var(--ros-on-brand);
-}
-
-.shop-trkmap__where {
-  position: absolute;
-  left: 0.75rem;
-  bottom: 0.75rem;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4375rem;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.75rem;
-  background: var(--store-surface);
-  color: var(--ros-ink);
-  box-shadow: var(--store-shadow-md);
-  font-size: var(--store-text-support);
-  font-weight: 700;
-  text-decoration: none;
-  max-width: calc(100% - 1.5rem);
-}
-
-.shop-trkmap__where .shop-icon {
-  width: 0.75rem;
-  height: 0.75rem;
-  flex: none;
-  color: var(--ros-brand);
 }
 
 /* ── Overlays na MESMA lingua do mockup ──────────────────────────────── */
@@ -2223,51 +1480,6 @@ a.shop-skip {
   color: var(--store-text-faint);
 }
 
-/* A CAPA SEM FOTO vira o gradiente do mockup — montado sobre a COR DA MARCA
-   da filial (o literal terracota trairia quem escolheu outro accent) — com
-   o cardume por cima. Nunca ancestral de texto: o cartao de identidade
-   pousa sobre ela. */
-.shop .shop-identity__band {
-  position: relative;
-  overflow: hidden;
-  height: 10.75rem;
-  background:
-    radial-gradient(
-      26rem 13rem at 82% 10%,
-      color-mix(in srgb, var(--ros-brand) 45%, rgba(255, 214, 140, 0.55)),
-      transparent 68%
-    ),
-    radial-gradient(
-      35rem 19rem at 12% 108%,
-      color-mix(in srgb, var(--ros-brand) 60%, rgba(255, 255, 255, 0.25)),
-      transparent 66%
-    ),
-    linear-gradient(
-      118deg,
-      color-mix(in srgb, var(--ros-brand) 28%, #16090a) 4%,
-      color-mix(in srgb, var(--ros-brand) 62%, #35130a) 52%,
-      var(--ros-brand) 100%
-    );
-}
-
-.shop-identity__fishes {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.16;
-  color: color-mix(in srgb, var(--ros-brand) 20%, #ffffff);
-}
-
-@media (min-width: 62rem) {
-  .shop .shop-identity__band {
-    height: 14.75rem;
-    max-width: calc(84rem - 2 * var(--shop-gutter));
-    margin: var(--store-space-4) auto 0;
-    border-radius: 1.5rem;
-  }
-}
-
 /* O CTA do rail (Tela 04, .bigbtn): 54px, 800, sombra com o anel — escopado
    ao painel lateral para NAO engordar a barra fixa do checkout, cujo
    orcamento vertical e medido pelo gate. */
@@ -2429,103 +1641,6 @@ a.shop-skip {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   VEREDITO 28/08 (3ª rodada) — O CARTÃO FECHADO
-   ═══════════════════════════════════════════════════════════════════════ */
-
-/* O cartão NUNCA encolhe com o conteúdo. `.shop-identity` é item do
-   flex-coluna `.shop` com `margin: 0 auto` — e margem auto no eixo
-   transversal ANULA o stretch (spec do flexbox): a largura vira fit-content.
-   Aberto, a coluna do segmented empurrava o cartão para perto do teto;
-   fechado — conteúdo curto, sem coluna — ele media centenas de px a menos no
-   MESMO viewport (captura do dono, 28/08). width:100% devolve o tamanho
-   único do mockup (margens de 56px no desktop), aberto ou fechado. */
-.shop .shop-identity {
-  width: 100%;
-}
-
-/* A FAIXA "QUANDO ABRE": relógio num selo da marca, "Abre hoje às 19:16" em
-   destaque, o motivo em voz baixa, e a contagem em pílula quando falta
-   pouco. Campo rebaixado + hairline: pertence ao cartão, não compete com as
-   pílulas de estado logo acima. */
-.shop-identity__closed {
-  /* GRID, não fileira: no celular a pílula da contagem roubava a largura do
-     texto (89px de coluna, três linhas de quebra — medido a 375). Ela desce
-     para a segunda linha, alinhada ao início do texto que completa. */
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 0.75rem;
-  row-gap: 0.5rem;
-  margin: 0.875rem 0 0.125rem;
-  padding: 0.75rem 0.875rem;
-  border-radius: 1rem;
-  background: var(--store-field);
-  box-shadow: 0 0 0 1px var(--store-hairline);
-}
-
-.shop-identity__closed-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 2.375rem;
-  height: 2.375rem;
-  border-radius: 50%;
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
-}
-
-.shop-identity__closed-icon .shop-icon {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
-.shop-identity__closed-text {
-  margin: 0;
-  min-width: 0;
-  display: grid;
-  gap: 0.0625rem;
-}
-
-.shop-identity__closed-text strong {
-  font-size: var(--store-text-support);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--store-text);
-}
-
-/* Piso de 0.875rem do invariante: a voz baixa vem da cor, nunca do corpo. */
-.shop-identity__closed-text small {
-  font-size: var(--store-text-support);
-  color: var(--store-text-muted);
-}
-
-.shop-identity__closed-eta {
-  grid-column: 2;
-  justify-self: start;
-  padding: 0.4375rem 0.6875rem;
-  border-radius: 999px;
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
-  font-size: var(--store-text-support);
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-/* No desktop cabe tudo numa linha: a pílula volta para a ponta direita, e a
-   faixa ganha teto — na coluna do meio inteira ela parecia um banner. */
-@media (min-width: 62rem) {
-  .shop-identity__closed {
-    max-width: 30rem;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .shop-identity__closed-eta {
-    grid-column: 3;
-    justify-self: end;
-  }
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
    O AVISO DE ITEM REMOVIDO — o que ele era e o que passou a ser
    ═══════════════════════════════════════════════════════════════════════ */
 
@@ -2597,38 +1712,6 @@ a.shop-skip {
 
 .shop-undo button:active:not(:disabled) {
   transform: scale(0.97);
-}
-
-/* A JANELA DO DESFAZER, visível: a barra encolhe durante os 5 s de leitura
-   (TOAST_LINGER_MS no componente) e some junto com a saída. */
-.shop-toast__time {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: 100%;
-  transform-origin: left center;
-  background: var(--ros-brand);
-  animation: shop-toast-time 5s linear forwards;
-}
-
-@keyframes shop-toast-time {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-/* Movimento reduzido: a barra vira um traço estático de presença (a janela
-   continua existindo, só não é animada). */
-@media (prefers-reduced-motion: reduce) {
-  .shop-toast__time {
-    animation: none;
-    transform: scaleX(1);
-    opacity: 0.5;
-  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

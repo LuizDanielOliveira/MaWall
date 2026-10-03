@@ -25,6 +25,7 @@ import type { QuoteQuotaStore } from '../../common/quota-window.store';
 import { PrismaService } from '../../database/prisma.service';
 import { MailService } from '../../mail/mail.service';
 import { resolvePublicStoreIpHashSalt } from '../../rate-limit/account-rate-limit.tracker';
+import { ipBucketOf } from '../../security/client-ip';
 import { customerContextRefOf } from '../public-order-context';
 import type { ResolvedStore } from '../public-store-resolver.service';
 import { QUOTE_QUOTA_STORE } from '../quote-quota.service';
@@ -565,6 +566,12 @@ export class StoreCustomerPasswordService {
             tokenId: row.id,
             ipHash: ip
               ? createHmac('sha256', resolvePublicStoreIpHashSalt(this.config))
+                  // O IP INTEIRO, e nao o balde /64 (revisao de engenharia da
+                  // R3, E4). Esta e a trilha forense da redefinicao feita
+                  // pela equipe, nao um teto: o balde so tiraria precisao. E
+                  // o hash e uma construcao propria (HMAC com este sal), que
+                  // NAO cruza com o `sourceIpHash` do pedido nem com os hashes
+                  // dos tetos — sais e formatos diferentes.
                   .update(`${store.branchId}:${ip}`)
                   .digest('hex')
                   .slice(0, 32)
@@ -803,8 +810,13 @@ export class StoreCustomerPasswordService {
     const phone = normalizeBrazilianMobile(dto.phone);
     const salt = resolvePublicStoreIpHashSalt(this.config);
     // Count before Argon/captcha network requests. Redis degradation fails closed.
+    //
+    // O IP entra pelo BALDE (seg m10, onda R3): IPv4 igual a antes; IPv6 pelo
+    // /64. As operadoras moveis entregam enderecos temporarios dentro do mesmo
+    // /64, e quem girava o endereco escapava deste teto de 30 por hora em
+    // cadastro, entrada e "esqueci a senha".
     for (const [subject, cap] of [
-      [`ip:${ip}`, 30],
+      [`ip:${ipBucketOf(ip)}`, 30],
       [`phone:${phone ?? dto.phone}`, limit],
     ] as const) {
       const digest = createHmac('sha256', salt).update(subject).digest('hex');

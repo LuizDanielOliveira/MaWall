@@ -2147,13 +2147,15 @@ html[data-rd-page] {
 }
 
 /* Seletor de estilo (so no motor Mapbox) e velocidade da simulacao, no
-   rodape direito — deslocados do canto para nao cobrir o botao da Sinapse. */
+   rodape direito, na mesma margem do resto do vidro. Ate 03/10/2026 eles
+   recuavam 3,875rem para nao cobrir o botao flutuante da Sinapse, que saiu do
+   painel (decisao do dono). */
 [data-ui-version="2"] .rd-map-kind,
 [data-ui-version="2"] .rd-sim {
   position: absolute;
   z-index: 3;
   inset-block-end: var(--rd-gutter);
-  inset-inline-end: calc(var(--rd-gutter) + 3.875rem);
+  inset-inline-end: var(--rd-gutter);
   display: inline-flex;
   gap: 0;
   margin: 0;
@@ -2218,11 +2220,12 @@ html[data-rd-page] {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 1.125rem;
-  /* A direita ficam a pilula de velocidade (ou de estilo, mais larga) e o
-     botao da Sinapse (3.875rem): a legenda para antes deles e, apertada,
-     quebra a linha em vez de rolar escondida. */
+  /* A direita fica a pilula de velocidade (ou de estilo, mais larga): a
+     legenda para antes dela e, apertada, quebra a linha em vez de rolar
+     escondida. Os 9,625rem sao a pilula e o respiro; ate 03/10/2026 eram
+     13,5rem, com os 3,875rem do botao flutuante da Sinapse, que saiu. */
   max-inline-size: calc(
-    100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 13.5rem
+    100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 9.625rem
   );
   min-block-size: 2.25rem;
   padding: 0.25rem 1rem;
@@ -2236,7 +2239,7 @@ html[data-rd-page] {
 
 [data-ui-version="2"] .rd-map-kind ~ .rd-legend {
   max-inline-size: calc(
-    100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 19rem
+    100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 15.125rem
   );
 }
 
@@ -3110,9 +3113,10 @@ html[data-rd-page] {
 
   /* No tablet o rodape direito e curto demais para legenda E pilulas: as
      pilulas de estilo/velocidade sobem para baixo do trilho (canto superior
-     direito) e a legenda fica com o rodape, da borda do dock ate o botao da
-     Sinapse — a pilula de UMA linha do mockup, rolavel quando aperta (a
-     mesma lingua do estreito). Nenhum vidro tapa outro. */
+     direito) e a legenda fica com o rodape, da borda do dock ate a margem
+     direita — a pilula de UMA linha do mockup, rolavel quando aperta (a
+     mesma lingua do estreito). Nenhum vidro tapa outro. Ate 03/10/2026 ela
+     parava 4,375rem antes, no botao flutuante da Sinapse, que saiu. */
   [data-ui-version="2"] .rd-map-kind,
   [data-ui-version="2"] .rd-sim {
     inset-block-start: calc(1rem + 4 * var(--rd-tool-h) + 0.75rem);
@@ -3135,7 +3139,7 @@ html[data-rd-page] {
   [data-ui-version="2"] .rd-map-kind ~ .rd-legend {
     flex-wrap: nowrap;
     max-inline-size: calc(
-      100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem - 4.375rem
+      100% - var(--rd-gutter) * 2 - var(--rd-dock-w) - 0.75rem
     );
     padding-block: 0;
     overflow-x: auto;
@@ -3332,13 +3336,6 @@ html[data-rd-page] {
   /* Nao ha teclado para "/" no estreito. */
   [data-ui-version="2"] .rd-triage-search kbd {
     display: none;
-  }
-
-  /* O launcher da Sinapse (50px, fixo a 16px da borda direita e 84px do
-     rodape) cai sobre o canto direito da folha fechada: a linha "aba |
-     busca" para antes dele. */
-  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel {
-    padding-inline-end: calc(var(--rd-gutter) + 3.125rem + 0.5rem);
   }
 
   [data-ui-version="2"] .rd-dock-scroll {
@@ -6105,14 +6102,6 @@ html[data-rd-page] {
 [data-ui-version="2"] .rd-inspector-back {
   justify-self: start;
   gap: 0.25rem;
-}
-
-/* O recibo e o historico sao longos: o fim deles rola para cima do botao
-   flutuante da Sinapse, que mora no canto de baixo da tela. */
-[data-ui-version="2"]
-  .rd-inspector:is([data-mode="receipt"], [data-mode="history"])
-  .rd-inspector-body {
-  padding-block-end: 4.5rem;
 }
 
 [data-ui-version="2"] .rd-inspector-loading {

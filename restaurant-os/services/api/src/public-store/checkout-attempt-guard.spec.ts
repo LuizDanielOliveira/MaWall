@@ -102,6 +102,23 @@ describe('teto de tentativas de pagamento por origem', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('IPv6 que gira o endereco dentro do MESMO /64 continua sendo a mesma origem (seg m10)', async () => {
+    // Quem testa cartao pela rede movel ganha um endereco temporario novo a
+    // cada tentativa; contado por /128, cada uma nasceria com o teto zerado.
+    const { guard } = montar();
+    for (let i = 0; i < 4; i += 1) {
+      await guard.assertWithinAttempts(LOJA, `2804:1b3:a:b::${i + 1}`);
+    }
+
+    await expect(
+      guard.assertWithinAttempts(LOJA, '2804:1b3:a:b:ffff:eeee:dddd:cccc'),
+    ).rejects.toBeInstanceOf(PublicCheckoutAttemptsExceededException);
+    // O /64 vizinho e outra linha.
+    await expect(
+      guard.assertWithinAttempts(LOJA, '2804:1b3:a:c::1'),
+    ).resolves.toBeUndefined();
+  });
+
   it('a mesma origem em lojas diferentes conta separado', async () => {
     // O sal do hash inclui a filial: alem de separar os tetos, isso impede
     // correlacionar o mesmo visitante entre lojas a partir das chaves do Redis.

@@ -1261,4 +1261,79 @@ describe('visitante sem conta: o IP so conta como pessoa quando e o IP de alguem
       expect(criados[0].sourceIpHash).toMatch(/^[0-9a-f]{64}$/);
     },
   );
+
+  /*
+   * O IPv6 CONTA POR /64 (seg m10, onda R3). Na rede movel o aparelho gira o
+   * endereco temporario dentro do mesmo /64: contado por /128, cada endereco
+   * novo era "outra pessoa" e o boas-vindas saia de novo trocando o telefone.
+   * Aqui o banco so diz "ja levou" para o hash que o PRIMEIRO pedido gravou.
+   */
+  it('IPv6 que gira o endereco dentro do MESMO /64: o 2o "1o pedido" e recusado; outro /64 nao', async () => {
+    const montado = servicoDePedido([BOAS_VINDAS]);
+    const findMany = montado.banco.coupon.findMany;
+    const hashesQueJaLevaram = new Set<unknown>();
+    Object.assign(montado.prismaDoCupom, {
+      coupon: {
+        ...montado.banco.coupon,
+        findMany: jest.fn((args: { where: Record<string, unknown> }) =>
+          args.where.firstOrderOnly === true
+            ? Promise.resolve([{ id: BOAS_VINDAS.id }])
+            : findMany(args),
+        ),
+      },
+      publicOrderTicket: {
+        count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+          Promise.resolve(
+            'sourceIpHash' in where &&
+              hashesQueJaLevaram.has(where.sourceIpHash)
+              ? 1
+              : 0,
+          ),
+        ),
+      },
+    });
+
+    const primeiro = await cotarComCupom(montado.quotes);
+    await montado.service.create(
+      STORE,
+      pedido({ quoteToken: primeiro, confirmedCouponCode: 'BEMVINDO10' }),
+      '2804:1b3:a:b:1111:2222:3333:4444',
+    );
+    expect(montado.criados).toHaveLength(1);
+    hashesQueJaLevaram.add(montado.criados[0].sourceIpHash);
+
+    // Mesmo /64, outro endereco temporario, outro telefone: recusado.
+    const segundo = await cotarComCupom(montado.quotes);
+    await expect(
+      montado.service.create(
+        STORE,
+        pedido({
+          quoteToken: segundo,
+          confirmedCouponCode: 'BEMVINDO10',
+          customerPhone: '11977776666',
+        }),
+        '2804:01b3:000a:000b:aaaa:bbbb:cccc:dddd',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'PUBLIC_COUPON_UNAVAILABLE' },
+    });
+    expect(montado.criados).toHaveLength(1);
+
+    // O /64 vizinho e outra linha: o 1o pedido dele nasce com o cupom.
+    const vizinho = await cotarComCupom(montado.quotes);
+    await montado.service.create(
+      STORE,
+      pedido({
+        quoteToken: vizinho,
+        confirmedCouponCode: 'BEMVINDO10',
+        customerPhone: '11955554444',
+      }),
+      '2804:1b3:a:c::1',
+    );
+    expect(montado.criados).toHaveLength(2);
+    expect(montado.criados[1]).toMatchObject({ couponId: BOAS_VINDAS.id });
+    expect(montado.criados[1].sourceIpHash).not.toBe(
+      montado.criados[0].sourceIpHash,
+    );
+  });
 });

@@ -15,7 +15,6 @@ import {
   Landmark,
   Link2,
   Megaphone,
-  MessageSquareText,
   Package,
   PanelsTopLeft,
   PartyPopper,
@@ -85,7 +84,6 @@ const ICONS: Record<StorefrontIconName, LucideIcon> = {
   shield: ShieldUser,
   activity: Activity,
   calendar: CalendarClock,
-  sms: MessageSquareText,
 };
 
 export function StorefrontIcon({

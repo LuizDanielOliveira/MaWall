@@ -215,18 +215,22 @@ test('limite de tentativas diz se ha cobranca em aberto e quanto esperar', () =>
     userMessage: 'Muitas tentativas de pagamento em pouco tempo.',
     retryAfterSeconds: 300,
   });
+  // A frase cabe em duas linhas a 360 px desde 03/10/2026 (pedido do dono),
+  // mas as verdades continuam as mesmas: sem pedido em andamento NADA foi
+  // cobrado e ha quanto esperar; com pedido em andamento so ESTA tentativa nao
+  // foi cobrada e o lugar de pagar e o pedido que ja existe, nunca um novo.
   const sem = describeCheckoutFailure(error, { ...ctx, hasActiveOrder: false });
   assert.equal(sem!.title, t.errors.tooManyAttempts);
-  assert.match(sem!.hint!, /Esta tentativa não foi cobrada/);
-  assert.match(sem!.hint!, /nenhuma cobrança ficou em aberto neste aparelho/);
+  assert.match(sem!.hint!, /Nada foi cobrado/);
   assert.match(sem!.hint!, /5 minutos/);
-  assert.match(sem!.hint!, /pagar na entrega/);
+  assert.match(sem!.hint!, /pague na entrega/);
 
   const com = describeCheckoutFailure(error, { ...ctx, hasActiveOrder: true });
-  assert.match(com!.hint!, /Esta tentativa não foi cobrada/);
-  assert.match(com!.hint!, /pedido em andamento/);
-  assert.match(com!.hint!, /Pix aguardando pagamento, pague por lá/);
-  assert.doesNotMatch(com!.hint!, /nenhuma cobrança ficou em aberto/);
+  // "Confira", e nao "pague": o pedido em andamento pode ser em dinheiro ou
+  // ja pago (revisao de UX da R3, m8).
+  assert.match(com!.hint!, /Este envio não foi cobrado/);
+  assert.match(com!.hint!, /Confira o pedido em andamento/);
+  assert.doesNotMatch(com!.hint!, /Nada foi cobrado/);
 
   // Sem Retry-After a tela nao inventa tempo.
   const semEspera = describeCheckoutFailure(

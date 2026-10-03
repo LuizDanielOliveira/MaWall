@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import {
   Check,
   ChevronRight,
-  MessageSquareText,
   TriangleAlert,
 } from "lucide-react";
 import type { StorefrontConfigInput } from "../../../../lib/api";
@@ -197,15 +196,6 @@ export function ContaclientePanel() {
       <PanelNote>
         <p>{t("storefrontV5.panels.contacliente.marketing")}</p>
       </PanelNote>
-      <button
-        type="button"
-        className="sfx-linkbtn sfk-self-start"
-        onClick={() => shell.openPanel("sms")}
-      >
-        <MessageSquareText size={15} aria-hidden="true" />
-        {t("storefrontV5.panels.contacliente.sms")}
-        <ChevronRight size={15} aria-hidden="true" />
-      </button>
     </div>
   );
 }

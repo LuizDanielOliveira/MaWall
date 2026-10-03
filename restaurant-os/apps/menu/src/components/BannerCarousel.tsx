@@ -16,7 +16,10 @@ export function BannerCarousel({ large = false }: { large?: boolean }) {
   const [paused, setPaused] = useState(false);
   const [active, setActive] = useState(0);
   useEffect(() => {
-    if (paused || banners.length < 2 || shell.reducedMotion || shell.wideViewport || shell.paymentOpen || shell.modal || (window as Window & { __menuGate?: boolean }).__menuGate) return;
+    // Sem interruptor de gate (onda R3, m22): o produto nao sabe que esta sendo
+    // medido. O gate pausa como uma pessoa pausa — o ponteiro sobre o trilho
+    // (`hovered`), antes das capturas da home.
+    if (paused || banners.length < 2 || shell.reducedMotion || shell.wideViewport || shell.paymentOpen || shell.modal) return;
     let frame = 0; let last = performance.now();
     const advance = (now: number) => {
       if (document.hidden || hovered.current || focused.current || pressing.current || shell.paymentOpen || shell.modal || now < pausedUntil.current) last = now;

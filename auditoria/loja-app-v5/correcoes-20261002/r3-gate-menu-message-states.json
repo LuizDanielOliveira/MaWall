@@ -1,0 +1,1015 @@
+{
+  "status": "passed",
+  "gate": "menu-browser-quality (--only-message-states)",
+  "sourceSha": "8a4c73550719d319ceb4235e155c1971fdee95b0",
+  "browser": "Chrome/154.0.8037.95",
+  "artifact": "apps/menu/dist",
+  "artifactFreshness": {
+    "builtAt": "2026-10-03T06:46:19.563Z",
+    "newestSourceAt": "2026-10-03T06:00:21.124Z",
+    "stale": false,
+    "staleByMinutes": 0,
+    "note": "artefato construido depois da ultima mudanca de fonte"
+  },
+  "failures": [],
+  "messageStates": [
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-hoje-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre amanhã às 06:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre amanhã às 06:00Veja o cardápio e peça quando \"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-amanha-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre amanhã às 06:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre amanhã às 06:00Veja o cardápio e peça quando \"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-amanha-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre domingo às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre domingo às 18:00Veja o cardápio e peça quando\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-outro-dia-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre domingo às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechada · abre domingo às 18:00Veja o cardápio e peça quando\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-outro-dia-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Pedidos pausados agoraVeja o cardápio e tente mais tarde.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Pedidos pausados agoraVeja o cardápio e tente mais tarde.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "pausada-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Pedidos pausados agoraVeja o cardápio e tente mais tarde.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Pedidos pausados agoraVeja o cardápio e tente mais tarde.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "pausada-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Loja fechada agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-sem-horario-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Loja fechada agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "fechada-sem-horario-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Conferindo o horário da lojaVeja o cardápio enquanto isso.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Conferindo o horário da lojaVeja o cardápio enquanto isso.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "status-velho-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Conferindo o horário da lojaVeja o cardápio enquanto isso.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Conferindo o horário da lojaVeja o cardápio enquanto isso.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "status-velho-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Sem pedidos pelo site agoraVeja o cardápio ou fale com a loja.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Sem pedidos pelo site agoraVeja o cardápio ou fale com a loj\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "sem-pedidos-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Sem pedidos pelo site agoraVeja o cardápio ou fale com a loja.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Sem pedidos pelo site agoraVeja o cardápio ou fale com a loj\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "sem-pedidos-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para pedir.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 82,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para pedir.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 82,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para pedir.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 97,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Leia o QR code da mesa para pedir.\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 97,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-nao-achada-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Esta filial não aceita pedido na mesa.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Esta filial não aceita pedido na mesa.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-desligada-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Esta filial não aceita pedido na mesa.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Esta filial não aceita pedido na mesa.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "mesa-desligada-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": 446,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · vale até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 83,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": 446,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · vale até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 83,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": 449,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · vale até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 98,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": 449,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · vale até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 98,
+          "height": 58
+        }
+      ],
+      "shot": "boas-vindas-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 255,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 255,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 285,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 285,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62
+        }
+      ],
+      "shot": "sacola-no-topo-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Loja fechada agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<p.shop-card__blocked> \"Loja fechada agora. Os pedidos voltam quando ela abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "cartao-fechado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Loja fechada agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<p.shop-card__blocked> \"Loja fechada agora. Os pedidos voltam quando ela abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44
+        }
+      ],
+      "shot": "cartao-fechado-390-escuro.png",
+      "violations": []
+    }
+  ]
+}

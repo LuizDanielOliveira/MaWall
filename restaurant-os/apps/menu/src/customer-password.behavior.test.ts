@@ -216,7 +216,7 @@ test('login or registration with a failed profile read retries only the profile 
       await click(button(document, 'Captcha fixture'));
       assert.equal(authentications, 1); assert.equal(profileReads, 1);
       assert.deepEqual(completed, []); assert.deepEqual(testbed.adopted, []); assert.deepEqual(testbed.contacts, []);
-      assert.match(screen.element.textContent!, /acesso foi confirmado/i);
+      assert.match(screen.element.textContent!, /Acesso confirmado, mas a conta não carregou/);
       assert.equal(screen.element.querySelector('input[type="password"]'), null);
       assert.equal(screen.element.querySelector('input[type="tel"]'), null);
       await click(button(screen.element, 'Carregar minha conta'));

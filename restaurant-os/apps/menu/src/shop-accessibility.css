@@ -26,8 +26,7 @@
 
 /* O tamanho do h1 e papel de componente (display no hero, title nas telas);
    aqui so a altura de linha. */
-.shop h1,
-.shop .shop-identity__name {
+.shop h1 {
   line-height: 1.2;
 }
 
@@ -84,11 +83,24 @@
 .shop input:focus-visible,
 .shop textarea:focus-visible,
 .shop select:focus-visible,
-.shop [tabindex]:focus-visible {
+.shop [tabindex]:not([tabindex="-1"]):focus-visible {
   outline: 3px solid var(--ros-focus, #164e63);
   outline-offset: 3px;
 }
 
+/*
+ * O ALVO DE FOCO PROGRAMATICO NAO GANHA ANEL (m34, achado C-16; D-R3-5).
+ *
+ * Toda troca de tela leva o foco ao titulo (`h1[tabindex="-1"]`) para o leitor
+ * de tela anunciar onde a pessoa chegou. Ele nao e operavel — Tab nunca para
+ * nele —, e a WCAG 2.4.7 pede o anel nos componentes OPERAVEIS. Pintar 3 px em
+ * volta do titulo depois de cada navegacao pelo teclado parecia um botao que
+ * nao faz nada. Controles nativos com `tabindex="-1"` (foco itinerante de
+ * grupos) ficam fora desta regra e mantem o anel deles.
+ */
+.shop [tabindex="-1"]:not(a, button, input, select, textarea, summary):focus {
+  outline: none;
+}
 
 /* A field has one focus perimeter. The inset outline replaces its own border,
  * while composed fields (search, phone, coupon and card) draw it on the shell.
@@ -139,14 +151,6 @@
   transform: translateY(0);
 }
 
-.shop-identity__name {
-  margin: 0;
-  font-family: var(--shop-display, inherit);
-  font-weight: 700;
-  color: var(--ros-ink);
-  overflow-wrap: anywhere;
-}
-
 .shop-sticky-sentinel {
   block-size: 1px;
   inline-size: 100%;
@@ -165,37 +169,15 @@
   font-weight: 700;
 }
 
-.shop-about {
-  max-inline-size: 84rem;
-  margin: 0 auto;
-  padding: 1.5rem var(--shop-gutter) 0;
-}
-
-.shop-about h2,
-.shop-about p {
-  margin: 0;
-}
-
-.shop-about p + p {
-  margin-block-start: 0.5rem;
-}
-
 .shop-platform-credit {
   color: var(--ros-ink-muted);
   font-size: var(--store-text-support);
 }
 
-.shop-platform-credit--solo {
-  max-inline-size: 84rem;
-  margin: 0.75rem auto 0;
-  padding-inline: var(--shop-gutter);
-}
-
-/* O agendamento entra nas MESMAS regras da modalidade: os dois sao o mesmo
-   fieldset com o mesmo segmented, e uma copia so para o vizinho novo seria a
-   primeira divergencia entre dois blocos irmaos do mesmo formulario. */
+/* A modalidade e o troco sao o mesmo fieldset e seguem as MESMAS regras: uma
+   copia para um dos dois seria a primeira divergencia entre blocos irmaos do
+   mesmo formulario. (O agendamento, que tambem morava aqui, saiu da loja na R3.) */
 .shop-fulfillment,
-.shop-schedule,
 .shop-change {
   min-inline-size: 0;
   margin-block-start: 1.75rem;
@@ -204,7 +186,6 @@
 }
 
 .shop-fulfillment > legend,
-.shop-schedule > legend,
 .shop-change > legend {
   padding: 0;
 }
@@ -212,7 +193,6 @@
 /* The home selector already has its own padded card above the catalog. */
 .shop-app .shop-fulfil-top .shop-fulfillment,
 .shop-app .shop-fulfil-top .shop-fulfillment > legend { margin: 0; }
-.shop-app .shop-co--v5 .shop-schedule,
 .shop-app .shop-co--v5 .shop-fulfillment { margin: 0; }
 
 .shop-choice,
@@ -318,11 +298,7 @@
 
 .shop-conf__foot,
 .shop-change__choice,
-.shop-co__coupon,
-.shop-past__actions,
-.shop-identity__ops,
-.shop-identity__meta,
-.shop-done2__facts > div {
+.shop-co__coupon {
   flex-wrap: wrap;
 }
 
@@ -333,8 +309,7 @@
   }
 
   .shop-conf__cta,
-  .shop-co__coupon button,
-  .shop-past__actions > * {
+  .shop-co__coupon button {
     inline-size: 100%;
   }
 
@@ -393,7 +368,7 @@
   .shop input:focus-visible,
   .shop textarea:focus-visible,
   .shop select:focus-visible,
-  .shop [tabindex]:focus-visible {
+  .shop [tabindex]:not([tabindex="-1"]):focus-visible {
     outline-color: Highlight;
   }
 }
@@ -404,14 +379,6 @@
   .shop .shop-co--v5 .shop-checkout-receive .shop-segment { padding: .25rem; gap: .25rem; border-radius: 1.0625rem; background: var(--store-surface-muted, var(--store-bg)); }
   .shop .shop-co--v5 .shop-checkout-receive .shop-segment__thumb { background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
   .shop .shop-co--v5 .shop-checkout-receive .shop-choice:has(input:checked) { background: var(--store-surface); border-color: transparent; color: var(--store-text); box-shadow: var(--store-shadow-sm); }
-  .shop .shop-co--v5 .shop-schedule-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
-  .shop .shop-co--v5 .shop-schedule-card { position: relative; display: flex; align-items: center; padding: .875rem; min-width: 0; min-height: 4.5rem; border-radius: 1rem; border: 1.5px solid var(--store-border); background: var(--store-surface); cursor: pointer; }
-  .shop .shop-co--v5 .shop-schedule-card input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  .shop .shop-co--v5 .shop-schedule-card:has(input:checked) { border-color: var(--store-brand); background: var(--store-brand-soft); }
-  .shop .shop-co--v5 .shop-schedule-card:has(input:focus-visible) { outline: 2px solid var(--store-brand); outline-offset: 3px; }
-  .shop .shop-co--v5 .shop-schedule-card:has(input:disabled) { opacity: .55; cursor: default; }
-  .shop .shop-co--v5 .shop-schedule-card strong { display: block; font-size: var(--store-text-support); font-weight: 800; }
-  .shop .shop-co--v5 .shop-schedule-card small { display: block; font-size: var(--store-text-label); font-weight: 600; color: var(--store-text-muted); }
   .shop .shop-co--v5 .shop-bar .shop-btn--primary { display: flex; justify-content: space-between; align-items: center; gap: .625rem; padding-inline: 1.125rem; }
   .shop .shop-co--v5 .shop-checkout-cta-label { text-align: start; flex: 1 1 8rem; font-size: var(--store-text-support); }
   .shop .shop-co--v5 .shop-bar__sep { display: none; }

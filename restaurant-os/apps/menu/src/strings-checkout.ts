@@ -4,15 +4,29 @@ export const tx = {
     title: "Finalizar pedido",
     step: (current: number) => `Etapa ${current} de 3`,
     receive: "Receber", pay: "Pagar", review: "Revisar",
-    when: "Quando", payment: "Pagamento",
+    payment: "Pagamento",
     continue: "Continuar", alter: "Alterar",
     pickup: (branch: string) => `Balcão ${branch}`,
     route: "Rota", routeLabel: (branch: string) => `Ver rota até ${branch}`,
     nextAddress: "Confirme o endereço antes de continuar.",
-    now: "Agora", noSchedule: "Esta filial não oferece agendamento.",
-    noSlots: "Não há horários publicados disponíveis para este dia.",
-    chooseDay: "Dia do pedido", chooseTime: "Horário do pedido",
-    today: "Hoje", tomorrow: "Amanhã",
+    /*
+     * A CONTA EXIGIDA NA PAGINA UNICA (onda R3, m36): o rodape diz o verbo que
+     * leva a entrada, e o cartao online explica por que os campos nao abriram.
+     */
+    signInToOrder: "Entrar para fazer o pedido",
+    signInForCard: "Entre na sua conta para pagar com cartão.", signIn: "Entrar",
+    /*
+     * O CARTAO RECUSADO DE VEZ (P0 de 02/10/2026): o provedor provou que nada
+     * foi criado (recusa do emissor ou da validacao, como o 4037 do valor). A
+     * frase do servidor vem em seguida e diz o motivo; aqui so o titulo e as
+     * duas saidas que existem. Nunca "verificando": nao ha o que verificar.
+     * A saida do Pix diz o que FAZ — troca a forma; quem paga e o rodape, que
+     * passa a dizer "Pagar com Pix" (revisao de UX da R3, m6: eram dois
+     * botoes iguais em sequencia, e o primeiro prometia pagar).
+     */
+    cardRefused: "Não foi possível pagar com cartão.",
+    cardRefusedFallback: "Nada foi cobrado. Tente outro cartão.",
+    payWithPix: "Trocar para Pix", otherCard: "Usar outro cartão", otherMethod: "Escolher outra forma de pagamento",
     pickupReview: (branch: string) => `Retirada · ${branch}`,
     deliveryReview: "Entrega no endereço confirmado",
     addCard: "Adicionar cartão", editItem: (name: string) => `Editar ${name}`,

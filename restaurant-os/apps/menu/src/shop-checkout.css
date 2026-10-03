@@ -4,8 +4,8 @@
 /**
  * CHECKOUT E CONFIRMACAO — v2.
  *
- * Carregado depois de `shop-v2.css`. Os nomes (`shop-co__*`, `shop-done2`,
- * `shop-track`) nao colidem com o CSS antigo, que continua servindo a tela de
+ * Carregado depois de `shop-v2.css`. Os nomes (`shop-co__*`, `shop-done2`)
+ * nao colidem com o CSS antigo, que continua servindo a tela de
  * endereco e o `.shop-bar` do envio.
  */
 
@@ -265,59 +265,6 @@
   height: var(--store-icon-sm);
 }
 
-/* Resumo recolhivel do mobile. Some no desktop, onde o painel lateral manda. */
-.shop-co__mobilesummary {
-  border-radius: var(--ros-radius-lg);
-  border: 1px solid transparent;
-  background: var(--shop-elev-1);
-  box-shadow: var(--store-shadow-sm);
-  overflow: hidden;
-}
-
-@media (min-width: 62rem) {
-  .shop-co__mobilesummary {
-    display: none;
-  }
-}
-
-.shop-co__toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  min-height: 3.25rem;
-  padding: 0 1rem;
-  border: 0;
-  background: none;
-  color: var(--ros-ink);
-  font-size: var(--store-text-support);
-  cursor: pointer;
-}
-
-.shop-co__toggle > span {
-  flex: 1;
-  text-align: left;
-  font-weight: 600;
-}
-.shop-co__toggle strong {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Caixa md; o traco vem da base unica de icone (shop-v2.css). */
-.shop-co__toggle svg {
-  width: var(--store-icon-md);
-  height: var(--store-icon-md);
-  transition: transform 160ms var(--shop-ease);
-}
-
-.shop-co__toggle svg.is-open {
-  transform: rotate(180deg);
-}
-
-.shop-co__mobilesummary .shop-co__summary {
-  padding: 0 1rem 1rem;
-}
-
 /* Painel lateral do desktop. */
 .shop-co__aside {
   display: none;
@@ -565,8 +512,7 @@
  * e invisivel — os blocos do checkout ganham um FIO no lugar. Duplicado para
  * o modo auto, como manda o arquivo de tokens.
  */
-:root[data-theme='dark'] .shop-co__block,
-:root[data-theme='dark'] .shop-co__mobilesummary {
+:root[data-theme='dark'] .shop-co__block {
   box-shadow:
     0 0 0 1px var(--store-hairline),
     var(--store-shadow-sm);
@@ -585,8 +531,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root[data-theme='auto'] .shop-co__block,
-  :root[data-theme='auto'] .shop-co__mobilesummary {
+  :root[data-theme='auto'] .shop-co__block {
     box-shadow:
       0 0 0 1px var(--store-hairline),
       var(--store-shadow-sm);
@@ -611,32 +556,6 @@
   text-align: center;
 }
 
-.shop-done2__mark {
-  display: grid;
-  place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin: 0 auto 1rem;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--ros-success-strong) 16%, transparent);
-  color: var(--ros-success-strong);
-}
-
-.shop-done2__mark.is-bad {
-  background: color-mix(in srgb, var(--ros-danger-strong) 14%, transparent);
-  color: var(--ros-danger-strong);
-}
-
-.shop-done2__mark svg {
-  width: 1.75rem;
-  height: 1.75rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .shop-done2__title {
   margin: 0;
   font-family: var(--ros-font-display);
@@ -658,322 +577,12 @@
   color: var(--ros-ink-muted);
 }
 
-.shop-done2__facts {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0;
-  margin: 1.5rem 0 0;
-  padding: 0.25rem 1rem;
-  border-radius: var(--ros-radius-lg);
-  border: 1px solid var(--ros-border);
-  background: var(--shop-elev-1);
-  text-align: left;
-}
-
-.shop-done2__facts > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.625rem 0;
-}
-
-.shop-done2__facts > div + div {
-  border-top: 1px solid var(--ros-border);
-}
-
-/*
- * dt e dd renderizavam AMBOS a 14px pelo piso (D3): a hierarquia agora vem de
- * CAIXA e PESO — o rotulo em etiqueta apagada (uppercase, 600, entreletra do
- * token, faint), o fato em 650. Etiqueta no dt, suporte no dd — os papeis da
- * escala, nunca um numero (E4).
- */
-.shop-done2__facts dt {
-  font-size: var(--store-text-label);
-  font-weight: 600;
-  letter-spacing: var(--store-track-label);
-  text-transform: uppercase;
-  color: var(--ros-ink-faint);
-}
-
-.shop-done2__facts dd {
-  margin: 0;
-  font-size: var(--store-text-support);
-  font-weight: 650;
-  color: var(--ros-ink);
-  text-align: right;
-}
-
-/* O total no papel de preco (§4.3): display, price-lg, fio de entreletra. */
-.shop-done2__facts dd strong {
-  font-family: var(--store-font-display);
-  font-size: var(--store-text-price-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-
-/*
- * O ETA PROTAGONISTA (Onda 5). A pergunta da tela ("quando fica pronto?")
- * responde em Display hero; a hora absoluta da janela prometida vira legenda.
- * `strong`/`span` carregam o papel (hero, legenda); o `p` so agrupa.
- * Nenhum gradiente aqui — texto nasce sobre o papel.
- */
-.shop-eta {
-  margin: 1.25rem 0 0;
-}
-
-.shop-eta__hero {
-  display: block;
-  font-family: var(--ros-font-display);
-  font-size: var(--store-text-hero);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  color: var(--ros-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.shop-eta__legend {
-  display: block;
-  margin-top: 0.375rem;
-  font-size: var(--store-text-label);
-  font-weight: 700;
-  letter-spacing: var(--store-track-label);
-  text-transform: uppercase;
-  color: var(--ros-ink-muted);
-}
-
-/* Trilha: o estado ATUAL domina, os proximos ficam apagados mas legiveis. */
-.shop-track {
-  list-style: none;
-  margin: 1.5rem 0 0;
-  padding: 0;
-  text-align: left;
-}
-
-.shop-track > li {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  /* 12px de respiro por degrau (§4.4): a trilha e a historia do pedido, nao
-     uma lista espremida de rodape. */
-  padding: 0.75rem 0 0.75rem 0.25rem;
-}
-
-/* A linha que liga os pontos. Nao desenha depois do ultimo. O `left` e o
-   CENTRO do no de 1rem (0.25 do li + 0.25 de margem + 0.5 de raio) menos
-   meio traco; o excesso vertical passa POR BAIXO dos nos, que sao solidos e
-   z-index 1 — e por isso a conta tolera rotulo de duas linhas. */
-.shop-track > li:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: calc(1rem - 1px);
-  top: 2rem;
-  bottom: -1.25rem;
-  width: 2px;
-  background: var(--ros-border);
-}
-
-/* No de 1rem (D5): 12px ao lado de texto de 14px parecia poeira, nao marco. */
-.shop-track__dot {
-  position: relative;
-  z-index: 1;
-  flex: 0 0 auto;
-  width: 1rem;
-  height: 1rem;
-  margin-left: 0.25rem;
-  border-radius: 50%;
-  background: var(--ros-border-strong);
-}
-
-.shop-track__label {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  font-size: var(--store-text-support);
-  color: var(--ros-ink-faint);
-}
-
-/* Degrau vencido (D5): fundo suave de sucesso, anel interno cheio e um CHECK
-   desenhado por bordas rotacionadas (grafismo, nao texto — o par
-   success/success-soft e medido nos tokens: 6,16:1 claro / 7,22:1 escuro).
-   Em forced-colors o anel de box-shadow morre, mas o check de borda fica. */
-.shop-track > li.is-done .shop-track__dot {
-  background: var(--store-success-soft);
-  box-shadow: inset 0 0 0 2px var(--store-success);
-}
-
-.shop-track > li.is-done .shop-track__dot::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  width: 0.1875rem;
-  height: 0.4375rem;
-  border: solid var(--store-success);
-  border-width: 0 2px 2px 0;
-  transform: translate(-50%, -55%) rotate(45deg);
-}
-
-.shop-track > li.is-done .shop-track__label {
-  color: var(--ros-ink-muted);
-}
-
-.shop-track > li.is-now .shop-track__dot {
-  background: var(--ros-brand-action);
-  box-shadow: 0 0 0 4px var(--ros-brand-soft);
-}
-
-.shop-track > li.is-now .shop-track__label {
-  font-weight: 700;
-  color: var(--ros-ink);
-}
-
-.shop-track__label em {
-  font-style: normal;
-  font-size: var(--store-text-label);
-  font-weight: 700;
-  letter-spacing: var(--store-track-label);
-  text-transform: uppercase;
-  color: var(--ros-brand);
-}
-
-/*
- * A BARRA DE PROGRESSO entre nos (Onda 5): um trilho verde POR CIMA da linha
- * cinza, com a mesma geometria. O estado BASE do segmento concluido e
- * preenchido (`scaleY(1)`) — a animacao, definida so no bloco `no-preference`
- * adiante, e apenas a estreia. E ela toca exatamente UMA vez por transicao de
- * estado vinda do poll, sem relogio nenhum aqui: quem garante e a costura
- * React+CSS — os `li` tem key estavel (`rung.key`), `advanceJourney` e
- * monotonico e `setStep` com o mesmo valor nao re-renderiza, entao a classe
- * `is-done` de um segmento so e APLICADA uma vez na vida do elemento, e
- * animacao CSS nao recomeca sem a classe reaparecer. Poll repetido no mesmo
- * estado = nenhuma mudanca de classe = nenhuma re-animacao.
- */
-.shop-track > li:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  /* A MESMA geometria da linha cinza (::before): recalculada junto com o no
-     de 1rem — divergir um pixel aqui desenharia trilho duplo. */
-  left: calc(1rem - 1px);
-  top: 2rem;
-  bottom: -1.25rem;
-  width: 2px;
-  background: var(--ros-success-strong);
-  transform: scaleY(0);
-  transform-origin: top;
-}
-
-.shop-track > li.is-done:not(:last-child)::after {
-  transform: scaleY(1);
-}
-
-/*
- * TODA a coreografia da Onda 5 mora aqui dentro, e nao so com duracao zerada:
- * o titulo entra com atraso de 80ms, e `animation-duration: 0.01ms` do bloco
- * invariante nao zera atraso — quem pediu movimento reduzido veria o titulo
- * piscar. Fora do bloco, o estado base e o final: tudo visivel ja.
- */
-@media (prefers-reduced-motion: no-preference) {
-  .shop-track > li.is-done:not(:last-child)::after {
-    animation: shop-track-fill var(--store-dur-hero) var(--store-ease-enter)
-      both;
-  }
-
-  /* O no ativo pulsa: halo em escala 1 -> 1.6 desvanecendo, no RITMO do
-     mockup (pulse 1.8s ease-out) — a tecnica fica em transform/opacity, que
-     compoe no compositor. Sob movimento reduzido este ::after nao existe e
-     fica o halo ESTATICO do box-shadow de `.is-now`. */
-  .shop-track > li.is-now .shop-track__dot::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: var(--ros-brand-action);
-    animation: shop-now-pulse 1.8s ease-out infinite;
-  }
-
-  /*
-   * A CHEGADA POS-ENVIO (Onda 5): circulo em spring (transform apenas — spring
-   * em opacity pisca, entao o fade e uma segunda animacao com curva de
-   * entrada), check TRACADO por stroke-dashoffset (pathLength=1 no SVG) e o
-   * titulo entrando 80ms depois. `is-arrival` so nasce em quem acabou de
-   * enviar — reabrir o link nao comemora nada.
-   */
-  .shop-done2__mark.is-arrival {
-    animation:
-      shop-mark-pop var(--store-dur-hero) var(--store-ease-spring) both,
-      shop-mark-fade var(--store-dur-standard) var(--store-ease-enter) both;
-  }
-
-  .shop-done2__mark.is-arrival svg path {
-    stroke-dasharray: 1;
-    animation: shop-check-draw var(--store-dur-hero) var(--store-ease-enter)
-      both;
-    animation-delay: var(--store-dur-micro);
-  }
-
-  .shop-done2__mark.is-arrival + .shop-done2__title {
-    animation: shop-title-in var(--store-dur-enter) var(--store-ease-enter)
-      both;
-    /* Os 80ms sao da especificacao da onda: o titulo respira DEPOIS do
-       desenho comecar. Nao e uma duracao de transicao dos tokens. */
-    animation-delay: 80ms;
-  }
-}
-
-/* Keyframes terminam no estado natural: sem salto quando a classe sai. */
-@keyframes shop-track-fill {
-  from {
-    transform: scaleY(0);
-  }
-}
-
-@keyframes shop-now-pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.5;
-  }
-  to {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
-
-@keyframes shop-mark-pop {
-  from {
-    transform: scale(0.4);
-  }
-}
-
-@keyframes shop-mark-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes shop-check-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
+/* A entrada do titulo da confirmacao (usada por shop-checkout-v5.css). */
 @keyframes shop-title-in {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
-}
-
-.shop-done2__meta {
-  margin: 1.25rem 0 0;
-  font-size: var(--store-text-support);
-  color: var(--ros-ink-muted);
 }
 
 /*
@@ -1001,52 +610,6 @@
   margin: 1.25rem 0 0;
   font-size: var(--store-text-support);
   color: var(--ros-ink-faint);
-}
-
-/* O acompanhamento ADMITINDO que parou de acompanhar. Fica no lugar da linha
-   "Atualizado às HH:MM", que antes continuava afirmando frescor enquanto o
-   polling falhava em silêncio para sempre. */
-.shop-note.is-stale {
-  margin: 1.25rem auto 0;
-  max-width: 26rem;
-  text-align: left;
-}
-
-/*
- * O DESAFIO DO BANCO — o unico aviso desta tela que PEDE uma acao com prazo.
- *
- * Ele reusa `.shop-note` de proposito: inventar um bloco proprio faria a tela
- * parecer de outro site na hora em que a pessoa mais precisa reconhecer onde
- * esta. O que muda e so o peso — borda e fundo da cor de acao em vez do cinza
- * de aviso —, porque `is-stale` ao lado significa "a tela pode estar velha" e
- * este significa "o pedido para aqui ate voce confirmar". Empatar os dois no
- * mesmo cinza faria o olho tratar o segundo como o primeiro: informacao de
- * rodape, para ler depois.
- *
- * `text-align: left` porque o miolo do acompanhamento e centralizado e um
- * paragrafo de duas linhas centralizado vira serrilha.
- */
-.shop-note.is-action {
-  margin: 1.25rem auto 0;
-  max-width: 26rem;
-  text-align: left;
-  border-color: var(--ros-brand-action);
-  background: var(--ros-brand-soft);
-  color: var(--ros-ink);
-}
-
-.shop-note.is-action p {
-  margin: 0.35rem 0 0.875rem;
-  color: var(--ros-ink-muted);
-  font-size: var(--store-text-support);
-}
-
-/*
- * O botao ocupa a largura do bloco: e a unica acao daquele retangulo, e um
- * botao estreito ao lado de duas linhas de texto se le como link secundario.
- */
-.shop-note.is-action .shop-btn {
-  width: 100%;
 }
 
 /* --- Grupos de complemento ---------------------------------------------- */
@@ -1302,6 +865,13 @@
   margin-top: 0;
 }
 
+/* No fechamento v5 a frase de modalidade unica e o PRIMEIRO filho do cartao
+   "Como receber" (nao ha titulo acima dela): o respiro de bloco virava ~28 px
+   vazios no topo do cartao (revisao de UX da R3, m10). */
+.shop-co--v5 .shop-checkout-receive > .shop-fulfillment__solo {
+  margin-top: 0;
+}
+
 /* --- Cartão online -------------------------------------------------------
  *
  * O bloco só existe quando o cliente escolhe "Cartão agora", e ele mora dentro
@@ -1427,10 +997,6 @@
 
 .shop-cardpay__status span {
   color: var(--ros-ink-muted);
-}
-
-.shop-cardpay__status.is-ok strong {
-  color: var(--ros-success-strong, var(--ros-brand-strong));
 }
 
 .shop-cardpay__failure strong {

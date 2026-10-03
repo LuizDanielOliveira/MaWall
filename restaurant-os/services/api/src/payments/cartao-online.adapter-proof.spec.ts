@@ -298,6 +298,15 @@ describe('adapter de cartao — o desfecho sai do que o provedor disse', () => {
      * verificacao pegou ele, e conta ao cliente honesto que ele pareceu fraude.
      */
     expect(cobranca.customerMessage).not.toContain('cc_rejected');
+    /*
+     * E CABE EM DUAS LINHAS NA LOJA (regra do dono de 03/10/2026; revisao de
+     * UX da R3, B1). A frase segue o titulo "Nao foi possivel pagar com
+     * cartao." no bloco da recusa: "Nada foi cobrado: " e o que corrigir, no
+     * maximo 46 caracteres — o gate de navegador mede a mais longa a 360 e 390
+     * px (percurso `card-online-declined`).
+     */
+    expect(cobranca.customerMessage).toMatch(/^Nada foi cobrado: /);
+    expect(cobranca.customerMessage!.length).toBeLessThanOrEqual(46);
   });
 
   it('recusa por antifraude nao diz que foi antifraude', async () => {

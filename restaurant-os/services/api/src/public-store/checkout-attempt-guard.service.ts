@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { opaqueOperationalRef } from '../observability/safe-log';
 import { PUBLIC_CHECKOUT_ATTEMPTS_EXCEEDED_MESSAGE } from './public-store-error-copy';
+import { ipBucketOf } from '../security/client-ip';
 import { publicStoreTokenKeyring } from './public-store-token-keyring';
 import { QUOTE_QUOTA_STORE } from './quote-quota.service';
 import type { QuoteQuotaStore } from '../common/quota-window.store';
@@ -248,11 +249,15 @@ export class CheckoutAttemptGuardService {
    * repetidor não exige guardar o endereço de ninguém. O sal por filial também
    * impede correlacionar o mesmo visitante entre lojas diferentes a partir das
    * chaves do Redis.
+   *
+   * O endereco entra pelo BALDE (`ipBucketOf`): IPv6 conta por /64, senao quem
+   * testa cartao gira o endereco temporario e cada tentativa nasce com teto
+   * zerado (seg m10, onda R3). IPv4 igual a antes.
    */
   private attemptKey(scope: CheckoutScope, sourceIp: string) {
     const origin = createHash('sha256')
       .update(
-        `${publicStoreTokenKeyring(this.config).current}:${scope.branchId}:${sourceIp}`,
+        `${publicStoreTokenKeyring(this.config).current}:${scope.branchId}:${ipBucketOf(sourceIp)}`,
       )
       .digest('hex');
     return `pcka:${scope.tenantId}:${scope.branchId}:${origin}`;

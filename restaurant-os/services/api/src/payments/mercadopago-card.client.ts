@@ -105,22 +105,27 @@ const STATUS_RECUSADO = 'rejected';
  * de antifraude — NAO dizem que foi antifraude. Contar a um fraudador qual
  * verificacao pegou ele e dar o mapa; contar a um cliente honesto que ele
  * pareceu fraude e pior ainda. Nos dois casos a saida util e a mesma.
+ *
+ * CURTAS DE PROPOSITO (regra do dono de 03/10/2026: "mensagem com no maximo 2
+ * linhas"; revisao de UX da R3, B1). A loja mostra a frase depois do titulo
+ * "Nao foi possivel pagar com cartao." no mesmo bloco da recusa na criacao
+ * (`MENSAGEM_DE_RECUSA_NA_CRIACAO`), e as frases antigas, de 90 a 160
+ * caracteres, davam 3 a 4 linhas a 360 px — justamente na recusa mais comum
+ * com cartao real. Por isso: "Nada foi cobrado: " e o que corrigir, no maximo
+ * 46 caracteres (o spec prende). A SAIDA nao mora mais na frase: o bloco da
+ * loja ja traz "Trocar para Pix" (ou outra forma) e "Usar outro cartao".
+ * "Nada foi cobrado" e verdade em todas: esta tabela so e lida com o desfecho
+ * DECLINED (status `rejected`), em que o provedor nao capturou nada.
  */
 const CARD_DECLINE_MESSAGES: Record<CardDeclineReason, string> = {
-  INSUFFICIENT_FUNDS:
-    'O cartão não tem limite disponível para este valor. Tente outro cartão ou outra forma de pagamento.',
-  CARD_DATA:
-    'Confira os dados do cartão (número, validade e código de segurança) e tente novamente.',
-  AUTHENTICATION:
-    'A verificação com o banco emissor não foi concluída. Refaça o pagamento e conclua a confirmação no aplicativo do seu banco.',
-  ANTIFRAUD:
-    'Não foi possível concluir a compra com este cartão. Use outro cartão ou outra forma de pagamento.',
-  ISSUER_UNAVAILABLE:
-    'O banco emissor não respondeu a tempo. Tente novamente em alguns minutos ou use outra forma de pagamento.',
-  CALL_ISSUER:
-    'O banco precisa liberar esta compra. Autorize no aplicativo do banco ou ligue para o número do verso do cartão e tente de novo.',
-  GENERIC:
-    'Não foi possível concluir o pagamento com este cartão. Tente outro cartão ou outra forma de pagamento.',
+  INSUFFICIENT_FUNDS: 'Nada foi cobrado: o cartão está sem limite.',
+  CARD_DATA: 'Nada foi cobrado: confira os dados do cartão.',
+  AUTHENTICATION: 'Nada foi cobrado: confirme no app do banco.',
+  // A mesma frase do GENERIC, de proposito: nao dizer que foi antifraude.
+  ANTIFRAUD: 'Nada foi cobrado: este cartão não passou.',
+  ISSUER_UNAVAILABLE: 'Nada foi cobrado: o banco não respondeu.',
+  CALL_ISSUER: 'Nada foi cobrado: libere a compra no banco.',
+  GENERIC: 'Nada foi cobrado: este cartão não passou.',
 };
 
 /**
@@ -900,6 +905,10 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
      * sem `data`, que podem carregar eco do payload); quem loga decide exibir.
      */
     erro.providerCauses = mercadoPagoErrorCauses(corpo);
+    // O status viaja junto porque `recusaComprovadaNaCriacao` so aceita o 400
+    // de validacao como prova de que nenhum pagamento nasceu: 404, 408 e 409
+    // tambem chegam aqui como nao retentaveis (revisao de pagamento da R3, m2).
+    erro.httpStatus = response.status;
     return erro;
   }
 }

@@ -11,38 +11,57 @@ function shellOf(enabled: boolean) {
     customer: { name: '', phone: '11987654321', remembered: false, addresses: [] }, cart: { count: 0 }, account: null, paymentOpen: false,
     setAccount: noop, updateDeviceProfile: noop, updateCustomer: noop, forgetDeviceProfile: noop, back: noop, goTo: noop, toast: noop };
 }
-function login(shell: object, api: object) {
+/*
+ * A tela de entrada SEM dubles de comportamento (revisao de engenharia da R3,
+ * E10): `requestOtp`/`verifyOtp` sairam da loja, entao dubles deles nunca
+ * podiam ser chamados e o "nenhuma chamada de rede" do titulo ficava provado
+ * so pela ausencia das funcoes. Ficam apenas os modulos VAZIOS que a entrada
+ * por senha (`PasswordLogin`, importada pelo `LoginScreen`) precisa para
+ * carregar no harness — `apiCustomer` sem funcao nenhuma e um CAPTCHA que nao
+ * desenha nada —, e um espiao de `fetch` conta as requisicoes de verdade:
+ * precisa ver zero.
+ */
+function login(shell: object) {
   return loadComponent(fileURLToPath(new URL('./screens/LoginScreen.tsx', import.meta.url)), {
-    '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule, '../api-customer': { apiCustomer: api },
-    '../components/CaptchaDialog': { CaptchaDialog: ({ action, onProof }: any) => React.createElement('button', { type: 'button', 'data-action': action, onClick: () => onProof('captcha-proof') }, 'Captcha fixture') },
+    '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule,
+    '../api-customer': { apiCustomer: {} }, '../components/CaptchaDialog': { CaptchaDialog: () => null },
   }).LoginScreen;
+}
+async function withoutNetwork(run: () => Promise<void>) {
+  const original = globalThis.fetch; const requests: string[] = [];
+  globalThis.fetch = (async (url) => { requests.push(String(url)); throw new Error('the entry screen must not call the network'); }) as typeof fetch;
+  try { await run(); } finally { globalThis.fetch = original; }
+  assert.deepEqual(requests, [], 'nenhuma requisicao de rede');
 }
 const button = (root: Element, text: string) => [...root.querySelectorAll('button')].find(item => item.textContent?.trim() === text)!;
 
 test('SMS disabled offers visitor details explicitly, never an account or private network request', async () => {
   let sessions = 0, profiles = 0; const shell = { ...shellOf(false), setAccount: () => sessions++, updateDeviceProfile: () => profiles++ };
-  const Component = login(shell, { requestOtp: () => { throw new Error('Disabled feature must not request SMS'); } });
-  const screen = await mount(Component);
-  try { assert.match(screen.element.textContent!, /não confirma|nao confirma|neste aparelho/); assert.equal(button(screen.element, 'Receber código por SMS'), undefined);
-    await click(screen.element.querySelector('button[type="submit"]')); assert.equal(profiles, 1); assert.equal(sessions, 0);
-  } finally { await screen.unmount(); }
+  await withoutNetwork(async () => {
+    const screen = await mount(login(shell));
+    try { assert.match(screen.element.textContent!, /não confirma|nao confirma|neste aparelho/); assert.equal(button(screen.element, 'Receber código por SMS'), undefined);
+      await click(screen.element.querySelector('button[type="submit"]')); assert.equal(profiles, 1); assert.equal(sessions, 0);
+    } finally { await screen.unmount(); }
+  });
 });
 
-test('challenge acceptance and invalid OTP cannot become login; verification uses customer-login CAPTCHA', async () => {
-  const sessions: unknown[] = []; const contacts: any[] = []; const requests: unknown[][] = []; let invalid = true;
-  const shell = { ...shellOf(true), setAccount: (session: unknown) => sessions.push(session), updateDeviceProfile: (value: object) => contacts.push(value) };
-  const Component = login(shell, { requestOtp: async (...args: unknown[]) => { requests.push(args); return { challengeId: 'fixture-challenge', resendAfterSeconds: 30 }; },
-    verifyOtp: async () => { if (invalid) throw new apiModule.ShopError(400, 'invalid', null, 'validation', 'CUSTOMER_OTP_INVALID'); return account; }, me: async () => account });
-  const screen = await mount(Component);
-  try {
-    await input(screen.element.querySelector('input[type="tel"]'), '21999998888');
-    await click(button(screen.element, 'Receber código por SMS')); const proof = document.querySelector('[data-action="customer-login"]'); assert.ok(proof); await click(proof);
-    assert.equal(requests.length, 1); assert.equal(requests[0][2], 'captcha-proof'); assert.equal(sessions.length, 0);
-    await input(screen.element.querySelector('[autocomplete="one-time-code"]'), '123456'); await click(button(screen.element, 'Entrar na minha conta'));
-    assert.equal(sessions.length, 0); assert.match(screen.element.querySelector('[role="alert"]')!.textContent!, /Código inválido/);
-    invalid = false; await click(button(screen.element, 'Entrar na minha conta')); assert.equal(sessions.length, 2); assert.equal((sessions[0] as any).customerContextRef, account.customerContextRef);
-    assert.deepEqual(contacts[0].addresses, []); assert.equal(contacts[0].address, null); assert.equal(contacts[0].name, 'Cliente');
-  } finally { await screen.unmount(); }
+/*
+ * O SMS SAIU DA LOJA (decisao do dono de 02/10/2026, D-R3-1). Mesmo com a
+ * capacidade de conta ligada, sem a entrada por senha a loja oferece so o perfil
+ * neste aparelho: nenhum botao de codigo, nenhum CAPTCHA e nenhuma chamada.
+ */
+test('account capability without password login never offers an SMS code: device profile only, no network', async () => {
+  let sessions = 0, profiles = 0; const shell = { ...shellOf(true), setAccount: () => sessions++, updateDeviceProfile: () => profiles++ };
+  await withoutNetwork(async () => {
+    const screen = await mount(login(shell));
+    try {
+      assert.doesNotMatch(screen.element.textContent!, /SMS|código/i);
+      assert.equal(button(screen.element, 'Receber código por SMS'), undefined);
+      // Nenhum CAPTCHA: o dialogo so nascia para pedir o codigo por SMS.
+      assert.equal(document.querySelector('[role="dialog"]'), null);
+      await click(screen.element.querySelector('button[type="submit"]')); assert.equal(profiles, 1); assert.equal(sessions, 0);
+    } finally { await screen.unmount(); }
+  });
 });
 
 test('an address can be added without products; retry after an unknown response keeps the command key', async () => {

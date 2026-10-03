@@ -197,6 +197,14 @@ export class IntegrationAdapterError extends Error {
    * provedor os deu; quem loga exibe sem medo de vazamento.
    */
   providerCauses?: readonly string[];
+  /**
+   * O status HTTP da resposta do provedor que originou a recusa, quando houve
+   * resposta. Opcional e so informativo para quem lanca; quem CLASSIFICA
+   * recusa como prova de "nada foi criado" exige o 400 de validacao, e nao
+   * qualquer 4xx nao retentavel — 404, 408 (timeout) e 409 (conflito de
+   * idempotencia) nao provam nada (revisao de pagamento da onda R3, m2).
+   */
+  httpStatus?: number;
 
   constructor(
     readonly code: string,

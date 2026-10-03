@@ -138,7 +138,19 @@ import {
 } from "./check-web-browser-quality.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const distribution = resolve(root, "apps/menu/dist");
+/**
+ * `--dist=<pasta>` (onda R3, 03/10/2026): mede um artefato FORA do `dist`
+ * provado. Existe para experimento — um build de rascunho no scratchpad, uma
+ * copia do `dist` com uma regra de CSS a menos para isolar a causa de um INP —
+ * sem apagar o `dist` que outro agente ou o integrador esta medindo no mesmo
+ * checkout. Sem o flag nada muda: o gate mede `apps/menu/dist`, como sempre.
+ */
+const distArgument = process.argv.find((argument) =>
+  argument.startsWith("--dist="),
+);
+const distribution = distArgument
+  ? resolve(root, distArgument.slice("--dist=".length))
+  : resolve(root, "apps/menu/dist");
 const baselinePath = resolve(
   root,
   "scripts/baselines/menu-browser-quality.json",
@@ -164,6 +176,86 @@ const reportPath = reportArgument
   ? resolve(root, reportArgument.slice("--report=".length))
   : null;
 let reportWritten = false;
+
+/**
+ * COBERTURA DE JS POR PERCURSO — `--js-coverage-out=<pasta>` (onda R3, B0).
+ *
+ * O render antigo do `DoneScreen` (1,7 KB Brotli que viajavam para todo
+ * cliente e nunca pintavam) foi achado LENDO codigo. Para achar o proximo sem
+ * adivinhar, o gate grava, por percurso e por cenario do PUB-03, a cobertura
+ * precisa do V8 (`Profiler.startPreciseCoverage`, por bloco, sem contagem):
+ * quais intervalos de cada pedaco servido rodaram. Quem une as rodadas e mapeia
+ * para o fonte e o script da auditoria (`r3-harness/js-coverage.mjs`), fora do
+ * produto.
+ *
+ * NAO MUDA VEREDITO NEM BASELINE: a cobertura comeca antes da navegacao (para
+ * o codigo da carga nao parecer morto) e e colhida no `finally`, depois da
+ * medicao; uma falha ao colher vira aviso no stderr, nunca reprovacao. O custo
+ * de CPU da instrumentacao existe, e por isso o flag e de investigacao: o INP
+ * de uma rodada com cobertura nao vale como prova.
+ */
+const jsCoverageArgument = process.argv.find((argument) =>
+  argument.startsWith("--js-coverage-out="),
+);
+const jsCoverageDirectory = jsCoverageArgument
+  ? resolve(root, jsCoverageArgument.slice("--js-coverage-out=".length))
+  : null;
+let jsCoverageSequence = 0;
+
+/**
+ * OS ESTADOS DA REGRA DAS DUAS LINHAS (03/10/2026) — `MESSAGE_STATES`.
+ *
+ * `--only-message-states` roda SO esses estados (aviso de fechada em cada
+ * variante, mesa nao achada, pop-up de boas-vindas, sacola do topo, aviso do
+ * cartao fechado), sem percursos nem PUB-03: e o laco curto de quem mexe num
+ * aviso. Nao substitui o gate — a rodada completa mede tambem cada tela que os
+ * percursos visitam. `--message-shots=<pasta>` grava uma captura de cada
+ * estado (para a bancada de antes/depois); sem o flag nenhuma captura e feita.
+ */
+const onlyMessageStates = process.argv.includes("--only-message-states");
+const messageShotsArgument = process.argv.find((argument) =>
+  argument.startsWith("--message-shots="),
+);
+const messageShotsDirectory = messageShotsArgument
+  ? resolve(root, messageShotsArgument.slice("--message-shots=".length))
+  : null;
+
+async function startJsCoverage(cdp) {
+  if (!jsCoverageDirectory) return;
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.startPreciseCoverage", {
+    detailed: true,
+    callCount: false,
+  });
+}
+
+async function saveJsCoverage(cdp, label) {
+  if (!jsCoverageDirectory) return null;
+  try {
+    const { result } = await cdp.send("Profiler.takePreciseCoverage");
+    await cdp.send("Profiler.stopPreciseCoverage").catch(() => {});
+    jsCoverageSequence += 1;
+    await mkdir(jsCoverageDirectory, { recursive: true });
+    const file = join(
+      jsCoverageDirectory,
+      `${String(jsCoverageSequence).padStart(3, "0")}-${label.replace(/[^a-z0-9-]+/gi, "_")}.json`,
+    );
+    // So os scripts servidos por URL: o ambiente deterministico injetado e os
+    // `evaluate` do harness nao sao produto e so poluiriam a uniao.
+    const scripts = result.filter((entry) => /^https?:\/\//.test(entry.url));
+    await writeFile(
+      file,
+      `${JSON.stringify({ label, profile: PROFILE_LABEL, scripts })}\n`,
+      "utf8",
+    );
+    return file;
+  } catch (error) {
+    console.error(
+      `JS_COVERAGE_NOT_SAVED ${label}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
 
 async function writeReport(document) {
   if (!reportPath) return null;
@@ -540,7 +632,66 @@ const includeConditionalDelivery = process.argv.includes(
  * a loja beta nao tem. O flag e a declaracao explicita de que se esta medindo
  * OUTRO perfil de filial.
  */
-const ONLINE_PAYMENT_JOURNEY_IDS = new Set(["pix-online", "card-online"]);
+const ONLINE_PAYMENT_JOURNEY_IDS = new Set([
+  "pix-online",
+  "card-online",
+  "card-online-refused",
+  "card-online-declined",
+]);
+
+/**
+ * OS PERCURSOS DE DESFECHO, FORA DA CATRACA (onda R3, 03/10/2026).
+ *
+ * A catraca congela passos, campos e pontos de abandono de um caminho que
+ * TERMINA EM PEDIDO, e reprova quando o numero sobe. Um percurso cuja pergunta
+ * e "a tela disse o desfecho certo?" (a recusa do cartao com o motivo e a
+ * saida) nao tem numero a congelar: o que ele prova sao asserts DUROS dentro do
+ * proprio roteiro, e uma quebra dele vira falha dura. Entrar na catraca
+ * exigiria regravar a baseline para cada percurso novo, que e exatamente o
+ * gesto que a prova da onda proibe.
+ */
+const RATCHET_EXEMPT_JOURNEY_IDS = new Set([
+  "card-online-refused",
+  "card-online-declined",
+]);
+
+/**
+ * A RECUSA NA CRIACAO DO TESTE REAL DO DONO (02/10/2026 17:49 UTC): cartao de
+ * R$ 0,10, e o provedor respondeu 400 com a causa `4037` (valor invalido). A
+ * frase e copia LITERAL de `MENSAGEM_DE_RECUSA_NA_CRIACAO.AMOUNT`
+ * (`services/api/src/payments/payment-charges.service.ts`); divergir dela nao
+ * quebra nada no servidor, so faz este percurso afirmar uma frase que o
+ * cliente nao le — e por isso o percurso confere a frase inteira. A copia e
+ * PRESA a do servidor por contrato (`pub03-contract.test.mjs`, revisao de
+ * pagamento da R3, m3): mudar uma sem a outra reprova.
+ */
+const CARD_CREATION_REFUSAL_4037 = Object.freeze({
+  providerStatus: 400,
+  causes: Object.freeze(["4037"]),
+  messageByCause: Object.freeze({
+    4037: "Nada foi cobrado: valor não aceito no cartão.",
+  }),
+});
+
+/**
+ * A RECUSA DO EMISSOR MAIS LONGA (revisao de UX da R3, B1 e M3). E a recusa
+ * mais comum com cartao real (sem limite, ligar para o banco, antifraude), e
+ * nenhum percurso passava por ela: as frases de `CARD_DECLINE_MESSAGES`
+ * (`services/api/src/payments/mercadopago-card.client.ts`) tinham 90 a 160
+ * caracteres e davam 3 a 4 linhas a 360 px no mesmo bloco da recusa. A tabela
+ * caiu para no maximo 46; este percurso mede a MAIS LONGA dela (o contrato da
+ * loja confere que e a mais longa e que e copia literal). No fio real o
+ * provedor cria o pagamento com status `rejected` e o servidor responde o
+ * mesmo 402 `PUBLIC_ORDER_CARD_DECLINED` com a frase — e e so isso que o dublê
+ * reproduz (`issuerDecline`).
+ */
+const CARD_ISSUER_DECLINE_LONGEST = Object.freeze({
+  issuerDecline: true,
+  causes: Object.freeze(["CARD_DATA"]),
+  messageByCause: Object.freeze({
+    CARD_DATA: "Nada foi cobrado: confira os dados do cartão.",
+  }),
+});
 const includeConditionalOnlinePayment = process.argv.includes(
   "--include-conditional-online-payment",
 );
@@ -861,6 +1012,50 @@ async function main() {
       browserOutput,
     });
 
+    // O LACO CURTO DOS AVISOS (`--only-message-states`): so os estados da
+    // regra das duas linhas, sem percursos, PUB-03 nem catraca.
+    if (onlyMessageStates) {
+      const messageStates = await auditMessageStates({
+        browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+        previewUrl,
+      });
+      const failures = messageStates.flatMap((result) =>
+        result.violations.map((violation) => `duas linhas: ${violation}`),
+      );
+      const report = {
+        status: failures.length ? "failed" : "passed",
+        gate: "menu-browser-quality (--only-message-states)",
+        sourceSha: sourceRevision(),
+        browser: browserVersion.Browser,
+        artifact: relative(root, distribution).replaceAll("\\", "/"),
+        artifactFreshness: await artifactFreshness(),
+        failures,
+        messageStates,
+      };
+      await writeReport(report);
+      if (failures.length) {
+        throw new Error(
+          ["MENU_MESSAGE_LINES_FAILED", ...failures.map((failure) => `- ${failure}`)].join("\n"),
+        );
+      }
+      console.log(
+        JSON.stringify(
+          {
+            status: "passed",
+            states: messageStates.map(({ state, viewport, colorScheme, facts }) => ({
+              state,
+              viewport,
+              colorScheme,
+              facts,
+            })),
+          },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
+
     const auditedJourneys = requestedJourneys.length
       ? JOURNEYS.filter((journey) => requestedJourneys.includes(journey.id))
       : JOURNEYS.filter((journey) => journeyIsRequested(journey.id));
@@ -909,10 +1104,15 @@ async function main() {
 
     const baseline =
       hardFailures.length === 0
-        ? await auditRatchet(results, {
-            update: updateBaseline,
-            scoped: scopedAudit,
-          })
+        ? await auditRatchet(
+            results.filter(
+              (result) => !RATCHET_EXEMPT_JOURNEY_IDS.has(result.journey),
+            ),
+            {
+              update: updateBaseline,
+              scoped: scopedAudit,
+            },
+          )
         : {
             failures: [],
             improvements: [],
@@ -952,6 +1152,17 @@ async function main() {
         );
       }
     }
+    // A REGRA DAS DUAS LINHAS nos estados que nenhum percurso visita (as
+    // capturas do dono). So na rodada completa: a rodada recortada por
+    // `--journey`/`--viewport`/`--pub03-scenario` e de investigacao, e quem
+    // quer so os avisos usa `--only-message-states`.
+    const messageStates =
+      scopedAudit || requestedPub03Scenarios.length > 0
+        ? []
+        : await auditMessageStates({
+            browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+            previewUrl,
+          });
     const failures = [
       ...hardFailures,
       ...baseline.failures,
@@ -961,6 +1172,14 @@ async function main() {
         result.failures.map(
           (failure) => `${result.viewport}/${result.colorScheme}: ${failure}`,
         ),
+      ),
+      ...results.flatMap((result) =>
+        (result.measurement.messageLines?.violations ?? []).map(
+          (violation) => `${result.viewport}/${result.journey}: duas linhas: ${violation}`,
+        ),
+      ),
+      ...messageStates.flatMap((result) =>
+        result.violations.map((violation) => `duas linhas: ${violation}`),
       ),
     ];
     if (failures.length > 0) {
@@ -972,6 +1191,7 @@ async function main() {
         })),
         pub03,
         closedCardLayouts,
+        messageStates,
       };
       const freshness = await artifactFreshness();
       await writeReport({
@@ -1032,6 +1252,7 @@ async function main() {
       performanceDrift: vitals.drift,
       betaCertification: pub03,
       closedCardLayouts,
+      messageStates,
       capabilityProfiles: {
         beta: {
           pickup: true,
@@ -1055,7 +1276,7 @@ async function main() {
           profile:
             "filial com pre-pagamento ligado (onlinePayment) e so dinheiro na porta; o perfil beta nao tem nenhuma das duas coisas e por isso estes percursos nao entram no PASS beta",
           measures:
-            "o script do provedor CARREGOU ou a CSP o barrou (securitypolicyviolation com host), os tres campos seguros subiram e ACEITAM tecla (eco por postMessage do documento do provedor), a bandeira e o token sairam pela API, o perfil antifraude viajou na cobranca, e o desfecho chegou a tela (copia-e-cola do Pix / selo de pago do cartao)",
+            "o script do provedor CARREGOU ou a CSP o barrou (securitypolicyviolation com host), os tres campos seguros subiram e ACEITAM tecla (eco por postMessage do documento do provedor), a bandeira e o token sairam pela API, o perfil antifraude viajou na cobranca, e o desfecho chegou a tela (copia-e-cola do Pix / selo de pago do cartao); e a recusa DEFINITIVA do cartao na criacao (400 com causa 4037, `card-online-refused`, fora da catraca) fica no checkout com o motivo e as saidas, sem acompanhamento nem verificando, e a saida pelo Pix cria um pedido so",
         },
         publicLink: {
           status: includeConditionalPublicLink ? "requested" : "not-run",
@@ -1184,6 +1405,7 @@ async function auditJourney({
       cdp.send("Runtime.enable"),
       cdp.send("Network.enable"),
     ]);
+    await startJsCoverage(cdp);
     await cdp.send("Network.setBypassServiceWorker", { bypass: true });
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     // O ANTIVIRUS INJETA SCRIPT NA PAGINA MEDIDA.
@@ -1252,6 +1474,8 @@ async function auditJourney({
         // So o percurso do portal do motoboy recebe a rota; nos outros a rota
         // do portal responde 404 uniforme, como o servidor real sem token.
         courierRun: journey.courierRun ? COURIER_RUN_FIXTURE : null,
+        // So o percurso do cartao recusado de vez (P0 de 02/10/2026).
+        cardCreationRefusal: journey.cardCreationRefusal ?? null,
       }),
     });
 
@@ -1311,6 +1535,10 @@ async function auditJourney({
       hardFailures: measurement.hardFailures,
     };
   } finally {
+    await saveJsCoverage(
+      cdp,
+      `${journey.id}-${viewport.name}-${colorScheme}`,
+    );
     cdp.close();
     await fetch(`${browserHttpUrl}/json/close/${target.id}`).catch(() => {});
   }
@@ -1438,6 +1666,572 @@ async function auditClosedCardLayout(cdp, viewport, colorScheme) {
     cards,
     failures,
   };
+}
+
+/* ── A regra das duas linhas (pedido do dono, 03/10/2026) ───────────────── */
+
+/** 360 e 390 px, texto em 100%: onde o dono mediu e onde a regra vale. */
+function messageRuleApplies(viewport, textScale = 1) {
+  return [360, 390].includes(viewport.width) && (textScale ?? 1) === 1;
+}
+
+const MESSAGE_VIEWPORTS = [
+  { name: "mobile-360", width: 360, height: 800, deviceScaleFactor: 1 },
+  { name: "mobile-390", width: 390, height: 844, deviceScaleFactor: 1 },
+];
+
+/** Um token no formato do QR da mesa (`table-context.ts`, 32+ caracteres). */
+const MESSAGE_TABLE_TOKEN = "qualityTableToken0123456789abcdefABCDEF";
+
+/**
+ * OS ESTADOS QUE NENHUM PERCURSO VISITA, e que o dono fotografou.
+ *
+ * O relogio do gate e segunda-feira, 10/08/2026, 12:00 em Sao Paulo
+ * (`CLOCK_EPOCH`). As proximas aberturas abaixo sao, nessa ordem: hoje as
+ * 18:00, amanha as 06:00 e domingo as 18:00 — "domingo" e o dia mais longo da
+ * manchete. `owner: true` marca os quatro estados das capturas do dono:
+ * esses rodam nos dois temas e nas duas larguras; as outras variantes do aviso
+ * de fechada rodam a 360 claro e 390 escuro (o texto e o mesmo nos temas — a
+ * largura e o que decide a linha).
+ */
+const MESSAGE_STATES = [
+  {
+    id: "fechada-hoje",
+    owner: true,
+    storeClosed: true,
+    status: { reason: "CLOSED_BY_SCHEDULE", nextOpenAt: "2026-08-10T21:00:00.000Z" },
+    ready: ".shop-home-aviso.is-closed",
+    expect: /^Fechado · abre hoje às 18:00/,
+  },
+  {
+    id: "fechada-amanha",
+    storeClosed: true,
+    status: { reason: "CLOSED_BY_SCHEDULE", nextOpenAt: "2026-08-11T09:00:00.000Z" },
+    ready: ".shop-home-aviso.is-closed",
+    expect: /^Fechado · abre amanhã às 06:00/,
+  },
+  {
+    id: "fechada-outro-dia",
+    storeClosed: true,
+    status: { reason: "CLOSED_BY_SCHEDULE", nextOpenAt: "2026-08-16T21:00:00.000Z" },
+    ready: ".shop-home-aviso.is-closed",
+    expect: /^Fechado · abre domingo às 18:00/,
+  },
+  {
+    id: "pausada",
+    storeClosed: true,
+    status: { reason: "CLOSED_BY_PAUSE", nextOpenAt: null },
+    ready: ".shop-home-aviso.is-closed",
+    expect: /^Pedidos pausados agora/,
+  },
+  {
+    id: "fechada-sem-horario",
+    storeClosed: true,
+    ready: ".shop-home-aviso.is-closed",
+    expect: /^Fechado agora/,
+  },
+  {
+    id: "status-velho",
+    status: { staleAfter: "2026-08-10T15:00:00.000Z" },
+    ready: ".shop-home-aviso.is-closed",
+    expect: /^Conferindo o horário da loja/,
+  },
+  {
+    id: "sem-pedidos",
+    store: { fulfillment: { pickup: false, delivery: false } },
+    ready: ".shop-home-aviso.is-closed",
+    expect: /^Sem pedidos pelo site agora/,
+  },
+  {
+    id: "mesa-nao-achada",
+    owner: true,
+    store: {
+      fulfillment: { pickup: true, delivery: false, table: true },
+      capabilities: { coupon: false, addressMap: false, table: true },
+    },
+    hash: `#mesa=${MESSAGE_TABLE_TOKEN}`,
+    ready: ".shop-home-aviso",
+    waitWhile: "Identificando",
+    expect: /^Não achamos esta mesa/,
+    // A nota "Leia o QR code da mesa" do seletor sai quando a mesa nao foi
+    // achada: o aviso ja diz a saida (revisao de UX da R3, m4).
+    forbid: /Leia o QR code da mesa/,
+  },
+  {
+    id: "mesa-desligada",
+    hash: `#mesa=${MESSAGE_TABLE_TOKEN}`,
+    ready: ".shop-home-aviso",
+    waitWhile: "Identificando",
+    expect: /^Esta filial não aceita pedido na mesa/,
+  },
+  {
+    id: "boas-vindas",
+    owner: true,
+    store: {
+      capabilities: { coupon: true, addressMap: false },
+      welcomeCoupon: {
+        code: "BEMVINDO10",
+        headline: "30% OFF no primeiro pedido",
+        percentOff: 30,
+        amountOffCents: null,
+        minSubtotalCents: 2_000,
+        endsAt: "2026-10-31T23:00:00.000Z",
+        firstOrderOnly: true,
+      },
+    },
+    ready: ".shop-welcome",
+    // m30: o painel inteiro cabe em 460 px a 390x844 (lei: ~440).
+    panelMaxPx: 460,
+  },
+  {
+    id: "sacola-no-topo",
+    owner: true,
+    seededCart: 15,
+    extremeMenu: true,
+    ready: ".shop-card__hit",
+    scrollTo: 1_600,
+    after: ".shop-sticky.is-visible .shop-sticky__action.is-order",
+  },
+  {
+    id: "cartao-fechado",
+    storeClosed: true,
+    ready: ".shop-card__hit",
+    tap: ".shop-card:not(.shop-card--story) .shop-card__hit",
+    after: ".shop-card__blocked",
+    // O cartao fechado sem o vao de 56 px da v4 abaixo da explicacao
+    // (revisao de UX da R3, m2): no maximo o respiro do proprio cartao.
+    blockedMaxDeadPx: 16,
+  },
+  /*
+   * OS ESTADOS QUE A REVISAO DE UX DA R3 ACHOU SEM GUARDA (M3, 03/10/2026).
+   * Cada um e uma tela que nenhum percurso visita e que ja deixou passar uma
+   * violacao da regra do dono.
+   */
+  {
+    // O cupom que saiu da sacola por prazo (UX m10): o aviso nasceu de ponta
+    // a ponta da tela (M1). A escolha e semeada vencida ha 6 h + 1 min, como
+    // a aba que volta no dia seguinte.
+    id: "cupom-vencido",
+    owner: true,
+    seededCart: 2,
+    store: { capabilities: { coupon: true, addressMap: false } },
+    init: `try { sessionStorage.setItem(${JSON.stringify(
+      `shop:coupon-choice:v1:${encodeURIComponent(SLUG)}`,
+    )}, ${JSON.stringify(
+      JSON.stringify({
+        v: 1,
+        code: "QUALIDADE10",
+        at: Date.parse(CLOCK_EPOCH) - 6 * 3_600_000 - 60_000,
+      }),
+    )}); } catch {}`,
+    ready: ".shop-orderbar__btn",
+    tap: ".shop-orderbar__btn",
+    after: "[data-coupon-state='expired']",
+  },
+  {
+    // Boas-vindas com TRES condicoes (titulo livre que nao fala do 1o
+    // pedido): a quebra caia dentro de "vale até / 31/10" e o painel media
+    // 469 px a 390 (m5). Agora a linha so vira ENTRE condicoes (a regra das
+    // duas linhas vale nas duas larguras) e, a 390, cabe numa linha so e o
+    // painel segue <= 460 — o aceite do m30 e "a 390x844". A 360 as tres
+    // condicoes ocupam as duas linhas permitidas (medido: 465 px), e o teto
+    // de altura nao se aplica ali: o que reprova a 360 e a terceira linha.
+    id: "boas-vindas-tres-condicoes",
+    store: {
+      capabilities: { coupon: true, addressMap: false },
+      welcomeCoupon: {
+        code: "BEMVINDO10",
+        headline: "Ganhe 10% de desconto",
+        percentOff: 10,
+        amountOffCents: null,
+        minSubtotalCents: 4_000,
+        endsAt: "2026-10-31T23:00:00.000Z",
+        firstOrderOnly: true,
+      },
+    },
+    ready: ".shop-welcome",
+    panelMaxPx: 460,
+    panelMaxAtWidth: 390,
+  },
+  {
+    // A pagina unica com a conta exigida e o cartao escolhido (m36): a linha
+    // "Entre na sua conta para pagar com cartao" com o botao "Entrar".
+    id: "conta-exigida-unica",
+    seededCart: 1,
+    cardDouble: true,
+    store: {
+      variants: { checkout: "SINGLE" },
+      requireCustomerAccountBeforePayment: true,
+      capabilities: {
+        coupon: false,
+        addressMap: false,
+        customerLogin: true,
+        customerPasswordLogin: true,
+      },
+      captcha: { provider: "turnstile", siteKey: "quality-turnstile-site-key" },
+      onlinePayment: CARD_ONLINE_POLICY,
+      onDeliveryPayment: ONLY_CASH_AT_THE_DOOR,
+    },
+    ready: ".shop-orderbar__btn",
+    async drive(session) {
+      const scope = await openOrderSurface(session);
+      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+      await session.waitFor(".shop-co");
+      await session.tapByText(".shop-pay__card", "Cartão de crédito", {
+        label: "Pagar com cartao agora",
+      });
+    },
+    after: ".shop-co__signin-card",
+  },
+  {
+    // Produto SEM FOTO no cartao de lista (M2, os "bugs nas imagens" do
+    // dono): o coracao cobria o disco das iniciais e a letra-fantasma vazava
+    // da foto. A sonda `thumbs` mede os dois em todo cartao de lista visivel.
+    id: "fotos-reserva",
+    owner: true,
+    ready: ".shop-card__hit",
+    scrollToSelector: ".shop-card:not(.shop-card--story)",
+    thumbs: true,
+  },
+];
+
+/**
+ * Cada estado numa aba propria, com o mesmo ambiente determinista dos
+ * percursos. Mede com `messageLinesProbe` (as tres regras) e, por estado, o
+ * que so ali faz sentido: a manchete esperada (prova de que o estado e o que
+ * diz ser), a altura do pop-up e a sacola do topo longe da borda da tela.
+ */
+async function auditMessageStates({ browserHttpUrl, previewUrl }) {
+  const results = [];
+  for (const state of MESSAGE_STATES) {
+    for (const viewport of MESSAGE_VIEWPORTS) {
+      for (const colorScheme of ["light", "dark"]) {
+        if (
+          !state.owner &&
+          !(
+            (viewport.width === 360 && colorScheme === "light") ||
+            (viewport.width === 390 && colorScheme === "dark")
+          )
+        ) {
+          continue;
+        }
+        results.push(
+          await auditMessageState({
+            browserHttpUrl,
+            previewUrl,
+            state,
+            viewport,
+            colorScheme,
+          }),
+        );
+      }
+    }
+  }
+  return results;
+}
+
+async function auditMessageState({
+  browserHttpUrl,
+  previewUrl,
+  state,
+  viewport,
+  colorScheme,
+}) {
+  const label = `${state.id}@${viewport.width}-${colorScheme}`;
+  const violations = [];
+  const target = await requestJson(
+    `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
+    { method: "PUT" },
+  );
+  const cdp = await CdpClient.connect(target.webSocketDebuggerUrl);
+  try {
+    await Promise.all([
+      cdp.send("Page.enable"),
+      cdp.send("Runtime.enable"),
+      cdp.send("Network.enable"),
+    ]);
+    await cdp.send("Network.setBypassServiceWorker", { bypass: true });
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await cdp.send("Network.setBlockedURLs", {
+      urls: ["*kaspersky-labs.com*", "*kis.v2.scr*"],
+    });
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-reduced-motion", value: "reduce" },
+        { name: "prefers-color-scheme", value: colorScheme },
+      ],
+    });
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: viewport.deviceScaleFactor,
+      mobile: false,
+      screenWidth: viewport.width,
+      screenHeight: viewport.height,
+    });
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: deterministicEnvironmentSource({
+        epoch: CLOCK_EPOCH,
+        slug: SLUG,
+        seededCart: state.seededCart ?? null,
+        menu: state.extremeMenu ? EXTREME_MENU_FIXTURE : MENU_FIXTURE,
+        store: { ...STORE_FIXTURE, ...(state.store ?? {}) },
+        storeClosed: Boolean(state.storeClosed),
+        status: state.status ?? null,
+        quote: QUOTE_FIXTURE,
+        publicLink: false,
+      }),
+    });
+    // Semente de armazenamento do estado (o cupom escolhido ha 6 h + 1 min),
+    // DEPOIS do ambiente deterministico: ele limpa o localStorage, nao a aba.
+    if (state.init) {
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: state.init,
+      });
+    }
+    // O cartao online escolhido no fechamento carrega o SDK do provedor: o
+    // dublê inteiro responde por ele (o estado da conta exigida, m36).
+    await installProviderDouble(cdp, {
+      fullDevice: Boolean(state.cardDouble),
+      onlyDeviceProfile: !state.cardDouble,
+    });
+    await cdp.send("Page.navigate", {
+      url: `${previewUrl}/pedir/${SLUG}${state.hash ?? ""}`,
+    });
+    await waitForCondition(
+      cdp,
+      (selector) => {
+        const element = document.querySelector(selector);
+        return Boolean(element) && element.getBoundingClientRect().height > 0;
+      },
+      state.ready,
+      15_000,
+      `estado ${label}`,
+    );
+    await waitForStableStructure(cdp, 5_000);
+    // A mesa nasce "Identificando…" e so depois diz o desfecho. Sem desfecho
+    // em 6 s o aviso fica como esta — e o `expect` abaixo reprova (foi assim
+    // que a filial sem mesa apareceu presa em "Identificando a mesa…").
+    if (state.waitWhile) {
+      await waitForCondition(
+        cdp,
+        (needle) => !(document.querySelector(".shop-home-aviso")?.textContent ?? "").includes(needle),
+        state.waitWhile,
+        6_000,
+        `estado ${label} (desfecho)`,
+      ).catch(() => null);
+    }
+    if (state.scrollTo) {
+      await evaluate(cdp, (top) => {
+        globalThis.scrollTo({ top, left: 0, behavior: "instant" });
+        return true;
+      }, state.scrollTo);
+    }
+    if (state.scrollToSelector) {
+      await evaluate(cdp, (selector) => {
+        document
+          .querySelector(selector)
+          ?.scrollIntoView({ block: "center", behavior: "instant" });
+        return true;
+      }, state.scrollToSelector);
+    }
+    if (state.tap) await tapElement(cdp, state.tap, 0);
+    // Estado que so existe depois de um caminho curto (a sacola, o fechamento,
+    // o cartao escolhido): o mesmo harness dos percursos, com teste de ponto.
+    if (state.drive) {
+      await state.drive(
+        createSession({ cdp, viewport, journey: { id: `estado-${state.id}` } }),
+      );
+    }
+    if (state.after) {
+      await waitForCondition(
+        cdp,
+        (selector) => {
+          const element = document.querySelector(selector);
+          return Boolean(element) && element.getBoundingClientRect().height > 0;
+        },
+        state.after,
+        8_000,
+        `estado ${label} (depois)`,
+      );
+    }
+    await waitForStableStructure(cdp, 3_000);
+    await settleFrames(cdp);
+    const probe = await evaluateWithArgument(cdp, messageLinesProbe, {
+      surface: label,
+    });
+    violations.push(...probe.violations);
+    const facts = await evaluate(cdp, () => {
+      const notice = document.querySelector(".shop-home-aviso");
+      const panel = document.querySelector(
+        ".shop-sheet:has(.shop-welcome) .shop-sheet__panel",
+      );
+      const bag = document.querySelector(
+        ".shop-sticky.is-visible .shop-sticky__action.is-order",
+      );
+      const bagRect = bag?.getBoundingClientRect();
+      const count = bag?.querySelector("b");
+      const countRect = count?.getBoundingClientRect();
+      // O vao abaixo da explicacao do cartao fechado (UX R3, m2): do fim do
+      // texto (sem o padding de baixo) ao fim do cartao.
+      const blocked = document.querySelector(".shop-card__blocked");
+      const blockedRect = blocked?.getBoundingClientRect();
+      const blockedCard = blocked?.closest(".shop-card")?.getBoundingClientRect();
+      // O produto sem foto nos cartoes de lista visiveis (UX R3, M2): o
+      // coracao nao cobre o disco das iniciais, e o fantasma fica dentro da foto.
+      const overlap = (a, b) =>
+        Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+        Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const thumbs = [
+        ...document.querySelectorAll(
+          ".shop-grid:not(.shop-grid--rail) .shop-card:not(.shop-card--story)",
+        ),
+      ]
+        .filter((card) => {
+          const rect = card.getBoundingClientRect();
+          return rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+        })
+        .map((card) => {
+          const thumb = card.querySelector(".shop-card__thumb.is-fallback")?.getBoundingClientRect();
+          const disc = card.querySelector(".shop-card__disc")?.getBoundingClientRect();
+          const ghost = card.querySelector(".shop-card__ghost");
+          const save = card.querySelector(".shop-card__save")?.getBoundingClientRect();
+          if (!thumb || !disc) return null;
+          // O que o fantasma PINTA: o retangulo dele cortado pelo `overflow`
+          // da foto (quando a foto e o bloco de contencao, ela o corta).
+          const ghostRect = ghost?.getBoundingClientRect();
+          const clipped = ghostRect
+            ? getComputedStyle(ghost.closest(".shop-card__thumb")).position !== "static"
+            : true;
+          return {
+            name: card.querySelector(".shop-card__name")?.textContent?.slice(0, 24) ?? "",
+            heartOverDiscPx2: save ? Math.round(overlap(save, disc)) : 0,
+            ghostOutsidePx: ghostRect && !clipped
+              ? Math.round(
+                  Math.max(0, ghostRect.right - thumb.right) +
+                    Math.max(0, ghostRect.bottom - thumb.bottom),
+                )
+              : 0,
+          };
+        })
+        .filter(Boolean);
+      return {
+        notice: notice?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+        page: document.body.textContent?.replace(/\s+/g, " ") ?? "",
+        blockedDeadPx:
+          blocked && blockedRect && blockedCard
+            ? Math.round(
+                blockedCard.bottom -
+                  (blockedRect.bottom -
+                    Number.parseFloat(getComputedStyle(blocked).paddingBottom)),
+              )
+            : null,
+        thumbs,
+        panelHeight: panel ? Math.round(panel.getBoundingClientRect().height) : null,
+        bag: bagRect
+          ? {
+              left: Math.round(bagRect.left),
+              right: Math.round(innerWidth - bagRect.right),
+              top: Math.round(bagRect.top),
+              width: Math.round(bagRect.width),
+              height: Math.round(bagRect.height),
+              countInside: Boolean(
+                countRect &&
+                  countRect.left >= bagRect.left + 4 &&
+                  countRect.right <= bagRect.right - 4,
+              ),
+              countRightInset: countRect
+                ? Math.round(bagRect.right - countRect.right)
+                : null,
+            }
+          : null,
+      };
+    });
+    if (state.expect && !state.expect.test(facts.notice ?? "")) {
+      violations.push(
+        `${label}: o aviso nao e o do estado (${JSON.stringify(facts.notice)})`,
+      );
+    }
+    if (
+      state.panelMaxPx &&
+      (!state.panelMaxAtWidth || viewport.width === state.panelMaxAtWidth) &&
+      facts.panelHeight > state.panelMaxPx
+    ) {
+      violations.push(
+        `${label}: pop-up com ${facts.panelHeight} px (maximo ${state.panelMaxPx})`,
+      );
+    }
+    if (state.forbid && state.forbid.test(facts.page)) {
+      violations.push(`${label}: a tela ainda diz ${state.forbid}`);
+    }
+    // O texto inteiro da pagina so serve a checagem acima: fora do recibo.
+    delete facts.page;
+    if (
+      state.blockedMaxDeadPx !== undefined &&
+      (facts.blockedDeadPx === null || facts.blockedDeadPx > state.blockedMaxDeadPx)
+    ) {
+      violations.push(
+        `${label}: cartao fechado com ${facts.blockedDeadPx} px vazios abaixo da explicacao (maximo ${state.blockedMaxDeadPx})`,
+      );
+    }
+    if (state.thumbs) {
+      if (facts.thumbs.length === 0) {
+        violations.push(`${label}: nenhum cartao de lista sem foto visivel para medir`);
+      }
+      for (const thumb of facts.thumbs) {
+        if (thumb.heartOverDiscPx2 > 0) {
+          violations.push(
+            `${label}: o coracao cobre ${thumb.heartOverDiscPx2} px2 do disco das iniciais (${thumb.name})`,
+          );
+        }
+        if (thumb.ghostOutsidePx > 0) {
+          violations.push(
+            `${label}: a letra-fantasma vaza ${thumb.ghostOutsidePx} px da foto (${thumb.name})`,
+          );
+        }
+      }
+    }
+    if (state.id === "sacola-no-topo") {
+      if (!facts.bag) {
+        violations.push(`${label}: a sacola do topo nao apareceu`);
+      } else {
+        if (facts.bag.right < 12) {
+          violations.push(
+            `${label}: sacola do topo a ${facts.bag.right} px da borda da tela (minimo 12)`,
+          );
+        }
+        if (!facts.bag.countInside || facts.bag.countRightInset < 8) {
+          violations.push(
+            `${label}: o numero da sacola encosta na borda da pilula (${facts.bag.countRightInset} px)`,
+          );
+        }
+      }
+    }
+    let shot = null;
+    if (messageShotsDirectory) {
+      await mkdir(messageShotsDirectory, { recursive: true });
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+      shot = `${state.id}-${viewport.width}-${colorScheme === "light" ? "claro" : "escuro"}.png`;
+      await writeFile(join(messageShotsDirectory, shot), Buffer.from(data, "base64"));
+    }
+    return {
+      state: state.id,
+      viewport: viewport.name,
+      colorScheme,
+      facts,
+      measured: probe.measured,
+      shot,
+      violations,
+    };
+  } catch (error) {
+    violations.push(
+      `${label}: estado interrompido: ${error instanceof Error ? error.message.slice(0, 400) : String(error)}`,
+    );
+    return { state: state.id, viewport: viewport.name, colorScheme, violations };
+  } finally {
+    cdp.close();
+    await fetch(`${browserHttpUrl}/json/close/${target.id}`).catch(() => {});
+  }
 }
 
 /* ── Os percursos ───────────────────────────────────────────────────────── */
@@ -1631,6 +2425,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
   const cdp = await CdpClient.connect(target.webSocketDebuggerUrl);
   const surfaceAudits = [];
   const sheetAudits = [];
+  const messageAudits = [];
   const failures = [];
   let skipLinkAudit = null;
   let providerDouble = null;
@@ -1642,6 +2437,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       cdp.send("Network.enable"),
       cdp.send("Accessibility.enable"),
     ]);
+    await startJsCoverage(cdp);
     await cdp.send("Network.setBypassServiceWorker", { bypass: true });
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await cdp.send("Network.setBlockedURLs", {
@@ -1763,9 +2559,19 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       });
       surfaceAudits.push(audit);
       failures.push(...audit.failures.map((failure) => `${label}: ${failure}`));
+      // DUAS LINHAS NO MAXIMO (pedido do dono, 03/10/2026), a 360 e 390 px
+      // com o texto em 100% — a escala de 200% quebra mais por definicao.
+      if (messageRuleApplies(scenario.viewport, scenario.textScale)) {
+        const lines = await evaluateWithArgument(cdp, messageLinesProbe, {
+          surface: label,
+        });
+        messageAudits.push(lines);
+        failures.push(...lines.violations.map((violation) => `duas linhas: ${violation}`));
+      }
       return audit;
     };
 
+    await pauseBannersLikeAPerson(cdp);
     await capture("catalogo");
     if (scenario.keyboard) {
       skipLinkAudit = await auditSkipLink(cdp);
@@ -1975,6 +2781,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       performance,
       surfaceAudits,
       sheetAudits,
+      messageAudits,
       skipLinkAudit,
       failures,
     };
@@ -1989,13 +2796,43 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       performance: null,
       surfaceAudits,
       sheetAudits,
+      messageAudits,
       skipLinkAudit,
       failures,
     };
   } finally {
+    await saveJsCoverage(cdp, `pub03-${scenario.id}`);
     cdp.close();
     await fetch(`${browserHttpUrl}/json/close/${target.id}`).catch(() => {});
   }
+}
+
+/**
+ * O CARROSSEL PARA COMO PARA PARA UMA PESSOA (onda R3, m22). Ate a R3 o
+ * `BannerCarousel` lia `window.__menuGate` e desligava sozinho quando medido —
+ * o produto sabendo que era medido. Agora a home e capturada com o ponteiro
+ * sobre o trilho, que e o que pausa o avanco (`onMouseEnter`) para qualquer
+ * pessoa. Sem banners na filial (o perfil beta), nao faz nada.
+ */
+async function pauseBannersLikeAPerson(cdp) {
+  const rail = await evaluate(cdp, () => {
+    const element = document.querySelector(".shop-banners__rail");
+    if (!element) return null;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0 || rect.top >= innerHeight) return null;
+    return {
+      x: rect.left + rect.width / 2,
+      y: Math.max(0, rect.top) + Math.min(rect.height, innerHeight - Math.max(0, rect.top)) / 2,
+    };
+  });
+  if (!rail) return false;
+  await cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: rail.x,
+    y: rail.y,
+  });
+  await settleFrames(cdp);
+  return true;
 }
 
 async function auditSkipLink(cdp) {
@@ -2180,9 +3017,82 @@ async function auditOpenSheet(
     failures.push(`arvore AX contem controles sem nome: ${unnamed.join(", ")}`);
   }
 
+  /*
+   * A ALCA ARRASTA (onda R3, m25) — a prova do gesto que a sonda de controles
+   * mortos deixou de contar como afordancia falsa. Arrasto REAL pelo CDP
+   * (pressionar, descer 40 px em quatro passos, que e menos que os 88 px que
+   * fecham, voltar e soltar na origem): a camada tem de descer junto e ficar
+   * aberta. O foco volta para onde estava — pressionar um `div` nao focavel
+   * leva o foco para o `body`, e o Escape seguinte do cenario mediria isso.
+   */
+  const grab = await evaluate(cdp, () => {
+    const handle = document.querySelector(".shop-sheet [role='dialog'] .shop-sheet__grab");
+    if (!handle) return null;
+    const rect = handle.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    // Pressionar FORA da alca (no fundo) fecharia a folha: so arrasta se o
+    // ponto e dela.
+    const hit = document.elementFromPoint(x, y);
+    document.activeElement?.setAttribute?.("data-gate-drag-focus", "");
+    return { x, y, reachable: hit === handle || handle.contains(hit) };
+  });
+  let dragHandle = { present: false, pulledPx: null, stayedOpen: null };
+  if (grab && !grab.reachable) {
+    dragHandle = { present: true, reachable: false, pulledPx: null, stayedOpen: null };
+    failures.push("alca da folha coberta: o ponto dela nao e dela");
+    await evaluate(cdp, () => {
+      document.querySelector("[data-gate-drag-focus]")?.removeAttribute("data-gate-drag-focus");
+      return null;
+    });
+  } else if (grab) {
+    const mouse = (type, y, extra = {}) =>
+      cdp.send("Input.dispatchMouseEvent", { type, x: grab.x, y, ...extra });
+    await mouse("mouseMoved", grab.y);
+    await mouse("mousePressed", grab.y, { button: "left", buttons: 1, clickCount: 1 });
+    for (const step of [10, 20, 30, 40]) {
+      await mouse("mouseMoved", grab.y + step, { button: "left", buttons: 1 });
+    }
+    await settleFrames(cdp);
+    const pulledPx = await evaluate(cdp, () => {
+      const panel = document.querySelector(".shop-sheet [role='dialog']");
+      if (!panel) return null;
+      const transform = getComputedStyle(panel).transform;
+      return transform && transform !== "none"
+        ? Math.round(new DOMMatrixReadOnly(transform).m42)
+        : 0;
+    });
+    await mouse("mouseMoved", grab.y, { button: "left", buttons: 1 });
+    await mouse("mouseReleased", grab.y, { button: "left", buttons: 0, clickCount: 1 });
+    await settleFrames(cdp);
+    const stayedOpen = await evaluate(cdp, () => {
+      const open = Boolean(document.querySelector(".shop-sheet [role='dialog']"));
+      const previous = document.querySelector("[data-gate-drag-focus]");
+      previous?.removeAttribute("data-gate-drag-focus");
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+      return open;
+    });
+    dragHandle = { present: true, pulledPx, stayedOpen };
+    if (!(pulledPx > 0)) {
+      failures.push(
+        `alca da folha nao respondeu ao arrasto (desceu ${pulledPx} px com o ponteiro 40 px abaixo)`,
+      );
+    }
+    if (!stayedOpen) {
+      failures.push("a folha fechou com um arrasto abaixo do limiar de 88 px");
+    }
+  } else {
+    await evaluate(cdp, () => {
+      document.querySelector("[data-gate-drag-focus]")?.removeAttribute("data-gate-drag-focus");
+      return null;
+    });
+  }
+
   return {
     label,
     dom,
+    dragHandle,
     focusTrapIterations: 12,
     chromiumAccessibilityTree: {
       dialogCount: dialogs.length,
@@ -2217,6 +3127,18 @@ function pub03PerformanceAudit() {
       samples > 0 ? Math.round(observedInp) : 16,
     interactionSamples: samples,
     interactionToNextPaintWorst: vitals.inpWorst ?? null,
+    // So diagnostico (onda R3, X16): as fases de cada toque >= 16 ms e os
+    // quadros longos que cruzam o pior deles. Nao entram em veredito nenhum.
+    interactionPhases: vitals.inpPhases ?? [],
+    longAnimationFramesAtWorst: (() => {
+      const worst = vitals.inpWorst;
+      if (!worst) return [];
+      const end = worst.atMs + worst.durationMs;
+      return (vitals.longFrames ?? []).filter(
+        (frame) =>
+          frame.atMs <= end && frame.atMs + frame.durationMs >= worst.atMs,
+      );
+    })(),
     eventTimingSupported: Boolean(vitals.eventTimingSupported),
     eventTimingCensoring:
       samples > 0
@@ -2552,6 +3474,12 @@ async function fillIdentityAndSend(
      * o desconto, e nao o cupom sumindo calado.
      */
     couponRemediation = false,
+    /*
+     * O CARTAO RECUSADO DE VEZ (P0 de 02/10/2026): o envio termina NO
+     * CHECKOUT, com a recusa e as saidas, e nunca na confirmacao. Quem chama
+     * confere a frase e escolhe a saida.
+     */
+    cardRefusal = false,
   } = {},
 ) {
   await session.fill(".shop-co__block input[type='tel']", "11987654321", {
@@ -2607,6 +3535,10 @@ async function fillIdentityAndSend(
     await session.tap(".shop-coupon-refusal__fix", {
       label: "Remover cupom e fazer o pedido",
     });
+  }
+  if (cardRefusal) {
+    await session.waitFor(".shop-co__cardrefusal");
+    return;
   }
   await session.waitFor("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
   await session.probe("confirmacao");
@@ -2978,6 +3910,130 @@ const JOURNEYS = [
     },
   },
   {
+    id: "card-online-refused",
+    title:
+      "Cartao recusado DE VEZ pelo provedor (400, causa 4037) e a saida pelo Pix",
+    // Cartao E Pix online: a saida "Pagar com Pix" so existe onde a filial
+    // recebe Pix — e ela que este percurso toca depois da recusa.
+    onlinePayment: Object.freeze({ ...CARD_ONLINE_POLICY, pix: "offered" }),
+    cardCreationRefusal: CARD_CREATION_REFUSAL_4037,
+    tracking: {
+      paymentStatus: "PENDING",
+      awaitingPayment: true,
+    },
+    notes:
+      "O P0 de 02/10/2026: cartao de R$ 0,10, o provedor recusou a CRIACAO (400, causa 4037) e a loja ficou em 'verificando pagamento' sem saida ate o cliente cancelar a mao. Mede o desfecho, nao o esforco (fora da catraca): a recusa aparece NO CHECKOUT com o motivo do servidor e as saidas, nenhuma confirmacao nasce, e 'Pagar com Pix' leva ao copia-e-cola com UM pedido criado.",
+    async drive(session) {
+      await session.waitFor(".shop-card__add");
+      await session.tap(".shop-card__add", {
+        label: "Adicionar item ao pedido (+ do card)",
+      });
+      const scope = await openOrderSurface(session);
+      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+      await session.waitFor(".shop-co");
+      await session.tapByText(".shop-pay__card", "Cartão de crédito", {
+        label: "Pagar com cartao agora",
+      });
+      await session.waitFor(".shop-cardpay");
+      await session.waitForCardForm();
+      await session.typeIntoSecureField(
+        SECURE_FIELD_IDS.cardNumber,
+        "5031433215406351",
+        { label: "Numero do cartao (campo do provedor)" },
+      );
+      await session.typeIntoSecureField(
+        SECURE_FIELD_IDS.expirationDate,
+        "1130",
+        { label: "Validade (campo do provedor)" },
+      );
+      await session.typeIntoSecureField(SECURE_FIELD_IDS.securityCode, "123", {
+        label: "Codigo de seguranca (campo do provedor)",
+      });
+      await session.fill(
+        ".shop-cardpay input[autocomplete='cc-name']",
+        "CLIENTE QUALIDADE",
+        { label: "Nome impresso no cartao" },
+      );
+      await session.fill(
+        ".shop-cardpay input[inputmode='numeric']",
+        "11144477735",
+        { label: "CPF do titular" },
+      );
+      await session.fill(
+        ".shop-cardpay input[type='email']",
+        "cliente@exemplo.com",
+        { label: "E-mail do pagador" },
+      );
+      await session.tap(".shop-cardpay__confirm", {
+        label: "Confirmar dados do cartao",
+      });
+      await session.waitFor(".shop-co__block input[type='tel']");
+      await fillIdentityAndSend(session, {
+        nameSelector: ".shop-co__block input[autocomplete='name']",
+        cardRefusal: true,
+      });
+
+      // O DESFECHO NA TELA: a recusa com o motivo do servidor, no checkout.
+      // A frase e a do PERCURSO (`this`): a 4037 da criacao aqui, a mais longa
+      // do emissor em `card-online-declined`, que reusa este roteiro.
+      const copy = this.cardCreationRefusal;
+      const expected = copy.messageByCause[copy.causes[0]];
+      const refusal = await session.textOf(".shop-co__cardrefusal");
+      assert(
+        typeof refusal === "string" &&
+          refusal.includes("Não foi possível pagar com cartão.") &&
+          refusal.includes(expected) &&
+          refusal.includes("Trocar para Pix") &&
+          refusal.includes("Usar outro cartão"),
+        `MENU_CARD_REFUSAL_COPY: a recusa nao trouxe o titulo, o motivo e as duas saidas (${JSON.stringify(refusal)})`,
+      );
+      session.attest("cardRefusal", refusal);
+      // NUNCA "verificando": nenhuma confirmacao nasceu, e o texto da loja
+      // inteira nao promete conferir um pagamento que o provedor recusou.
+      const shell = await session.textOf(".shop");
+      assert(
+        !(await session.visible("[data-screen='tracking'], [data-screen='pix'], .shop-done2")) &&
+          !/verificando/i.test(shell ?? ""),
+        "MENU_CARD_REFUSAL_PENDING: a recusa definitiva virou acompanhamento/'verificando' em vez de ficar no checkout com as saidas",
+      );
+      const afterRefusal = await session.providerEvidence();
+      assert(
+        afterRefusal.creationRefusals === 1 &&
+          afterRefusal.creationAttempts === 1 &&
+          afterRefusal.tokenRequests >= 1,
+        `MENU_CARD_REFUSAL_DOUBLE: o dublê nao recusou exatamente uma criacao com token (${JSON.stringify({ attempts: afterRefusal.creationAttempts, refusals: afterRefusal.creationRefusals, tokens: afterRefusal.tokenRequests })})`,
+      );
+      await session.probe("checkout (cartao recusado)");
+      // As duas linhas tambem a 360 px (revisao de UX da R3, M3): o percurso
+      // roda a 390, e o bloco da recusa e mais estreito a 360.
+      await session.probeMessagesAtWidth(360, "checkout (cartao recusado)");
+
+      // A SAIDA: Pix. O toque passa pelo teste de ponto do harness (a saida
+      // esta alcancavel), o verbo do rodape vira "Pagar com Pix" e o pedido
+      // refeito chega ao copia-e-cola — sem nova tentativa de cartao. A saida
+      // diz o que FAZ ("Trocar para Pix"); quem paga e o rodape (UX R3, m6).
+      await session.tapByText(".shop-co__cardrefusal button", "Trocar para Pix", {
+        label: "Trocar para Pix depois da recusa",
+      });
+      await session.waitFor(".shop-pay__expand .shop-pay__note");
+      const verb = await session.textOf(".shop-bar button[type='submit']");
+      assert(
+        typeof verb === "string" && verb.includes("Pagar com Pix"),
+        `MENU_CARD_REFUSAL_PIX_VERB: depois de "Trocar para Pix" o rodape diz ${JSON.stringify(verb)}`,
+      );
+      await session.tap(".shop-bar button[type='submit']", {
+        label: "Enviar pedido com Pix",
+      });
+      await session.waitFor(".shop-pix__code");
+      await session.probe("confirmacao (Pix depois da recusa)");
+      const final = await session.recordCspEvidence();
+      assert(
+        final.creationAttempts === 1,
+        `MENU_CARD_REFUSAL_RETRIED_CARD: a saida pelo Pix tentou o cartao de novo (${final.creationAttempts} criacoes)`,
+      );
+    },
+  },
+  {
     id: "coupon-applied",
     title: "Retirada com cupom aplicado (link publico)",
     notes:
@@ -3129,6 +4185,7 @@ const JOURNEYS = [
 function createSession({ cdp, viewport, journey }) {
   const interactions = [];
   const probes = [];
+  const messageProbes = [];
   const marks = new Map();
   const derived = {};
   const foldChecks = [];
@@ -3678,6 +4735,50 @@ function createSession({ cdp, viewport, journey }) {
         destructiveTargetPx: DESTRUCTIVE_TARGET_PX,
       });
       probes.push(result);
+      // A regra das duas linhas em cada tela que o percurso visita no celular
+      // (03/10/2026). Fica FORA da catraca: mensagem de tres linhas nao e
+      // divida que se congela, e falha a rodada (ver `main`). So na LOJA: o
+      // portal do motoboy (`journey.path`) tem publico, desenho e gate proprios.
+      if (messageRuleApplies(viewport) && !journey.path) {
+        messageProbes.push(
+          await evaluateWithArgument(cdp, messageLinesProbe, { surface }),
+        );
+      }
+    },
+
+    /**
+     * A REGRA DAS DUAS LINHAS NUMA SEGUNDA LARGURA, na mesma tela (revisao de
+     * UX da R3, M3). Os percursos rodam a 390; um bloco que so aparece no fim
+     * de um roteiro longo (a recusa do cartao) precisa da medida a 360 sem
+     * refazer o roteiro. Troca a largura, mede, e devolve a de antes — sem
+     * passo, sem toque. Fora do celular nao faz nada (a regra e do celular).
+     */
+    async probeMessagesAtWidth(width, surface) {
+      if (!messageRuleApplies(viewport) || journey.path) return;
+      const metrics = (w) => ({
+        width: w,
+        height: viewport.height,
+        deviceScaleFactor: viewport.deviceScaleFactor,
+        mobile: false,
+        screenWidth: w,
+        screenHeight: viewport.height,
+      });
+      await cdp.send("Emulation.setDeviceMetricsOverride", metrics(width));
+      try {
+        await settleFrames(cdp);
+        await waitForStableStructure(cdp, 2_000);
+        messageProbes.push(
+          await evaluateWithArgument(cdp, messageLinesProbe, {
+            surface: `${surface} @${width}`,
+          }),
+        );
+      } finally {
+        await cdp.send(
+          "Emulation.setDeviceMetricsOverride",
+          metrics(viewport.width),
+        );
+        await settleFrames(cdp);
+      }
     },
 
     /** Quantos elementos casam com `selector` agora (sem tocar em nada). */
@@ -3980,6 +5081,15 @@ function createSession({ cdp, viewport, journey }) {
           ? { publicLink: attested }
           : {}),
         abandonment,
+        // As violacoes da regra das duas linhas, sem repetir a mesma frase
+        // vista em duas telas do percurso. Fora de `abandonment` de proposito:
+        // a catraca nao conta isto, a rodada reprova (`main`).
+        messageLines: {
+          surfaces: messageProbes.length,
+          violations: [
+            ...new Set(messageProbes.flatMap((probe) => probe.violations)),
+          ],
+        },
         hardFailures,
       };
     },
@@ -4192,7 +5302,8 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
     ".shop-card__add",
     ".shop-orderbar__btn",
     ".shop-order__link",
-    ".shop-co__toggle",
+    // `.shop-co__toggle` saiu (revisao de engenharia da R3, E11): a classe
+    // nao existe mais no produto, e um seletor sem alvo so parece cobrir.
   ].join(",");
   for (const element of document.querySelectorAll(ACTION_LOOKING)) {
     if (!visible(element)) continue;
@@ -4214,6 +5325,22 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
     if (element.matches(INTERACTIVE) || element.closest(INTERACTIVE)) continue;
     const cursor = getComputedStyle(element).cursor;
     if (cursor !== "pointer" && cursor !== "grab") continue;
+    /*
+     * A ALCA DA FOLHA NAO E CONTROLE MORTO (onda R3, m25). Ela ARRASTA e fecha
+     * a partir de 88 px (`Sheet.tsx`, desde 68ca0914) e e `aria-hidden` de
+     * proposito: e um gesto redundante (Escape, o X e o fundo ja fecham). Esta
+     * sonda so sabe TOCAR, e um toque numa alca nao faz nada — por isso ela a
+     * contava como afordancia falsa. A exclusao e estreita (classe, cursor de
+     * arrasto E `aria-hidden`), e a prova de que o gesto existe e o arrasto
+     * real de `auditOpenSheet` no PUB-03: alca que nao responde reprova la.
+     */
+    if (
+      cursor === "grab" &&
+      element.getAttribute("aria-hidden") === "true" &&
+      element.matches(".shop-sheet__grab")
+    ) {
+      continue;
+    }
     const parent = element.parentElement;
     if (parent && getComputedStyle(parent).cursor === cursor) continue;
     pushUnique(deadControls, seenDead, signature(element), describe(element));
@@ -4503,6 +5630,367 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
   };
 }
 
+/**
+ * NO MAXIMO DUAS LINHAS POR MENSAGEM, E BOTAO SEM APERTO (pedido do dono,
+ * 03/10/2026, com quatro capturas da loja no ar a ~390 px: o aviso da mesa em
+ * tres linhas com o "Tentar novamente" espremido numa pilula de duas, a sacola
+ * do topo com o numero vazando pela borda, o aviso de fechada em quatro linhas
+ * e as condicoes do cupom de boas-vindas em cinco). "Nao gosto que tenha mais
+ * de 2 linhas a mensagem" vira regra MEDIDA, nao gosto revisado no olho:
+ *
+ *   1. MENSAGEM <= 2 LINHAS. Mensagem e aviso, alerta, erro, nota de status,
+ *      condicao de cupom e o texto dos banners: `[role=alert]`,
+ *      `[role=status]` e as classes de aviso da loja (lista abaixo). Conta as
+ *      CAIXAS DE LINHA do texto (Range.getClientRects agrupado por linha), sem
+ *      o texto dos controles de dentro — o botao do aviso e medido pela regra
+ *      2. Mede so a mensagem mais externa: o aviso inteiro e que precisa caber,
+ *      nao cada pedaco dele.
+ *   2. ROTULO DE BOTAO NUMA LINHA SO. Cada trecho de texto de um botao ocupa
+ *      uma linha; "Tentar novamente" quebrado em "Tentar / novamente" reprova.
+ *      Controles COMPOSTOS, que tem varias linhas por desenho (o cartao do
+ *      produto com nome e descricao, a opcao com titulo e explicacao), ficam de
+ *      fora pela lista `COMPOSITE` — cada um com o motivo.
+ *   3. BOTAO COM CAIXA (borda, fundo proprio ou sombra) tem >= 8 px entre o
+ *      texto e a borda dos dois lados e >= 44 px de alvo; dentro de um aviso,
+ *      fica a >= 12 px das bordas do aviso. E o "apertado, encostado na borda"
+ *      das capturas, em numero.
+ *
+ * O que NAO e mensagem: regiao `.shop-sr` (so leitor de tela, 1 px), texto
+ * escondido, e o que mora dentro de um controle composto (ja coberto pela
+ * regra 2). A regra vale a 360 e 390 px com texto em 100% — com o texto em
+ * 200% (PUB-03 `text-200`) quebrar mais e o comportamento certo.
+ */
+function messageLinesProbe({
+  surface,
+  maxLines = 2,
+  minTextInsetPx = 8,
+  minTargetPx = 44,
+  minEdgeGapPx = 12,
+}) {
+  const MESSAGE = [
+    "[role='alert']",
+    "[role='status']",
+    ".shop-home-aviso",
+    ".shop-notice",
+    ".shop-note",
+    ".shop-error",
+    ".shop-field__error",
+    ".shop-card__blocked",
+    ".shop-coupons__notice",
+    ".shop-orders__notice",
+    // No cartao do cupom a MENSAGEM e a frase do motivo; a linha de cima e o
+    // codigo com a etiqueta (como o codigo do cupom de boas-vindas).
+    ".shop-coupon-refusal__why",
+    ".shop-welcome__terms",
+    ".shop-orderbar__hint",
+    ".shop-offline",
+    ".shop-notification",
+    ".shop-banner__copy",
+  ].join(",");
+  // Controles com varias linhas POR DESENHO. Cada entrada tem dono e motivo:
+  //   .shop-card__hit   o cartao do produto (nome, descricao, preco);
+  const COMPOSITE = [".shop-card__hit"].join(",");
+  // SEM EXCECAO PARA TEXTO DO SERVIDOR (integracao da R3, 03/10/2026). A recusa
+  // do cartao (`.shop-co__cardrefusal`, P0 de 02/10/2026) era a unica: o motivo
+  // vinha da tabela de causas da API com ~100 caracteres. A tabela
+  // (`MENSAGEM_DE_RECUSA_NA_CRIACAO` em `payment-charges.service.ts`) caiu para
+  // no maximo 50 caracteres, e a regra das duas linhas voltou a valer no bloco.
+  const CONTROL =
+    "button,a[href],[role='button'],[role='link'],input,select,textarea,summary,label";
+  const violations = [];
+  const measured = [];
+
+  const shown = (element) => {
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 2 || rect.height <= 2) return false;
+    if (
+      element.checkVisibility &&
+      !element.checkVisibility({
+        contentVisibilityAuto: true,
+        opacityProperty: true,
+        visibilityProperty: true,
+      })
+    ) {
+      return false;
+    }
+    return getComputedStyle(element).display !== "none";
+  };
+  const describe = (element) => {
+    const classes = [...element.classList].slice(0, 3).join(".");
+    const text = (element.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    return `<${element.tagName.toLowerCase()}${classes ? `.${classes}` : ""}> "${text}"`;
+  };
+  /**
+   * O retangulo em que um elemento ainda e PINTADO: a janela cortada por todo
+   * ancestral com `overflow` diferente de `visible`. Texto fora dele nao
+   * existe para quem olha — os digitos que o contador de preco guarda acima e
+   * abaixo do visivel (`PriceTicker`) contavam como texto vazando do botao.
+   */
+  const clipCache = new Map();
+  const clipOf = (element) => {
+    if (clipCache.has(element)) return clipCache.get(element);
+    let clip = { left: 0, top: 0, right: innerWidth, bottom: innerHeight * 50 };
+    for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      // So o que CORTA (hidden/clip). Um rolador (auto/scroll) guarda texto
+      // que a pessoa alcanca rolando — esse continua sendo medido.
+      if (!/^(hidden|clip)$/.test(style.overflowX) && !/^(hidden|clip)$/.test(style.overflowY)) continue;
+      const box = node.getBoundingClientRect();
+      clip = {
+        left: Math.max(clip.left, box.left),
+        top: Math.max(clip.top, box.top),
+        right: Math.min(clip.right, box.right),
+        bottom: Math.min(clip.bottom, box.bottom),
+      };
+    }
+    clipCache.set(element, clip);
+    return clip;
+  };
+  /** As caixas de linha do texto de `root` que `accept` deixa contar. */
+  const linesOf = (root, accept) => {
+    const boxes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent?.trim()) continue;
+      const parent = node.parentElement;
+      if (!parent || !accept(parent)) continue;
+      if (
+        parent.checkVisibility &&
+        !parent.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        })
+      ) {
+        continue;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const clip = clipOf(parent);
+      for (const box of range.getClientRects()) {
+        if (box.width < 1 || box.height < 1) continue;
+        const left = Math.max(box.left, clip.left);
+        const right = Math.min(box.right, clip.right);
+        const top = Math.max(box.top, clip.top);
+        const bottom = Math.min(box.bottom, clip.bottom);
+        // Menos da metade da altura pintada: e o digito escondido do contador,
+        // nao uma linha de texto.
+        if (right - left < 1 || bottom - top < (box.bottom - box.top) / 2) continue;
+        boxes.push({ top, bottom, left, right });
+      }
+    }
+    boxes.sort((a, b) => a.top + a.bottom - (b.top + b.bottom));
+    const lines = [];
+    for (const box of boxes) {
+      const center = (box.top + box.bottom) / 2;
+      const line = lines.find(
+        (candidate) => center > candidate.top && center < candidate.bottom,
+      );
+      if (line) {
+        line.top = Math.min(line.top, box.top);
+        line.bottom = Math.max(line.bottom, box.bottom);
+        line.left = Math.min(line.left, box.left);
+        line.right = Math.max(line.right, box.right);
+      } else {
+        lines.push({ ...box });
+      }
+    }
+    return lines;
+  };
+  /** Fundo efetivo (primeira cor nao transparente subindo a arvore). */
+  const backgroundOf = (element) => {
+    for (let node = element; node; node = node.parentElement) {
+      const color = getComputedStyle(node).backgroundColor;
+      if (color && !/rgba\([^)]*,\s*0\)$/.test(color) && color !== "transparent") {
+        return color;
+      }
+    }
+    return "rgb(255, 255, 255)";
+  };
+  const hasBox = (element) => {
+    const style = getComputedStyle(element);
+    const border = ["Top", "Right", "Bottom", "Left"].some(
+      (side) =>
+        Number.parseFloat(style[`border${side}Width`]) > 0 &&
+        !/rgba\([^)]*,\s*0\)$/.test(style[`border${side}Color`]),
+    );
+    const own = style.backgroundColor;
+    const fill =
+      own &&
+      own !== "transparent" &&
+      !/rgba\([^)]*,\s*0\)$/.test(own) &&
+      own !== backgroundOf(element.parentElement ?? document.body);
+    return border || fill || style.boxShadow !== "none";
+  };
+  /** O cartao que veste a mensagem (ver a regra da borda da tela, abaixo). */
+  const cardOf = (message) => {
+    let node = message;
+    for (let depth = 0; node && depth < 5; depth += 1, node = node.parentElement) {
+      if (getComputedStyle(node).display === "contents") continue;
+      if (!hasBox(node)) continue;
+      const style = getComputedStyle(node);
+      const rounded = ["TopLeft", "TopRight", "BottomLeft", "BottomRight"].every(
+        (corner) => Number.parseFloat(style[`border${corner}Radius`]) > 0,
+      );
+      return rounded ? node : null;
+    }
+    return null;
+  };
+
+  // ── 1. Mensagens ──────────────────────────────────────────────────────
+  const candidates = [...document.querySelectorAll(MESSAGE)].filter(
+    (element) =>
+      shown(element) &&
+      !element.closest(COMPOSITE) &&
+      !element.classList.contains("shop-sr"),
+  );
+  const outermost = candidates.filter(
+    (element) =>
+      !candidates.some((other) => other !== element && other.contains(element)),
+  );
+  for (const message of outermost) {
+    // O TITULO DE UMA TELA DE ESTADO nao e linha da mensagem: na tela de
+    // falha (`<div role=alert>` com `<h2>` e paragrafo) a mensagem e o
+    // paragrafo — o titulo e a manchete da tela.
+    const lines = linesOf(message, (parent) => {
+      const control = parent.closest(CONTROL);
+      if (control && message.contains(control)) return false;
+      const heading = parent.closest("h1, h2, h3");
+      return !heading || !message.contains(heading);
+    });
+    if (lines.length === 0) continue;
+    measured.push({ kind: "message", element: describe(message), lines: lines.length });
+    if (lines.length > maxLines) {
+      violations.push(
+        `${surface}: mensagem com ${lines.length} linhas (maximo ${maxLines}): ${describe(message)}`,
+      );
+    }
+    // Botao dentro do aviso: longe das bordas do aviso (regra 3).
+    const box = message.getBoundingClientRect();
+    for (const control of message.querySelectorAll("button, a[href]")) {
+      if (!shown(control) || !(control.textContent ?? "").trim()) continue;
+      const rect = control.getBoundingClientRect();
+      const gap = Math.min(
+        rect.left - box.left,
+        box.right - rect.right,
+        box.bottom - rect.bottom,
+      );
+      if (gap + 0.5 < minEdgeGapPx) {
+        violations.push(
+          `${surface}: botao a ${Math.round(gap)} px da borda do aviso (minimo ${minEdgeGapPx}): ${describe(control)}`,
+        );
+      }
+    }
+    // O AVISO LONGE DA BORDA DA TELA (revisao de UX da R3, M3). A regra de
+    // cima mede o botao contra o aviso, nunca o aviso contra a janela — e o
+    // cupom vencido da sacola nasceu de ponta a ponta sem nenhum vermelho. A
+    // caixa e a do CARTAO que veste a mensagem: o proprio elemento ou o
+    // primeiro ancestral (ate quatro niveis) com fundo, borda ou sombra; e so
+    // conta se os quatro cantos forem arredondados — faixa de largura total
+    // sem canto (a barra de "sem conexao", uma folha) e desenho, nao cartao
+    // encostado. So o cartao inteiro dentro da janela: o banner do carrossel
+    // que espia pela direita e medido quando entra.
+    const card = cardOf(message);
+    if (card) {
+      const rect = card.getBoundingClientRect();
+      if (rect.left >= 0 && rect.right <= innerWidth) {
+        const edge = Math.min(
+          rect.left,
+          document.documentElement.clientWidth - rect.right,
+        );
+        if (edge + 0.5 < minEdgeGapPx) {
+          violations.push(
+            `${surface}: aviso a ${Math.round(edge)} px da borda da tela (minimo ${minEdgeGapPx}): ${describe(card)}`,
+          );
+        }
+      }
+    }
+  }
+
+  // ── 2 e 3. Botoes ─────────────────────────────────────────────────────
+  for (const button of document.querySelectorAll(
+    "button, a.shop-btn, a.shop-action, [role='button']",
+  )) {
+    if (!shown(button) || button.matches(COMPOSITE) || button.closest(COMPOSITE)) {
+      continue;
+    }
+    if (!(button.textContent ?? "").trim()) continue;
+    // So o que esta pintado na janela conta: um botao de um trilho rolado
+    // para o lado ou abaixo da tela nao e "apertado", e o percurso o mede
+    // quando chega nele.
+    const rect = button.getBoundingClientRect();
+    if (rect.right <= 0 || rect.left >= innerWidth) continue;
+    // Cada TRECHO de texto medido sozinho: um trecho que ocupa duas caixas de
+    // linha e um rotulo quebrado. Num controle COMPOSTO (trechos em linhas
+    // diferentes: titulo e, embaixo, a explicacao — o interruptor "Avisos do
+    // pedido"), o titulo e o rotulo e tem UMA linha, e a explicacao e
+    // mensagem: ate `maxLines`.
+    const perNode = [];
+    const allBands = [];
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const clip = node.parentElement ? clipOf(node.parentElement) : null;
+      const fragments = [...range.getClientRects()].filter(
+        (box) =>
+          box.width >= 1 &&
+          box.height >= 1 &&
+          (!clip ||
+            (Math.min(box.right, clip.right) - Math.max(box.left, clip.left) >= 1 &&
+              Math.min(box.bottom, clip.bottom) - Math.max(box.top, clip.top) >= (box.bottom - box.top) / 2)),
+      );
+      const bands = [];
+      for (const box of fragments) {
+        const center = (box.top + box.bottom) / 2;
+        if (!bands.some(([top, bottom]) => center > top && center < bottom)) {
+          bands.push([box.top, box.bottom]);
+        }
+        if (!allBands.some(([top, bottom]) => center > top && center < bottom)) {
+          allBands.push([box.top, box.bottom]);
+        }
+      }
+      if (bands.length) perNode.push(bands.length);
+    }
+    const composite = allBands.length > Math.max(0, ...perNode);
+    const label = perNode[0] ?? 0;
+    const description = Math.max(0, ...perNode.slice(1));
+    if (label > 1 || (!composite && Math.max(0, ...perNode) > 1)) {
+      violations.push(
+        `${surface}: rotulo do botao quebra em ${Math.max(label, ...perNode)} linhas: ${describe(button)}`,
+      );
+    } else if (composite && description > maxLines) {
+      violations.push(
+        `${surface}: explicacao do botao com ${description} linhas (maximo ${maxLines}): ${describe(button)}`,
+      );
+    }
+    if (!hasBox(button)) continue;
+    const text = linesOf(button, () => true);
+    if (text.length === 0) continue;
+    const left = Math.min(...text.map((line) => line.left)) - rect.left;
+    const right = rect.right - Math.max(...text.map((line) => line.right));
+    const inset = Math.min(left, right);
+    measured.push({ kind: "button", element: describe(button), inset: Math.round(inset), height: Math.round(rect.height) });
+    if (inset + 0.5 < minTextInsetPx) {
+      violations.push(
+        `${surface}: texto a ${Math.round(inset)} px da borda do botao (minimo ${minTextInsetPx}): ${describe(button)}`,
+      );
+    }
+    if (rect.height + 0.5 < minTargetPx) {
+      violations.push(
+        `${surface}: botao com ${Math.round(rect.height)} px de altura (minimo ${minTargetPx}): ${describe(button)}`,
+      );
+    }
+  }
+
+  return { surface, viewport: innerWidth, violations, measured };
+}
+
 /* ── O ambiente determinista, instalado antes do primeiro script do app ──── */
 
 /**
@@ -4638,6 +6126,9 @@ function deterministicEnvironment(config, rules) {
       inp: 0,
       inpWorst: null,
       inpSamples: 0,
+      // So diagnostico (onda R3, X16): fases de cada toque e quadros longos.
+      inpPhases: [],
+      longFrames: [],
       eventTimingSupported:
         typeof PerformanceObserver !== "undefined" &&
         PerformanceObserver.supportedEntryTypes?.includes("event"),
@@ -4694,19 +6185,41 @@ function deterministicEnvironment(config, rules) {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         if (!entry.interactionId) continue;
+        const target = entry.target;
+        /*
+         * AS TRES FASES DO TOQUE (onda R3, X16 — so diagnostico, o veredito
+         * continua sendo `duration`): espera ate o manipulador rodar
+         * (`processingStart - startTime`), o manipulador
+         * (`processingEnd - processingStart`) e o atraso de APRESENTACAO do
+         * quadro (o resto). O INP de 248-264 ms do checkout no celular passou
+         * uma onda inteira sendo procurado em re-render de React, e a fase que
+         * pesava nem era medida.
+         */
+        const phases = {
+          name: entry.name,
+          interactionId: entry.interactionId,
+          atMs: Math.round(entry.startTime),
+          durationMs: Math.round(entry.duration),
+          inputDelayMs: Math.round(entry.processingStart - entry.startTime),
+          processingMs: Math.round(entry.processingEnd - entry.processingStart),
+          presentationDelayMs: Math.round(
+            entry.startTime + entry.duration - entry.processingEnd,
+          ),
+          target: target
+            ? `${target.tagName?.toLowerCase() ?? "?"}${
+                typeof target.className === "string" && target.className
+                  ? `.${target.className.trim().split(/\s+/).join(".")}`
+                  : ""
+              }`
+            : null,
+        };
+        // Os 12 toques MAIS LENTOS, e nao os 12 primeiros: o cenario de
+        // teclado gasta dezenas de teclas de 16 ms antes do toque que importa.
+        gate.vitals.inpPhases.push(phases);
+        gate.vitals.inpPhases.sort((a, b) => b.durationMs - a.durationMs);
+        if (gate.vitals.inpPhases.length > 12) gate.vitals.inpPhases.pop();
         if (entry.duration > gate.vitals.inp) {
-          const target = entry.target;
-          gate.vitals.inpWorst = {
-            name: entry.name,
-            durationMs: Math.round(entry.duration),
-            target: target
-              ? `${target.tagName?.toLowerCase() ?? "?"}${
-                  typeof target.className === "string" && target.className
-                    ? `.${target.className.trim().split(/\s+/).join(".")}`
-                    : ""
-                }`
-              : null,
-          };
+          gate.vitals.inpWorst = phases;
         }
         gate.vitals.inp = Math.max(gate.vitals.inp, entry.duration);
         gate.vitals.inpSamples += 1;
@@ -4714,6 +6227,37 @@ function deterministicEnvironment(config, rules) {
     }).observe({ type: "event", buffered: true, durationThreshold: 16 });
   } catch {
     gate.vitals.eventTimingSupported = false;
+  }
+  /*
+   * OS QUADROS LONGOS (Long Animation Frames, Chromium >= 123) que cruzam um
+   * toque — so diagnostico. Junto das fases acima, dizem se o pior toque foi
+   * SCRIPT (scripts com duracao) ou APRESENTACAO (quadro longo sem script, com
+   * `renderStart`/`styleAndLayoutStart` tarde). Ate 40, os mais recentes.
+   */
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        gate.vitals.longFrames.push({
+          atMs: Math.round(entry.startTime),
+          durationMs: Math.round(entry.duration),
+          blockingMs: Math.round(entry.blockingDuration ?? 0),
+          renderStartMs: Math.round((entry.renderStart ?? 0) - entry.startTime),
+          styleAndLayoutStartMs: Math.round(
+            (entry.styleAndLayoutStart ?? 0) - entry.startTime,
+          ),
+          scripts: (entry.scripts ?? []).slice(0, 3).map((script) => ({
+            invoker: String(script.invoker ?? "").slice(0, 80),
+            durationMs: Math.round(script.duration),
+            forcedStyleAndLayoutMs: Math.round(
+              script.forcedStyleAndLayoutDuration ?? 0,
+            ),
+          })),
+        });
+        if (gate.vitals.longFrames.length > 40) gate.vitals.longFrames.shift();
+      }
+    }).observe({ type: "long-animation-frame", buffered: true });
+  } catch {
+    /* Chromium sem LoAF: o diagnostico fica sem quadros, o veredito nao muda. */
   }
 
   if (config.textScale === 2) {
@@ -5183,12 +6727,17 @@ function deterministicEnvironment(config, rules) {
       // o contrato integral, como faria a API, ou o gate estaria medindo a
       // falha do proprio fixture em vez dos percursos da loja.
       const serverNow = "2026-08-10T15:00:00.000Z";
+      // `config.status` (03/10/2026): os estados dos avisos de duas linhas —
+      // abre hoje/amanha/outro dia, pausa, status velho — pedem o MESMO
+      // contrato com outro motivo e outra proxima abertura. Sem ele, so
+      // existiam "aberta" e "fechada sem horario".
       return json({
         open: !config.storeClosed,
         reason: config.storeClosed ? "NO_SHIFT" : null,
         nextOpenAt: null,
         serverNow,
         staleAfter: "2026-08-10T15:05:00.000Z",
+        ...(config.status ?? {}),
       });
     }
     if (method === "POST" && path.endsWith("/quote")) {
@@ -5391,6 +6940,47 @@ function deterministicEnvironment(config, rules) {
               keys: Object.keys(card).sort(),
             }
           : null;
+        /*
+         * A CRIACAO RECUSADA PELO PROVEDOR (P0 de 02/10/2026) — so no percurso
+         * `card-online-refused`. O dublê faz os DOIS papeis que o servidor real
+         * separa: o provedor responde 400 com as causas do percurso (a 4037 do
+         * teste real do dono: valor invalido), e o servidor decide como
+         * `recusaComprovadaNaCriacao` decide (`payment-charges.service.ts`):
+         * o 400 de validacao (e SO o 400: 404, 408 e 409 nao provam nada,
+         * revisao de pagamento da R3, m2) com TODAS as causas na tabela
+         * fechada vira recusa tipada — 402 `PUBLIC_ORDER_CARD_DECLINED` com a
+         * frase da familia; qualquer outra coisa (5xx, outro 4xx, causa fora
+         * da tabela) continua desfecho desconhecido, 202 como sempre. A frase
+         * vem do config, presa a tabela do servidor por contrato.
+         *
+         * `issuerDecline` (percurso `card-online-declined`): a recusa do
+         * EMISSOR, que no fio real e um pagamento criado com status
+         * `rejected` — o servidor responde o mesmo 402, com a frase de
+         * `CARD_DECLINE_MESSAGES`.
+         */
+        const refusal = config.cardCreationRefusal;
+        if (refusal) {
+          const proven =
+            refusal.issuerDecline === true ||
+            (refusal.providerStatus === 400 &&
+              refusal.causes.length > 0 &&
+              refusal.causes.every((cause) =>
+                Object.prototype.hasOwnProperty.call(refusal.messageByCause, cause),
+              ));
+          gate.provider.creationAttempts =
+            (gate.provider.creationAttempts ?? 0) + 1;
+          if (proven) {
+            gate.provider.creationRefusals =
+              (gate.provider.creationRefusals ?? 0) + 1;
+            return json(
+              {
+                code: "PUBLIC_ORDER_CARD_DECLINED",
+                message: refusal.messageByCause[refusal.causes[0]],
+              },
+              402,
+            );
+          }
+        }
         return json({
           trackingToken: "quality-tracking-token",
           status: "PENDING_REVIEW",
@@ -6070,6 +7660,24 @@ JOURNEYS.push({
   adjustPin: true,
   notes:
     "Diferenca para `delivery-simple` = o custo real do pino, em passos E em consultas de cotacao. O arrasto nao e contado: gesto continuo nao e passo.",
+});
+
+/**
+ * A RECUSA DO EMISSOR, com a frase MAIS LONGA da tabela (revisao de UX da R3,
+ * B1/M3). E o MESMO roteiro de `card-online-refused` — mesma funcao, mesmas
+ * saidas e o mesmo pedido pelo Pix no fim; so a frase do 402 muda. Duplicar o
+ * roteiro faria os dois divergirem no primeiro ajuste, e a pergunta deste
+ * (a frase do emissor cabe nas duas linhas, a 360 e 390?) passaria a medir a
+ * divergencia.
+ */
+JOURNEYS.push({
+  ...JOURNEYS.find((journey) => journey.id === "card-online-refused"),
+  id: "card-online-declined",
+  title:
+    "Cartao recusado pelo BANCO (a frase mais longa do emissor) e a saida pelo Pix",
+  cardCreationRefusal: CARD_ISSUER_DECLINE_LONGEST,
+  notes:
+    "A recusa mais comum com cartao real (sem limite, dados, banco) cai no mesmo bloco da recusa na criacao. As frases antigas do emissor davam 3 a 4 linhas a 360 px; este percurso mede a mais longa da tabela nova nas duas larguras, com a guarda das duas linhas, e sai pelo Pix com UM pedido.",
 });
 
 for (const journey of JOURNEYS) {
@@ -6823,6 +8431,7 @@ export {
   CLOCK_EPOCH,
   JOURNEYS,
   MENU_FIXTURE,
+  MESSAGE_STATES,
   PUB03_BUDGET,
   PUB03_INP_RUNS,
   PUBLIC_LINK_COUPON,
@@ -6844,6 +8453,8 @@ export {
   providerReplyFor,
   pub03PerformanceVerdict,
   storeFixtureForJourney,
+  messageLinesProbe,
+  messageRuleApplies,
   surfaceProbe,
   waitForCondition,
 };

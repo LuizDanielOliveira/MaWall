@@ -385,6 +385,120 @@ export function ipRangeOf(value: unknown): IpRange {
   return 'public';
 }
 
+/* ---------------------------------------------------------------------
+ * O BALDE DE TETO DE UM ENDERECO — o IPv6 conta por /64 (seg m10, onda R3).
+ * ------------------------------------------------------------------- */
+
+/**
+ * Os oito grupos de 16 bits de um IPv6 ja validado por `isIP`, ou `null`.
+ * Aceita `::` (no maximo um) e IPv4 embutido no fim (`64:ff9b::1.2.3.4`).
+ */
+function ipv6Groups(address: string): number[] | null {
+  let text = address;
+  let tail: number[] = [];
+  const lastColon = text.lastIndexOf(':');
+  const last = text.slice(lastColon + 1);
+  if (last.includes('.')) {
+    if (isIP(last) !== 4) return null;
+    const [a, b, c, d] = last.split('.').map(Number);
+    tail = [(a << 8) | b, (c << 8) | d];
+    text = text.slice(0, lastColon + 1);
+    // `1:2:3:4:5:6:` perde o `:` solto; `::` e `64:ff9b::` ficam inteiros.
+    if (!text.endsWith('::')) text = text.slice(0, -1);
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const parse = (part: string) =>
+    part === ''
+      ? []
+      : part
+          .split(':')
+          .map((group) =>
+            /^[0-9a-f]{1,4}$/.test(group) ? parseInt(group, 16) : NaN,
+          );
+  const head = parse(halves[0]);
+  const rest = halves.length === 2 ? parse(halves[1]) : [];
+  const missing = 8 - tail.length - head.length - rest.length;
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return null;
+  const groups = [
+    ...head,
+    ...new Array<number>(halves.length === 2 ? missing : 0).fill(0),
+    ...rest,
+    ...tail,
+  ];
+  return groups.some((group) => Number.isNaN(group)) ? null : groups;
+}
+
+/**
+ * EM QUE BALDE DE TETO ESTE ENDERECO CAI — a chave dos tetos por IP, nunca
+ * gravada em claro (quem a usa hasheia com sal).
+ *
+ * POR QUE O IPv6 CONTA POR /64. Antes de 02/10 08:15 isto nao importava: a API
+ * via o IP do proxy da Railway para todo mundo. Com `TRUST_PROXY` certo, o IP
+ * e o do cliente — e as operadoras moveis no Brasil entregam IPv6 com
+ * enderecos TEMPORARIOS (RFC 8981) dentro do mesmo /64 do aparelho: girar o
+ * endereco e de graca e automatico. Contando por /128, quem gira escapa de
+ * todo teto por IP (pedido, cotacao, login, codigo, tentativas de cartao) e da
+ * regra de IP do 1o pedido. O /64 e a menor fatia que a operadora entrega a
+ * UMA linha; contar mais largo (/56, /48) juntaria vizinhos de rede.
+ *
+ * O /64 E O PISO, NAO O TETO — risco residual ACEITO nesta onda (revisao de
+ * engenharia da R3, E3): quem tem um bloco maior ainda gira o endereco entre
+ * baldes — uma delegacao domestica /56 da 256 baldes, um /48 de tunel
+ * gratuito da 65.536. Um segundo nivel mais largo (/48 com teto 8 a 16 vezes
+ * maior) so nos tetos que protegem dinheiro (tentativas de cartao, `admit` da
+ * senha, pedido) fica para depois de medir a fatia de IPv6 real: o campo
+ * `clientIpFamily` do log `http.request.completed` existe para isso.
+ *
+ *   - IPv4: o PROPRIO texto, sem mudanca. Os hashes de IPv4 ja gravados
+ *     (`sourceIpHash`, chaves do Redis) continuam batendo — compatibilidade
+ *     total para a maior parte do trafego.
+ *   - IPv4 mapeado (`::ffff:1.2.3.4`, tambem na forma hexadecimal): PASSA a
+ *     contar como o IPv4 — essa chave muda junto com a do IPv6 (antes era o
+ *     texto mapeado). Inofensivo atras do proxy confiavel: a borda escreve o
+ *     IPv4 puro no XFF.
+ *   - IPv6 (com ou sem `%zona`): o prefixo /64 normalizado, por exemplo
+ *     `2804:1b3:a:b::/64`. O historico por /128 deixa de casar; ele cobre o
+ *     periodo de 02/10/2026 08:15 (quando `TRUST_PROXY` passou a entregar o
+ *     IP do cliente; antes era o IP do proxy para todos) ate o deploy desta
+ *     mudanca.
+ *   - NAT64 (`64:ff9b::/96`), Teredo, IPv4-compativel e loopback colapsam num
+ *     balde /64 so cada. Nao sao alcancaveis como `req.ip` vindo da internet
+ *     publica: a borda escreve o IP do par TCP e a ponte valida com `isIP`.
+ *   - Qualquer outra coisa: `unknown` (um balde so para o que nao se le, como
+ *     o `getTracker` ja fazia).
+ */
+export function ipBucketOf(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0) return 'unknown';
+  const zoneless = value.split('%')[0];
+  const mapped = zoneless.replace(/^::ffff:(?=\d+\.)/i, '');
+  const family = isIP(mapped);
+  if (family === 4) return mapped;
+  if (family !== 6) return 'unknown';
+  const groups = ipv6Groups(mapped.toLowerCase());
+  if (!groups) return 'unknown';
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    // Mapeado na forma hexadecimal (`::ffff:102:304`): e o IPv4 1.2.3.4.
+    return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff]
+      .map(String)
+      .join('.');
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toString(16))
+    .join(':')}::/64`;
+}
+
+/**
+ * A FAMILIA de `req.ip`, para o log de acesso medir a fatia de IPv6 (e,
+ * portanto, o alcance do balde /64) sem gravar endereco nenhum.
+ */
+export function clientIpFamilyOf(value: unknown): 'v4' | 'v6' | 'unknown' {
+  const bucket = ipBucketOf(value);
+  if (bucket === 'unknown') return 'unknown';
+  return bucket.endsWith('::/64') ? 'v6' : 'v4';
+}
+
 /** A classe que o log publica para `req.ip`. */
 export function clientIpKindOf(value: unknown): ClientIpKind {
   const range = ipRangeOf(value);

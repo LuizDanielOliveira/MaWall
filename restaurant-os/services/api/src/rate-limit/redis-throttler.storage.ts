@@ -16,6 +16,7 @@ import Redis from 'ioredis';
 import { RedisConnectionFactory } from '../config/redis-connection';
 import { MetricsService } from '../observability/metrics.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
+import { ipBucketOf } from '../security/client-ip';
 import { createHash } from 'node:crypto';
 import {
   RATE_LIMIT_FAILURE_MODE_KEY,
@@ -267,7 +268,13 @@ export class RedisThrottlerOptionsFactory
         ip?: string;
         socket?: { remoteAddress?: string };
       }) => {
-        return String(req.ip ?? req.socket?.remoteAddress ?? 'unknown');
+        /*
+         * O BALDE, e nao o endereco cru (seg m10, onda R3): IPv6 conta por /64,
+         * porque o aparelho na rede movel gira o endereco temporario dentro do
+         * mesmo /64 e escaparia de todo `@Throttle`. IPv4 sai igual a antes, e
+         * o que nao se le cai no balde `unknown` de sempre.
+         */
+        return ipBucketOf(req.ip ?? req.socket?.remoteAddress);
       },
       generateKey: (context, tracker, throttlerName) => {
         const mode =

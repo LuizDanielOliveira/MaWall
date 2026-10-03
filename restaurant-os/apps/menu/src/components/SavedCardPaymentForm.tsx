@@ -30,7 +30,7 @@ export function SavedCardPaymentForm({ card, policy, totalCents, currency, local
       secure.on?.('validityChange', (payload: unknown) => { if (cancelled || revision !== generation.current) return; const errors = payload && typeof payload === 'object' ? (payload as { errorMessages?: unknown }).errorMessages : null; cvvValid.current = Array.isArray(errors) && errors.length === 0; setValidCvv(cvvValid.current); if (!cvvValid.current) setConfirmed(false); if (cvvValid.current) setError(null); });
       secure.on?.('change', () => { if (!cancelled && revision === generation.current) setConfirmed(false); });
       secure.mount(id); mounted = secure; sdk.current = instance; field.current = secure; setLoading(false);
-    }).catch(() => { if (!cancelled && revision === generation.current) { setLoading(false); setError('Não foi possível abrir o campo seguro. Tente outro cartão ou recarregue a página.'); } });
+    }).catch(() => { if (!cancelled && revision === generation.current) { setLoading(false); setError('Não deu para abrir o campo seguro. Tente outro cartão ou recarregue a página.'); } });
     return () => { cancelled = true; alive.current = false; ++generation.current; mounted?.unmount?.(); field.current = null; sdk.current = null; };
   }, [id, card.id, policy.publicKey, locale]);
   useImperativeHandle(ref, () => ({

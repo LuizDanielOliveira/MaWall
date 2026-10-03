@@ -329,8 +329,11 @@ export default {
         off: "O cliente digita o cartão a cada pedido.",
       },
       marketing:
-        "Novidades e promoções só valem para quem confirmou o telefone por código: o aceite de quem ainda não confirmou fica guardado, mas não autoriza enviar nada.",
-      sms: "Códigos por SMS: limite em Avançado",
+        // O SMS saiu da loja e da aba (D-R3-1): nenhum caminho confirma o
+        // telefone hoje, e a frase nao pode prometer um codigo que nao existe
+        // (revisao de UX da R3, m9). O fato que importa continua: o aceite fica
+        // guardado e nao autoriza envio enquanto o telefone nao for confirmado.
+        "O aceite de novidades e promoções fica guardado, mas só autoriza envio depois que o telefone for confirmado. Hoje a loja não confirma telefone.",
       // Sem telefone publicado, quem esquece a senha e não tem e-mail não tem
       // a quem pedir o link (revisão da loja, m3).
       noPhone:
@@ -487,7 +490,7 @@ export default {
       "O aparelho não conta: “só no primeiro pedido” é conferido pelo telefone digitado nesta filial — e, se o cliente tiver conta, também pela conta em toda a rede. Pedidos recusados ou cancelados não contam.",
     quotes: {
       generic:
-        "Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido.",
+        "Confira o código com a loja: pode ter vencido ou não valer aqui.",
       first: "Só no 1º pedido — esta conta ou este telefone já fez pedido aqui",
     },
     refusal: {

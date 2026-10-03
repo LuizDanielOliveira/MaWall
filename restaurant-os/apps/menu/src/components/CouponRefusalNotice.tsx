@@ -46,6 +46,31 @@ export function CouponRefusalNotice({ refusal, onRemove, disabled = false, remov
 }
 
 /**
+ * O CUPOM QUE SAIU DA SACOLA POR PRAZO (onda R3, UX m10).
+ *
+ * A escolha vale 6 h (`CHOSEN_COUPON_TTL_MS`); depois disso ela deixava de
+ * voltar calada. O mesmo cartao, em tom neutro (o cupom pode valer ainda — so
+ * a escolha venceu), com o codigo, "Aplicar de novo" e "Dispensar".
+ * `role="status"`: e a unica voz deste aviso, dito uma vez.
+ */
+export function CouponExpiredNotice({ code, onReapply, onDismiss, disabled = false }: {
+  code: string;
+  onReapply: () => void;
+  onDismiss: () => void;
+  disabled?: boolean;
+}) {
+  return <div className="shop-coupon-refusal is-pending" data-coupon-state="expired">
+    <span className="shop-coupon-refusal__icon" aria-hidden="true"><Icon name="ticket" /></span>
+    <div className="shop-coupon-refusal__body">
+      <p className="shop-coupon-refusal__head"><code>{code}</code><span className="shop-coupon-refusal__badge">{tco.expiredBadge}</span></p>
+      <p className="shop-coupon-refusal__why" role="status">{tco.expired}</p>
+      <button type="button" className="shop-coupon-refusal__retry" disabled={disabled} onClick={onReapply}>{tco.reapply}</button>
+    </div>
+    <button type="button" className="shop-coupon-refusal__remove" disabled={disabled} aria-label={tco.dismissNamed(code)} onClick={onDismiss}>{tco.dismissShort}</button>
+  </div>;
+}
+
+/**
  * O CUPOM ESCOLHIDO, AINDA SEM VEREDITO (02/10/2026).
  *
  * Escolhido no pop-up, na lista ou num banner — ou reperguntado depois do

@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CartLines } from '../components/CartLines';
 import { CouponChip } from '../components/CouponChip';
+import { CouponExpiredNotice } from '../components/CouponRefusalNotice';
+import { forgetExpiredChosenCoupon, readExpiredChosenCoupon } from '../state/chosen-coupon';
 import { DeliveryProgressBar } from '../components/DeliveryProgressBar';
 import { Icon } from '../components/Icon';
 import { PriceTicker } from '../components/PriceTicker';
@@ -27,6 +29,20 @@ export function CartScreen({ onStepQuantity, addressSheetOpen = false, onOpenAdd
   // R1+R2, m-C): so no fechamento ele nao tinha tempo de chegar antes do Pagar.
   const cardOnline = shell.store?.onlinePayment?.card?.mode === 'offered';
   useEffect(() => { if (cardOnline) loadDeviceSession(); }, [cardOnline]);
+  /*
+   * O CUPOM QUE SAIU POR PRAZO (onda R3, UX m10): lido UMA vez, na montagem
+   * (sem salto de layout: nasce na primeira pintura), e o registro sai em
+   * seguida — o aviso vale para esta visita a sacola, nao para todas.
+   */
+  const slug = shell.store?.slug ?? null;
+  const [expiredCoupon, setExpiredCoupon] = useState(() => readExpiredChosenCoupon(slug));
+  useEffect(() => {
+    if (!slug) return;
+    const code = expiredCoupon || readExpiredChosenCoupon(slug);
+    if (!code) return;
+    forgetExpiredChosenCoupon(slug);
+    if (!expiredCoupon) setExpiredCoupon(code);
+  }, [slug, expiredCoupon]);
   if (!shell.store || !shell.categories) return <p role="status">{tp.product.loading}</p>;
   const store = shell.store;
   const tableSelected = shell.table.selected;
@@ -35,12 +51,24 @@ export function CartScreen({ onStepQuantity, addressSheetOpen = false, onOpenAdd
   const minimum = minimumOrderState(shell.cart.subtotalCents, store.minOrderCents);
   const maximum = maximumOrderState(shell.cart.subtotalCents, shell.cart.count, store.maxOrderCents, store.maxItems);
   const full = shell.cart.lines.length > 0;
-  const available = shell.canOrder || shell.canScheduleWhenClosed;
+  // Sem agendamento (onda R3): loja fechada nao leva a um checkout que nao envia.
+  const available = shell.canOrder;
   const disabled = shell.paymentOpen;
   const popular = shell.categories.flatMap((category) => category.items).filter((item) => item.available && typeof item.popularity === 'number').sort((a, b) => a.popularity! - b.popularity!)[0];
   const upsell = cartUpsell(shell.categories, store.upsellProductIds ?? [], shell.inCart);
   const threshold = store.delivery?.freeAboveCents;
   const newAddress = onNewAddress ?? (() => shell.goTo({ step: 'address' }));
+  /*
+   * O AVISO DO CUPOM VENCIDO SOME NO TOQUE, e o foco nao cai no `body`
+   * (revisao de UX da R3, M1): pelo teclado, "Dispensar" e "Aplicar de novo"
+   * deixavam o proximo Tab recomecar do topo do documento. O foco vai ao
+   * primeiro botao do cupom, logo abaixo: o "Adicionar cupom" depois de
+   * dispensar, ou o cupom que voltou a ser conferido depois de reaplicar.
+   */
+  const settleExpired = () => {
+    setExpiredCoupon('');
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.shop-cart__coupon button')?.focus());
+  };
   const lines = <CartLines lines={shell.cart.lines} categories={shell.categories} format={format} onEdit={shell.editLine} onRemove={shell.removeLine} onStepQuantity={onStepQuantity} disabled={disabled} reducedMotion={shell.reducedMotion} />;
   return <main id="conteudo-principal" className="shop-cart" data-has-footer={full ? 'true' : undefined} data-footer-flow={footerInFlow ? 'true' : undefined} style={{ ['--shop-catalog-footer-height' as string]: `${footerHeight}px` }}>
     <div className="shop-cart__scroll">
@@ -53,6 +81,8 @@ export function CartScreen({ onStepQuantity, addressSheetOpen = false, onOpenAdd
         return <li key={item.id}><div className="shop-cart__upsellmedia" style={{ ['--h' as string]: String(hueOf(item.name)) }}><span aria-hidden="true">{initialsOf(item.name)}</span>{image ? <img src={image} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}<button type="button" disabled={disabled || !available} aria-label={tp.cart.addNamed(item.name)} onClick={() => { if (shell.supportsQuickAdd(item)) shell.quickAdd(item); else shell.openProduct(item); }}><Icon name="plus" /></button></div><strong>{item.name}</strong><span className="shop-price">{floor.approximate ? tp.product.from : ''}{format(floor.cents)}</span></li>;
       })}</ul></section> : null}
       {tableSelected ? <section className="shop-cart__address"><h2>{ta.table.mode}</h2><p>{shell.table.label ?? ta.table.hint}</p></section> : shell.fulfillment === 'DELIVERY' ? <section className="shop-cart__address"><h2>{tp.cart.address}</h2><p>{addressLabel ?? tp.cart.addressConfirm}</p><button type="button" className="shop-btn" disabled={disabled} onClick={onOpenAddressSheet ?? newAddress}><Icon name="pin" />{tp.cart.chooseAddress}</button></section> : null}
+      {!tableSelected && store.capabilities?.coupon && expiredCoupon && !shell.couponCode ? <CouponExpiredNotice code={expiredCoupon} disabled={disabled}
+        onReapply={() => { const code = expiredCoupon; settleExpired(); void shell.applyCoupon(code); }} onDismiss={settleExpired} /> : null}
       {!tableSelected && store.capabilities?.coupon ? <CouponChip quote={shell.quote} initialCode={shell.couponCode} apply={shell.applyCoupon} format={format} disabled={disabled} needsAddress={shell.fulfillment === 'DELIVERY' && !shell.quote} publicCount={store.capabilities.couponsList ? publicCouponsCount : null} onList={couponsReady && store.capabilities.couponsList ? () => shell.goTo({ step: 'coupons' }) : undefined} selection={shell.couponSelection} checking={shell.couponChecking} onRemove={shell.removeCoupon} /> : null}
       <section className="shop-cart__totals" aria-label={tp.cart.total}>
         <div><span>{tp.cart.subtotal}</span><strong>{format(shell.totals.subtotalCents)}</strong></div>

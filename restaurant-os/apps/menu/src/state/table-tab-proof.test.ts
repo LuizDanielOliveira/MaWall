@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import test from 'node:test';
-import { adoptTableTabCandidate,captureTableTabProof,liveTableTabToken,liveTableReceiptToken,TABLE_PROOF_TTL_MS } from './table-tab-proof.ts';
+import { adoptTableTabCandidate,captureTableTabProof,liveTableTabToken,liveTableReceiptToken,tableOptionOffered,TABLE_PROOF_TTL_MS } from './table-tab-proof.ts';
 import { tableStorageKey } from './table-context.ts';
 function memory(){const data=new Map<string,string>();return{data,getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value);},removeItem:(key:string)=>{data.delete(key);}};}
 const history={state:null,replaceState:(_s:unknown,_u:string,url?:string|URL|null)=>{history.url=String(url)},url:''};
@@ -25,4 +25,18 @@ test('re-scanned original QR with an expired capsule is receipt-only, ephemeral 
   const proof=captureTableTabProof('branch',{...location,hash:'#mesa='+old},history,storage,true,1000);
   assert.equal(liveTableTabToken(proof,1001),null);assert.equal(liveTableReceiptToken(proof,1001),old);assert.equal(storage.getItem(tableStorageKey('branch')),null);
   assert.equal(liveTableReceiptToken(proof,1000+TABLE_PROOF_TTL_MS),null);assert.equal(history.url,'/pedir/branch?source=fixture');
+});
+test('m28: "Na mesa" is offered only with a live QR token or an already selected table',()=>{
+  const store={capabilities:{table:true},fulfillment:{table:true}};
+  assert.equal(tableOptionOffered(store,null,false),false);
+  assert.equal(tableOptionOffered(store,'t'.repeat(43),false),true);
+  assert.equal(tableOptionOffered(store,null,true),true);
+  // Token vivo nao liga o que a filial desligou.
+  assert.equal(tableOptionOffered({capabilities:{table:false},fulfillment:{table:true}},'t'.repeat(43),true),false);
+  assert.equal(tableOptionOffered({capabilities:{table:true},fulfillment:{table:false}},'t'.repeat(43),true),false);
+  assert.equal(tableOptionOffered(null,'t'.repeat(43),true),false);
+  // O token VENCIDO nao conta: e o mesmo `liveTableTabToken` que o App le.
+  const proof={token:'t'.repeat(43),expiresAt:1000};
+  assert.equal(tableOptionOffered(store,liveTableTabToken(proof,999),false),true);
+  assert.equal(tableOptionOffered(store,liveTableTabToken(proof,1000),false),false);
 });

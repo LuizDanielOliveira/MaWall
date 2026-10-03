@@ -101,14 +101,12 @@ export function AddressStep({
   cart,
   allowMap,
   allowPickup = true,
-  embedded = false,
   confirmLabel,
   savedAddresses = [],
   onSelectAddress,
   onNewAddress,
   onConfirm,
   onPickup,
-  onBack,
 }: {
   account?: import('../api-customer').CustomerSession | null;
   slug: string;
@@ -135,14 +133,12 @@ export function AddressStep({
   /** Kill switch autoritativo; sem ele nem GPS, pino ou imagem externa montam. */
   allowMap: boolean;
   allowPickup?: boolean;
-  embedded?: boolean;
   confirmLabel?: string;
   savedAddresses?: SavedAddress[];
   onSelectAddress?: (address: SavedAddress) => void;
   onNewAddress?: () => void;
   onConfirm: (form: AddressForm, quote: Quote) => void;
   onPickup: () => void;
-  onBack: () => void;
 }) {
   const [form, setForm] = useState<AddressForm>(() => ({
     ...(initial ?? EMPTY_ADDRESS_FORM),
@@ -492,42 +488,20 @@ export function AddressStep({
       : null;
 
   return (
+    /*
+     * SO EXISTE DENTRO DA FOLHA (R3, C8, 03/10/2026). Os dois lugares que
+     * montam esta tela — a folha de endereco do App e o editor da conta — sao
+     * folhas com titulo e "fechar" proprios. O modo pagina (cabecalho com o
+     * circulo de voltar, `h1`, `main` e o alvo do pulo de conteudo) nao
+     * tinha mais quem o montasse e viajava inteiro no pedaco. O formulario
+     * nao e um segundo `main`: o da tela de baixo continua sendo o unico.
+     */
     <form
-      id={embedded ? undefined : "conteudo-principal"}
-      role={embedded ? undefined : "main"}
-      aria-labelledby={embedded ? undefined : "address-title"}
-      aria-label={embedded ? t.address.title : undefined}
-      className={`shop-wrap shop-address${embedded ? " shop-address--sheet" : ""}`}
+      aria-label={t.address.title}
+      className="shop-wrap shop-address shop-address--sheet"
       onSubmit={handleSubmit}
       noValidate
     >
-      {/*
-        O CABECALHO DE PASSO (B-04) — o mesmo do fechamento: voltar no
-        circulo, titulo do passo, modalidade embaixo. O endereco era o unico
-        passo sem cabecalho, e o Voltar morava num botao fantasma no FIM da
-        pagina — depois de todos os campos, no lugar onde ninguem procura uma
-        saida. `h1`, e nao `h2`: e o titulo DESTE passo, e e para ele que o
-        foco vai na troca de tela.
-      */}
-      <header className="shop-co__head" hidden={embedded}>
-        <button
-          type="button"
-          className="shop-co__back"
-          onClick={onBack}
-          aria-label={t.address.back}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14.4 4.8l-7.2 7.2 7.2 7.2" />
-          </svg>
-        </button>
-        <div>
-          <h1 id="address-title" data-step-title="address" tabIndex={-1}>
-            {t.address.title}
-          </h1>
-          <p>{t.fulfillment.delivery}</p>
-        </div>
-      </header>
-
       <div className="shop-address__body">
         {savedAddresses.length && onSelectAddress && onNewAddress ? <SavedAddressChoices addresses={savedAddresses} selected={initial} disabled={loading} onSelect={address => { setEditingAddress(false); onSelectAddress(address); }} onNew={() => { setEditingAddress(true); onNewAddress(); }} /> : null}
         {pickingAddress && initial ? <button type="button" className="shop-account__edit" onClick={() => setEditingAddress(true)}>Editar este endereço</button> : null}

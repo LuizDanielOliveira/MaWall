@@ -12,8 +12,6 @@ export type CheckoutDraft = {
     fulfillment: Fulfillment;
     maxChangeCents: number;
   } | null;
-  scheduleMode: "now" | "later";
-  scheduleAt: string;
   couponDraft: string;
   contactConfirmed: boolean;
   /** Visual progress only; never persisted with the payment transaction. */
@@ -28,8 +26,6 @@ export function createCheckoutDraft(): CheckoutDraft {
     needsChange: null,
     tendered: "",
     cashChangeContext: null,
-    scheduleMode: "now",
-    scheduleAt: "",
     couponDraft: "",
     contactConfirmed: false,
     stepIndex: 0,

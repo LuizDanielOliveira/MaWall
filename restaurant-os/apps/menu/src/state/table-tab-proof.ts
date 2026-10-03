@@ -27,3 +27,13 @@ export function liveTableTabToken(proof:Pick<TableTabProof,'token'|'expiresAt'>,
 export function liveTableReceiptToken(proof:TableTabProof,now=Date.now()):string|null {
   return liveTableTabToken(proof,now)??(proof.candidateToken&&proof.candidateExpiresAt!==null&&proof.candidateExpiresAt!==undefined&&proof.candidateExpiresAt>now?proof.candidateToken:null);
 }
+/*
+ * "NA MESA" NO SELETOR SO COM O QR LIDO (R3, m28; 09-plan-v1 linha 23). A
+ * capacidade da filial sozinha mostrava a terceira opcao a quem pedia de casa,
+ * e o toque levava a um fechamento que so pedia para ler um QR. A mesa ja
+ * escolhida (volta pelo historico) continua oferecida: tirar a opcao dela
+ * deixaria o seletor sem a modalidade que esta valendo.
+ */
+export function tableOptionOffered(store:{capabilities:{table?:boolean};fulfillment:{table?:boolean}}|null,liveToken:string|null,selected:boolean):boolean {
+  return store?.capabilities.table===true&&store.fulfillment.table===true&&(liveToken!==null||selected);
+}

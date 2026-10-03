@@ -15,7 +15,6 @@ import { formatCurrency } from "../../../../ui/formatters";
 import { STOREFRONT_AREAS, type StorefrontAreaId } from "../areas";
 import { useStorefrontEngine } from "../engine-context";
 import { useStorefrontShell } from "../shell-context";
-import { sinapseLauncherYieldRef } from "../../../layout/sinapse-launcher-yield";
 import { essentials } from "../signals";
 import { StorefrontIcon } from "../storefront-icons";
 import { useSignalInputs } from "../use-signals";
@@ -202,10 +201,6 @@ export function SettingsIndex() {
     <section
       className="sfx-index"
       aria-labelledby="sfx-index-title"
-      // No celular o indice e uma folha cheia, como a gaveta: o botao da
-      // Sinapse cede o canto enquanto ela esta aberta (decisao do dono de
-      // 02/10). Sem isto o circulo cobria o "›" da paginacao (bancada 80).
-      ref={shell.mobile ? sinapseLauncherYieldRef : undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

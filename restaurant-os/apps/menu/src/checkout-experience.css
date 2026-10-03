@@ -187,31 +187,6 @@
   .shop-co__optional > .shop-field {
     margin-top: 0.5rem;
   }
-  .shop-co__mobiletotals {
-    min-width: 0;
-    padding: 1rem;
-    border-radius: var(--store-radius-lg);
-    background: var(--store-surface);
-  }
-  .shop-co__mobiletotals .shop-co__totals {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .shop-co__mobiletotals .shop-co__row {
-    gap: 0.75rem;
-  }
-  .shop-co__mobiletotals .shop-co__row > :first-child {
-    overflow-wrap: anywhere;
-  }
-  .shop-co__mobiletotals .shop-co__row > :last-child {
-    flex: none;
-  }
-  @media (min-width: 62rem) {
-    .shop-co__mobiletotals {
-      display: none;
-    }
-  }
 
 /* The footer owns a layout row, so controls never scroll behind its action.
    Its height follows wrapped copy and the safe area rather than a fixed guess. */

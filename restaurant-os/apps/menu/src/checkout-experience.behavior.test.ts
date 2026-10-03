@@ -86,26 +86,32 @@ test("STEPS never submits early and records presentation of the notice without i
   } finally { await screen.unmount(); }
 });
 
-test("review omits when and its edit action when scheduling is disabled, preserving enabled scheduling", async () => {
+test("the store no longer schedules: no when block, no when row in review, and the order is always for now (onda R3)", async () => {
   for (const enabled of [false, true]) {
     const changed: number[] = [];
+    const sent: Array<{ scheduledFor: string | null }> = [];
     const screen = await mount(CheckoutScreen, { ...base,
       store: { ...base.store, schedule: { enabled, minLeadMinutes: 30, maxDays: 7, slotMinutes: 30 } },
       checkoutStep: 2, onCheckoutStepChange: (step: number) => changed.push(step),
-      draft: { ...createCheckoutDraft(), intent: "PIX_ONLINE" }, onDraftChange: noop,
+      // Um rascunho antigo do aparelho ainda pode carregar "para mais tarde".
+      draft: { ...createCheckoutDraft(), intent: "PIX_ONLINE", scheduleMode: "later", scheduleAt: "2026-10-05T19:30" }, onDraftChange: noop,
+      onSubmit: async (form: { scheduledFor: string | null }) => { sent.push(form); },
     });
     try {
       const review = screen.element.querySelector('.shop-checkout-review')!;
-      const changeWhen = review.querySelector('[aria-label="Alterar quando"]');
-      assert.equal(Boolean(changeWhen), enabled);
-      assert.equal(review.querySelectorAll('.shop-checkout-review__row').length, enabled ? 3 : 2);
+      assert.equal(review.querySelector('[aria-label="Alterar quando"]'), null);
+      assert.equal(review.querySelectorAll('.shop-checkout-review__row').length, 2);
       assert.match(review.textContent ?? '', /Pagamento/);
-      if (changeWhen) { await click(changeWhen); assert.deepEqual(changed, [0]); }
+      assert.equal(screen.element.querySelector('.shop-checkout-when, input[name="schedule"], input[type="datetime-local"]'), null);
+      await click(screen.element.querySelector('button[type="submit"]'));
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].scheduledFor, null, "the frozen submit receives an order for now");
+      assert.deepEqual(changed, []);
     } finally { await screen.unmount(); }
   }
 });
 
-test("required account gates step changes and synthetic submits before any card preparation or order command", async () => {
+test("required account on a SINGLE store keeps one page: the verb leads to sign-in and nothing prepares or submits (m36)", async () => {
   let authRequests = 0, submitted = 0;
   gatedPreparations = 0;
   const props = { ...base, store: { ...base.store, requireCustomerAccountBeforePayment: true, variants: { checkout: "SINGLE" } },
@@ -113,7 +119,47 @@ test("required account gates step changes and synthetic submits before any card 
     onBeforePayment: () => { authRequests += 1; }, onSubmit: async () => { submitted += 1; } };
   const screen = await mount(GatedCheckout, props);
   try {
-    assert.equal(screen.element.querySelector("form")?.getAttribute("data-checkout-step"), "0", "required account always gates the payment step, including SINGLE stores");
+    const form = screen.element.querySelector("form")!;
+    assert.equal(form.getAttribute("data-checkout-step"), null, "the variant decides the shape; the account only gates access");
+    assert.equal(screen.element.querySelector(".shop-checkout-steps"), null);
+    const verb = screen.element.querySelector(".shop-bar button") as HTMLButtonElement;
+    assert.match(verb.textContent ?? "", /Entrar para fazer o pedido/);
+    assert.equal(verb.type, "button");
+    await click(verb);
+    assert.equal(authRequests, 1);
+    // O cartao online explica por que os campos nao abriram, com a entrada.
+    const cardLine = screen.element.querySelector(".shop-co__signin-card")!;
+    assert.match(cardLine.textContent ?? "", /Entre na sua conta para pagar com cartão/);
+    assert.equal(screen.element.querySelector("[data-secure-fixture]"), null);
+    await click(cardLine.querySelector("button"));
+    assert.equal(authRequests, 2);
+    await act(async () => { form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); });
+    assert.equal(authRequests, 3, "Enter and synthetic submits still hit the account gate");
+    assert.equal(gatedPreparations, 0);
+    assert.equal(submitted, 0);
+  } finally { await screen.unmount(); }
+});
+
+test("choosing the card without the required account stays on the page instead of jumping to sign-in (m36)", async () => {
+  const cardPages: boolean[] = [];
+  const screen = await mount(GatedCheckout, { ...base, store: { ...base.store, requireCustomerAccountBeforePayment: true, variants: { checkout: "SINGLE" } },
+    onCardPageChange: (open: boolean) => cardPages.push(open), onBeforePayment: noop });
+  try {
+    await click(screen.element.querySelector('input[name="payment"][value="CARD_ONLINE"]'));
+    assert.deepEqual(cardPages, [], "the card page would be the sign-in screen; the inline line explains instead");
+    assert.ok(screen.element.querySelector(".shop-co__signin-card"));
+  } finally { await screen.unmount(); }
+});
+
+test("required account on a STEPS store gates step changes and synthetic submits before any card preparation or order command", async () => {
+  let authRequests = 0, submitted = 0;
+  gatedPreparations = 0;
+  const props = { ...base, store: { ...base.store, requireCustomerAccountBeforePayment: true, variants: { checkout: "STEPS" } },
+    draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" }, onDraftChange: noop,
+    onBeforePayment: () => { authRequests += 1; }, onSubmit: async () => { submitted += 1; } };
+  const screen = await mount(GatedCheckout, props);
+  try {
+    assert.equal(screen.element.querySelector("form")?.getAttribute("data-checkout-step"), "0");
     await click(screen.element.querySelector(".shop-bar button"));
     assert.equal(authRequests, 1);
     assert.equal(screen.element.querySelector("form")?.getAttribute("data-checkout-step"), "0");
@@ -347,4 +393,146 @@ test('native Continuar click cannot reuse the node to submit review or retain an
     grid.scrollTop=400;await screen.render({...base,checkoutStep:2,cardPage:true});grid.scrollTop=618;
     await screen.render({...base,checkoutStep:2,cardPage:false});assert.equal(grid.scrollTop,0);
   }finally{await screen.unmount();}
+});
+
+/*
+ * O CARTAO RECUSADO DE VEZ (P0 de 02/10/2026). O teste real do dono: R$ 0,10
+ * no cartao, o provedor recusou a CRIACAO com a causa 4037 e a loja ficou em
+ * "verificando pagamento" sem saida. Com a API devolvendo o 402
+ * `PUBLIC_ORDER_CARD_DECLINED` e o motivo, a tela diz que nao pagou, diz o
+ * motivo e oferece as duas saidas — sem enviar nada sozinha.
+ */
+const AMOUNT_REFUSAL = "Nada foi cobrado: valor não aceito no cartão.";
+function declined(message: string | null) {
+  return new apiModule.ShopError(402, message ?? "declined", null, "validation", apiModule.CARD_DECLINED_CODE, null, message);
+}
+
+test("definitive card refusal shows the server reason with Pix and another card, never 'verificando' (P0)", async () => {
+  gatedPreparations = 0;
+  const sent: Array<{ payment: { intent: string } }> = [];
+  const cardPages: boolean[] = [];
+  let fail = true;
+  const props = { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } },
+    draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" }, onDraftChange: noop,
+    onSubmit: async (form: typeof sent[number]) => { sent.push(form); if (fail) throw declined(AMOUNT_REFUSAL); } };
+  const screen = await mount(GatedCheckout, props);
+  try {
+    await click(screen.element.querySelector('button[type="submit"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.equal(sent.length, 1);
+    const refusal = screen.element.querySelector(".shop-co__cardrefusal")!;
+    assert.equal(refusal.getAttribute("role"), "alert");
+    assert.match(refusal.textContent ?? "", /Não foi possível pagar com cartão\./);
+    assert.match(refusal.textContent ?? "", /valor não aceito no cartão/);
+    assert.doesNotMatch(screen.element.textContent ?? "", /verificando|Verificando/);
+    const [pix, other] = [...refusal.querySelectorAll("button")];
+    // A saida diz o que FAZ: troca a forma; quem paga e o rodape (UX R3, m6).
+    assert.match(pix.textContent ?? "", /Trocar para Pix/);
+    assert.match(other.textContent ?? "", /Usar outro cartão/);
+    assert.equal(document.activeElement, pix, "focus lands on the first way out");
+    // "Usar outro cartao": formulario remontado (campos limpos) e a pagina do
+    // cartao aberta; nada enviado.
+    const before = screen.element.querySelector("[data-secure-fixture]");
+    await screen.render({ ...props, onCardPageChange: (open: boolean) => cardPages.push(open) });
+    await click(screen.element.querySelector(".shop-co__cardrefusal button:last-child"));
+    assert.deepEqual(cardPages, [true]);
+    assert.equal(screen.element.querySelector(".shop-co__cardrefusal"), null);
+    assert.notEqual(screen.element.querySelector("[data-secure-fixture]"), before, "the secure fields remount empty");
+    assert.equal(sent.length, 1);
+  } finally { await screen.unmount(); }
+});
+
+test("after a definitive refusal, Trocar para Pix switches the form and the next tap orders with Pix (P0)", async () => {
+  const sent: Array<{ payment: { intent: string; card: unknown } }> = [];
+  // Rascunho local (sem `draft`): a troca de forma precisa poder acontecer.
+  const screen = await mount(GatedCheckout, { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } },
+    onSubmit: async (form: typeof sent[number]) => { sent.push(form); if (form.payment.intent === "CARD_ONLINE") throw declined(null); } });
+  try {
+    await click(screen.element.querySelector('input[name="payment"][value="CARD_ONLINE"]'));
+    await click(screen.element.querySelector('button[type="submit"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    // Sem frase do servidor, a frase propria: nada foi cobrado.
+    assert.match(screen.element.querySelector(".shop-co__cardrefusal")?.textContent ?? "", /Nada foi cobrado/);
+    await click(screen.element.querySelector(".shop-co__cardrefusal button"));
+    assert.equal(screen.element.querySelector(".shop-co__cardrefusal"), null);
+    const submit = screen.element.querySelector('button[type="submit"]')!;
+    assert.match(submit.textContent ?? "", /Pagar com Pix/);
+    await click(submit);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].payment.intent, "PIX_ONLINE");
+    assert.equal(sent[1].payment.card, null);
+  } finally { await screen.unmount(); }
+});
+
+test("without online Pix the first way out leads back to the payment choice instead of promising Pix (P0)", async () => {
+  const screen = await mount(GatedCheckout, { ...base,
+    store: { ...base.store, variants: { checkout: "SINGLE" }, onlinePayment: { ...base.store.onlinePayment, pix: "disabled" } },
+    draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" },
+    onSubmit: async () => { throw declined(AMOUNT_REFUSAL); } });
+  try {
+    await click(screen.element.querySelector('button[type="submit"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    const actions = [...screen.element.querySelectorAll(".shop-co__cardrefusal button")].map(button => button.textContent);
+    assert.deepEqual(actions, ["Escolher outra forma de pagamento", "Usar outro cartão"]);
+  } finally { await screen.unmount(); }
+});
+
+test("opening the order note brings the field into view and focuses it; a note already open on return does not steal focus (X16)", async () => {
+  const scrolled: Element[] = [];
+  const original = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { scrolled.push(this); };
+  try {
+    const screen = await mount(CheckoutScreen, { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } } });
+    try {
+      const details = screen.element.querySelector(".shop-co__optional") as HTMLDetailsElement;
+      const textarea = details.querySelector("textarea")!;
+      await act(async () => {
+        details.open = true;
+        details.dispatchEvent(new window.Event("toggle"));
+        await new Promise(resolve => setTimeout(resolve, 40));
+      });
+      assert.ok(scrolled.includes(textarea), "the opened field is scrolled into the visible part of the scroller");
+      assert.equal(document.activeElement, textarea);
+    } finally { await screen.unmount(); }
+    scrolled.length = 0;
+    const back = await mount(CheckoutScreen, { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } },
+      draft: { ...createCheckoutDraft(), note: "Sem cebola" }, onDraftChange: noop });
+    try {
+      const details = back.element.querySelector(".shop-co__optional") as HTMLDetailsElement;
+      await act(async () => { details.dispatchEvent(new window.Event("toggle")); await new Promise(resolve => setTimeout(resolve, 40)); });
+      assert.notEqual(document.activeElement, details.querySelector("textarea"));
+    } finally { await back.unmount(); }
+  } finally { HTMLElement.prototype.scrollIntoView = original; }
+});
+
+/*
+ * A RECUSA E DITA UMA VEZ, PELO ENVIO DIRETO (revisao de pagamento da R3, m4;
+ * de engenharia, E8). A recuperacao ("Verificar meu pedido") nunca produz
+ * `rejected` — no `sendFrozen` congelado, falha depois de tentativa anterior
+ * vira `unknown` —, entao a prop que a "explicava" so repetia a recusa: a cada
+ * remontagem (voltar a sacola e reabrir o fechamento) a frase reaparecia sem
+ * envio novo. Ela saiu; este teste prova as duas metades.
+ */
+test("the direct-send refusal is explained once with the server reason, and a remount does not repeat it (P0)", async () => {
+  const props = { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } },
+    draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" }, onDraftChange: noop,
+    onSubmit: async () => { throw declined(AMOUNT_REFUSAL); } };
+  const direct = await mount(GatedCheckout, props);
+  try {
+    await click(direct.element.querySelector('button[type="submit"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.match(direct.element.querySelector(".shop-co__cardrefusal")?.textContent ?? "", /Não foi possível pagar com cartão\.[\s\S]*valor não aceito no cartão/);
+    await direct.render(props);
+    assert.match(direct.element.querySelector(".shop-co__cardrefusal")?.textContent ?? "", /valor não aceito no cartão/, "a re-render keeps the same refusal");
+  } finally { await direct.unmount(); }
+
+  // Voltou a sacola e reabriu o fechamento: nenhum envio novo, nenhuma recusa.
+  const remounted = await mount(GatedCheckout, props);
+  try {
+    assert.equal(remounted.element.querySelector(".shop-co__cardrefusal"), null, "a remount without a new send says nothing");
+    // A recuperacao que termina ociosa tambem nao inventa recusa.
+    await remounted.render({ ...props, transactionState: "recovering" });
+    await remounted.render({ ...props, transactionState: "idle" });
+    assert.equal(remounted.element.querySelector(".shop-co__cardrefusal"), null);
+  } finally { await remounted.unmount(); }
 });

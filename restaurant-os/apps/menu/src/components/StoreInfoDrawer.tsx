@@ -6,12 +6,9 @@ import { t } from '../strings';
 export function StoreInfoDrawer({
   store,
   onClose,
-  children,
 }: {
   store: Store;
   onClose: () => void;
-  /** O histórico deste aparelho, que só o `App` sabe montar. */
-  children?: React.ReactNode;
 }) {
   return (
     <Sheet title={t.store.infoTitle} onClose={onClose}>
@@ -66,9 +63,9 @@ export function StoreInfoDrawer({
           cabecalho da loja, e o minimo ja e dito onde ele decide alguma coisa —
           na sacola, como "Faltam R$ 12,00", e na barra inferior. Repetir os dois
           na gaveta seria um terceiro lugar para a mesma informacao ficar
-          desatualizada.
+          desatualizada. O historico deste aparelho tambem nao: ele mora na aba
+          Pedidos (R3, C5).
         */}
-        {children}
 
         <p className="shop-platform-credit">{t.store.platformCredit}</p>
       </div>

@@ -21,6 +21,11 @@
     background: var(--shop-refusal-tint);
     color: var(--store-text);
   }
+  /* O aviso do cupom vencido mora SOLTO na sacola (sem o involucro com margem
+     do chip): sem esta linha a caixa ia de ponta a ponta da tela, a queixa do
+     dono ("muito na borda"). O mesmo respiro de `.shop-cart__coupon`
+     (revisao de UX da R3, M1; o gate cobra aviso a >= 12 px da borda). */
+  .shop-cart__scroll > .shop-coupon-refusal { margin: 1.125rem 1rem 0; }
   .shop-coupon-refusal__icon {
     display: grid;
     place-items: center;

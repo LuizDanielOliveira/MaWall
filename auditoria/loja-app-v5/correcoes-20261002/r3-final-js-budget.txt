@@ -1,0 +1,21 @@
+# R3 corretor, 03/10/2026 — JS total da loja (soma do performance-budget.test.mjs: todo .js do dist, Brotli 11)
+# Arvore final do corretor (R3 integrada + correcoes das revisoes de pagamento, UX e engenharia), construida 12 vezes
+# pelo build hermetico (scripts/lib/hermetic-vite-build.mjs), cada vez com um SHA candidato (o build grava o commit no bundle).
+# Script: scratchpad/r3-int/jitter.mjs (fora do produto). Build 0 = HEAD 8a4c7355 (o SHA que o gate:local mede).
+build 0: sha 8a4c7355 JS total 247966 entrada 92670 CSS 54990
+build 1: sha 2f9e2c66 JS total 247752 entrada 92470 CSS 54990
+build 2: sha 719729b6 JS total 247873 entrada 92583 CSS 54990
+build 3: sha f1a3fc0e JS total 247893 entrada 92607 CSS 54990
+build 4: sha e9c6a05b JS total 247983 entrada 92694 CSS 54990
+build 5: sha b08ffa2a JS total 247935 entrada 92669 CSS 54990
+build 6: sha 680820f1 JS total 247848 entrada 92573 CSS 54990
+build 7: sha e4928c93 JS total 247946 entrada 92657 CSS 54990
+build 8: sha b5e5eec2 JS total 247841 entrada 92553 CSS 54990
+build 9: sha f4d62298 JS total 247778 entrada 92559 CSS 54990
+build 10: sha 4643d467 JS total 247823 entrada 92557 CSS 54990
+build 11: sha 64319829 JS total 247879 entrada 92650 CSS 54990
+RESUMO n=12 min 247752 max 247983 amplitude 231
+# media 247.876, desvio ~73 B (um SHA novo passa de 247.983 em ~7% das vezes)
+# Antes das correcoes (mesma SHA 8a4c7355): 247.975 (r3-gate-js-budget.txt). Depois: 247.966 (-9).
+# Teto gravado: totalJs = 247_983 (o pior medido dos 12 SHAs). Antes: 248_097. Desce 114 B; nunca sobe.
+# Entrada: 92.470-92.694 contra a catraca de 93.715. CSS: 54.990 (teto 98.304).

@@ -8,7 +8,7 @@ export const to = {
     gone: 'Este link de pedido não está disponível.', updated: (time: string) => `Atualizado às ${time}`,
     contactUnavailable: 'A filial ainda não publicou um telefone de contato.',
     newOrder: 'Fazer outro pedido', cancel: 'Precisa cancelar o pedido?',
-    blocked: 'O envio anterior ainda precisa ser confirmado. Atualize o pedido antes de pedir de novo.',
+    blocked: 'Confirme o envio anterior: atualize o pedido antes de pedir de novo.',
   },
   pix: {
     title: 'Pague com Pix', copy: 'Copiar código Pix', copied: 'Código copiado', expires: (clock: string) => `Expira em ${clock}`, expired: 'Código Pix expirado',
@@ -35,7 +35,7 @@ export const to = {
     courier: 'Seu entregador', items: (count: number) => `${count} ${count === 1 ? 'item' : 'itens'}`,
     rate: 'Avaliar pedido', reviewed: 'Ver avaliação', deliveryCode: 'Código de entrega',
     deliveryCodeHint: 'Informe ao entregador quando receber seu pedido.',
-    notices: 'Avisos do pedido', noticesHint: 'A cada mudança, enquanto esta loja estiver aberta neste navegador.',
+    notices: 'Avisos do pedido', noticesHint: 'A cada mudança, com esta página aberta.',
   },
   rate: {
     title: 'Avaliar pedido', questionOne: 'Como estava', questionTwo: 'a comida?',
@@ -44,7 +44,7 @@ export const to = {
     stars: 'Sua nota', starLabel: (rating: number) => `${rating} ${rating === 1 ? 'estrela' : 'estrelas'}`,
     tags: 'O que você achou?', comment: 'Conte mais (opcional)', commentHint: 'Até 280 caracteres.',
     characters: (count: number) => `${count}/280`, submit: 'Enviar avaliação', submitting: 'Enviando…',
-    retry: 'Conferir e tentar novamente', unknown: 'A resposta não chegou. Vamos conferir se a cozinha recebeu antes de tentar novamente.',
+    retry: 'Conferir e tentar novamente', unknown: 'A resposta não chegou. Vamos conferir se a cozinha recebeu antes de repetir.',
     locked: 'Mantivemos a avaliação enviada para repetir a mesma tentativa com segurança.',
     thanks: 'Obrigado!', received: (branch: string) => `A equipe da filial ${branch} recebeu sua avaliação.`,
     points: (points: number) => `+${points} pontos no Clube`,

@@ -63,13 +63,6 @@ const TRACK_INTERVAL_MS = 25_000;
  * nao adivinha nada dela: so escolhe as palavras.
  */
 
-/** `1500` vira "25:00". Segundos sempre com dois digitos, ou o relogio pisca. */
-function formatCountdown(seconds: number): string {
-  const minutos = Math.floor(seconds / 60);
-  const resto = seconds % 60;
-  return `${minutos}:${String(resto).padStart(2, "0")}`;
-}
-
 /**
  * O SELO DE PAGAMENTO CONFIRMADO.
  *
@@ -793,66 +786,16 @@ export function DoneScreen({
             </strong>
             {/*
               A ARVORE DE FRASES saiu daqui para `paymentNoteFor` — cartao e
-              Pix, os desfechos e o estorno em andamento. O que sobra no JSX e
-              a unica bifurcacao visual que existe: uma frase, ou o bloco do
-              copia-e-cola.
-
-              O `paymentNote === null` so acontece com cobranca em maos (a
-              propria funcao devolve frase quando nao ha `charge`); o `: null`
-              final e para o compilador, que nao tem como saber disso.
+              Pix, os desfechos e o estorno em andamento.
             */}
-            {paymentNote !== null ? (
-              <div>{paymentNote}</div>
-            ) : charge ? (
-              <>
-                <div>{t.track.payHowTo}</div>
-                {/* O COPIA-E-COLA primeiro, e a imagem depois: quem está no
-                    celular não consegue fotografar a própria tela, e é ele a
-                    maioria de quem abre o link. */}
-                <code className="shop-pix__code">{charge.qrCodeText}</code>
-                <div>
-                  <button
-                    type="button"
-                    className="shop-btn shop-btn--primary"
-                    onClick={async () => {
-                      setCopyError(null);
-                      const ok = await copyText(charge.qrCodeText);
-                      if (ok) showToast("ok", t.track.payCopied);
-                      else setCopyError("pix");
-                    }}
-                  >
-                    <Icon name="copy" />
-                    {t.track.payCopy}
-                  </button>
-                </div>
-                {copyError === "pix" ? (
-                  <p className="shop-field__error" role="alert">
-                    {t.track.payCopyFailed}
-                  </p>
-                ) : null}
-                {charge.qrCodeImageUrl ? (
-                  <img
-                    className="shop-pix__qr"
-                    src={charge.qrCodeImageUrl}
-                    alt={t.track.payQrAlt}
-                    width={256}
-                    height={256}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : null}
-                {secondsLeft !== null ? (
-                  // O relogio com papel proprio (B-09/D10): aviso em warning,
-                  // numero tabular — os digitos trocam sem a linha tremer.
-                  <div className="shop-pix__clock">
-                    <Icon name="clock" />
-                    <span>
-                      {t.track.payExpiresIn(formatCountdown(secondsLeft))}
-                    </span>
-                  </div>
-                ) : null}
-              </>
-            ) : null}
+            {/*
+              O COPIA-E-COLA NAO MORA MAIS AQUI (R3, A1, 03/10/2026). Com o
+              codigo em maos e ainda pagavel (`pixCode`), o App sempre abre
+              a tela do Pix, que desenha o bloco v5 (`pixCode`); este cartao
+              so pinta a frase do desfecho. A copia antiga (instrucao, botao,
+              QR e relogio) era do render que saiu na R1+R2 e so viajava.
+            */}
+            {paymentNote !== null ? <div>{paymentNote}</div> : null}
           </div>
         ) : null);
   const challengeContent = cardChallenge ? <BankConfirmation paymentStatus={paymentStatus} failed={failed} online={online} checking={checking}

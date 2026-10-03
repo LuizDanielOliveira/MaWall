@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { act, click, loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
+import { act, loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
 
 const store = {
   slug: 'design', name: 'Design', currency: 'BRL', locale: 'pt-BR', timezone: 'America/Sao_Paulo',
@@ -81,6 +81,25 @@ test('compact home pickup hint keeps its full accessible text and leaves default
   } finally { await screen.unmount(); }
 });
 
+/*
+ * A MESA NAO ACHADA NAO REPETE "LEIA O QR" (revisao de UX da R3, m4): a nota
+ * do seletor e para quem ainda nao leu o QR; quem leu e falhou ja tem o aviso
+ * "Nao achamos esta mesa." com a saida, logo abaixo.
+ */
+test('table picked but not found hides the "read the QR" note; a table still loading keeps it', async () => {
+  const { FulfillmentPicker } = loadComponent(fileURLToPath(new URL('./screens/FulfillmentPicker.tsx', import.meta.url)));
+  const props = { value: 'PICKUP', available: { pickup: true, delivery: true }, onChange: () => {}, onTable: () => {},
+    table: { available: true, selected: true, label: null, failed: true } };
+  const screen = await mount(FulfillmentPicker, props);
+  try {
+    assert.equal(screen.element.querySelector<HTMLInputElement>('input[value="TABLE"]')?.checked, true);
+    assert.equal(screen.element.querySelector('[role="status"]'), null);
+    assert.doesNotMatch(screen.element.textContent ?? '', /Leia o QR/);
+    await screen.render({ ...props, table: { ...props.table, failed: false } });
+    assert.match(screen.element.querySelector('[role="status"]')?.textContent ?? '', /Leia o QR code da mesa para pedir\./);
+  } finally { await screen.unmount(); }
+});
+
 test('home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating', async () => {
   const screen = await mount(StoreStatusChips, { store, availability: closed, fulfillment: 'DELIVERY' });
   try {
@@ -99,9 +118,74 @@ test('home status distinguishes confirmed closure from unknown/stale and keeps b
   } finally { await screen.unmount(); }
 });
 
-test('closed home separates the real next opening from the heading and schedules only when permitted', async () => {
+/*
+ * A LOJA FECHADA NAO OFERECE AGENDAR (decisao do dono de 02/10/2026, D-R3-2)
+ * e o aviso cabe em DUAS LINHAS (pedido do dono de 03/10/2026): a manchete
+ * leva a proxima abertura real ("Fechado · abre hoje às 11:00", no masculino
+ * do selo "Fechado" e da lei — revisao de UX da R3, m3) e a frase de
+ * baixo diz a saida. Nenhum botao, mesmo com a filial publicando agendamento
+ * ligado (o padrao do cadastro) ou com uma permissao velha na casca. Cada
+ * variante (outro dia, pausa, sem horario, status velho, pedidos desligados)
+ * tem a sua frase curta — o gate de navegador mede as duas linhas.
+ */
+test('closed home fits in two lines: the next opening rides in the heading and nothing offers scheduling', async () => {
   let checkout = 0;
-  const shell = { store, availability: closed, fulfillment: 'PICKUP', table: { state: 'none' }, canScheduleWhenClosed: true, enterCheckout: () => { checkout++; } };
+  const shell = { store: { ...store, schedule: { enabled: true } } as typeof store, availability: closed, fulfillment: 'PICKUP', table: { state: 'none' }, canScheduleWhenClosed: true, enterCheckout: () => { checkout++; } };
+  const { HomeContent } = loadComponent(fileURLToPath(new URL('./components/HomeContent.tsx', import.meta.url)), {
+    '../state/shop-shell': { useShopShell: () => shell },
+    './StoriesRail': { StoriesRail: () => null },
+    './BannerCarousel': { BannerCarousel: () => null },
+  });
+  const screen = await mount(HomeContent);
+  const heading = () => screen.element.querySelector('.shop-home-aviso strong')?.textContent ?? '';
+  const hint = () => screen.element.querySelector('.shop-home-aviso > p:not(.shop-home-aviso__heading)')?.textContent ?? '';
+  try {
+    const notice = screen.element.querySelector('.shop-home-aviso')!;
+    // Duas frases e so: a manchete (com a hora) e a saida.
+    assert.equal(notice.querySelectorAll(':scope > p').length, 2);
+    assert.match(heading(), /^Fechado · abre (hoje|amanhã) às 11:00$/);
+    assert.equal(hint(), 'Veja o cardápio e peça quando abrir.');
+    assert.equal(notice.querySelector('button'), null);
+    assert.doesNotMatch(notice.textContent!, /agende|Agendar/);
+    assert.equal(checkout, 0);
+    // Outro dia da semana: "sexta", nunca "sexta-feira" (a manchete cabe numa linha).
+    const later = new Date(Date.parse(closed.nextOpenAt) + 3 * 86_400_000).toISOString();
+    shell.availability = { ...closed, nextOpenAt: later };
+    await screen.render({});
+    assert.match(heading(), /^Fechado · abre [a-zçáé]+ às 11:00$/);
+    assert.doesNotMatch(heading(), /-feira/);
+    // Pausa sem hora de volta: nao promete "quando abrir".
+    shell.availability = { ...closed, reason: 'CLOSED_BY_PAUSE', nextOpenAt: null };
+    await screen.render({});
+    assert.equal(heading(), 'Pedidos pausados agora');
+    assert.equal(hint(), 'Veja o cardápio e tente mais tarde.');
+    // Fechada sem horario publicado.
+    shell.availability = { ...closed, reason: 'NO_SHIFT', nextOpenAt: null };
+    await screen.render({});
+    assert.equal(heading(), 'Fechado agora');
+    // Status velho: confere, sem acusar fechada.
+    shell.availability = { ...closed, state: 'stale', nextOpenAt: null };
+    await screen.render({});
+    assert.equal(heading(), 'Conferindo o horário da loja');
+    assert.equal(hint(), 'Veja o cardápio enquanto isso.');
+    // Retirada e entrega desligadas com a loja aberta: a frase de baixo e a
+    // dela (antes caia na do status velho, que falava de "status voltar").
+    shell.availability = { ...closed, state: 'open', nextOpenAt: null };
+    shell.store = { ...shell.store, fulfillment: { pickup: false, delivery: false } };
+    await screen.render({});
+    assert.equal(heading(), 'Sem pedidos pelo site agora');
+    assert.equal(hint(), 'Veja o cardápio ou fale com a loja.');
+  } finally { await screen.unmount(); }
+});
+
+/*
+ * A MESA QUE NAO FOI ACHADA (captura do dono, 03/10/2026): manchete curta, a
+ * saida na mesma frase e o "Tentar novamente" em linha propria (`.is-action`),
+ * nunca espremido ao lado do texto. Sem a capacidade, so a frase, sem botao.
+ */
+test('table notice: short headline plus way out, retry on its own row only when the table capability is on', async () => {
+  let retried = 0;
+  const shell = { store: { ...store, capabilities: { ...store.capabilities, table: true }, fulfillment: { pickup: true, delivery: true, table: true } } as typeof store, availability: { ...closed, state: 'open' }, fulfillment: 'PICKUP', table: { state: 'unavailable' }, retryTable: () => { retried++; } };
   const { HomeContent } = loadComponent(fileURLToPath(new URL('./components/HomeContent.tsx', import.meta.url)), {
     '../state/shop-shell': { useShopShell: () => shell },
     './StoriesRail': { StoriesRail: () => null },
@@ -110,20 +194,19 @@ test('closed home separates the real next opening from the heading and schedules
   const screen = await mount(HomeContent);
   try {
     const notice = screen.element.querySelector('.shop-home-aviso')!;
-    assert.ok(notice.querySelector('strong')?.textContent?.includes('fechada'));
-    assert.ok(!notice.querySelector('strong')?.textContent?.includes('11:00'));
-    assert.match(notice.querySelector('.shop-home-aviso__opening')!.textContent!, /11:00/);
-    await click(notice.querySelector('button'));
-    assert.equal(checkout, 1);
-    shell.store = { ...store, schedule: { enabled: false } } as typeof store;
+    assert.ok(notice.classList.contains('is-action'));
+    assert.equal(notice.querySelector('strong')?.textContent, 'Não achamos esta mesa.');
+    assert.equal(notice.querySelector('p')?.textContent, 'Não achamos esta mesa. Leia o QR de novo ou chame a equipe.');
+    const button = notice.querySelector('button')!;
+    assert.equal(button.textContent, 'Tentar novamente');
+    button.click();
+    assert.equal(retried, 1);
+    shell.store = { ...shell.store, capabilities: { ...shell.store.capabilities, table: false } };
     await screen.render({});
-    assert.equal(screen.element.querySelector('.shop-home-aviso button'), null, 'published scheduling false overrides any stale shell CTA permission');
-    assert.doesNotMatch(screen.element.querySelector('.shop-home-aviso')!.textContent!, /agende|Agendar/);
-    assert.match(screen.element.querySelector('.shop-home-aviso__opening')!.textContent!, /11:00/);
-    shell.canScheduleWhenClosed = false;
-    await screen.render({});
-    assert.equal(screen.element.querySelector('.shop-home-aviso button'), null);
-    assert.equal(checkout, 1);
+    const off = screen.element.querySelector('.shop-home-aviso')!;
+    assert.ok(!off.classList.contains('is-action'));
+    assert.equal(off.querySelector('button'), null);
+    assert.equal(off.textContent, 'Esta filial não aceita pedido na mesa.');
   } finally { await screen.unmount(); }
 });
 

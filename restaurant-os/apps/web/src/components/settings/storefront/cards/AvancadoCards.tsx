@@ -4,7 +4,6 @@ import {
   CalendarClock,
   Check,
   Link2,
-  MessageSquareText,
   RotateCcw,
   ShieldAlert,
   ShieldUser,
@@ -21,8 +20,8 @@ import { SummaryCard } from "./SummaryCard";
  * O QUADRO DE AVANCADO (SPEC §3; captura 17): o endereco do link com o QR que
  * a loja ja divulga, os freios (valores reais — so o mapa tem consumo medido,
  * e so ele ganha barra), o modo defensivo a UM toque, o diagnostico com o que
- * pede atencao primeiro, e as duas coisas desligadas de proposito (agenda e
- * SMS) ditas como escolha, sem contar como pendencia.
+ * pede atencao primeiro, e o pedido agendado dito como indisponivel, sem
+ * contar como pendencia. O SMS saiu da aba (decisao do dono de 02/10/2026).
  */
 export function AvancadoCards() {
   const { t } = useTranslation();
@@ -221,8 +220,10 @@ export function AvancadoCards() {
         </div>
       </SummaryCard>
 
+      {/* Sem o cartao do SMS (D-R3-1), o diagnostico ocupa o lugar dele. */}
       <SummaryCard
         panel="diagnostico"
+        span={2}
         sub={false}
         go={t("storefrontV5.cards.diagnostico.go")}
         status={
@@ -257,63 +258,31 @@ export function AvancadoCards() {
         </ul>
       </SummaryCard>
 
+      {/*
+        PEDIDO AGENDADO: INDISPONIVEL NA LOJA (decisao do dono de 02/10/2026,
+        D-R3-2). A loja publica deixou de oferecer horario marcado, entao a
+        chave saiu do quadro: mostrar "Ligado" (o padrao do cadastro, em 15 de
+        16 filiais) prometeria ao dono uma coisa que o cliente nao ve. O cartao
+        fica para dizer isso uma vez e onde os agendados antigos aparecem.
+      */}
       <SummaryCard
         panel="agendados"
         sub={false}
         status={
-          view.scheduleEnabled ? (
-            <span className="sfx-pill sfx-pill--warn">
-              {t("storefrontV5.ops.board.on")}
-            </span>
-          ) : (
-            <span className="sfx-pill sfx-pill--off">
-              {t("storefrontV5.ops.board.off")}
-            </span>
-          )
+          <span className="sfx-pill sfx-pill--off">
+            {t("storefrontV5.cards.agendados.unavailable")}
+          </span>
         }
-        brief={t(
-          view.scheduleEnabled
-            ? "storefrontV5.ops.board.on"
-            : "storefrontV5.ops.board.off",
-        )}
+        brief={t("storefrontV5.cards.agendados.unavailable")}
       >
         <div className="sfx-offvis">
           <span aria-hidden="true">
             <CalendarClock size={26} />
-            {view.scheduleEnabled ? null : (
-              <i>
-                <X size={12} />
-              </i>
-            )}
-          </span>
-          <p>
-            {t(
-              view.scheduleEnabled
-                ? "storefrontV5.cards.agendados.on"
-                : "storefrontV5.cards.agendados.off",
-            )}
-          </p>
-        </div>
-      </SummaryCard>
-
-      <SummaryCard
-        panel="sms"
-        sub={false}
-        status={
-          <span className="sfx-pill sfx-pill--off">
-            {t("storefrontV5.ops.board.off")}
-          </span>
-        }
-        brief={t("storefrontV5.ops.board.off")}
-      >
-        <div className="sfx-offvis">
-          <span aria-hidden="true">
-            <MessageSquareText size={26} />
             <i>
               <X size={12} />
             </i>
           </span>
-          <p>{t("storefrontV5.cards.sms.off", { count: view.otpHourlyCap })}</p>
+          <p>{t("storefrontV5.cards.agendados.off")}</p>
         </div>
       </SummaryCard>
     </div>

@@ -15,7 +15,9 @@ import { RequestContextService } from '../observability/request-context.service'
 import {
   BridgeNonceCache,
   CLIENT_IP_BRIDGE,
+  clientIpFamilyOf,
   clientIpKindOf,
+  ipBucketOf,
   ipRangeOf,
   signStorefrontClientIp,
   STOREFRONT_CLIENT_IP_HEADER,
@@ -475,6 +477,53 @@ describe('a classe do IP (o que o log publica)', () => {
   });
 });
 
+/*
+ * O BALDE DOS TETOS POR IP (seg m10, onda R3). Com `TRUST_PROXY` certo desde
+ * 02/10 08:15 o IP e o do cliente, e na rede movel o IPv6 traz enderecos
+ * TEMPORARIOS que giram dentro do mesmo /64: contado por /128, quem gira
+ * escapa de todo teto por IP e da regra de IP do 1o pedido.
+ */
+describe('ipBucketOf: IPv4 igual, IPv6 por /64', () => {
+  it.each([
+    // IPv4: o proprio texto (hash antigo continua batendo).
+    ['187.180.162.21', '187.180.162.21', 'v4'],
+    ['203.0.113.7', '203.0.113.7', 'v4'],
+    // IPv4 mapeado em IPv6, nas duas grafias: e o IPv4.
+    ['::ffff:187.180.162.21', '187.180.162.21', 'v4'],
+    ['::FFFF:187.180.162.21', '187.180.162.21', 'v4'],
+    ['::ffff:bbb4:a215', '187.180.162.21', 'v4'],
+    // IPv6 completo, comprimido, com zeros a esquerda e em maiusculas.
+    ['2804:01b3:000a:000b:1111:2222:3333:4444', '2804:1b3:a:b::/64', 'v6'],
+    ['2804:1b3:a:b::1', '2804:1b3:a:b::/64', 'v6'],
+    ['2804:1B3:A:B:FFFF::', '2804:1b3:a:b::/64', 'v6'],
+    ['2804:1b3::1', '2804:1b3:0:0::/64', 'v6'],
+    ['::1', '0:0:0:0::/64', 'v6'],
+    ['::', '0:0:0:0::/64', 'v6'],
+    // Com zona (link-local de interface) e com IPv4 embutido (NAT64).
+    ['fe80::1%eth0', 'fe80:0:0:0::/64', 'v6'],
+    ['64:ff9b::1.2.3.4', '64:ff9b:0:0::/64', 'v6'],
+    ['2804:1b3:a:b:1:2:1.2.3.4', '2804:1b3:a:b::/64', 'v6'],
+    // O que nao se le cai no balde de sempre.
+    ['nao-e-ip', 'unknown', 'unknown'],
+    ['', 'unknown', 'unknown'],
+    [undefined, 'unknown', 'unknown'],
+    ['2804:1b3::a::b', 'unknown', 'unknown'],
+    ['999.1.1.1', 'unknown', 'unknown'],
+  ])('%s → %s (%s)', (ip, bucket, family) => {
+    expect(ipBucketOf(ip)).toBe(bucket);
+    expect(clientIpFamilyOf(ip)).toBe(family);
+  });
+
+  it('dois enderecos temporarios da MESMA linha caem no mesmo balde; o /64 vizinho nao', () => {
+    expect(ipBucketOf('2804:1b3:a:b:1111:2222:3333:4444')).toBe(
+      ipBucketOf('2804:1b3:a:b:aaaa:bbbb:cccc:dddd'),
+    );
+    expect(ipBucketOf('2804:1b3:a:b::1')).not.toBe(
+      ipBucketOf('2804:1b3:a:c::1'),
+    );
+  });
+});
+
 describe('log de acesso: clientIpKind nas rotas publicas, nunca o IP', () => {
   async function logDe(request: Record<string | symbol, unknown>) {
     let logged = '';
@@ -523,6 +572,7 @@ describe('log de acesso: clientIpKind nas rotas publicas, nunca o IP', () => {
     expect(json).toMatchObject({
       event: 'http.request.completed',
       clientIpKind: 'public',
+      clientIpFamily: 'v4',
       peerIpRange: 'cgnat',
       forwardedHops: 1,
       clientIpBridge: 'accepted',
@@ -558,6 +608,23 @@ describe('log de acesso: clientIpKind nas rotas publicas, nunca o IP', () => {
       header: () => undefined,
     });
     expect(json).not.toHaveProperty('clientIpKind');
+    expect(json).not.toHaveProperty('clientIpFamily');
     expect(json).not.toHaveProperty('peerIpRange');
+  });
+
+  it('cliente em IPv6: a familia v6 vai ao log, o endereco e o /64 nao', async () => {
+    const { text, json } = await logDe({
+      method: 'POST',
+      originalUrl: '/api/public/v1/s/design/orders',
+      ip: '2804:1b3:a:b:1111:2222:3333:4444',
+      socket: { remoteAddress: '100.64.3.9' },
+      headers: { 'x-forwarded-for': '2804:1b3:a:b:1111:2222:3333:4444' },
+      header: () => undefined,
+    });
+    expect(json).toMatchObject({
+      clientIpKind: 'public',
+      clientIpFamily: 'v6',
+    });
+    expect(text).not.toContain('2804');
   });
 });

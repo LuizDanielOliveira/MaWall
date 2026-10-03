@@ -276,7 +276,7 @@ test("o resumo lateral descreve Pix e cartão sem dizer que serão pagos na reti
   }
 });
 
-test("voltar do endereço preserva forma, troco, observação e agendamento em memória", async () => {
+test("voltar do endereço preserva forma, troco e observação em memória (sem agendamento desde a onda R3)", async () => {
   function Journey() {
     const [away, setAway] = React.useState(false);
     const [draft, setDraft] = React.useState(createCheckoutDraft);
@@ -307,14 +307,10 @@ test("voltar do endereço preserva forma, troco, observação e agendamento em m
   try {
     const note = screen.element.querySelector("textarea")!;
     await input(note, "Tocar a campainha");
-    await click(
-      screen.element.querySelector('input[name="schedule"][value="later"]'),
-    );
-    const chosenTime = (
-      screen.element.querySelector(
-        'input[type="datetime-local"]',
-      ) as HTMLInputElement
-    ).value;
+    // A loja nao agenda mais pedido (decisao do dono, 02/10/2026): nenhum
+    // controle de "quando" nasce no checkout.
+    assert.equal(screen.element.querySelector('input[name="schedule"]'), null);
+    assert.equal(screen.element.querySelector('input[type="datetime-local"]'), null);
     await click(
       screen.element.querySelectorAll('input[name="cash-change"]')[1],
     );
@@ -357,14 +353,6 @@ test("voltar do endereço preserva forma, troco, observação e agendamento em m
       ).value,
       "PIX_ONLINE",
     );
-    assert.equal(
-      (
-        screen.element.querySelector(
-          'input[type="datetime-local"]',
-        ) as HTMLInputElement
-      ).value,
-      chosenTime,
-    );
     // Returning presents the notice again without manufacturing an affirmative consent.
     assert.equal(screen.element.querySelector(".shop-co__consent input"), null);
     assert.ok(screen.element.querySelector(".shop-co__privacy-link"));
@@ -373,43 +361,64 @@ test("voltar do endereço preserva forma, troco, observação e agendamento em m
   }
 });
 
-test("entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido", async () => {
+test("entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido, na forma que a filial publicou", async () => {
   const account = { token: "authenticated-return-fixture", customerContextRef: "account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2",
     name: null, phone: "5511987654321", phoneMasked: "***4321", since: "2026-09-30T12:00:00Z",
     preferredBranchSlug: null, loyalty: null, addresses: [] };
-  const observedDrafts: ReturnType<typeof createCheckoutDraft>[] = [];
-  let submitted = 0;
-  function Journey() {
-    const [loggingIn, setLoggingIn] = React.useState(false);
-    const [authenticated, setAuthenticated] = React.useState(false);
-    const [draft, setDraft] = React.useState(() => ({ ...createCheckoutDraft(), intent: "PIX_ONLINE", note: "Tocar a campainha", couponDraft: "BOASVINDAS" }));
-    React.useEffect(() => { observedDrafts.push(draft); }, [draft]);
-    if (loggingIn) return React.createElement("button", { onClick: () => { setAuthenticated(true); setLoggingIn(false); } }, "Retornar com conta autenticada");
-    return React.createElement(CheckoutScreen, {
-      ...props, store: { ...props.store, requireCustomerAccountBeforePayment: true }, draft, onDraftChange: setDraft,
-      customerAccount: authenticated ? account : null, customer: { name: "", phone: authenticated ? account.phone : "" },
-      checkoutStep: authenticated ? 1 : 0,
-      onBeforePayment: () => setLoggingIn(true), onSubmit: async () => { submitted += 1; },
-    });
+  /*
+   * A CONTA EXIGIDA NAO FORCA MAIS AS ETAPAS (onda R3, m36): a pagina unica
+   * continua unica antes e depois da entrada, e as etapas continuam etapas.
+   * Nos dois casos o primeiro toque leva a entrada sem enviar nada, e a volta
+   * encontra forma, observacao e cupom digitado como estavam.
+   */
+  for (const checkout of ["SINGLE", "STEPS"] as const) {
+    const observedDrafts: ReturnType<typeof createCheckoutDraft>[] = [];
+    let submitted = 0;
+    function Journey() {
+      const [loggingIn, setLoggingIn] = React.useState(false);
+      const [authenticated, setAuthenticated] = React.useState(false);
+      const [draft, setDraft] = React.useState(() => ({ ...createCheckoutDraft(), intent: "PIX_ONLINE", note: "Tocar a campainha", couponDraft: "BOASVINDAS" }));
+      React.useEffect(() => { observedDrafts.push(draft); }, [draft]);
+      if (loggingIn) return React.createElement("button", { onClick: () => { setAuthenticated(true); setLoggingIn(false); } }, "Retornar com conta autenticada");
+      return React.createElement(CheckoutScreen, {
+        ...props, store: { ...props.store, requireCustomerAccountBeforePayment: true, variants: { checkout } }, draft, onDraftChange: setDraft,
+        customerAccount: authenticated ? account : null, customer: { name: "", phone: authenticated ? account.phone : "" },
+        // O App poe o passo 1 na volta da entrada; a pagina unica o ignora.
+        checkoutStep: authenticated ? 1 : 0,
+        onBeforePayment: () => setLoggingIn(true), onSubmit: async () => { submitted += 1; },
+      });
+    }
+    const screen = await mount(Journey);
+    try {
+      const form = screen.element.querySelector("form")!;
+      if (checkout === "SINGLE") {
+        assert.equal(form.getAttribute("data-checkout-step"), null, "required account keeps a SINGLE store on one page");
+        assert.equal(screen.element.querySelector(".shop-checkout-steps"), null);
+        assert.match(screen.element.querySelector(".shop-bar button")?.textContent ?? "", /Entrar para fazer o pedido/);
+        assert.equal(screen.element.querySelector('.shop-bar button[type="submit"]'), null, "the sign-in verb never submits");
+      } else {
+        assert.equal(form.getAttribute("data-checkout-step"), "0");
+      }
+      await click(screen.element.querySelector(".shop-bar button"));
+      assert.match(screen.element.textContent ?? "", /Retornar com conta autenticada/);
+      assert.equal(screen.element.querySelector("form"), null);
+      assert.equal(submitted, 0);
+      await click(screen.element.querySelector("button"));
+      const back = screen.element.querySelector("form")!;
+      if (checkout === "SINGLE") {
+        assert.equal(back.getAttribute("data-checkout-step"), null, "returning from sign-in does not turn the page into steps");
+        assert.equal(screen.element.querySelector(".shop-checkout-steps"), null);
+        assert.match(screen.element.querySelector('.shop-bar button[type="submit"]')?.textContent ?? "", /Pagar com Pix/);
+      } else {
+        assert.equal(back.getAttribute("data-checkout-step"), "1");
+      }
+      assert.equal((screen.element.querySelector('input[name="payment"]:checked') as HTMLInputElement).value, "PIX_ONLINE");
+      assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+      assert.equal(observedDrafts.at(-1)?.couponDraft, "BOASVINDAS");
+      assert.doesNotMatch(JSON.stringify(observedDrafts), /authenticated-return-fixture|privacyNoticeVersion|cardNumber|securityCode/);
+      assert.equal(submitted, 0);
+    } finally { await screen.unmount(); }
   }
-  const screen = await mount(Journey);
-  try {
-    await click(screen.element.querySelector('input[name="schedule"][value="later"]'));
-    const scheduled = (screen.element.querySelector('input[type="datetime-local"]') as HTMLInputElement).value;
-    await click(screen.element.querySelector(".shop-bar button"));
-    assert.match(screen.element.textContent ?? "", /Retornar com conta autenticada/);
-    assert.equal(screen.element.querySelector("form"), null);
-    assert.equal(submitted, 0);
-    await click(screen.element.querySelector("button"));
-    assert.equal(screen.element.querySelector("form")?.getAttribute("data-checkout-step"), "1");
-    assert.equal((screen.element.querySelector('input[name="payment"]:checked') as HTMLInputElement).value, "PIX_ONLINE");
-    assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
-    assert.equal((screen.element.querySelector('input[type="datetime-local"]') as HTMLInputElement).value, scheduled);
-    assert.equal(observedDrafts.at(-1)?.couponDraft, "BOASVINDAS");
-    assert.equal(observedDrafts.at(-1)?.scheduleMode, "later");
-    assert.doesNotMatch(JSON.stringify(observedDrafts), /authenticated-return-fixture|privacyNoticeVersion|cardNumber|securityCode/);
-    assert.equal(submitted, 0);
-  } finally { await screen.unmount(); }
 });
 
 test("voltar do endereço exige nova escolha de troco se modalidade ou política mudou", async () => {

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HttpStatus } from '@nestjs/common';
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { PublicOrderPaymentIntent } from '@prisma/client';
+import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
+import { PaymentChargesService } from '../payments/payment-charges.service';
 import { resolveOnlineCardPolicy } from './online-card-policy';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import {
@@ -567,6 +569,113 @@ describe('cartao online no link — as tres saidas da fase 2', () => {
       card: undefined,
     });
     expect(charges.chargeReservedCard).not.toHaveBeenCalled();
+  });
+
+  /*
+   * A JUNTA DO P0 DE 02/10/2026, ponta a ponta sem rede: o provedor recusa a
+   * CRIACAO com 400 + causa 4037 (o teste real do dono, cartao de R$ 0,10) e o
+   * pedido segue o MESMO caminho da recusa do emissor — ticket recusado por
+   * cartao nao autorizado e 402 com o codigo que a loja ja conhece. O servico
+   * de cobranca aqui e o REAL; so o provedor e o banco sao dubles.
+   */
+  it('RECUSA DE VALIDACAO na criacao (400 + 4037) segue o caminho do recusado: 402 e ticket recusado', async () => {
+    const charge: Record<string, unknown> = {
+      id: CHARGE_ID,
+      tenantId: 't1',
+      branchId: 'b1',
+      publicOrderTicketId: TICKET_ID,
+      rail: 'CARD',
+      provider: 'mercadopago',
+      accountRef: 'collector-1',
+      environment: 'sandbox',
+      amountCents: 10,
+      installments: 1,
+      status: 'PENDING',
+      providerChargeId: null,
+      paidAt: null,
+      settleError: null,
+    };
+    const prisma = {
+      hasAmbientTransaction: jest.fn().mockReturnValue(false),
+      paymentCharge: {
+        findFirst: jest.fn().mockImplementation(() => ({ ...charge })),
+        updateMany: jest
+          .fn()
+          .mockImplementation(
+            (args: {
+              where: Record<string, unknown>;
+              data: Record<string, unknown>;
+            }) => {
+              if (
+                Object.entries(args.where).some(
+                  ([key, value]) => charge[key] !== value,
+                )
+              )
+                return { count: 0 };
+              Object.assign(charge, args.data);
+              return { count: 1 };
+            },
+          ),
+        update: jest.fn(),
+      },
+    };
+    const recusa = new IntegrationAdapterError(
+      'MERCADOPAGO_CARD_CHARGE_FAILED',
+      'Provedor recusou com HTTP 400 (bad_request).',
+      false,
+    );
+    recusa.providerCauses = ['4037'];
+    // O adaptador anexa o status: so o 400 de validacao prova que nada nasceu
+    // (revisao de pagamento da R3, m2).
+    recusa.httpStatus = 400;
+    const provedor = {
+      provider: 'mercadopago',
+      accountRef: 'collector-1',
+      environment: 'sandbox',
+      publicKey: 'TEST-public',
+      createCardCharge: jest.fn().mockRejectedValue(recusa),
+      findChargeByReference: jest.fn().mockResolvedValue(null),
+    };
+    const charges = new PaymentChargesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      undefined,
+      undefined,
+      undefined,
+      { for: jest.fn().mockResolvedValue(provedor) } as never,
+    );
+    const inbox = inboxFake();
+    const { service, receipt } = await receiptViaReplay(charges, inbox);
+
+    const erro = await service
+      .cobrarCartaoSeNecessario(STORE, receipt, cardDto())
+      .catch((e: HttpException) => e);
+
+    expect(erro).toBeInstanceOf(HttpException);
+    expect((erro as HttpException).getStatus()).toBe(
+      HttpStatus.PAYMENT_REQUIRED,
+    );
+    expect((erro as HttpException).getResponse()).toMatchObject({
+      code: 'PUBLIC_ORDER_CARD_DECLINED',
+      message: expect.stringMatching(/^Nada foi cobrado/) as unknown,
+    });
+    expect(inbox.recusarPorCartaoNaoAutorizado).toHaveBeenCalledWith(
+      't1',
+      'b1',
+      TICKET_ID,
+    );
+    expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
+    expect(charge).toMatchObject({
+      status: 'FAILED',
+      settleError: 'CARD_DECLINED:CREATION_AMOUNT:mp_cause_4037',
+      providerChargeId: null,
+    });
+    // Uma tentativa so, com a chave de idempotencia de sempre.
+    expect(provedor.createCardCharge).toHaveBeenCalledTimes(1);
+    expect(provedor.createCardCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ idempotencyKey: CHARGE_ID }),
+    );
   });
 });
 

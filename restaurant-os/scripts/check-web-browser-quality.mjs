@@ -645,8 +645,10 @@ async function withCaseDeadline(caseDefinition, work) {
  * A aba Configuracoes › Loja publica nasceu com uma lei de desenho que nenhum
  * caso do portao media: SEM ROLAGEM. O quadro divide a altura que existe, a
  * gaveta encosta na previa (que nunca e coberta), nada fica cortado, nenhum
- * alvo tem menos de 44 px, nenhum campo menos de 16 px e o canto de 96 px da
- * Sinapse fica livre. A bancada do desenho (design-aba/final/tools/bench.mjs)
+ * alvo tem menos de 44 px, nenhum campo menos de 16 px e o paginador da previa
+ * fica no eixo do celular (o canto de 96 px que a aba guardava para o botao da
+ * Sinapse acabou com o botao, desligado pelo dono em 03/10/2026). A bancada
+ * do desenho (design-aba/final/tools/bench.mjs)
  * provou isso no prototipo em 696 estados; esta passada leva as MESMAS
  * assercoes para o app real, sobre fixtures da loja Design, em cada viewport
  * do caso /app/settings — e, no desktop, tambem no 1280x800 do desenho.
@@ -661,6 +663,13 @@ async function withCaseDeadline(caseDefinition, work) {
  */
 const STOREFRONT_GATE_STATES = Object.freeze([
   { variant: "ready", name: "inicio", action: "home" },
+  /*
+   * A previa com o celular a mostra: coluna ao lado no computador, folha pelo
+   * botao "Ver como o cliente ve" no tablet e no celular. E o estado em que a
+   * bancada mede o paginador ("‹ Inicio da loja ›") no eixo do celular
+   * (pedido do dono, 03/10/2026).
+   */
+  { variant: "ready", name: "previa", action: "preview" },
   { variant: "ready", name: "marca", action: "panel", area: "aparencia", panel: "marca", tab: "fotos" },
   { variant: "ready", name: "banners", action: "panel", area: "vitrine", panel: "banners" },
   { variant: "ready", name: "horarios", action: "panel", area: "pedidos", panel: "horarios", tab: "semana" },
@@ -759,6 +768,10 @@ async function auditSettingsStorefront(cdp, viewport) {
           const bench = await evaluateStorefrontBench(cdp, {
             allowPageScroll: size.height < 700,
             previewBesidePanel: size.width >= 1280 && !viewport.phone,
+            // No estado da previa o celular esta na tela em todo tamanho: se o
+            // paginador nao aparecer, a regra do eixo nao mediria nada e
+            // passaria calada (verificacao de 03/10/2026).
+            requirePager: state.action === "preview",
           });
           states.push({
             viewport: size.name,
@@ -955,6 +968,13 @@ async function browserStorefrontStep(state) {
     document.querySelector(".sfx-index__close")?.click();
     await waitFor(() => !document.querySelector(".sfx-index"));
   }
+  const previewSheet = () =>
+    document.querySelector('.sfx-shell[data-preview-open="true"]');
+  if (previewSheet()) {
+    document.querySelector(".sfx-preview__close")?.click();
+    if (!(await waitFor(() => !previewSheet())))
+      return { ok: false, reason: "a folha da previa nao fechou" };
+  }
   if (mobile) {
     const back = document.querySelector(".sfx-mahead button");
     if (shown(back)) {
@@ -979,6 +999,34 @@ async function browserStorefrontStep(state) {
     return ready
       ? { ok: true }
       : { ok: false, reason: "o Inicio nao apareceu" };
+  }
+
+  if (state.action === "preview") {
+    // No computador a previa ja e uma coluna; no tablet e no celular ela abre
+    // em folha pelo botao "Ver como o cliente ve" (cabecalho da area no
+    // tablet, rodape do Inicio no celular).
+    const phoneOnScreen = () => {
+      const phone = document.querySelector(".sfx-preview .sfs-phone");
+      return phone && phone.getBoundingClientRect().width > 0 ? phone : null;
+    };
+    if (!phoneOnScreen()) {
+      const opener = [
+        ...document.querySelectorAll(
+          ".sfx-ahead__preview, .sfx-mfoot .sfx-btn--primary",
+        ),
+      ].find(shown);
+      if (!opener)
+        return {
+          ok: false,
+          reason: "o botao Ver como o cliente ve nao esta visivel",
+        };
+      opener.click();
+    }
+    const phone = await waitFor(phoneOnScreen, 8_000);
+    await pause(400);
+    return phone
+      ? { ok: true }
+      : { ok: false, reason: "a previa nao mostrou o celular" };
   }
 
   if (state.action === "index") {
@@ -1100,9 +1148,11 @@ async function browserStorefrontStep(state) {
  * rolagem da pagina (vertical so e permitida abaixo de 700 px de altura;
  * horizontal nunca), transbordo do corpo do painel e do indice, caixa com
  * conteudo maior que ela, texto cortado, campo abaixo de 16 px, alvo abaixo
- * de 44 px, controle no canto de 96 px da Sinapse, contraste dos selos (AA,
- * 4,5:1 sobre o fundo real), ids repetidos e — de 1280 px para cima — a
- * previa visivel ao lado do painel aberto, sem se cruzar com ele.
+ * de 44 px, o botao flutuante da Sinapse fora da tela (desligado, decisao do
+ * dono de 03/10/2026), o paginador da previa no eixo do celular (ate 2 px),
+ * contraste dos selos (AA, 4,5:1 sobre o fundo real), ids repetidos e — de
+ * 1280 px para cima — a previa visivel ao lado do painel aberto, sem se
+ * cruzar com ele.
  *
  * Fica de fora o CELULAR DESENHADO da previa (.sfx-preview): ele e a loja em
  * escala, com as regras da loja, e nao um controle do painel.
@@ -1231,18 +1281,54 @@ async function browserStorefrontBench(colorToolsFactory, options) {
   }
   issues.push(...smallFields.slice(0, 6));
 
+  /*
+   * O BOTAO FLUTUANTE DA SINAPSE ESTA DESLIGADO (decisao do dono, 03/10/2026:
+   * "vai ficar em outro lugar"). Ate entao esta bancada reprovava controle no
+   * canto de 96 px dele, e a aba inteira recuava para esse canto — inclusive o
+   * paginador da previa, que saia do eixo do celular. Agora a regra e a
+   * inversa: o botao nao aparece, e o paginador fica centrado sob o celular.
+   */
   const fab = document.querySelector(".sinapse-fab");
-  const fabRect =
-    fab instanceof HTMLElement && getComputedStyle(fab).display !== "none"
-      ? fab.getBoundingClientRect()
-      : null;
-  const bottom = fabRect ? Math.min(innerHeight, fabRect.bottom + 24) : 0;
-  const corner =
-    fabRect && fabRect.width > 0
-      ? { left: innerWidth - 96, right: innerWidth, top: bottom - 96, bottom }
-      : null;
+  const launcherShown =
+    fab instanceof HTMLElement &&
+    fab.getClientRects().length > 0 &&
+    getComputedStyle(fab).display !== "none";
+  if (launcherShown)
+    issues.push(
+      "o botao flutuante da Sinapse voltou ao painel (desligado por decisao do dono, 03/10/2026)",
+    );
+  // A previa fica fora de `shown` (o celular desenhado nao e controle do
+  // painel); aqui so importa se ela esta desenhada na tela.
+  const drawn = (element) =>
+    element instanceof Element &&
+    !element.closest("[hidden], [inert]") &&
+    element.getClientRects().length > 0 &&
+    element.getBoundingClientRect().width > 0;
+  const middle = (element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.left + rect.width / 2;
+  };
+  const phone = document.querySelector(".sfx-preview .sfs-phone");
+  const pager = document.querySelector(".sfx-preview .sfx-pvnav");
+  const pagerLabel = pager?.querySelector(".sfx-pvnav__scr");
+  let pagerOffset = null;
+  if (drawn(phone) && drawn(pager) && drawn(pagerLabel)) {
+    const axis = middle(phone);
+    pagerOffset =
+      Math.round(
+        Math.max(
+          Math.abs(middle(pager) - axis),
+          Math.abs(middle(pagerLabel) - axis),
+        ) * 10,
+      ) / 10;
+    if (pagerOffset > 2)
+      issues.push(
+        `o paginador da previa esta ${pagerOffset}px fora do eixo do celular`,
+      );
+  } else if (options.requirePager) {
+    issues.push("a previa nao mostrou o celular com o paginador embaixo");
+  }
   const smallTargets = [];
-  const inCorner = [];
   for (const element of shell.querySelectorAll(
     "button, a[href], input, select, textarea, summary, [role=tab], [role=switch], [role=radio]",
   )) {
@@ -1257,36 +1343,9 @@ async function browserStorefrontBench(colorToolsFactory, options) {
       smallTargets.push(
         `${label(element)} ${Math.round(rect.width)}x${Math.round(rect.height)}`,
       );
-    // O canto conta o que a pessoa VE: um controle rolado para fora do corpo
-    // do painel (escondido pelo recorte do ancestral) nao esta sob o botao —
-    // o transbordo desse corpo ja reprova por conta propria.
-    let seen = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
-    for (let node = target.parentElement; node && node !== document.body; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
-      const clip = node.getBoundingClientRect();
-      seen = {
-        left: Math.max(seen.left, clip.left),
-        right: Math.min(seen.right, clip.right),
-        top: Math.max(seen.top, clip.top),
-        bottom: Math.min(seen.bottom, clip.bottom),
-      };
-    }
-    if (
-      corner &&
-      seen.right > seen.left &&
-      seen.bottom > seen.top &&
-      seen.right > corner.left &&
-      seen.left < corner.right &&
-      seen.bottom > corner.top &&
-      seen.top < corner.bottom
-    )
-      inCorner.push(label(element));
   }
   for (const item of smallTargets.slice(0, 6))
     issues.push(`alvo abaixo de 44px: ${item}`);
-  for (const item of inCorner.slice(0, 4))
-    issues.push(`controle no canto da Sinapse: ${item}`);
 
   const luminance = (color) =>
     ["red", "green", "blue"]
@@ -1364,7 +1423,8 @@ async function browserStorefrontBench(colorToolsFactory, options) {
       clipped: clipped.length,
       smallFields: smallFields.length,
       smallTargets: smallTargets.length,
-      sinapseCorner: inCorner.length,
+      sinapseLauncher: launcherShown ? 1 : 0,
+      pagerOffset,
       lowContrast: lowContrast.length,
     },
   };

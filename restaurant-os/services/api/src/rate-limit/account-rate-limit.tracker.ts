@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { publicStoreTokenKeyring } from '../public-store/public-store-token-keyring';
+import { ipBucketOf } from '../security/client-ip';
 
 /**
  * O SAL DOS HASHES DE IP E DE CONTA DOS TETOS NOVOS (S-19, Loja App v5).
@@ -58,7 +59,12 @@ export function accountRateLimitTracker(salt: string, accountId: string) {
  * O hash de IP dos tetos NOVOS (OTP): o sal proprio, a filial e o endereco. A
  * filial entra pelo mesmo motivo de `PublicOrderService.hashIp` — impedir
  * correlacionar o mesmo visitante entre lojas diferentes pelas chaves.
+ *
+ * O endereco entra pelo BALDE (`ipBucketOf`): IPv6 por /64 (seg m10, onda R3),
+ * IPv4 igual a antes.
  */
 export function hashPublicStoreIp(salt: string, branchId: string, ip: string) {
-  return createHash('sha256').update(`${salt}:${branchId}:${ip}`).digest('hex');
+  return createHash('sha256')
+    .update(`${salt}:${branchId}:${ipBucketOf(ip)}`)
+    .digest('hex');
 }

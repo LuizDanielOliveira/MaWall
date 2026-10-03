@@ -44,7 +44,6 @@ export function MobileOrderBar({
   minimum,
   maximum,
   onOpen,
-  scheduled = false,
 }: {
   count: number;
   subtotalCents: number;
@@ -53,7 +52,6 @@ export function MobileOrderBar({
   minimum: MinimumOrderState;
   maximum?: MaximumOrderState;
   onOpen: () => void;
-  scheduled?: boolean;
 }) {
   /** O último conteúdo com item — o que o fantasma da saída mostra. */
   const lastVisible = useRef<{ count: number; subtotalCents: number } | null>(
@@ -156,7 +154,7 @@ export function MobileOrderBar({
         <span className="shop-orderbar__summary">
           <span className="shop-orderbar__count">{shown.count}</span>
           <span className="shop-orderbar__label">
-            {scheduled ? ta.home.schedule : ta.home.bag}
+            {ta.home.bag}
           </span>
         </span>
         <strong className="shop-price">

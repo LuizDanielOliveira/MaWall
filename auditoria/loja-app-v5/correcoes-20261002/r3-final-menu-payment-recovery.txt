@@ -1,0 +1,95 @@
+Starting pix-online, reload=false
+Unknown outcome displayed: pix-online
+Passed pix-online, reload=false
+Starting pix-online, reload=true
+Unknown outcome displayed: pix-online
+Reload requested: pix-online
+Passed pix-online, reload=true
+Starting card-online, reload=true
+Unknown outcome displayed: card-online
+Reload requested: card-online
+Passed card-online, reload=true
+{
+  "schema": "mawall-menu-payment-recovery/1",
+  "startedAt": "2026-10-03T09:59:03.626Z",
+  "sourceSha": "8a4c73550719d319ceb4235e155c1971fdee95b0",
+  "sourceWorkingTree": true,
+  "proof": "Built menu, production SPA server and Chromium; backend and PSP are controlled doubles. Not a physical iPhone/Safari test.",
+  "realProviderWrites": 0,
+  "cases": [
+    {
+      "journey": "pix-online",
+      "reload": false,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "pix-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "card-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "tokenRequests": 1,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    }
+  ],
+  "htmlSha256": "cab0f1d6145ab7f5df48ce5a8f3f5ee4a86d5388ba7d1b537d780e6637936f74",
+  "browser": "Chrome/154.0.8037.95",
+  "status": "PASS",
+  "finishedAt": "2026-10-03T09:59:13.789Z"
+}
+exit=0 start=10/03/2026 06:59:03 end=10/03/2026 06:59:13

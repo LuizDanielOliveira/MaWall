@@ -27,7 +27,7 @@ import { ta } from '../strings-app';
  *   `StoreHero`      capa + nome + estado + prazo + aviso. **Só no cardápio.**
  *   `StoreBar`       barra compacta que aparece ao rolar: marca, estado, busca,
  *                    sacola. É o que sobra da identidade depois do topo.
- *   `StoreInfoDrawer` "Sobre", endereço, telefone, histórico e o crédito da
+ *   `StoreInfoDrawer` "Sobre", endereço, telefone e o crédito da
  *                    plataforma. Sob demanda, atrás de um botão.
  *
  * O cabeçalho `<h1>` vive no hero, e o hero só existe no cardápio — então
@@ -102,7 +102,12 @@ function StoreCover({ store }: { store: Store }) {
   );
 }
 
-function StoreMark({ store, small }: { store: Store; small?: boolean }) {
+/**
+ * A MARCA DA LOJA (logo, ou as iniciais no campo de cor). Exportada na R3
+ * (m29) para a tela de entrada desenhar o mesmo logo da home, como a lei pede
+ * (L:901-906), em vez de uma inicial propria.
+ */
+export function StoreMark({ store, small }: { store: Store; small?: boolean }) {
   const [failed, setFailed] = useState(false);
   const className = small ? 'shop-mark is-small' : 'shop-mark';
 
@@ -172,14 +177,13 @@ export function StoreStatusChips({ store, availability, fulfillment, distance = 
  * virou um botão: quem quer saber a história do restaurante toca "Informações";
  * quem quer jantar rola meia tela a menos.
  */
-export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeletonVisible = true, onOpenInfo, onOpenBranch, avatar = null, side = null, controls = null, distance = null }: {
+export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeletonVisible = true, onOpenInfo, onOpenBranch, side = null, controls = null, distance = null }: {
   store: Store | null;
   availability: StoreAvailabilityObservation;
   fulfillment?: Fulfillment;
   skeletonVisible?: boolean;
   onOpenInfo: () => void;
   onOpenBranch?: () => void;
-  avatar?: React.ReactNode;
   side?: React.ReactNode;
   controls?: React.ReactNode;
   distance?: number | null;
@@ -193,13 +197,14 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
       <div className="shop-homehero__names"><p className="shop-homehero__tagline">{ta.home.here}</p><h1 data-step-title="menu" tabIndex={-1}>
         {onOpenBranch ? <button type="button" className="shop-promo-header__branch" aria-haspopup="dialog" onClick={onOpenBranch}>{store.name}<Icon name="chevron-down" /></button> : store.name}
       </h1></div>
-      {avatar}
     </div>{side ? <div className="shop-homehero__side">{side}</div> : null}
   </header>;
-  return <header className={'shop-homehero ' + (promo ? 'shop-homehero--promo' : 'shop-homehero--capa')}>
-    {!promo ? <div className="shop-homehero__art" aria-hidden="true">
+  // Daqui para baixo e sempre a capa: a promo ja voltou acima. As duas
+  // perguntas `promo ?` que moravam aqui eram ramos que nunca rodavam (R3, C8).
+  return <header className="shop-homehero shop-homehero--capa">
+    <div className="shop-homehero__art" aria-hidden="true">
       {store.coverUrl && /^https:\/\//i.test(store.coverUrl) ? <StoreCover store={store} /> : <span className="shop-homehero__watermark" data-letter={initialsOf(store.network?.name ?? store.name).slice(0, 1)} />}
-    </div> : null}
+    </div>
     <div className="shop-homehero__controls">{controls}</div>
     <div className="shop-homehero__body">
       <div className="shop-homehero__identity"><StoreMark store={store} />
@@ -365,7 +370,8 @@ export function useStickyHeader() {
   return { compact, sentinelRef: setSentinel };
 }
 
-function SearchGlyph() {
+/** A lupa da barra compacta e do campo de busca: um desenho so (R3, C8). */
+export function SearchGlyph() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <circle cx="10.8" cy="10.8" r="6.6" />

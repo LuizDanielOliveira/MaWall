@@ -79,8 +79,8 @@ export function PublicFailureScreen({
             {sending
               ? "Toque em Recarregar para continuar o pedido. Ele é enviado uma vez só."
               : chunk
-                ? "A loja pode ter sido atualizada agora há pouco, ou a conexão oscilou. Sua sacola continua guardada."
-                : "Seu pedido e os dados já preenchidos continuam guardados. Tente abrir esta etapa de novo antes de reenviar qualquer pedido."}
+                ? "A loja foi atualizada ou a conexão oscilou. Sua sacola está guardada."
+                : "Seu pedido e os dados já preenchidos continuam guardados. Tente de novo."}
           </p>
         </div>
         <div className="shop-error-boundary__actions">

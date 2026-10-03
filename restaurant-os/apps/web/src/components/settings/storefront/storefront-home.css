@@ -1286,11 +1286,12 @@ button.sfx-mrow:focus-visible {
   font-weight: 650;
   color: var(--ros-text-muted);
 }
-/* O rodapé do Início reserva o canto da Sinapse (96 px), que segue visível. */
+/* O rodape do Inicio no celular usa a largura inteira. Ate 03/10/2026 ele
+   recuava 5,75rem para o canto do botao da Sinapse, que saiu do painel
+   (decisao do dono). */
 .sfx-mfoot {
   display: flex;
   gap: 0.5rem;
-  padding-right: 5.75rem;
   margin-top: 0.125rem;
 }
 .sfx-mfoot .sfx-btn--primary {
@@ -1414,17 +1415,7 @@ button.sfx-mrow:focus-visible {
   }
 }
 
-/* Tablet (sem a previa ao lado): o Inicio e a jornada chegam ao canto
-   inferior direito, onde mora o botao da Sinapse (decisao do dono: ele fica
-   visivel). A ultima linha cede esse canto — a faixa do aviso recua, e a
-   jornada guarda uma folga embaixo — para nenhum controle ficar sob o botao. */
-@media (min-width: 768px) {
-  @container sfx (max-width: 1119px) {
-    .sfx-strip {
-      margin-right: 5.5rem;
-    }
-    .sfx-journey {
-      padding-bottom: 4.5rem;
-    }
-  }
-}
+/* Tablet (sem a previa ao lado): a faixa do aviso e a jornada vao ate o canto
+   de baixo. Ate 03/10/2026 a faixa recuava 5,5rem e a jornada guardava 4,5rem
+   embaixo para o botao da Sinapse; o botao saiu do painel (decisao do dono) e
+   as duas usam a largura e a altura inteiras. */

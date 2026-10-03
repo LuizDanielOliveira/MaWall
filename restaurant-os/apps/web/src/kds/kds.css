@@ -857,27 +857,12 @@
 }
 
 /*
- * O botao flutuante da Sinapse (AppShell, 50px a 24px do canto inferior
- * direito) nunca cobre uma acao da cozinha: no modo integrado a ultima coluna
- * do Fluxo e o trilho do passe reservam o canto dele, e o encaixe mede sem
- * essa faixa. Medido 12/09/2026: a porta "+2 nesta coluna" de Prontos ficava
- * com a ponta sob o botao a 1366x768. O quiosque nao tem o botao.
+ * Sem reserva de canto no modo integrado. De 12/09 a 03/10/2026 a ultima
+ * coluna do Fluxo e o trilho do passe guardavam o canto do botao flutuante da
+ * Sinapse (a porta "+2 nesta coluna" de Prontos ficava sob ele a 1366x768). O
+ * botao saiu do painel (decisao do dono, `SINAPSE_FLOATING_LAUNCHER` no
+ * AppShell): a cozinha integrada mede e usa a mesma area do quiosque.
  */
-.kds-board.mode-integrated {
-  --kds-fab-reserve: max(0px, calc(80px - var(--ros-shell-content-pad, 32px)));
-}
-
-/* `:last-of-type`, nao `:last-child` (13/09/2026, verificacao 4): a copia do
-   ticket que sai da tela (`use-kds-motion.ts`) entra por 200ms como ultimo
-   filho do palco; com `:last-child` a reserva sumia nesse intervalo, o encaixe
-   media Prontos sem ela e a porta ficava por baixo do botao. */
-.kds-board.mode-integrated .kds-stage.view-flow .kds-column:last-of-type .kds-column-scroll {
-  padding-bottom: var(--kds-fab-reserve);
-}
-
-.kds-board.mode-integrated .kds-focus-rail {
-  padding-inline-end: var(--kds-fab-reserve);
-}
 
 /* A porta de uma zona cortada: tracejada (nao e cartao), alvo de 44px. */
 .kds-column-more,

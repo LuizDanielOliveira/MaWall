@@ -72,8 +72,7 @@ export type StorefrontIconName =
   | "link"
   | "shield"
   | "activity"
-  | "calendar"
-  | "sms";
+  | "calendar";
 
 export type StorefrontArea = {
   id: StorefrontAreaId;
@@ -189,7 +188,6 @@ export const STOREFRONT_PANEL_IDS = [
   "protecao",
   "diagnostico",
   "agendados",
-  "sms",
 ] as const;
 export type StorefrontPanelId = (typeof STOREFRONT_PANEL_IDS)[number];
 
@@ -521,16 +519,6 @@ export const STOREFRONT_PANELS: Readonly<
     tabs: [],
     save: "simple",
     preview: always("home"),
-    anchor: none,
-    owner: "B",
-  },
-  sms: {
-    id: "sms",
-    area: "avancado",
-    icon: "sms",
-    tabs: [],
-    save: "simple",
-    preview: always("register"),
     anchor: none,
     owner: "B",
   },

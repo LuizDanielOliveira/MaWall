@@ -1,0 +1,20 @@
+# R3 integracao, 03/10/2026 — JS total da loja (soma do performance-budget.test.mjs: todo .js do dist, Brotli 11)
+# Mesma arvore final (A+B+C + polimento das duas linhas + integracao), construida 12 vezes pelo build hermetico
+# (scripts/lib/hermetic-vite-build.mjs), cada vez com um SHA candidato diferente (o build grava o commit no bundle).
+# Script: scratchpad/r3-int/jitter.mjs (fora do produto).
+build sha 8a4c7355 (HEAD atual) JS total 247975 entrada 92638 CSS 54913
+build sha 0d09617f JS total 247966
+build sha b20956b8 JS total 247927 entrada 92582 CSS 54913
+build sha 5a9eaf22 JS total 247996 entrada 92660 CSS 54913
+build sha ff5f3bc3 JS total 247998 entrada 92632 CSS 54913
+build sha a0825214 JS total 248015 entrada 92630 CSS 54913
+build sha a7eddd26 JS total 248097 entrada 92717 CSS 54913
+build sha 91a0c9cb JS total 248039 entrada 92655 CSS 54913
+build sha 2c1de68c JS total 248059 entrada 92664 CSS 54913
+build sha 0e5dac23 JS total 247941 entrada 92603 CSS 54913
+build sha 09a04b54 JS total 247904 entrada 92552 CSS 54913
+build sha 018e8a2e JS total 247902 entrada 92567 CSS 54913
+RESUMO n=12 min 247902 max 248097 amplitude 195 media 247985 desvio ~61
+# Teto gravado: totalJs = 248_097 (o pior medido dos 12 SHAs). Antes: 248_612 (agente A, arvore sem o polimento).
+# Entrada: 92.552-92.717 contra a catraca de 93.715. CSS: 54.913 (teto 98.304).
+# Base da R3 (8a4c7355, agente A, build hermetico): 252.333. Queda da R3: -4.358 B no SHA atual.

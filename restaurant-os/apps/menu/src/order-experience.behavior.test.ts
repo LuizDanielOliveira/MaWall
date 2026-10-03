@@ -22,7 +22,9 @@ test('tracking exposes the real local notification preference without claiming e
   try {
     const toggle = screen.element.querySelector('[role="switch"]');
     assert.equal(toggle?.getAttribute('aria-checked'), 'true');
-    assert.match(toggle?.textContent ?? '', /Avisos do pedido.*enquanto esta loja estiver aberta neste navegador/);
+    // Uma linha a 360 px desde 03/10/2026 (pedido do dono): o aviso so vale com
+    // a pagina aberta — nada de SMS nem WhatsApp.
+    assert.match(toggle?.textContent ?? '', /Avisos do pedido.*com esta página aberta/);
     assert.doesNotMatch(toggle?.textContent ?? '', /SMS|WhatsApp|celular/);
     await click(toggle); await screen.render(props);
     assert.equal(screen.element.querySelector('[role="switch"]')?.getAttribute('aria-checked'), 'false');

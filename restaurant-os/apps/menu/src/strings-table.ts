@@ -14,8 +14,8 @@ export const tt = {
   items:'Itens do pedido', note:'Observações (opcional)', subtotal:'Subtotal', total:'Total', fee:'Sem taxa de entrega',
   coupon:'Cupons não se aplicam à conta compartilhada da mesa.', invalidQuote:'Confira novamente o resumo da mesa antes de enviar.',
   privacy:'Seus dados e privacidade',
-  submit:'Enviar pedido à mesa', sending:'Enviando…', offline:'Você está sem conexão. Volte à internet antes de enviar ou conferir o pedido.',
-  unknownTitle:'Vamos conferir o envio anterior', unknown:'O envio ainda não foi confirmado. Mantivemos o mesmo pedido para evitar repetir a sacola.',
+  submit:'Enviar pedido à mesa', sending:'Enviando…', offline:'Sem conexão. Volte à internet antes de enviar ou conferir.',
+  unknownTitle:'Vamos conferir o envio anterior', unknown:'Envio sem confirmação. Mantivemos o pedido para não repetir a sacola.',
   recover:'Conferir envio', recovering:'Conferindo…', retrySame:'Repetir o mesmo pedido', waiting:'A confirmação ainda está pendente. Conferir não cria outro pedido.',
   actionFailed:'Não foi possível concluir esta ação. Confira a conexão e tente novamente.',
 } as const;

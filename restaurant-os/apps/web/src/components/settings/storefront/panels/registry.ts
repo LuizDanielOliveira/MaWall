@@ -7,7 +7,7 @@ import type { StorefrontPanelId } from "../areas";
  * um painel nasce ou morre — e o contrato do registro reprova painel sem
  * componente.
  *
- * CADA PAINEL E UM CHUNK PROPRIO (carregamento sob demanda). Os 32 paineis e
+ * CADA PAINEL E UM CHUNK PROPRIO (carregamento sob demanda). Os 31 paineis e
  * os blocos que eles embrulham (cupons, campanhas, horarios, Clube...) pesam
  * mais que a casa inteira; dentro do chunk da aba eles estouravam o teto de
  * 70 KiB da maior rota preguicosa (`check-web-bundle-budget`). Assim a aba
@@ -58,7 +58,6 @@ export const STOREFRONT_PANEL_LOADERS: Readonly<
   diagnostico: () =>
     import("./DiagnosticoPanel").then(pick("DiagnosticoPanel")),
   agendados: () => import("./AgendadosPanel").then(pick("AgendadosPanel")),
-  sms: () => import("./SmsPanel").then(pick("SmsPanel")),
 };
 
 const components = {} as Record<StorefrontPanelId, ComponentType>;

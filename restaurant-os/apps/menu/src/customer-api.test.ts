@@ -5,6 +5,23 @@ import { apiOrderContext } from './api-order-context.ts';
 import { createOrderTransaction, markAttempt } from './state/public-order-transaction.ts';
 import { prepareTableOrder, tableSnapshotOf, type TableContextRef } from './state/table-order.ts';
 import { customerContextOf } from './state/customer-context.ts';
+import { customerSessionRequest } from './customer-session-request.ts';
+
+// A PORTA DO COOKIE E MINIMA (revisao de engenharia da R3, E6): o `otp/verify`
+// saiu junto com a entrada por SMS. Ele e recusado ANTES da rede; as rotas da
+// senha e da sessao seguem passando pela mesma porta.
+test('the cookie session transport refuses the removed SMS route before any network call', async () => {
+  const original = globalThis.fetch; const requests: string[] = [];
+  globalThis.fetch = (async (url) => { requests.push(String(url));
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }) as typeof fetch;
+  try {
+    await assert.rejects(customerSessionRequest('/s/design/auth/otp/verify', { method: 'POST', body: '{}' }), (error: unknown) => error instanceof TypeError && error.message === 'customer:session-route');
+    assert.deepEqual(requests, []);
+    await customerSessionRequest('/s/design/auth/password/login', { method: 'POST', body: '{}' });
+    assert.equal(requests.length, 1);
+    assert.match(requests[0], /\/api\/public\/v1\/s\/design\/auth\/password\/login$/);
+  } finally { globalThis.fetch = original; }
+});
 
 const context = 'account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2';
 const account = { customerContextRef: context, token: 'opaque-verified-session-proof' };
@@ -15,19 +32,17 @@ const receipt = { trackingToken: 't'.repeat(43), status: 'PENDING_REVIEW', total
 const profile = { customerContextRef: context, name: 'Cliente', phoneMasked: '(11) *****-1234', since: '2026-09-30T12:00:00Z', preferredBranchSlug: null, loyalty: null, addresses: [] };
 const draft = { customerName: 'Cliente', customerPhone: '11987654321', items: [{ productId: 'a1a31731-d86c-4e10-bc87-b82b378ed150', quantity: 1 }], paymentIntent: 'CARD_ON_DELIVERY' as const, elapsedMs: 4000 };
 
-test('OTP requests never create a session; private reads use only the verified Bearer and no cache', async () => {
+// O SMS saiu da loja (D-R3-1, 02/10/2026): o cliente nao tem mais as duas
+// chamadas OTP; a entrada e so por senha (ponte do cookie).
+test('the SMS login calls are gone; private reads use only the verified Bearer and no cache', async () => {
+  assert.equal('requestOtp' in apiCustomer, false); assert.equal('verifyOtp' in apiCustomer, false);
   const original = globalThis.fetch; const requests: Array<{url: string; init: RequestInit}> = [];
   globalThis.fetch = (async (url, init = {}) => { requests.push({ url: String(url), init });
-    const value = String(url).endsWith('/request') ? { challengeId: id, resendAfterSeconds: 30 } : String(url).endsWith('/verify') ? { sessionToken: account.token, account: profile } : profile;
-    return new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify(profile), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   try {
-    assert.deepEqual(await apiCustomer.requestOtp('design', '11987654321', 'captcha-proof'), { challengeId: id, resendAfterSeconds: 30 });
-    const verified = await apiCustomer.verifyOtp('design', id, '123456', '2026-09-02'); assert.equal(verified.customerContextRef, context);
-    assert.deepEqual(await apiCustomer.me('design', verified.token), profile);
-    assert.equal(new Headers(requests[0].init.headers).get('Authorization'), null);
-    assert.deepEqual(JSON.parse(String(requests[1].init.body)), { challengeId: id, code: '123456', privacyNoticeVersion: '2026-09-02' });
-    assert.equal(new Headers(requests[2].init.headers).get('Authorization'), `Bearer ${account.token}`); assert.equal(requests[2].init.cache, 'no-store');
+    assert.deepEqual(await apiCustomer.me('design', account.token), profile);
+    assert.equal(new Headers(requests[0].init.headers).get('Authorization'), `Bearer ${account.token}`); assert.equal(requests[0].init.cache, 'no-store');
     assert.ok(requests.every(request => request.init.credentials === 'omit'));
   } finally { globalThis.fetch = original; }
 });

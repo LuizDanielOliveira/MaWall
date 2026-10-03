@@ -199,8 +199,7 @@ export function panelSummary(
     case "diagnostico":
       return m("diagnostics");
     case "agendados":
-      return value(data.scheduleEnabled ? "on" : "scheduleOff");
-    case "sms":
-      return value("codesPerHour", { count: data.otpHourlyCap });
+      // Indisponivel na loja (D-R3-2), qualquer que seja a coluna.
+      return value("scheduleOff");
   }
 }
