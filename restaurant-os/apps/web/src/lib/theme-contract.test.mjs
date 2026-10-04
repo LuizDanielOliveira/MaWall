@@ -78,6 +78,7 @@ test("shell exposes an accessible theme toggle", () => {
   assert.match(shell, /useTheme\(\)/);
   assert.match(shell, /Mudar para tema escuro/);
   assert.match(shell, /Mudar para tema claro/);
+  assert.match(shell, /resolveTheme\(\) === "dark" \? "light" : "dark"/);
 });
 
 test("portals stamp the V2 scope so tokens resolve outside the app tree", () => {
@@ -104,7 +105,7 @@ test("portal carriers never receive root paint or root height", () => {
   assert.match(modal, /data-ui-scope="portal"/);
 });
 
-test("premium theme switch: animated setter guarded by VT support, reduced motion and real change", () => {
+test("premium theme switch preserves the circle in both power modes", () => {
   // theme.ts: API aditiva — a troca sincrona existente permanece intacta.
   assert.match(theme, /export function setThemePreference\(/);
   assert.match(theme, /export function setThemePreferenceAnimated\(/);
@@ -113,12 +114,17 @@ test("premium theme switch: animated setter guarded by VT support, reduced motio
   // Origem do circulo em px, entregue ao CSS via vars no root.
   assert.match(theme, /--ros-vt-x/);
   assert.match(theme, /--ros-vt-y/);
+  assert.match(theme, /--ros-vt-radius/);
+  assert.match(theme, /Math\.hypot/);
+  const animatedSetter = theme.slice(theme.indexOf("export function setThemePreferenceAnimated"), theme.indexOf("export function initTheme"));
+  assert.doesNotMatch(animatedSetter, /isLowPowerMode\(/);
+  assert.doesNotMatch(animatedSetter, /getBoundingClientRect/);
   // Fallback sem View Transitions: classe de crossfade no <html>.
   assert.match(theme, /ros-theme-fading/);
 });
 
-test("premium theme switch: circular reveal CSS with no white frame and a reduced-motion kill switch", () => {
-  // Snapshot antigo nunca some nem pisca: ele recua com escala/brilho sutis
+test("premium theme switch: 520ms circle and receding snapshot without a full-screen filter", () => {
+  // Snapshot antigo nunca some nem pisca: ele recua com escala sutil
   // (opacidade intacta) embaixo do circulo — cada pixel mostra sempre um dos
   // dois temas, nunca o backdrop branco da UA.
   assert.match(
@@ -130,6 +136,11 @@ test("premium theme switch: circular reveal CSS with no white frame and a reduce
     /@keyframes ros-theme-recede[\s\S]{0,240}opacity/,
     "the receding snapshot must never fade to transparent",
   );
+  const recede = themeTransition.slice(themeTransition.indexOf("@keyframes ros-theme-recede"), themeTransition.indexOf("@keyframes ros-theme-circle-reveal"));
+  assert.match(recede, /transform:\s*scale\(0\.984\)/);
+  assert.doesNotMatch(recede, /filter|opacity/);
+  assert.match(themeTransition, /ros-theme-recede 520ms/);
+  assert.match(themeTransition, /ros-theme-circle-reveal 520ms/);
   // Tema novo revelado por circulo a partir da origem do clique, cobrindo o
   // botao desde o primeiro frame e terminando alem da diagonal da tela.
   assert.match(themeTransition, /::view-transition-new\(root\)/);
@@ -137,14 +148,17 @@ test("premium theme switch: circular reveal CSS with no white frame and a reduce
     themeTransition,
     /clip-path:\s*circle\(12px at var\(--ros-vt-x, 50%\) var\(--ros-vt-y, 50%\)\)/,
   );
-  assert.match(themeTransition, /clip-path:\s*circle\(142vmax/);
+  assert.match(themeTransition, /clip-path:\s*circle\(var\(--ros-vt-radius, 142vmax\)/);
   // Camadas explicitas: o novo sempre por cima do antigo que recua.
   assert.match(themeTransition, /::view-transition-image-pair\(root\)/);
-  // Fallback escopado ao V2 (custo de transition universal fora do app = 0).
+  // Fallback limitado a poucas superficies: nunca anima cada descendente.
   assert.match(
     themeTransition,
-    /html\.ros-theme-fading :is\(\[data-ui-version="2"\], \[data-ui-version="2"\] \*\)/,
+    /html\.ros-theme-fading,\s*html\.ros-theme-fading body,\s*html\.ros-theme-fading #root,\s*html\.ros-theme-fading \.ros-operations-shell \.app-topbar\s*\{/,
   );
+  const cssRules = themeTransition.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(cssRules, /\*/);
+  assert.doesNotMatch(cssRules, /transition:[^;]*(?:[,\n]\s*color\s|border-color)/);
   // Reduced motion desliga os dois caminhos.
   const reduced = themeTransition.slice(
     themeTransition.indexOf("prefers-reduced-motion"),

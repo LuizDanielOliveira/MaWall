@@ -50,6 +50,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { AlertsBell } from "../alerts/AlertsBell";
 import {
+  resolveTheme,
   setThemePreferenceAnimated,
   useTheme,
   type ThemePreference,
@@ -1163,7 +1164,7 @@ export function AppShell({
       return;
     }
     applyTheme(
-      resolvedTheme === "dark" ? "light" : "dark",
+      resolveTheme() === "dark" ? "light" : "dark",
       themeOriginOf(themeButtonRef.current),
     );
   }

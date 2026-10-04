@@ -16,6 +16,12 @@ export type ResolvedTheme = "light" | "dark";
 const STORAGE_KEY = "ros-theme";
 const CHANGE_EVENT = "ros-theme-change";
 const THEME_TRANSITION_CLASS = "ros-theme-transition";
+// O armazenamento pode faltar ou recusar a escrita. A escolha continua valida
+// nesta aba, sem compartilhar estado com outras janelas ou fixtures.
+const sessionPreferences = new WeakMap<Window, ThemePreference>();
+// O desejo pode preceder o callback nativo. Consumidores (ex.: salao 3D)
+// permanecem no tema aplicado ate o navegador capturar a tela antiga.
+const appliedPreferences = new WeakMap<Window, ThemePreference>();
 
 /**
  * `matchMedia` pode faltar: webview antiga, harness de teste, o export
@@ -23,13 +29,15 @@ const THEME_TRANSITION_CLASS = "ros-theme-transition";
  * boot inteiro em vez de custar a deteccao de UM ajuste — e o padrao do
  * produto e "system", entao ela e consultada em toda leitura de tema.
  */
-function darkMediaQuery(): MediaQueryList | null {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
-  return window.matchMedia("(prefers-color-scheme: dark)");
+function darkMediaQuery(
+  env: typeof window | null = typeof window === "undefined" ? null : window,
+): MediaQueryList | null {
+  if (!env || typeof env.matchMedia !== "function") return null;
+  return env.matchMedia("(prefers-color-scheme: dark)");
 }
 
-function systemTheme(): ResolvedTheme {
-  return darkMediaQuery()?.matches ? "dark" : "light";
+function systemTheme(env?: typeof window): ResolvedTheme {
+  return darkMediaQuery(env)?.matches ? "dark" : "light";
 }
 
 /**
@@ -40,12 +48,11 @@ function systemTheme(): ResolvedTheme {
  * `useTheme` derrubava toda tela que o consome — inclusive o salao 3D, que le o
  * tema para decidir se o salao esta de dia ou em servico.
  *
- * O tratamento e degradar para "system", que e o padrao do produto: sem
- * preferencia salva, seguimos o sistema operacional.
+ * Sem escolha nesta sessao ou preferencia salva, seguimos o sistema operacional.
  */
-function storedPreference(): ThemePreference | null {
+function storedPreference(env: typeof window): ThemePreference | null {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
+    const stored = env.localStorage.getItem(STORAGE_KEY);
     return stored === "light" || stored === "dark" || stored === "system" ? stored : null;
   } catch {
     return null;
@@ -80,7 +87,13 @@ export function isLowPowerMode(): boolean {
 
 export function getThemePreference(): ThemePreference {
   if (typeof window === "undefined") return "light";
-  const stored = storedPreference();
+  return preferenceFor(window);
+}
+
+function preferenceFor(env: typeof window): ThemePreference {
+  const sessionPreference = sessionPreferences.get(env);
+  if (sessionPreference) return sessionPreference;
+  const stored = storedPreference(env);
   if (stored) {
     return stored;
   }
@@ -95,12 +108,13 @@ export function resolveTheme(
   return preference === "system" ? systemTheme() : preference;
 }
 
-function stamp(preference: ThemePreference) {
-  const resolved = resolveTheme(preference);
-  const root = document.documentElement;
+function stamp(preference: ThemePreference, env: typeof window = window) {
+  const resolved = preference === "system" ? systemTheme(env) : preference;
+  const root = env.document.documentElement;
+  appliedPreferences.set(env, preference);
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved;
-  document
+  env.document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute(
       "content",
@@ -109,13 +123,24 @@ function stamp(preference: ThemePreference) {
 }
 
 export function setThemePreference(preference: ThemePreference) {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  beginThemeChange(window);
+  applyPreference(preference, window);
+}
+
+function rememberPreference(preference: ThemePreference, env: typeof window) {
+  sessionPreferences.set(env, preference);
   // A escrita falha nas mesmas configuracoes da leitura. O tema da sessao vale
   // do mesmo jeito; o que se perde e lembrar da escolha na proxima visita.
   try {
-    window.localStorage.setItem(STORAGE_KEY, preference);
+    env.localStorage.setItem(STORAGE_KEY, preference);
   } catch { /* Armazenamento bloqueado: a escolha vale ate fechar a aba. */ }
-  stamp(preference);
-  window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+}
+
+function applyPreference(preference: ThemePreference, env: typeof window) {
+  rememberPreference(preference, env);
+  stamp(preference, env);
+  env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
 }
 
 /* ------------------------------------------------------------------------- *
@@ -124,17 +149,51 @@ export function setThemePreference(preference: ThemePreference) {
 
 const FADE_CLASS = "ros-theme-fading";
 const FADE_DURATION_MS = 260;
-let fadeTimer: number | undefined;
+type ThemeTransition = {
+  finished?: Promise<unknown>;
+  skipTransition?: () => void;
+};
+
+type ThemeTransitionState = {
+  epoch: number;
+  transition?: ThemeTransition;
+  timer?: number;
+};
+const transitionStates = new WeakMap<Window, ThemeTransitionState>();
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (update: () => void) => {
-    finished?: Promise<unknown>;
-  };
+  startViewTransition?: (update: () => void) => ThemeTransition;
 };
 
 function clearTransitionOrigin(root: HTMLElement) {
   root.style.removeProperty("--ros-vt-x");
   root.style.removeProperty("--ros-vt-y");
+  root.style.removeProperty("--ros-vt-radius");
+}
+
+function beginThemeChange(env: typeof window): ThemeTransitionState {
+  const previous = transitionStates.get(env);
+  const state = { epoch: (previous?.epoch ?? 0) + 1 };
+  // Invalidar primeiro: skipTransition pode terminar a transicao anterior.
+  transitionStates.set(env, state);
+  try {
+    previous?.transition?.skipTransition?.();
+  } catch { /* A escolha nova continua mesmo se a API de cancelamento falhar. */ }
+  if (previous?.timer !== undefined) env.clearTimeout(previous.timer);
+  const root = env.document.documentElement;
+  root.classList.remove(THEME_TRANSITION_CLASS, FADE_CLASS);
+  clearTransitionOrigin(root);
+  return state;
+}
+
+function finishThemeChange(env: typeof window, state: ThemeTransitionState) {
+  if (transitionStates.get(env)?.epoch !== state.epoch) return;
+  const root = env.document.documentElement;
+  root.classList.remove(THEME_TRANSITION_CLASS, FADE_CLASS);
+  clearTransitionOrigin(root);
+  if (state.timer !== undefined) env.clearTimeout(state.timer);
+  state.timer = undefined;
+  state.transition = undefined;
 }
 
 /**
@@ -147,7 +206,7 @@ function clearTransitionOrigin(root: HTMLElement) {
  *   tela.
  * - Caso contrario (navegador sem a API, reduced-motion, ou preferencia que
  *   nao muda o tema resolvido): fallback com a classe `ros-theme-fading` no
- *   <html> por ~260ms (crossfade de cores via transition) e troca direta.
+ *   <html> por ~260ms (fade do fundo da raiz e topbar) e troca direta.
  *
  * Uso no botao de toggle (integracao do shell):
  *
@@ -157,6 +216,7 @@ function clearTransitionOrigin(root: HTMLElement) {
  *     y: rect.top + rect.height / 2,
  *   });
  *
+ * O circulo tambem vale no modo leve; ele nao usa fade em toda a arvore.
  * A API existente (setThemePreference/toggle/useTheme) permanece intacta;
  * esta funcao e um envelope aditivo por cima de setThemePreference.
  */
@@ -164,44 +224,50 @@ export function setThemePreferenceAnimated(
   preference: ThemePreference,
   origin?: { x: number; y: number },
 ) {
-  if (typeof document === "undefined") return;
+  if (typeof window === "undefined" || typeof document === "undefined") return;
 
-  const root = document.documentElement;
+  const env = window;
+  const root = env.document.documentElement;
+  const state = beginThemeChange(env);
   const willChange =
     resolveTheme(preference) !== (root.dataset.theme ?? resolveTheme());
   // Sem `matchMedia` nao da para saber a preferencia de movimento: nao anima.
   const reducedMotion =
-    typeof window.matchMedia !== "function" ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const doc = document as ViewTransitionDocument;
+    typeof env.matchMedia !== "function" ||
+    env.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const doc = env.document as ViewTransitionDocument;
+  let applied = false;
+  const update = () => {
+    if (applied || transitionStates.get(env)?.epoch !== state.epoch) return;
+    applied = true;
+    stamp(preference, env);
+    env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
+  };
+  rememberPreference(preference, env);
 
   if (
     typeof doc.startViewTransition === "function" &&
     !reducedMotion &&
-    willChange &&
-    // Modo leve (Mac Intel): a troca de tema acontece direto, sem fotografar
-    // a tela inteira duas vezes (`isLowPowerMode`, acima).
-    !isLowPowerMode()
+    willChange
   ) {
-    if (origin) {
-      root.style.setProperty("--ros-vt-x", `${origin.x}px`);
-      root.style.setProperty("--ros-vt-y", `${origin.y}px`);
-    } else {
-      clearTransitionOrigin(root);
-    }
+    const x = origin?.x ?? env.innerWidth / 2;
+    const y = origin?.y ?? env.innerHeight / 2;
+    const radius = Math.ceil(Math.hypot(
+      Math.max(x, env.innerWidth - x),
+      Math.max(y, env.innerHeight - y),
+    )) + 1;
+    root.style.setProperty("--ros-vt-x", `${x}px`);
+    root.style.setProperty("--ros-vt-y", `${y}px`);
+    root.style.setProperty("--ros-vt-radius", `${radius}px`);
     root.classList.add(THEME_TRANSITION_CLASS);
-    const cleanup = () => {
-      root.classList.remove(THEME_TRANSITION_CLASS);
-      clearTransitionOrigin(root);
-    };
+    const cleanup = () => finishThemeChange(env, state);
     try {
-      const transition = doc.startViewTransition(() =>
-        setThemePreference(preference),
-      );
-      if (transition?.finished) {
+      const transition = doc.startViewTransition(update);
+      state.transition = transition;
+      if (typeof transition?.finished?.then === "function") {
         void transition.finished.then(cleanup, cleanup);
       } else {
-        window.setTimeout(cleanup, 560);
+        state.timer = env.setTimeout(cleanup, 560);
       }
       return;
     } catch {
@@ -216,41 +282,45 @@ export function setThemePreferenceAnimated(
   // caso; no segundo nao ha nada a animar).
   if (!reducedMotion && willChange) {
     root.classList.add(FADE_CLASS);
-    if (fadeTimer !== undefined) window.clearTimeout(fadeTimer);
-    fadeTimer = window.setTimeout(() => {
-      root.classList.remove(FADE_CLASS);
-      fadeTimer = undefined;
-    }, FADE_DURATION_MS);
+    state.timer = env.setTimeout(() => finishThemeChange(env, state), FADE_DURATION_MS);
   }
-  setThemePreference(preference);
+  update();
 }
 
 /** Aplica o tema salvo no boot e segue o sistema quando em "system". */
 export function initTheme() {
   if (typeof window === "undefined") return;
-  stamp(getThemePreference());
-  darkMediaQuery()?.addEventListener("change", () => {
-    if (getThemePreference() === "system") {
-      stamp("system");
-      window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+  const env = window;
+  stamp(preferenceFor(env), env);
+  darkMediaQuery(env)?.addEventListener("change", () => {
+    if (preferenceFor(env) === "system") {
+      beginThemeChange(env);
+      stamp("system", env);
+      env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
     }
   });
 }
 
 /** Hook para UI de alternancia (ex.: botao no shell). */
 export function useTheme() {
-  const [preference, setPreferenceState] = useState<ThemePreference>(() =>
-    getThemePreference(),
+  const [preference, setPreferenceState] = useState<ThemePreference>(() => {
+    if (typeof window === "undefined") return "light";
+    return appliedPreferences.get(window) ?? preferenceFor(window);
+  });
+  const [resolved, setResolved] = useState<ResolvedTheme>(() =>
+    preference === "system" ? systemTheme() : preference,
   );
-  const [resolved, setResolved] = useState<ResolvedTheme>(() => resolveTheme());
 
   useEffect(() => {
+    const env = window;
     const sync = () => {
-      setPreferenceState(getThemePreference());
-      setResolved(resolveTheme());
+      const next = appliedPreferences.get(env) ?? preferenceFor(env);
+      setPreferenceState(next);
+      setResolved(next === "system" ? systemTheme(env) : next);
     };
-    window.addEventListener(CHANGE_EVENT, sync);
-    return () => window.removeEventListener(CHANGE_EVENT, sync);
+    env.addEventListener(CHANGE_EVENT, sync);
+    sync();
+    return () => env.removeEventListener(CHANGE_EVENT, sync);
   }, []);
 
   return {

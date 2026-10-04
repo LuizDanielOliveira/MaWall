@@ -4,16 +4,16 @@
  * Caminho 1 (View Transitions API): o tema novo entra num círculo que expande
  * a partir de --ros-vt-x/--ros-vt-y (origem do clique, setadas em px pelo
  * theme.ts no <html>; sem origem, centro da tela). O snapshot antigo NÃO some:
- * ele recua sutilmente (scale + leve escurecida) embaixo do círculo — a troca
+ * ele recua sutilmente (scale) embaixo do círculo — a troca
  * ganha profundidade de material, e nunca existe frame branco: cada pixel
  * mostra sempre um dos dois temas.
  *
- * Caminho 2 (fallback, navegadores sem a API): html.ros-theme-fading força
- * transition de cores nas árvores V2 por ~260ms enquanto data-theme troca.
+ * Caminho 2 (fallback, navegadores sem a API): um fade curto so no fundo da
+ * raiz e topbar. Nenhum descendente recebe uma transicao universal de cores.
  *
  * Deliberadamente sem @layer (mesma razão do design-100.css): os seletores
  * ::view-transition-* são exclusivos deste arquivo e o fallback precisa de
- * !important para atravessar transitions locais dos componentes.
+ * !important para atravessar a transicao local da topbar.
  */
 
 /*
@@ -39,7 +39,7 @@ html.ros-theme-transition::view-transition-image-pair(root) {
   isolation: isolate;
 }
 
-/* O snapshot antigo recua com calma — nunca pisca, nunca some de repente. */
+/* O snapshot antigo recua sem filtro sobre a textura inteira da tela Retina. */
 html.ros-theme-transition::view-transition-old(root) {
   animation: ros-theme-recede 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
   mix-blend-mode: normal;
@@ -55,12 +55,10 @@ html.ros-theme-transition::view-transition-new(root) {
 @keyframes ros-theme-recede {
   from {
     transform: scale(1);
-    filter: brightness(1);
   }
 
   to {
     transform: scale(0.984);
-    filter: brightness(0.9);
   }
 }
 
@@ -74,20 +72,19 @@ html.ros-theme-transition::view-transition-new(root) {
   }
 
   to {
-    clip-path: circle(142vmax at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
+    clip-path: circle(var(--ros-vt-radius, 142vmax) at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
   }
 }
 
 /*
- * Fallback sem View Transitions: crossfade de cores. Escopado às árvores
- * [data-ui-version="2"] (app + portais) para não pagar o custo de uma
- * transition universal fora do produto.
+ * Sem a API nao ha snapshots para um circulo. O fade limitado a estas quatro
+ * superficies preserva o fundo sem interpolar cada texto/borda do painel.
  */
-html.ros-theme-fading :is([data-ui-version="2"], [data-ui-version="2"] *) {
-  transition:
-    background-color 220ms ease,
-    color 220ms ease,
-    border-color 220ms ease !important;
+html.ros-theme-fading,
+html.ros-theme-fading body,
+html.ros-theme-fading #root,
+html.ros-theme-fading .ros-operations-shell .app-topbar {
+  transition: background-color 220ms ease !important;
 }
 
 /* Reduced motion desliga os dois caminhos: troca de tema instantânea. */
@@ -97,7 +94,10 @@ html.ros-theme-fading :is([data-ui-version="2"], [data-ui-version="2"] *) {
     animation: none !important;
   }
 
-  html.ros-theme-fading :is([data-ui-version="2"], [data-ui-version="2"] *) {
+  html.ros-theme-fading,
+  html.ros-theme-fading body,
+  html.ros-theme-fading #root,
+  html.ros-theme-fading .ros-operations-shell .app-topbar {
     transition: none !important;
   }
 }
