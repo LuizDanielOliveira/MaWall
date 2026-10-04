@@ -788,6 +788,15 @@ export function OperationalDashboard() {
       for (const section of candidates) {
         warmSectionModule(section, sectionAccessContext);
       }
+    }, undefined, (event) => {
+      // Tema nao e intencao de navegar: o preload especulativo das duas telas
+      // custou 127 ms dentro do circulo. O proximo gesto operacional continua
+      // armado; hover/foco explicitos do menu mantem o caminho existente.
+      const target = event.target as Element | null;
+      const root = document.documentElement;
+      return !target?.closest?.(".ros-theme-toggle") &&
+        !root.classList.contains("ros-theme-transition") &&
+        !root.classList.contains("ros-theme-fading");
     });
   }, [activeSection, sectionAccessContext, visibleSections]);
 

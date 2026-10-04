@@ -6,4 +6,5 @@ export declare function warmOnFirstGesture(
   target: EventTarget,
   warm: () => void,
   schedule?: (work: () => void) => void,
+  acceptGesture?: (event: Event) => boolean,
 ): () => void;
