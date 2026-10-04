@@ -1,5 +1,5 @@
 import { Feather } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { isLowPowerMode } from "../../design-system/v2/theme";
 import {
@@ -13,6 +13,15 @@ const OPTIONS: ReadonlyArray<{ value: PowerPreference; labelKey: string }> = [
   { value: "lite", labelKey: "settings.powerMode.on" },
   { value: "full", labelKey: "settings.powerMode.off" },
 ];
+
+function subscribePowerMode(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-ros-power"],
+  });
+  return () => observer.disconnect();
+}
 
 /**
  * MODO LEVE, NA MAO DE QUEM USA O APARELHO (rodada 3, 04/10/2026).
@@ -37,23 +46,13 @@ export function PowerModePanel() {
   const [preference, setPreference] = useState<PowerPreference>(() =>
     readPowerPreference(),
   );
-  const [lite, setLite] = useState(() => isLowPowerMode());
-
-  // No boot o automatico do Mac espera a dica de arquitetura (milissegundos):
-  // se a tela abrir antes, a linha de estado acompanha o atributo da raiz.
-  useEffect(() => {
-    const root = document.documentElement;
-    const observer = new MutationObserver(() => setLite(isLowPowerMode()));
-    observer.observe(root, { attributes: true, attributeFilter: ["data-ros-power"] });
-    return () => observer.disconnect();
-  }, []);
+  // O atributo e a verdade, inclusive entre render e assinatura. O React
+  // relê o snapshot ao assinar; promessa antiga nao pode inverter a legenda.
+  const lite = useSyncExternalStore(subscribePowerMode, isLowPowerMode, () => false);
 
   function choose(next: PowerPreference) {
     setPreference(next);
-    void setPowerPreference(next).then(
-      (mode) => setLite(mode === "lite"),
-      () => setLite(isLowPowerMode()),
-    );
+    void setPowerPreference(next).catch(() => undefined);
   }
 
   return (

@@ -52,6 +52,8 @@ export function useImmersiveRenderPolicy() {
       setPrefersReducedMotion(reducedQuery.matches);
     const refreshVisibility = () => setIsDocumentVisible(!document.hidden);
     const refreshDpr = () => setDpr(readImmersiveDpr());
+    const powerObserver = new MutationObserver(refreshDpr);
+    powerObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-ros-power"] });
 
     reducedQuery.addEventListener("change", refreshReducedMotion);
     renderQuery.addEventListener("change", refreshDpr);
@@ -67,6 +69,7 @@ export function useImmersiveRenderPolicy() {
       renderQuery.removeEventListener("change", refreshDpr);
       document.removeEventListener("visibilitychange", refreshVisibility);
       window.removeEventListener("resize", refreshDpr);
+      powerObserver.disconnect();
     };
   }, []);
 

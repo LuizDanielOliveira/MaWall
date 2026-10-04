@@ -17,12 +17,12 @@ import {
  * navegador. O armazenamento e um Map de verdade, para a troca ao vivo de
  * Configuracoes (gravar, ler, apagar) passar pelo mesmo caminho do boot.
  */
-function fakeEnv({ stored = null, navigator = {}, storageThrows = false } = {}) {
+function fakeEnv({ stored = null, navigator = {}, storageThrows = false, blocked = [] } = {}) {
   const attributes = new Map();
   const storage = new Map(stored === null ? [] : [[POWER_PREFERENCE_KEY, stored]]);
-  const guard = (key) => {
+  const guard = (key, operation) => {
     assert.equal(key, POWER_PREFERENCE_KEY);
-    if (storageThrows) throw new Error("SecurityError");
+    if (storageThrows || blocked.includes(operation)) throw new Error("SecurityError");
   };
   return {
     attributes,
@@ -30,15 +30,15 @@ function fakeEnv({ stored = null, navigator = {}, storageThrows = false } = {}) 
     env: {
       localStorage: {
         getItem(key) {
-          guard(key);
+          guard(key, "get");
           return storage.has(key) ? storage.get(key) : null;
         },
         setItem(key, value) {
-          guard(key);
+          guard(key, "set");
           storage.set(key, String(value));
         },
         removeItem(key) {
-          guard(key);
+          guard(key, "remove");
           storage.delete(key);
         },
       },
@@ -280,6 +280,127 @@ test("uma dica que chega DEPOIS de uma escolha em Configuracoes nao desfaz a esc
   release();
   assert.equal(await boot, "full");
   assert.equal(attributes.has(POWER_ATTRIBUTE), false);
+});
+
+test("a escolha aplica ANTES de persistir, mesmo quando um valor antigo continua gravado", async () => {
+  const { env, attributes, storage } = fakeEnv({ stored: "full", navigator: chromiumMac({ architecture: "arm" }) });
+  env.localStorage.setItem = () => {
+    assert.equal(attributes.get(POWER_ATTRIBUTE), "lite");
+    assert.equal(readPowerPreference(env), "lite");
+    throw new Error("escrita recusada");
+  };
+  assert.equal(await setPowerPreference("lite", env), "lite");
+  assert.equal(storage.get(POWER_PREFERENCE_KEY), "full", "o valor antigo nao saiu do disco");
+  assert.equal(await startPowerMode(env), "lite", "um boot tardio nao relê o valor antigo por cima da escolha");
+  assert.equal(readPowerPreference(env), "lite");
+});
+
+for (const blocked of [["get"], ["set"], ["remove"], ["get", "set", "remove"]]) {
+  test(`escolhas desta aba vencem disco antigo com ${blocked.join("/")} recusado`, async () => {
+    const { env, attributes } = fakeEnv({
+      stored: "full",
+      navigator: chromiumMac({ architecture: "x86" }),
+      blocked,
+    });
+    assert.equal(await setPowerPreference("lite", env), "lite");
+    assert.equal(readPowerPreference(env), "lite");
+    assert.equal(await startPowerMode(env), "lite");
+    assert.equal(attributes.get(POWER_ATTRIBUTE), "lite");
+    assert.equal(await setPowerPreference("full", env), "full");
+    assert.equal(readPowerPreference(env), "full");
+    assert.equal(attributes.has(POWER_ATTRIBUTE), false);
+    assert.equal(await setPowerPreference("auto", env), "lite");
+    assert.equal(readPowerPreference(env), "auto");
+    assert.equal(await startPowerMode(env), "lite", "Automatico permanece Automatico mesmo se removeItem falhou");
+  });
+}
+
+for (const storage of ["ausente", "metodos ausentes", "getter recusado"]) {
+  test(`preferencia funciona com armazenamento ${storage}, inclusive Automatico`, async () => {
+    const { env, attributes } = fakeEnv({ stored: "full", navigator: { platform: "MacIntel" } });
+    if (storage === "ausente") delete env.localStorage;
+    else if (storage === "metodos ausentes") env.localStorage = {};
+    else Object.defineProperty(env, "localStorage", { get() { throw new Error("SecurityError"); } });
+    assert.equal(await setPowerPreference("full", env), "full");
+    assert.equal(readPowerPreference(env), "full");
+    assert.equal(await startPowerMode(env), "full");
+    assert.equal(attributes.has(POWER_ATTRIBUTE), false);
+    assert.equal(await setPowerPreference("auto", env), "lite");
+    assert.equal(readPowerPreference(env), "auto");
+    assert.equal(attributes.get(POWER_ATTRIBUTE), "lite");
+  });
+}
+
+test("a escolha em memoria pertence ao ambiente: outra janela continua no seu automatico", async () => {
+  const a = fakeEnv({ navigator: { platform: "Win32" }, storageThrows: true });
+  const b = fakeEnv({ navigator: { platform: "Win32" }, storageThrows: true });
+  assert.equal(await setPowerPreference("lite", a.env), "lite");
+  assert.equal(await startPowerMode(b.env), "full");
+  assert.equal(readPowerPreference(a.env), "lite");
+  assert.equal(readPowerPreference(b.env), "auto");
+});
+
+function pendingMacHints() {
+  const reads = [];
+  const navigator = {
+    ...chromiumMac({}),
+    userAgentData: {
+      platform: "macOS",
+      getHighEntropyValues: () => new Promise((resolve, reject) => reads.push({ resolve, reject })),
+    },
+  };
+  return { ...fakeEnv({ navigator, storageThrows: true }), reads };
+}
+
+test("Mac sem dica pronta liga o leve imediatamente, sem esperar uma pergunta que pode nunca responder", async () => {
+  const { env, attributes, reads } = pendingMacHints();
+  const pending = startPowerMode(env);
+  assert.equal(attributes.get(POWER_ATTRIBUTE), "lite");
+  await Promise.resolve();
+  assert.equal(reads.length, 1);
+  reads[0].resolve({ architecture: "arm" });
+  assert.equal(await pending, "full");
+});
+
+for (const [first, latest, expected] of [["x86", "arm", "full"], ["arm", "x86", "lite"]]) {
+  test(`dicas fora de ordem ${first}/${latest}: so a chamada mais nova decide ${expected}`, async () => {
+    const { env, attributes, reads } = pendingMacHints();
+    const old = startPowerMode(env);
+    await Promise.resolve();
+    const current = startPowerMode(env);
+    await Promise.resolve();
+    assert.equal(reads.length, 2);
+    reads[1].resolve({ architecture: latest });
+    assert.equal(await current, expected);
+    reads[0].resolve({ architecture: first });
+    assert.equal(await old, expected, "o chamador antigo tambem recebe o modo vigente");
+    assert.equal(attributes.get(POWER_ATTRIBUTE) ?? "full", expected);
+  });
+}
+
+for (const reject of [false, true]) {
+  test(`dica antiga ${reject ? "recusada" : "confirmada"} nao desfaz escolha com escrita bloqueada`, async () => {
+    const { env, attributes, reads } = pendingMacHints();
+    const old = startPowerMode(env);
+    await Promise.resolve();
+    assert.equal(await setPowerPreference("full", env), "full");
+    if (reject) reads[0].reject(new Error("dica recusada"));
+    else reads[0].resolve({ architecture: "x86" });
+    assert.equal(await old, "full");
+    assert.equal(readPowerPreference(env), "full");
+    assert.equal(attributes.has(POWER_ATTRIBUTE), false);
+  });
+}
+
+test("Automatico pendente nao vence Ligado escolhido depois, mesmo quando nao pode apagar ou gravar", async () => {
+  const { env, attributes, reads } = pendingMacHints();
+  const automatic = setPowerPreference("auto", env);
+  await Promise.resolve();
+  assert.equal(await setPowerPreference("lite", env), "lite");
+  reads[0].resolve({ architecture: "arm" });
+  assert.equal(await automatic, "lite");
+  assert.equal(readPowerPreference(env), "lite");
+  assert.equal(attributes.get(POWER_ATTRIBUTE), "lite");
 });
 
 /*

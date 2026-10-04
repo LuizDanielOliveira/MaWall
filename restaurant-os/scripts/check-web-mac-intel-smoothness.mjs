@@ -115,9 +115,10 @@ const VIEW = { width: 1440, height: 900, deviceScaleFactor: 2 };
  */
 export const BUDGETS = Object.freeze({
   // Tela parada, depois de assentar: quase nada na thread principal e o
-  // compositor sem desenhar (o cursor de texto piscando sao 2 quadros/s).
+  // compositor no teto pedido pelo dono. O teste de repouso fica sem campo
+  // de texto focado: cursor piscando nao pode mascarar redesenho do painel.
   idleMainPct: 1,
-  idleFramesPerSec: 2,
+  idleFramesPerSec: 1,
   idleInfiniteAnimations: 0,
   // Laco de animacao em JavaScript (framer-motion, requestAnimationFrame) nao
   // aparece em getAnimations(); aparece aqui.
@@ -134,6 +135,10 @@ export const BUDGETS = Object.freeze({
   switchInpP95: 100,
   switchFirstPaintRevisitP95: 200,
   switchFirstPaintFirstVisit: 400,
+  // Caminho critico explicitamente pedido: Todos os modulos -> Pedidos/Mesas.
+  // firstPaint e um proxy rAF+MessageChannel com conteudo visivel; nao prova
+  // a apresentacao nativa no Mac. O recibo nao deve chama-lo de pixels reais.
+  criticalModuleReadyTurn: 100,
   // Abertura fria do painel logado com os arquivos ja no cache do aparelho.
   coldOpenTbt: 300,
   // 5 min de uso e parada: o heap nao pode crescer mais que isto.
@@ -168,7 +173,7 @@ const SCREENS = [
   {
     id: "pedidos",
     path: "/app/orders",
-    ready: ".orders-center",
+    ready: ".orders-center .order-row[data-flip-id]",
     scroll: { targets: [".orders-list"] },
     clicks: [
       { name: "abrir-pedido", target: ["button.order-card"], undo: "escape" },
@@ -185,7 +190,7 @@ const SCREENS = [
   {
     id: "mesas",
     path: "/app/tables",
-    ready: ".table-directory-page",
+    ready: ".table-directory-page .tbl-row .tbl-code",
     clicks: [
       { name: "atender-mesa", target: [".tbl-act.is-primary"], undo: "escape" },
       { name: "filtro-mesas", tab: "button.tbl-chip" },
@@ -207,7 +212,7 @@ const SCREENS = [
   {
     id: "entregas",
     path: "/app/delivery",
-    ready: ".rd-page",
+    ready: ".rd-page article.rd-row .rd-row-code",
     scroll: { targets: [".rd-dock-scroll", ".rd-list"] },
     clicks: [
       { name: "abrir-entrega", target: ["article.rd-row"], undo: "escape" },
@@ -379,19 +384,35 @@ function instrumentationScript(readySelector) {
     for (let i = 1; i < P.frameTs.length; i++) deltas.push(P.frameTs[i] - P.frameTs[i - 1]);
     return deltas;
   };
-  // Troca de tela: do toque no trilho ate o QUADRO em que a tela nova aparece.
-  // O rAF depois da mutacao roda antes da pintura daquele quadro; a mensagem
-  // postada dentro dele chega depois que o quadro foi pintado.
+  // Troca de tela: conteudo da fixture real, visivel, seguido de rAF e mensagem.
+  // E um proxy do turno de renderizacao; nao prova pixels apresentados pela
+  // GPU/WindowServer do Mac. Casca e skeleton nao satisfazem ready.
   P.armSwitch = (selector) => {
+    P.cancelSwitch?.();
     P.switchResult = null;
     let t0 = null;
-    const onDown = (event) => { if (t0 === null) t0 = event.timeStamp; };
+    let frame = null;
+    let finished = false;
+    const cleanup = () => {
+      finished = true;
+      mo.disconnect();
+      removeEventListener("pointerdown", onDown, true);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+    P.cancelSwitch = cleanup;
+    const onDown = (event) => {
+      if (t0 !== null) return;
+      t0 = event.timeStamp;
+      frame = nativeRaf(poll);
+    };
     addEventListener("pointerdown", onDown, { capture: true, once: true });
     const done = () => {
       nativeRaf(() => {
         const channel = new MessageChannel();
         channel.port1.onmessage = () => {
-          P.switchResult = { t0, readyAt: P.switchReadyAt, paintAt: performance.now() };
+          P.switchResult = { t0, readyAt: P.switchReadyAt, paintAt: performance.now(),
+            kind: "visible-content-render-turn-proxy" };
+          channel.port1.close(); channel.port2.close();
         };
         channel.port2.postMessage(0);
       });
@@ -402,12 +423,14 @@ function instrumentationScript(readySelector) {
     // \`checkVisibility\` e falso dentro de \`display: none\` e de
     // \`content-visibility: hidden\`.
     const seen = () => {
+      if (finished || t0 === null) return false;
       const visible = [...document.querySelectorAll(selector)].some(
-        (el) => typeof el.checkVisibility !== "function" || el.checkVisibility(),
+        (el) => Boolean(el.textContent?.trim()) && (typeof el.checkVisibility !== "function"
+          || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })),
       );
       if (visible) {
         P.switchReadyAt = performance.now();
-        mo.disconnect();
+        cleanup();
         done();
         return true;
       }
@@ -415,6 +438,12 @@ function instrumentationScript(readySelector) {
     };
     const mo = new MutationObserver(seen);
     mo.observe(document, { childList: true, subtree: true, attributes: true });
+    // Uma animacao CSS pode revelar a opacidade sem mutacao DOM. Sondar so
+    // durante a troca evita esperar o proximo tick e evita loop no repouso.
+    function poll() {
+      frame = null;
+      if (!finished && !seen()) frame = nativeRaf(poll);
+    }
   };
   // Animacao infinita PERSISTENTE: rodando no comeco E no fim da janela de
   // ocioso (o mesmo objeto). Um pulso de "carregando" que pisca durante uma
@@ -1737,6 +1766,10 @@ function judge(report) {
       continue;
     }
     check(id, "troca de tela: INP p95 ms", step.inpP95, `<= ${BUDGETS.switchInpP95}`, step.inpP95 <= BUDGETS.switchInpP95);
+    if ((id === "pedidos" || id === "mesas") && step.via === "todos-os-modulos") {
+      check(id, "modulo: turno com conteudo visivel p95 ms (proxy)", step.firstPaintP95,
+        `<= ${BUDGETS.criticalModuleReadyTurn}`, step.firstPaintP95 <= BUDGETS.criticalModuleReadyTurn);
+    }
     if (step.firstVisit !== undefined) {
       check(id, "troca de tela: 1o quadro 1a visita ms", step.firstVisit, `<= ${BUDGETS.switchFirstPaintFirstVisit}`, step.firstVisit <= BUDGETS.switchFirstPaintFirstVisit);
     }

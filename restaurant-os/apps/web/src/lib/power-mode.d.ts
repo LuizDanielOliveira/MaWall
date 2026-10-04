@@ -5,7 +5,7 @@ export declare const POWER_PREFERENCE_KEY: "ros-power";
 export declare const POWER_ATTRIBUTE: "data-ros-power";
 
 type PowerEnv = {
-  localStorage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
+  localStorage?: Partial<Pick<Storage, "getItem" | "setItem" | "removeItem">> | null;
   navigator?: {
     platform?: string;
     userAgent?: string;
@@ -41,10 +41,13 @@ export declare function looksLikeMac(
     | undefined,
 ): boolean;
 
+/** A dica mais nova decide; uma resposta superada devolve o modo atual. */
 export declare function startPowerMode(env?: PowerEnv): Promise<PowerMode>;
 
+/** A escolha desta aba vence a persistida, inclusive Automatico. */
 export declare function readPowerPreference(env?: PowerEnv): PowerPreference;
 
+/** Aplica antes de persistir; armazenamento recusado vale ate fechar a aba. */
 export declare function setPowerPreference(
   preference: PowerPreference,
   env?: PowerEnv,

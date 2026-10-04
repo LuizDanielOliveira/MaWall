@@ -360,15 +360,8 @@ export function TableOperationModal({
        * operacao fechando junto. A presenca de um `role="dialog"` no documento
        * e verdade no mesmo instante em que o dialogo existe, sem depender de
        * efeito nenhum — e todo dialogo desta base declara o papel.
-       *
-       * Menos o de uma tela GUARDADA (rodada 3, 04/10/2026,
-       * components/layout/SectionSwap.tsx): o Salao guardado com a gaveta da
-       * mesa aberta continua no DOM, oculto, e calaria o Esc daqui para sempre.
        */
-      const dialogos = document.querySelectorAll('[role="dialog"]');
-      for (const dialogo of dialogos) {
-        if (!dialogo.closest('[data-section-kept="hidden"]')) return;
-      }
+      if (document.querySelector('[role="dialog"]')) return;
       if (customizingProductId) return;
       sairRef.current();
     }

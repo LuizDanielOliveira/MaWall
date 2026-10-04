@@ -27,63 +27,129 @@
  */
 export const LITE_MAP_PIXEL_RATIO = 1.5;
 
-let holders = 0;
-let saved: PropertyDescriptor | undefined;
-let savedTarget: object | null = null;
+type PixelRatioWindow = Window & typeof globalThis;
+type PixelRatioCap = {
+  original: PropertyDescriptor;
+  getter: () => number;
+  leases: Map<symbol, number>;
+  limit: number;
+};
+
+// Uma janela nao pode restaurar o descritor ou soltar o teto de outra.
+const caps = new WeakMap<object, PixelRatioCap>();
+const currentWindow = (): PixelRatioWindow | undefined =>
+  typeof window === "undefined" ? undefined : window;
+const ownsDescriptor = (target: object, cap: PixelRatioCap): boolean => {
+  const descriptor = Object.getOwnPropertyDescriptor(target, "devicePixelRatio");
+  return descriptor?.get === cap.getter && descriptor.set === undefined &&
+    descriptor.configurable === true &&
+    descriptor.enumerable === (cap.original.enumerable ?? true);
+};
+const readDescriptor = (target: object, descriptor: PropertyDescriptor): number => {
+  const value = descriptor.get ? descriptor.get.call(target) : descriptor.value;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 1;
+};
+
+/** Resolucao fisica: o teto de outro mapa nao deve habilitar MSAA numa Retina. */
+export function readMapDevicePixelRatio(target = currentWindow()): number {
+  if (!target) return 1;
+  const cap = caps.get(target);
+  if (cap && ownsDescriptor(target, cap)) return readDescriptor(target, cap.original);
+  const value = target.devicePixelRatio;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 1;
+}
 
 /**
  * Segura o teto e devolve quem o solta (idempotente). Sem janela, sem
- * descritor configuravel ou com o valor ja abaixo do teto, nao muda nada e
- * devolve uma funcao vazia.
+ * descritor configuravel, nao muda nada. O getter acompanha inclusive uma
+ * janela que nasce em 1x e depois vai para uma tela Retina.
  */
 export function holdMapPixelRatioCap(
   limit: number = LITE_MAP_PIXEL_RATIO,
-  target: (Window & typeof globalThis) | undefined = typeof window ===
-  "undefined"
-    ? undefined
-    : window,
+  target: PixelRatioWindow | undefined = currentWindow(),
 ): () => void {
-  if (!target || !(limit > 0)) return () => {};
-  if (holders === 0) {
+  if (!target || !Number.isFinite(limit) || !(limit > 0)) return () => {};
+  let cap = caps.get(target);
+  // Um override externo passa a ser dono. Nao o encobrimos com outro teto.
+  if (cap && !ownsDescriptor(target, cap)) return () => {};
+  if (!cap) {
     const descriptor = Object.getOwnPropertyDescriptor(
       target,
       "devicePixelRatio",
     );
     if (!descriptor || descriptor.configurable === false) return () => {};
-    const read = (): number => {
-      const value = descriptor.get
-        ? (descriptor.get.call(target) as unknown)
-        : descriptor.value;
-      return typeof value === "number" && value > 0 ? value : 1;
+    const state: PixelRatioCap = {
+      original: descriptor,
+      leases: new Map(),
+      limit,
+      getter: () => Math.min(readDescriptor(target, descriptor), state.limit),
     };
-    // Ja abaixo do teto (tela comum): nada a fazer, e nada a desfazer.
-    if (read() <= limit) return () => {};
     try {
       Object.defineProperty(target, "devicePixelRatio", {
         configurable: true,
         enumerable: descriptor.enumerable ?? true,
         // Lido a cada acesso: mover a janela para outro monitor (1x) continua
         // valendo, e o teto so corta para baixo.
-        get: () => Math.min(read(), limit),
+        get: state.getter,
       });
     } catch {
       return () => {};
     }
-    saved = descriptor;
-    savedTarget = target;
+    cap = state;
+    caps.set(target, cap);
   }
-  holders += 1;
+  const token = Symbol();
+  cap.leases.set(token, limit);
+  cap.limit = Math.min(...cap.leases.values());
+  const heldCap = cap;
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    holders -= 1;
-    if (holders > 0 || !saved || !savedTarget) return;
-    try {
-      Object.defineProperty(savedTarget, "devicePixelRatio", saved);
-    } finally {
-      saved = undefined;
-      savedTarget = null;
+    heldCap.leases.delete(token);
+    if (heldCap.leases.size) {
+      heldCap.limit = Math.min(...heldCap.leases.values());
+      return;
     }
+    try {
+      if (ownsDescriptor(target, heldCap)) {
+        Object.defineProperty(target, "devicePixelRatio", heldCap.original);
+      }
+    } catch {
+      // Um terceiro pode travar a propriedade durante a vida do mapa.
+    } finally {
+      caps.delete(target);
+    }
+  };
+}
+
+/** A Activity e a visibilidade soltam a propriedade global sem trabalho por quadro. */
+export function createMapPixelRatioController(options: {
+  target?: PixelRatioWindow;
+  limit?: number;
+  onChange?: () => void;
+} = {}) {
+  let release: (() => void) | null = null;
+  let disposed = false;
+  const hide = () => {
+    if (!release) return;
+    const held = release;
+    release = null;
+    held();
+    options.onChange?.();
+  };
+  return {
+    setVisible(visible: boolean) {
+      if (disposed) return;
+      if (!visible) return hide();
+      if (release) return;
+      release = holdMapPixelRatioCap(options.limit, options.target);
+      options.onChange?.();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      hide();
+    },
   };
 }

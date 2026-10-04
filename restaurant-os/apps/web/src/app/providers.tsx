@@ -1,25 +1,14 @@
-import {
-  notifyManager,
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { AuthProvider } from "../auth/auth-context";
 import { MfaStepUpProvider } from "../auth/MfaStepUpProvider";
 import { onAuthExpired } from "../lib/api";
-import { createFrameNotifyScheduler } from "../lib/query-notify-frame";
 import { RealtimeProvider } from "../realtime/RealtimeProvider";
 import { RosMotionProvider } from "../design-system/v2";
 import { ToastProvider } from "../ui/components";
 import { App } from "./App";
 import { EffectiveFeatureFlagsProvider } from "./feature-flags-context";
 import { SettingsProvider } from "./settings-context";
-
-// As respostas que chegam antes do mesmo quadro avisam os componentes juntas:
-// um render do painel por quadro, e nao um por resposta (2 a 4 renders de
-// 60-170 ms seguidos na abertura no Mac Intel). Aba escondida segue no
-// `setTimeout(0)` de sempre. Porque e limites em lib/query-notify-frame.js.
-notifyManager.setScheduler(createFrameNotifyScheduler());
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -17,8 +17,7 @@ import ts from "typescript";
  *    (`powerPreference`), pelo unico caminho que o GL JS 3.9.0 oferece — o
  *    objeto `mapboxgl.supported.webGLContextAttributes`, que o
  *    `_setupPainter` do Map espalha no `getContext` (lido na fonte carregada,
- *    rodada3/C.md). O Chromium (ui/gl/gl_switches.cc, `kEGLDualGPURendering`,
- *    LIGADO por padrao no Mac) cria esse contexto na GPU dedicada;
+ *    rodada3/C.md). Isto prova o pedido; a GPU real exige medicao no Mac;
  *  - o teto de resolucao do canvas do mapa no modo leve (o GL JS 3.9 nao tem
  *    opcao `pixelRatio`: o canvas segue `window.devicePixelRatio`);
  *  - MSAA so onde compensa, globo so fora do modo leve;
@@ -61,6 +60,8 @@ test("a GPU de alto desempenho e pedida so no Mac, no objeto que o GL JS espalha
   // GL JS sem o objeto (versao futura): nada quebra, nada e inventado.
   assert.equal(preferHighPerformanceGpuOnMac({}, "MacIntel"), false);
   assert.equal(preferHighPerformanceGpuOnMac({ supported: {} }, "MacIntel"), false);
+  const frozen = { supported: { webGLContextAttributes: Object.freeze({}) } };
+  assert.equal(preferHighPerformanceGpuOnMac(frozen, "MacIntel"), false);
   const loader = await read("./mapbox-gl-loader.ts");
   // As duas portas de entrada do SDK (ja carregado e recem-carregado) pedem.
   assert.equal(
@@ -71,7 +72,7 @@ test("a GPU de alto desempenho e pedida so no Mac, no objeto que o GL JS espalha
 });
 
 test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e devolve o original intacto", async () => {
-  const { holdMapPixelRatioCap, LITE_MAP_PIXEL_RATIO } = await importTs(
+  const { holdMapPixelRatioCap, readMapDevicePixelRatio, LITE_MAP_PIXEL_RATIO } = await importTs(
     "./map-pixel-ratio.ts",
   );
   assert.equal(LITE_MAP_PIXEL_RATIO, 1.5);
@@ -87,6 +88,7 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
   Object.defineProperty(win, "devicePixelRatio", original);
   const releaseA = holdMapPixelRatioCap(1.5, win);
   assert.equal(win.devicePixelRatio, 1.5);
+  assert.equal(readMapDevicePixelRatio(win), 2, "MSAA le a resolucao fisica, sem o teto do outro mapa");
   // O segundo mapa leve (minimapa do endereco) divide o mesmo teto.
   const releaseB = holdMapPixelRatioCap(1.5, win);
   // Lido a cada acesso: a janela vai para um monitor 1x e o valor acompanha.
@@ -103,20 +105,78 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
     original.get,
     "o descritor original volta, nao uma copia",
   );
-  // Tela comum (1x): nada a fazer e nada a desfazer.
+  // Um mapa aberto na tela comum tambem acompanha a ida para a Retina.
   screenRatio = 1;
-  const noop = holdMapPixelRatioCap(1.5, win);
+  const releaseMonitor = holdMapPixelRatioCap(1.5, win);
+  assert.equal(win.devicePixelRatio, 1);
+  screenRatio = 2;
+  assert.equal(win.devicePixelRatio, 1.5);
+  releaseMonitor();
   assert.equal(
     Object.getOwnPropertyDescriptor(win, "devicePixelRatio").get,
     original.get,
   );
-  noop();
   // Sem janela, ou propriedade travada: nao muda nada.
   assert.doesNotThrow(() => holdMapPixelRatioCap(1.5, undefined)());
   const locked = {};
   Object.defineProperty(locked, "devicePixelRatio", { value: 2, configurable: false });
   holdMapPixelRatioCap(1.5, locked)();
   assert.equal(locked.devicePixelRatio, 2);
+  for (const limit of [0, -1, NaN, Infinity]) holdMapPixelRatioCap(limit, win)();
+  assert.equal(win.devicePixelRatio, 2);
+});
+
+test("tetos e descritores sao independentes entre janelas e respeitam o menor teto vivo", async () => {
+  const { holdMapPixelRatioCap } = await importTs("./map-pixel-ratio.ts");
+  const winA = {}, winB = {};
+  Object.defineProperty(winA, "devicePixelRatio", { configurable: true, enumerable: false, value: 3, writable: true });
+  Object.defineProperty(winB, "devicePixelRatio", { configurable: true, value: 2 });
+  const originalA = Object.getOwnPropertyDescriptor(winA, "devicePixelRatio");
+  const originalB = Object.getOwnPropertyDescriptor(winB, "devicePixelRatio");
+  const a = holdMapPixelRatioCap(2, winA), smaller = holdMapPixelRatioCap(1.25, winA);
+  const b = holdMapPixelRatioCap(1.5, winB);
+  assert.equal(winA.devicePixelRatio, 1.25); assert.equal(winB.devicePixelRatio, 1.5);
+  smaller(); assert.equal(winA.devicePixelRatio, 2);
+  b(); assert.deepEqual(Object.getOwnPropertyDescriptor(winB, "devicePixelRatio"), originalB);
+  assert.equal(winA.devicePixelRatio, 2, "a outra janela continua com sua concessao");
+  a(); assert.deepEqual(Object.getOwnPropertyDescriptor(winA, "devicePixelRatio"), originalA);
+});
+
+test("a limpeza nunca sobrescreve um override externo configuravel ou travado", async () => {
+  const { holdMapPixelRatioCap, readMapDevicePixelRatio } = await importTs("./map-pixel-ratio.ts");
+  for (const configurable of [true, false]) {
+    const win = {};
+    Object.defineProperty(win, "devicePixelRatio", { configurable: true, value: 2 });
+    const releaseA = holdMapPixelRatioCap(1.5, win), releaseB = holdMapPixelRatioCap(1.5, win);
+    Object.defineProperty(win, "devicePixelRatio", { configurable, get: () => 2.5 });
+    const external = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
+    assert.equal(readMapDevicePixelRatio(win), 2.5);
+    const noOverride = holdMapPixelRatioCap(1, win);
+    assert.equal(win.devicePixelRatio, 2.5);
+    noOverride(); releaseA(); assert.doesNotThrow(releaseB); releaseB();
+    assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external);
+    // Uma concessao nova pode usar o descritor externo so depois da limpeza.
+    const fresh = holdMapPixelRatioCap(1.5, win);
+    assert.equal(win.devicePixelRatio, configurable ? 1.5 : 2.5);
+    fresh(); assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external);
+  }
+});
+
+test("ocultar, reativar e desmontar a superficie solta e recupera o DPR sem polling", async () => {
+  const { createMapPixelRatioController } = await importTs("./map-pixel-ratio.ts");
+  const win = {}; let changes = 0;
+  Object.defineProperty(win, "devicePixelRatio", { configurable: true, get: () => 2 });
+  const original = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
+  const ratio = createMapPixelRatioController({ target: win, onChange: () => changes++ });
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original);
+  ratio.setVisible(false); assert.equal(changes, 0);
+  ratio.setVisible(true); ratio.setVisible(true);
+  assert.equal(win.devicePixelRatio, 1.5); assert.equal(changes, 1);
+  ratio.setVisible(false); ratio.setVisible(false);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original); assert.equal(changes, 2);
+  ratio.setVisible(true); assert.equal(win.devicePixelRatio, 1.5);
+  ratio.dispose(); ratio.dispose(); ratio.setVisible(true);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original); assert.equal(changes, 4);
 });
 
 test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, globo so fora do modo leve, teto de resolucao so no leve", async () => {
@@ -124,10 +184,11 @@ test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, globo so fora do
   // MSAA decidido no nascimento (o contexto nao troca depois).
   assert.match(
     map,
-    /const msaa =\s*!liteAtBirth &&\s*!\(\(typeof window\.devicePixelRatio === "number"\s*\? window\.devicePixelRatio\s*: 1\) >= 2\);/,
+    /const msaa = !liteAtBirth && readMapDevicePixelRatio\(\) < 2;/,
   );
   assert.match(map, /antialias: msaa,/);
   assert.doesNotMatch(map, /antialias: true/);
+  assert.match(map, /repaint: false,/);
   // Projecao: nasce pelo modo e o acompanha sem recriar o Map.
   assert.match(map, /projection: liteAtBirth \? "mercator" : "globe",/);
   assert.match(
@@ -139,11 +200,15 @@ test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, globo so fora do
     map,
     /resumed\?\.pitch \?\? \(perspectiveRef\.current === "tilted" \? 48 : 0\)/,
   );
-  // O teto de resolucao existe SO enquanto o mapa leve vive.
+  // O teto de resolucao existe SO enquanto o mapa leve esta visivel.
   assert.match(
     map,
-    /if \(!map \|\| !lite \|\| liveMapRef\.current !== map\) return;\s*const release = holdMapPixelRatioCap\(\);/,
+    /if \(!map \|\| !lite \|\| liveMapRef\.current !== map\) return;/,
   );
+  assert.match(map, /const ratio = createMapPixelRatioController\(\{ onChange: refit \}\);/);
+  assert.match(map, /document\.addEventListener\("visibilitychange", syncVisibility\);/);
+  assert.match(map, /document\.removeEventListener\("visibilitychange", syncVisibility\);\s*ratio\.dispose\(\);/);
+  assert.match(map, /\}, \[map, lite, surfaceVisible\]\);/);
   // O aparelho que se declarou fraco nasce leve (o contexto WebGL e decidido
   // no nascimento).
   assert.match(

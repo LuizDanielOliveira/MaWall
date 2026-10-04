@@ -97,6 +97,7 @@ export interface MapboxMapOptions {
   attributionControl?: boolean | { compact?: boolean };
   cooperativeGestures?: boolean;
   antialias?: boolean;
+  repaint?: boolean;
   logoPosition?: string;
   fadeDuration?: number;
 }
@@ -247,8 +248,13 @@ export function preferHighPerformanceGpuOnMac(
   if (!/^Mac/.test(platform)) return false;
   const attributes = gl.supported?.webGLContextAttributes;
   if (!attributes) return false;
-  attributes.powerPreference = "high-performance";
-  return true;
+  try {
+    attributes.powerPreference = "high-performance";
+    return attributes.powerPreference === "high-performance";
+  } catch {
+    // Um SDK de terceiro pode congelar o objeto; isso nao impede abrir o mapa.
+    return false;
+  }
 }
 
 function ensureStylesheet(): void {

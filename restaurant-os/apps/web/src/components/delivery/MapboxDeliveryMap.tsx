@@ -42,7 +42,7 @@ import {
   type MapBusyFlag,
 } from "../../lib/map-busy";
 import { mapDiagnostics } from "../../lib/map-diagnostics";
-import { holdMapPixelRatioCap } from "../../lib/map-pixel-ratio";
+import { createMapPixelRatioController, readMapDevicePixelRatio } from "../../lib/map-pixel-ratio";
 import { isLowPowerMode } from "../../design-system/v2/theme";
 import {
   applyMapQualityAttribute,
@@ -1494,11 +1494,7 @@ export const MapboxDeliveryMap = memo(
          *    que o GL JS monta sozinho.
          */
         const liteAtBirth = liteRef.current;
-        const msaa =
-          !liteAtBirth &&
-          !((typeof window.devicePixelRatio === "number"
-            ? window.devicePixelRatio
-            : 1) >= 2);
+        const msaa = !liteAtBirth && readMapDevicePixelRatio() < 2;
         let created: MapboxMap;
         try {
           created = new gl.Map({
@@ -1512,6 +1508,8 @@ export const MapboxDeliveryMap = memo(
             projection: liteAtBirth ? "mercator" : "globe",
             attributionControl: { compact: true },
             antialias: msaa,
+            // O SDK desenha por dados/gestos; nunca pede quadros de depuracao.
+            repaint: false,
             logoPosition: "bottom-right",
             // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
             fadeDuration: 150,
@@ -1859,28 +1857,35 @@ export const MapboxDeliveryMap = memo(
       /*
        * RESOLUCAO DO CANVAS NO MODO LEVE (04/10/2026, lib/map-pixel-ratio.ts).
        * O GL JS 3.9 nao tem opcao `pixelRatio`: o teto e posto no
-       * `devicePixelRatio` enquanto este mapa leve vive, e o `resize()` faz o
+       * `devicePixelRatio` enquanto este mapa leve esta visivel, e o `resize()` faz o
        * canvas renascer a 1,5x (no Mac Retina: ~44% menos pixels por quadro).
        * Saindo do modo leve (ou do mapa), o valor original volta e o canvas
        * volta a 2x. So `resize`: nada e recriado, a camera nao se mexe.
        */
       useEffect(() => {
         if (!map || !lite || liveMapRef.current !== map) return;
-        const release = holdMapPixelRatioCap();
+        const visible = () =>
+          gpsMotionPreferences.current.surfaceVisible &&
+          document.visibilityState !== "hidden" &&
+          (hostRef.current?.clientWidth ?? 0) > 0 &&
+          (hostRef.current?.clientHeight ?? 0) > 0;
         const refit = () => {
-          if (liveMapRef.current !== map) return;
+          if (liveMapRef.current !== map || !visible()) return;
           try {
             map.resize();
           } catch {
             // Map em desmontagem: o proximo resize do observador corrige.
           }
         };
-        refit();
+        const ratio = createMapPixelRatioController({ onChange: refit });
+        const syncVisibility = () => ratio.setVisible(visible());
+        document.addEventListener("visibilitychange", syncVisibility);
+        syncVisibility();
         return () => {
-          release();
-          refit();
+          document.removeEventListener("visibilitychange", syncVisibility);
+          ratio.dispose();
         };
-      }, [map, lite]);
+      }, [map, lite, surfaceVisible]);
 
       /*
        * A PROJECAO SEGUE O MODO LEVE DEPOIS DO NASCIMENTO (04/10/2026). O Map

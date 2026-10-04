@@ -50,6 +50,25 @@ export const POWER_PREFERENCE_KEY = "ros-power";
 export const POWER_ATTRIBUTE = "data-ros-power";
 
 /**
+ * A escolha vale nesta aba mesmo quando o navegador bloqueia armazenamento.
+ * `auto` tambem e uma escolha: precisa vencer um `full`/`lite` antigo que um
+ * removeItem recusado deixou no disco. A chave fraca separa ambientes/janelas
+ * sem prender nenhum deles; o epoch impede uma dica antiga de reaplicar modo.
+ *
+ * @type {WeakMap<object, { preference?: "auto" | "full" | "lite", epoch: number, mode: "full" | "lite" }>}
+ */
+const runtimeStates = new WeakMap();
+
+function runtimeOf(env) {
+  let state = runtimeStates.get(env);
+  if (!state) {
+    state = { epoch: 0, mode: "full" };
+    runtimeStates.set(env, state);
+  }
+  return state;
+}
+
+/**
  * A tabela de decisao, pura (testada caso a caso em power-mode.test.mjs).
  *
  * @param {string | null | undefined} stored preferencia gravada
@@ -91,7 +110,7 @@ function looksLikeIpad(nav) {
 
 function readStored(env) {
   try {
-    const value = env.localStorage?.getItem(POWER_PREFERENCE_KEY) ?? null;
+    const value = env.localStorage?.getItem?.(POWER_PREFERENCE_KEY) ?? null;
     return value === "full" || value === "lite" ? value : null;
   } catch {
     // Armazenamento bloqueado: segue o automatico.
@@ -99,45 +118,65 @@ function readStored(env) {
   }
 }
 
+function preferenceOf(env, state) {
+  return state.preference ?? readStored(env) ?? "auto";
+}
+
 /**
  * A raiz so ganha o atributo no modo leve: no modo cheio ela fica identica ao
  * que sempre foi (e o atributo sai, para a troca ao vivo em Configuracoes).
  */
-function apply(env, mode) {
+function apply(env, mode, state) {
   const root = env.document?.documentElement;
   if (mode === "lite") root?.setAttribute(POWER_ATTRIBUTE, "lite");
   else root?.removeAttribute?.(POWER_ATTRIBUTE);
+  state.mode = mode;
   return mode;
 }
 
 /**
  * Liga o modo do aparelho. A preferencia gravada aplica na hora; no Mac sem
- * preferencia, o automatico pergunta a arquitetura (dica de alta entropia),
- * que chega em milissegundos e nunca segura o boot.
+ * preferencia, o automatico comeca leve e pergunta a arquitetura (dica de
+ * alta entropia). Uma dica pendente nunca segura o boot, e so a resposta da
+ * chamada mais nova pode trocar esse modo pelo cheio de um chip Apple.
  *
  * @param {object} [env]
  * @returns {Promise<"full" | "lite">}
  */
 export function startPowerMode(env = globalThis) {
-  const stored = readStored(env);
+  const state = runtimeOf(env);
+  const epoch = ++state.epoch;
+  const stored = preferenceOf(env, state);
   const nav = env.navigator;
-  if (stored || !looksLikeMac(nav)) {
-    return Promise.resolve(apply(env, resolvePowerMode(stored, null)));
+  if (stored !== "auto" || !looksLikeMac(nav)) {
+    return Promise.resolve(apply(env, resolvePowerMode(stored, null), state));
   }
   if (looksLikeIpad(nav)) {
-    return Promise.resolve(apply(env, resolvePowerMode(null, { platform: "macOS", architecture: "arm" })));
+    return Promise.resolve(apply(env, "full", state));
   }
+  // A dica pode nunca chegar (Brave, politica do navegador). O Mac sem prova
+  // positiva de chip Apple ja recebe o leve, antes de qualquer promessa.
+  apply(env, "lite", state);
   const data = nav?.userAgentData;
   if (typeof data?.getHighEntropyValues !== "function") {
-    // Safari e Firefox: nenhum jeito de saber o chip. Leve, ja no boot.
-    return Promise.resolve(apply(env, resolvePowerMode(null, { platform: "macOS" })));
+    return Promise.resolve(state.mode);
   }
+  const settle = (architecture) => {
+    // Uma escolha ou um boot novo tomou o lugar desta pergunta. Nem o
+    // atributo nem o resultado devolvido ao chamador recuperam o modo velho.
+    if (state.epoch !== epoch) return state.mode;
+    return apply(
+      env,
+      resolvePowerMode(preferenceOf(env, state), { platform: "macOS", architecture }),
+      state,
+    );
+  };
   return Promise.resolve()
     .then(() => data.getHighEntropyValues(["architecture"]))
     .then(
-      (hints) => apply(env, resolvePowerMode(readStored(env), { platform: "macOS", architecture: hints?.architecture })),
+      (hints) => settle(hints?.architecture),
       // Dica recusada: a mesma resposta de quem nao tem a dica.
-      () => apply(env, resolvePowerMode(readStored(env), { platform: "macOS" })),
+      () => settle(undefined),
     );
 }
 
@@ -148,7 +187,7 @@ export function startPowerMode(env = globalThis) {
  * @returns {"auto" | "lite" | "full"}
  */
 export function readPowerPreference(env = globalThis) {
-  return readStored(env) ?? "auto";
+  return preferenceOf(env, runtimeOf(env));
 }
 
 /**
@@ -160,17 +199,19 @@ export function readPowerPreference(env = globalThis) {
  * @returns {Promise<"full" | "lite">} o modo que ficou valendo
  */
 export function setPowerPreference(preference, env = globalThis) {
+  const state = runtimeOf(env);
+  state.preference = preference === "lite" || preference === "full" ? preference : "auto";
+  // Aplicar vem antes de persistir: getter/set/remove podem falhar ou estar
+  // ausentes, sem desfazer a escolha nem deixar uma dica anterior vence-la.
+  const applied = startPowerMode(env);
   try {
-    if (preference === "lite" || preference === "full") {
-      env.localStorage?.setItem(POWER_PREFERENCE_KEY, preference);
+    if (state.preference === "lite" || state.preference === "full") {
+      env.localStorage?.setItem?.(POWER_PREFERENCE_KEY, state.preference);
     } else {
-      env.localStorage?.removeItem(POWER_PREFERENCE_KEY);
+      env.localStorage?.removeItem?.(POWER_PREFERENCE_KEY);
     }
   } catch {
-    // Armazenamento bloqueado: vale so ate fechar a aba.
-    if (preference === "lite" || preference === "full") {
-      return Promise.resolve(apply(env, preference));
-    }
+    // A escolha ja vale na memoria desta aba; so a persistencia foi recusada.
   }
-  return startPowerMode(env);
+  return applied;
 }

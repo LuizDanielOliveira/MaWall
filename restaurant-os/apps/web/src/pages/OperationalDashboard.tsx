@@ -487,8 +487,8 @@ export function OperationalDashboard() {
    * o como (efeitos desmontados, foco, leitor de tela) em SectionSwap.tsx.
    *
    * O conjunto guardado e DESTA identidade: filial, sessao e autorizacao. Se
-   * qualquer uma muda, nenhuma tela escondida sobrevive — so a ativa segue,
-   * exatamente como antes —, e a proxima visita recomeca a lista do zero.
+   * qualquer uma muda, as telas (inclusive a ativa) nascem na identidade nova.
+   * Um estado local ou resposta pendente da anterior nao acompanha a troca.
    */
   const keepAliveIdentity = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`;
   const [keptSections, setKeptSections] = useState<{
@@ -2349,6 +2349,7 @@ export function OperationalDashboard() {
           {/* So a ativa renderiza: as guardadas ficam com o ultimo render
               delas (SectionSwap), e o `null` aqui e ignorado. */}
           <SectionSwap
+            key={keepAliveIdentity}
             handleRef={sectionSwapRef}
             activeKey={activeSection}
             sections={renderedKeptSections(
