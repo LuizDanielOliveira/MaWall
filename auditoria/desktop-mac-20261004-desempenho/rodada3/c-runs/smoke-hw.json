@@ -1,0 +1,132 @@
+{
+  "when": "2026-10-04T17:57:35.365Z",
+  "chromeArgs": "",
+  "cpu": "4",
+  "arms": [
+    "antes",
+    "wip"
+  ],
+  "modes": [
+    "lite",
+    "full"
+  ],
+  "runs": [
+    {
+      "arm": "antes",
+      "mode": "lite",
+      "rep": 0,
+      "served": {
+        "style": 0,
+        "fonts": 0,
+        "other": 0,
+        "passed": 0,
+        "urls": []
+      },
+      "mapState": null,
+      "verify": {
+        "rosPower": "lite",
+        "mapQuality": "full",
+        "supportedAttributes": null,
+        "contexts": [],
+        "mapOptions": [],
+        "projection": null,
+        "pitch": null,
+        "zoom": null,
+        "canvas": null,
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "",
+          "setupUsesSupportedAttributes": false,
+          "resizeCanvas": "",
+          "contextCreateOptions": null
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 10056,
+        "framesPerSec": 0.1,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 0.5,
+        "gpuProcessPct": 0.6,
+        "rendererProcessPct": 100.6,
+        "cpuMs": {
+          "browser": 46,
+          "renderer": 10118,
+          "GPU": 65,
+          "network.mojom.NetworkService": 1,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 1,
+          "tracing.mojom.TracingService": 65
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "skipped": "sem ponto livre do mapa"
+      }
+    },
+    {
+      "arm": "wip",
+      "mode": "lite",
+      "rep": 0,
+      "served": {
+        "style": 0,
+        "fonts": 0,
+        "other": 0,
+        "passed": 0,
+        "urls": []
+      },
+      "mapState": null,
+      "verify": {
+        "rosPower": "lite",
+        "mapQuality": "full",
+        "supportedAttributes": null,
+        "contexts": [],
+        "mapOptions": [],
+        "projection": null,
+        "pitch": null,
+        "zoom": null,
+        "canvas": null,
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "",
+          "setupUsesSupportedAttributes": false,
+          "resizeCanvas": "",
+          "contextCreateOptions": null
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 10281,
+        "framesPerSec": 0.1,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 1.4,
+        "gpuProcessPct": 1.1,
+        "rendererProcessPct": 90.6,
+        "cpuMs": {
+          "browser": 55,
+          "renderer": 9313,
+          "GPU": 114,
+          "network.mojom.NetworkService": 1,
+          "storage.mojom.StorageService": 0,
+          "audio.mojom.AudioService": 1,
+          "tracing.mojom.TracingService": 106
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "skipped": "sem ponto livre do mapa"
+      }
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95"
+}

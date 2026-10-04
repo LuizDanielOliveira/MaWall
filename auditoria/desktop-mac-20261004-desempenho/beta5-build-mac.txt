@@ -192,3 +192,31 @@ signing bundle at /build/app/dist/mac/MaWall.app into /build/app/dist/mac/MaWall
 signing main executable Contents/MacOS/MaWall
 
 $ python3 -c <ZIP_PY> /build/app/dist/mac/MaWall.app /build/zips/MaWall-0.1.0-beta.5-macos-x64.zip
+
+$ unzip -q /build/zips/MaWall-0.1.0-beta.5-macos-x64.zip -d /build/check/x64
+
+MaWall-0.1.0-beta.5-macos-x64.zip: 135723857 bytes, SHA-256 72a552f741ec829526e1a81eaa7b0767862f2adcac7b08d4df0ce7e458eea87c
+  13 Mach-O x64 ad-hoc válidos, 9 bundles, 248 recursos conferidos, 14 links
+
+Pronto em dist:
+{
+  "schema": 1,
+  "platform": "macos",
+  "channel": "piloto",
+  "version": "0.1.0-beta.5",
+  "builtAt": "2026-10-04T16:41:00.512Z",
+  "publishedAt": null,
+  "signed": false,
+  "adhoc": true,
+  "minimumSystemVersion": "13.0",
+  "arm64": {
+    "name": "MaWall-0.1.0-beta.5-macos-arm64.zip",
+    "bytes": 130114437,
+    "sha256": "72e2d2805ac3fb2136ec69e4b79f66f0a90cfc210a203c76b92aaf0109744e5c"
+  },
+  "x64": {
+    "name": "MaWall-0.1.0-beta.5-macos-x64.zip",
+    "bytes": 135723857,
+    "sha256": "72a552f741ec829526e1a81eaa7b0767862f2adcac7b08d4df0ce7e458eea87c"
+  }
+}
