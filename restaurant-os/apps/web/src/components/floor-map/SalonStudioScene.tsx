@@ -1,7 +1,7 @@
 import studioMaterialTokens from './studio-materials/studio-scene.json';
 import { useTranslation } from 'react-i18next';
 import { studioT } from '../../i18n/studio-copy';
-import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { AdaptiveDpr, Html, OrbitControls } from '@react-three/drei';
 import { StudioLabelLayer } from './StudioLabelLayer';
@@ -47,16 +47,22 @@ async function createStudioPreviewRenderer(defaultProps: StudioRendererDefaults)
  * O SALAO 3D NO MODO LEVE (04/10/2026, `html[data-ros-power="lite"]`, ligado
  * por lib/power-mode.js no Mac com GPU fraca). A cena ja so desenha sob
  * demanda; o que sobra e o custo de CADA quadro na GPU integrada com tela
- * Retina. Dois cortes, lidos na montagem (o contexto WebGL nao troca depois):
+ * Retina. A resolucao acompanha o atributo ao vivo e ao reativar Activity;
+ * so os atributos do contexto WebGL sao escolhidos na montagem:
  *  - resolucao 1x em vez de ate 1,5x: 2,25x menos pixels por quadro;
  *  - sem MSAA (`antialias`): na Intel o proprio Chromium marca "MSAA is
  *    slow" (workaround `msaa_is_slow`, visto no brave://gpu do dono).
- * Fora do modo leve nada muda. Lido do atributo e nao de
+ * Lido do atributo e nao de
  * design-system/v2/theme: o estudio tambem e empacotado sozinho
  * (vite.studio.config.ts) e nao precisa arrastar o tema para isso.
  */
-function studioLiteAtMount(): boolean {
+function readStudioLite(): boolean {
   return typeof document !== 'undefined' && document.documentElement.getAttribute('data-ros-power') === 'lite';
+}
+function subscribeStudioLite(onChange: () => void) {
+  const observer = new window.MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ros-power'] });
+  return () => observer.disconnect();
 }
 
 export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
@@ -361,12 +367,14 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   const theme = useStudioTheme();
   const { onRendererUnavailable } = props;
   const markUnavailable = useCallback(() => setRendererFailed(true), []);
-  const [lite] = useState(studioLiteAtMount);
+  const lite = useSyncExternalStore(subscribeStudioLite, readStudioLite, () => false);
+  // DPR muda no renderer existente; a factory de contexto mantem sua identidade.
+  const [rendererLiteAtMount] = useState(readStudioLite);
   const rendererFactory = useMemo(() => {
     const base = props.requireWebGL ? createStudioWebGLRenderer : createStudioPreviewRenderer;
-    const factory = lite ? (defaults: StudioRendererDefaults) => base({ ...defaults, antialias: false }) : base;
+    const factory = rendererLiteAtMount ? (defaults: StudioRendererDefaults) => base({ ...defaults, antialias: false }) : base;
     return guardStudioRendererFactory(factory, markUnavailable);
-  }, [props.requireWebGL, markUnavailable, lite]);
+  }, [props.requireWebGL, markUnavailable, rendererLiteAtMount]);
   useEffect(() => { if (rendererFailed) onRendererUnavailable?.(); }, [rendererFailed, onRendererUnavailable]);
   const roomObjects = useMemo(() => props.document.objects.filter((o) => o.appearance.roomId === props.room.id), [props.document.objects, props.room.id]);
   // A camera request keeps its own immutable snapshot. Dragging or resizing the
