@@ -284,7 +284,10 @@ const SNAPSHOT = `(() => {
     if (el.closest("script,style,head,noscript")) continue;
     const key = pathOf(el) + "|" + (typeof el.className === "string" ? el.className : el.getAttribute("class") || "");
     const entry = { s: read(getComputedStyle(el)) };
-    for (const pseudo of ["::before", "::after", "::marker", "::placeholder"]) {
+    // ::selection entra: a reescrita do destaque (regra na raiz + heranca de
+    // destaque do Chrome 134+) tem de dar a MESMA cor de selecao em todo
+    // elemento.
+    for (const pseudo of ["::before", "::after", "::marker", "::placeholder", "::selection"]) {
       const cs = getComputedStyle(el, pseudo);
       if (pseudo === "::marker" && cs.content === "normal" && getComputedStyle(el).display !== "list-item") continue;
       if ((pseudo === "::before" || pseudo === "::after") && (cs.content === "none" || cs.content === "normal")) continue;

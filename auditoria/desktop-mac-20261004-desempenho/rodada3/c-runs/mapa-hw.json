@@ -1,0 +1,1098 @@
+{
+  "when": "2026-10-04T18:14:25.706Z",
+  "chromeArgs": "",
+  "cpu": "4",
+  "arms": [
+    "antes",
+    "depois"
+  ],
+  "modes": [
+    "lite",
+    "full"
+  ],
+  "runs": [
+    {
+      "arm": "antes",
+      "mode": "lite",
+      "rep": 0,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=10170HZkYuM3P&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": "lite",
+        "mapQuality": "full",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": true,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": true,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "default",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": true,
+            "projection": "globe",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "globe",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 10058,
+        "framesPerSec": 0,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 0.4,
+        "gpuProcessPct": 0.5,
+        "rendererProcessPct": 99.4,
+        "cpuMs": {
+          "browser": 51,
+          "renderer": 9996,
+          "GPU": 46,
+          "network.mojom.NetworkService": 3,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 1,
+          "tracing.mojom.TracingService": 59
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 8671,
+        "frames": 222,
+        "mapFrames": 221,
+        "framesPerSec": 25.6,
+        "mainPct": 14.5,
+        "gpuMs": 814,
+        "gpuMsPerMapFrame": 3.7,
+        "gpuMsPerFrame": 3.7,
+        "rendererMs": 10671,
+        "cpuMs": {
+          "browser": 727,
+          "renderer": 10671,
+          "GPU": 814,
+          "network.mojom.NetworkService": 5,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 54,
+          "tracing.mojom.TracingService": 1585
+        }
+      }
+    },
+    {
+      "arm": "depois",
+      "mode": "lite",
+      "rep": 0,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=101LvqZSviPXw&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": "lite",
+        "mapQuality": "lite",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true,
+          "powerPreference": "high-performance"
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": false,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "powerPreference": "high-performance",
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": false,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "high-performance",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": false,
+            "projection": "mercator",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "mercator",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 1.5,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 10086,
+        "framesPerSec": 0.1,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 0.5,
+        "gpuProcessPct": 0.5,
+        "rendererProcessPct": 99.8,
+        "cpuMs": {
+          "browser": 49,
+          "renderer": 10070,
+          "GPU": 48,
+          "network.mojom.NetworkService": 7,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 0,
+          "tracing.mojom.TracingService": 56
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 9277,
+        "frames": 203,
+        "mapFrames": 202,
+        "framesPerSec": 21.9,
+        "mainPct": 13.7,
+        "gpuMs": 779,
+        "gpuMsPerMapFrame": 3.9,
+        "gpuMsPerFrame": 3.8,
+        "rendererMs": 11358,
+        "cpuMs": {
+          "browser": 828,
+          "renderer": 11358,
+          "GPU": 779,
+          "network.mojom.NetworkService": 10,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 59,
+          "tracing.mojom.TracingService": 1950
+        }
+      }
+    },
+    {
+      "arm": "antes",
+      "mode": "full",
+      "rep": 0,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=101oo53RXdIz0&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": null,
+        "mapQuality": "full",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": true,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": true,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "default",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": true,
+            "projection": "globe",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "globe",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [
+        "label.rd-triage-search => blur(10px)",
+        "section.rd-panel.rd-glass => blur(10px)"
+      ],
+      "idle": {
+        "windowMs": 14553,
+        "framesPerSec": 42.5,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 6.6,
+        "gpuProcessPct": 10.4,
+        "rendererProcessPct": 112,
+        "cpuMs": {
+          "browser": 1081,
+          "renderer": 16295,
+          "GPU": 1509,
+          "network.mojom.NetworkService": 0,
+          "storage.mojom.StorageService": 0,
+          "audio.mojom.AudioService": 0,
+          "tracing.mojom.TracingService": 2892
+        },
+        "infinitePersistent": [
+          "rd-origin-radar @ div.rd-pin.rd-pin-origin::before",
+          "rd-v2-route-flow @ line"
+        ],
+        "runningAtEnd": [
+          "rd-origin-radar xinf @ div.rd-pin.rd-pin-origin::before",
+          "rd-v2-route-flow xinf @ line"
+        ]
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 10310,
+        "frames": 222,
+        "mapFrames": 174,
+        "framesPerSec": 21.5,
+        "mainPct": 17.1,
+        "gpuMs": 1836,
+        "gpuMsPerMapFrame": 10.6,
+        "gpuMsPerFrame": 8.3,
+        "rendererMs": 13227,
+        "cpuMs": {
+          "browser": 931,
+          "renderer": 13227,
+          "GPU": 1836,
+          "network.mojom.NetworkService": 8,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 66,
+          "tracing.mojom.TracingService": 2025
+        }
+      }
+    },
+    {
+      "arm": "depois",
+      "mode": "full",
+      "rep": 0,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=101pxGq086Iqs&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": null,
+        "mapQuality": "full",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true,
+          "powerPreference": "high-performance"
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": false,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "powerPreference": "high-performance",
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": false,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "high-performance",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": false,
+            "projection": "globe",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "globe",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 12576,
+        "framesPerSec": 0.1,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 3.9,
+        "gpuProcessPct": 3.4,
+        "rendererProcessPct": 107,
+        "cpuMs": {
+          "browser": 588,
+          "renderer": 13451,
+          "GPU": 422,
+          "network.mojom.NetworkService": 1,
+          "storage.mojom.StorageService": 0,
+          "audio.mojom.AudioService": 0,
+          "tracing.mojom.TracingService": 1757
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 8600,
+        "frames": 184,
+        "mapFrames": 183,
+        "framesPerSec": 21.4,
+        "mainPct": 14.3,
+        "gpuMs": 769,
+        "gpuMsPerMapFrame": 4.2,
+        "gpuMsPerFrame": 4.2,
+        "rendererMs": 10577,
+        "cpuMs": {
+          "browser": 677,
+          "renderer": 10577,
+          "GPU": 769,
+          "network.mojom.NetworkService": 9,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 53,
+          "tracing.mojom.TracingService": 1458
+        }
+      }
+    },
+    {
+      "arm": "depois",
+      "mode": "lite",
+      "rep": 1,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=101HREpkjuyvT&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": null,
+        "mapQuality": "full",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true,
+          "powerPreference": "high-performance"
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": false,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "powerPreference": "high-performance",
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": false,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "high-performance",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": false,
+            "projection": "globe",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "globe",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 12540,
+        "framesPerSec": 0.1,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 3.9,
+        "gpuProcessPct": 3.2,
+        "rendererProcessPct": 107.1,
+        "cpuMs": {
+          "browser": 623,
+          "renderer": 13426,
+          "GPU": 402,
+          "network.mojom.NetworkService": 2,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 1,
+          "tracing.mojom.TracingService": 1703
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 8953,
+        "frames": 220,
+        "mapFrames": 219,
+        "framesPerSec": 24.6,
+        "mainPct": 14.6,
+        "gpuMs": 840,
+        "gpuMsPerMapFrame": 3.8,
+        "gpuMsPerFrame": 3.8,
+        "rendererMs": 11071,
+        "cpuMs": {
+          "browser": 759,
+          "renderer": 11071,
+          "GPU": 840,
+          "network.mojom.NetworkService": 5,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 53,
+          "tracing.mojom.TracingService": 1600
+        }
+      }
+    },
+    {
+      "arm": "antes",
+      "mode": "lite",
+      "rep": 1,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=101FTpN9xhvn4&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": null,
+        "mapQuality": "full",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": true,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": true,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "default",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": true,
+            "projection": "globe",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "globe",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [
+        "label.rd-triage-search => blur(10px)",
+        "section.rd-panel.rd-glass => blur(10px)"
+      ],
+      "idle": {
+        "windowMs": 15029,
+        "framesPerSec": 39.5,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 8.9,
+        "gpuProcessPct": 13.2,
+        "rendererProcessPct": 115.7,
+        "cpuMs": {
+          "browser": 1151,
+          "renderer": 17391,
+          "GPU": 1991,
+          "network.mojom.NetworkService": 1,
+          "storage.mojom.StorageService": 0,
+          "audio.mojom.AudioService": 0,
+          "tracing.mojom.TracingService": 3422
+        },
+        "infinitePersistent": [
+          "rd-origin-radar @ div.rd-pin.rd-pin-origin::before",
+          "rd-v2-route-flow @ line"
+        ],
+        "runningAtEnd": [
+          "rd-origin-radar xinf @ div.rd-pin.rd-pin-origin::before",
+          "rd-v2-route-flow xinf @ line"
+        ]
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 10155,
+        "frames": 303,
+        "mapFrames": 197,
+        "framesPerSec": 29.8,
+        "mainPct": 16.8,
+        "gpuMs": 1586,
+        "gpuMsPerMapFrame": 8.1,
+        "gpuMsPerFrame": 5.2,
+        "rendererMs": 13082,
+        "cpuMs": {
+          "browser": 973,
+          "renderer": 13082,
+          "GPU": 1586,
+          "network.mojom.NetworkService": 7,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 68,
+          "tracing.mojom.TracingService": 2545
+        }
+      }
+    },
+    {
+      "arm": "depois",
+      "mode": "full",
+      "rep": 1,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=101ikd41ppPZ7&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": null,
+        "mapQuality": "full",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true,
+          "powerPreference": "high-performance"
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": false,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "powerPreference": "high-performance",
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": false,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "high-performance",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": false,
+            "projection": "globe",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "globe",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 15440,
+        "framesPerSec": 0.1,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 7.8,
+        "gpuProcessPct": 6.4,
+        "rendererProcessPct": 97.8,
+        "cpuMs": {
+          "browser": 773,
+          "renderer": 15098,
+          "GPU": 989,
+          "network.mojom.NetworkService": 1,
+          "storage.mojom.StorageService": 0,
+          "audio.mojom.AudioService": 1,
+          "tracing.mojom.TracingService": 2972
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 45027,
+        "frames": 139,
+        "mapFrames": 138,
+        "framesPerSec": 3.1,
+        "mainPct": 7.4,
+        "gpuMs": 2617,
+        "gpuMsPerMapFrame": 19,
+        "gpuMsPerFrame": 18.8,
+        "rendererMs": 43831,
+        "cpuMs": {
+          "browser": 2180,
+          "renderer": 43831,
+          "GPU": 2617,
+          "network.mojom.NetworkService": 13,
+          "storage.mojom.StorageService": 3,
+          "audio.mojom.AudioService": 273,
+          "tracing.mojom.TracingService": 7203
+        }
+      }
+    },
+    {
+      "arm": "antes",
+      "mode": "full",
+      "rep": 1,
+      "served": {
+        "style": 1,
+        "fonts": 13,
+        "other": 5,
+        "passed": 2,
+        "urls": [
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json?secure&access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://events.mapbox.com/events/v2?access_token=…",
+          "https://api.mapbox.com/map-sessions/v1?sku=1019Na9UXru9Y&access_token=…"
+        ]
+      },
+      "mapState": {
+        "loaded": true,
+        "canvas": true
+      },
+      "verify": {
+        "version": "3.9.0",
+        "rosPower": null,
+        "mapQuality": "lite",
+        "supportedAttributes": {
+          "antialias": false,
+          "alpha": true,
+          "stencil": true,
+          "depth": true
+        },
+        "contexts": [
+          {
+            "type": "webgl2",
+            "cls": "mapboxgl-canvas",
+            "requested": {
+              "antialias": true,
+              "alpha": true,
+              "stencil": true,
+              "depth": true,
+              "failIfMajorPerformanceCaveat": false,
+              "preserveDrawingBuffer": false
+            },
+            "actual": {
+              "alpha": true,
+              "antialias": true,
+              "depth": true,
+              "desynchronized": false,
+              "failIfMajorPerformanceCaveat": false,
+              "powerPreference": "default",
+              "premultipliedAlpha": true,
+              "preserveDrawingBuffer": false,
+              "stencil": true,
+              "xrCompatible": false
+            }
+          }
+        ],
+        "mapOptions": [
+          {
+            "antialias": true,
+            "projection": "globe",
+            "pitch": 0,
+            "dprAtBirth": 2
+          }
+        ],
+        "projection": "globe",
+        "pitch": 0,
+        "zoom": 13.62,
+        "canvas": {
+          "width": 2720,
+          "height": 1644,
+          "cssWidth": 1360,
+          "cssHeight": 821,
+          "ratio": 2
+        },
+        "devicePixelRatio": 2,
+        "source": {
+          "mapCtorMentionsPixelRatio": false,
+          "setPixelRatioMethod": false,
+          "mapCtorMentionsPowerPreference": false,
+          "setupPainter": "_setupPainter(){const t=e.l({},n.supported.webGLContextAttributes,{failIfMajorPerformanceCaveat:this._failIfMajorPerformanceCaveat,preserveDrawingBuffer:this._preserveDrawingBuffer,antialias:this._antialias||!1}),i=this._canvas.getContext(\"webgl2\",t);i?(G(i,!0),this.painter=new Ha(i,this._contextCreateOptions,this.transform,this._scaleFactor,this._tp),this.on(\"data\",(e=>{\"source\"===e.dataType&&this.painter.setTileLoadedFlag(!0);})),e.m.testSupport(i)):this.fire(new e.y(new Error(\"Failed to initialize WebGL\")));}",
+          "setupUsesSupportedAttributes": true,
+          "resizeCanvas": "_resizeCanvas(t,i){const o=e.q.devicePixelRatio||1;this._canvas.width=o*Math.ceil(t),this._canvas.height=o*Math.ceil(i),this._canvas.style.width=`${t}px`,this._canvas.style.height=`${i}px`;}",
+          "contextCreateOptions": ",this._visibilityHidden=0,this._useExplicitProjection=!1,this._frameId=0,this._scaleFactor=t.scaleFactor,this._requestManager=new T(t.transformRequest,t.accessToken,t.testMode),this._silenceAuthErrors=!!t.testMode,this._contextCreateOptions=t.contextCreateOptions?{...t.contextCreateOptions}:{},\"string\"==typeof t.container){const e=document.getElementById(t.container);if(!e)throw new Error(`Container '${t.container.toString()}' not found"
+        }
+      },
+      "glass": [],
+      "idle": {
+        "windowMs": 10360,
+        "framesPerSec": 0.1,
+        "mapFramesPerSec": 0,
+        "rafPerSec": 0,
+        "mainPct": 1.9,
+        "gpuProcessPct": 1.1,
+        "rendererProcessPct": 83.9,
+        "cpuMs": {
+          "browser": 83,
+          "renderer": 8688,
+          "GPU": 112,
+          "network.mojom.NetworkService": 2,
+          "storage.mojom.StorageService": 1,
+          "audio.mojom.AudioService": 1,
+          "tracing.mojom.TracingService": 139
+        },
+        "infinitePersistent": [],
+        "runningAtEnd": []
+      },
+      "pan": {
+        "spot": {
+          "x": 893,
+          "y": 450
+        },
+        "windowMs": 13982,
+        "frames": 146,
+        "mapFrames": 145,
+        "framesPerSec": 10.4,
+        "mainPct": 13.9,
+        "gpuMs": 1182,
+        "gpuMsPerMapFrame": 8.2,
+        "gpuMsPerFrame": 8.1,
+        "rendererMs": 16540,
+        "cpuMs": {
+          "browser": 974,
+          "renderer": 16540,
+          "GPU": 1182,
+          "network.mojom.NetworkService": 16,
+          "storage.mojom.StorageService": 2,
+          "audio.mojom.AudioService": 103,
+          "tracing.mojom.TracingService": 2531
+        }
+      }
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95"
+}
