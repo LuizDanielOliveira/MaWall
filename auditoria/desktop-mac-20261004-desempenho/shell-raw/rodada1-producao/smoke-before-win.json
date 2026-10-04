@@ -1,0 +1,324 @@
+{
+  "label": "smoke-before-win",
+  "platformEmulated": "win32",
+  "scenario": "full",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "arch": "x64",
+  "marks": [
+    {
+      "t": 3,
+      "name": "harness-start",
+      "processUptimeMs": 143
+    },
+    {
+      "t": 221,
+      "name": "contents-start-loading",
+      "id": 1
+    },
+    {
+      "t": 226,
+      "name": "contents-start-loading",
+      "id": 2
+    },
+    {
+      "t": 232,
+      "name": "contents-start-loading",
+      "id": 3
+    },
+    {
+      "t": 233,
+      "name": "app-ready"
+    },
+    {
+      "t": 351,
+      "name": "dom-ready",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 362,
+      "name": "dom-ready",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 402,
+      "name": "did-finish-load",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 413,
+      "name": "did-finish-load",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 414,
+      "name": "window-show"
+    },
+    {
+      "t": 3983,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 3996,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 4006,
+      "name": "contents-destroyed",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 4050,
+      "name": "panel-loaded-seen"
+    },
+    {
+      "t": 4050,
+      "name": "boot-gone"
+    },
+    {
+      "t": 23108,
+      "name": "closed-to-hide"
+    },
+    {
+      "t": 38221,
+      "name": "shown-again"
+    }
+  ],
+  "counters": {
+    "setBounds": 435,
+    "setBoundsSame": 2,
+    "setVisible": 217,
+    "chromeStateSends": 6,
+    "resizeEvents": 215,
+    "moveEvents": 0
+  },
+  "probes": {
+    "visible": {
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 181
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "hidden": {
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "shown-again": {
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 181
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    }
+  },
+  "cpu": {
+    "visible": {
+      "seconds": 5,
+      "totalCpuPercent": 52.45,
+      "processes": [
+        {
+          "pid": 64548,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 1.4,
+          "percentCPUUsageLast": 0.09,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 148,
+          "privateMB": 77
+        },
+        {
+          "pid": 65672,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 29.38,
+          "percentCPUUsageLast": 1.84,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 165,
+          "privateMB": 163
+        },
+        {
+          "pid": 67884,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 287,
+          "privateMB": 16
+        },
+        {
+          "pid": 37744,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 108,
+          "privateMB": 27
+        },
+        {
+          "pid": 68368,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 21.67,
+          "percentCPUUsageLast": 1.35,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 201,
+          "privateMB": 104
+        }
+      ]
+    },
+    "hidden": {
+      "seconds": 5,
+      "totalCpuPercent": 45.12,
+      "processes": [
+        {
+          "pid": 64548,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 0.06,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 145,
+          "privateMB": 74
+        },
+        {
+          "pid": 65672,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 26.21,
+          "percentCPUUsageLast": 1.64,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 160,
+          "privateMB": 130
+        },
+        {
+          "pid": 67884,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 287,
+          "privateMB": 16
+        },
+        {
+          "pid": 37744,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 109,
+          "privateMB": 27
+        },
+        {
+          "pid": 68368,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 18.85,
+          "percentCPUUsageLast": 1.18,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 220,
+          "privateMB": 123
+        }
+      ]
+    }
+  },
+  "resize": {
+    "stormMs": 3013,
+    "setBoundsCallsOnWindow": 215,
+    "setBounds": 430,
+    "setBoundsSame": 2,
+    "setVisible": 215,
+    "chromeStateSends": 0,
+    "resizeEvents": 215,
+    "moveEvents": 0,
+    "setBoundsPerResizeEvent": 2,
+    "chromeSendsPerSecond": 0,
+    "browserCpuPercent": 47.22,
+    "cpuPercentByType": {
+      "Browser": 47.22,
+      "GPU": 75.41,
+      "Utility": 0,
+      "Tab": 86.8
+    }
+  },
+  "panelPaint": {
+    "paints": {
+      "first-paint": 3828,
+      "first-contentful-paint": 3828
+    },
+    "domContentLoaded": 3778,
+    "load": 3781,
+    "transferKB": 3,
+    "resources": 31
+  },
+  "scaleFactor": 1,
+  "windowVisibleAfterClose": false,
+  "finishedAtMs": 50551
+}

@@ -1,0 +1,58 @@
+Frontend gzip budgets (binary KiB):
+PASS entry JS                 163.54 KiB / 165.00 KiB  index-Dqv74iit.js (+25 chunks estaticos)
+PASS global CSS               64.89 KiB / 70.00 KiB  index-Dl2srH-j.css
+PASS largest lazy route       54.96 KiB / 70.00 KiB  studio-scene-FloorStudioBridge-SalonStudio-BD1-Pj9z.js
+PASS platform 3D route        5.45 KiB / 270.00 KiB  PlatformUniverse-DCJVOnEL.js
+PASS dashboard initial path   256.40 KiB / 300.00 KiB  index-Dqv74iit.js (+25 chunks estaticos) + index-Dl2srH-j.css + OperationalDashboard-QDq9jsXX.js
+
+Script transferido por rota do painel (teto 400.00 KiB, brotli q9 + 300 B de cabecalho por resposta):
+PASS delivery                 396.39 KiB / 400.00 KiB  110 respostas  RoutesDeliveries-DPBf9ydI.js + LeafletDeliveryMap-BxEQjTcV.js
+PASS settings                 380.11 KiB / 400.00 KiB  120 respostas  SettingsCenter-CxBav07q.js
+PASS orders                   367.95 KiB / 400.00 KiB  117 respostas  OrdersCenter-BTtDiV5A.js
+PASS kitchen                  356.43 KiB / 400.00 KiB  107 respostas  KdsSection-BjhgoJOI.js
+PASS bar                      356.43 KiB / 400.00 KiB  107 respostas  KdsSection-BjhgoJOI.js
+PASS reports                  355.92 KiB / 400.00 KiB  119 respostas  ReportsCenter-DY4PGgSH.js
+PASS cash                     351.31 KiB / 400.00 KiB  111 respostas  CashCenter-cNf1lfdI.js
+PASS floor                    350.65 KiB / 400.00 KiB  108 respostas  FloorSection-UoStZSAP.js
+PASS ai                       348.72 KiB / 400.00 KiB  112 respostas  BrainCenter-CTaJ7HKt.js
+PASS menu                     346.31 KiB / 400.00 KiB  113 respostas  MenuCenter-CaBZCnE6.js
+PASS integrations             342.19 KiB / 400.00 KiB  103 respostas  IntegrationCenter-CFynno64.js
+PASS billing                  338.62 KiB / 400.00 KiB  109 respostas  BillingCenter-C6IUnI5R.js
+PASS inventory                327.96 KiB / 400.00 KiB  104 respostas  InventoryCenter-DTKKelWq.js
+PASS help                     324.93 KiB / 400.00 KiB  85 respostas  HelpCenter-CfV_lIdA.js
+PASS sell                     311.71 KiB / 400.00 KiB  98 respostas  SellCenter-BDuyqElM.js
+PASS overview                 310.69 KiB / 400.00 KiB  94 respostas  OverviewSection-DiPOEnxM.js
+PASS reservations             310.53 KiB / 400.00 KiB  96 respostas  ReservationsCenter-YQmGttey.js
+PASS customers                308.00 KiB / 400.00 KiB  97 respostas  CustomersCenter-DSp_bWvF.js
+PASS alerts                   307.78 KiB / 400.00 KiB  93 respostas  AlertsCenter-Ccq5Z_Dv.js
+PASS onboarding               301.79 KiB / 400.00 KiB  92 respostas  OnboardingChecklist-7_Svl8HJ.js
+PASS tables                   300.97 KiB / 400.00 KiB  91 respostas  TablesSection-CrQlWrtn.js
+
+Fora do fecho estatico da secao (so sob demanda):
+PASS delivery                 DispatchPresenceConfirm-*
+PASS delivery                 RouteSimulationPanel-*
+PASS delivery                 pt-BR.deliveryOnDemand-*
+PASS delivery                 RunReplanPanel-*
+PASS delivery                 RunCard-*
+PASS delivery                 pt-BR.deliveryRun-*
+PASS delivery                 run-collect-view-*
+PASS delivery                 RunInspector-*
+PASS delivery                 DeliveryIncidentPanel-*
+PASS delivery                 delivery-incident-*
+PASS delivery                 pt-BR.deliveryIncident-*
+PASS delivery                 DeliveryDestinationForm-*
+PASS delivery                 incident-api-*
+PASS delivery                 SinapseDispatchDialog-*
+PASS delivery                 pt-BR.sinapseDispatch-*
+PASS delivery                 RunReceiptView-*
+PASS delivery                 RunHistoryList-*
+PASS delivery                 CashDeliveryRuns-*
+PASS settings                 SinapseOutcomeSection-*
+PASS settings                 pt-BR.sinapseOutcome-*
+PASS settings                 StorefrontPanel-*
+PASS settings                 pt-BR.storefrontV5-*
+PASS settings                 en-US.storefrontV5-*
+PASS settings                 StorefrontPreview-*
+PASS cash                     RunReceiptView-*
+PASS cash                     RunHistoryList-*
+PASS cash                     CashDeliveryRuns-*

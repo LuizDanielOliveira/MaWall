@@ -1,0 +1,17 @@
+{
+ "mode": "install",
+ "streaming": "on",
+ "loadMs": 449,
+ "overviewReadyMs": 1468,
+ "sw": {
+  "active": false,
+  "controlled": false
+ },
+ "installedMs": 4127,
+ "caches": [
+  [
+   "workbox-precache-v2-http://127.0.0.1:47920/",
+   500
+  ]
+ ]
+}

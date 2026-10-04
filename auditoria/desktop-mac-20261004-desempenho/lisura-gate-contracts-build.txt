@@ -1,0 +1,4 @@
+# check-frontend-contracts --app=web --build-only: exit 0
+files generated
+  dist/sw.js
+  dist/workbox-ab2f2766.js

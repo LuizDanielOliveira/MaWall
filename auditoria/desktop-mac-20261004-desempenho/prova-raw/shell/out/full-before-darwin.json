@@ -1,0 +1,211 @@
+{
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\desktop-before\\src\\main.cjs",
+  "mode": "full",
+  "screen": "/app/floor",
+  "electron": "44.4.4",
+  "marks": [
+    {
+      "t": 88,
+      "name": "ready-event"
+    },
+    {
+      "t": 183,
+      "name": "app-ready"
+    },
+    {
+      "t": 386,
+      "name": "first-panel-idle"
+    },
+    {
+      "t": 2660,
+      "name": "route-/app/floor",
+      "ready": true
+    },
+    {
+      "t": 33194,
+      "name": "measured-visivel"
+    },
+    {
+      "t": 59207,
+      "name": "measured-escondida"
+    },
+    {
+      "t": 61190,
+      "name": "route-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 89768,
+      "name": "measured-escondida-pedidos-impressao-ligada"
+    },
+    {
+      "t": 117829,
+      "name": "measured-escondida-pedidos-impressao-desligada"
+    },
+    {
+      "t": 124896,
+      "name": "end"
+    }
+  ],
+  "phases": {
+    "visivel": {
+      "window": {
+        "visible": true,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/app/floor",
+        "visibility": "visible",
+        "runningAnimations": 3,
+        "infinite": 3,
+        "rafPerSecond": 180
+      },
+      "cpu": {
+        "seconds": 20,
+        "total": 53.74,
+        "byRole": {
+          "Browser": 0.2,
+          "GPU": 32.73,
+          "Utility": 0.49,
+          "painel": 20.25,
+          "barra": 0.07
+        }
+      },
+      "requests": {
+        "total": 13,
+        "autoPrint": 0,
+        "orders": 0,
+        "seconds": 20
+      },
+      "backgroundThrottling": false
+    },
+    "escondida": {
+      "window": {
+        "visible": false,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/app/floor",
+        "visibility": "visible",
+        "runningAnimations": 3,
+        "infinite": 3,
+        "rafPerSecond": 180
+      },
+      "cpu": {
+        "seconds": 20,
+        "total": 46.91,
+        "byRole": {
+          "Browser": 0.02,
+          "GPU": 28.8,
+          "Utility": 0,
+          "painel": 18.09,
+          "barra": 0
+        }
+      },
+      "requests": {
+        "total": 5,
+        "autoPrint": 0,
+        "orders": 0,
+        "seconds": 20
+      },
+      "backgroundThrottling": false
+    },
+    "escondida-pedidos-impressao-ligada": {
+      "window": {
+        "visible": false,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/app/orders",
+        "visibility": "visible",
+        "runningAnimations": 1,
+        "infinite": 1,
+        "rafPerSecond": 180
+      },
+      "cpu": {
+        "seconds": 20,
+        "total": 24.17,
+        "byRole": {
+          "Browser": 0.06,
+          "GPU": 19.2,
+          "Utility": 0.43,
+          "painel": 4.47,
+          "barra": 0.01
+        }
+      },
+      "requests": {
+        "total": 16,
+        "autoPrint": 4,
+        "orders": 8,
+        "seconds": 20
+      },
+      "backgroundThrottling": false
+    },
+    "escondida-pedidos-impressao-desligada": {
+      "window": {
+        "visible": false,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/app/orders",
+        "visibility": "visible",
+        "runningAnimations": 1,
+        "infinite": 1,
+        "rafPerSecond": 180
+      },
+      "cpu": {
+        "seconds": 20,
+        "total": 22.26,
+        "byRole": {
+          "Browser": 0.02,
+          "GPU": 18.32,
+          "Utility": 0,
+          "painel": 3.92,
+          "barra": 0
+        }
+      },
+      "requests": {
+        "total": 12,
+        "autoPrint": 0,
+        "orders": 8,
+        "seconds": 20
+      },
+      "backgroundThrottling": false
+    }
+  },
+  "network": {
+    "served": 387,
+    "blocked": 0,
+    "blockedHosts": {}
+  },
+  "firstPanelLoadMs": 344,
+  "throttlingAfterFirstLoad": false,
+  "screenReady": true,
+  "ordersReady": true,
+  "autoPrint": {
+    "found": true,
+    "was": false,
+    "now": true,
+    "stored": "1",
+    "throttlingAfterOn": false,
+    "off": {
+      "found": true,
+      "now": false,
+      "stored": "0"
+    },
+    "throttlingAfterOff": false
+  },
+  "minimized": {
+    "probe": {
+      "path": "/app/orders",
+      "visibility": "visible",
+      "runningAnimations": 1,
+      "infinite": 1,
+      "rafPerSecond": 1
+    },
+    "window": {
+      "minimized": true
+    }
+  }
+}

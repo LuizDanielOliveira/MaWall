@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>MaWall</title><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/titlebar.css"><script src="/titlebar.js" defer></script></head>
+<body>
+<!-- Left: the MaWall menu, the printers and exceptions only. The right 150 px belong to the
+     Windows buttons alone. Icons: Lucide (ISC, see lucide-LICENSE.txt), drawn at 16 px. -->
+<header class="bar" id="bar" data-focused="true">
+  <button type="button" class="control brand" id="menu" aria-label="Menu do MaWall" aria-haspopup="menu" title="Menu do MaWall (F10)">
+    <span class="face">
+      <svg class="mark" viewBox="0 0 48 48" width="16" height="16" fill="none" aria-hidden="true" focusable="false">
+        <path d="M7 19V13a6 6 0 0 1 6-6h7v8h-4.5a.5.5 0 0 0-.5.5V19H7Z" fill="currentColor"/>
+        <path d="M28 7h7a6 6 0 0 1 6 6v7h-8v-4.5a.5.5 0 0 0-.5-.5H28V7Z" fill="currentColor" opacity=".72"/>
+        <path d="M41 29v6a6 6 0 0 1-6 6h-7v-8h4.5a.5.5 0 0 0 .5-.5V29h8Z" fill="currentColor"/>
+        <path d="M20 41h-7a6 6 0 0 1-6-6v-7h8v4.5a.5.5 0 0 0 .5.5H20v8Z" fill="currentColor" opacity=".72"/>
+        <circle cx="24" cy="24" r="5.5" fill="currentColor"/>
+      </svg>
+      <span class="wordmark">MaWall</span>
+      <svg class="icon chevron" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+    </span>
+  </button>
+  <div class="notices">
+    <button type="button" class="control" id="printers" data-kind="icon" hidden>
+      <span class="face"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg><span class="label" id="printers-label"></span></span>
+    </button>
+    <button type="button" class="control" id="zoom" data-kind="mode" hidden>
+      <span class="face"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line id="zoom-plus" x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></svg><span class="label" id="zoom-label">100%</span></span>
+    </button>
+  </div>
+</header>
+<p class="sr-only" id="live" role="status" aria-live="polite"></p>
+</body>
+</html>

@@ -1,0 +1,56 @@
+b3-win-bandeja-depois  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:fechar-janela acao:bandeja:sair
+b3-win-beforeunload-fica  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    dialogos: Alterações não salvas→0 | Alterações não salvas→1
+    pronto(true) beforeunload-armado(true) acao:bandeja-1:sair will-prevent-unload:painel acao:bandeja-2:sair will-prevent-unload:painel
+b3-win-beforeunload  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    dialogos: Alterações não salvas→1
+    pronto(true) beforeunload-armado(true) acao:bandeja-1:sair will-prevent-unload:painel
+b3-win-carregando  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:bandeja:sair
+b3-win-cedo  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    acao:cedo acao:bandeja:sair
+b3-win-ctrl-q  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:ctrl-q acao:bandeja:sair
+b3-win-dispositivos  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) dispositivos-aberto(true) acao:bandeja:sair
+b3-win-duplo  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:bandeja-1:sair acao:bandeja-2:sair acao:bandeja-3:sair
+b3-win-impressao  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    dialogos: Impressão em andamento→1
+    pronto(true) envio-falso-pendente acao:bandeja:sair
+b3-win-installer-sozinho  exit=0 quit=0  erros=0
+    
+b3-win-installer  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:instalador
+b3-win-installer.second  exit=0 quit=0  erros=0
+    
+b3-win-menu  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:barra:menu acao:barra:sair
+b3-win-offline  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:bandeja:sair
+b3-win-producao  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:bandeja:sair
+b3-win-restart-manager  exit=0 quit=0  erros=0
+    pronto(true) acao:restart-manager mensagens-de-sessao(17=1 16=True)
+b3-win-session-end  exit=null quit=null  erros=0
+    pronto(true) acao:sessao
+b3-win-tray-semgancho  exit=0 quit=0  erros=1
+    ! errorBox: A JavaScript error occurred in the main process @ 
+    pronto(true) acao:bandeja:sair
+b3-win-tray  exit=99 quit=99  erros=1
+    ! uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:540:35)
+    pronto(true) acao:bandeja:sair

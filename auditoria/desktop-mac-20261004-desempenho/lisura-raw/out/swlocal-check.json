@@ -1,0 +1,317 @@
+{
+  "scenario": "abertura",
+  "source": "local",
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\src\\main.cjs",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "throttle": 1,
+  "dsf": "1",
+  "tick": 16,
+  "screen": "/app/floor",
+  "harnessStartMs": 227,
+  "processStartMs": 184,
+  "marks": [
+    {
+      "t": 231,
+      "name": "main-avaliando"
+    },
+    {
+      "t": 241,
+      "name": "main-avaliado"
+    },
+    {
+      "t": 284,
+      "name": "ready"
+    },
+    {
+      "t": 305,
+      "name": "janela-criando"
+    },
+    {
+      "t": 334,
+      "name": "janela-criada"
+    },
+    {
+      "t": 365,
+      "name": "janela-show"
+    },
+    {
+      "t": 613,
+      "name": "painel-ocioso"
+    },
+    {
+      "t": 6213,
+      "name": "fim"
+    }
+  ],
+  "views": {
+    "painel": {
+      "id": "v1",
+      "createdMs": 337,
+      "events": {
+        "loadURL:painel": 342,
+        "nav-start:painel": 353,
+        "did-navigate:painel": 482,
+        "dom-ready:painel": 605,
+        "did-finish-load:painel": 611
+      },
+      "kind": "painel",
+      "pid": 29064
+    },
+    "barra": {
+      "id": "v2",
+      "createdMs": 339,
+      "events": {
+        "loadURL:barra": 354,
+        "nav-start:barra": 357,
+        "did-navigate:barra": 500,
+        "dom-ready:barra": 537,
+        "did-finish-load:barra": 602
+      },
+      "kind": "barra",
+      "pid": 31008
+    },
+    "abertura": {
+      "id": "v3",
+      "createdMs": 340,
+      "events": {
+        "loadURL:abertura": 358,
+        "nav-start:abertura": 362,
+        "did-navigate:abertura": 516,
+        "dom-ready:abertura": 520,
+        "did-finish-load:abertura": 582,
+        "destroyed": 950
+      },
+      "kind": "abertura",
+      "pid": 31008
+    }
+  },
+  "counters": {
+    "setBounds": {
+      "outra": 3
+    },
+    "setBoundsCalls": 3,
+    "setVisible": 0,
+    "resizeEvents": 0,
+    "resizeHandlerMs": 0,
+    "resizeHandlerMax": 0
+  },
+  "network": {
+    "served": 652,
+    "blocked": 0
+  },
+  "switches": {
+    "disableFeatures": "CalculateNativeWinOcclusion",
+    "enableFeatures": ""
+  },
+  "panel": {
+    "timeOrigin": 1791116881464.1,
+    "path": "/app/floor",
+    "nav": {
+      "responseStart": 11,
+      "responseEnd": 133,
+      "domInteractive": 245,
+      "dcl": 260,
+      "load": 264,
+      "transferSize": 300,
+      "deliveryType": "",
+      "workerStart": 0
+    },
+    "paints": {
+      "first-paint": 904,
+      "first-contentful-paint": 904
+    },
+    "lcp": {
+      "t": 1052,
+      "size": 4960,
+      "el": "H1."
+    },
+    "longtasks": {
+      "count": 1,
+      "totalMs": 105,
+      "maxMs": 105
+    },
+    "code": {
+      "count": 146,
+      "transferBytes": 0,
+      "decodedBytes": 0,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 0,
+      "lastResponseEnd": 808
+    },
+    "sw": {
+      "controlled": false,
+      "active": false,
+      "installing": true,
+      "waiting": false
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 343,
+      "responseStart": 354,
+      "domInteractive": 588,
+      "dcl": 603,
+      "load": 607,
+      "fp": 1247,
+      "fcp": 1247,
+      "lcp": 1395,
+      "lastCode": 1151,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "bar": {
+    "timeOrigin": 1791116881475.5,
+    "path": "/titlebar.html",
+    "nav": {
+      "responseStart": 4,
+      "responseEnd": 134,
+      "domInteractive": 154,
+      "dcl": 181,
+      "load": 235,
+      "transferSize": 300,
+      "deliveryType": "",
+      "workerStart": 0
+    },
+    "paints": {
+      "first-paint": 736,
+      "first-contentful-paint": 736
+    },
+    "lcp": {
+      "t": 736,
+      "size": 2064,
+      "el": "SPAN.label"
+    },
+    "longtasks": {
+      "count": 0,
+      "totalMs": 0,
+      "maxMs": 0
+    },
+    "code": {
+      "count": 0,
+      "transferBytes": 0,
+      "decodedBytes": 0,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 0,
+      "lastResponseEnd": 0
+    },
+    "sw": {
+      "error": "SecurityError: Failed to get a ServiceWorkerRegistration: The URL protocol of the current origin ('mawall-local://desktop') is not supported."
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 355,
+      "responseStart": 359,
+      "domInteractive": 509,
+      "dcl": 536,
+      "load": 590,
+      "fp": 1091,
+      "fcp": 1091,
+      "lcp": 1091,
+      "lastCode": 355,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "serviceWorker": {
+    "installed": true,
+    "waitedMs": 3023,
+    "cpuSeconds": 4.51,
+    "cpuPercentByRole": {
+      "seconds": 3,
+      "total": 149.21,
+      "byRole": {
+        "Browser": 50.6,
+        "GPU": 47.25,
+        "Utility:network.mojom.NetworkService": 0,
+        "painel": 50.69,
+        "barra": 0.01,
+        "Utility:audio.mojom.AudioService": 0.66
+      }
+    },
+    "caches": [
+      [
+        "workbox-precache-v2-https://restaurant-os.up.railway.app/",
+        500
+      ]
+    ]
+  },
+  "processes": [
+    {
+      "pid": 19592,
+      "type": "Browser",
+      "label": "Browser",
+      "workingSetMB": 164.5,
+      "peakMB": 168,
+      "privateMB": 92.6,
+      "sandboxed": false
+    },
+    {
+      "pid": 10212,
+      "type": "GPU",
+      "label": "GPU",
+      "workingSetMB": 164.9,
+      "peakMB": 164.9,
+      "privateMB": 171.8,
+      "sandboxed": true
+    },
+    {
+      "pid": 12888,
+      "type": "Utility",
+      "label": "network.mojom.NetworkService",
+      "workingSetMB": 83.9,
+      "peakMB": 83.9,
+      "privateMB": 12.8,
+      "sandboxed": false
+    },
+    {
+      "pid": 29064,
+      "type": "Tab",
+      "label": "painel",
+      "workingSetMB": 235.5,
+      "peakMB": 236.6,
+      "privateMB": 161.5,
+      "sandboxed": true
+    },
+    {
+      "pid": 31008,
+      "type": "Tab",
+      "label": "barra",
+      "workingSetMB": 111.2,
+      "peakMB": 111.3,
+      "privateMB": 28.8,
+      "sandboxed": true
+    },
+    {
+      "pid": 34056,
+      "type": "Utility",
+      "label": "audio.mojom.AudioService",
+      "workingSetMB": 119.4,
+      "peakMB": 119.4,
+      "privateMB": 10.3,
+      "sandboxed": true
+    }
+  ],
+  "cacheDirs": {
+    "Cache": {
+      "bytes": 0,
+      "files": 0
+    },
+    "Code Cache": {
+      "bytes": 16763,
+      "files": 50
+    },
+    "Service Worker": {
+      "bytes": 7885402,
+      "files": 519
+    }
+  },
+  "traceFile": null
+}

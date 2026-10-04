@@ -1,0 +1,280 @@
+{
+  "scenario": "abertura",
+  "source": "producao",
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\lisura\\desktop-d\\src\\main.cjs",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "throttle": 1,
+  "dsf": "1",
+  "tick": 16,
+  "screen": "/app/floor",
+  "harnessStartMs": 233,
+  "processStartMs": 181,
+  "marks": [
+    {
+      "t": 236,
+      "name": "main-avaliando"
+    },
+    {
+      "t": 252,
+      "name": "main-avaliado"
+    },
+    {
+      "t": 297,
+      "name": "ready"
+    },
+    {
+      "t": 315,
+      "name": "janela-criando"
+    },
+    {
+      "t": 340,
+      "name": "janela-criada"
+    },
+    {
+      "t": 367,
+      "name": "janela-show"
+    },
+    {
+      "t": 1205,
+      "name": "painel-ocioso"
+    },
+    {
+      "t": 4528,
+      "name": "fim"
+    }
+  ],
+  "views": {
+    "painel": {
+      "id": "v1",
+      "createdMs": 348,
+      "events": {
+        "loadURL:painel": 351,
+        "nav-start:painel": 362,
+        "did-navigate:painel": 1046,
+        "dom-ready:painel": 1182,
+        "did-finish-load:painel": 1188
+      },
+      "kind": "painel",
+      "pid": 4464
+    },
+    "barra": {
+      "id": "v2",
+      "createdMs": 349,
+      "events": {
+        "loadURL:barra": 363,
+        "nav-start:barra": 365,
+        "did-navigate:barra": 646,
+        "dom-ready:barra": 677,
+        "did-finish-load:barra": 721
+      },
+      "kind": "barra",
+      "pid": 12440
+    }
+  },
+  "counters": {
+    "setBounds": {
+      "outra": 2
+    },
+    "setBoundsCalls": 2,
+    "setVisible": 0,
+    "resizeEvents": 0,
+    "resizeHandlerMs": 0,
+    "resizeHandlerMax": 0
+  },
+  "network": {
+    "served": 0,
+    "blocked": 0
+  },
+  "switches": {
+    "disableFeatures": "CalculateNativeWinOcclusion",
+    "enableFeatures": ""
+  },
+  "panel": {
+    "timeOrigin": 1791116740574.5,
+    "path": "/",
+    "nav": {
+      "responseStart": 606,
+      "responseEnd": 613,
+      "domInteractive": 813,
+      "dcl": 827,
+      "load": 831,
+      "transferSize": 0,
+      "deliveryType": "cache",
+      "workerStart": 57
+    },
+    "paints": {
+      "first-paint": 848,
+      "first-contentful-paint": 848
+    },
+    "lcp": {
+      "t": 1780,
+      "size": 699645,
+      "el": "IMG.login-human-scene-image"
+    },
+    "longtasks": {
+      "count": 1,
+      "totalMs": 69,
+      "maxMs": 69
+    },
+    "code": {
+      "count": 43,
+      "transferBytes": 0,
+      "decodedBytes": 1183876,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 43,
+      "lastResponseEnd": 1406
+    },
+    "sw": {
+      "controlled": true,
+      "active": true,
+      "installing": false,
+      "waiting": false
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 353,
+      "responseStart": 959,
+      "domInteractive": 1166,
+      "dcl": 1180,
+      "load": 1184,
+      "fp": 1201,
+      "fcp": 1201,
+      "lcp": 2133,
+      "lastCode": 1759,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "bar": {
+    "timeOrigin": 1791116740586.2,
+    "path": "/titlebar.html",
+    "nav": {
+      "responseStart": 3,
+      "responseEnd": 142,
+      "domInteractive": 277,
+      "dcl": 312,
+      "load": 344,
+      "transferSize": 300,
+      "deliveryType": "",
+      "workerStart": 0
+    },
+    "paints": {
+      "first-paint": 588,
+      "first-contentful-paint": 588
+    },
+    "lcp": {
+      "t": 588,
+      "size": 2064,
+      "el": "SPAN.label"
+    },
+    "longtasks": {
+      "count": 0,
+      "totalMs": 0,
+      "maxMs": 0
+    },
+    "code": {
+      "count": 0,
+      "transferBytes": 0,
+      "decodedBytes": 0,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 0,
+      "lastResponseEnd": 0
+    },
+    "sw": {
+      "error": "SecurityError: Failed to get a ServiceWorkerRegistration: The URL protocol of the current origin ('mawall-local://desktop') is not supported."
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 364,
+      "responseStart": 367,
+      "domInteractive": 641,
+      "dcl": 676,
+      "load": 708,
+      "fp": 952,
+      "fcp": 952,
+      "lcp": 952,
+      "lastCode": 364,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "processes": [
+    {
+      "pid": 33688,
+      "type": "Browser",
+      "label": "Browser",
+      "workingSetMB": 145.2,
+      "peakMB": 145.2,
+      "privateMB": 79.2,
+      "sandboxed": false
+    },
+    {
+      "pid": 7508,
+      "type": "GPU",
+      "label": "GPU",
+      "workingSetMB": 161.5,
+      "peakMB": 161.5,
+      "privateMB": 249.5,
+      "sandboxed": true
+    },
+    {
+      "pid": 33472,
+      "type": "Utility",
+      "label": "network.mojom.NetworkService",
+      "workingSetMB": 86.1,
+      "peakMB": 86.1,
+      "privateMB": 13.4,
+      "sandboxed": false
+    },
+    {
+      "pid": 18256,
+      "type": "Tab",
+      "label": "tab-sem-view",
+      "workingSetMB": 103.2,
+      "peakMB": 103.2,
+      "privateMB": 28.9,
+      "sandboxed": true
+    },
+    {
+      "pid": 12440,
+      "type": "Tab",
+      "label": "barra",
+      "workingSetMB": 107.3,
+      "peakMB": 107.3,
+      "privateMB": 26.5,
+      "sandboxed": true
+    },
+    {
+      "pid": 4464,
+      "type": "Tab",
+      "label": "painel",
+      "workingSetMB": 162.2,
+      "peakMB": 162.2,
+      "privateMB": 62.2,
+      "sandboxed": true
+    }
+  ],
+  "cacheDirs": {
+    "Cache": {
+      "bytes": 9788551,
+      "files": 45
+    },
+    "Code Cache": {
+      "bytes": 20856,
+      "files": 8
+    },
+    "Service Worker": {
+      "bytes": 8406354,
+      "files": 524
+    }
+  },
+  "traceFile": null
+}

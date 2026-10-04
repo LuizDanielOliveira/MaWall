@@ -1,0 +1,4 @@
+(node:7892) electron: Failed to load URL: https://restaurant-os.up.railway.app/ with error: ERR_FAILED
+(Use `electron --trace-warnings ...` to show where the warning was created)
+[7892:1004/103202.809:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:490] GPU state invalid after WaitForGetOffsetInRange.
+[7892:1004/103202.810:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:490] GPU state invalid after WaitForGetOffsetInRange.

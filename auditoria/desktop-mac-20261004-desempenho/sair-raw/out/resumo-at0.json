@@ -1,0 +1,402 @@
+[
+  {
+    "run": "at0-mac-barra-de-menus",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-mac-beforeunload-fica",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [
+      "Alterações não salvas→0",
+      "Alterações não salvas→1"
+    ],
+    "marcos": [
+      "pronto(true)",
+      "beforeunload-armado(true)",
+      "acao:bandeja-1:sair",
+      "will-prevent-unload:painel",
+      "acao:bandeja-2:sair",
+      "will-prevent-unload:painel"
+    ]
+  },
+  {
+    "run": "at0-mac-beforeunload",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [
+      "Alterações não salvas→1"
+    ],
+    "marcos": [
+      "pronto(true)",
+      "beforeunload-armado(true)",
+      "acao:bandeja-1:sair",
+      "will-prevent-unload:painel"
+    ]
+  },
+  {
+    "run": "at0-mac-carregando",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-mac-cmd-q",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:cmd-q"
+    ]
+  },
+  {
+    "run": "at0-mac-desligar",
+    "exit": 0,
+    "quit": 0,
+    "erros": [],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:powerMonitor-shutdown"
+    ]
+  },
+  {
+    "run": "at0-mac-dispositivos",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "dispositivos-aberto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-mac-dock-depois",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:fechar-janela",
+      "acao:cmd-q"
+    ]
+  },
+  {
+    "run": "at0-mac-duplo",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja-1:sair",
+      "acao:bandeja-2:sair",
+      "acao:bandeja-3:sair"
+    ]
+  },
+  {
+    "run": "at0-mac-impressao",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [
+      "Impressão em andamento→1"
+    ],
+    "marcos": [
+      "pronto(true)",
+      "envio-falso-pendente",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-mac-menu",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:barra:menu",
+      "acao:barra:sair"
+    ]
+  },
+  {
+    "run": "at0-mac-offline",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-mac-producao",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-win-bandeja-depois",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:fechar-janela",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-win-beforeunload-fica",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [
+      "Alterações não salvas→0",
+      "Alterações não salvas→1"
+    ],
+    "marcos": [
+      "pronto(true)",
+      "beforeunload-armado(true)",
+      "acao:bandeja-1:sair",
+      "will-prevent-unload:painel",
+      "acao:bandeja-2:sair",
+      "will-prevent-unload:painel"
+    ]
+  },
+  {
+    "run": "at0-win-beforeunload",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [
+      "Alterações não salvas→1"
+    ],
+    "marcos": [
+      "pronto(true)",
+      "beforeunload-armado(true)",
+      "acao:bandeja-1:sair",
+      "will-prevent-unload:painel"
+    ]
+  },
+  {
+    "run": "at0-win-carregando",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-win-dispositivos",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "dispositivos-aberto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-win-duplo",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja-1:sair",
+      "acao:bandeja-2:sair",
+      "acao:bandeja-3:sair"
+    ]
+  },
+  {
+    "run": "at0-win-impressao",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [
+      "Impressão em andamento→1"
+    ],
+    "marcos": [
+      "pronto(true)",
+      "envio-falso-pendente",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-win-installer-sozinho",
+    "exit": 0,
+    "quit": 0,
+    "erros": [],
+    "dialogos": [],
+    "marcos": []
+  },
+  {
+    "run": "at0-win-installer",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:instalador"
+    ]
+  },
+  {
+    "run": "at0-win-installer.second",
+    "exit": 0,
+    "quit": 0,
+    "erros": [],
+    "dialogos": [],
+    "marcos": []
+  },
+  {
+    "run": "at0-win-menu",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:barra:menu",
+      "acao:barra:sair"
+    ]
+  },
+  {
+    "run": "at0-win-offline",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-win-producao",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  },
+  {
+    "run": "at0-win-restart-manager",
+    "exit": 0,
+    "quit": 0,
+    "erros": [],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:restart-manager",
+      "mensagens-de-sessao(17=1 16=True)"
+    ]
+  },
+  {
+    "run": "at0-win-session-end",
+    "exit": null,
+    "quit": null,
+    "erros": [],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:sessao"
+    ]
+  },
+  {
+    "run": "at0-win-tray",
+    "exit": 99,
+    "quit": 99,
+    "erros": [
+      "uncaughtException: Cannot read properties of undefined (reading 'isDestroyed') @ SairBaseWindow.onMainClosed (main.cjs:771:35)"
+    ],
+    "dialogos": [],
+    "marcos": [
+      "pronto(true)",
+      "acao:bandeja:sair"
+    ]
+  }
+]

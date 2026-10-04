@@ -1,0 +1,291 @@
+{
+  "scenario": "abertura",
+  "source": "producao",
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\lisura\\desktop-pass1\\src\\main.cjs",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "throttle": 1,
+  "dsf": "1",
+  "tick": 16,
+  "screen": "/app/floor",
+  "harnessStartMs": 244,
+  "processStartMs": 197,
+  "marks": [
+    {
+      "t": 247,
+      "name": "main-avaliando"
+    },
+    {
+      "t": 260,
+      "name": "main-avaliado"
+    },
+    {
+      "t": 308,
+      "name": "ready"
+    },
+    {
+      "t": 320,
+      "name": "janela-criando"
+    },
+    {
+      "t": 348,
+      "name": "janela-criada"
+    },
+    {
+      "t": 827,
+      "name": "janela-show"
+    },
+    {
+      "t": 1341,
+      "name": "painel-ocioso"
+    },
+    {
+      "t": 4677,
+      "name": "fim"
+    }
+  ],
+  "views": {
+    "painel": {
+      "id": "v1",
+      "createdMs": 353,
+      "events": {
+        "loadURL:painel": 375,
+        "nav-start:painel": 414,
+        "did-navigate:painel": 1049,
+        "dom-ready:painel": 1309,
+        "did-finish-load:painel": 1316
+      },
+      "kind": "painel"
+    },
+    "barra": {
+      "id": "v2",
+      "createdMs": 354,
+      "events": {
+        "loadURL:barra": 414,
+        "nav-start:barra": 417,
+        "did-navigate:barra": 756,
+        "dom-ready:barra": 779,
+        "did-finish-load:barra": 826
+      },
+      "kind": "barra"
+    },
+    "abertura": {
+      "id": "v3",
+      "createdMs": 355,
+      "events": {
+        "loadURL:abertura": 417,
+        "nav-start:abertura": 420,
+        "did-navigate:abertura": 860,
+        "dom-ready:abertura": 872,
+        "did-finish-load:abertura": 917,
+        "destroyed": 1325
+      },
+      "kind": "abertura"
+    }
+  },
+  "counters": {
+    "setBounds": {
+      "outra": 3
+    },
+    "setBoundsCalls": 3,
+    "setVisible": 0,
+    "resizeEvents": 0,
+    "resizeHandlerMs": 0,
+    "resizeHandlerMax": 0
+  },
+  "network": {
+    "served": 0,
+    "blocked": 0
+  },
+  "switches": {
+    "disableFeatures": "CalculateNativeWinOcclusion",
+    "enableFeatures": ""
+  },
+  "panel": {
+    "timeOrigin": 1791115450464.6,
+    "path": "/",
+    "nav": {
+      "responseStart": 573,
+      "responseEnd": 592,
+      "domInteractive": 917,
+      "dcl": 930,
+      "load": 934,
+      "transferSize": 0,
+      "deliveryType": "cache",
+      "workerStart": 46
+    },
+    "paints": {
+      "first-paint": 1056,
+      "first-contentful-paint": 1056
+    },
+    "lcp": {
+      "t": 1832,
+      "size": 699645,
+      "el": "IMG.login-human-scene-image"
+    },
+    "longtasks": {
+      "count": 1,
+      "totalMs": 72,
+      "maxMs": 72
+    },
+    "code": {
+      "count": 43,
+      "transferBytes": 0,
+      "decodedBytes": 1183876,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 43,
+      "lastResponseEnd": 1456
+    },
+    "sw": {
+      "controlled": true,
+      "active": true,
+      "installing": false,
+      "waiting": false
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 377,
+      "responseStart": 950,
+      "domInteractive": 1294,
+      "dcl": 1307,
+      "load": 1311,
+      "fp": 1433,
+      "fcp": 1433,
+      "lcp": 2209,
+      "lastCode": 1833,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "bar": {
+    "timeOrigin": 1791115450503.2,
+    "path": "/titlebar.html",
+    "nav": {
+      "responseStart": 3,
+      "responseEnd": 69,
+      "domInteractive": 337,
+      "dcl": 365,
+      "load": 392,
+      "transferSize": 300,
+      "deliveryType": "",
+      "workerStart": 0
+    },
+    "paints": {
+      "first-paint": 800,
+      "first-contentful-paint": 800
+    },
+    "lcp": {
+      "t": 800,
+      "size": 2064,
+      "el": "SPAN.label"
+    },
+    "longtasks": {
+      "count": 0,
+      "totalMs": 0,
+      "maxMs": 0
+    },
+    "code": {
+      "count": 0,
+      "transferBytes": 0,
+      "decodedBytes": 0,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 0,
+      "lastResponseEnd": 0
+    },
+    "sw": {
+      "error": "SecurityError: Failed to get a ServiceWorkerRegistration: The URL protocol of the current origin ('mawall-local://desktop') is not supported."
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 415,
+      "responseStart": 418,
+      "domInteractive": 752,
+      "dcl": 780,
+      "load": 807,
+      "fp": 1215,
+      "fcp": 1215,
+      "lcp": 1215,
+      "lastCode": 415,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "processes": [
+    {
+      "pid": 11472,
+      "type": "Browser",
+      "label": "Browser",
+      "workingSetMB": 150.7,
+      "peakMB": 150.7,
+      "privateMB": 81.7,
+      "sandboxed": false
+    },
+    {
+      "pid": 12880,
+      "type": "GPU",
+      "label": "GPU",
+      "workingSetMB": 162.2,
+      "peakMB": 162.2,
+      "privateMB": 250.8,
+      "sandboxed": true
+    },
+    {
+      "pid": 22172,
+      "type": "Utility",
+      "label": "network.mojom.NetworkService",
+      "workingSetMB": 88.4,
+      "peakMB": 88.4,
+      "privateMB": 13.6,
+      "sandboxed": false
+    },
+    {
+      "pid": 5096,
+      "type": "Tab",
+      "label": "tab-sem-view",
+      "workingSetMB": 103.2,
+      "peakMB": 103.2,
+      "privateMB": 28,
+      "sandboxed": true
+    },
+    {
+      "pid": 34460,
+      "type": "Tab",
+      "label": "barra",
+      "workingSetMB": 106.9,
+      "peakMB": 106.9,
+      "privateMB": 26.3,
+      "sandboxed": true
+    },
+    {
+      "pid": 7084,
+      "type": "Tab",
+      "label": "painel",
+      "workingSetMB": 164.9,
+      "peakMB": 164.9,
+      "privateMB": 67.2,
+      "sandboxed": true
+    }
+  ],
+  "cacheDirs": {
+    "Cache": {
+      "bytes": 9788551,
+      "files": 45
+    },
+    "Code Cache": {
+      "bytes": 5348,
+      "files": 5
+    },
+    "Service Worker": {
+      "bytes": 8385834,
+      "files": 524
+    }
+  },
+  "traceFile": null
+}

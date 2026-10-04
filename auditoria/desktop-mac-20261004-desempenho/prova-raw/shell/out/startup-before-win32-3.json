@@ -1,0 +1,33 @@
+{
+  "platformEmulated": "win32",
+  "main": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\desktop-before\\src\\main.cjs",
+  "mode": "startup",
+  "screen": "/app/floor",
+  "electron": "44.4.4",
+  "marks": [
+    {
+      "t": 57,
+      "name": "ready-event"
+    },
+    {
+      "t": 125,
+      "name": "app-ready"
+    },
+    {
+      "t": 341,
+      "name": "first-panel-idle"
+    },
+    {
+      "t": 341,
+      "name": "end"
+    }
+  ],
+  "phases": {},
+  "network": {
+    "served": 37,
+    "blocked": 0,
+    "blockedHosts": {}
+  },
+  "firstPanelLoadMs": 255,
+  "throttlingAfterFirstLoad": false
+}

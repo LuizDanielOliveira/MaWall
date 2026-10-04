@@ -1,0 +1,33 @@
+{
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\src\\main.cjs",
+  "mode": "startup",
+  "screen": "/app/floor",
+  "electron": "44.4.4",
+  "marks": [
+    {
+      "t": 57,
+      "name": "ready-event"
+    },
+    {
+      "t": 129,
+      "name": "app-ready"
+    },
+    {
+      "t": 343,
+      "name": "first-panel-idle"
+    },
+    {
+      "t": 343,
+      "name": "end"
+    }
+  ],
+  "phases": {},
+  "network": {
+    "served": 35,
+    "blocked": 0,
+    "blockedHosts": {}
+  },
+  "firstPanelLoadMs": 307,
+  "throttlingAfterFirstLoad": true
+}

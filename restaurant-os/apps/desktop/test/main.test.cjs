@@ -1450,8 +1450,8 @@ test('macOS: the opening screen leaves when the panel has drawn its first frame,
   assert.deepEqual(windows.appView.webContents.isolatedScripts, []);
 });
 
-test('Mac: one process per site (bar, opening and Dispositivos together; the service worker inside the panel); Intel also keeps the integrated GPU', async (t) => {
-  assert.deepEqual(plain((await boot(t, { platform: 'darwin', arch: 'x64' })).app.switches), [['process-per-site'], ['force_low_power_gpu']]);
+test('Mac: one process per site (bar, opening and Dispositivos together; the service worker inside the panel); Intel also asks for the discrete GPU', async (t) => {
+  assert.deepEqual(plain((await boot(t, { platform: 'darwin', arch: 'x64' })).app.switches), [['process-per-site'], ['force_high_performance_gpu']]);
   assert.deepEqual(plain((await boot(t, { platform: 'darwin', arch: 'arm64' })).app.switches), [['process-per-site']]);
   assert.deepEqual((await boot(t, { arch: 'x64' })).app.switches, [], 'Windows keeps its process model');
 });

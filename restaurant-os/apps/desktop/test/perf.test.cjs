@@ -89,8 +89,8 @@ test('frame coalescer: the first event of a frame applies at once, the rest of t
   assert.equal(runs, 3);
 });
 
-test('Chromium switches: one process per site on every Mac, the low-power GPU only on an Intel Mac, nothing on Windows', () => {
-  assert.deepEqual(chromiumSwitchesFor('darwin', 'x64'), [['process-per-site'], ['force_low_power_gpu']]);
+test('Chromium switches: one process per site on every Mac, the discrete (high-performance) GPU only on an Intel Mac, nothing on Windows', () => {
+  assert.deepEqual(chromiumSwitchesFor('darwin', 'x64'), [['process-per-site'], ['force_high_performance_gpu']]);
   for (const arch of ['arm64', undefined]) {
     assert.deepEqual(chromiumSwitchesFor('darwin', arch), [['process-per-site']], `darwin/${arch}`);
   }
@@ -100,7 +100,7 @@ test('Chromium switches: one process per site on every Mac, the low-power GPU on
   // GPU acceleration, the sandbox and site isolation stay on.
   const all = JSON.stringify(chromiumSwitchesFor('darwin', 'x64'));
   for (const forbidden of ['disable-gpu', 'disable-software-rasterizer', 'in-process-gpu', 'disable-gpu-compositing', 'no-sandbox',
-    'single-process', 'disable-site-isolation', 'renderer-process-limit']) {
+    'single-process', 'disable-site-isolation', 'renderer-process-limit', 'force_low_power_gpu']) {
     assert.ok(!all.includes(forbidden), forbidden);
   }
 });

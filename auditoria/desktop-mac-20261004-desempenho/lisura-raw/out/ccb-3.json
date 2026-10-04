@@ -1,0 +1,46 @@
+{
+  "scenario": "abertura",
+  "source": "producao",
+  "platformEmulated": "darwin",
+  "main": "",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "throttle": 1,
+  "dsf": "1",
+  "tick": 16,
+  "screen": "/app/floor",
+  "harnessStartMs": 216,
+  "processStartMs": 173,
+  "marks": [
+    {
+      "t": 259,
+      "name": "ready"
+    },
+    {
+      "t": 737,
+      "name": "trace-on"
+    },
+    {
+      "t": 840225,
+      "name": "fim"
+    }
+  ],
+  "views": {},
+  "counters": {
+    "setBounds": {},
+    "setBoundsCalls": 0,
+    "setVisible": 0,
+    "resizeEvents": 0,
+    "resizeHandlerMs": 0,
+    "resizeHandlerMax": 0
+  },
+  "network": {
+    "served": 0,
+    "blocked": 0
+  },
+  "errorBox": {
+    "title": "A JavaScript error occurred in the main process",
+    "content": "Uncaught Exception:\nError: ENOENT: no such file or directory, open ''\n    at Object.readFileSync (node:fs:483:20)\n    at Object.readFileSync (node:electron/js2c/node_init:1:12479)\n    at loadMain (C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\lisura-raw\\app\\harness.cjs:231:21)\n    at Object.<anonymous> (C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\lisura-raw\\app\\harness.cjs:551:1)\n    at Module._compile (node:internal/modules/cjs/loader:1937:14)\n    at Object..js (node:internal/modules/cjs/loader:2070:10)\n    at Module.load (node:internal/modules/cjs/loader:1658:32)\n    at Module._load (node:internal/modules/cjs/loader:1450:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:268:19)\n    at loadCJSModuleWithModuleLoad (node:internal/modules/esm/translators:378:15)"
+  },
+  "error": "watchdog"
+}

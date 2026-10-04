@@ -1,0 +1,96 @@
+[
+  {
+    "key": "cozinha-dark",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "cozinha-light",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "entregas-dark",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "entregas-light",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "inicio-dark",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "inicio-light",
+    "pixels": 5184000,
+    "diffPixels": 216,
+    "maxDelta": 97,
+    "box": {
+      "x0": 684,
+      "y0": 408,
+      "x1": 699,
+      "y1": 423
+    }
+  },
+  {
+    "key": "mesas-dark",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "mesas-light",
+    "pixels": 5184000,
+    "diffPixels": 18,
+    "maxDelta": 4,
+    "box": {
+      "x0": 270,
+      "y0": 54,
+      "x1": 2754,
+      "y1": 1687
+    }
+  },
+  {
+    "key": "pedidos-dark",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "pedidos-light",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "salao-dark",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  },
+  {
+    "key": "salao-light",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  }
+]

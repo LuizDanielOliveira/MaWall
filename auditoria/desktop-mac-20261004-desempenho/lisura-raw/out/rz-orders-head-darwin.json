@@ -1,0 +1,372 @@
+{
+  "scenario": "redimensionar",
+  "source": "local",
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\desktop-before\\src\\main.cjs",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "throttle": 4,
+  "dsf": "1",
+  "tick": 16,
+  "screen": "/app/orders",
+  "harnessStartMs": 223,
+  "processStartMs": 179,
+  "marks": [
+    {
+      "t": 230,
+      "name": "main-avaliando"
+    },
+    {
+      "t": 277,
+      "name": "main-avaliado"
+    },
+    {
+      "t": 324,
+      "name": "ready"
+    },
+    {
+      "t": 343,
+      "name": "janela-criando"
+    },
+    {
+      "t": 376,
+      "name": "janela-criada"
+    },
+    {
+      "t": 622,
+      "name": "janela-show"
+    },
+    {
+      "t": 1945,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 18485,
+      "name": "fim"
+    }
+  ],
+  "views": {
+    "painel": {
+      "id": "v1",
+      "createdMs": 380,
+      "events": {
+        "loadURL:painel": 416,
+        "nav-start:painel": 429,
+        "did-navigate:painel": 529,
+        "dom-ready:painel": 617,
+        "did-finish-load:painel": 660
+      },
+      "kind": "painel"
+    },
+    "barra": {
+      "id": "v2",
+      "createdMs": 381,
+      "events": {
+        "loadURL:barra": 430,
+        "nav-start:barra": 434,
+        "did-navigate:barra": 540,
+        "dom-ready:barra": 588,
+        "did-finish-load:barra": 621
+      },
+      "kind": "barra"
+    },
+    "abertura": {
+      "id": "v3",
+      "createdMs": 382,
+      "events": {
+        "loadURL:abertura": 434,
+        "nav-start:abertura": 438,
+        "did-navigate:abertura": 541,
+        "dom-ready:abertura": 549,
+        "did-finish-load:abertura": 595,
+        "destroyed": 679
+      },
+      "kind": "abertura"
+    }
+  },
+  "counters": {
+    "setBounds": {
+      "outra": 3,
+      "barra": 192,
+      "painel": 192
+    },
+    "setBoundsCalls": 387,
+    "setVisible": 193,
+    "resizeEvents": 192,
+    "resizeHandlerMs": 270.4423999999999,
+    "resizeHandlerMax": 2.9886
+  },
+  "network": {
+    "served": 250,
+    "blocked": 0
+  },
+  "switches": {
+    "disableFeatures": "CalculateNativeWinOcclusion",
+    "enableFeatures": ""
+  },
+  "screenReady": true,
+  "idleBefore": 178.5,
+  "resize": [
+    {
+      "label": "rodada-1",
+      "ticks": 65,
+      "tickMeanMs": 31.5,
+      "tickMaxMs": 33,
+      "durationMs": 2015,
+      "frames": {
+        "windowMs": 2125,
+        "frames": 73,
+        "fps": 34,
+        "gapP50": 11.1,
+        "gapP95": 116.6,
+        "gapMax": 150.1,
+        "over17": 29,
+        "over33": 19,
+        "over50": 12,
+        "resizeEvents": 29,
+        "resizeObserver": 30,
+        "loaf": {
+          "count": 12,
+          "totalMs": 1200,
+          "maxMs": 147,
+          "styleLayoutMaxMs": 22,
+          "scripts": []
+        }
+      },
+      "shell": {
+        "setBoundsCalls": 128,
+        "setVisible": 64,
+        "resizeEvents": 64,
+        "resizeHandlerMs": 80.74,
+        "setBounds": {
+          "outra": 0,
+          "barra": 64,
+          "painel": 64
+        }
+      },
+      "final": {
+        "window": {
+          "x": 88,
+          "y": 97,
+          "width": 1424,
+          "height": 835
+        },
+        "panel": {
+          "x": 0,
+          "y": 40,
+          "width": 1424,
+          "height": 795
+        },
+        "bar": {
+          "x": 0,
+          "y": 0,
+          "width": 1424,
+          "height": 40
+        }
+      },
+      "startPerf": 6263.100000000093
+    },
+    {
+      "label": "rodada-2",
+      "ticks": 65,
+      "tickMeanMs": 31.3,
+      "tickMaxMs": 33,
+      "durationMs": 2006,
+      "frames": {
+        "windowMs": 2135,
+        "frames": 80,
+        "fps": 37,
+        "gapP50": 11.1,
+        "gapP95": 105.6,
+        "gapMax": 133.4,
+        "over17": 32,
+        "over33": 18,
+        "over50": 11,
+        "resizeEvents": 31,
+        "resizeObserver": 32,
+        "loaf": {
+          "count": 11,
+          "totalMs": 1052,
+          "maxMs": 132,
+          "styleLayoutMaxMs": 41,
+          "scripts": [
+            {
+              "k": "TimerHandler:setTimeout | removable-BRUhVLD8.js | ",
+              "n": 1,
+              "ms": 12,
+              "forcedLayoutMs": 0
+            },
+            {
+              "k": "ResizeObserverCallback | OrdersCenter-CkfX9Zex.js | n",
+              "n": 1,
+              "ms": 11,
+              "forcedLayoutMs": 0
+            },
+            {
+              "k": "PerformanceObserverCallback |  | ",
+              "n": 1,
+              "ms": 8,
+              "forcedLayoutMs": 0
+            }
+          ]
+        }
+      },
+      "shell": {
+        "setBoundsCalls": 128,
+        "setVisible": 64,
+        "resizeEvents": 64,
+        "resizeHandlerMs": 92.77,
+        "setBounds": {
+          "outra": 0,
+          "barra": 64,
+          "painel": 64
+        }
+      },
+      "final": {
+        "window": {
+          "x": 88,
+          "y": 97,
+          "width": 1424,
+          "height": 835
+        },
+        "panel": {
+          "x": 0,
+          "y": 40,
+          "width": 1424,
+          "height": 795
+        },
+        "bar": {
+          "x": 0,
+          "y": 0,
+          "width": 1424,
+          "height": 40
+        }
+      },
+      "startPerf": 9827.899999999907
+    },
+    {
+      "label": "rodada-3",
+      "ticks": 65,
+      "tickMeanMs": 31.4,
+      "tickMaxMs": 33,
+      "durationMs": 2008,
+      "frames": {
+        "windowMs": 2136,
+        "frames": 85,
+        "fps": 40,
+        "gapP50": 10.9,
+        "gapP95": 105.5,
+        "gapMax": 116.7,
+        "over17": 33,
+        "over33": 13,
+        "over50": 11,
+        "resizeEvents": 32,
+        "resizeObserver": 33,
+        "loaf": {
+          "count": 11,
+          "totalMs": 1071,
+          "maxMs": 112,
+          "styleLayoutMaxMs": 20,
+          "scripts": [
+            {
+              "k": "TimerHandler:setTimeout | removable-BRUhVLD8.js | ",
+              "n": 1,
+              "ms": 22,
+              "forcedLayoutMs": 0
+            }
+          ]
+        }
+      },
+      "shell": {
+        "setBoundsCalls": 128,
+        "setVisible": 64,
+        "resizeEvents": 64,
+        "resizeHandlerMs": 96.93,
+        "setBounds": {
+          "outra": 0,
+          "barra": 64,
+          "painel": 64
+        }
+      },
+      "final": {
+        "window": {
+          "x": 88,
+          "y": 97,
+          "width": 1424,
+          "height": 835
+        },
+        "panel": {
+          "x": 0,
+          "y": 40,
+          "width": 1424,
+          "height": 795
+        },
+        "bar": {
+          "x": 0,
+          "y": 0,
+          "width": 1424,
+          "height": 40
+        }
+      },
+      "startPerf": 13405.100000000093
+    }
+  ],
+  "traceFile": null,
+  "processes": [
+    {
+      "pid": 34692,
+      "type": "Browser",
+      "label": "Browser",
+      "workingSetMB": 150.9,
+      "peakMB": 153.1,
+      "privateMB": 82.1,
+      "sandboxed": false
+    },
+    {
+      "pid": 33940,
+      "type": "GPU",
+      "label": "GPU",
+      "workingSetMB": 176.7,
+      "peakMB": 178.5,
+      "privateMB": 176.7,
+      "sandboxed": true
+    },
+    {
+      "pid": 18428,
+      "type": "Utility",
+      "label": "network.mojom.NetworkService",
+      "workingSetMB": 82.6,
+      "peakMB": 82.7,
+      "privateMB": 13,
+      "sandboxed": false
+    },
+    {
+      "pid": 26728,
+      "type": "Tab",
+      "label": "painel",
+      "workingSetMB": 229.2,
+      "peakMB": 229.3,
+      "privateMB": 138.6,
+      "sandboxed": true
+    },
+    {
+      "pid": 4572,
+      "type": "Tab",
+      "label": "barra",
+      "workingSetMB": 107.9,
+      "peakMB": 107.9,
+      "privateMB": 26.8,
+      "sandboxed": true
+    },
+    {
+      "pid": 18736,
+      "type": "Utility",
+      "label": "audio.mojom.AudioService",
+      "workingSetMB": 114.7,
+      "peakMB": 114.7,
+      "privateMB": 10.3,
+      "sandboxed": true
+    }
+  ]
+}

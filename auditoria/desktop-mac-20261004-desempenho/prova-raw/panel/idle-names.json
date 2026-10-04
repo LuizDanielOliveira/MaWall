@@ -1,0 +1,159 @@
+{
+  "mode": "idle",
+  "cpuRate": 4,
+  "view": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 2
+  },
+  "arms": [
+    {
+      "label": "antes-macintel",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-before",
+      "ua": "mac-intel",
+      "base": "http://127.0.0.1:56465"
+    },
+    {
+      "label": "depois-macintel",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-after",
+      "ua": "mac-intel",
+      "base": "http://127.0.0.1:57694"
+    }
+  ],
+  "startedAt": "2026-10-04T11:04:22.484Z",
+  "rows": [
+    {
+      "arm": "antes-macintel",
+      "ua": "mac-intel",
+      "screen": "entregas",
+      "ready": true,
+      "power": null,
+      "running": 3,
+      "infinite": 3,
+      "infiniteNames": [
+        "lsc-spin @ span.lsc-dot-wrap::before",
+        "rd-v2-route-flow @ path.rd-live-route-flow",
+        "rd-origin-radar @ div.rd-pin.rd-pin-origin::before"
+      ],
+      "main": {
+        "busyPct": 12.1,
+        "recalcPerSec": 178.3,
+        "layoutPerSec": 0
+      },
+      "frames": {
+        "drawFramePerSec": 180.8,
+        "paintPerSec": 16,
+        "styleRecalcPerSec": 179.6
+      },
+      "procCpu": {
+        "browser": 0.2,
+        "renderer": 20.7,
+        "GPU": 38.8,
+        "network.mojom.NetworkService": 0,
+        "storage.mojom.StorageService": 0,
+        "audio.mojom.AudioService": 0,
+        "tracing.mojom.TracingService": 0
+      },
+      "rep": 0
+    },
+    {
+      "arm": "depois-macintel",
+      "ua": "mac-intel",
+      "screen": "entregas",
+      "ready": true,
+      "power": "lite",
+      "running": 1,
+      "infinite": 1,
+      "infiniteNames": [
+        "lsc-spin @ span.lsc-dot-wrap::before"
+      ],
+      "main": {
+        "busyPct": 0.8,
+        "recalcPerSec": 9.6,
+        "layoutPerSec": 0
+      },
+      "frames": {
+        "drawFramePerSec": 180.4,
+        "paintPerSec": 0,
+        "styleRecalcPerSec": 8
+      },
+      "procCpu": {
+        "browser": 0.2,
+        "renderer": 10.1,
+        "GPU": 19.2,
+        "network.mojom.NetworkService": 0.1,
+        "storage.mojom.StorageService": 0,
+        "audio.mojom.AudioService": 0,
+        "tracing.mojom.TracingService": 0
+      },
+      "rep": 0
+    },
+    {
+      "arm": "antes-macintel",
+      "ua": "mac-intel",
+      "screen": "inicio",
+      "ready": true,
+      "power": null,
+      "running": 2,
+      "infinite": 2,
+      "infiniteNames": [
+        "lsc-spin @ span.lsc-dot-wrap::before",
+        "ros-overview-pulse @ i."
+      ],
+      "main": {
+        "busyPct": 0.9,
+        "recalcPerSec": 14.1,
+        "layoutPerSec": 0
+      },
+      "frames": {
+        "drawFramePerSec": 180.4,
+        "paintPerSec": 2.6,
+        "styleRecalcPerSec": 16.2
+      },
+      "procCpu": {
+        "browser": 0.1,
+        "renderer": 9.4,
+        "GPU": 25.5,
+        "network.mojom.NetworkService": 0,
+        "storage.mojom.StorageService": 0,
+        "audio.mojom.AudioService": 0,
+        "tracing.mojom.TracingService": 0
+      },
+      "rep": 0
+    },
+    {
+      "arm": "depois-macintel",
+      "ua": "mac-intel",
+      "screen": "inicio",
+      "ready": true,
+      "power": "lite",
+      "running": 1,
+      "infinite": 1,
+      "infiniteNames": [
+        "lsc-spin @ span.lsc-dot-wrap::before"
+      ],
+      "main": {
+        "busyPct": 0.6,
+        "recalcPerSec": 8.7,
+        "layoutPerSec": 0
+      },
+      "frames": {
+        "drawFramePerSec": 180.4,
+        "paintPerSec": 2.8,
+        "styleRecalcPerSec": 8.6
+      },
+      "procCpu": {
+        "browser": 0.1,
+        "renderer": 9.7,
+        "GPU": 21.8,
+        "network.mojom.NetworkService": 0,
+        "storage.mojom.StorageService": 0,
+        "audio.mojom.AudioService": 0,
+        "tracing.mojom.TracingService": 0
+      },
+      "rep": 0
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "finishedAt": "2026-10-04T11:06:47.261Z"
+}

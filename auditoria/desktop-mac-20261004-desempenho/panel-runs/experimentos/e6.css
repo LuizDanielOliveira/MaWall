@@ -1,0 +1,2 @@
+@keyframes bench-sc{0%{opacity:.9;transform:scale(1)}75%,100%{opacity:.15;transform:scale(1.05)}}
+.ros-floor-v3 .salon-live-table.is-attention .salon-live-table-halo{animation-name:bench-sc!important;transform-box:fill-box;transform-origin:center}

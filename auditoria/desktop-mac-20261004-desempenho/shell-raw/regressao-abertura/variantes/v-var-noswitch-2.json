@@ -1,0 +1,107 @@
+{
+  "label": "v-var-noswitch-2",
+  "platformEmulated": "darwin",
+  "scenario": "startup",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "arch": "x64",
+  "marks": [
+    {
+      "t": 1,
+      "name": "harness-start",
+      "processUptimeMs": 43
+    },
+    {
+      "t": 137,
+      "name": "contents-start-loading",
+      "id": 1
+    },
+    {
+      "t": 141,
+      "name": "contents-start-loading",
+      "id": 2
+    },
+    {
+      "t": 144,
+      "name": "contents-start-loading",
+      "id": 3
+    },
+    {
+      "t": 145,
+      "name": "app-ready"
+    },
+    {
+      "t": 240,
+      "name": "dom-ready",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 243,
+      "name": "dom-ready",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 278,
+      "name": "did-finish-load",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 278,
+      "name": "window-show"
+    },
+    {
+      "t": 306,
+      "name": "did-finish-load",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 2736,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 2741,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 2745,
+      "name": "contents-destroyed",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 2755,
+      "name": "panel-loaded-seen"
+    },
+    {
+      "t": 2755,
+      "name": "boot-gone"
+    }
+  ],
+  "counters": {
+    "setBounds": 3,
+    "setBoundsSame": 0,
+    "setVisible": 0,
+    "chromeStateSends": 2,
+    "resizeEvents": 0,
+    "moveEvents": 0
+  },
+  "probes": {},
+  "cpu": {},
+  "resize": null,
+  "panelPaint": {
+    "paints": {},
+    "domContentLoaded": 2606,
+    "load": 2609,
+    "transferKB": 3,
+    "resources": 31
+  },
+  "finishedAtMs": 2797
+}

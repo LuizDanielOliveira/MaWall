@@ -1,0 +1,1740 @@
+{
+  "label": "painel",
+  "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\dist",
+  "when": "2026-10-04T15:35:38.863Z",
+  "platform": "mac-intel",
+  "cpuRate": 4,
+  "theme": "light",
+  "view": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 2
+  },
+  "budgets": {
+    "idleMainPct": 1,
+    "idleFramesPerSec": 2,
+    "idleInfiniteAnimations": 0,
+    "idleRafPerSec": 1,
+    "scrollFpsP50": 55,
+    "scrollLongTaskMs": 50,
+    "clickInpP95": 100,
+    "switchInpP95": 100,
+    "switchFirstPaintP95": 200,
+    "coldOpenTbt": 300,
+    "memoryGrowthPct": 20
+  },
+  "screens": [
+    {
+      "id": "login",
+      "readyMs": 1294,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10085,
+        "mainPct": 0,
+        "framesPerSec": 0.6,
+        "mainFramesPerSec": 0.6,
+        "rafPerSec": 0,
+        "styleRecalcs": 0,
+        "layouts": 0,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [],
+        "infiniteAtEnd": 0,
+        "infiniteAtEndNames": []
+      },
+      "scroll": null,
+      "clicks": null
+    },
+    {
+      "id": "inicio",
+      "readyMs": 1238,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10039,
+        "mainPct": 0.1,
+        "framesPerSec": 0,
+        "mainFramesPerSec": 0,
+        "rafPerSec": 0,
+        "styleRecalcs": 0,
+        "layouts": 0,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [
+          "2x characterData dd.is-state",
+          "1x characterData strong",
+          "1x attributes[class] li.ros-overview-source.is-loading",
+          "1x characterData small",
+          "1x attributes[aria-busy] div.ros-overview-root.ros-cascade",
+          "1x characterData b",
+          "1x attributes[class] span.shell-signal.is-initial-loading"
+        ],
+        "infiniteAtEnd": 1,
+        "infiniteAtEndNames": [
+          "ros-overview-pulse @ i"
+        ]
+      },
+      "scroll": {
+        "target": {
+          "selector": "html",
+          "el": "html",
+          "room": 1322,
+          "x": 714,
+          "y": 450
+        },
+        "distance": 1322,
+        "frames": 335,
+        "fpsP50": 178.6,
+        "fpsP5": 175.4,
+        "worstFrameMs": 72,
+        "longTaskMaxMs": 0,
+        "longTasks": 0,
+        "loafTop": [
+          {
+            "t": 23646,
+            "d": 63,
+            "styleLayout": 2,
+            "scripts": [
+              {
+                "d": 24,
+                "invoker": "TimerHandler:setTimeout",
+                "src": "removable-BRUhVLD8.js:5225",
+                "fn": ""
+              },
+              {
+                "d": 24,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              },
+              {
+                "d": 5,
+                "invoker": "DOMWindow.onscroll",
+                "src": "OperationalDashboard-QDq9jsXX.js:38499",
+                "fn": "t"
+              }
+            ]
+          }
+        ]
+      },
+      "clicks": {
+        "todos-os-modulos": {
+          "samples": [
+            24,
+            0,
+            16,
+            16,
+            16
+          ],
+          "first": 24,
+          "p95": 24,
+          "worstLoaf": {
+            "t": 25223,
+            "d": 147,
+            "styleLayout": 6,
+            "scripts": [
+              {
+                "d": 11,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              }
+            ]
+          },
+          "loaded": [
+            "KdsSection-BjhgoJOI.js",
+            "KdsBoard-BTIPDSLz.js",
+            "bell-ring-TJBLjbrY.js",
+            "clock-3-CLrcWcug.js",
+            "eye-Dbldm7EX.js",
+            "flag-CyI036if.js",
+            "minimize-2-D81shupd.js",
+            "gauge-Bg7hSHP2.js",
+            "list-filter-AOObcih5.js",
+            "pen-line-D3P9h8ML.js",
+            "PrintButton-CpunBP94.js",
+            "thermal-printer-C_XfWmu4.js",
+            "permissions-CO2C3KFE.js",
+            "PrintButton-D8Tg0Dr1.css",
+            "rotate-ccw-clock-L73BquZy.js",
+            "send-CphevuhF.js",
+            "store-Di_SVkPr.js",
+            "timer-BhatzW4t.js",
+            "undo-2-D6FjLy2r.js",
+            "utensils-Dew0oPzm.js",
+            "use-flip-BOE5ZMyT.js",
+            "use-flip-C0MrpsJ2.css",
+            "production.utils-CYlVnFIn.js",
+            "esm-BqB3Bw5y.js",
+            "KdsBoard-BwZF6xzD.css",
+            "OrdersCenter-BTtDiV5A.js",
+            "arrow-left-DfjTE4QZ.js",
+            "banknote-jofsLa7i.js",
+            "calendar-clock-DUAH_p1b.js",
+            "chevron-down-0wbrZ7hq.js",
+            "chevron-left-kncEYWC1.js",
+            "crosshair-B45Rwr4g.js",
+            "AddressMiniMap-DCu-au_A.js",
+            "map-pin-DLvpmw9h.js",
+            "map-address-labels-6EpZAxma.js",
+            "geo-sim-CRQ1o63i.js",
+            "minus-DdH-CNYk.js",
+            "phone-B8llqDPh.js",
+            "plus-DhaC-A3-.js",
+            "sliders-horizontal-BvbMYY0n.js",
+            "user-x-CK7TtKDM.js",
+            "utensils-crossed-bc4l9o3Y.js",
+            "use-online-status-C4S0ezrs.js",
+            "commerce-v2-lC30H8OY.js",
+            "commerce-v2-b-0zGRUi.css",
+            "ModifierSummary-lYJygwSl.js",
+            "menu.utils-D5GibwuX.js",
+            "modifiers.utils-CvPKGyR4.js",
+            "customer-notice-CgvyXnmp.js",
+            "ProductChoiceDialog-Dq2OAmE0.js",
+            "ModifierSelector-D51SwE52.js",
+            "ProductChoiceDialog-DVVJybub.css",
+            "OrdersCenter-xKxlsQCZ.css"
+          ],
+          "splits": [
+            "pointerdown 5+3+16",
+            null,
+            "click 3+1+12",
+            "click 3+1+12",
+            "pointerdown 0+2+14"
+          ]
+        }
+      }
+    },
+    {
+      "id": "pedidos",
+      "readyMs": 1549,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10129,
+        "mainPct": 0.5,
+        "framesPerSec": 1.4,
+        "mainFramesPerSec": 0.6,
+        "rafPerSec": 0,
+        "styleRecalcs": 6,
+        "layouts": 4,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [
+          "12x attributes[name] input",
+          "4x attributes[disabled] button.orders-refresh-button",
+          "2x attributes[class] svg.lucide.lucide-refresh-ccw.is-spinning",
+          "2x attributes[class] svg.lucide.lucide-refresh-ccw"
+        ],
+        "infiniteAtEnd": 0,
+        "infiniteAtEndNames": []
+      },
+      "scroll": {
+        "target": {
+          "selector": ".orders-list",
+          "el": "div.orders-list",
+          "room": 1886,
+          "x": 397,
+          "y": 588
+        },
+        "distance": 1800,
+        "frames": 468,
+        "fpsP50": 178.6,
+        "fpsP5": 178.6,
+        "worstFrameMs": 44,
+        "longTaskMaxMs": 0,
+        "longTasks": 0,
+        "loafTop": []
+      },
+      "clicks": {
+        "abrir-pedido": {
+          "samples": [
+            56,
+            16,
+            24,
+            24,
+            24
+          ],
+          "first": 56,
+          "p95": 56,
+          "worstLoaf": {
+            "t": 25632,
+            "d": 64,
+            "styleLayout": 0,
+            "scripts": [
+              {
+                "d": 60,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              }
+            ]
+          },
+          "loaded": [
+            "KdsSection-BjhgoJOI.js",
+            "KdsBoard-BTIPDSLz.js",
+            "clock-3-CLrcWcug.js",
+            "eye-Dbldm7EX.js",
+            "flag-CyI036if.js",
+            "minimize-2-D81shupd.js",
+            "gauge-Bg7hSHP2.js",
+            "list-filter-AOObcih5.js",
+            "pen-line-D3P9h8ML.js",
+            "rotate-ccw-clock-L73BquZy.js",
+            "send-CphevuhF.js",
+            "sparkles-CFT_2y7Z.js",
+            "timer-BhatzW4t.js",
+            "undo-2-D6FjLy2r.js",
+            "utensils-Dew0oPzm.js",
+            "production.utils-CYlVnFIn.js",
+            "esm-BqB3Bw5y.js",
+            "KdsBoard-BwZF6xzD.css"
+          ],
+          "splits": [
+            "pointerdown 8+24+24",
+            "pointerdown 1+4+11",
+            "pointerup 5+0+19",
+            "pointerdown 2+4+18",
+            "pointerdown 2+3+19"
+          ]
+        },
+        "filtro-origem": {
+          "samples": [
+            40,
+            32,
+            32,
+            24,
+            32,
+            32,
+            32,
+            32,
+            24,
+            40
+          ],
+          "first": 40,
+          "p95": 40,
+          "worstLoaf": {
+            "t": 33961,
+            "d": 219,
+            "styleLayout": 80,
+            "scripts": [
+              {
+                "d": 129,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              }
+            ]
+          },
+          "splits": [
+            "pointerdown 7+5+28",
+            "click 6+3+23",
+            "pointerdown 2+4+26",
+            "pointerdown 2+4+18",
+            "click 6+2+24",
+            "click 7+3+22",
+            "click 6+2+24",
+            "click 6+3+23",
+            "click 6+2+16",
+            "click 9+4+27"
+          ]
+        }
+      }
+    },
+    {
+      "id": "salao",
+      "readyMs": 1789,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10056,
+        "mainPct": 0.3,
+        "framesPerSec": 0,
+        "mainFramesPerSec": 0,
+        "rafPerSec": 0,
+        "styleRecalcs": 0,
+        "layouts": 0,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [],
+        "infiniteAtEnd": 0,
+        "infiniteAtEndNames": []
+      },
+      "scroll": {
+        "target": {
+          "selector": ".salon-live-viewport",
+          "x": 754,
+          "y": 526,
+          "el": "div.salon-map-viewport.salon-live-viewport",
+          "room": 600,
+          "wheel": true
+        },
+        "distance": 600,
+        "frames": 188,
+        "fpsP50": 178.6,
+        "fpsP5": 36,
+        "worstFrameMs": 39,
+        "longTaskMaxMs": 0,
+        "longTasks": 0,
+        "loafTop": []
+      },
+      "clicks": {
+        "abrir-mesa": {
+          "samples": [
+            32,
+            0,
+            0,
+            0,
+            0
+          ],
+          "first": 32,
+          "p95": 32,
+          "worstLoaf": {
+            "t": 24180,
+            "d": 69,
+            "styleLayout": 13,
+            "scripts": [
+              {
+                "d": 42,
+                "invoker": "IdleRequestCallback",
+                "src": "OperationalDashboard-QDq9jsXX.js:77926",
+                "fn": ""
+              }
+            ]
+          },
+          "loaded": [
+            "TableOperationModal-DG79B_1r.js",
+            "arrow-left-DfjTE4QZ.js",
+            "calendar-clock-DUAH_p1b.js",
+            "chevron-left-kncEYWC1.js",
+            "clock-BDhthW6B.js",
+            "coins-B80Gr0mc.js",
+            "copy-BP7psHT2.js",
+            "file-text-CHHmSCEQ.js",
+            "package-check-Bd1aV7xJ.js",
+            "pix-online-capability-CC_KTmbd.js",
+            "receipt-text-CRytXbxn.js",
+            "PrintButton-CpunBP94.js",
+            "thermal-printer-C_XfWmu4.js",
+            "PrintButton-D8Tg0Dr1.css",
+            "send-CphevuhF.js",
+            "sliders-horizontal-BvbMYY0n.js",
+            "square-split-horizontal-CaL54MAN.js",
+            "ticket-BIkZgMCX.js",
+            "trash-lLPZuSrv.js",
+            "user-plus-B4_uAs28.js",
+            "user-round-DjJVi3a9.js",
+            "wallet-cards-CZjydOqb.js",
+            "use-operational-flags-dAOB8evR.js",
+            "billing.utils-QnkVVQAI.js",
+            "modifiers.utils-CvPKGyR4.js",
+            "ModifierSummary-lYJygwSl.js",
+            "menu.utils-D5GibwuX.js",
+            "payment-balances-GQxhu3dJ.js",
+            "ModifierSelector-D51SwE52.js",
+            "TableOperationModal-Bz5aE3XK.css",
+            "KdsSection-BjhgoJOI.js",
+            "KdsBoard-BTIPDSLz.js",
+            "clock-3-CLrcWcug.js",
+            "eye-Dbldm7EX.js",
+            "flag-CyI036if.js",
+            "gauge-Bg7hSHP2.js",
+            "list-filter-AOObcih5.js",
+            "rotate-ccw-clock-L73BquZy.js",
+            "store-Di_SVkPr.js",
+            "timer-BhatzW4t.js",
+            "undo-2-D6FjLy2r.js",
+            "utensils-Dew0oPzm.js",
+            "use-flip-BOE5ZMyT.js",
+            "use-flip-C0MrpsJ2.css",
+            "production.utils-CYlVnFIn.js",
+            "esm-BqB3Bw5y.js",
+            "KdsBoard-BwZF6xzD.css",
+            "OrdersCenter-BTtDiV5A.js",
+            "chevron-down-0wbrZ7hq.js",
+            "circle-dollar-sign-D5ZEKfIT.js",
+            "crosshair-B45Rwr4g.js",
+            "AddressMiniMap-DCu-au_A.js",
+            "map-pin-DLvpmw9h.js",
+            "map-address-labels-6EpZAxma.js",
+            "geo-sim-CRQ1o63i.js",
+            "phone-B8llqDPh.js",
+            "truck-D9LczJpz.js",
+            "user-x-CK7TtKDM.js",
+            "utensils-crossed-bc4l9o3Y.js",
+            "commerce-v2-lC30H8OY.js",
+            "commerce-v2-b-0zGRUi.css",
+            "customer-notice-CgvyXnmp.js",
+            "ProductChoiceDialog-Dq2OAmE0.js",
+            "ProductChoiceDialog-DVVJybub.css",
+            "OrdersCenter-xKxlsQCZ.css"
+          ],
+          "splits": [
+            "pointerdown 11+7+14",
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      }
+    },
+    {
+      "id": "mesas",
+      "readyMs": 1718,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10051,
+        "mainPct": 0.3,
+        "framesPerSec": 0,
+        "mainFramesPerSec": 0,
+        "rafPerSec": 0,
+        "styleRecalcs": 0,
+        "layouts": 0,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [
+          "16x attributes[name] input"
+        ],
+        "infiniteAtEnd": 0,
+        "infiniteAtEndNames": []
+      },
+      "scroll": null,
+      "clicks": {
+        "atender-mesa": {
+          "samples": [
+            72,
+            40,
+            32,
+            32,
+            32
+          ],
+          "first": 72,
+          "p95": 72,
+          "worstLoaf": {
+            "t": 21609,
+            "d": 90,
+            "styleLayout": 52,
+            "scripts": []
+          },
+          "loaded": [
+            "TableOperationModal-DG79B_1r.js",
+            "arrow-left-DfjTE4QZ.js",
+            "banknote-jofsLa7i.js",
+            "calendar-clock-DUAH_p1b.js",
+            "chevron-left-kncEYWC1.js",
+            "clock-BDhthW6B.js",
+            "coins-B80Gr0mc.js",
+            "copy-BP7psHT2.js",
+            "ellipsis-CnVLGr_A.js",
+            "file-text-CHHmSCEQ.js",
+            "minus-DdH-CNYk.js",
+            "plus-DhaC-A3-.js",
+            "pix-online-capability-CC_KTmbd.js",
+            "PrintButton-CpunBP94.js",
+            "thermal-printer-C_XfWmu4.js",
+            "permissions-CO2C3KFE.js",
+            "PrintButton-D8Tg0Dr1.css",
+            "send-CphevuhF.js",
+            "sliders-horizontal-BvbMYY0n.js",
+            "square-split-horizontal-CaL54MAN.js",
+            "ticket-BIkZgMCX.js",
+            "trash-lLPZuSrv.js",
+            "user-plus-B4_uAs28.js",
+            "user-round-DjJVi3a9.js",
+            "wallet-cards-CZjydOqb.js",
+            "use-operational-flags-dAOB8evR.js",
+            "billing.utils-QnkVVQAI.js",
+            "modifiers.utils-CvPKGyR4.js",
+            "ModifierSummary-lYJygwSl.js",
+            "menu.utils-D5GibwuX.js",
+            "payment-balances-GQxhu3dJ.js",
+            "ModifierSelector-D51SwE52.js",
+            "kitchen-production-status-KjV4cYwA.js",
+            "TableOperationModal-Bz5aE3XK.css",
+            "KdsSection-BjhgoJOI.js",
+            "KdsBoard-BTIPDSLz.js",
+            "bell-ring-TJBLjbrY.js",
+            "eye-Dbldm7EX.js",
+            "flag-CyI036if.js",
+            "minimize-2-D81shupd.js",
+            "gauge-Bg7hSHP2.js",
+            "list-filter-AOObcih5.js",
+            "pen-line-D3P9h8ML.js",
+            "rotate-ccw-clock-L73BquZy.js",
+            "store-Di_SVkPr.js",
+            "timer-BhatzW4t.js",
+            "undo-2-D6FjLy2r.js",
+            "utensils-Dew0oPzm.js",
+            "use-flip-BOE5ZMyT.js",
+            "use-flip-C0MrpsJ2.css",
+            "production.utils-CYlVnFIn.js",
+            "esm-BqB3Bw5y.js",
+            "KdsBoard-BwZF6xzD.css",
+            "OrdersCenter-BTtDiV5A.js",
+            "chevron-down-0wbrZ7hq.js",
+            "circle-dollar-sign-D5ZEKfIT.js",
+            "crosshair-B45Rwr4g.js",
+            "AddressMiniMap-DCu-au_A.js",
+            "map-pin-DLvpmw9h.js",
+            "map-address-labels-6EpZAxma.js",
+            "geo-sim-CRQ1o63i.js",
+            "phone-B8llqDPh.js",
+            "truck-D9LczJpz.js",
+            "user-x-CK7TtKDM.js",
+            "utensils-crossed-bc4l9o3Y.js",
+            "use-online-status-C4S0ezrs.js",
+            "commerce-v2-lC30H8OY.js",
+            "commerce-v2-b-0zGRUi.css",
+            "customer-notice-CgvyXnmp.js",
+            "ProductChoiceDialog-Dq2OAmE0.js",
+            "ProductChoiceDialog-DVVJybub.css",
+            "OrdersCenter-xKxlsQCZ.css"
+          ],
+          "splits": [
+            "click 10+34+28",
+            "click 5+5+30",
+            "click 5+5+22",
+            "click 5+6+21",
+            "click 4+5+23"
+          ]
+        },
+        "filtro-mesas": {
+          "samples": [
+            32,
+            56,
+            32,
+            56,
+            24,
+            56,
+            40,
+            56,
+            24,
+            48
+          ],
+          "first": 32,
+          "p95": 56,
+          "worstLoaf": null,
+          "splits": [
+            "click 5+6+21",
+            "click 3+9+44",
+            "click 5+6+21",
+            "click 3+10+43",
+            "pointerdown 1+6+17",
+            "click 3+10+43",
+            "click 5+9+26",
+            "click 3+13+40",
+            "click 3+7+14",
+            "click 3+12+33"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cozinha",
+      "readyMs": 2055,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10123,
+        "mainPct": 0.6,
+        "framesPerSec": 0.5,
+        "mainFramesPerSec": 0.5,
+        "rafPerSec": 0,
+        "styleRecalcs": 10,
+        "layouts": 5,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [
+          "15x characterData strong.kds-timer-clock",
+          "15x characterData span.kds-timer-deadline",
+          "15x attributes[aria-label] div.kds-timer.tone-late"
+        ],
+        "infiniteAtEnd": 0,
+        "infiniteAtEndNames": []
+      },
+      "scroll": {
+        "target": {
+          "selector": ".kds-column-scroll",
+          "el": "div.kds-column-scroll",
+          "room": 861,
+          "x": 754,
+          "y": 581
+        },
+        "distance": 861,
+        "frames": 223,
+        "fpsP50": 178.6,
+        "fpsP5": 175.4,
+        "worstFrameMs": 67,
+        "longTaskMaxMs": 0,
+        "longTasks": 0,
+        "loafTop": []
+      },
+      "clicks": {
+        "detalhe-comanda": {
+          "samples": [
+            80,
+            72,
+            80,
+            72,
+            72
+          ],
+          "first": 80,
+          "p95": 80,
+          "worstLoaf": null,
+          "splits": [
+            "pointerup 24+1+55",
+            "pointerup 21+1+50",
+            "click 22+1+57",
+            "pointerup 19+1+52",
+            "click 21+1+50"
+          ]
+        },
+        "trocar-vista": {
+          "samples": [
+            112,
+            40,
+            96,
+            40,
+            104,
+            32,
+            96,
+            32,
+            96,
+            40
+          ],
+          "first": 112,
+          "p95": 112,
+          "worstLoaf": {
+            "t": 34963,
+            "d": 126,
+            "styleLayout": 0,
+            "scripts": [
+              {
+                "d": 121,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              }
+            ]
+          },
+          "splits": [
+            "click 25+26+61",
+            "click 7+9+24",
+            "click 23+22+51",
+            "click 9+9+22",
+            "click 22+21+61",
+            "click 7+9+16",
+            "click 22+21+53",
+            "click 7+8+17",
+            "click 21+22+53",
+            "click 12+7+21"
+          ]
+        }
+      }
+    },
+    {
+      "id": "entregas",
+      "readyMs": 1482,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10051,
+        "mainPct": 0.3,
+        "framesPerSec": 0,
+        "mainFramesPerSec": 0,
+        "rafPerSec": 0,
+        "styleRecalcs": 0,
+        "layouts": 0,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [],
+        "infiniteAtEnd": 0,
+        "infiniteAtEndNames": []
+      },
+      "scroll": {
+        "target": {
+          "selector": ".rd-dock-scroll",
+          "el": "div.rd-dock-scroll",
+          "room": 915,
+          "x": 304,
+          "y": 527
+        },
+        "distance": 915,
+        "frames": 238,
+        "fpsP50": 178.6,
+        "fpsP5": 175.4,
+        "worstFrameMs": 39,
+        "longTaskMaxMs": 0,
+        "longTasks": 0,
+        "loafTop": []
+      },
+      "clicks": {
+        "abrir-entrega": {
+          "samples": [
+            72,
+            32,
+            32,
+            32,
+            32
+          ],
+          "first": 72,
+          "p95": 72,
+          "worstLoaf": {
+            "t": 23018,
+            "d": 53,
+            "styleLayout": 0,
+            "scripts": [
+              {
+                "d": 12,
+                "invoker": "DOMWindow.onpointerup",
+                "src": "RoutesDeliveries-DPBf9ydI.js:33819",
+                "fn": "e"
+              },
+              {
+                "d": 31,
+                "invoker": "DIV#root.onclick",
+                "src": "react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js:166565",
+                "fn": "cp"
+              }
+            ]
+          },
+          "splits": [
+            "click 19+31+22",
+            "pointerup 4+8+20",
+            "pointerup 5+8+19",
+            "pointerup 4+9+19",
+            "pointerup 4+8+20"
+          ]
+        },
+        "trocar-aba": {
+          "samples": [
+            40,
+            40,
+            24,
+            40,
+            24,
+            48,
+            24,
+            32,
+            24,
+            40
+          ],
+          "first": 40,
+          "p95": 48,
+          "worstLoaf": {
+            "t": 31471,
+            "d": 94,
+            "styleLayout": 44,
+            "scripts": [
+              {
+                "d": 45,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              }
+            ]
+          },
+          "splits": [
+            "pointerdown 6+5+29",
+            "pointerdown 8+3+29",
+            "pointerdown 5+5+14",
+            "pointerdown 8+4+28",
+            "pointerdown 5+5+14",
+            "pointerdown 11+4+33",
+            "pointerdown 5+4+15",
+            "pointerdown 8+3+21",
+            "pointerdown 5+4+15",
+            "pointerdown 9+5+26"
+          ]
+        }
+      }
+    },
+    {
+      "id": "loja",
+      "readyMs": 1707,
+      "power": "lite",
+      "idle": {
+        "windowMs": 10057,
+        "mainPct": 0.3,
+        "framesPerSec": 0,
+        "mainFramesPerSec": 0,
+        "rafPerSec": 0,
+        "styleRecalcs": 0,
+        "layouts": 0,
+        "infiniteAnimations": 0,
+        "infiniteNames": [],
+        "mutations": [
+          "4x attributes[name] input#_r_6_",
+          "4x attributes[name] input#_r_c_.sfx-strip__input",
+          "2x attributes[type] input#_r_6_",
+          "2x attributes[type] input#_r_c_.sfx-strip__input"
+        ],
+        "infiniteAtEnd": 0,
+        "infiniteAtEndNames": []
+      },
+      "scroll": null,
+      "clicks": {
+        "trocar-area": {
+          "samples": [
+            56,
+            40,
+            48,
+            32,
+            48,
+            32,
+            80,
+            32,
+            40,
+            40
+          ],
+          "first": 56,
+          "p95": 80,
+          "worstLoaf": {
+            "t": 22393,
+            "d": 81,
+            "styleLayout": 69,
+            "scripts": [
+              {
+                "d": 5,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              },
+              {
+                "d": 7,
+                "invoker": "MessagePort.onmessage",
+                "src": "scheduler-DETrBFsU.js:1339",
+                "fn": "D"
+              }
+            ]
+          },
+          "loaded": [
+            "PrintButton-D8Tg0Dr1.css",
+            "use-flip-C0MrpsJ2.css",
+            "KdsBoard-BwZF6xzD.css",
+            "commerce-v2-b-0zGRUi.css",
+            "ProductChoiceDialog-DVVJybub.css",
+            "OrdersCenter-xKxlsQCZ.css"
+          ],
+          "splits": [
+            "pointerdown 7+3+46",
+            "click 6+1+33",
+            "click 7+1+40",
+            "pointerdown 5+2+25",
+            "pointerdown 5+2+41",
+            "pointerdown 6+2+24",
+            "pointerdown 5+43+32",
+            "pointerdown 6+5+21",
+            "pointerdown 5+2+33",
+            "pointerdown 6+2+32"
+          ]
+        }
+      }
+    }
+  ],
+  "checks": [
+    {
+      "where": "login",
+      "metric": "parado: thread principal %",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "login",
+      "metric": "parado: quadros/s",
+      "value": 0.6,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "login",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "login",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "parado: thread principal %",
+      "value": 0.1,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "parado: quadros/s",
+      "value": 0,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "rolagem: quadros/s p50",
+      "value": 178.6,
+      "budget": ">= 55",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "rolagem: maior tarefa longa ms",
+      "value": 0,
+      "budget": "<= 50",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "clique todos-os-modulos: INP p95 ms",
+      "value": 24,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "parado: thread principal %",
+      "value": 0.5,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "parado: quadros/s",
+      "value": 1.4,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "rolagem: quadros/s p50",
+      "value": 178.6,
+      "budget": ">= 55",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "rolagem: maior tarefa longa ms",
+      "value": 0,
+      "budget": "<= 50",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "clique abrir-pedido: INP p95 ms",
+      "value": 56,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "clique filtro-origem: INP p95 ms",
+      "value": 40,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "parado: thread principal %",
+      "value": 0.3,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "parado: quadros/s",
+      "value": 0,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "rolagem: quadros/s p50",
+      "value": 178.6,
+      "budget": ">= 55",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "rolagem: maior tarefa longa ms",
+      "value": 0,
+      "budget": "<= 50",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "clique abrir-mesa: INP p95 ms",
+      "value": 32,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "mesas",
+      "metric": "parado: thread principal %",
+      "value": 0.3,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "mesas",
+      "metric": "parado: quadros/s",
+      "value": 0,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "mesas",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "mesas",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "mesas",
+      "metric": "clique atender-mesa: INP p95 ms",
+      "value": 72,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "mesas",
+      "metric": "clique filtro-mesas: INP p95 ms",
+      "value": 56,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "parado: thread principal %",
+      "value": 0.6,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "parado: quadros/s",
+      "value": 0.5,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "rolagem: quadros/s p50",
+      "value": 178.6,
+      "budget": ">= 55",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "rolagem: maior tarefa longa ms",
+      "value": 0,
+      "budget": "<= 50",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "clique detalhe-comanda: INP p95 ms",
+      "value": 80,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "clique trocar-vista: INP p95 ms",
+      "value": 112,
+      "budget": "<= 100",
+      "ok": false
+    },
+    {
+      "where": "entregas",
+      "metric": "parado: thread principal %",
+      "value": 0.3,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "parado: quadros/s",
+      "value": 0,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "rolagem: quadros/s p50",
+      "value": 178.6,
+      "budget": ">= 55",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "rolagem: maior tarefa longa ms",
+      "value": 0,
+      "budget": "<= 50",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "clique abrir-entrega: INP p95 ms",
+      "value": 72,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "clique trocar-aba: INP p95 ms",
+      "value": 48,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "loja",
+      "metric": "parado: thread principal %",
+      "value": 0.3,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "loja",
+      "metric": "parado: quadros/s",
+      "value": 0,
+      "budget": "<= 2",
+      "ok": true
+    },
+    {
+      "where": "loja",
+      "metric": "parado: animacoes infinitas",
+      "value": 0,
+      "budget": "= 0",
+      "ok": true
+    },
+    {
+      "where": "loja",
+      "metric": "parado: rAF/s (animacao em JS)",
+      "value": 0,
+      "budget": "<= 1",
+      "ok": true
+    },
+    {
+      "where": "loja",
+      "metric": "clique trocar-area: INP p95 ms",
+      "value": 80,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "pedidos",
+      "metric": "troca de tela: INP p95 ms",
+      "value": 120,
+      "budget": "<= 100",
+      "ok": false
+    },
+    {
+      "where": "pedidos",
+      "metric": "troca de tela: 1o quadro p95 ms",
+      "value": 291,
+      "budget": "<= 200",
+      "ok": false
+    },
+    {
+      "where": "salao",
+      "metric": "troca de tela: INP p95 ms",
+      "value": 72,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "salao",
+      "metric": "troca de tela: 1o quadro p95 ms",
+      "value": 449,
+      "budget": "<= 200",
+      "ok": false
+    },
+    {
+      "where": "cozinha",
+      "metric": "troca de tela: INP p95 ms",
+      "value": 40,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "cozinha",
+      "metric": "troca de tela: 1o quadro p95 ms",
+      "value": 759,
+      "budget": "<= 200",
+      "ok": false
+    },
+    {
+      "where": "entregas",
+      "metric": "troca de tela: INP p95 ms",
+      "value": 80,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "entregas",
+      "metric": "troca de tela: 1o quadro p95 ms",
+      "value": 456,
+      "budget": "<= 200",
+      "ok": false
+    },
+    {
+      "where": "mesas",
+      "metric": "troca de tela: INP p95 ms",
+      "value": 120,
+      "budget": "<= 100",
+      "ok": false
+    },
+    {
+      "where": "mesas",
+      "metric": "troca de tela: 1o quadro p95 ms",
+      "value": 298,
+      "budget": "<= 200",
+      "ok": false
+    },
+    {
+      "where": "inicio",
+      "metric": "troca de tela: INP p95 ms",
+      "value": 24,
+      "budget": "<= 100",
+      "ok": true
+    },
+    {
+      "where": "inicio",
+      "metric": "troca de tela: 1o quadro p95 ms",
+      "value": 354,
+      "budget": "<= 200",
+      "ok": false
+    },
+    {
+      "where": "inicio",
+      "metric": "abertura fria (cache): TBT ms",
+      "value": 409,
+      "budget": "<= 300",
+      "ok": false
+    },
+    {
+      "where": "pedidos",
+      "metric": "abertura fria (cache): TBT ms",
+      "value": 258,
+      "budget": "<= 300",
+      "ok": true
+    },
+    {
+      "where": "painel",
+      "metric": "memoria 5 min: crescimento %",
+      "value": 17.6,
+      "budget": "<= 20",
+      "ok": true
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "switch": {
+    "pedidos": {
+      "firstPaint": [
+        291,
+        222,
+        206
+      ],
+      "inp": [
+        104,
+        120,
+        112
+      ],
+      "errors": [],
+      "via": "todos-os-modulos",
+      "splits": [
+        "click 2+22+80",
+        "click 2+17+101",
+        "click 1+18+93"
+      ],
+      "worstLoaf": {
+        "t": 7510,
+        "d": 186,
+        "styleLayout": 67,
+        "scripts": [
+          {
+            "d": 115,
+            "invoker": "TimerHandler:setTimeout",
+            "src": "removable-BRUhVLD8.js:5225",
+            "fn": ""
+          }
+        ]
+      },
+      "firstPaintP95": 291,
+      "inpP95": 120
+    },
+    "salao": {
+      "firstPaint": [
+        449,
+        206,
+        194
+      ],
+      "inp": [
+        72,
+        24,
+        24
+      ],
+      "errors": [],
+      "splits": [
+        "pointerdown 4+33+35",
+        "pointerdown 5+3+16",
+        "click 2+3+19"
+      ],
+      "worstLoaf": {
+        "t": 10320,
+        "d": 127,
+        "styleLayout": 0,
+        "scripts": [
+          {
+            "d": 52,
+            "invoker": "MessagePort.onmessage",
+            "src": "scheduler-DETrBFsU.js:1339",
+            "fn": "D"
+          }
+        ]
+      },
+      "firstPaintP95": 449,
+      "inpP95": 72
+    },
+    "cozinha": {
+      "firstPaint": [
+        759,
+        534,
+        488
+      ],
+      "inp": [
+        32,
+        40,
+        40
+      ],
+      "errors": [],
+      "splits": [
+        "click 5+3+24",
+        "click 5+4+31",
+        "click 5+3+32"
+      ],
+      "worstLoaf": {
+        "t": 13130,
+        "d": 294,
+        "styleLayout": 1,
+        "scripts": [
+          {
+            "d": 280,
+            "invoker": "MessagePort.onmessage",
+            "src": "scheduler-DETrBFsU.js:1339",
+            "fn": "D"
+          }
+        ]
+      },
+      "firstPaintP95": 759,
+      "inpP95": 40
+    },
+    "entregas": {
+      "firstPaint": [
+        309,
+        436,
+        456
+      ],
+      "inp": [
+        64,
+        64,
+        80
+      ],
+      "errors": [],
+      "splits": [
+        "click 2+3+59",
+        "click 1+3+60",
+        "click 1+3+76"
+      ],
+      "worstLoaf": {
+        "t": 51976,
+        "d": 264,
+        "styleLayout": 46,
+        "scripts": [
+          {
+            "d": 172,
+            "invoker": "MessagePort.onmessage",
+            "src": "scheduler-DETrBFsU.js:1339",
+            "fn": "D"
+          }
+        ]
+      },
+      "firstPaintP95": 456,
+      "inpP95": 80
+    },
+    "mesas": {
+      "firstPaint": [
+        298,
+        230,
+        204
+      ],
+      "inp": [
+        120,
+        120,
+        112
+      ],
+      "errors": [],
+      "via": "todos-os-modulos",
+      "splits": [
+        "click 2+13+105",
+        "click 2+14+104",
+        "click 2+12+98"
+      ],
+      "worstLoaf": {
+        "t": 19826,
+        "d": 98,
+        "styleLayout": 59,
+        "scripts": [
+          {
+            "d": 39,
+            "invoker": "MessagePort.onmessage",
+            "src": "scheduler-DETrBFsU.js:1339",
+            "fn": "D"
+          }
+        ]
+      },
+      "firstPaintP95": 298,
+      "inpP95": 120
+    },
+    "inicio": {
+      "firstPaint": [
+        354,
+        238,
+        223
+      ],
+      "inp": [
+        24,
+        24,
+        24
+      ],
+      "errors": [],
+      "splits": [
+        "click 2+3+19",
+        "click 1+3+20",
+        "click 1+3+20"
+      ],
+      "worstLoaf": {
+        "t": 22101,
+        "d": 250,
+        "styleLayout": 218,
+        "scripts": [
+          {
+            "d": 31,
+            "invoker": "MessagePort.onmessage",
+            "src": "scheduler-DETrBFsU.js:1339",
+            "fn": "D"
+          }
+        ]
+      },
+      "firstPaintP95": 354,
+      "inpP95": 24
+    }
+  },
+  "cold": {
+    "inicio": {
+      "samples": [
+        {
+          "readyMs": 1100,
+          "tbt": 455,
+          "longTaskMax": 359,
+          "lcp": 832,
+          "fromCache": 104,
+          "fromNetwork": 1,
+          "domContentLoaded": 275
+        },
+        {
+          "readyMs": 1094,
+          "tbt": 402,
+          "longTaskMax": 338,
+          "lcp": 828,
+          "fromCache": 104,
+          "fromNetwork": 1,
+          "domContentLoaded": 317
+        },
+        {
+          "readyMs": 1055,
+          "tbt": 409,
+          "longTaskMax": 335,
+          "lcp": 788,
+          "fromCache": 104,
+          "fromNetwork": 1,
+          "domContentLoaded": 268
+        }
+      ],
+      "tbtMedian": 409,
+      "readyMedian": 1094,
+      "lcpMedian": 828
+    },
+    "pedidos": {
+      "samples": [
+        {
+          "readyMs": 1124,
+          "tbt": 258,
+          "longTaskMax": 136,
+          "lcp": 832,
+          "fromCache": 131,
+          "fromNetwork": 1,
+          "domContentLoaded": 293
+        },
+        {
+          "readyMs": 1123,
+          "tbt": 219,
+          "longTaskMax": 132,
+          "lcp": 824,
+          "fromCache": 131,
+          "fromNetwork": 1,
+          "domContentLoaded": 339
+        },
+        {
+          "readyMs": 1110,
+          "tbt": 428,
+          "longTaskMax": 252,
+          "lcp": 816,
+          "fromCache": 131,
+          "fromNetwork": 1,
+          "domContentLoaded": 323
+        }
+      ],
+      "tbtMedian": 258,
+      "readyMedian": 1123,
+      "lcpMedian": 824
+    }
+  },
+  "memory": {
+    "minutes": 5,
+    "samples": [
+      {
+        "loop": 1,
+        "t": 1791128712690,
+        "heapMB": 11.9,
+        "nodes": 1338,
+        "listeners": 387
+      },
+      {
+        "loop": 2,
+        "t": 1791128758965,
+        "heapMB": 12.9,
+        "nodes": 1338,
+        "listeners": 387
+      },
+      {
+        "loop": 3,
+        "t": 1791128805068,
+        "heapMB": 13.4,
+        "nodes": 1338,
+        "listeners": 387
+      },
+      {
+        "loop": 4,
+        "t": 1791128851374,
+        "heapMB": 13.6,
+        "nodes": 1338,
+        "listeners": 387
+      },
+      {
+        "loop": 5,
+        "t": 1791128897767,
+        "heapMB": 14.1,
+        "nodes": 1338,
+        "listeners": 387
+      },
+      {
+        "loop": 6,
+        "t": 1791128944150,
+        "heapMB": 13.8,
+        "nodes": 1338,
+        "listeners": 387
+      },
+      {
+        "loop": 7,
+        "t": 1791128991085,
+        "heapMB": 14,
+        "nodes": 1338,
+        "listeners": 387
+      }
+    ],
+    "growthPct": 17.6,
+    "nodesGrowth": 0
+  },
+  "misses": 10
+}

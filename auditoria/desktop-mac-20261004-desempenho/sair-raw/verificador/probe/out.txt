@@ -1,0 +1,10 @@
+pre: require electron -> erro: Cannot find module 'electron'
+Require stack:
+- C:\Users\Luiz\Documents\GitHub\MaWall\auditoria\desktop-mac-20261004-desempenho\sair-raw\verificador\probe\pre.cjs
+- internal/preload; listeners=0
+pre: setPath erro Cannot find module 'electron'
+Require stack:
+- C:\Users\Luiz\Documents\GitHub\MaWall\auditoria\desktop-mac-20261004-desempenho\sair-raw\verificador\probe\pre.cjs
+- internal/preload
+main loaded; listeners=1
+ready userData=C:\Users\Luiz\AppData\Roaming\v-probe logs=C:\Users\Luiz\AppData\Roaming\v-probe\logs

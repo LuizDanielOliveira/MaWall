@@ -1,0 +1,50 @@
+/* Opening screen: solid theme background, the MaWall mark and honest text. No script. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  background: var(--ml-canvas); color: var(--ml-text); font-family: var(--ml-font-ui);
+  -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
+}
+.boot {
+  height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 24px; text-align: center; transform: translateY(-4%);
+}
+.mark { color: var(--ml-brand); overflow: visible; }
+.station { opacity: 0; animation: station-in var(--ml-duration-base) var(--ml-ease) forwards; }
+.s1, .s3 { --rest: 1; }
+.s2, .s4 { --rest: .72; }
+.s1 { animation-delay: 60ms; }
+.s2 { animation-delay: 140ms; }
+.s3 { animation-delay: 220ms; }
+.s4 { animation-delay: 300ms; }
+.core { transform-box: fill-box; transform-origin: center; animation: breathe 1.8s var(--ml-ease) 420ms infinite; }
+.ring {
+  opacity: .25; stroke-dasharray: 100; stroke-dashoffset: 100; transform-box: fill-box; transform-origin: center;
+  transform: rotate(-90deg); animation: draw 1.8s var(--ml-ease) 420ms infinite;
+}
+.headline {
+  margin: 0; font-family: var(--ml-font-display); font-size: 20px; font-weight: 600; letter-spacing: -0.01em;
+  color: var(--ml-text);
+}
+/* After ~6 s the opening is honest about the wait. CSS only, no timer script. */
+.late {
+  margin: 0; max-width: 34ch; font-size: 14px; line-height: 1.5; color: var(--ml-text-soft);
+  visibility: hidden; opacity: 0; animation: late-in var(--ml-duration-base) var(--ml-ease) 6s forwards;
+}
+
+@keyframes station-in { from { opacity: 0; } to { opacity: var(--rest); } }
+@keyframes breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .7; transform: scale(.88); } }
+@keyframes draw {
+  0% { stroke-dashoffset: 100; opacity: .25; }
+  60% { stroke-dashoffset: 0; opacity: .35; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes late-in { from { visibility: visible; opacity: 0; } to { visibility: visible; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .station { opacity: var(--rest); animation: none; }
+  .core, .ring { animation: none; }
+  .ring { stroke-dashoffset: 0; }
+  /* Not motion: the late message still appears, instantly, after the same wait. */
+  .late { animation: late-in 1ms linear 6s forwards; }
+}

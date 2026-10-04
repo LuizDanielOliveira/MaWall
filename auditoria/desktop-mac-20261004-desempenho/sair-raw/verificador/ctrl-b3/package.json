@@ -1,0 +1,75 @@
+{
+  "name": "@restaurant-os/desktop",
+  "version": "0.1.0-beta.3",
+  "private": true,
+  "description": "MaWall para Windows",
+  "author": "MaWall Tecnologia",
+  "main": "src/main.cjs",
+  "scripts": {
+    "setup:runtime": "node node_modules/electron/install.js",
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "package:win": "electron-builder --win nsis --x64 --publish never",
+    "package:dir": "electron-builder --win --x64 --dir --publish never",
+    "publish:win": "node scripts/publish-release.mjs"
+  },
+  "devDependencies": {
+    "electron": "44.4.4",
+    "electron-builder": "26.16.1"
+  },
+  "build": {
+    "appId": "com.mawall.desktop",
+    "productName": "MaWall",
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "asarUnpack": [
+      "src/*.ps1"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "!assets/installer-*.bmp",
+      "!assets/installer-*.ttf",
+      "!assets/x86-unicode{,/**/*}",
+      "!assets/installer.nsh",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "MaWall-${version}-windows-x64-setup.${ext}",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MaWall",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeader": "assets/installer-header.bmp",
+      "installerSidebar": "assets/installer-sidebar.bmp",
+      "uninstallerSidebar": "assets/installer-sidebar.bmp",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": false,
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046"
+    }
+  }
+}

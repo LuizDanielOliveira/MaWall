@@ -90,16 +90,22 @@ function createFrameCoalescer(run, { intervalMs = RELAYOUT_FRAME_MS, now = Date.
  * O isolamento entre sites continua: o painel (outra sessão e outro site) nunca divide processo
  * com as páginas locais, e um iframe de outro site segue no próprio processo.
  *
- * --force_low_power_gpu (só Mac com chip Intel), documentada pelo Electron
- * (https://www.electronjs.org/docs/latest/api/command-line-switches): "Force using integrated GPU
+ * --force_high_performance_gpu (só Mac com chip Intel), documentada pelo Electron
+ * (https://www.electronjs.org/docs/latest/api/command-line-switches): "Force using discrete GPU
  * when there are multiple GPUs available." MacBook Pro 15"/16" Intel (2016-2019) têm a Intel
- * integrada e uma Radeon. Ligar a dedicada (um WebGL que peça desempenho alto basta) acende as
- * ventoinhas e gasta bateria; o painel não precisa dela. Com uma placa só (MacBook Air, Pro 13",
- * Mac com chip Apple) a chave não muda nada. A aceleração por GPU continua ligada.
+ * integrada (UHD 630) e uma Radeon.
+ * DECISÃO INVERTIDA EM 04/10/2026, PELO DADO REAL DO DONO. A primeira versão desta chave forçava a
+ * INTEGRADA (--force_low_power_gpu) para poupar bateria. No MacBook Pro 16" i9 do dono
+ * (brave://gpu: Radeon Pro 5500M + UHD 630, a UHD *ACTIVE*), a UHD ia a 93-95% assim que o painel
+ * abria e travava ao mexer no mapa, enquanto a Radeon (que já desenha a tela, sobretudo com
+ * monitor externo) ficava parada — e o macOS ainda copia cada quadro de uma placa para a outra.
+ * O dono pediu o painel "liso" acima de bateria: com duas placas, o app usa a dedicada. Com uma
+ * placa só (MacBook Air, Pro 13", Mac com chip Apple) a chave não muda nada. A aceleração por GPU
+ * continua ligada.
  */
 function chromiumSwitchesFor(platform, arch) {
   if (platform !== 'darwin') return [];
-  return [['process-per-site'], ...(arch === 'x64' ? [['force_low_power_gpu']] : [])];
+  return [['process-per-site'], ...(arch === 'x64' ? [['force_high_performance_gpu']] : [])];
 }
 
 module.exports = { AUTO_PRINT_STORAGE_KEY, AUTO_PRINT_REPORT_ARGUMENT, ORDERS_PATH, RELAYOUT_FRAME_MS,

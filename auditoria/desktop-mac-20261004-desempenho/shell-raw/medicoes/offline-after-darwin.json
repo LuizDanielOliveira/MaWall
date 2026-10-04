@@ -1,0 +1,274 @@
+{
+  "label": "offline-after-darwin",
+  "platformEmulated": "darwin",
+  "scenario": "offline",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "arch": "x64",
+  "marks": [
+    {
+      "t": 1,
+      "name": "harness-start",
+      "processUptimeMs": 44
+    },
+    {
+      "t": 165,
+      "name": "contents-start-loading",
+      "id": 1
+    },
+    {
+      "t": 169,
+      "name": "contents-start-loading",
+      "id": 2
+    },
+    {
+      "t": 173,
+      "name": "contents-start-loading",
+      "id": 3
+    },
+    {
+      "t": 173,
+      "name": "app-ready"
+    },
+    {
+      "t": 268,
+      "name": "dom-ready",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 278,
+      "name": "dom-ready",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 304,
+      "name": "did-finish-load",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 312,
+      "name": "did-finish-load",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 312,
+      "name": "window-show"
+    },
+    {
+      "t": 2332,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 2332,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 2337,
+      "name": "contents-destroyed",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 2383,
+      "name": "panel-loaded-seen"
+    },
+    {
+      "t": 2383,
+      "name": "boot-gone"
+    },
+    {
+      "t": 2491,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "mawall-local://desktop/unavailable.html"
+    },
+    {
+      "t": 2496,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "mawall-local://desktop/unavailable.html"
+    }
+  ],
+  "counters": {
+    "setBounds": 3,
+    "setBoundsSame": 0,
+    "setVisible": 0,
+    "chromeStateSends": 6,
+    "resizeEvents": 0,
+    "moveEvents": 0
+  },
+  "probes": {
+    "visible": {
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "panel": {
+        "url": "mawall-local://desktop/unavailable.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "mawall-local://desktop/unavailable.html"
+      ]
+    },
+    "hidden": {
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "mawall-local://desktop/unavailable.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "mawall-local://desktop/unavailable.html"
+      ]
+    }
+  },
+  "cpu": {
+    "visible": {
+      "seconds": 30,
+      "totalCpuPercent": 0.27,
+      "processes": [
+        {
+          "pid": 80204,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 0.13,
+          "percentCPUUsageLast": 0.01,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 143,
+          "privateMB": 76
+        },
+        {
+          "pid": 75740,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 0.1,
+          "percentCPUUsageLast": 0.01,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 138,
+          "privateMB": 98
+        },
+        {
+          "pid": 69648,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 84,
+          "privateMB": 14
+        },
+        {
+          "pid": 78276,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0.04,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 111,
+          "privateMB": 26
+        },
+        {
+          "pid": 26788,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 126,
+          "privateMB": 32
+        }
+      ]
+    },
+    "hidden": {
+      "seconds": 30,
+      "totalCpuPercent": 0.19,
+      "processes": [
+        {
+          "pid": 80204,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 0.04,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 141,
+          "privateMB": 74
+        },
+        {
+          "pid": 75740,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 0.09,
+          "percentCPUUsageLast": 0.01,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 138,
+          "privateMB": 98
+        },
+        {
+          "pid": 69648,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0.01,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 84,
+          "privateMB": 13
+        },
+        {
+          "pid": 78276,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0.01,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 112,
+          "privateMB": 26
+        },
+        {
+          "pid": 26788,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 0.04,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 126,
+          "privateMB": 30
+        }
+      ]
+    }
+  },
+  "resize": null,
+  "finishedAtMs": 81890
+}

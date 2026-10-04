@@ -1,0 +1,8 @@
+hash-arvore 10:23:48 7baa34498a16
+hash-arvore 10:27:55 7baa34498a16
+hash-arvore 10:28:57 7baa34498a16
+hash-arvore 10:30:00 7baa34498a16
+hash-arvore 10:31:14 7baa34498a16
+hash-arvore 10:33:15 7baa34498a16
+hash-arvore 10:34:15 7baa34498a16
+FIM-TUDO

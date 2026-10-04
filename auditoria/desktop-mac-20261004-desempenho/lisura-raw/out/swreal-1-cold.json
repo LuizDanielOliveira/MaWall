@@ -1,0 +1,353 @@
+{
+  "scenario": "abertura",
+  "source": "producao",
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\lisura\\desktop-pass1\\src\\main.cjs",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "throttle": 1,
+  "dsf": "1",
+  "tick": 16,
+  "screen": "/app/floor",
+  "harnessStartMs": 229,
+  "processStartMs": 185,
+  "marks": [
+    {
+      "t": 232,
+      "name": "main-avaliando"
+    },
+    {
+      "t": 242,
+      "name": "main-avaliado"
+    },
+    {
+      "t": 285,
+      "name": "ready"
+    },
+    {
+      "t": 299,
+      "name": "janela-criando"
+    },
+    {
+      "t": 326,
+      "name": "janela-criada"
+    },
+    {
+      "t": 517,
+      "name": "janela-show"
+    },
+    {
+      "t": 1368,
+      "name": "painel-ocioso"
+    },
+    {
+      "t": 99068,
+      "name": "fim"
+    }
+  ],
+  "views": {
+    "painel": {
+      "id": "v1",
+      "createdMs": 329,
+      "events": {
+        "loadURL:painel": 352,
+        "nav-start:painel": 360,
+        "did-navigate:painel": 771,
+        "dom-ready:painel": 1345,
+        "did-finish-load:painel": 1350
+      },
+      "kind": "painel"
+    },
+    "barra": {
+      "id": "v2",
+      "createdMs": 330,
+      "events": {
+        "loadURL:barra": 361,
+        "nav-start:barra": 365,
+        "did-navigate:barra": 459,
+        "dom-ready:barra": 477,
+        "did-finish-load:barra": 517
+      },
+      "kind": "barra"
+    },
+    "abertura": {
+      "id": "v3",
+      "createdMs": 331,
+      "events": {
+        "loadURL:abertura": 365,
+        "nav-start:abertura": 369,
+        "did-navigate:abertura": 463,
+        "dom-ready:abertura": 471,
+        "did-finish-load:abertura": 510,
+        "destroyed": 1359
+      },
+      "kind": "abertura"
+    }
+  },
+  "counters": {
+    "setBounds": {
+      "outra": 3
+    },
+    "setBoundsCalls": 3,
+    "setVisible": 0,
+    "resizeEvents": 0,
+    "resizeHandlerMs": 0,
+    "resizeHandlerMax": 0
+  },
+  "network": {
+    "served": 0,
+    "blocked": 0
+  },
+  "netlog": {
+    "requests": 552,
+    "fromCache": 41,
+    "bytes": 0,
+    "byType": {
+      "mainFrame": 1,
+      "script": 43,
+      "font": 3,
+      "stylesheet": 3,
+      "xhr": 501,
+      "image": 1
+    },
+    "statuses": {
+      "200": 550,
+      "401": 2
+    },
+    "sw": [
+      {
+        "t": 1378,
+        "url": "https://restaurant-os.up.railway.app/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+        "error": "net::ERR_CACHE_MISS"
+      },
+      {
+        "t": 1646,
+        "url": "https://restaurant-os.up.railway.app/api/auth/me",
+        "status": 401
+      },
+      {
+        "t": 1854,
+        "url": "https://restaurant-os.up.railway.app/api/auth/refresh",
+        "status": 401
+      },
+      {
+        "t": 2171,
+        "url": "https://restaurant-os.up.railway.app/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2",
+        "error": "net::ERR_CACHE_MISS"
+      }
+    ],
+    "swConsole": [
+      {
+        "t": 1592,
+        "status": "starting"
+      },
+      {
+        "t": 2005,
+        "registration": "https://restaurant-os.up.railway.app/"
+      },
+      {
+        "t": 2005,
+        "status": "running"
+      }
+    ]
+  },
+  "panel": {
+    "timeOrigin": 1791115152746.2,
+    "path": "/",
+    "nav": {
+      "responseStart": 328,
+      "responseEnd": 329,
+      "domInteractive": 875,
+      "dcl": 990,
+      "load": 993,
+      "transferSize": 2901,
+      "deliveryType": "",
+      "workerStart": 0
+    },
+    "paints": {
+      "first-paint": 1188,
+      "first-contentful-paint": 1188
+    },
+    "lcp": {
+      "t": 2072,
+      "size": 699645,
+      "el": "IMG.login-human-scene-image"
+    },
+    "longtasks": {
+      "count": 1,
+      "totalMs": 61,
+      "maxMs": 61
+    },
+    "code": {
+      "count": 43,
+      "transferBytes": 356508,
+      "decodedBytes": 1183876,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 0,
+      "lastResponseEnd": 1716
+    },
+    "sw": {
+      "controlled": false,
+      "active": false,
+      "installing": true,
+      "waiting": false
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 353,
+      "responseStart": 681,
+      "domInteractive": 1228,
+      "dcl": 1343,
+      "load": 1346,
+      "fp": 1541,
+      "fcp": 1541,
+      "lcp": 2425,
+      "lastCode": 2069,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "bar": {
+    "timeOrigin": 1791115152755.2,
+    "path": "/titlebar.html",
+    "nav": {
+      "responseStart": 4,
+      "responseEnd": 66,
+      "domInteractive": 106,
+      "dcl": 115,
+      "load": 140,
+      "transferSize": 300,
+      "deliveryType": "",
+      "workerStart": 0
+    },
+    "paints": {
+      "first-paint": 712,
+      "first-contentful-paint": 712
+    },
+    "lcp": {
+      "t": 712,
+      "size": 2064,
+      "el": "SPAN.label"
+    },
+    "longtasks": {
+      "count": 0,
+      "totalMs": 0,
+      "maxMs": 0
+    },
+    "code": {
+      "count": 0,
+      "transferBytes": 0,
+      "decodedBytes": 0,
+      "fromHttpCache": 0,
+      "viaServiceWorker": 0,
+      "lastResponseEnd": 0
+    },
+    "sw": {
+      "error": "SecurityError: Failed to get a ServiceWorkerRegistration: The URL protocol of the current origin ('mawall-local://desktop') is not supported."
+    },
+    "open": null,
+    "sinceLaunch": {
+      "navStart": 362,
+      "responseStart": 366,
+      "domInteractive": 468,
+      "dcl": 477,
+      "load": 502,
+      "fp": 1074,
+      "fcp": 1074,
+      "lcp": 1074,
+      "lastCode": 362,
+      "firstRaf": null,
+      "root": null,
+      "rootFrame": null,
+      "meaningful": null,
+      "meaningfulFrame": null
+    }
+  },
+  "serviceWorker": {
+    "installed": true,
+    "waitedMs": 95126,
+    "cpuSeconds": 57.47,
+    "cpuPercentByRole": {
+      "seconds": 95.1,
+      "total": 60.41,
+      "byRole": {
+        "Browser": 2.26,
+        "GPU": 32.6,
+        "Utility:network.mojom.NetworkService": 0.88,
+        "barra": 0.02,
+        "painel": 24.65
+      }
+    },
+    "caches": [
+      [
+        "workbox-precache-v2-https://restaurant-os.up.railway.app/",
+        499
+      ]
+    ]
+  },
+  "processes": [
+    {
+      "pid": 23484,
+      "type": "Browser",
+      "label": "Browser",
+      "workingSetMB": 151.8,
+      "peakMB": 154,
+      "privateMB": 79.4,
+      "sandboxed": false
+    },
+    {
+      "pid": 29616,
+      "type": "GPU",
+      "label": "GPU",
+      "workingSetMB": 162.7,
+      "peakMB": 170.2,
+      "privateMB": 142.1,
+      "sandboxed": true
+    },
+    {
+      "pid": 26268,
+      "type": "Utility",
+      "label": "network.mojom.NetworkService",
+      "workingSetMB": 91.6,
+      "peakMB": 92.7,
+      "privateMB": 14.9,
+      "sandboxed": false
+    },
+    {
+      "pid": 30212,
+      "type": "Tab",
+      "label": "barra",
+      "workingSetMB": 113.6,
+      "peakMB": 113.6,
+      "privateMB": 26.1,
+      "sandboxed": true
+    },
+    {
+      "pid": 27316,
+      "type": "Tab",
+      "label": "painel",
+      "workingSetMB": 169.9,
+      "peakMB": 237.1,
+      "privateMB": 71.1,
+      "sandboxed": true
+    }
+  ],
+  "cacheDirs": {
+    "Cache": {
+      "bytes": 9788551,
+      "files": 45
+    },
+    "Code Cache": {
+      "bytes": 11526,
+      "files": 27
+    },
+    "Service Worker": {
+      "bytes": 8270578,
+      "files": 518
+    }
+  },
+  "traceFile": null
+}

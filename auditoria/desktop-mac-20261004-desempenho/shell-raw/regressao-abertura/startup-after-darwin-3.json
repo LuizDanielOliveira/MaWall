@@ -1,0 +1,107 @@
+{
+  "label": "startup-after-darwin-3",
+  "platformEmulated": "darwin",
+  "scenario": "startup",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "arch": "x64",
+  "marks": [
+    {
+      "t": 1,
+      "name": "harness-start",
+      "processUptimeMs": 45
+    },
+    {
+      "t": 136,
+      "name": "contents-start-loading",
+      "id": 1
+    },
+    {
+      "t": 142,
+      "name": "contents-start-loading",
+      "id": 2
+    },
+    {
+      "t": 146,
+      "name": "contents-start-loading",
+      "id": 3
+    },
+    {
+      "t": 146,
+      "name": "app-ready"
+    },
+    {
+      "t": 252,
+      "name": "dom-ready",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 259,
+      "name": "dom-ready",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 296,
+      "name": "did-finish-load",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 298,
+      "name": "did-finish-load",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 298,
+      "name": "window-show"
+    },
+    {
+      "t": 2779,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 2784,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 2788,
+      "name": "contents-destroyed",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 2838,
+      "name": "panel-loaded-seen"
+    },
+    {
+      "t": 2838,
+      "name": "boot-gone"
+    }
+  ],
+  "counters": {
+    "setBounds": 3,
+    "setBoundsSame": 0,
+    "setVisible": 0,
+    "chromeStateSends": 2,
+    "resizeEvents": 0,
+    "moveEvents": 0
+  },
+  "probes": {},
+  "cpu": {},
+  "resize": null,
+  "panelPaint": {
+    "paints": {},
+    "domContentLoaded": 2651,
+    "load": 2653,
+    "transferKB": 3,
+    "resources": 31
+  },
+  "finishedAtMs": 2844
+}

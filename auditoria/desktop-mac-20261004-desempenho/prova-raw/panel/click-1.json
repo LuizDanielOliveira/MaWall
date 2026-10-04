@@ -1,0 +1,529 @@
+{
+  "mode": "click",
+  "cpuRate": 4,
+  "view": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 2
+  },
+  "arms": [
+    {
+      "label": "antes-macintel",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-before",
+      "ua": "mac-intel",
+      "base": "http://127.0.0.1:52247"
+    },
+    {
+      "label": "depois-macintel",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-after",
+      "ua": "mac-intel",
+      "base": "http://127.0.0.1:60692"
+    },
+    {
+      "label": "depois-windows",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-after",
+      "ua": "windows",
+      "base": "http://127.0.0.1:65195"
+    }
+  ],
+  "startedAt": "2026-10-04T11:07:00.262Z",
+  "rows": [
+    {
+      "arm": "antes-macintel",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 448,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 448,
+          "id": 1400
+        },
+        {
+          "name": "pointerup",
+          "d": 296,
+          "id": 1400
+        },
+        {
+          "name": "click",
+          "d": 296,
+          "id": 1400
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 312,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 48,
+          "id": 1174
+        },
+        {
+          "name": "pointerup",
+          "d": 312,
+          "id": 1174
+        },
+        {
+          "name": "click",
+          "d": 312,
+          "id": 1174
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 280,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 96,
+          "id": 5393
+        },
+        {
+          "name": "pointerup",
+          "d": 280,
+          "id": 5393
+        },
+        {
+          "name": "click",
+          "d": 280,
+          "id": 5393
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 288,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 288,
+          "id": 6864
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 6864
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 6864
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 184,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 184,
+          "id": 2984
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 2984
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 2984
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 200,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 200,
+          "id": 8725
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 8725
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 8725
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 0
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 0
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 0
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 584,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 584,
+          "id": 9779
+        },
+        {
+          "name": "pointerup",
+          "d": 312,
+          "id": 9779
+        },
+        {
+          "name": "click",
+          "d": 312,
+          "id": 9779
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 280,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 40,
+          "id": 8879
+        },
+        {
+          "name": "pointerup",
+          "d": 280,
+          "id": 8879
+        },
+        {
+          "name": "click",
+          "d": 280,
+          "id": 8879
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 320,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 48,
+          "id": 9363
+        },
+        {
+          "name": "pointerup",
+          "d": 320,
+          "id": 9363
+        },
+        {
+          "name": "click",
+          "d": 320,
+          "id": 9363
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 328,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 328,
+          "id": 765
+        },
+        {
+          "name": "pointerup",
+          "d": 72,
+          "id": 765
+        },
+        {
+          "name": "click",
+          "d": 72,
+          "id": 765
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 192,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 192,
+          "id": 4397
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 4397
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 4397
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 208,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 208,
+          "id": 1702
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 1702
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 1702
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 1
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 1
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 1
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 392,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 392,
+          "id": 3358
+        },
+        {
+          "name": "pointerup",
+          "d": 256,
+          "id": 3358
+        },
+        {
+          "name": "click",
+          "d": 256,
+          "id": 3358
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 280,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 64,
+          "id": 4073
+        },
+        {
+          "name": "pointerup",
+          "d": 280,
+          "id": 4073
+        },
+        {
+          "name": "click",
+          "d": 280,
+          "id": 4073
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 1200,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 1200,
+          "id": 9340
+        },
+        {
+          "name": "pointerup",
+          "d": 800,
+          "id": 9340
+        },
+        {
+          "name": "click",
+          "d": 800,
+          "id": 9340
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 568,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 568,
+          "id": 1405
+        },
+        {
+          "name": "pointerup",
+          "d": 112,
+          "id": 1405
+        },
+        {
+          "name": "click",
+          "d": 112,
+          "id": 1405
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 216,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 216,
+          "id": 8272
+        },
+        {
+          "name": "pointerup",
+          "d": 64,
+          "id": 8272
+        },
+        {
+          "name": "click",
+          "d": 64,
+          "id": 8272
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 184,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 184,
+          "id": 6372
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 6372
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 6372
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "antes-macintel",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 2
+    },
+    {
+      "arm": "depois-macintel",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 2
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "pedidos",
+      "ready": true,
+      "error": "alvo do clique nao encontrado",
+      "rep": 2
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "finishedAt": "2026-10-04T11:10:45.694Z"
+}
