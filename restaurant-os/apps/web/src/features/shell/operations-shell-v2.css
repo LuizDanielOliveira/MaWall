@@ -2862,33 +2862,27 @@
  * A TELA GUARDADA (rodada 3, 04/10/2026; components/layout/SectionSwap.tsx).
  * As ultimas telas visitadas continuam no DOM, ocultas, para a volta ser so
  * revelar. A moldura delas:
- * - sai do fluxo (`position: absolute`, altura zero pela contencao): a tela
+ * - sai do fluxo (`position: absolute`, altura zero explicita): a tela
  *   ativa ocupa o mesmo lugar, com a mesma geometria, como se fosse a unica;
- * - `content-visibility: hidden` NA RAIZ DA TELA (o filho da moldura) retem
- *   sua geometria para a volta. Isso sozinho nao isola foco/Tab: a moldura
- *   recebe `inert` e `aria-hidden` no mesmo commit em SectionSwap;
- * - `visibility: hidden` esconde tambem a caixa da raiz. No filho, important
- *   vence um visibility inline da tela retida; o conteudo abaixo continua
- *   dentro de content-visibility. Retencao nao substitui a guarda de pintura;
- * - a tranca fica no FILHO, nunca na moldura: o `::before` da moldura e a
- *   barra "carregando", e um pseudo-elemento dentro da tranca nao recalcula.
- *   Medido (rodada3/A.md): a moldura escondida no meio de uma troca guardava a
- *   barra com a animacao infinita viva — 14 quadros/s e 4,9% da thread
- *   principal com o painel parado;
+ * - V7: `content-visibility: hidden` na MOLDURA cobre toda a arvore, sem
+ *   visibility herdada e sem uma segunda tranca na raiz de cada tela;
+ * - a moldura nao tem fundo nem altura para pintar. Inert/aria-hidden ficam
+ *   no mesmo commit e continuam sendo a guarda de foco, toque e leitor;
+ * - o problema historico do pseudo "carregando" guardado nao corresponde ao
+ *   markup atual: SectionSwap so aplica is-pending quando active && pending.
+ *   A moldura oculta nao conserva esse pseudo animado;
  * - sem a animacao de entrada: tirar o `animation` aqui e devolve-lo ao
  *   revelar faz a entrada tocar de novo, como numa montagem nova.
- * A guarda vale nos dois caminhos (content-visibility e display do React).
- * O custo de visibility/inert ao esconder e revelar precisa ser medido, mas
- * uma tela oculta alcancavel nao e uma otimizacao valida.
+ * Sem suporte a content-visibility, a declaracao e ignorada e o componente
+ * conserva o display:none!important do React. Inert/aria-hidden valem nos
+ * dois caminhos. Layout, pintura, foco nativo, canvas e custo na revelacao
+ * precisam de medicao V5/V7; declarar a regra nao concede aceite ao V7.
  */
 .ros-operations-shell .app-section-swap[data-section-kept="hidden"] {
   position: absolute;
   inset: 0 0 auto;
-  visibility: hidden;
+  block-size: 0;
+  background: none;
   animation: none;
-}
-
-.ros-operations-shell .app-section-swap[data-section-kept="hidden"] > * {
   content-visibility: hidden;
-  visibility: hidden !important;
 }

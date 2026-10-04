@@ -482,6 +482,11 @@ function instrumentationScript(readySelector) {
       name: animation.animationName || animation.transitionProperty || animation.id || "",
       play: animation.playState,
       iterations: timing.iterations === Infinity ? "inf" : timing.iterations,
+      duration: timing.duration,
+      fill: effect?.getTiming?.().fill ?? null,
+      currentTime: typeof animation.currentTime === "number" ? animation.currentTime : String(animation.currentTime),
+      playbackRate: animation.playbackRate,
+      timeline: animation.timeline?.constructor?.name ?? null,
       target: target instanceof Element ? P.describe(target) + ((effect && effect.pseudoElement) || "") : String(target),
     };
   });
@@ -1149,6 +1154,7 @@ async function openScreen(browser, screen, previewUrl, options) {
 // ---------------------------------------------------------------- fases
 async function idlePhase(cdp) {
   await sleep(settleMs);
+  const animationInventoryAtStart = await evaluate(cdp, "__perf.animations()");
   const mark = await evaluate(cdp, "(__perf.markInfinite(), __perf.watchMutations(), { raf: __perf.raf, now: performance.now() })");
   const before = await metrics(cdp);
   await startTrace(cdp);
@@ -1177,6 +1183,8 @@ async function idlePhase(cdp) {
     mutations,
     infiniteAtEnd: infinite.length,
     infiniteAtEndNames: [...new Set(infinite.map((a) => `${a.name} @ ${a.target}`))].slice(0, 8),
+    animationInventoryAtStart,
+    animationInventoryAtEnd: animations,
   };
 }
 
@@ -1524,6 +1532,14 @@ async function switchPhase(browser, previewUrl, keptReport = null) {
           await pressEscape(cdp);
           continue;
         }
+        (entry.before ??= []).push(await evaluate(cdp, `(() => {
+          const targets = [...document.querySelectorAll(${JSON.stringify(screen.ready)})];
+          return {
+            round: ${round},
+            existingTarget: targets.length > 0,
+            hiddenByKept: targets.some((target) => Boolean(target.closest('[data-section-kept="hidden"]'))),
+          };
+        })()`));
         const mark = await evaluate(cdp, "performance.now()");
         await evaluate(cdp, `__perf.armSwitch(${JSON.stringify(screen.ready)})`);
         // --trace-clicks: a segunda volta (tela ja visitada) com o tempo

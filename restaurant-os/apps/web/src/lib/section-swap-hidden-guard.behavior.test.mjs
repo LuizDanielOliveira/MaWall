@@ -19,13 +19,13 @@ import {
  * keptSectionsProbe do navegador, sem tratar focus()/click() do jsdom como
  * certificacao de inacessibilidade.
  */
-function loadSupportedSectionSwap() {
+function loadSectionSwap(supported = true) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "CSS");
   Object.defineProperty(globalThis, "CSS", {
     configurable: true,
     value: {
       supports: (property, value) =>
-        property === "content-visibility" && value === "hidden",
+        supported && property === "content-visibility" && value === "hidden",
     },
   });
   try {
@@ -36,7 +36,7 @@ function loadSupportedSectionSwap() {
   }
 }
 
-const SectionSwap = loadSupportedSectionSwap();
+const SectionSwap = loadSectionSwap();
 const frameOf = (element) => element.closest(".app-section-swap");
 
 function assertActive(frame) {
@@ -51,6 +51,8 @@ function assertHidden(frame) {
   assert.equal(frame.getAttribute("data-section-kept"), "hidden");
   assert.equal(frame.hasAttribute("inert"), true, "a moldura oculta recebe inert booleano");
   assert.equal(frame.getAttribute("aria-hidden"), "true");
+  assert.equal(frame.classList.contains("is-pending"), false,
+    "a moldura oculta nao recebe o pseudo de progresso");
 }
 
 test("a guarda acompanha A/B/A sem perder estado, congelamento, efeitos ou ordem dos nos", async () => {
@@ -239,7 +241,7 @@ test("Activity com canvas na raiz guarda o no e o estado e atualiza a geometria 
   }
 });
 
-test("a folha real oculta moldura e filho direto e declara a guarda contra visibility inline", async () => {
+test("a folha real declara content-visibility na moldura inteira sem herdar visibility para a raiz", async () => {
   const style = document.createElement("style");
   style.textContent = readFileSync(
     new URL("../features/shell/operations-shell-v2.css", import.meta.url), "utf8",
@@ -251,12 +253,14 @@ test("a folha real oculta moldura e filho direto e declara a guarda contra visib
     const frameRule = [...style.sheet.cssRules].find((rule) => rule.selectorText === selector);
     const rootRule = [...style.sheet.cssRules].find((rule) => rule.selectorText === `${selector} > *`);
     assert.ok(frameRule, "a guarda precisa estar na moldura real do shell");
-    assert.ok(rootRule, "a raiz direta tambem precisa da guarda");
-    assert.equal(frameRule.style.getPropertyValue("visibility"), "hidden");
-    assert.equal(rootRule.style.getPropertyValue("content-visibility"), "hidden");
-    assert.equal(rootRule.style.getPropertyValue("visibility"), "hidden");
-    assert.equal(rootRule.style.getPropertyPriority("visibility"), "important",
-      "a declaracao protege a raiz que tem visibility:visible inline");
+    assert.equal(rootRule, undefined, "nao resta uma segunda tranca aplicada ao filho");
+    assert.equal(frameRule.style.getPropertyValue("content-visibility"), "hidden");
+    assert.equal(frameRule.style.getPropertyValue("visibility"), "",
+      "a guarda nao invalida visibility herdada dos descendentes");
+    assert.equal(frameRule.style.getPropertyValue("block-size"), "0");
+    assert.equal(frameRule.style.getPropertyValue("background"), "none");
+    assert.equal(frameRule.style.getPropertyValue("animation"), "none");
+    assert.equal(frameRule.style.getPropertyValue("position"), "absolute");
 
     const handle = { current: null };
     let activate;
@@ -284,9 +288,9 @@ test("a folha real oculta moldura e filho direto e declara a guarda contra visib
     await flush();
     assertHidden(frameOf(plain));
     assertActive(frameOf(inline));
-    assert.equal(window.getComputedStyle(frameOf(plain)).visibility, "hidden");
-    assert.equal(window.getComputedStyle(plain).visibility, "hidden",
-      "a regra carregada da folha real atinge a raiz direta");
+    assert.notEqual(window.getComputedStyle(frameOf(plain)).visibility, "hidden");
+    assert.notEqual(window.getComputedStyle(plain).visibility, "hidden",
+      "o experimento nao usa visibility herdada para esconder a raiz");
     assert.equal(inline.style.visibility, "visible", "a guarda nao reescreve o estilo proprio");
     assert.equal(window.getComputedStyle(inline).visibility, "visible");
 
@@ -296,10 +300,45 @@ test("a folha real oculta moldura e filho direto e declara a guarda contra visib
     assertHidden(frameOf(inline));
     assert.notEqual(window.getComputedStyle(plain).visibility, "hidden");
     assert.equal(inline.style.visibility, "visible");
-    // O jsdom nao certifica a cascata !important sobre inline, nem pintura.
-    // A prioridade declarada acima e a exclusao visual real pertencem ao gate.
+    // O jsdom nao pinta content-visibility e nao certifica foco/Tab/AX.
+    // visibility:visible da raiz nao prova exposicao nem exclusao visual;
+    // essa prova pertence ao gate do navegador com inert e CV ativos.
   } finally {
     if (view) await view.unmount();
     style.remove();
+  }
+});
+
+test("sem suporte a content-visibility a Activity conserva display:none e as mesmas guardas DOM", async () => {
+  const FallbackSectionSwap = loadSectionSwap(false);
+  const handle = { current: null };
+  function Host({ active }) {
+    return React.createElement(FallbackSectionSwap, {
+      handleRef: handle,
+      activeKey: active,
+      sections: [
+        { key: "a", node: active === "a" ? React.createElement("section", { "data-fallback-screen": "a", style: { display: "grid" } }, "A") : null },
+        { key: "b", node: active === "b" ? React.createElement("section", { "data-fallback-screen": "b" }, "B") : null },
+      ],
+    });
+  }
+  const view = await mount(Host, { active: "a" });
+  try {
+    const a = view.element.querySelector('[data-fallback-screen="a"]');
+    const frame = frameOf(a);
+    await view.render({ active: "b" });
+    assert.equal(view.element.querySelector('[data-fallback-screen="a"]'), a);
+    assert.equal(frameOf(a), frame);
+    assertHidden(frame);
+    assert.equal(a.style.display, "none");
+    assert.equal(a.style.getPropertyPriority("display"), "important",
+      "sem CV o componente nao remove a ocultacao nativa do React");
+    await view.render({ active: "a" });
+    assert.equal(view.element.querySelector('[data-fallback-screen="a"]'), a);
+    assertActive(frame);
+    assert.equal(a.style.display, "grid");
+    assert.equal(a.style.getPropertyPriority("display"), "");
+  } finally {
+    await view.unmount();
   }
 });

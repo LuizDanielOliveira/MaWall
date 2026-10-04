@@ -46,9 +46,10 @@ import {
  *   mesma transicao da troca — nunca aparece um quadro com dado velho;
  * - OCULTA NAO E ALCANCAVEL. A moldura recebe `inert` e `aria-hidden` no
  *   mesmo commit que a Activity fica oculta. A guarda explicita bloqueia
- *   foco, Tab e toque, e tira a tela da arvore de acessibilidade. A regra de
- *   `visibility` impede pintura ate da raiz da tela; content-visibility
- *   sozinho nao garante isolamento da navegacao sequencial;
+ *   foco, Tab e toque, e tira a tela da arvore de acessibilidade. No
+ *   experimento V7, `content-visibility: hidden` cobre a moldura inteira,
+ *   sem propagar visibility aos filhos; inert/aria-hidden continuam sendo
+ *   a guarda DOM, e a exclusao visual precisa de prova no navegador;
  * - A MOLDURA ATIVA E A DE SEMPRE: mesma classe, mesmo lugar no DOM, mesma
  *   animacao de entrada (a escondida perde a animacao e a recebe de volta ao
  *   reaparecer, como uma montagem nova), mesma barra e mesmo veu.
@@ -58,14 +59,15 @@ import {
  * DESCARTA o estilo e o layout de tudo que fica `display: none`: revelar
  * recalcularia o estilo de 1.000-2.000 elementos — e o estilo era o maior
  * pedaco do primeiro quadro (140-200 ms a CPU 4x, lisura-painel.md). Com
- * `content-visibility: hidden` na raiz da tela (o filho da moldura, regra em
- * features/shell/operations-shell-v2.css) o navegador pula a tela do mesmo
- * jeito, preservando sua geometria para a volta. Por isso, logo depois do
- * commit que esconde (no mesmo quadro, antes de qualquer calculo de estilo),
- * a moldura tira o `display: none` que o React pos no filho dela e deixa
- * content-visibility reter a tela. Inert/aria-hidden e visibility continuam
- * sendo a guarda de interacao, acessibilidade e pintura; a retencao nao as
- * substitui. O custo de esconder/revelar e medido com essa guarda ativa.
+ * `content-visibility: hidden` na moldura inteira, o experimento V7 tenta
+ * poupar o trabalho de ocultacao/revelacao que visibility herdada impunha
+ * aos descendentes. A moldura oculta tem altura zero, fundo nenhum e nenhuma
+ * animacao de entrada. Logo depois do commit que esconde, ela tira apenas o
+ * `display: none !important` que o React pos na raiz da tela; o estilo proprio
+ * nao e tocado. Inert/aria-hidden e a Activity permanecem, e a retencao de
+ * geometria, foco e pintura deve passar pelo gate real de esconder/revelar.
+ * A barra nao justifica prender content-visibility no filho: hoje a classe
+ * `is-pending` so existe na moldura ativa, nunca numa moldura guardada.
  * Navegador sem `content-visibility` (Safari < 18, Firefox < 125) fica com o
  * `display: none` do React.
  */

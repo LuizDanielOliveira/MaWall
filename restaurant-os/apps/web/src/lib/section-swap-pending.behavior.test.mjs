@@ -55,6 +55,10 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
         activeKey: section,
         sections: [
           {
+            key: "guarded",
+            node: React.createElement("p", null, "tela guardada"),
+          },
+          {
             key: section,
             node:
               section === "old"
@@ -68,11 +72,15 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
 
   const view = await mount(Host);
   try {
-    const swap = () => view.element.querySelector(".app-section-swap");
+    const swap = () => view.element.querySelector('.app-section-swap:not([data-section-kept="hidden"])');
+    const guarded = () => view.element.querySelector('[data-section-kept="hidden"]');
     assert.equal(oldRenders, 1);
     assert.equal(swap().className, "app-section-swap");
     assert.equal(swap().hasAttribute("inert"), false);
     assert.equal(swap().getAttribute("aria-hidden"), null);
+    assert.equal(guarded().classList.contains("is-pending"), false);
+    assert.equal(guarded().hasAttribute("inert"), true);
+    assert.equal(guarded().getAttribute("aria-hidden"), "true");
     assert.equal(typeof handle.current, "function", "a moldura entrega o startTransition dela");
 
     await act(async () => {
@@ -83,6 +91,11 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
     assert.equal(swap().getAttribute("aria-busy"), "true");
     assert.equal(swap().hasAttribute("inert"), false, "a tela ainda ativa nao fica oculta enquanto a proxima suspende");
     assert.equal(swap().getAttribute("aria-hidden"), null);
+    assert.equal(guarded().classList.contains("is-pending"), false,
+      "a barra da ativa nao cria pseudo de progresso na moldura guardada");
+    assert.equal(guarded().getAttribute("aria-busy"), null);
+    assert.equal(guarded().hasAttribute("inert"), true);
+    assert.equal(guarded().getAttribute("aria-hidden"), "true");
     assert.match(view.element.textContent, /tela antiga/);
     assert.equal(oldRenders, 1, "acender a barra nao re-renderiza a tela que sai");
 
@@ -97,6 +110,7 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
     assert.equal(swap().getAttribute("aria-busy"), "false");
     assert.equal(swap().hasAttribute("inert"), false);
     assert.equal(swap().getAttribute("aria-hidden"), null);
+    assert.equal(guarded().classList.contains("is-pending"), false);
   } finally {
     await view.unmount();
   }
