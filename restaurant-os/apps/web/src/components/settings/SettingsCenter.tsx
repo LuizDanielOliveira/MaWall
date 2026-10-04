@@ -77,6 +77,7 @@ import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
 import { SettingsSectionNavigation } from "./SettingsSectionNavigation";
 
 import { PersonalizationPanel } from "./PersonalizationPanel";
+import { PowerModePanel } from "./PowerModePanel";
 import { settingGroups, type SettingField } from "./settings.config";
 import { withLocalePart } from "../../i18n";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
@@ -511,10 +512,18 @@ export function SettingsCenter({
               canManageTenant={canManageTenant}
             />
           ) : active === "personalization" && canView ? (
-            <PersonalizationPanel
-              token={token as string}
-              canManage={canManage}
-            />
+            /*
+              A cor e da filial (salva no servidor, so com settings.manage); o
+              modo leve e DESTE aparelho (localStorage, aplica na hora). Mesma
+              aba porque as duas respondem "como o painel se apresenta".
+            */
+            <div className="pz-stack">
+              <PersonalizationPanel
+                token={token as string}
+                canManage={canManage}
+              />
+              <PowerModePanel />
+            </div>
           ) : active === "sinapse-arrival" && canManageDelivery ? (
             <Suspense fallback={null}>
               <SinapseArrivalPanel token={token as string} />

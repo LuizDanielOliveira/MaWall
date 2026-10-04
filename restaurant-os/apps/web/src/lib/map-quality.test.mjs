@@ -494,3 +494,35 @@ test("o atributo do modo e escrito so na transicao e limpo na saida", () => {
   assert.doesNotThrow(() => applyMapQualityAttribute(null, "lite"));
   assert.doesNotThrow(() => clearMapQualityAttribute(null));
 });
+
+test("04/10/2026: o aparelho que se declarou fraco e PISO de 'auto' — o medidor nao o devolve a 'full'; a escolha explicita do operador ainda vence", () => {
+  // Mac Intel: nasce leve, mesmo antes de medir qualquer passo.
+  const { meter, log, boundary } = meterWithLog({ deviceLite: true });
+  assert.equal(meter.effective(), "lite");
+  assert.deepEqual(log, ["lite:initial"]);
+  // O laco no modo leve anda folgado: dez, vinte janelas "boas" seguidas NAO
+  // devolvem o tracejado e a cadencia cheia — o gargalo (GPU integrada com
+  // Retina) e invisivel para este medidor.
+  walk(meter, boundary, 30, 250, 250);
+  assert.equal(meter.effective(), "lite");
+  assert.deepEqual(log, ["lite:initial"]);
+  // O operador escolhe "Completo" no mapa: vence, como qualquer preferencia.
+  meter.setPreference("full");
+  assert.equal(meter.effective(), "full");
+  // Volta a "Automatico": o piso do aparelho vale de novo.
+  meter.setPreference("auto");
+  assert.equal(meter.effective(), "lite");
+  // O aparelho deixa de se dizer fraco (o dono escolheu o modo completo nas
+  // Configuracoes): 'auto' volta ao veredito do medidor, que e 'full'.
+  meter.setDeviceLite(false);
+  assert.equal(meter.effective(), "full");
+  assert.deepEqual(log, [
+    "lite:initial",
+    "full:preference",
+    "lite:preference",
+    "full:device",
+  ]);
+  // Repetir o mesmo estado nao anuncia nada.
+  meter.setDeviceLite(false);
+  assert.equal(log.length, 4);
+});

@@ -365,6 +365,10 @@ export function AppShell({
 
   const [flyoutOpen, setFlyoutOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
+  // A central escondida no toque, enquanto a tela escolhida chega (ver
+  // `selectSection`).
+  const [modulesLeaving, setModulesLeaving] = useState(false);
+  const focusMainAfterModulesRef = useRef(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteLoadState, setPaletteLoadState] = useState<
     "idle" | "loading" | "error"
@@ -947,6 +951,14 @@ export function AppShell({
     };
   }, [closeFlyout, flyoutOpen]);
 
+  // A central fechou porque um modulo foi escolhido: o `inert` acabou de sair
+  // neste commit, e o foco vai ao conteudo antes da pintura.
+  useLayoutEffect(() => {
+    if (modulesOpen || !focusMainAfterModulesRef.current) return;
+    focusMainAfterModulesRef.current = false;
+    mainRef.current?.focus({ preventScroll: true });
+  }, [modulesOpen]);
+
   // Central de módulos: dialog modal com busca própria.
   useEffect(() => {
     if (!modulesOpen) {
@@ -1079,6 +1091,34 @@ export function AppShell({
   const selectSection = useCallback(
     (section: AppSection) => {
       cancelPendingPaletteLoad();
+      if (modulesOpen) {
+        /*
+         * ESCOLHER UM MODULO NA CENTRAL (rodada 3, 04/10/2026). Fechar a
+         * central tira o `inert` do trilho e da tela inteira, e o Chromium
+         * recalcula o estilo de toda essa arvore: feito no toque, o clique em
+         * Pedidos ou Mesas esperava 120-144 ms ate o proximo quadro no Mac
+         * Intel emulado (CPU 4x). Agora o toque so ESCONDE a central (um no,
+         * `data-leaving`), e o fechamento de verdade — `inert` fora, foco no
+         * conteudo — vem na mesma transicao que traz a tela escolhida, que o
+         * navegador pinta depois do toque. A tela de baixo continua `inert`
+         * ate la (ninguem toca nela no meio da troca, como no veu da
+         * moldura). O foco vai para o conteudo quando o `inert` sai
+         * (`focusMainAfterModulesRef`): um no `inert` nao recebe foco, e era
+         * por isso que o fechar pelo X/Esc ficou sincrono — o foco DELE volta
+         * ao botao que abriu. Este caminho manda o foco ao conteudo, como
+         * sempre mandou.
+         */
+        setFlyoutOpen(false);
+        setModulesLeaving(true);
+        setUserMenuOpen(false);
+        focusMainAfterModulesRef.current = true;
+        startTransition(() => {
+          setModulesOpen(false);
+          setModulesLeaving(false);
+        });
+        onSectionChange(section);
+        return;
+      }
       setFlyoutOpen(false);
       setModulesOpen(false);
       setUserMenuOpen(false);
@@ -1087,7 +1127,7 @@ export function AppShell({
         mainRef.current?.focus({ preventScroll: true });
       });
     },
-    [cancelPendingPaletteLoad, onSectionChange],
+    [cancelPendingPaletteLoad, modulesOpen, onSectionChange],
   );
 
   function selectSectionLink(
@@ -1610,6 +1650,7 @@ export function AppShell({
       {modulesOpen && (
         <div
           className="ros-modules-backdrop"
+          data-leaving={modulesLeaving ? "true" : undefined}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeModules();

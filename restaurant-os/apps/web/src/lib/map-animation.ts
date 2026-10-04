@@ -29,6 +29,59 @@ export const MAP_POSITION_STEP_MS = 250;
 export const MAP_LOOP_STEP_LITE_MS = 250;
 export const MAP_POSITION_STEP_LITE_MS = 500;
 
+/**
+ * SO SE ESCREVE O QUE O OLHO VE (04/10/2026).
+ *
+ * O QUE CUSTAVA. O progresso simulado da moto anda o tempo todo, e o laco
+ * escrevia o `line-trim-offset` da rota a cada 0,05% do percurso e a posicao
+ * do marcador a 4 Hz. Num percurso de 5 km, 0,05% sao 2,5 m: menos de um
+ * terco de pixel no zoom 13. Cada escrita no trim e um repaint do mapa
+ * INTEIRO no WebGL (tela cheia, Retina) — no Mac Intel do dono, a GPU
+ * integrada a 93-95%. A moto a 30 km/h anda ~1 pixel por segundo no zoom 13.
+ *
+ * O QUE VALE AGORA. Posicao e trim so mudam quando o deslocamento desde a
+ * ultima escrita passa de `MAP_MIN_MOVE_PX` pixels CSS na tela. O teto de
+ * 4 Hz continua (zoom alto e simulacao acelerada); o piso passa a ser o
+ * pixel. A chegada e a primeira escrita de cada vida do laco nao esperam.
+ */
+export const MAP_MIN_MOVE_PX = 1;
+
+/** Circunferencia equatorial da Terra (WGS84), em metros. */
+const EARTH_CIRCUMFERENCE_M = 40_075_016.686;
+
+/**
+ * Metros por pixel CSS no centro da tela, na projecao de mosaicos de 512 px
+ * (Mapbox GL) ou de 256 px (Leaflet: `tileSize` 256). Ordem de grandeza para
+ * decidir "mexeu um pixel?", nao medida de distancia. `NaN` quando o zoom ou
+ * a latitude nao sao numeros — quem chama cai no criterio antigo.
+ */
+export function metersPerCssPixel(
+  latitude: number,
+  zoom: number,
+  tileSize = 512,
+): number {
+  if (!Number.isFinite(latitude) || !Number.isFinite(zoom)) return Number.NaN;
+  const scale = Math.cos((latitude * Math.PI) / 180);
+  return (EARTH_CIRCUMFERENCE_M * Math.max(scale, 1e-6)) / (tileSize * 2 ** zoom);
+}
+
+/**
+ * Andou o bastante para mudar a tela? `fromFrac`/`toFrac` em fracao do
+ * percurso de `totalMeters`. Sem escala conhecida (`metersPerPx` NaN), volta
+ * ao criterio antigo de 0,05% do percurso.
+ */
+export function movedAtLeastPixel(
+  fromFrac: number,
+  toFrac: number,
+  totalMeters: number,
+  metersPerPx: number,
+  minPx: number = MAP_MIN_MOVE_PX,
+): boolean {
+  const delta = Math.abs(toFrac - fromFrac);
+  if (!(metersPerPx > 0) || !Number.isFinite(totalMeters)) return delta >= 0.0005;
+  return (delta * totalMeters) / metersPerPx >= minPx;
+}
+
 type MapAnimationOptions = {
   /** Render the current wall-clock position and report whether movement remains. */
   render: () => boolean;

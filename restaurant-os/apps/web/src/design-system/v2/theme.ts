@@ -62,8 +62,9 @@ function storedPreference(env: typeof window): ThemePreference | null {
 /**
  * O PAINEL ESTA NO MODO LEVE? (04/10/2026)
  *
- * Quem liga o modo e `lib/power-mode.js` (por padrao so no Mac com processador
- * Intel), escrevendo `data-ros-power="lite"` na raiz; a folha
+ * Quem liga o modo e `lib/power-mode.js` (por padrao em todo Mac que nao
+ * afirma ter chip Apple, ou pela escolha em Configuracoes > Personalizacao),
+ * escrevendo `data-ros-power="lite"` na raiz; a folha
  * `design-system/power-lite.css` tira o movimento infinito e o desfoque. Esta
  * funcao e a mesma pergunta para o JavaScript, para o que CSS nao alcanca: as
  * transicoes de vista (`document.startViewTransition`), que fotografam a tela
@@ -72,11 +73,13 @@ function storedPreference(env: typeof window): ThemePreference | null {
  * Intel emulado (CPU 4x): o filtro de Mesas segurava 60-165 ms o toque so na
  * apresentacao. No modo leve a troca acontece direto, sem o cruzamento.
  *
- * Mora aqui, e nao em `power-mode.js`: aquele modulo so e baixado no Mac
- * (main.tsx), e um modulo proprio virava um chunk estatico a mais (300 B de
- * cabecalho em TODA rota, com Entregas perto do teto de 400 KiB). Esta
+ * Mora aqui, e nao em `power-mode.js`: aquele modulo so e baixado no Mac ou
+ * com escolha gravada (main.tsx), e um modulo proprio virava um chunk
+ * estatico a mais (300 B de cabecalho em TODA rota, com Entregas perto do
+ * teto de 400 KiB). Esta
  * leitura do atributo e tudo o que as telas precisam. Sem o atributo
- * (Windows, Linux, Mac com chip Apple), a resposta e sempre "nao".
+ * (Windows, Linux, Mac com chip Apple, no automatico), a resposta e sempre
+ * "nao".
  */
 export function isLowPowerMode(): boolean {
   return (

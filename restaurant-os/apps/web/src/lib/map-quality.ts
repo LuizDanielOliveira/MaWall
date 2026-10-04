@@ -111,6 +111,12 @@ export interface MapQualityMeter {
   markGap(): void;
   /** A preferencia explicita ('full'/'lite') vence; 'auto' devolve ao medidor. */
   setPreference(mode: MapQualityMode): void;
+  /**
+   * O APARELHO JA SE DECLAROU FRACO (`html[data-ros-power="lite"]`,
+   * lib/power-mode.js: Mac com processador Intel). Ver `deviceLite` nas
+   * opcoes.
+   */
+  setDeviceLite(lite: boolean): void;
   /** O modo em vigor agora. */
   effective(): EffectiveMapQuality;
   /** O veredito do medidor sozinho, ignorando a preferencia. */
@@ -121,9 +127,20 @@ export interface MapQualityMeter {
 export interface MapQualityMeterOptions {
   preference?: MapQualityMode;
   /**
+   * O APARELHO E UM PISO, NAO UM PALPITE (04/10/2026). No Mac com processador
+   * Intel o painel liga o modo leve global (`data-ros-power="lite"`): a GPU
+   * integrada com tela Retina e o gargalo, e o medidor deste modulo nao a ve
+   * — ele mede o laco de rotas (JS), que no modo leve anda folgado e por isso
+   * "recuperava" para 'full' dez janelas depois, devolvendo o tracejado, os
+   * rotulos e a cadencia cheia a quem nao aguenta. Com `deviceLite`, 'auto'
+   * fica em 'lite' enquanto o aparelho se disser fraco. A escolha EXPLICITA
+   * do operador ('full') continua vencendo: e a mesma regra da preferencia.
+   */
+  deviceLite?: boolean;
+  /**
    * Chamado UMA vez por transicao do modo efetivo (e uma vez no nascimento,
    * com o modo inicial). `reason` e uma chave curta e estavel: 'initial',
-   * 'preference', 'step-p95', 'long-tasks', 'recovered'.
+   * 'preference', 'step-p95', 'long-tasks', 'recovered', 'device'.
    */
   onChange: (mode: EffectiveMapQuality, reason: string) => void;
   windowMs?: number;
@@ -145,6 +162,7 @@ export function createMapQualityMeter(
   const goodToFull =
     options.goodWindowsToFull ?? MAP_QUALITY_GOOD_WINDOWS_TO_FULL;
   let preference: MapQualityMode = options.preference ?? "auto";
+  let deviceLite = options.deviceLite === true;
   let automatic: EffectiveMapQuality = "full";
   let disposed = false;
   // A janela aberta: intervalos entre passos, o maior passo previsto visto
@@ -159,7 +177,7 @@ export function createMapQualityMeter(
   let announced: EffectiveMapQuality | null = null;
 
   const effectiveOf = (): EffectiveMapQuality =>
-    preference === "auto" ? automatic : preference;
+    preference === "auto" ? (deviceLite ? "lite" : automatic) : preference;
 
   const announce = (reason: string) => {
     if (disposed) return;
@@ -264,6 +282,11 @@ export function createMapQualityMeter(
       if (disposed || preference === mode) return;
       preference = mode;
       announce("preference");
+    },
+    setDeviceLite(lite) {
+      if (disposed || deviceLite === lite) return;
+      deviceLite = lite;
+      announce("device");
     },
     effective: effectiveOf,
     automatic: () => automatic,

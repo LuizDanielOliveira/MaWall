@@ -391,8 +391,16 @@ function instrumentationScript(readySelector) {
         channel.port2.postMessage(0);
       });
     };
+    // A tela nova VISIVEL (rodada 3): com as telas visitadas guardadas e
+    // ocultas no DOM (SectionSwap), o seletor de uma tela ja visitada existe
+    // antes do toque — achar o elemento nao basta, ele tem de aparecer.
+    // \`checkVisibility\` e falso dentro de \`display: none\` e de
+    // \`content-visibility: hidden\`.
     const seen = () => {
-      if (document.querySelector(selector)) {
+      const visible = [...document.querySelectorAll(selector)].some(
+        (el) => typeof el.checkVisibility !== "function" || el.checkVisibility(),
+      );
+      if (visible) {
         P.switchReadyAt = performance.now();
         mo.disconnect();
         done();

@@ -944,6 +944,17 @@ const enUSSettings = {
         slate: "Slate",
       },
     },
+    // Lite mode (round 3, 10/04/2026): THIS device's choice, applied at once.
+    powerMode: {
+      kicker: "This device",
+      title: "Lite mode",
+      subtitle: "Fewer effects, smoother panel. On automatic, it turns on by itself on a Mac.",
+      auto: "Automatic",
+      on: "On",
+      off: "Off",
+      stateOn: "On for this device now.",
+      stateOff: "Off for this device now.",
+    },
     personalSecurityTab: "My security",
     subscriptionTab: "Plan and usage",
     applied: "Setting applied to the operation.",

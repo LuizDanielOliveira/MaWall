@@ -1,5 +1,5 @@
 /**
- * MODO LEVE DO PAINEL NO MAC INTEL (04/10/2026).
+ * MODO LEVE DO PAINEL NO MAC (04/10/2026).
  *
  * POR QUE EXISTE. O dono abriu o MaWall num Mac Intel e achou "meio travado":
  * o Mac inteiro esquenta com o painel parado. A bancada que emula um MacBook
@@ -16,17 +16,30 @@
  * folha `design-system/power-lite.css` le (o que ela muda esta explicado la).
  * Nenhum dado, controle, texto ou atualizacao muda.
  *
- * QUEM LIGA. A preferencia gravada no aparelho (`ros-power`: full | lite)
- * vence; sem ela, o modo leve liga SO no Mac com processador Intel —
- * `navigator.userAgentData` diz plataforma "macOS" e arquitetura "x86".
- * Windows, Linux, Mac com chip Apple e Safari (sem `userAgentData`) ficam
- * exatamente como estavam: sem o atributo, a folha nao casa nada.
+ * QUEM LIGA (rodada 3, 04/10/2026). A preferencia gravada no aparelho
+ * (`ros-power`: full | lite, escolhida em Configuracoes > Personalizacao)
+ * vence. Sem ela, o modo leve liga em TODO Mac, a menos que o navegador
+ * AFIRME que o processador e Apple (arquitetura "arm").
+ *
+ * Por que "todo Mac menos o que prova ser Apple", e nao "so o que prova ser
+ * Intel", como era na passada 1: o Mac do dono e um MacBook Pro 16" 2019
+ * (i9, GPU Intel UHD 630 ativa) com o BRAVE, e o Brave recusa ou embaralha as
+ * dicas de alta entropia do `userAgentData` por privacidade — a pergunta
+ * "x86?" voltava vazia e o modo leve nunca ligava justamente para quem o
+ * pediu. O print do brave://gpu dele mostrou a GPU a 93-95% com qualquer aba
+ * do MaWall aberta. Safari e Firefox nem tem `userAgentData`. Errar para o
+ * lado leve custa pouco (so decoracao sai); errar para o lado cheio e o Mac
+ * do dono fervendo. Quem tem chip Apple e navegador que diz isso (Chrome,
+ * Edge, o app de mesa) fica com o painel de sempre.
+ *
+ * iPad: o Safari do iPadOS se apresenta como "MacIntel" (modo desktop), mas
+ * tem tela de toque, e todo iPad tem chip Apple. Conta como "arm".
  *
  * POR QUE ESTE MODULO E BAIXADO SOB DEMANDA (main.tsx). O script de Entregas
- * estava a 0,25 KiB do teto de 400 KiB por rota; qualquer byte no caminho de
- * TODA rota estourava. O main so pede este arquivo no Mac
- * (`navigator.platform` "MacIntel", Intel e chip Apple) — Windows e Linux nao
- * baixam um byte dele, e por isso a preferencia gravada so vale no Mac.
+ * mora perto do teto de 400 KiB por rota; qualquer byte no caminho de TODA
+ * rota pesa. O main so pede este arquivo no Mac ou quando o aparelho ja tem
+ * uma preferencia gravada — Windows e Linux sem preferencia nao baixam um
+ * byte dele. A tela de Configuracoes importa o modulo direto (rota propria).
  *
  * Mesma filosofia do modo leve do mapa de Entregas (lib/map-quality.ts): a
  * preferencia local vence, o automatico decide o resto, e o modo leve so
@@ -37,54 +50,124 @@ export const POWER_PREFERENCE_KEY = "ros-power";
 export const POWER_ATTRIBUTE = "data-ros-power";
 
 /**
+ * A tabela de decisao, pura (testada caso a caso em power-mode.test.mjs).
+ *
  * @param {string | null | undefined} stored preferencia gravada
  * @param {{ platform?: string, architecture?: string } | null | undefined} hints
+ *   `platform` "macOS" quando o aparelho e um Mac (por qualquer sinal);
+ *   `architecture` so quando o navegador respondeu ("arm", "x86" ou "").
  * @returns {"full" | "lite"}
  */
 export function resolvePowerMode(stored, hints) {
   if (stored === "full" || stored === "lite") return stored;
-  // Sem dica (Safari, navegador antigo, dica recusada) a resposta e "nao":
-  // na duvida o painel fica como sempre foi.
-  return String(hints?.platform).toLowerCase() === "macos" &&
-    String(hints?.architecture).toLowerCase() === "x86"
-    ? "lite"
-    : "full";
+  if (String(hints?.platform).toLowerCase() !== "macos") return "full";
+  // No Mac, so a resposta POSITIVA de chip Apple mantem o painel cheio. Dica
+  // vazia, recusada, embaralhada ou ausente (Brave, Safari, Firefox) = leve.
+  return String(hints?.architecture).toLowerCase() === "arm" ? "full" : "lite";
 }
 
 /**
- * Liga o modo do aparelho. A preferencia gravada aplica na hora; o automatico
- * espera a dica de arquitetura, que chega em milissegundos e nunca segura o
- * boot. So o modo leve escreve o atributo: no modo cheio a raiz fica identica
- * ao que sempre foi.
+ * E um Mac? Qualquer um dos tres sinais basta: o `navigator.platform`
+ * ("MacIntel" ate no chip Apple), o user agent ("Macintosh") ou o
+ * `userAgentData` ("macOS"). O Brave nao embaralha nenhum dos tres.
  *
- * @param {{ localStorage?: Pick<Storage, "getItem"> | null, navigator?: { userAgentData?: { platform?: string, getHighEntropyValues?: (hints: string[]) => Promise<{ platform?: string, architecture?: string }> } }, document?: { documentElement: { setAttribute(name: string, value: string): void } } }} [env]
+ * @param {{ platform?: string, userAgent?: string, userAgentData?: { platform?: string } } | null | undefined} nav
+ */
+export function looksLikeMac(nav) {
+  return (
+    /^Mac/.test(String(nav?.platform ?? "")) ||
+    /Macintosh|Mac OS X/.test(String(nav?.userAgent ?? "")) ||
+    String(nav?.userAgentData?.platform ?? "").toLowerCase() === "macos"
+  );
+}
+
+/** iPadOS no modo desktop: "MacIntel" com tela de toque (Mac nao tem toque). */
+function looksLikeIpad(nav) {
+  return Number(nav?.maxTouchPoints ?? 0) > 1;
+}
+
+function readStored(env) {
+  try {
+    const value = env.localStorage?.getItem(POWER_PREFERENCE_KEY) ?? null;
+    return value === "full" || value === "lite" ? value : null;
+  } catch {
+    // Armazenamento bloqueado: segue o automatico.
+    return null;
+  }
+}
+
+/**
+ * A raiz so ganha o atributo no modo leve: no modo cheio ela fica identica ao
+ * que sempre foi (e o atributo sai, para a troca ao vivo em Configuracoes).
+ */
+function apply(env, mode) {
+  const root = env.document?.documentElement;
+  if (mode === "lite") root?.setAttribute(POWER_ATTRIBUTE, "lite");
+  else root?.removeAttribute?.(POWER_ATTRIBUTE);
+  return mode;
+}
+
+/**
+ * Liga o modo do aparelho. A preferencia gravada aplica na hora; no Mac sem
+ * preferencia, o automatico pergunta a arquitetura (dica de alta entropia),
+ * que chega em milissegundos e nunca segura o boot.
+ *
+ * @param {object} [env]
  * @returns {Promise<"full" | "lite">}
  */
 export function startPowerMode(env = globalThis) {
-  let stored = null;
+  const stored = readStored(env);
+  const nav = env.navigator;
+  if (stored || !looksLikeMac(nav)) {
+    return Promise.resolve(apply(env, resolvePowerMode(stored, null)));
+  }
+  if (looksLikeIpad(nav)) {
+    return Promise.resolve(apply(env, resolvePowerMode(null, { platform: "macOS", architecture: "arm" })));
+  }
+  const data = nav?.userAgentData;
+  if (typeof data?.getHighEntropyValues !== "function") {
+    // Safari e Firefox: nenhum jeito de saber o chip. Leve, ja no boot.
+    return Promise.resolve(apply(env, resolvePowerMode(null, { platform: "macOS" })));
+  }
+  return Promise.resolve()
+    .then(() => data.getHighEntropyValues(["architecture"]))
+    .then(
+      (hints) => apply(env, resolvePowerMode(readStored(env), { platform: "macOS", architecture: hints?.architecture })),
+      // Dica recusada: a mesma resposta de quem nao tem a dica.
+      () => apply(env, resolvePowerMode(readStored(env), { platform: "macOS" })),
+    );
+}
+
+/**
+ * A escolha da tela de Configuracoes: "auto" | "lite" | "full".
+ *
+ * @param {object} [env]
+ * @returns {"auto" | "lite" | "full"}
+ */
+export function readPowerPreference(env = globalThis) {
+  return readStored(env) ?? "auto";
+}
+
+/**
+ * Grava a escolha NESTE aparelho e aplica na hora, sem recarregar. "auto"
+ * apaga a preferencia e devolve a decisao ao automatico.
+ *
+ * @param {"auto" | "lite" | "full"} preference
+ * @param {object} [env]
+ * @returns {Promise<"full" | "lite">} o modo que ficou valendo
+ */
+export function setPowerPreference(preference, env = globalThis) {
   try {
-    stored = env.localStorage?.getItem(POWER_PREFERENCE_KEY) ?? null;
-  } catch {
-    // Armazenamento bloqueado: segue o automatico.
-  }
-  const apply = (mode) => {
-    if (mode === "lite") {
-      env.document?.documentElement.setAttribute(POWER_ATTRIBUTE, mode);
+    if (preference === "lite" || preference === "full") {
+      env.localStorage?.setItem(POWER_PREFERENCE_KEY, preference);
+    } else {
+      env.localStorage?.removeItem(POWER_PREFERENCE_KEY);
     }
-    return mode;
-  };
-  const data = env.navigator?.userAgentData;
-  if (
-    stored === "full" ||
-    stored === "lite" ||
-    String(data?.platform).toLowerCase() !== "macos" ||
-    typeof data?.getHighEntropyValues !== "function"
-  ) {
-    return Promise.resolve(apply(resolvePowerMode(stored, data)));
+  } catch {
+    // Armazenamento bloqueado: vale so ate fechar a aba.
+    if (preference === "lite" || preference === "full") {
+      return Promise.resolve(apply(env, preference));
+    }
   }
-  // So o Mac paga a pergunta da arquitetura (dica de alta entropia).
-  return data.getHighEntropyValues(["architecture"]).then(
-    (hints) => apply(resolvePowerMode(stored, { platform: data.platform, ...hints })),
-    () => "full",
-  );
+  return startPowerMode(env);
 }

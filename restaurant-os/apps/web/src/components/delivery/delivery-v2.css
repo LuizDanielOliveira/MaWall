@@ -7,12 +7,16 @@
 /* ferramentas, o seletor de estilo e a legenda. Dois niveis de superficie no  */
 /* total — vidro e cartao (`--ros-surface`) — e o resto e espaco.             */
 /*                                                                            */
-/* VIDRO SEM CUSTO ENQUANTO O MAPA SE MEXE (18/09/2026): o blur de um vidro   */
-/* sobre um canvas que repinta e reborrado a cada quadro do mapa. Enquanto a  */
-/* raiz carrega `data-map-busy` (arraste/zoom da camera, ou o laco de rotas   */
-/* repintando — lib/map-busy.ts), todo `backdrop-filter` desta folha vira      */
-/* `none`; o mapa parado devolve o vidro com uma transicao curta. O raio e de  */
-/* 10px (era 16px) e o tom do vidro subiu de opacidade para ler sem blur.     */
+/* VIDRO SEM DESFOQUE, PARA TODOS (04/10/2026). O blur de um vidro sobre um   */
+/* canvas que repinta e refeito pelo compositor a cada quadro do mapa. Em     */
+/* 18/09/2026 ele ja saia enquanto o mapa se mexia (`data-map-busy`), e o tom */
+/* do vidro subiu (84%/80%) para ler sem blur. No MacBook Intel do dono, com  */
+/* Retina, a GPU integrada foi a 93-95% so de ter Entregas aberta: o vidro    */
+/* agora e o tom translucido de sempre, sem desfoque, em qualquer aparelho —  */
+/* o mesmo visual que o operador ja via toda vez que arrastava o mapa. Toda   */
+/* superficie desta folha que ja teve blur declara `backdrop-filter: none`    */
+/* (e nao so apaga a linha): a folha legada (styles.css) ainda poe blur em    */
+/* `.rd-legend`, `.rd-map-tools` e `.rd-route-planner`.                      */
 /*                                                                            */
 /* COR: borda ESQUERDA = ESTADO. Um tom por item, escolhido pelo `data-*` que  */
 /* o TSX emite, guardado em `--rd-tone` e propagado (coluna, codigo, valor,    */
@@ -165,7 +169,7 @@ html[data-rd-page] {
   border-radius: 0.75rem;
   background: var(--ros-glass);
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
 }
 
 [data-ui-version="2"] .rd-map .leaflet-bar a {
@@ -187,31 +191,12 @@ html[data-rd-page] {
   border: 1px solid var(--ros-border);
   background: var(--ros-glass);
   box-shadow: var(--ros-shadow-md);
-  /* So a declaracao padrao: o build emite o prefixo -webkit- sozinho, e uma
-     copia prefixada DEPOIS dela fazia o minificador descartar a padrao —
-     o Chrome ficava sem vidro. 10px: metade do custo de 16px por quadro, e
-     o olho nao distingue acima disso sobre um mapa. */
-  backdrop-filter: blur(10px);
-  /* O vidro volta suave quando o mapa para (o bloco de movimento reduzido,
-     no fim da folha, zera esta transicao). */
-  transition: backdrop-filter var(--ros-duration-fast) var(--ros-ease-standard);
-}
-
-/* MAPA OCUPADO = VIDRO SEM BLUR. `data-map-busy` na raiz (lib/map-busy.ts)
-   entre `movestart` e `moveend`/`idle` e enquanto o laco de rotas repinta.
-   Toda superficie com `backdrop-filter` desta folha entra aqui: sem isto o
-   compositor reborra cada uma a cada quadro do WebGL. */
-[data-ui-version="2"] .rd-page[data-map-busy] .rd-glass,
-[data-ui-version="2"] .rd-page[data-map-busy] .rd-map .leaflet-bar,
-[data-ui-version="2"] .rd-page[data-map-busy] .leaflet-tooltip,
-[data-ui-version="2"] .rd-page[data-map-busy] .rd-map-empty,
-[data-ui-version="2"] .rd-page[data-map-busy] .rd-route-planner,
-[data-ui-version="2"] .rd-page[data-map-busy] .rd-sim-panel,
-.rd-page[data-map-busy] .rd-map-degraded,
-.rd-page[data-map-busy] .rd-map-notice,
-.rd-page[data-map-busy] .rd-island .rd-triage-search,
-.rd-page[data-map-busy] .rd-island-found,
-.rd-page[data-map-busy] .rd-mbx-tip {
+  /* SEM DESFOQUE (04/10/2026, ver o topo da folha). O tom `--ros-glass`
+     (84% claro / 80% escuro) foi medido para ler sem blur sobre o pior
+     pixel do mapa (5,55:1 e 5,90:1). `none` explicito vence o blur da folha
+     legada nos elementos que tambem carregam `.rd-legend`/`.rd-map-tools`.
+     O antigo bloco `[data-map-busy]` que tirava o blur so durante o
+     movimento saiu junto: nao ha mais blur a tirar. */
   backdrop-filter: none;
 }
 
@@ -254,11 +239,13 @@ html[data-rd-page] {
 /* 4. O DOCK DE DESPACHO — vidro de 380px ancorado a esquerda                  */
 /* -------------------------------------------------------------------------- */
 [data-ui-version="2"] .rd-panel {
-  /* SO OS VIDROS CUJO CONTEUDO MUDA ganham contencao de pintura e promocao
-     de camada: a fila rola e re-renderiza a cada segundo, e sem isto o blur
-     ligando e desligando re-rasteriza a doca inteira e um cartao repintado
-     invalida o mapa por baixo. Os vidros pequenos e estaticos ficam sem
-     `will-change` — memoria de GPU de graca.
+  /* SO OS VIDROS CUJO CONTEUDO MUDA ganham contencao de pintura: a fila rola
+     e re-renderiza a cada segundo, e sem isto um cartao repintado invalida o
+     mapa por baixo. `contain: paint` tambem segura a caixa de contencao dos
+     filhos `fixed`/`absolute` — por isso a geometria nao muda sem o blur.
+     A promocao de camada (`will-change: backdrop-filter`) saiu com o blur em
+     04/10/2026: sem desfoque nao ha filtro a preparar, e a doca sobre o
+     canvas do mapa ja ganha camada propria por sobreposicao.
 
      Isto morava numa regra `.rd-panel` propria, ao lado da faixa de
      contadores que dividia a linha de seletores. A faixa saiu em 20/09/2026
@@ -267,7 +254,6 @@ html[data-rd-page] {
      primeira. Juntar e o conserto; a ordem nao muda nada porque as duas
      sempre foram deste arquivo, e esta vinha depois. */
   contain: paint;
-  will-change: backdrop-filter;
   position: absolute;
   z-index: 3;
   /* A DOCA SOBE ATE O TOPO — 20/09/2026. Ela comecava em
@@ -347,7 +333,7 @@ html[data-rd-page] {
   padding-inline: 0.75rem;
   overflow: hidden;
   background: var(--ros-glass);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   box-shadow: var(--ros-shadow-sm);
   /* FECHANDO: rapido e sem mola. `--ros-ease-exit` e a curva de saida da
      casa; uma mola no fechamento faria a pilula quicar para dentro, que le
@@ -436,7 +422,7 @@ html[data-rd-page] {
   border-radius: var(--ros-radius-md);
   background: var(--ros-glass);
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
 }
 
 [data-ui-version="2"] .rd-island-found ul {
@@ -1129,7 +1115,7 @@ html[data-rd-page] {
 }
 
 [data-ui-version="2"] .rd-row[data-waiting="long"]::before {
-  animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
+  animation: rd-wait-breath 1.6s var(--ros-ease-standard) 3;
 }
 
 [data-ui-version="2"] .rd-row[data-waiting="long"] .rd-row-code {
@@ -1183,7 +1169,7 @@ html[data-rd-page] {
 }
 
 [data-ui-version="2"] .rd-row[data-report="returnLate"]::before {
-  animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
+  animation: rd-wait-breath 1.6s var(--ros-ease-standard) 3;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1213,7 +1199,7 @@ html[data-rd-page] {
 }
 
 [data-ui-version="2"] .rd-row[data-code="locked"]::before {
-  animation: rd-wait-breath 1.6s var(--ros-ease-standard) infinite;
+  animation: rd-wait-breath 1.6s var(--ros-ease-standard) 3;
 }
 
 /* O selo mora no corpo do cartao, ao lado do relato do motoboy: as duas sao
@@ -1825,7 +1811,7 @@ html[data-rd-page] {
   box-shadow:
     0 0 0 2px var(--rd-tone),
     0 0 0 5px color-mix(in srgb, var(--ros-success) 32%, transparent);
-  animation: rd-courier-live-ring 2.4s var(--ros-ease-standard) infinite;
+  animation: rd-courier-live-ring 2.4s var(--ros-ease-standard) 3;
 }
 
 [data-ui-version="2"] .rd-courier-stale {
@@ -2039,7 +2025,7 @@ html[data-rd-page] {
   line-height: 1.45;
   text-align: center;
   transform: translate(-50%, -50%);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
 }
 
 /* Motor do mapa fora do ar (P40): titulo, o que continua funcionando e a
@@ -2284,7 +2270,7 @@ html[data-rd-page] {
   stroke-width: 2;
   stroke-dasharray: 4 3;
   stroke-linecap: round;
-  animation: rd-v2-route-flow 1.35s linear infinite;
+  animation: rd-v2-route-flow 1.35s linear 3;
 }
 
 [data-ui-version="2"] .rd-legend-live {
@@ -2361,7 +2347,7 @@ html[data-rd-page] {
   font-size: var(--ros-text-xs);
   font-weight: 700;
   line-height: 1.3;
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
 }
 
 .rd-map-degraded {
@@ -2553,7 +2539,7 @@ html[data-rd-page] {
   color: var(--ros-text);
   font-size: 0.75rem;
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   /* Nasce do pino, na mola do sistema (par do `.rd-mbx-tip`). O Leaflet
      posiciona por `transform` inline e escreve `opacity` inline: os
      keyframes so tocam `scale` e partem de opacidade zero. */
@@ -2589,7 +2575,7 @@ html[data-rd-page] {
   background: var(--ros-glass);
   color: var(--ros-text);
   box-shadow: var(--ros-shadow-lg);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
 }
 
 [data-ui-version="2"] .rd-route-planner::before {
@@ -2730,7 +2716,7 @@ html[data-rd-page] {
   border-radius: var(--ros-radius-pill);
   opacity: 0;
   pointer-events: none;
-  animation: rd-origin-radar 4s var(--ros-ease-standard) infinite;
+  animation: rd-origin-radar 4s var(--ros-ease-standard) 3;
 }
 
 [data-ui-version="2"] .rd-page[data-map-busy~="camera"] .rd-pin-origin::before {
@@ -2756,7 +2742,7 @@ html[data-rd-page] {
   border: 2px solid var(--ros-danger);
   border-radius: 50%;
   opacity: 0.85;
-  animation: rd-pin-breath 1.6s var(--ros-ease-standard) infinite;
+  animation: rd-pin-breath 1.6s var(--ros-ease-standard) 3;
 }
 
 [data-ui-version="2"] .rd-pin-drop.rd-pin-sel {
@@ -2789,7 +2775,7 @@ html[data-rd-page] {
 
 [data-ui-version="2"] .rd-veh-signal {
   background: transparent;
-  animation: rd-v2-signal 1.9s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+  animation: rd-v2-signal 1.9s cubic-bezier(0.2, 0.7, 0.2, 1) 3;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2831,7 +2817,7 @@ html[data-rd-page] {
    vidros — sessenta vezes por segundo. */
 [data-ui-version="2"] .rd-live-route-flow,
 [data-ui-version="2"] .rd-route-flow {
-  animation: rd-v2-route-flow 1.5s steps(12) infinite;
+  animation: rd-v2-route-flow 1.5s steps(12) 3;
   filter: none;
 }
 
@@ -3487,8 +3473,9 @@ html[data-rd-page] {
     animation: none;
   }
 
-  /* O vidro volta sem transicao; a casa nao pulsa; o rumo do veiculo vira
-     seco; o balao aparece pronto. */
+  /* O vidro nao transiciona (desde 04/10/2026 ele nem tem desfoque para
+     devolver; a regra fica para qualquer transicao herdada); a casa nao
+     pulsa; o rumo do veiculo vira seco; o balao aparece pronto. */
   [data-ui-version="2"] .rd-glass,
   [data-ui-version="2"] .rd-vehicle-art {
     transition: none;
@@ -3943,7 +3930,7 @@ html[data-rd-page] {
   filter: none;
   transform-origin: center;
   transition: none;
-  animation: rd-veh-halo 2.6s var(--ros-ease-standard) infinite;
+  animation: rd-veh-halo 2.6s var(--ros-ease-standard) 3;
 }
 
 .rd-lf-marker.is-arrived-burst .rd-veh::after,
@@ -4004,7 +3991,7 @@ html[data-rd-page] {
   filter: none;
   transform-origin: center;
   transition: none;
-  animation: rd-veh-parked 6s var(--ros-ease-standard) infinite;
+  animation: rd-veh-parked 6s var(--ros-ease-standard) 3;
   animation-delay: calc(60s - var(--rd-parked-for, 0s));
 }
 
@@ -4125,7 +4112,7 @@ html[data-rd-page] {
      `display: block` (hover, foco ou `is-open` do selecionado). */
   transform-origin: 50% 100%;
   box-shadow: var(--ros-shadow-md);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   animation: rd-tip-in var(--ros-duration-spring) var(--ros-ease-spring) both;
 }
 
@@ -4242,6 +4229,16 @@ html[data-rd-page] {
 [data-ui-version="2"] .rd-modal-backdrop {
   animation: rd-backdrop-in var(--ros-duration-base) var(--ros-ease-standard)
     both;
+}
+
+/* O VEU DOS MODAIS DE ENTREGAS SEM DESFOQUE (04/10/2026). A linguagem comum
+   dos modais (design-100.css) poe `blur(4px)` no veu; aqui ele cobre o mapa,
+   que repinta com moto andando, e cada repaint refazia o desfoque da tela
+   inteira — mais o fade de entrada, que o refaz a cada quadro. O veu continua
+   com o mesmo tom (`--ros-overlay`); so o mapa por baixo deixa de borrar. */
+[data-ui-version="2"] .rd-modal-backdrop,
+[data-ui-version="2"] .rd-new-delivery-backdrop {
+  backdrop-filter: none;
 }
 
 [data-ui-version="2"] .rd-modal,

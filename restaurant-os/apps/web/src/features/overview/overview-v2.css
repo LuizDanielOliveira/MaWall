@@ -153,8 +153,19 @@
   font-weight: 700;
 }
 
+/* O PONTO "AO VIVO" PULSA UMA VEZ, NA MUDANCA (04/10/2026). Ele pulsava para
+   sempre: um ponto de 8 px mantinha o compositor desenhando ~99 quadros por
+   segundo com o Inicio parado, e no MacBook Intel do dono cada quadro
+   recompunha tambem os vidros da casca. Agora ele fica ACESO (o estado e a
+   cor dizem que esta ao vivo) e da um pulso so quando o estado muda — o
+   `<i>` renasce com `key` no tom (OverviewSection.tsx), e a animacao CSS
+   recomeca com ele. */
 .ros-overview-state-label i {
-  animation: ros-overview-pulse 1.6s ease-in-out infinite;
+  animation: ros-overview-pulse-once 1.6s ease-in-out 1;
+}
+
+@keyframes ros-overview-pulse-once {
+  50% { opacity: 0.45; }
 }
 
 .ros-overview-state-label i,
