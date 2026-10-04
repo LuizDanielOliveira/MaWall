@@ -185,6 +185,15 @@ function cancelThemeAnimations(state?: ThemeTransitionState) {
   if (state) state.animations = undefined;
 }
 
+function clearThemeClasses(root: HTMLElement) {
+  // DOMTokenList.remove atualiza o atributo mesmo sem os tokens pedidos.
+  // Evitar essa mutacao na raiz antes da captura quando nao ha nada a limpar.
+  if (root.classList.contains(THEME_TRANSITION_CLASS) ||
+      root.classList.contains(FREEZE_CLASS) || root.classList.contains(FADE_CLASS)) {
+    root.classList.remove(THEME_TRANSITION_CLASS, FREEZE_CLASS, FADE_CLASS);
+  }
+}
+
 function beginThemeChange(env: typeof window): ThemeTransitionState {
   const previous = transitionStates.get(env);
   const state = { epoch: (previous?.epoch ?? 0) + 1 };
@@ -197,7 +206,7 @@ function beginThemeChange(env: typeof window): ThemeTransitionState {
   } catch { /* A escolha nova continua mesmo se a API de cancelamento falhar. */ }
   if (previous?.timer !== undefined) env.clearTimeout(previous.timer);
   const root = env.document.documentElement;
-  root.classList.remove(THEME_TRANSITION_CLASS, FREEZE_CLASS, FADE_CLASS);
+  clearThemeClasses(root);
   return state;
 }
 
@@ -206,7 +215,7 @@ function finishThemeChange(env: typeof window, state: ThemeTransitionState) {
   state.stopMotionWatch?.();
   state.stopMotionWatch = undefined;
   const root = env.document.documentElement;
-  root.classList.remove(THEME_TRANSITION_CLASS, FREEZE_CLASS, FADE_CLASS);
+  clearThemeClasses(root);
   cancelThemeAnimations(state);
   if (state.timer !== undefined) env.clearTimeout(state.timer);
   state.timer = undefined;

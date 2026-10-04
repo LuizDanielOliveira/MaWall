@@ -144,6 +144,26 @@ function assertTheme(view, theme, preference, resolved, probe) {
   }
 }
 
+test("idle theme cleanup does not mutate root classes and preserves unrelated classes", t => {
+  const view = fixture(t, { reduced: true });
+  const theme = loadTheme();
+  const root = view.env.document.documentElement;
+  root.className = "user-visual";
+  const observer = new view.env.MutationObserver(() => {});
+  observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+  t.after(() => observer.disconnect());
+  theme.setThemePreferenceAnimated("dark");
+  theme.setThemePreferenceAnimated("light");
+  assert.equal(observer.takeRecords().length, 0, "no redundant class writes before a new theme");
+  root.classList.add("ros-theme-transition", "ros-theme-freeze", "ros-theme-fading");
+  observer.takeRecords();
+  theme.setThemePreference("dark");
+  assert.equal(observer.takeRecords().length, 1, "existing theme markers are removed together");
+  assert.equal(root.className, "user-visual");
+  theme.setThemePreference("light");
+  assert.equal(observer.takeRecords().length, 0);
+});
+
 function controlledTransitions(env) {
   const entries = [];
   env.document.startViewTransition = update => {
