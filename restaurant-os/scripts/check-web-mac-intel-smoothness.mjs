@@ -1101,18 +1101,35 @@ async function openTab(browser, screen, { cacheDisabled = false } = {}) {
 }
 
 async function closeTab(cdp) {
-  cdp.close();
-  await fetch(`${cdp.browser.http}/json/close/${cdp.targetId}`).catch(() => {});
-  // Espera a aba sumir de verdade: abas do mesmo site podem dividir o
-  // processo do renderer, e uma tela pesada ainda viva (o halo infinito de
-  // um braco "antes") contaminava o ocioso da proxima — medido: Entregas
-  // com 2,3% e 123 quadros/s de outra aba, contra 0,3% e 0 sozinha.
-  for (let i = 0; i < 50; i++) {
-    const open = await requestJson(`${cdp.browser.http}/json/list`).catch(() => []);
-    if (!open.some((entry) => entry.id === cdp.targetId)) break;
-    await sleep(100);
+  try {
+    const response = await fetch(`${cdp.browser.http}/json/close/${cdp.targetId}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new Error(`TAB_CLOSE_HTTP_${response.status}:${cdp.targetId}`);
+    // Ausencia so e prova apos uma lista HTTP/JSON valida. Erro, schema
+    // invalido ou alvo ainda presente nao podem liberar a proxima medicao.
+    const deadline = Date.now() + 5_000;
+    let closed = false;
+    for (let i = 0; i < 50 && Date.now() < deadline; i++) {
+      const open = await requestJson(`${cdp.browser.http}/json/list`, {
+        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+      });
+      if (!Array.isArray(open) || !open.every((entry) => entry && typeof entry.id === "string")) {
+        throw new Error(`TAB_CLOSE_INVALID_TARGET_LIST:${cdp.targetId}`);
+      }
+      if (!open.some((entry) => entry.id === cdp.targetId)) {
+        closed = true;
+        break;
+      }
+      await sleep(Math.min(100, Math.max(0, deadline - Date.now())));
+    }
+    if (!closed) throw new Error(`TAB_CLOSE_TIMEOUT:${cdp.targetId}`);
+    await sleep(500);
+  } catch (error) {
+    throw new Error(`TAB_CLOSE_FAILED:${cdp.targetId}: ${error?.message ?? String(error)}`, { cause: error });
+  } finally {
+    cdp.close();
   }
-  await sleep(500);
 }
 
 async function waitReady(cdp, timeoutMs = 45_000) {
@@ -1613,12 +1630,15 @@ async function coldPhase(previewUrl, screenIds) {
       const screen = SCREENS.find((s) => s.id === id);
       // Aquecimento: duas visitas (a segunda grava o cache de codigo do V8).
       const warm = await openBrowser(profile);
+      try {
       for (let i = 0; i < 2; i++) {
         const { cdp } = await openScreen(warm, screen, previewUrl, { cacheDisabled: false });
         await sleep(1500);
         await closeTab(cdp);
       }
-      await closeBrowser(warm);
+      } finally {
+        await closeBrowser(warm);
+      }
       const samples = [];
       for (let rep = 0; rep < coldReps; rep++) {
         const browser = await openBrowser(profile);
@@ -1859,6 +1879,20 @@ async function main() {
     return;
   }
   const arms = parseArms();
+  const profiles = [];
+  const browsers = new Set();
+  let fatalError = null;
+  const saveFailure = async (error, cleanupErrors = []) => {
+    const reports = Object.fromEntries(arms.map((arm) => {
+      const report = arm.report ??= { label: arm.label, dist: arm.dist, screens: [], checks: [] };
+      report.aborted = true;
+      report.error = String(error.stack ?? error);
+      if (cleanupErrors.length) report.cleanupErrors = cleanupErrors.map((entry) => String(entry.stack ?? entry));
+      return [arm.label, report];
+    }));
+    await writeFile(outFile, `${JSON.stringify(arms.length === 1 ? reports[arms[0].label] : reports, null, 2)}\n`);
+  };
+  try {
   for (const arm of arms) {
     if (!existsSync(join(arm.dist, "index.html"))) {
       throw new Error(`dist sem index.html: ${arm.dist} (rode o build do painel antes)`);
@@ -1882,7 +1916,9 @@ async function main() {
   }
   const screens = SCREENS.filter((s) => !screensFilter || screensFilter.includes(s.id));
   const profile = await mkdtemp(join(tmpdir(), "mawall-lisura-"));
+  profiles.push(profile);
   const browser = await openBrowser(profile);
+  browsers.add(browser);
   try {
     for (const arm of arms) arm.report.browser = browser.version.Browser;
     // Aquecimento do cache: cada tela aberta duas vezes (a segunda grava o
@@ -1936,6 +1972,10 @@ async function main() {
             }
           } catch (error) {
             result.error = String(error.message ?? error);
+            if (result.error.startsWith("TAB_CLOSE_FAILED:")) {
+              arm.report.screens.push(result);
+              throw error;
+            }
           }
           arm.report.screens.push(result);
           const idle = result.idle;
@@ -1948,11 +1988,15 @@ async function main() {
     if (phases.has("switch") && (!screensFilter || screensFilter.includes("inicio"))) {
       for (const arm of arms) {
         process.stderr.write(`[lisura ${arm.label}] troca de tela pelo trilho...\n`);
-        arm.report.switch = await switchPhase(browser, arm.url, arm.report).catch((error) => ({ erro: { firstPaint: [], inp: [], errors: [String(error.message)] } }));
+        arm.report.switch = await switchPhase(browser, arm.url, arm.report).catch((error) => {
+          if (String(error.message ?? error).startsWith("TAB_CLOSE_FAILED:")) throw error;
+          return { erro: { firstPaint: [], inp: [], errors: [String(error.message)] } };
+        });
       }
     }
   } finally {
     await closeBrowser(browser);
+    browsers.delete(browser);
   }
   if (phases.has("cold")) {
     for (const arm of arms) {
@@ -1964,17 +2008,18 @@ async function main() {
   if (phases.has("memory")) {
     for (const arm of arms) {
       process.stderr.write(`[lisura ${arm.label}] memoria ${memoryMinutes} min...\n`);
-      const memoryBrowser = await openBrowser(await mkdtemp(join(tmpdir(), "mawall-lisura-mem-")));
+      const memoryProfile = await mkdtemp(join(tmpdir(), "mawall-lisura-mem-"));
+      profiles.push(memoryProfile);
+      const memoryBrowser = await openBrowser(memoryProfile);
+      browsers.add(memoryBrowser);
       try {
         arm.report.memory = await memoryPhase(memoryBrowser, arm.url);
       } finally {
         await closeBrowser(memoryBrowser);
+        browsers.delete(memoryBrowser);
       }
     }
   }
-  for (const arm of arms) await stopPreview(arm.preview);
-  await rm(profile, { recursive: true, force: true }).catch(() => {});
-
   let failed = 0;
   const out = {};
   for (const arm of arms) {
@@ -1991,6 +2036,34 @@ async function main() {
     process.exitCode = 1;
   } else if (!failed) {
     process.stdout.write("\nTodos os orcamentos de lisura dentro.\n");
+  }
+  } catch (error) {
+    fatalError = error;
+    await saveFailure(error);
+    throw error;
+  } finally {
+    const cleanupErrors = [];
+    for (const browser of browsers) {
+      try { await closeBrowser(browser); } catch (error) { cleanupErrors.push(error); }
+    }
+    for (const arm of arms) {
+      if (!arm.preview) continue;
+      try { await stopPreview(arm.preview); } catch (error) { cleanupErrors.push(error); }
+    }
+    for (const profile of profiles) {
+      try {
+        const target = resolve(profile);
+        if (dirname(target) !== resolve(tmpdir()) || !target.startsWith(join(resolve(tmpdir()), "mawall-lisura-"))) {
+          throw new Error(`Perfil fora do alvo seguro, nao removido: ${target}`);
+        }
+        await rm(target, { recursive: true, force: true });
+      } catch (error) { cleanupErrors.push(error); }
+    }
+    if (cleanupErrors.length) {
+      const error = fatalError ?? new AggregateError(cleanupErrors, "SMOOTHNESS_CLEANUP_FAILED");
+      await saveFailure(error, cleanupErrors);
+      if (!fatalError) throw error;
+    }
   }
 }
 
