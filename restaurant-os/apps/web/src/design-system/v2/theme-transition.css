@@ -2,8 +2,8 @@
  * Transição de tema premium — par CSS de setThemePreferenceAnimated (theme.ts).
  *
  * Caminho 1 (View Transitions API): o tema novo entra num círculo que expande
- * a partir de --ros-vt-x/--ros-vt-y (origem do clique, setadas em px pelo
- * theme.ts no <html>; sem origem, centro da tela). O snapshot antigo NÃO some:
+ * a partir do clique, com keyframes WAAPI no pseudo-elemento novo. Sem WAAPI,
+ * o circulo CSS abaixo parte do centro da viewport. O snapshot antigo NÃO some:
  * ele recua sutilmente (scale) embaixo do círculo — a troca
  * ganha profundidade de material, e nunca existe frame branco: cada pixel
  * mostra sempre um dos dois temas.
@@ -47,6 +47,7 @@ html.ros-theme-transition::view-transition-old(root) {
 }
 
 html.ros-theme-transition::view-transition-new(root) {
+  /* Rede de seguranca: so e cancelada depois de WAAPI aceitar o pseudo novo. */
   animation: ros-theme-circle-reveal 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
   mix-blend-mode: normal;
   z-index: 2;
@@ -64,15 +65,15 @@ html.ros-theme-transition::view-transition-new(root) {
 
 @keyframes ros-theme-circle-reveal {
   from {
-    clip-path: circle(12px at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
+    clip-path: circle(12px at 50% 50%);
   }
 
   35% {
-    clip-path: circle(18vmax at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
+    clip-path: circle(18vmax at 50% 50%);
   }
 
   to {
-    clip-path: circle(var(--ros-vt-radius, 142vmax) at var(--ros-vt-x, 50%) var(--ros-vt-y, 50%));
+    clip-path: circle(142vmax at 50% 50%);
   }
 }
 

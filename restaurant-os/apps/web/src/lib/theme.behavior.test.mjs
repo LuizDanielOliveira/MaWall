@@ -128,12 +128,49 @@ function controlledTransitions(env) {
   env.document.startViewTransition = update => {
     let finish;
     let reject;
+    let present;
+    let rejectReady;
     const finished = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
-    const entry = { update, finish, reject, skipped: 0 };
+    const ready = new Promise((resolve, fail) => { present = resolve; rejectReady = fail; });
+    const entry = { update, finish, reject, present, rejectReady, skipped: 0 };
     entries.push(entry);
-    return { finished, skipTransition() { entry.skipped += 1; finish(); } };
+    return { ready, finished, skipTransition() { entry.skipped += 1; finish(); } };
   };
   return entries;
+}
+
+function controlledAnimations(env, { reject = false, ignoresPseudo = false, withoutCss = false } = {}) {
+  const entries = [];
+  const cssCircle = {
+    animationName: "ros-theme-circle-reveal", startTime: 1000, cancelled: 0,
+    effect: { pseudoElement: "::view-transition-new(root)" },
+    cancel() { this.cancelled += 1; },
+  };
+  const unrelated = {
+    animationName: "ros-auth-enter", cancelled: 0,
+    effect: { pseudoElement: "::view-transition-new(root)" },
+    cancel() { this.cancelled += 1; },
+  };
+  const otherCircle = {
+    animationName: "ros-theme-circle-reveal", cancelled: 0,
+    effect: { pseudoElement: "::view-transition-old(root)" },
+    cancel() { this.cancelled += 1; },
+  };
+  env.document.documentElement.getAnimations = () => [otherCircle, ...withoutCss ? [] : [cssCircle], unrelated, ...entries];
+  env.document.documentElement.animate = (keyframes, options) => {
+    if (reject) throw new env.DOMException("pseudo unsupported", "NotSupportedError");
+    let rejectFinished;
+    let finish;
+    const finished = new Promise((resolve, fail) => { finish = resolve; rejectFinished = fail; });
+    const entry = {
+      keyframes, options, finished, finish, startTime: null, cancelled: 0,
+      effect: { pseudoElement: ignoresPseudo ? null : options.pseudoElement },
+      cancel() { this.cancelled += 1; rejectFinished(new Error("cancelled")); },
+    };
+    entries.push(entry);
+    return entry;
+  };
+  return { entries, cssCircle, unrelated, otherCircle };
 }
 
 for (const storage of ["blocked-access", "blocked-write", "absent"]) {
@@ -184,6 +221,7 @@ for (const power of ["full", "lite"]) {
     Object.defineProperty(view.env, "innerHeight", { value: 1120, configurable: true });
     view.env.HTMLElement.prototype.getBoundingClientRect = () => { throw new Error("layout read"); };
     const entries = controlledTransitions(view.env);
+    const animations = controlledAnimations(view.env);
     const theme = loadTheme();
     theme.initTheme();
     const probe = await view.probe(theme);
@@ -194,44 +232,71 @@ for (const power of ["full", "lite"]) {
     assert.equal(theme.getThemePreference(), "dark", "o proximo comando conhece o desejo antes da captura");
     assert.equal(probe.hook.value.preference, "system", "consumidores ainda estao no tema aplicado");
     assert.equal(probe.hook.value.resolved, "light");
-    assert.ok(root.classList.contains("ros-theme-transition"));
+    assert.ok(!root.classList.contains("ros-theme-transition"), "preparacao nao invalida estilo do tema antigo");
     assert.ok(!root.classList.contains("ros-theme-fading"));
-    const radius = Number.parseFloat(root.style.getPropertyValue("--ros-vt-radius"));
+    assert.equal(root.style.length, 1, "apenas color-scheme do boot; nenhuma origem herdavel");
+    assert.equal(animations.entries.length, 0, "nao anima antes da captura nova");
+    await act(async () => entries[0].update());
+    assertTheme(view, theme, "dark", "dark", probe);
+    assert.ok(root.classList.contains("ros-theme-transition"));
+    await act(async () => entries[0].present());
+    assert.equal(animations.entries.length, 1);
+    const animation = animations.entries[0];
+    assert.equal(animation.options.duration, 520);
+    assert.equal(animation.options.pseudoElement, "::view-transition-new(root)");
+    assert.equal(animation.options.fill, "both");
+    assert.equal(animation.options.easing, "linear");
+    assert.deepEqual(animation.keyframes.map(frame => frame.offset), [0, 0.35, 1]);
+    assert.equal(animation.keyframes[0].clipPath, "circle(12px at 1760px 30px)");
+    assert.equal(animation.keyframes[1].clipPath, "circle(18vmax at 1760px 30px)");
+    assert.equal(animation.keyframes[0].easing, "cubic-bezier(0.32, 0.72, 0, 1)");
+    assert.equal(animation.keyframes[1].easing, animation.keyframes[0].easing);
+    const radius = Number.parseFloat(animation.keyframes[2].clipPath.slice("circle(".length));
     for (const [x, y] of [[0, 0], [1792, 0], [0, 1120], [1792, 1120]])
       assert.ok(radius > Math.hypot(1760 - x, 30 - y), "o circulo cobre todos os cantos");
     assert.ok(radius < 1.42 * 1792, "o raio nao extrapola a viewport por 142vmax");
+    assert.equal(animation.startTime, animations.cssCircle.startTime);
+    assert.equal(animations.cssCircle.cancelled, 1, "so substitui o circulo CSS apos aceitar WAAPI");
+    assert.equal(animations.unrelated.cancelled, 0, "nao cancela animacao de autenticacao");
+    assert.equal(animations.otherCircle.cancelled, 0, "nome igual em outro pseudo-elemento nao e alvo");
     assert.equal(view.timers.length, 0, "a animacao nativa nao cria loop/timer auxiliar");
-    await act(async () => entries[0].update());
-    assertTheme(view, theme, "dark", "dark", probe);
     await act(async () => entries[0].finish());
+    assert.equal(animation.cancelled, 1);
     assert.equal(root.className, "");
     for (const property of ["--ros-vt-x", "--ros-vt-y", "--ros-vt-radius"])
       assert.equal(root.style.getPropertyValue(property), "");
   });
 }
 
-test("transicao interrompida nao apaga a origem/classe da nova nem ressuscita tema antigo", async t => {
+test("transicao interrompida cancela somente sua animacao e nao ressuscita tema antigo", async t => {
   const view = fixture(t, { storage: "blocked-write" });
   const entries = controlledTransitions(view.env);
+  const animations = controlledAnimations(view.env);
   const theme = loadTheme();
   theme.setThemePreference("light");
   const probe = await view.probe(theme);
   const root = view.env.document.documentElement;
   await act(async () => theme.setThemePreferenceAnimated("dark", { x: 10, y: 20 }));
   await act(async () => entries[0].update());
+  await act(async () => entries[0].present());
   assertTheme(view, theme, "dark", "dark", probe);
   await act(async () => theme.setThemePreferenceAnimated("light", { x: 300, y: 400 }));
   assert.equal(entries[0].skipped, 1);
-  assert.ok(root.classList.contains("ros-theme-transition"), "finished antigo nao limpa a transicao atual");
-  assert.equal(root.style.getPropertyValue("--ros-vt-x"), "300px");
+  assert.equal(animations.entries[0].cancelled, 1);
+  assert.ok(!root.classList.contains("ros-theme-transition"), "classe nova espera o callback de captura");
   await act(async () => entries[1].update());
   assertTheme(view, theme, "light", "light", probe);
+  await act(async () => entries[1].present());
+  assert.equal(animations.entries[1].keyframes[0].clipPath, "circle(12px at 300px 400px)");
+  await act(async () => entries[0].finish());
+  assert.ok(root.classList.contains("ros-theme-transition"), "finished antigo nao limpa a transicao atual");
+  assert.equal(animations.entries[1].cancelled, 0);
   await act(async () => entries[1].finish());
   assert.equal(root.className, "");
   await act(async () => theme.setThemePreferenceAnimated("dark"));
-  assert.equal(root.style.getPropertyValue("--ros-vt-x"), `${view.env.innerWidth / 2}px`);
   await act(async () => theme.setThemePreference("light"));
-  await act(async () => { entries[2].update(); entries[2].finish(); });
+  await act(async () => { entries[2].update(); entries[2].present(); entries[2].finish(); });
+  assert.equal(animations.entries.length, 2, "ready antigo nao cria uma animacao apos cancelamento");
   assertTheme(view, theme, "light", "light", probe);
   assert.equal(root.className, "", "callback antigo nao estampa nem deixa classe presa");
 });
@@ -239,6 +304,7 @@ test("transicao interrompida nao apaga a origem/classe da nova nem ressuscita te
 test("dois cliques reais antes do callback alternam o desejo e nao repetem a mesma cor", async t => {
   const view = fixture(t, { storage: "blocked-access" });
   const entries = controlledTransitions(view.env);
+  const animations = controlledAnimations(view.env);
   const theme = loadTheme();
   theme.initTheme();
   const probe = await view.probe(theme, { animated: true });
@@ -250,7 +316,8 @@ test("dois cliques reais antes do callback alternam o desejo e nao repetem a mes
   await click(probe.button);
   assert.equal(entries[0].skipped, 1);
   assertTheme(view, theme, "light", "light", probe);
-  await act(async () => { entries[0].update(); entries[0].finish(); });
+  await act(async () => { entries[0].update(); entries[0].present(); entries[0].finish(); });
+  assert.equal(animations.entries.length, 0, "ready antigo nao anima o tema cancelado");
   assertTheme(view, theme, "light", "light", probe);
   assert.equal(view.env.document.documentElement.className, "");
   await click(probe.button);
@@ -258,6 +325,77 @@ test("dois cliques reais antes do callback alternam o desejo e nao repetem a mes
   await act(async () => entries[1].update());
   assertTheme(view, theme, "dark", "dark", probe);
   await act(async () => entries[1].finish());
+});
+
+for (const support of ["absent", "reject", "ignoresPseudo"]) {
+  test(`WAAPI ${support} conserva o circulo CSS sem animar html nem outros snapshots`, async t => {
+    const view = fixture(t);
+    const entries = controlledTransitions(view.env);
+    const animations = controlledAnimations(view.env, { [support]: true });
+    if (support === "absent") delete view.env.document.documentElement.animate;
+    const theme = loadTheme();
+    theme.initTheme();
+    const probe = await view.probe(theme);
+    await act(async () => theme.setThemePreferenceAnimated("dark", { x: 20, y: 30 }));
+    await act(async () => entries[0].update());
+    await act(async () => entries[0].present());
+    assertTheme(view, theme, "dark", "dark", probe);
+    assert.ok(view.env.document.documentElement.classList.contains("ros-theme-transition"));
+    assert.equal(animations.cssCircle.cancelled, 0, "o circulo CSS nao e cancelado pela falta de WAAPI");
+    assert.equal(animations.unrelated.cancelled, 0);
+    const rule = [...view.env.document.styleSheets[0].cssRules]
+      .find(rule => rule.selectorText === "html.ros-theme-transition::view-transition-new(root)");
+    assert.equal(rule.style.animation, "ros-theme-circle-reveal 520ms cubic-bezier(0.32, 0.72, 0, 1) both");
+    if (support === "ignoresPseudo") {
+      assert.equal(animations.entries.length, 1);
+      assert.equal(animations.entries[0].effect.pseudoElement, null);
+      assert.equal(animations.entries[0].cancelled, 1, "o html nunca fica com uma animacao criada por engano");
+    } else assert.equal(animations.entries.length, 0);
+    await act(async () => entries[0].finish());
+    assert.equal(view.env.document.documentElement.className, "");
+  });
+}
+
+test("ready rejeitado ou entregue depois de finished nao cria animacao residual", async t => {
+  const view = fixture(t);
+  const entries = controlledTransitions(view.env);
+  const animations = controlledAnimations(view.env);
+  const theme = loadTheme();
+  theme.initTheme();
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => entries[0].update());
+  await act(async () => { entries[0].rejectReady(new Error("skip")); entries[0].finish(); });
+  assertTheme(view, theme, "dark", "dark");
+  assert.equal(view.env.document.documentElement.className, "");
+  await act(async () => theme.setThemePreferenceAnimated("light"));
+  await act(async () => entries[1].update());
+  await act(async () => entries[1].finish());
+  await act(async () => entries[1].present());
+  assertTheme(view, theme, "light", "light");
+  assert.equal(animations.entries.length, 0);
+  assert.equal(view.env.document.documentElement.className, "");
+});
+
+test("sem CSSAnimation enumerada, cleanup espera finished nativo e preserva o recuo", async t => {
+  const view = fixture(t);
+  const entries = controlledTransitions(view.env);
+  const animations = controlledAnimations(view.env, { withoutCss: true });
+  const theme = loadTheme();
+  theme.initTheme();
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => entries[0].update());
+  await act(async () => entries[0].present());
+  const animation = animations.entries[0];
+  assert.equal(animation.options.duration, 520);
+  assert.equal(animation.startTime, null, "sem timestamp CSS, WAAPI usa a propria timeline");
+  assert.equal(animations.otherCircle.cancelled, 0);
+  assert.equal(animations.unrelated.cancelled, 0);
+  await act(async () => animation.finish());
+  assert.ok(view.env.document.documentElement.classList.contains("ros-theme-transition"), "terminar o novo circulo nao apaga o recuo antigo");
+  assert.equal(animation.cancelled, 0);
+  await act(async () => entries[0].finish());
+  assert.equal(animation.cancelled, 1);
+  assert.equal(view.env.document.documentElement.className, "");
 });
 
 test("rejeicao/ausencia da API e movimento reduzido sempre aplicam a escolha", async t => {
@@ -274,7 +412,7 @@ test("rejeicao/ausencia da API e movimento reduzido sempre aplicam a escolha", a
   await act(async () => theme.setThemePreferenceAnimated("light"));
   assert.ok(staleTimer.cancelled);
   staleTimer.run();
-  assert.ok(view.env.document.documentElement.classList.contains("ros-theme-transition"));
+  assert.ok(!view.env.document.documentElement.classList.contains("ros-theme-fading"));
   await act(async () => entries[0].update());
   await act(async () => entries[0].reject(new Error("interrupted")));
   assertTheme(view, theme, "light", "light", probe);

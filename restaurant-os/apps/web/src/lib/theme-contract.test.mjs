@@ -111,10 +111,11 @@ test("premium theme switch preserves the circle in both power modes", () => {
   assert.match(theme, /export function setThemePreferenceAnimated\(/);
   assert.match(theme, /startViewTransition/);
   assert.match(theme, /prefers-reduced-motion: reduce/);
-  // Origem do circulo em px, entregue ao CSS via vars no root.
-  assert.match(theme, /--ros-vt-x/);
-  assert.match(theme, /--ros-vt-y/);
-  assert.match(theme, /--ros-vt-radius/);
+  // Origem em keyframes do pseudo-elemento: nada herdavel no html.
+  assert.doesNotMatch(theme, /--ros-vt-(?:x|y|radius)/);
+  assert.doesNotMatch(themeTransition, /--ros-vt-(?:x|y|radius)/);
+  assert.match(theme, /pseudoElement: NEW_SNAPSHOT/);
+  assert.match(theme, /transition\.ready\.then/);
   assert.match(theme, /Math\.hypot/);
   const animatedSetter = theme.slice(theme.indexOf("export function setThemePreferenceAnimated"), theme.indexOf("export function initTheme"));
   assert.doesNotMatch(animatedSetter, /isLowPowerMode\(/);
@@ -141,14 +142,14 @@ test("premium theme switch: 520ms circle and receding snapshot without a full-sc
   assert.doesNotMatch(recede, /filter|opacity/);
   assert.match(themeTransition, /ros-theme-recede 520ms/);
   assert.match(themeTransition, /ros-theme-circle-reveal 520ms/);
-  // Tema novo revelado por circulo a partir da origem do clique, cobrindo o
-  // botao desde o primeiro frame e terminando alem da diagonal da tela.
+  // WAAPI usa a origem real (teste comportamental). A rede CSS preserva o
+  // circulo central mesmo quando o motor rejeita animacao de pseudo-elemento.
   assert.match(themeTransition, /::view-transition-new\(root\)/);
   assert.match(
     themeTransition,
-    /clip-path:\s*circle\(12px at var\(--ros-vt-x, 50%\) var\(--ros-vt-y, 50%\)\)/,
+    /clip-path:\s*circle\(12px at 50% 50%\)/,
   );
-  assert.match(themeTransition, /clip-path:\s*circle\(var\(--ros-vt-radius, 142vmax\)/);
+  assert.match(themeTransition, /clip-path:\s*circle\(142vmax at 50% 50%\)/);
   // Camadas explicitas: o novo sempre por cima do antigo que recua.
   assert.match(themeTransition, /::view-transition-image-pair\(root\)/);
   // Fallback limitado a poucas superficies: nunca anima cada descendente.

@@ -152,7 +152,11 @@ function applyPreference(preference: ThemePreference, env: typeof window) {
 
 const FADE_CLASS = "ros-theme-fading";
 const FADE_DURATION_MS = 260;
+const CIRCLE_DURATION_MS = 520;
+const THEME_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+const NEW_SNAPSHOT = "::view-transition-new(root)";
 type ThemeTransition = {
+  ready?: Promise<unknown>;
   finished?: Promise<unknown>;
   skipTransition?: () => void;
 };
@@ -161,6 +165,7 @@ type ThemeTransitionState = {
   epoch: number;
   transition?: ThemeTransition;
   timer?: number;
+  animations?: Animation[];
 };
 const transitionStates = new WeakMap<Window, ThemeTransitionState>();
 
@@ -168,10 +173,11 @@ type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void) => ThemeTransition;
 };
 
-function clearTransitionOrigin(root: HTMLElement) {
-  root.style.removeProperty("--ros-vt-x");
-  root.style.removeProperty("--ros-vt-y");
-  root.style.removeProperty("--ros-vt-radius");
+function cancelThemeAnimations(state?: ThemeTransitionState) {
+  for (const animation of state?.animations ?? []) {
+    try { animation.cancel(); } catch { /* A nova escolha continua valida. */ }
+  }
+  if (state) state.animations = undefined;
 }
 
 function beginThemeChange(env: typeof window): ThemeTransitionState {
@@ -179,13 +185,13 @@ function beginThemeChange(env: typeof window): ThemeTransitionState {
   const state = { epoch: (previous?.epoch ?? 0) + 1 };
   // Invalidar primeiro: skipTransition pode terminar a transicao anterior.
   transitionStates.set(env, state);
+  cancelThemeAnimations(previous);
   try {
     previous?.transition?.skipTransition?.();
   } catch { /* A escolha nova continua mesmo se a API de cancelamento falhar. */ }
   if (previous?.timer !== undefined) env.clearTimeout(previous.timer);
   const root = env.document.documentElement;
   root.classList.remove(THEME_TRANSITION_CLASS, FADE_CLASS);
-  clearTransitionOrigin(root);
   return state;
 }
 
@@ -193,10 +199,62 @@ function finishThemeChange(env: typeof window, state: ThemeTransitionState) {
   if (transitionStates.get(env)?.epoch !== state.epoch) return;
   const root = env.document.documentElement;
   root.classList.remove(THEME_TRANSITION_CLASS, FADE_CLASS);
-  clearTransitionOrigin(root);
+  cancelThemeAnimations(state);
   if (state.timer !== undefined) env.clearTimeout(state.timer);
   state.timer = undefined;
   state.transition = undefined;
+}
+
+function animateThemeCircle(
+  env: typeof window,
+  state: ThemeTransitionState,
+  origin?: { x: number; y: number },
+) {
+  if (transitionStates.get(env)?.epoch !== state.epoch || !state.transition) return;
+  const root = env.document.documentElement;
+  if (typeof root.animate !== "function") return; // O circulo CSS continua.
+  const x = origin?.x ?? env.innerWidth / 2;
+  const y = origin?.y ?? env.innerHeight / 2;
+  const radius = Math.ceil(Math.hypot(
+    Math.max(x, env.innerWidth - x),
+    Math.max(y, env.innerHeight - y),
+  )) + 1;
+  let animation: Animation | undefined;
+  try {
+    // Parametros ficam SOMENTE no pseudo-elemento. Variaveis herdadas no
+    // <html> recalculavam toda a arvore antes da captura e de novo na limpeza.
+    animation = root.animate([
+      { clipPath: `circle(12px at ${x}px ${y}px)`, offset: 0, easing: THEME_EASING },
+      { clipPath: `circle(18vmax at ${x}px ${y}px)`, offset: 0.35, easing: THEME_EASING },
+      { clipPath: `circle(${radius}px at ${x}px ${y}px)`, offset: 1 },
+    ], {
+      duration: CIRCLE_DURATION_MS,
+      // CSS aplica easing entre keyframes; preservamos a mesma curva por trecho.
+      easing: "linear",
+      fill: "both",
+      pseudoElement: NEW_SNAPSHOT,
+    });
+    void animation.finished.catch(() => {}); // cancelamento em alternancias rapidas
+    // Um motor antigo pode ignorar a opcao e animar o <html>. Nesse caso,
+    // cancelar imediatamente conserva o circulo CSS e o documento inteiro.
+    if ((animation.effect as KeyframeEffect | null)?.pseudoElement !== NEW_SNAPSHOT) {
+      animation.cancel();
+      return;
+    }
+    const cssCircle = typeof root.getAnimations === "function"
+      ? root.getAnimations().find((candidate) =>
+        (candidate as CSSAnimation).animationName === "ros-theme-circle-reveal" &&
+        (candidate.effect as KeyframeEffect | null)?.pseudoElement === NEW_SNAPSHOT,
+      )
+      : undefined;
+    // Mesmo inicio que o recuo CSS; nao reinicia a curva no callback de ready.
+    if (cssCircle?.startTime !== null && cssCircle?.startTime !== undefined)
+      animation.startTime = cssCircle.startTime;
+    state.animations = [animation];
+    cssCircle?.cancel();
+  } catch {
+    try { animation?.cancel(); } catch { /* O circulo CSS permanece ativo. */ }
+  }
 }
 
 /**
@@ -206,7 +264,8 @@ function finishThemeChange(env: typeof window, state: ThemeTransitionState) {
  *   tema resolvido realmente mudando: o tema novo entra num circulo que
  *   expande a partir de `origin` (coordenadas de viewport, em px — tipicamente
  *   o centro do botao clicado). Sem `origin`, o circulo parte do centro da
- *   tela.
+ *   tela. Sem animacao de pseudo-elemento por WAAPI, o circulo CSS continua
+ *   a partir do centro da viewport (mesmos 520ms e recuo).
  * - Caso contrario (navegador sem a API, reduced-motion, ou preferencia que
  *   nao muda o tema resolvido): fallback com a classe `ros-theme-fading` no
  *   <html> por ~260ms (fade do fundo da raiz e topbar) e troca direta.
@@ -240,9 +299,13 @@ export function setThemePreferenceAnimated(
     env.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const doc = env.document as ViewTransitionDocument;
   let applied = false;
+  let snapshot = false;
   const update = () => {
     if (applied || transitionStates.get(env)?.epoch !== state.epoch) return;
     applied = true;
+    // Acoplar a classe a mesma invalidacao que aplica os tokens, depois da
+    // captura antiga. A preparacao nao altera estilo de nenhum descendente.
+    if (snapshot) root.classList.add(THEME_TRANSITION_CLASS);
     stamp(preference, env);
     env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
   };
@@ -253,20 +316,17 @@ export function setThemePreferenceAnimated(
     !reducedMotion &&
     willChange
   ) {
-    const x = origin?.x ?? env.innerWidth / 2;
-    const y = origin?.y ?? env.innerHeight / 2;
-    const radius = Math.ceil(Math.hypot(
-      Math.max(x, env.innerWidth - x),
-      Math.max(y, env.innerHeight - y),
-    )) + 1;
-    root.style.setProperty("--ros-vt-x", `${x}px`);
-    root.style.setProperty("--ros-vt-y", `${y}px`);
-    root.style.setProperty("--ros-vt-radius", `${radius}px`);
-    root.classList.add(THEME_TRANSITION_CLASS);
     const cleanup = () => finishThemeChange(env, state);
     try {
+      snapshot = true;
       const transition = doc.startViewTransition(update);
       state.transition = transition;
+      if (typeof transition?.ready?.then === "function") {
+        void transition.ready.then(
+          () => animateThemeCircle(env, state, origin),
+          () => {}, // skip/rejeicao: finished ainda aplica a limpeza com posse
+        );
+      }
       if (typeof transition?.finished?.then === "function") {
         void transition.finished.then(cleanup, cleanup);
       } else {
@@ -275,6 +335,7 @@ export function setThemePreferenceAnimated(
       return;
     } catch {
       cleanup();
+      snapshot = false;
       // A transition may already be occupied by another UI change. The
       // color-fade fallback below still applies the requested preference.
     }
