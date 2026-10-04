@@ -1,0 +1,209 @@
+TAP version 13
+# Subtest: cash, customers, admin e reservations nao moram mais no nucleo
+ok 1 - cash, customers, admin e reservations nao moram mais no nucleo
+  ---
+  duration_ms: 1.1589
+  type: 'test'
+  ...
+# Subtest: cada parte existe nos dois idiomas com as mesmas chaves
+ok 2 - cada parte existe nos dois idiomas com as mesmas chaves
+  ---
+  duration_ms: 2.7841
+  type: 'test'
+  ...
+# Subtest: as rotas que leem as partes as carregam junto com o chunk
+ok 3 - as rotas que leem as partes as carregam junto com o chunk
+  ---
+  duration_ms: 3.1453
+  type: 'test'
+  ...
+# Subtest: nenhum t() das partes e chamado fora da fronteira que as carrega
+ok 4 - nenhum t() das partes e chamado fora da fronteira que as carrega
+  ---
+  duration_ms: 203.6699
+  type: 'test'
+  ...
+# Subtest: delivery: a parte existe nos dois idiomas com as mesmas chaves
+ok 5 - delivery: a parte existe nos dois idiomas com as mesmas chaves
+  ---
+  duration_ms: 1.3584
+  type: 'test'
+  ...
+# Subtest: delivery: so os ramos lidos fora da Central moram no nucleo, e os movidos nao voltam
+ok 6 - delivery: so os ramos lidos fora da Central moram no nucleo, e os movidos nao voltam
+  ---
+  duration_ms: 0.2404
+  type: 'test'
+  ...
+# Subtest: delivery: a rota de entregas carrega a parte junto com o chunk, e so ela monta a Central
+ok 7 - delivery: a rota de entregas carrega a parte junto com o chunk, e so ela monta a Central
+  ---
+  duration_ms: 171.1176
+  type: 'test'
+  ...
+# Subtest: delivery: nenhum arquivo fora de components/delivery le um ramo que saiu do nucleo
+ok 8 - delivery: nenhum arquivo fora de components/delivery le um ramo que saiu do nucleo
+  ---
+  duration_ms: 166.0401
+  type: 'test'
+  ...
+# Subtest: delivery: o que Configuracoes e Pedidos montam de components/delivery so le ramos do nucleo
+ok 9 - delivery: o que Configuracoes e Pedidos montam de components/delivery so le ramos do nucleo
+  ---
+  duration_ms: 416.771
+  type: 'test'
+  ...
+# Subtest: ifoodDriver: a parte existe nos dois idiomas, so com o painel
+ok 10 - ifoodDriver: a parte existe nos dois idiomas, so com o painel
+  ---
+  duration_ms: 0.7286
+  type: 'test'
+  ...
+# Subtest: ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel
+ok 11 - ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel
+  ---
+  duration_ms: 246.3391
+  type: 'test'
+  ...
+# Subtest: sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery
+ok 12 - sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery
+  ---
+  duration_ms: 3.5994
+  type: 'test'
+  ...
+# Subtest: sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST, e so ele (e a projecao) le delivery.sinapse
+ok 13 - sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST, e so ele (e a projecao) le delivery.sinapse
+  ---
+  duration_ms: 236.6989
+  type: 'test'
+  ...
+# Subtest: sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival
+ok 14 - sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival
+  ---
+  duration_ms: 340.8982
+  type: 'test'
+  ...
+# Subtest: the real menu primary group action opens exactly one editor and is not replayed on tab remount
+ok 15 - the real menu primary group action opens exactly one editor and is not replayed on tab remount
+  ---
+  duration_ms: 1102.1295
+  type: 'test'
+  ...
+# Subtest: the station primary action focuses its existing single form and never queues creation across tabs
+ok 16 - the station primary action focuses its existing single form and never queues creation across tabs
+  ---
+  duration_ms: 517.4143
+  type: 'test'
+  ...
+# An update to CatalogIdentityBoundary inside a test was not wrapped in act(...).
+# When testing, code that causes React state updates should be wrapped into act(...):
+# act(() => {
+#   /* fire events that update state */
+# });
+# /* assert on the output */
+# This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+# Subtest: real catalog identity replacement drops the group action and its draft rather than reopening it for another actor
+ok 17 - real catalog identity replacement drops the group action and its draft rather than reopening it for another actor
+  ---
+  duration_ms: 462.1629
+  type: 'test'
+  ...
+# Subtest: cookie transition blocks a queued click on the old create action before React removes the workspace
+ok 18 - cookie transition blocks a queued click on the old create action before React removes the workspace
+  ---
+  duration_ms: 375.1099
+  type: 'test'
+  ...
+# Subtest: confirmed media removes only the wait feedback before the next submit
+ok 19 - confirmed media removes only the wait feedback before the next submit
+  ---
+  duration_ms: 272.0765
+  type: 'test'
+  ...
+# Subtest: media busy transitions preserve nameRequired validation feedback
+ok 20 - media busy transitions preserve nameRequired validation feedback
+  ---
+  duration_ms: 81.9734
+  type: 'test'
+  ...
+# Subtest: media busy transitions preserve priceInvalid validation feedback
+ok 21 - media busy transitions preserve priceInvalid validation feedback
+  ---
+  duration_ms: 129.9529
+  type: 'test'
+  ...
+# Subtest: a opcao tem um botao de pausar/retomar, separado do de editar
+ok 22 - a opcao tem um botao de pausar/retomar, separado do de editar
+  ---
+  duration_ms: 1.4416
+  type: 'test'
+  ...
+# Subtest: o botao vira o isActive da opcao pela API (e nao so no estado local)
+ok 23 - o botao vira o isActive da opcao pela API (e nao so no estado local)
+  ---
+  duration_ms: 0.3507
+  type: 'test'
+  ...
+# Subtest: o estado do botao chega ao leitor de tela, nao so ao olho
+ok 24 - o estado do botao chega ao leitor de tela, nao so ao olho
+  ---
+  duration_ms: 0.2673
+  type: 'test'
+  ...
+# Subtest: os dois idiomas nomeiam a acao e o desfecho
+ok 25 - os dois idiomas nomeiam a acao e o desfecho
+  ---
+  duration_ms: 0.7811
+  type: 'test'
+  ...
+# Subtest: the actual product inspector exposes ordered group linkage using the official product endpoint
+ok 26 - the actual product inspector exposes ordered group linkage using the official product endpoint
+  ---
+  duration_ms: 480.1286
+  type: 'test'
+  ...
+# Subtest: half-and-half cannot be saved with missing, paused, malformed or empty required roles
+ok 27 - half-and-half cannot be saved with missing, paused, malformed or empty required roles
+  ---
+  duration_ms: 222.5589
+  type: 'test'
+  ...
+# Subtest: failed association reads cannot overwrite the existing links with an empty draft
+ok 28 - failed association reads cannot overwrite the existing links with an empty draft
+  ---
+  duration_ms: 92.7813
+  type: 'test'
+  ...
+# Subtest: permission revocation removes the editor and fences its queued save
+ok 29 - permission revocation removes the editor and fences its queued save
+  ---
+  duration_ms: 126.8798
+  type: 'test'
+  ...
+# Subtest: a product viewer cannot gain group-edit permission from an optimistic parent prop
+ok 30 - a product viewer cannot gain group-edit permission from an optimistic parent prop
+  ---
+  duration_ms: 68.1407
+  type: 'test'
+  ...
+# Subtest: product replacement drops the previous selection rather than linking it to another product
+ok 31 - product replacement drops the previous selection rather than linking it to another product
+  ---
+  duration_ms: 128.8625
+  type: 'test'
+  ...
+# Subtest: cookie transition aborts an in-flight link save and ignores its late response in another branch
+ok 32 - cookie transition aborts an in-flight link save and ignores its late response in another branch
+  ---
+  duration_ms: 128.9968
+  type: 'test'
+  ...
+1..32
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4433.2095

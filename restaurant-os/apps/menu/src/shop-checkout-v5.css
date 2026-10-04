@@ -48,6 +48,11 @@
   .shop-cardpay--v5 .shop-cardpay__confirmed > button { border: 0; background: transparent; font-family: var(--store-font-body); font-size: var(--store-text-support); cursor: pointer; }
   .shop-cardpay--v5 .shop-cardpay__confirmed { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .75rem; }
   .shop-cardpay--v5 .shop-cardpay__confirmed > div { flex: 1 1 8rem; min-width: 0; }
+  /* A LINHA DO CARTAO SALVO NAO PULA DE ALTURA (revisao de UX da R5, m2): com a
+     base de 8rem, a 360 px o "Confirmar" descia para uma segunda linha (74 ->
+     130 px) e voltava quando virava "Trocar". So a linha do cartao salvo (a do
+     cartao novo tem role=status e o titular embaixo, que precisa da largura). */
+  .shop-cardpay--v5 .shop-cardpay__confirmed:not([role]) > div { flex-basis: 6rem; }
   .shop-cardpay--v5 .shop-cardpay__confirmed > div > span { display: block; }
   .shop-cardpay--v5 .shop-cardpay__mini { display: grid; place-items: center; width: 3rem; min-height: 2rem; border-radius: .375rem; background: linear-gradient(135deg, #651f10, #ba401d); color: #fff; font-size: var(--store-text-label); font-weight: 800; }
   .shop-co--v5 .shop-pay__grid { display: flex; flex-direction: column; gap: .625rem; }
@@ -121,10 +126,27 @@
   .shop-co--v5 .shop-co__contact-summary { padding: .75rem; border-radius: 1rem; background: var(--store-bg); }
   .shop-co__avatar { flex: none; display: grid; place-items: center; width: 2.625rem; height: 2.625rem; border-radius: 50%; background: var(--store-ink-surface); color: var(--store-ink-on); font: 700 var(--store-text-support)/1 var(--store-font-display); }
   .shop-checkout-receipt { display: grid; gap: .4375rem; margin-top: .875rem; padding-bottom: .875rem; border-bottom: 1px solid var(--ros-border); }
-  .shop-checkout-receipt__line { display: flex; align-items: baseline; gap: .625rem; font-size: var(--store-text-support); }
+  /* A LINHA DO ITEM REFLUI (R5, achado A2 da galeria final): com o texto a
+     200% o preco sem quebra mais o nome empurravam a linha para 341 px numa
+     coluna de ~300, e a pagina inteira rolava para o lado (409 px em 390).
+     Agora o nome tem base propria e o preco desce para a linha de baixo,
+     alinhado a direita, quando nao cabe — a 100% tudo continua numa linha so.
+     Base de 4rem e nao 6rem (revisao de UX da R5, m4): com 6rem o "1×" ficava
+     sozinho numa linha acima do nome a 200%. */
+  .shop-checkout-receipt__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .625rem; font-size: var(--store-text-support); }
   .shop-checkout-receipt__line > span { min-width: 1.375rem; color: var(--store-brand-strong); font-weight: 800; }
-  .shop-checkout-receipt__line button { flex: 1; min-width: 0; min-height: var(--store-target-block); padding: 0; border: 0; background: transparent; color: var(--store-text); text-align: start; font: 600 var(--store-text-support)/1.4 var(--store-font-body); cursor: pointer; }
-  .shop-checkout-receipt__line strong { white-space: nowrap; }
+  .shop-checkout-receipt__line button { flex: 1 1 4rem; min-width: 0; min-height: var(--store-target-block); padding: 0; border: 0; background: transparent; color: var(--store-text); text-align: start; font: 600 var(--store-text-support)/1.4 var(--store-font-body); overflow-wrap: anywhere; cursor: pointer; }
+  .shop-checkout-receipt__line strong { margin-left: auto; white-space: nowrap; }
+  /* AS LINHAS DA CONTA REFLUEM SEM PARTIR VALOR (revisao de UX da R5, m4): a
+     200% o rotulo e o valor nao cabiam lado a lado, e a linha espremia os dois
+     ate "Tot/al" e "R$ 32,0/0". Agora o valor desce para a linha de baixo,
+     alinhado a direita; o total (digitos do ticker, caixas em linha que o
+     navegador separa como ideogramas) nunca quebra. Os rotulos e valores
+     quebram so entre palavras (regra na camada a11y, shop-accessibility.css).
+     Pura apresentacao: o mesmo texto, o mesmo <output> vivo, nada some. */
+  .shop-co__row { flex-wrap: wrap; }
+  .shop-co__row > strong, .shop-co__row > output { margin-left: auto; }
+  .shop-co__row.is-total output { white-space: nowrap; }
   .shop-payment-overlay:not(.is-recovery) { background: rgba(28, 25, 23, .9); backdrop-filter: blur(12px); }
   .shop-payment-overlay:not(.is-recovery) .shop-payment-overlay__panel { padding: 1.5rem; background: transparent; box-shadow: none; color: #fff; }
   .shop-payment-overlay:not(.is-recovery) .shop-payment-overlay__panel p { color: #e5ded6; }

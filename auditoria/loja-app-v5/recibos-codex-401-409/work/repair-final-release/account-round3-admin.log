@@ -1,0 +1,148 @@
+TAP version 13
+# Subtest: checklist treats missing reads as unknown and separates configured table from inactive QR
+ok 1 - checklist treats missing reads as unknown and separates configured table from inactive QR
+  ---
+  duration_ms: 3.1415
+  type: 'test'
+  ...
+# Subtest: network permission strips only networkName and a slow save preserves the newer draft
+ok 2 - network permission strips only networkName and a slow save preserves the newer draft
+  ---
+  duration_ms: 1.8206
+  type: 'test'
+  ...
+# Subtest: both lazy catalogs have identical keys and every upload error has a readable translation
+ok 3 - both lazy catalogs have identical keys and every upload error has a readable translation
+  ---
+  duration_ms: 76.7545
+  type: 'test'
+  ...
+# Subtest: public availability lookup omits operator credentials and wires cancellation into the HTTP contract
+ok 4 - public availability lookup omits operator credentials and wires cancellation into the HTTP contract
+  ---
+  duration_ms: 632.024
+  type: 'test'
+  ...
+# Subtest: campaign drafts reach the global phone preview without rewriting published cache and disappear on cancel or identity replacement
+ok 5 - campaign drafts reach the global phone preview without rewriting published cache and disappear on cancel or identity replacement
+  ---
+  duration_ms: 1535.7452
+  type: 'test'
+  ...
+# Subtest: real panel discards a campaign draft when branch identity changes instead of admitting it in another branch
+ok 6 - real panel discards a campaign draft when branch identity changes instead of admitting it in another branch
+  ---
+  duration_ms: 866.5263
+  type: 'test'
+  ...
+# Subtest: same-branch permission fingerprint fences campaign drafts even without a session or identity counter advance
+ok 7 - same-branch permission fingerprint fences campaign drafts even without a session or identity counter advance
+  ---
+  duration_ms: 467.9416
+  type: 'test'
+  ...
+# Subtest: shell nav/checklist jumps and mobile preview expansion do not write config
+ok 8 - shell nav/checklist jumps and mobile preview expansion do not write config
+  ---
+  duration_ms: 585.5417
+  type: 'test'
+  ...
+# Subtest: required setup progress keeps unknown catalog reads pending and leaves SMS and loyalty optional
+ok 9 - required setup progress keeps unknown catalog reads pending and leaves SMS and loyalty optional
+  ---
+  duration_ms: 43.1745
+  type: 'test'
+  ...
+# Subtest: switching setup steps preserves a campaign draft without publishing it
+ok 10 - switching setup steps preserves a campaign draft without publishing it
+  ---
+  duration_ms: 842.0802
+  type: 'test'
+  ...
+# Subtest: SMS setup remains unavailable after configuration alone and rejects a limit outside the server range
+ok 11 - SMS setup remains unavailable after configuration alone and rejects a limit outside the server range
+  ---
+  duration_ms: 522.4206
+  type: 'test'
+  ...
+# Subtest: account requirement saves its own setting and keeps unavailable access visible instead of promising guest checkout
+ok 12 - account requirement saves its own setting and keeps unavailable access visible instead of promising guest checkout
+  ---
+  duration_ms: 682.6965
+  type: 'test'
+  ...
+# Subtest: unpublishing or a failed lookup does not reuse cached feature availability
+ok 13 - unpublishing or a failed lookup does not reuse cached feature availability
+  ---
+  duration_ms: 45.2713
+  type: 'test'
+  ...
+# Subtest: typing updates the phone draft; blur saves and failed saves stay visibly unsaved
+ok 14 - typing updates the phone draft; blur saves and failed saves stay visibly unsaved
+  ---
+  duration_ms: 574.3013
+  type: 'test'
+  ...
+# Subtest: a completed slow save never labels a newer field draft as saved
+ok 15 - a completed slow save never labels a newer field draft as saved
+  ---
+  duration_ms: 463.2129
+  type: 'test'
+  ...
+# Subtest: turning a toggle back off while its first save is pending persists the final choice
+ok 16 - turning a toggle back off while its first save is pending persists the final choice
+  ---
+  duration_ms: 393.3656
+  type: 'test'
+  ...
+# Subtest: late saves stay in their origin branch and never acknowledge another branch draft
+ok 17 - late saves stay in their origin branch and never acknowledge another branch draft
+  ---
+  duration_ms: 524.4544
+  type: 'test'
+  ...
+# Subtest: hours checklist reads the new branch instead of the previous branch cache
+ok 18 - hours checklist reads the new branch instead of the previous branch cache
+  ---
+  duration_ms: 328.6613
+  type: 'test'
+  ...
+# Subtest: branch change aborts the in-flight write and drops queued writes before their HTTP request
+ok 19 - branch change aborts the in-flight write and drops queued writes before their HTTP request
+  ---
+  duration_ms: 539.2826
+  type: 'test'
+  ...
+# Subtest: real pause editor aborts on branch replacement and ignores a late completed response
+ok 20 - real pause editor aborts on branch replacement and ignores a late completed response
+  ---
+  duration_ms: 576.9778
+  type: 'test'
+  ...
+# Subtest: hours write cancellation survives StrictMode effect replay
+ok 21 - hours write cancellation survives StrictMode effect replay
+  ---
+  duration_ms: 565.3525
+  type: 'test'
+  ...
+# Subtest: free delivery left empty is never activated by focus/blur
+ok 22 - free delivery left empty is never activated by focus/blur
+  ---
+  duration_ms: 76.0116
+  type: 'test'
+  ...
+# Subtest: media removal works without storage; draft URL commits even when preview already reflects it
+ok 23 - media removal works without storage; draft URL commits even when preview already reflects it
+  ---
+  duration_ms: 141.3975
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13975.7789

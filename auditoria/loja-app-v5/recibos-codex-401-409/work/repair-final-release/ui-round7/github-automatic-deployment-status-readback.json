@@ -1,0 +1,139 @@
+{
+  "checkedAt": "2026-10-01T14:54:23.203Z",
+  "headSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "totalCount": 13,
+  "manualWorkflowDispatchByTeam": 0,
+  "runs": [
+    {
+      "id": 36878719757,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:44:28Z",
+      "updated_at": "2026-10-01T14:44:28Z"
+    },
+    {
+      "id": 36878392834,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:41:59Z",
+      "updated_at": "2026-10-01T14:41:59Z"
+    },
+    {
+      "id": 36878204729,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:40:35Z",
+      "updated_at": "2026-10-01T14:40:35Z"
+    },
+    {
+      "id": 36877573107,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:35:50Z",
+      "updated_at": "2026-10-01T14:35:50Z"
+    },
+    {
+      "id": 36876403825,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:26:55Z",
+      "updated_at": "2026-10-01T14:26:55Z"
+    },
+    {
+      "id": 36876371860,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:26:41Z",
+      "updated_at": "2026-10-01T14:26:41Z"
+    },
+    {
+      "id": 36876348695,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:26:30Z",
+      "updated_at": "2026-10-01T14:26:30Z"
+    },
+    {
+      "id": 36876110893,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:24:41Z",
+      "updated_at": "2026-10-01T14:24:41Z"
+    },
+    {
+      "id": 36875550158,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:20:22Z",
+      "updated_at": "2026-10-01T14:20:22Z"
+    },
+    {
+      "id": 36875469406,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:19:45Z",
+      "updated_at": "2026-10-01T14:19:45Z"
+    },
+    {
+      "id": 36875433678,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:19:29Z",
+      "updated_at": "2026-10-01T14:19:29Z"
+    },
+    {
+      "id": 36874843193,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:14:58Z",
+      "updated_at": "2026-10-01T14:14:58Z"
+    },
+    {
+      "id": 36874843317,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "name": "",
+      "head_sha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "created_at": "2026-10-01T14:14:58Z",
+      "updated_at": "2026-10-01T14:14:58Z"
+    }
+  ],
+  "successfulCiClaimed": false
+}

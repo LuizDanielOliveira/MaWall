@@ -1,0 +1,95 @@
+{
+  "at": "2026-10-01T04:50:31.889Z",
+  "mutations": 0,
+  "head": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "originMain": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "baselineRoster": {
+    "restaurant-os-api": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "restaurant-os-web": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "restaurant-os-menu": "f394796ffe875050ef45f6826f1adc2f8e7083e2"
+  },
+  "trackedSourceCount": 34,
+  "untrackedMenuSourceCount": 2,
+  "sourceOutsideMenu": [],
+  "nonProductTrackedPaths": [],
+  "touchedManifests": [
+    {
+      "name": "api",
+      "changedPaths": 0,
+      "willMatchPush": false
+    },
+    {
+      "name": "worker",
+      "changedPaths": 0,
+      "willMatchPush": false
+    },
+    {
+      "name": "worker-outbound",
+      "changedPaths": 0,
+      "willMatchPush": false
+    },
+    {
+      "name": "worker-analytics",
+      "changedPaths": 0,
+      "willMatchPush": false
+    },
+    {
+      "name": "kafka-consumer",
+      "changedPaths": 0,
+      "willMatchPush": false
+    },
+    {
+      "name": "web",
+      "changedPaths": 0,
+      "willMatchPush": false
+    },
+    {
+      "name": "menu",
+      "changedPaths": 36,
+      "willMatchPush": true
+    }
+  ],
+  "expectedAfterMerge": {
+    "restaurant-os-api": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "restaurant-os-web": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "restaurant-os-menu": "NEW_MERGE_SHA"
+  },
+  "sourcePaths": [
+    "restaurant-os/apps/menu/src/App.tsx",
+    "restaurant-os/apps/menu/src/account-local.behavior.test.ts",
+    "restaurant-os/apps/menu/src/bank-confirmation.behavior.test.ts",
+    "restaurant-os/apps/menu/src/components/AccountLoyalty.tsx",
+    "restaurant-os/apps/menu/src/components/CheckoutReview.tsx",
+    "restaurant-os/apps/menu/src/components/CouponChip.tsx",
+    "restaurant-os/apps/menu/src/components/HomeContent.tsx",
+    "restaurant-os/apps/menu/src/components/PaymentApproved.tsx",
+    "restaurant-os/apps/menu/src/components/StoreIdentity.tsx",
+    "restaurant-os/apps/menu/src/components/StoryViewer.tsx",
+    "restaurant-os/apps/menu/src/loyalty-account.behavior.test.ts",
+    "restaurant-os/apps/menu/src/screens/AccountScreen.tsx",
+    "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+    "restaurant-os/apps/menu/src/screens/CouponsScreen.tsx",
+    "restaurant-os/apps/menu/src/screens/FulfillmentPicker.tsx",
+    "restaurant-os/apps/menu/src/screens/MenuScreen.tsx",
+    "restaurant-os/apps/menu/src/screens/PixScreen.tsx",
+    "restaurant-os/apps/menu/src/screens/RateScreen.tsx",
+    "restaurant-os/apps/menu/src/screens/TrackingScreen.tsx",
+    "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+    "restaurant-os/apps/menu/src/shop-account.css",
+    "restaurant-os/apps/menu/src/shop-app.css",
+    "restaurant-os/apps/menu/src/shop-catalog.css",
+    "restaurant-os/apps/menu/src/shop-checkout-v5.css",
+    "restaurant-os/apps/menu/src/shop-coupons.css",
+    "restaurant-os/apps/menu/src/shop-experience.css",
+    "restaurant-os/apps/menu/src/shop-loyalty-account.css",
+    "restaurant-os/apps/menu/src/shop-order.css",
+    "restaurant-os/apps/menu/src/shop-stories.css",
+    "restaurant-os/apps/menu/src/state/home-view.test.ts",
+    "restaurant-os/apps/menu/src/state/home-view.ts",
+    "restaurant-os/apps/menu/src/stories.behavior.test.ts",
+    "restaurant-os/apps/menu/src/strings-coupons.ts",
+    "restaurant-os/apps/menu/src/tracking-table.behavior.test.ts",
+    "restaurant-os/apps/menu/src/components/AccountClubInvitation.tsx",
+    "restaurant-os/apps/menu/src/home-presentation.behavior.test.ts"
+  ]
+}

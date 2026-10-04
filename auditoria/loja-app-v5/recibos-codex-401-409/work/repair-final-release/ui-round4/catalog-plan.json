@@ -1,0 +1,202 @@
+{
+  "status": "CREATED_BY_PARENT_VIA_AUTHORIZED_UI_LINKAGE_PENDING_RELEASE",
+  "evidenceSource": "Parent agent messages reporting real UI creation; this agent did not access production.",
+  "totalsReportedByParent": {
+    "existingProducts": 9,
+    "newCommonProducts": 26,
+    "newBuilderProducts": 8,
+    "totalProducts": 43
+  },
+  "products": [
+    {
+      "name": "Travessa de peixe meio a meio",
+      "sku": "DESIGN-TEST-027",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de peixe"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    },
+    {
+      "name": "Travessa premium de peixe",
+      "sku": "DESIGN-TEST-028",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de peixe"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    },
+    {
+      "name": "Dueto de petiscos",
+      "sku": "DESIGN-TEST-029",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de petiscos"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    },
+    {
+      "name": "Festival de petiscos meio a meio",
+      "sku": "DESIGN-TEST-030",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de petiscos"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    },
+    {
+      "name": "Moqueca meio a meio",
+      "sku": "DESIGN-TEST-031",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de moqueca"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    },
+    {
+      "name": "Moqueca especial do mar",
+      "sku": "DESIGN-TEST-032",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de moqueca"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    },
+    {
+      "name": "Pizza meio a meio da casa",
+      "sku": "DESIGN-TEST-033",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de pizza"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    },
+    {
+      "name": "Pizza especial meio a meio",
+      "sku": "DESIGN-TEST-034",
+      "builderKind": "HALF_AND_HALF",
+      "categoryName": "Meio a Meio",
+      "stationName": "Cozinha",
+      "currentAvailability": "PAUSED_UNTIL_ASSOCIATED",
+      "groupsInOrder": [
+        "Design · Tamanho da montagem",
+        "Design · Sabores de pizza"
+      ],
+      "priceCents": null,
+      "priceEvidence": "Capture the existing product price from the authorized admin UI; this file does not invent it."
+    }
+  ],
+  "expectedGroupContracts": [
+    {
+      "name": "Design · Tamanho da montagem",
+      "builderRole": "SIZE",
+      "pricingMode": "ADDITIVE",
+      "minSelected": 1,
+      "maxSelected": 1,
+      "isRequired": true,
+      "optionsReportedByParent": [
+        {
+          "name": "Individual",
+          "priceCents": 0,
+          "priceMultiplierBps": 10000
+        },
+        {
+          "name": "Compartilhar",
+          "priceCents": 2400,
+          "priceMultiplierBps": 15000
+        },
+        {
+          "name": "Família",
+          "priceCents": 4800,
+          "priceMultiplierBps": 20000
+        }
+      ]
+    },
+    {
+      "name": "Design · Sabores de peixe",
+      "builderRole": "HALVES",
+      "pricingMode": "MAX_OF_SELECTED",
+      "minSelected": 1,
+      "maxSelected": 2,
+      "isRequired": true,
+      "activeOptionCountReportedByParent": 6
+    },
+    {
+      "name": "Design · Sabores de petiscos",
+      "builderRole": "HALVES",
+      "pricingMode": "MAX_OF_SELECTED",
+      "minSelected": 1,
+      "maxSelected": 2,
+      "isRequired": true,
+      "activeOptionCountReportedByParent": 6
+    },
+    {
+      "name": "Design · Sabores de moqueca",
+      "builderRole": "HALVES",
+      "pricingMode": "MAX_OF_SELECTED",
+      "minSelected": 1,
+      "maxSelected": 2,
+      "isRequired": true,
+      "activeOptionCountReportedByParent": 6
+    },
+    {
+      "name": "Design · Sabores de pizza",
+      "builderRole": "HALVES",
+      "pricingMode": "MAX_OF_SELECTED",
+      "minSelected": 1,
+      "maxSelected": 2,
+      "isRequired": true,
+      "activeOptionCountReportedByParent": 6
+    }
+  ],
+  "productionVerificationNeeded": "Read the actual role/required/min/max/active options, associate ordered IDs resolved by the UI, verify public price and available combinations, then make each builder available.",
+  "priceContract": "product.baseCents + size.priceCents + round(max(selectedHalves.priceCents) * size.priceMultiplierBps / 10000) + optional STANDARD additive choices",
+  "adminProcedure": [
+    "Cardápio → Produtos → select the existing SKU, rather than creating a duplicate.",
+    "Personalização → Configurar → select Design · Tamanho da montagem and the matching Design · Sabores family.",
+    "Order Tamanho first, Metades second, then Salvar grupos. Exactly one valid active Metades group is required.",
+    "Check public product Individual/Compartilhar/Família, one flavor, two differently priced flavors, and edit/remove bag behavior.",
+    "Make the product available only after the linked composition works."
+  ],
+  "tableConfigurationReportedByParent": {
+    "activeIndividualQrCount": 2,
+    "branchAcceptsTable": false,
+    "globalPublicTable": false,
+    "enablementPending": true
+  }
+}

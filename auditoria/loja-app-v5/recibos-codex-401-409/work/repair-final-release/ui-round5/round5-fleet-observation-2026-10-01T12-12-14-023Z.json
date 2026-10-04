@@ -1,0 +1,55 @@
+{
+  "status": "READ_ONLY",
+  "target": "7078515e6621347068eb719ffef06ce1af563a75",
+  "httpStatus": 200,
+  "observedAt": "2026-10-01T12:12:14.023Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "ok": true,
+  "registryConfigured": true,
+  "registryErrorPresent": false,
+  "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+  "members": [
+    {
+      "component": "api",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T12:02:34.319Z",
+      "seenAt": "2026-10-01T12:12:04.617Z",
+      "ageSeconds": 8.868
+    },
+    {
+      "component": "kafka-consumer",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T12:06:51.310Z",
+      "seenAt": "2026-10-01T12:11:51.584Z",
+      "ageSeconds": 21.901
+    },
+    {
+      "component": "worker-analytics",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T12:02:51.378Z",
+      "seenAt": "2026-10-01T12:11:51.745Z",
+      "ageSeconds": 21.74
+    },
+    {
+      "component": "worker-critical",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T12:09:16.207Z",
+      "seenAt": "2026-10-01T12:11:46.443Z",
+      "ageSeconds": 27.042
+    },
+    {
+      "component": "worker-outbound",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T12:02:38.773Z",
+      "seenAt": "2026-10-01T12:12:08.998Z",
+      "ageSeconds": 4.487
+    }
+  ],
+  "problems": []
+}

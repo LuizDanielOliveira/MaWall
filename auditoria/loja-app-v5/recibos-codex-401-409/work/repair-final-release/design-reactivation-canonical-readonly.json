@@ -1,0 +1,108 @@
+{
+  "recordedAtUtc": "2026-10-01T02:26:10.830Z",
+  "sourceCommit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "mode": "READ_ONLY",
+  "disposition": "DEFERRED_BY_USER",
+  "productionMutation": false,
+  "task": "Design internal test account administrative reactivation",
+  "evidence": {
+    "ownerUiByRoot": {
+      "plan": "LEGACY_FULL",
+      "status": "ACTIVE",
+      "periodStart": "2026-08-31",
+      "periodEnd": "2026-09-30",
+      "access": "expired"
+    },
+    "platformUiByRoot": {
+      "route": "/platform",
+      "result": "Área restrita — Somente super-admin",
+      "screenshot": "production-platform-reactivation-restricted.png"
+    },
+    "quoteGate": {
+      "httpStatus": 409,
+      "code": "PUBLIC_STORE_UNAVAILABLE",
+      "axis": "SUBSCRIPTION",
+      "source": "source and root authenticated owner UI; logs alone retain message fingerprint"
+    },
+    "pending": "Design quote/order acceptance remains blocked by expired commercial period; deployed code integrity is separate"
+  },
+  "canonicalFlow": {
+    "ui": [
+      "/platform",
+      "/platform/tenants/:tenantId/billing",
+      "/platform/tenants/:tenantId/plan"
+    ],
+    "action": "Reativar acesso",
+    "method": "POST",
+    "path": "/platform/tenants/:tenantId/commercial/subscription/reactivate",
+    "bodyShape": {
+      "currentPeriodEnd": "optional future ISO8601 instant; default 30 days from now",
+      "reason": "optional audit reason, max500 characters"
+    },
+    "responseShape": [
+      "subscription",
+      "reactivated",
+      "created",
+      "access"
+    ],
+    "authorization": [
+      "JwtAuthGuard active authenticated user",
+      "SuperAdminGuard current authUser.email in SUPER_ADMIN_EMAILS",
+      "StepUpGuard recent MFA and direct account session"
+    ],
+    "requiresPlatformHumanLogin": true,
+    "dedicatedCanonicalCliFound": false,
+    "model": "TenantSubscription",
+    "transactionLock": "commercial:<tenantId>",
+    "auditAction": "commercial.subscription.reactivated",
+    "currentSubscriptionChanges": {
+      "status": "ACTIVE",
+      "startsAt": "preserved unless future; then now",
+      "currentPeriodStart": "preserved unless future; then now",
+      "currentPeriodEnd": "never shortened; explicit future date or default30daywindow",
+      "trialEndsAt": null,
+      "graceEndsAt": null,
+      "cancelledAt": null,
+      "cancelAtPeriodEnd": false,
+      "dunningAttempts": 0,
+      "nextChargeAt": null
+    },
+    "noOp": "Already effective access returns reactivated:false without writing; does not extend an already effective period",
+    "absentCurrent": "If cancelled subscription exists, creates new subscription in same plan version and preserves history; otherwise asks assignment",
+    "explicitExternalChargeInMethod": false,
+    "invoiceCreationInMethod": false
+  },
+  "billingCheckBeforeFutureAction": {
+    "readOnlyEndpoint": "GET /platform/tenants/:tenantId/commercial/billing",
+    "ui": "/platform/tenants/:tenantId/billing",
+    "fields": [
+      "invoice.status",
+      "invoice.amountCents",
+      "invoice.provider",
+      "invoice.pendingChargeId",
+      "invoice.pendingChargeExpiresAt",
+      "invoice.chargeAttempts",
+      "invoice.payments"
+    ],
+    "currentSubscriptionRead": "GET /platform/tenants/:tenantId/commercial/subscription",
+    "importantLimits": [
+      "Ledger returns newest100 invoices; if100 returned, it does not prove older OPEN rows absent",
+      "Reactivation resets dunningAttempts and nextChargeAt. Existing positive OPEN invoice matching lifecycle provider and no live pending charge can become eligible to autocharge on the next enabled lifecycle tick",
+      "Do not mark invoices paid, ingest synthetic payment events, reconcile, void debt or change provider/global gates merely to reactivate a test account",
+      "LEGACY_FULL v1 migration seeds monthlyPriceCents0, but current deployed plan version and existing invoices have not been verified; do not infer no billing from plan name",
+      "No internal-test permanent exemption flag or dedicated audited CLI found in inspected source",
+      "Default30day period expires again; permanent internal account handling is a separate explicit decision"
+    ]
+  },
+  "sources": [
+    "services/api/src/commercial/commercial-platform.controller.ts",
+    "services/api/src/commercial/commercial-admin.service.ts",
+    "services/api/src/commercial/subscription-lifecycle.service.ts",
+    "services/api/src/commercial/billing-platform.controller.ts",
+    "services/api/src/commercial/billing.service.ts",
+    "services/api/src/auth/guards/super-admin.guard.ts",
+    "services/api/src/auth/guards/step-up.guard.ts",
+    "apps/web/src/components/platform/PlatformTenantPanels.tsx",
+    "apps/web/src/lib/platform-tenant-route.js"
+  ]
+}

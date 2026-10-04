@@ -1,0 +1,20 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const target = '6a7196bd15751b1eb2f25e16455ac6a64faf264e';
+const runtimeName = 'round7-public-frontends-readonly-2026-10-01T14-43-40-025Z.json';
+const runtime = JSON.parse(fs.readFileSync(path.join(__dirname, runtimeName), 'utf8'));
+const dom = JSON.parse(fs.readFileSync(path.join(__dirname, 'signup-password-dom-production.json'), 'utf8'));
+const surfaces = runtime.services.filter(row => ['primary-menu', 'secondary-menu'].includes(row.name));
+if (surfaces.length !== 2 || !surfaces.every(row => row.status === 200 && row.service === 'restaurant-os-menu' && row.commit === target && row.target === true)) throw Error('RUNTIME_NOT_TARGET');
+if (dom.observed.heading !== 'Crie sua conta' || dom.observed.helper !== 'Mínimo de 5 caracteres.' || dom.observed.passwordInput.pattern !== null || !dom.observed.passwordInput.required || dom.credentialsEntered !== false || dom.submitted !== false || dom.ordersSubmitted !== 0) throw Error('UI_PROOF_NOT_PASS');
+const secondary = surfaces.find(row => row.name === 'secondary-menu');
+if (Date.parse(dom.checkedAt) < Date.parse(secondary.checkedAt)) throw Error('UI_PRECEDES_RUNTIME');
+const evidence = [runtimeName, 'signup-password-dom-production.json', 'signup-minimum-five-production.png'].map(name => {
+  const bytes = fs.readFileSync(path.join(__dirname, name));
+  return { path: name, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+});
+const receipt = { targetSha: target, status: 'PASS', checkedAt: dom.checkedAt, scope: 'customer-password-only', passwordMinimum: 5, passwordMaximum: 128, noCustomerOrOrderMutations: true, observedPublicRuntimeSha: secondary.commit, publicRuntimeCheckedAt: secondary.checkedAt, evidence, browserOrigin: 'secondary production storefront', primaryAndSecondaryRuntimeMatched: true, observedHelper: dom.observed.helper, accountCreationPerformed: false, passwordEntries: 0, orderSubmissions: 0, limitations: ['Real browser verifies the published signup form and helper. Functional4/5 boundaries were proved in real React/DOM and local PostgreSQL tests, without creating a production account.'] };
+fs.writeFileSync(path.join(__dirname, 'root-production-ui-receipt.json'), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
+console.log(JSON.stringify(receipt));

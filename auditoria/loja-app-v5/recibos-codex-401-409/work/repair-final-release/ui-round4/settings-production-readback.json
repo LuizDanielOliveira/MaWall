@@ -1,0 +1,188 @@
+{
+  "checkedAt": "2026-10-01T12:01:21.118Z",
+  "origin": "https://restaurant-os.up.railway.app",
+  "viewport": {
+    "width": 903,
+    "height": 884
+  },
+  "attendingPages": [
+    {
+      "page": 1,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 1 / 8\n    - heading \"Como receber os pedidos\" [level=4]\n    - paragraph: Escolha retirada, entrega e a forma de aceitar os pedidos recebidos.\n    - text: Aceitar retirada\n    - paragraph: O cliente pode escolher buscar o pedido na loja.\n    - checkbox [checked]\n    - text: Aceitar entrega\n    - paragraph: O cliente informa o endereço, o sistema calcula a taxa e o pedido nasce como entrega.\n    - checkbox [checked]\n    - text: Aceitar pedidos automaticamente\n    - paragraph: Cada pedido do link espera você aceitar antes de virar comanda. É o mais seguro.\n    - checkbox\n    - generic: Pedido mínimo\n    - textbox \"Pedido mínimo\": R$ 0,00\n    - generic: Preparo — mínimo\n    - generic: min\n    - spinbutton \"Preparo — mínimo min\": \"20\"\n    - button \"Anterior\" [disabled]:\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8 · Como receber os pedidos\" [selected]\n      - option \"Página 2 de 8\"\n      - option \"Página 3 de 8\"\n      - option \"Página 4 de 8\"\n      - option \"Página 5 de 8\"\n      - option \"Página 6 de 8\"\n      - option \"Página 7 de 8\"\n      - option \"Página 8 de 8\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 1 de 8. Como receber os pedidos\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 2,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 2 / 8\n    - generic: Preparo — máximo\n    - generic: min\n    - spinbutton \"Preparo — máximo min\" [active]: \"40\"\n    - region \"Horário de funcionamento\":\n      - heading \"Horário de funcionamento\" [level=4]\n      - paragraph: Quando a loja pública aceita pedidos. A grade vale toda semana; as exceções por data valem mais que a grade no dia marcado.\n      - paragraph: \"Fuso horário da filial: America/Sao_Paulo. Fechar antes de abrir vale e significa madrugada adentro (ex.: 18:00 às 02:00).\"\n      - generic: Segunda-feira\n      - button \"Adicionar faixa\":\n        - text: Adicionar faixa\n      - generic: Abre\n      - textbox \"Abre\": 11:00\n      - generic: –\n      - generic: Fecha\n      - textbox \"Fecha\": 23:00\n      - button \"Remover esta faixa\":\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8\"\n      - option \"Página 2 de 8 · Preparo — máximo\" [selected]\n      - option \"Página 3 de 8\"\n      - option \"Página 4 de 8\"\n      - option \"Página 5 de 8\"\n      - option \"Página 6 de 8\"\n      - option \"Página 7 de 8\"\n      - option \"Página 8 de 8\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 2 de 8. Preparo — máximo\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 3,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 3 / 8\n    - region \"Horário de funcionamento\":\n      - generic: Terça-feira\n      - button \"Adicionar faixa\" [active]:\n        - text: Adicionar faixa\n      - generic: Abre\n      - textbox \"Abre\": 11:00\n      - generic: –\n      - generic: Fecha\n      - textbox \"Fecha\": 23:00\n      - button \"Remover esta faixa\":\n      - generic: Quarta-feira\n      - button \"Adicionar faixa\":\n        - text: Adicionar faixa\n      - generic: Abre\n      - textbox \"Abre\": 01:00\n      - generic: –\n      - generic: Fecha\n      - textbox \"Fecha\": 23:58\n      - button \"Remover esta faixa\":\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8\"\n      - option \"Página 2 de 8\"\n      - option \"Página 3 de 8 · Terça-feira\" [selected]\n      - option \"Página 4 de 8\"\n      - option \"Página 5 de 8\"\n      - option \"Página 6 de 8\"\n      - option \"Página 7 de 8\"\n      - option \"Página 8 de 8\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 3 de 8. Terça-feira\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 4,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 4 / 8\n    - region \"Horário de funcionamento\":\n      - generic: Quinta-feira\n      - button \"Adicionar faixa\" [active]:\n        - text: Adicionar faixa\n      - generic: Abre\n      - textbox \"Abre\": 01:00\n      - generic: –\n      - generic: Fecha\n      - textbox \"Fecha\": 23:00\n      - button \"Remover esta faixa\":\n      - generic: Sexta-feira\n      - button \"Adicionar faixa\":\n        - text: Adicionar faixa\n      - generic: Abre\n      - textbox \"Abre\": 11:00\n      - generic: –\n      - generic: Fecha\n      - textbox \"Fecha\": 23:00\n      - button \"Remover esta faixa\":\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8\"\n      - option \"Página 2 de 8\"\n      - option \"Página 3 de 8\"\n      - option \"Página 4 de 8 · Quinta-feira\" [selected]\n      - option \"Página 5 de 8\"\n      - option \"Página 6 de 8\"\n      - option \"Página 7 de 8\"\n      - option \"Página 8 de 8\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 4 de 8. Quinta-feira\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 5,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 5 / 8\n    - region \"Horário de funcionamento\":\n      - generic: Sábado\n      - button \"Adicionar faixa\" [active]:\n        - text: Adicionar faixa\n      - generic: Abre\n      - textbox \"Abre\": 11:00\n      - generic: –\n      - generic: Fecha\n      - textbox \"Fecha\": 23:00\n      - button \"Remover esta faixa\":\n      - generic: Domingo\n      - button \"Adicionar faixa\":\n        - text: Adicionar faixa\n      - generic: Abre\n      - textbox \"Abre\": 11:00\n      - generic: –\n      - generic: Fecha\n      - textbox \"Fecha\": 23:00\n      - button \"Remover esta faixa\":\n      - heading \"Exceções por data\" [level=5]\n      - paragraph: Feriado fechado ou um dia que abre em horário diferente. No dia marcado, a exceção vale e a grade não.\n      - paragraph: Nenhuma exceção futura cadastrada.\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8\"\n      - option \"Página 2 de 8\"\n      - option \"Página 3 de 8\"\n      - option \"Página 4 de 8\"\n      - option \"Página 5 de 8 · Sábado\" [selected]\n      - option \"Página 6 de 8\"\n      - option \"Página 7 de 8\"\n      - option \"Página 8 de 8\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 5 de 8. Sábado\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 6,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 6 / 8\n    - region \"Horário de funcionamento\":\n      - generic: Data\n      - textbox \"Data\" [active]\n      - generic: Anotação (opcional)\n      - textbox \"Anotação (opcional)\":\n        - /placeholder: \"Ex.: feriado, confraternização da equipe\"\n      - group \"O que acontece nesse dia\":\n        - generic: O que acontece nesse dia\n        - radio \"Fechado o dia todo\" [checked]\n        - generic: Fechado o dia todo\n        - radio \"Abre em horário diferente\"\n        - generic: Abre em horário diferente\n      - button \"Adicionar exceção\"\n    - region \"Pausa temporária\":\n      - heading \"Pausa temporária\" [level=4]\n      - paragraph: \"“Estamos lotados, volto em 40 minutos.” A pausa expira sozinha: a loja reabre no horário sem depender de alguém lembrar de despausar.\"\n      - status: Sem pausa vigente. A loja segue a grade de horários acima.\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8\"\n      - option \"Página 2 de 8\"\n      - option \"Página 3 de 8\"\n      - option \"Página 4 de 8\"\n      - option \"Página 5 de 8\"\n      - option \"Página 6 de 8 · Data\" [selected]\n      - option \"Página 7 de 8\"\n      - option \"Página 8 de 8\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 6 de 8. Data\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 7,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 7 / 8\n    - region \"Pausa temporária\":\n      - generic: Motivo (opcional)\n      - textbox \"Motivo (opcional)\" [active]:\n        - /placeholder: \"Ex.: cozinha lotada\"\n      - paragraph: O motivo fica registrado aqui, para a sua equipe. O cliente vê a loja pausada e o horário em que ela volta — este texto não aparece para ele.\n      - button \"Pausar 15 min\"\n      - button \"Pausar 30 min\"\n      - button \"Pausar 60 min\"\n      - button \"Pausar 120 min\"\n    - region \"Agenda e modalidades\":\n      - heading \"Agenda e modalidades\" [level=4]\n      - paragraph: Defina as modalidades e os horários que o cliente pode escolher.\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8\"\n      - option \"Página 2 de 8\"\n      - option \"Página 3 de 8\"\n      - option \"Página 4 de 8\"\n      - option \"Página 5 de 8\"\n      - option \"Página 6 de 8\"\n      - option \"Página 7 de 8 · Motivo (opcional)\" [selected]\n      - option \"Página 8 de 8\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 7 de 8. Motivo (opcional)\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 8,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0,
+        "viewport": {
+          "height": 884,
+          "width": 903
+        }
+      },
+      "snapshot": "- region \"Pedidos e horários\":\n    - strong: Pedidos e horários\n    - generic: 8 / 8\n    - region \"Agenda e modalidades\":\n      - checkbox \"Aceitar pedidos na mesa\" [checked] [active]\n      - generic: Aceitar pedidos na mesa\n      - paragraph: Há 6 QR ativo(s). Para ligar, é preciso um QR ativo; a disponibilidade da função também depende da liberação do serviço. Pedidos na mesa não permitem agendamento, cupom ou pagamento online.\n      - generic: Minutos adicionais estimados para entrega\n      - spinbutton \"Minutos adicionais estimados para entrega\": \"15\"\n      - paragraph: De 0 a 120 minutos, além do tempo de preparo.\n      - generic \"Agendamento e frete grátis\"\n      - option \"15 minutos\"\n      - option \"30 minutos\" [selected]\n      - option \"60 minutos\"\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 8\"\n      - option \"Página 2 de 8\"\n      - option \"Página 3 de 8\"\n      - option \"Página 4 de 8\"\n      - option \"Página 5 de 8\"\n      - option \"Página 6 de 8\"\n      - option \"Página 7 de 8\"\n      - option \"Página 8 de 8 · Aceitar pedidos na mesa\" [selected]\n    - button \"Próximo\" [disabled]:\n      - text: Próximo\n    - status: Página 8 de 8. Aceitar pedidos na mesa\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    }
+  ],
+  "clubBannerPages": [
+    {
+      "page": 1,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0
+      },
+      "snapshot": "- region \"Banner do Clube\":\n    - strong: Banner do Clube\n    - generic: 1 / 5\n    - region \"Banner do Clube\":\n      - heading \"Banner do Clube\" [level=4]\n      - paragraph: Convide seus clientes a ganhar recompensas no meio do cardápio. O saldo e a regra de pontos vêm do Clube.\n      - generic \"Prévia do banner do Clube\":\n        - text: CLUBE DA CASA\n        - strong: Seu pedido vale recompensas\n        - paragraph: Peça o que você gosta e troque seus pontos por recompensas.\n        - text: Conhecer o Clube\n      - checkbox \"Mostrar o banner no cardápio\" [checked]\n      - text: Mostrar o banner no cardápio\n      - group \"Mensagem\":\n        - generic: Mensagem\n        - generic: Chamada curta\n        - textbox \"Chamada curta\": CLUBE DA CASA\n    - button \"Anterior\" [disabled]:\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 5 · Banner do Clube\" [selected]\n      - option \"Página 2 de 5\"\n      - option \"Página 3 de 5\"\n      - option \"Página 4 de 5\"\n      - option \"Página 5 de 5\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 1 de 5. Banner do Clube\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 2,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0
+      },
+      "snapshot": "- region \"Banner do Clube\":\n    - strong: Banner do Clube\n    - generic: 2 / 5\n    - region \"Banner do Clube\":\n      - group \"Mensagem\":\n        - generic: Título\n        - textbox \"Título\" [active]: Seu pedido vale recompensas\n        - generic: Descrição opcional\n        - textbox \"Descrição opcional\": Peça o que você gosta e troque seus pontos por recompensas.\n      - group \"Arte e cores\":\n        - generic: Arte e cores\n        - generic \"Arte do banner\":\n          - strong: Arte do banner\n          - button \"Escolher ou arrastar imagem\":\n            - text: Escolher ou arrastar imagem\n          - paragraph: JPEG, PNG, WebP ou AVIF; origem até 20 MB. Preparada em WebP com até 512 px e 2 MB.\n          - paragraph: Escolha uma imagem para enviar à biblioteca da loja.\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 5\"\n      - option \"Página 2 de 5 · Título\" [selected]\n      - option \"Página 3 de 5\"\n      - option \"Página 4 de 5\"\n      - option \"Página 5 de 5\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 2 de 5. Título\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 3,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0
+      },
+      "snapshot": "- region \"Banner do Clube\":\n    - strong: Banner do Clube\n    - generic: 3 / 5\n    - region \"Banner do Clube\":\n      - group \"Arte e cores\":\n        - generic \"Arte do banner\":\n          - generic: URL HTTPS da biblioteca de imagens\n          - textbox \"URL HTTPS da biblioteca de imagens\" [active]\n          - paragraph: Sem imagem personalizada, usamos a arte 3D do Clube. Escolha uma imagem quadrada, de preferência com fundo transparente.\n        - generic: Fundo inicial\n        - textbox \"Fundo inicial\": \"#173f36\"\n        - generic: \"#173F36\"\n        - generic: Fundo final\n        - textbox \"Fundo final\": \"#0c2b25\"\n        - generic: \"#0C2B25\"\n        - generic: Texto\n        - textbox \"Texto\": \"#ffffff\"\n        - generic: \"#FFFFFF\"\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 5\"\n      - option \"Página 2 de 5\"\n      - option \"Página 3 de 5 · URL HTTPS da biblioteca de imagens\" [selected]\n      - option \"Página 4 de 5\"\n      - option \"Página 5 de 5\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 3 de 5. URL HTTPS da biblioteca de imagens\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 4,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0
+      },
+      "snapshot": "- region \"Banner do Clube\":\n    - strong: Banner do Clube\n    - generic: 4 / 5\n    - region \"Banner do Clube\":\n      - group \"Arte e cores\":\n        - generic: Botão\n        - textbox \"Botão\" [active]: \"#f8cd81\"\n        - generic: \"#F8CD81\"\n        - paragraph: O sistema verifica o contraste do texto antes de salvar.\n      - group \"O que o cliente pode fazer\":\n        - generic: O que o cliente pode fazer\n        - generic: Texto do botão\n        - textbox \"Texto do botão\": Conhecer o Clube\n        - generic: Ao tocar, abrir\n        - combobox \"Ao tocar, abrir\":\n          - option \"Conta e Clube\" [selected]\n          - option \"Cupons desta filial\"\n        - checkbox \"Mostrar quantos pontos cada R$ 1 rende\" [checked]\n        - text: Mostrar quantos pontos cada R$ 1 rende\n        - checkbox \"Mostrar o saldo do cliente conectado\" [checked]\n        - text: Mostrar o saldo do cliente conectado\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 5\"\n      - option \"Página 2 de 5\"\n      - option \"Página 3 de 5\"\n      - option \"Página 4 de 5 · Botão\" [selected]\n      - option \"Página 5 de 5\"\n    - button \"Próximo\":\n      - text: Próximo\n    - status: Página 4 de 5. Botão\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    },
+    {
+      "page": 5,
+      "geometry": {
+        "document": {
+          "client": 884,
+          "scroll": 884
+        },
+        "scrollers": 0
+      },
+      "snapshot": "- region \"Banner do Clube\":\n    - strong: Banner do Clube\n    - generic: 5 / 5\n    - region \"Banner do Clube\":\n      - button \"Salvar banner\" [active]\n      - button \"Usar visual padrão\"\n    - button \"Anterior\":\n      - text: Anterior\n    - generic: Ir para a página\n    - combobox \"Ir para a página\":\n      - option \"Página 1 de 5\"\n      - option \"Página 2 de 5\"\n      - option \"Página 3 de 5\"\n      - option \"Página 4 de 5\"\n      - option \"Página 5 de 5 · Salvar bannerUsar visual padrão\" [selected]\n    - button \"Próximo\" [disabled]:\n      - text: Próximo\n    - status: Página 5 de 5. Salvar bannerUsar visual padrão\n- button \"Pergunte à Sinapse\":\n  - generic: Pergunte à Sinapse"
+    }
+  ],
+  "readOnly": true
+}

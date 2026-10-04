@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "round": 5,
+  "createdAt": "2026-10-01T11:54:12.801Z",
+  "baseSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+  "count": 2,
+  "entries": [
+    {
+      "path": "restaurant-os/apps/web/src/components/menu/menu-workspace.css",
+      "bytes": 37387,
+      "sha256": "604ca2f7f58407ea29c68d72bfae96c01a8de5511087ccbf1cf8310a3e02b220",
+      "gitBlob": "f09a0381c93ef69717a8c5a88795e217a77b268e"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "bytes": 15003,
+      "sha256": "d9a4934496fdaaa7d97c69bf45561f6ff627a79e4c53b9b63a746f95ecf15720",
+      "gitBlob": "1ac731d576ffbcf897fc68568ed57768ee42eb45"
+    }
+  ],
+  "dependencyInputs": [
+    {
+      "path": "restaurant-os/deploy/railway/api/railway.json",
+      "bytes": 1700,
+      "sha256": "ee4845be3ebd3753776a53a703e6d603bdd6557c5f6b02a91d9ef0c13fc5afc3",
+      "gitBlob": "a3a75b38f64120eabf105949d6b7c5957cb8b316"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/kafka-consumer/railway.json",
+      "bytes": 1772,
+      "sha256": "34f51f06be45faa18077671c15976fbfe459ad911b7da531fbc86e5ef97026dc",
+      "gitBlob": "c1374d595020693e2cb797194fa11f53d82d76a8"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/menu/railway.json",
+      "bytes": 983,
+      "sha256": "0705480b3ad5ad667989fa5fa086fe3a61cba06fc8214e2cbbe4e94d38850959",
+      "gitBlob": "eddca52e3b6f55262ef9bb83721f975c24ff78b3"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/web/railway.json",
+      "bytes": 932,
+      "sha256": "f1821f908ffdfa2d641bbeb4d091e1bedaae6ba34b1f7755b79b98e0babeaaf7",
+      "gitBlob": "457adc4cd8bc091762cff199d03dcc9593d79797"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker-analytics/railway.json",
+      "bytes": 1821,
+      "sha256": "ccda64fb0aca7b89d942594adddb7404befeb907bbbec907a8f2aff9c1a4b777",
+      "gitBlob": "6499775e593bbb7e03c339c4c164b095adc2e8c8"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker-outbound/railway.json",
+      "bytes": 1815,
+      "sha256": "8b8137dc0b4f8b8f3471b53eb5d005c112e541d93f4b61b7dfa0c0728f7caa6f",
+      "gitBlob": "c5065aa80f2da1013975519639c42cbebab46641"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker/railway.json",
+      "bytes": 1874,
+      "sha256": "1b529d1e866fc2d0dbbdf62b5a6afc743bc8b3a55865f85bb00e5ff0b9977f64",
+      "gitBlob": "d5b58d1ce907edf5d4ff3ac216903df50a8d685a"
+    },
+    {
+      "path": "restaurant-os/railway.json",
+      "bytes": 933,
+      "sha256": "20d472d219502c1300b6d716e90b15a48f9e0e4b58fb932ccdfd180a0dc708cd",
+      "gitBlob": "457adc4cd8bc091762cff199d03dcc9593d79797"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/scripts/release-roster.mjs",
+      "bytes": 6911,
+      "sha256": "fd0bb9d14f96841a4ea6f1756ba59d4a174bff3131203b60c51e670eb72104d6",
+      "gitBlob": "2ffab6b5f7f5afff02d420d44eb4efa1409a9d54"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/wrangler.jsonc",
+      "bytes": 3985,
+      "sha256": "fa5e4de380a0df185ab2e9e4d20ac431c6eb8c6757f07a493dcef3d5166ddad2",
+      "gitBlob": "c2dd8f79ebd8139a8ed7a493714ac3036679a768"
+    }
+  ],
+  "schema": {
+    "migrationHead": "20261001010000_loyalty_teaser_presentation",
+    "schemaFingerprint": "sha256:d15736d98c1dd728",
+    "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+    "migrationCount": 293
+  },
+  "watchPatterns": {
+    "markerAdded": true,
+    "services": [
+      {
+        "role": "api",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker-outbound",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker-analytics",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "kafka-consumer",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "menu",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "web",
+        "matches": [
+          "restaurant-os/apps/web/src/components/menu/menu-workspace.css",
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 2,
+        "autoDeployExpectedFromChangedPaths": true
+      }
+    ]
+  },
+  "snapshotDigest": "1a4cd91c2d335614a5f4e0a512f2436c692310ac2fae06b348d04d32fee89ce7"
+}

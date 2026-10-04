@@ -3,7 +3,8 @@
 // `../en-US.storefrontV5.ts`; the pt-BR pair has EXACTLY the same keys.
 export default {
   shell: {
-    loading: "Loading your store…",
+    // `shell.loading` e `shell.stage.back` saíram em 03/10 (R5): nenhuma tela os
+    // lia (prova estática em correcoes-20261002/r5-repositorio.md).
     loadFailed: {
       title: "We couldn't load your store",
       retry: "Try again",
@@ -65,7 +66,6 @@ export default {
       edit: "Edit",
     },
     stage: {
-      back: "Back to the Public store",
       journeyTitle: "Get started",
       journeyQuestion: "What is left for your store to go online?",
       offQuestion: "Your store is offline.",

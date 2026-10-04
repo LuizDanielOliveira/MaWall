@@ -1,0 +1,12 @@
+{
+  "atUtc": "2026-10-01T12:18:45.2415240Z",
+  "scope": "Only owned inspector fixture3093 process",
+  "expectedHelper": "ui-round5/inspector-fixture/server.mjs",
+  "pid": 40656,
+  "nodePathVerified": true,
+  "commandLineHelperVerified": true,
+  "status": "STOPPED_OWNED_FIXTURE_CONFIRMED",
+  "userServersTouched": false,
+  "browserUsed": false,
+  "sourceOrGitChanged": false
+}

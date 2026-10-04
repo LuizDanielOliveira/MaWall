@@ -2,7 +2,7 @@
 export const to = {
   common: {
     back: 'Voltar', retry: 'Atualizar pedido', checking: 'Conferindo…', home: 'Voltar ao cardápio', total: 'Total do pedido',
-    order: (code: string) => `Pedido ${code}`, sent: 'Pedido enviado', loading: 'Buscando seu pedido…',
+    order: (code: string) => `Pedido ${code}`, sent: 'Pedido enviado',
     offline: 'Você está sem conexão. Mostramos a última atualização recebida.',
     stale: 'Não conseguimos atualizar agora. As informações abaixo são da última consulta.',
     gone: 'Este link de pedido não está disponível.', updated: (time: string) => `Atualizado às ${time}`,
@@ -42,6 +42,11 @@ export const to = {
     refusedTitle: 'Cartão recusado',
     refusedBody: (pix: boolean) => `Nada foi cobrado. Peça de novo com ${pix ? 'Pix ou ' : ''}outro cartão.`,
     refusedNote: 'Cartão recusado. Nada foi cobrado.',
+    // A LINHA DO AVISO DO TOPO NOS DESFECHOS (R5, A1): recusado, cancelado,
+    // expirado e cartao recusado ja dizem o porque e a saida no cartao do
+    // desfecho, logo abaixo, em ate 2 linhas. O aviso cabe em 2 (titulo + esta
+    // linha) e aponta para la, sem repetir uma afirmacao sobre dinheiro.
+    endedNotice: 'Veja abaixo o que fazer.',
   },
   rate: {
     title: 'Avaliar pedido', questionOne: 'Como estava', questionTwo: 'a comida?',

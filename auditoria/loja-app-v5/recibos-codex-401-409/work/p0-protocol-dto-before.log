@@ -1,0 +1,51 @@
+FAIL src/public-store/public-order-protocol-http.spec.ts (11.577 s)
+  ● public order protocol HTTP ordering before guards/pipes/effects › unmarked legacy guest retains original origin/DTO behavior
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 503
+
+      at Object.<anonymous> (public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-order-protocol-http.spec.ts:238:7)
+
+  ● public order protocol HTTP ordering before guards/pipes/effects › accepts unmarked guest quote through the actual DTO and post-pipe assertion: {"fulfillment":"PICKUP","subtotalCents":3000}
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 503
+
+      at public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-order-protocol-http.spec.ts:271:29
+
+  ● public order protocol HTTP ordering before guards/pipes/effects › accepts unmarked guest quote through the actual DTO and post-pipe assertion: {"fulfillment":"DELIVERY","postalCode":"01001000","number":"12"}
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 503
+
+      at public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-order-protocol-http.spec.ts:271:29
+
+  ● public order protocol HTTP ordering before guards/pipes/effects › accepts unmarked guest orders through the actual DTO and post-pipe assertion: {"clientRequestId":"0044d311-f5d7-442c-8b2b-208676dcd929","customerName":"Cliente de teste","customerPhone":"[REDIGIDO:telefone]","items":[{"productId":"product-fixture","quantity":1}],"fulfillment":"PICKUP","paymentIntent":"CASH_ON_DELIVERY"}
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 503
+
+      at public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-order-protocol-http.spec.ts:271:29
+
+  ● public order protocol HTTP ordering before guards/pipes/effects › accepts unmarked guest orders through the actual DTO and post-pipe assertion: {"clientRequestId":"0044d311-f5d7-442c-8b2b-208676dcd929","customerName":"Cliente de teste","customerPhone":"[REDIGIDO:telefone]","items":[{"productId":"product-fixture","quantity":1}],"fulfillment":"DELIVERY","paymentIntent":"CASH_ON_DELIVERY","quoteToken":"fixture-quote"}
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 503
+
+      at public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-order-protocol-http.spec.ts:271:29
+
+Test Suites: 1 failed, 1 total
+Tests:       5 failed, 18 passed, 23 total
+Snapshots:   0 total
+Time:        12.762 s
+Ran all test suites within paths "src/public-store/public-order-protocol-http.spec.ts".

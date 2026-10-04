@@ -1,0 +1,47 @@
+{
+  "mode": "deploy-frontends",
+  "startedAt": "2026-10-01T02:10:08.582Z",
+  "selectors": {
+    "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "serviceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb"
+  },
+  "mutations": 2,
+  "secretsEmitted": false,
+  "status": "DEPLOYMENTS_REQUESTED_NOT_YET_SUCCESS",
+  "metricsTokenCapturedInRam": true,
+  "deploymentChildStartedAt": "2026-10-01T02:10:14.143Z",
+  "child": {
+    "status": "DEPLOYMENTS_REQUESTED_NOT_YET_SUCCESS",
+    "errorClass": null,
+    "targetCommit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "mutations": 2,
+    "apiProof": {
+      "readyStatus": 200,
+      "versionStatus": 200,
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "checkedAt": "2026-10-01T02:10:18.988Z"
+    },
+    "actions": [
+      {
+        "kind": "DEPLOY_EXACT_COMMIT",
+        "service": "storefront",
+        "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "deploymentId": "23ae52f5-5ea4-4c6a-ac97-9357121f1647",
+        "attemptedAt": "2026-10-01T02:10:18.988Z",
+        "acknowledgedAt": "2026-10-01T02:10:21.458Z"
+      },
+      {
+        "kind": "DEPLOY_EXACT_COMMIT",
+        "service": "MaWall",
+        "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "deploymentId": "ea6d7783-2e94-46b3-bb26-55c3dac405f2",
+        "attemptedAt": "2026-10-01T02:10:21.458Z",
+        "acknowledgedAt": "2026-10-01T02:10:23.202Z"
+      }
+    ]
+  },
+  "finishedAt": "2026-10-01T02:10:23.218Z"
+}

@@ -1,0 +1,195 @@
+{
+  "createdAt": "2026-10-01T04:59:58.910Z",
+  "head": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "branch": "feat/loja-app-v5",
+  "scope": "Exact working-tree bytes of tracked UI diff plus two reviewed new UI sources; no index mutation; no historical artifacts or history",
+  "count": 36,
+  "entries": [
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "bytes": 150931,
+      "sha256": "d142a4900fb5d6455404efd05fc89f0181ebe0bac2dc394e34e35b2019cbea85"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/account-local.behavior.test.ts",
+      "bytes": 5875,
+      "sha256": "d5fe97a2e2f75c58dbfbfe65b291642221d9dd6cf041b7db84e5d81400d6172a"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/bank-confirmation.behavior.test.ts",
+      "bytes": 3927,
+      "sha256": "643a5764f6653c66d1524ab456d4a5c8c5c966ee2ca606c08665a41735cb7a27"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountClubInvitation.tsx",
+      "bytes": 949,
+      "sha256": "f82eb7e7f6f53ff966ccdbea17d3a1f2d543ba693f7190584b1a359668812afd"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountLoyalty.tsx",
+      "bytes": 13061,
+      "sha256": "3520df0bca997d3f1658b67ea51cb00084fe8474a12b07fe235e6f2908d57f87"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CheckoutReview.tsx",
+      "bytes": 1034,
+      "sha256": "95138c1a3803b0df10fb9b61efdd5f3bdc837b8e077f285d3faaa8625d1a349e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CouponChip.tsx",
+      "bytes": 3133,
+      "sha256": "96230cc0a5fe4f28ceac95eb72363ada7dcb2957af51185bc27c9e88144da449"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/HomeContent.tsx",
+      "bytes": 2821,
+      "sha256": "29a7926ec2158ff42ead0e55e0c86a2dfd867a132442ee46e7350d1db645304e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/PaymentApproved.tsx",
+      "bytes": 2699,
+      "sha256": "0f5eda568a827ad2b6ab6b5ef087aad6dd5344b94133e11d9af5080dd75a0a18"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoreIdentity.tsx",
+      "bytes": 16080,
+      "sha256": "32dcd599a1960ea18eba7f64c1a4e352c2fc2af40e9b77763906c826ceac3066"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoryViewer.tsx",
+      "bytes": 9937,
+      "sha256": "370cc82d8f7ce45b1b3faa20e05d59d3c14a311e41ab35228fc20e74aee47ada"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/home-presentation.behavior.test.ts",
+      "bytes": 6747,
+      "sha256": "a484ebe50ff19c7ef2efbd69f722434f08f3043662efe9adc9421db1e697db3f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/loyalty-account.behavior.test.ts",
+      "bytes": 16096,
+      "sha256": "68c2deb86f27f8280a3cf79451a8f8f52bd07d5663c7330fb1fa6dad18b73af0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/AccountScreen.tsx",
+      "bytes": 12899,
+      "sha256": "8beaf5e9314a9e80ede46ca5c4060e55c4a69d4136238443d12c8976fffca4d0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+      "bytes": 95237,
+      "sha256": "5d805f9668fe51ed31c322a2414292cece0a8336bcdf84715d4b6de9096afeb4"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CouponsScreen.tsx",
+      "bytes": 8313,
+      "sha256": "d6207024f966193e264b6335d84b3560bbd489463d987a2bc6d0779998e10e56"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/FulfillmentPicker.tsx",
+      "bytes": 6846,
+      "sha256": "0a06edfafcc85ae111d9e666f68e6a656d6201b6df0b42b3a1d7e308dd8ccfd6"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/MenuScreen.tsx",
+      "bytes": 34423,
+      "sha256": "ed21942f5cc7ad511fce08886057bf790f5069ddacb4890c82f50e71c6547930"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PixScreen.tsx",
+      "bytes": 3236,
+      "sha256": "7d65dd85572ef0b6788fc0b6bd36c010aa6e3c9879e7fa3d50fffd4d841dde43"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/RateScreen.tsx",
+      "bytes": 11015,
+      "sha256": "3cbc2553b5d99cff57232a79a47edfdc452821d6a34a9dd46c49b5bc7ba41e4a"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/TrackingScreen.tsx",
+      "bytes": 10839,
+      "sha256": "abca81551829170b801c0d44988c1f3d34def76cea89d41a70a8b3c48e917b2c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "bytes": 10826,
+      "sha256": "bbd5a6faacf5093a4c30d228285994bb612a554e07193daa28c479776073a66d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-account.css",
+      "bytes": 7307,
+      "sha256": "50a425aab9d90c20356ea7fd5b57713eae84598044892b2b01f5a5c628f982da"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-app.css",
+      "bytes": 37335,
+      "sha256": "aee49b60c64de344ac80be1a2b2395f437afada68373f8822d586e7f059f2492"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-catalog.css",
+      "bytes": 24573,
+      "sha256": "a19495a32955bcd196ddd8d966b8be357b63eecb12b2f13c1d9f129ef47e885e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-checkout-v5.css",
+      "bytes": 20038,
+      "sha256": "8d7b1b904a95216181187e39e4b952592b9b361457d656e6b0778a946a4e5b4f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-coupons.css",
+      "bytes": 6125,
+      "sha256": "7f81a08cf16cd953c4d1fccdbc7dc53b09ec4be5728dba28ece0ce44fcab17e4"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-experience.css",
+      "bytes": 13377,
+      "sha256": "273e35d4bde28189ae78514365b63d3203cbbaa9d2aa88988d3a7cd1da56fb8f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-loyalty-account.css",
+      "bytes": 5687,
+      "sha256": "2a07b78d0cbe1e93d5124b91b752fed86c37febbf226042c9964677be201487e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-order.css",
+      "bytes": 25358,
+      "sha256": "5fa0163893d536fd5ebf4fab1319498381ce6d3f40ed4cebb951e39da16ac925"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-stories.css",
+      "bytes": 6113,
+      "sha256": "873c589fe5021fb2f4eb21cb23b1983f1edaa798d4511b2af76bf6da31a665b5"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/home-view.test.ts",
+      "bytes": 2532,
+      "sha256": "a2573e5e2bc70bcb336b62e77b62fd609712561d3a5ec16a0371a11daf7a8be9"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/home-view.ts",
+      "bytes": 1492,
+      "sha256": "2fc4ad586f7a0c71d1b417d34025352d852cc1463c922607b8869a397ba3f0de"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/stories.behavior.test.ts",
+      "bytes": 7609,
+      "sha256": "8fbb708bcf6ff74e0f3bbd26a7f1a1f5829fd3db5c2a2d1bc0a1841d568ebb21"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/strings-coupons.ts",
+      "bytes": 2141,
+      "sha256": "e765a322b531355c46490032670cbe53eda3f3bc79427a7d78c1f4e3a68a2017"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/tracking-table.behavior.test.ts",
+      "bytes": 11335,
+      "sha256": "9dca6867249309941b6d8ea856d083725dc3d5e5af42f82ced9219d4d07daced"
+    }
+  ],
+  "rulesSha256": "4634c84aa3db2781183fb0582c432d1afd1958790ebcbdbe1e1af0395751802e",
+  "workflowSha256": "5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d",
+  "indexSha256": "86a29d0cbe0f1b91c5e9aadc0115f517a8cb3201e54ebf41cd424000036cf98d",
+  "contentSetSha256": "cf8a2bfb1a7fa44bc1d99e463ca0b08653648977be96930c74e0d88774e5c7dc",
+  "trufflehogArchiveSha256": "fded1c139fe4d3872d9fde65e1428d82d5556d655439e82f492d87ae8d846779",
+  "trufflehogBinarySha256": "baad7a377d281e19dd3fff7412b2435f88974b98d36c0a7259d44477b67c0e95"
+}

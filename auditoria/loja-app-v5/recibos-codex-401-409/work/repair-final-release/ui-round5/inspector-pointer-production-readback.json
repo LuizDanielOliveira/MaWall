@@ -1,0 +1,79 @@
+{
+  "checkedAt": "2026-10-01T12:24:40.613Z",
+  "target": "7078515e6621347068eb719ffef06ce1af563a75",
+  "origin": "https://restaurant-os.up.railway.app",
+  "status": "REAL_POINTER_PASS_SUPPORTED_WIDTHS",
+  "checks": [
+    {
+      "viewport": {
+        "width": 903,
+        "height": 884
+      },
+      "uncheck": {
+        "checked": false,
+        "rect": {
+          "bottom": 541.34375,
+          "height": 18,
+          "left": 95,
+          "right": 113,
+          "top": 523.34375,
+          "width": 18,
+          "x": 95,
+          "y": 523.34375
+        }
+      },
+      "recheck": {
+        "checked": true,
+        "rect": {
+          "bottom": 541.34375,
+          "height": 18,
+          "left": 95,
+          "right": 113,
+          "top": 523.34375,
+          "width": 18,
+          "x": 95,
+          "y": 523.34375
+        }
+      },
+      "noSave": true
+    },
+    {
+      "viewport": {
+        "width": 811,
+        "height": 884
+      },
+      "uncheck": {
+        "checked": false,
+        "inspector": {
+          "bottom": 884,
+          "height": 724.875,
+          "left": 72,
+          "right": 799,
+          "top": 159.125,
+          "width": 727,
+          "x": 72,
+          "y": 159.125
+        },
+        "rect": {
+          "bottom": 541.34375,
+          "height": 18,
+          "left": 95,
+          "right": 113,
+          "top": 523.34375,
+          "width": 18,
+          "x": 95,
+          "y": 523.34375
+        },
+        "viewport": {
+          "height": 884,
+          "width": 811
+        }
+      },
+      "recheck": true,
+      "noSave": true
+    }
+  ],
+  "mutations": 0,
+  "mobileLimit": "Production menu operation has existing minimum viewport768px;375px fixture proof is local only. Settings remain allowed on mobile.",
+  "authBootstrapObservation": "Initial panel remained pending identity after reload; normal session refresh and reopening resolved it. Separate source audit preserved; guards unchanged."
+}

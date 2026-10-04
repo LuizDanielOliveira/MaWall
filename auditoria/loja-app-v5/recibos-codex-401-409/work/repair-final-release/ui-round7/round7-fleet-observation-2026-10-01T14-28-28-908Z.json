@@ -1,0 +1,69 @@
+{
+  "status": "READ_ONLY",
+  "target": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "httpStatus": 503,
+  "observedAt": "2026-10-01T14:28:28.908Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "ok": false,
+  "registryConfigured": true,
+  "registryErrorPresent": false,
+  "commit": null,
+  "members": [
+    {
+      "component": "api",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T14:19:31.029Z",
+      "seenAt": "2026-10-01T14:28:01.305Z",
+      "ageSeconds": 26.798
+    },
+    {
+      "component": "kafka-consumer",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T14:19:16.075Z",
+      "seenAt": "2026-10-01T14:28:16.343Z",
+      "ageSeconds": 11.76
+    },
+    {
+      "component": "worker-analytics",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T14:26:12.631Z",
+      "seenAt": "2026-10-01T14:28:12.864Z",
+      "ageSeconds": 15.239
+    },
+    {
+      "component": "worker-critical",
+      "targetCommit": false,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T13:14:59.458Z",
+      "seenAt": "2026-10-01T14:26:59.719Z",
+      "ageSeconds": 88.384
+    },
+    {
+      "component": "worker-critical",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T14:26:32.752Z",
+      "seenAt": "2026-10-01T14:28:02.979Z",
+      "ageSeconds": 25.124
+    },
+    {
+      "component": "worker-outbound",
+      "targetCommit": true,
+      "targetSchema": true,
+      "startedAt": "2026-10-01T14:24:32.411Z",
+      "seenAt": "2026-10-01T14:28:02.629Z",
+      "ageSeconds": 25.474
+    }
+  ],
+  "problems": [
+    {
+      "kind": "commit-drift",
+      "component": "UNEXPECTED",
+      "cause": null
+    }
+  ]
+}

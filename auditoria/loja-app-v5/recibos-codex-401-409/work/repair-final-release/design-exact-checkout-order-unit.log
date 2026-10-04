@@ -1,0 +1,190 @@
+TAP version 13
+# Subtest: bank challenge exists only while pending and queries never approve a payment
+ok 1 - bank challenge exists only while pending and queries never approve a payment
+  ---
+  duration_ms: 132.7247
+  type: 'test'
+  ...
+# Subtest: approved animation advances once, supports pause for reading and clears its timer
+ok 2 - approved animation advances once, supports pause for reading and clears its timer
+  ---
+  duration_ms: 172.908
+  type: 'test'
+  ...
+# Subtest: approval keyboard stays in the overlay and Escape only opens tracking
+ok 3 - approval keyboard stays in the overlay and Escape only opens tracking
+  ---
+  duration_ms: 22.4115
+  type: 'test'
+  ...
+# Subtest: conferir dados não esconde campos inválidos nem aceita privacidade automaticamente
+ok 4 - conferir dados não esconde campos inválidos nem aceita privacidade automaticamente
+  ---
+  duration_ms: 284.1267
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 5 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 117.7839
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco, observação e agendamento em memória
+ok 6 - voltar do endereço preserva forma, troco, observação e agendamento em memória
+  ---
+  duration_ms: 301.2933
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 7 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 521.3499
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 8 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 128.7702
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early, validates receive/payment and requires affirmative consent on review
+ok 9 - STEPS never submits early, validates receive/payment and requires affirmative consent on review
+  ---
+  duration_ms: 311.2968
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 10 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 474.6253
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 11 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 92.7914
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 12 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 35.2451
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 13 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 90.4503
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 14 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 30.2272
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 15 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 426.3308
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 16 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 80.6205
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 17 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 187.4863
+  type: 'test'
+  ...
+# Subtest: native Continuar click cannot reuse the node to submit review or retain an old scroll position
+ok 18 - native Continuar click cannot reuse the node to submit review or retain an old scroll position
+  ---
+  duration_ms: 67.3335
+  type: 'test'
+  ...
+# Subtest: tracking exposes the real local notification preference without claiming external delivery
+ok 19 - tracking exposes the real local notification preference without claiming external delivery
+  ---
+  duration_ms: 494.0794
+  type: 'test'
+  ...
+# Subtest: notification timeout pauses while focused and disappears under sheets or payment
+ok 20 - notification timeout pauses while focused and disappears under sheets or payment
+  ---
+  duration_ms: 60.2919
+  type: 'test'
+  ...
+# Subtest: reopening a received review shows its actual stars without submitting again or inventing points
+ok 21 - reopening a received review shows its actual stars without submitting again or inventing points
+  ---
+  duration_ms: 144.181
+  type: 'test'
+  ...
+# Subtest: review failure keeps the same rating, payload and idempotency key on explicit retry
+ok 22 - review failure keeps the same rating, payload and idempotency key on explicit retry
+  ---
+  duration_ms: 142.4952
+  type: 'test'
+  ...
+# Subtest: reopening a completed review restores only its actual credited bonus
+ok 23 - reopening a completed review restores only its actual credited bonus
+  ---
+  duration_ms: 90.0936
+  type: 'test'
+  ...
+# Subtest: fresh TABLE DTO renders its real table and all four service journey groups
+ok 24 - fresh TABLE DTO renders its real table and all four service journey groups
+  ---
+  duration_ms: 220.7758
+  type: 'test'
+  ...
+# Subtest: TABLE suppresses unrelated delivery payload and does not invent a missing table label
+ok 25 - TABLE suppresses unrelated delivery payload and does not invent a missing table label
+  ---
+  duration_ms: 31.0312
+  type: 'test'
+  ...
+# Subtest: TABLE does not replace authoritative rejection or pending-payment title
+ok 26 - TABLE does not replace authoritative rejection or pending-payment title
+  ---
+  duration_ms: 29.9789
+  type: 'test'
+  ...
+# Subtest: notifications report only new authoritative stages, never initial/F5, regression or another token
+ok 27 - notifications report only new authoritative stages, never initial/F5, regression or another token
+  ---
+  duration_ms: 155.501
+  type: 'test'
+  ...
+# Subtest: server total stays visible when the branch does not publish items
+ok 28 - server total stays visible when the branch does not publish items
+  ---
+  duration_ms: 17.167
+  type: 'test'
+  ...
+# Subtest: tracking displays the received payment method without claiming payment or inferring it after F5
+ok 29 - tracking displays the received payment method without claiming payment or inferring it after F5
+  ---
+  duration_ms: 46.3782
+  type: 'test'
+  ...
+# Subtest: approval presentation appears only after authoritative PAID and dismissing it never mutates payment
+ok 30 - approval presentation appears only after authoritative PAID and dismissing it never mutates payment
+  ---
+  duration_ms: 42.7112
+  type: 'test'
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8018.4509

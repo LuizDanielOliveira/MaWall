@@ -1,0 +1,21 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const base = path.join(__dirname, 'security-staged-final2');
+const scan = JSON.parse(fs.readFileSync(path.join(base, 'secrets-sanitized.json'), 'utf8'));
+const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'activation-config-readonly.json'), 'utf8'));
+const expectedPath = 'auditoria/loja-app-v5/CONTINUAR-LOJA-APP-V5.md';
+const project = config.project;
+if (!/^[a-f0-9-]{36}$/.test(project)) throw Error('Unexpected project identifier');
+const fingerprint = crypto.createHash('sha256').update(project + '\0').digest('hex');
+const source = fs.readFileSync(path.join(base, 'source', expectedPath), 'utf8').split('\n');
+const findings = scan.findings.map(f => {
+  const line = source[(f.line ?? 0) - 1] ?? '';
+  const match = f.file.endsWith('/' + expectedPath) && f.secretSha256 === fingerprint && ['RailwayApp', 'NpmToken'].includes(f.detector) && line.includes('railway deployment list -p ' + project);
+  return { detector: f.detector, file: expectedPath, line: f.line, secretSha256: f.secretSha256, classifiedAs: match ? 'PUBLIC_RAILWAY_PROJECT_IDENTIFIER' : 'NEEDS_REVIEW', evidence: match ? 'Fingerprint equals the read-only Railway project ID; exact source is the CLI -p project selector, not an auth token. No provider verification was attempted.' : 'No classification' };
+});
+const result = { reviewedAt: new Date().toISOString(), scannerExit: scan.exit, scannerError: scan.error, noExternalVerification: true, findings, unreviewed: findings.filter(f => f.classifiedAs === 'NEEDS_REVIEW').length, status: scan.exit === 183 && !scan.error && findings.length > 0 && findings.every(f => f.classifiedAs === 'PUBLIC_RAILWAY_PROJECT_IDENTIFIER') ? 'REVIEWED_NO_CREDENTIAL_FINDINGS' : 'NEEDS_REVIEW' };
+fs.writeFileSync(path.join(base, 'secrets-triage.json'), JSON.stringify(result, null, 2) + '\n');
+console.log(JSON.stringify({ status: result.status, scannerExit: result.scannerExit, falsePositives: result.findings.filter(f => f.classifiedAs === 'PUBLIC_RAILWAY_PROJECT_IDENTIFIER').length, unreviewed: result.unreviewed }));
+if (result.status !== 'REVIEWED_NO_CREDENTIAL_FINDINGS') process.exitCode = 1;

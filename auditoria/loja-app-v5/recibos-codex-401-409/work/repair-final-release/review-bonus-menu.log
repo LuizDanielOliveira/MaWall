@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: tracking exposes the real local notification preference without claiming external delivery
+ok 1 - tracking exposes the real local notification preference without claiming external delivery
+  ---
+  duration_ms: 330.0356
+  type: 'test'
+  ...
+# Subtest: notification timeout pauses while focused and disappears under sheets or payment
+ok 2 - notification timeout pauses while focused and disappears under sheets or payment
+  ---
+  duration_ms: 60.6654
+  type: 'test'
+  ...
+# Subtest: reopening a received review shows its actual stars without submitting again or inventing points
+ok 3 - reopening a received review shows its actual stars without submitting again or inventing points
+  ---
+  duration_ms: 113.145
+  type: 'test'
+  ...
+# Subtest: review failure keeps the same rating, payload and idempotency key on explicit retry
+ok 4 - review failure keeps the same rating, payload and idempotency key on explicit retry
+  ---
+  duration_ms: 138.0209
+  type: 'test'
+  ...
+# Subtest: reopening a completed review restores only its actual credited bonus
+ok 5 - reopening a completed review restores only its actual credited bonus
+  ---
+  duration_ms: 81.3363
+  type: 'test'
+  ...
+# Subtest: rating starts empty and crosses the positive/negative boundary by clearing tags
+ok 6 - rating starts empty and crosses the positive/negative boundary by clearing tags
+  ---
+  duration_ms: 1.9063
+  type: 'test'
+  ...
+# Subtest: only tags offered for this rating can be selected
+ok 7 - only tags offered for this rating can be selected
+  ---
+  duration_ms: 0.2242
+  type: 'test'
+  ...
+# Subtest: invalid draft cannot create a command
+ok 8 - invalid draft cannot create a command
+  ---
+  duration_ms: 0.1909
+  type: 'test'
+  ...
+# Subtest: uncertain retry body is a frozen snapshot, independent of later draft edits
+ok 9 - uncertain retry body is a frozen snapshot, independent of later draft edits
+  ---
+  duration_ms: 0.1981
+  type: 'test'
+  ...
+# Subtest: a remount recovers the same intent only for the same store and tracking token
+ok 10 - a remount recovers the same intent only for the same store and tracking token
+  ---
+  duration_ms: 0.2702
+  type: 'test'
+  ...
+# Subtest: receipt parser accepts actual server shape and rejects fabricated awards/PII
+ok 11 - receipt parser accepts actual server shape and rejects fabricated awards/PII
+  ---
+  duration_ms: 0.5856
+  type: 'test'
+  ...
+# Subtest: eligibility admits only the server boolean and the narrow existing receipt
+ok 12 - eligibility admits only the server boolean and the narrow existing receipt
+  ---
+  duration_ms: 2.1032
+  type: 'test'
+  ...
+# Subtest: received recovery uses the explicit read route, no command, account bearer or invented bonus
+ok 13 - received recovery uses the explicit read route, no command, account bearer or invented bonus
+  ---
+  duration_ms: 34.449
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2532.4875

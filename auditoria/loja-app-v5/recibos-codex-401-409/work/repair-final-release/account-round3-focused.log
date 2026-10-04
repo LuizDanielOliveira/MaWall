@@ -1,0 +1,316 @@
+TAP version 13
+# Subtest: SMS disabled offers visitor details explicitly, never an account or private network request
+ok 1 - SMS disabled offers visitor details explicitly, never an account or private network request
+  ---
+  duration_ms: 436.8978
+  type: 'test'
+  ...
+# Subtest: challenge acceptance and invalid OTP cannot become login; verification uses customer-login CAPTCHA
+ok 2 - challenge acceptance and invalid OTP cannot become login; verification uses customer-login CAPTCHA
+  ---
+  duration_ms: 305.2643
+  type: 'test'
+  ...
+# Subtest: an address can be added without products; retry after an unknown response keeps the command key
+ok 3 - an address can be added without products; retry after an unknown response keeps the command key
+  ---
+  duration_ms: 187.851
+  type: 'test'
+  ...
+# Subtest: a late private refresh from an unmounted Account screen cannot overwrite the next account
+ok 4 - a late private refresh from an unmounted Account screen cannot overwrite the next account
+  ---
+  duration_ms: 191.5055
+  type: 'test'
+  ...
+# Subtest: new phone/password accounts do not offer email resend; legacy recovery email remains usable
+ok 5 - new phone/password accounts do not offer email resend; legacy recovery email remains usable
+  ---
+  duration_ms: 330.2162
+  type: 'test'
+  ...
+# Subtest: OTP requests never create a session; private reads use only the verified Bearer and no cache
+ok 6 - OTP requests never create a session; private reads use only the verified Bearer and no cache
+  ---
+  duration_ms: 79.0552
+  type: 'test'
+  ...
+# Subtest: account recovery keeps canonical bytes and rejects missing/different identity without guest fallback
+ok 7 - account recovery keeps canonical bytes and rejects missing/different identity without guest fallback
+  ---
+  duration_ms: 19.2023
+  type: 'test'
+  ...
+# Subtest: TABLE recovery requires both the original QR context and account; anonymous TABLE stays anonymous
+ok 8 - TABLE recovery requires both the original QR context and account; anonymous TABLE stays anonymous
+  ---
+  duration_ms: 15.6155
+  type: 'test'
+  ...
+# Subtest: malformed account data fails at the boundary instead of rendering an invalid identity/date
+ok 9 - malformed account data fails at the boundary instead of rendering an invalid identity/date
+  ---
+  duration_ms: 1.5152
+  type: 'test'
+  ...
+# Subtest: authenticated history accepts legacy read-only rows and projects only bounded repeatable item choices
+ok 10 - authenticated history accepts legacy read-only rows and projects only bounded repeatable item choices
+  ---
+  duration_ms: 1.8553
+  type: 'test'
+  ...
+# Subtest: account history uses authenticated rows, active/previous cards and canonical replay lines without adopting device history
+ok 11 - account history uses authenticated rows, active/previous cards and canonical replay lines without adopting device history
+  ---
+  duration_ms: 462.97
+  type: 'test'
+  ...
+# Subtest: rating needs current server eligibility; another branch links to its own order and never repeats here
+ok 12 - rating needs current server eligibility; another branch links to its own order and never repeats here
+  ---
+  duration_ms: 237.7014
+  type: 'test'
+  ...
+# Subtest: legacy rows without repeatable lines stay readable; disabled review capability starts no review reads
+ok 13 - legacy rows without repeatable lines stay readable; disabled review capability starts no review reads
+  ---
+  duration_ms: 189.4013
+  type: 'test'
+  ...
+# Subtest: failed account read never substitutes local orders, and retry uses the authenticated source again
+ok 14 - failed account read never substitutes local orders, and retry uses the authenticated source again
+  ---
+  duration_ms: 157.9772
+  type: 'test'
+  ...
+# Subtest: switching account proof aborts late history and cannot restore the previous private list
+ok 15 - switching account proof aborts late history and cannot restore the previous private list
+  ---
+  duration_ms: 126.0495
+  type: 'test'
+  ...
+# Subtest: password login requires credentials and server success; CAPTCHA uses the customer action
+ok 16 - password login requires credentials and server success; CAPTCHA uses the customer action
+  ---
+  duration_ms: 454.4375
+  type: 'test'
+  ...
+# Subtest: phone/password signup records a presented notice without inventing consent or inheriting device identity
+ok 17 - phone/password signup records a presented notice without inventing consent or inheriting device identity
+  ---
+  duration_ms: 237.1129
+  type: 'test'
+  ...
+# Subtest: the checkout return callback only receives a server-authenticated session and owns navigation
+ok 18 - the checkout return callback only receives a server-authenticated session and owns navigation
+  ---
+  duration_ms: 175.6623
+  type: 'test'
+  ...
+# Subtest: unavailable required login does not offer a guest escape or claim the account is authenticated
+ok 19 - unavailable required login does not offer a guest escape or claim the account is authenticated
+  ---
+  duration_ms: 142.0387
+  type: 'test'
+  ...
+# Subtest: mail proof is removed from the URL and cannot become a table proof or persisted navigation state
+ok 20 - mail proof is removed from the URL and cannot become a table proof or persisted navigation state
+  ---
+  duration_ms: 0.9439
+  type: 'test'
+  ...
+# Subtest: unavailable recovery never claims mail was sent and never adopts an account
+ok 21 - unavailable recovery never claims mail was sent and never adopts an account
+  ---
+  duration_ms: 139.7911
+  type: 'test'
+  ...
+# Subtest: reset uses only the mail proof, clears the password, and requires a new credential login
+ok 22 - reset uses only the mail proof, clears the password, and requires a new credential login
+  ---
+  duration_ms: 125.1642
+  type: 'test'
+  ...
+# Subtest: an old credential response cannot replace the next account after leaving the screen
+ok 23 - an old credential response cannot replace the next account after leaving the screen
+  ---
+  duration_ms: 126.5089
+  type: 'test'
+  ...
+# Subtest: catalog id opaco preserva caixa e nao e resolvido por nome
+ok 24 - catalog id opaco preserva caixa e nao e resolvido por nome
+  ---
+  duration_ms: 2.9528
+  type: 'test'
+  ...
+# Subtest: builder reconhece contrato publicado, restante obrigatorio nao desaparece
+ok 25 - builder reconhece contrato publicado, restante obrigatorio nao desaparece
+  ---
+  duration_ms: 1.9027
+  type: 'test'
+  ...
+# Subtest: terceira metade conserva primeira e substitui segunda; remover conserva demais grupos
+ok 26 - terceira metade conserva primeira e substitui segunda; remover conserva demais grupos
+  ---
+  duration_ms: 3.2843
+  type: 'test'
+  ...
+# Subtest: papeis publicados escolhem tamanho sem depender da ordem ou do nome do grupo
+ok 27 - papeis publicados escolhem tamanho sem depender da ordem ou do nome do grupo
+  ---
+  duration_ms: 0.5053
+  type: 'test'
+  ...
+# Subtest: travessa G aplica 1,6 somente ao maior adicional; tamanho e acompanhamento seguem fixos
+ok 28 - travessa G aplica 1,6 somente ao maior adicional; tamanho e acompanhamento seguem fixos
+  ---
+  duration_ms: 2.0154
+  type: 'test'
+  ...
+# Subtest: opcao inexistente ou indisponivel nunca entra por toque
+ok 29 - opcao inexistente ou indisponivel nunca entra por toque
+  ---
+  duration_ms: 0.2494
+  type: 'test'
+  ...
+# Subtest: review limpa opcoes invisiveis/esgotadas, preserva quantidades e exige escolha obrigatoria nova
+ok 30 - review limpa opcoes invisiveis/esgotadas, preserva quantidades e exige escolha obrigatoria nova
+  ---
+  duration_ms: 0.6546
+  type: 'test'
+  ...
+# Subtest: sacola conserva ordem de metades real e nao altera linha canonica
+ok 31 - sacola conserva ordem de metades real e nao altera linha canonica
+  ---
+  duration_ms: 0.6487
+  type: 'test'
+  ...
+# Subtest: upsell usa ranking crescente, max4, disponivel e fora da sacola, curadoria preservada
+ok 32 - upsell usa ranking crescente, max4, disponivel e fora da sacola, curadoria preservada
+  ---
+  duration_ms: 1.0199
+  type: 'test'
+  ...
+# Subtest: guarda o pedido e devolve o mais novo primeiro
+ok 33 - guarda o pedido e devolve o mais novo primeiro
+  ---
+  duration_ms: 3.8009
+  type: 'test'
+  ...
+# Subtest: o mesmo token nao ocupa duas vagas
+ok 34 - o mesmo token nao ocupa duas vagas
+  ---
+  duration_ms: 0.561
+  type: 'test'
+  ...
+# Subtest: guarda no maximo cinco pedidos
+ok 35 - guarda no maximo cinco pedidos
+  ---
+  duration_ms: 0.8596
+  type: 'test'
+  ...
+# Subtest: pedido de outra loja nao aparece nesta
+ok 36 - pedido de outra loja nao aparece nesta
+  ---
+  duration_ms: 1.6826
+  type: 'test'
+  ...
+# Subtest: entrada sem token ou sem slug e descartada
+ok 37 - entrada sem token ou sem slug e descartada
+  ---
+  duration_ms: 0.4088
+  type: 'test'
+  ...
+# Subtest: conteudo corrompido nao derruba a tela
+ok 38 - conteudo corrompido nao derruba a tela
+  ---
+  duration_ms: 0.4113
+  type: 'test'
+  ...
+# Subtest: quantidade absurda e cortada antes de virar pedido
+ok 39 - quantidade absurda e cortada antes de virar pedido
+  ---
+  duration_ms: 0.4958
+  type: 'test'
+  ...
+# Subtest: aba anonima: nada quebra e nada e lembrado
+ok 40 - aba anonima: nada quebra e nada e lembrado
+  ---
+  duration_ms: 0.7562
+  type: 'test'
+  ...
+# Subtest: esquecer apaga a lista inteira
+ok 41 - esquecer apaga a lista inteira
+  ---
+  duration_ms: 0.615
+  type: 'test'
+  ...
+# Subtest: pedir de novo usa o preco de HOJE, nunca o guardado
+ok 42 - pedir de novo usa o preco de HOJE, nunca o guardado
+  ---
+  duration_ms: 2.2825
+  type: 'test'
+  ...
+# Subtest: repetir travessa cobra só a metade mais cara com multiplicador do tamanho atual e adicionais fixos
+ok 43 - repetir travessa cobra só a metade mais cara com multiplicador do tamanho atual e adicionais fixos
+  ---
+  duration_ms: 1.7153
+  type: 'test'
+  ...
+# Subtest: item que saiu do cardapio nao volta, e a tela sabe o nome dele
+ok 44 - item que saiu do cardapio nao volta, e a tela sabe o nome dele
+  ---
+  duration_ms: 0.3794
+  type: 'test'
+  ...
+# Subtest: complemento aposentado poe a linha em REVISAO, nao mudada na sacola
+ok 45 - complemento aposentado poe a linha em REVISAO, nao mudada na sacola
+  ---
+  duration_ms: 0.2717
+  type: 'test'
+  ...
+# Subtest: grupo que virou obrigatorio exige confirmacao, preservando o que vale
+ok 46 - grupo que virou obrigatorio exige confirmacao, preservando o que vale
+  ---
+  duration_ms: 0.237
+  type: 'test'
+  ...
+# Subtest: produto que nunca existiu neste cardapio nao vira linha
+ok 47 - produto que nunca existiu neste cardapio nao vira linha
+  ---
+  duration_ms: 0.2095
+  type: 'test'
+  ...
+# Subtest: o historico dentro do prazo volta, e o vencido volta vazio — na leitura
+ok 48 - o historico dentro do prazo volta, e o vencido volta vazio — na leitura
+  ---
+  duration_ms: 2.6666
+  type: 'test'
+  ...
+# Subtest: cada pedido novo renova o carimbo dos noventa dias
+ok 49 - cada pedido novo renova o carimbo dos noventa dias
+  ---
+  duration_ms: 0.3265
+  type: 'test'
+  ...
+# Subtest: o formato antigo (array cru) e aceito, e a proxima escrita envelopa
+ok 50 - o formato antigo (array cru) e aceito, e a proxima escrita envelopa
+  ---
+  duration_ms: 0.2565
+  type: 'test'
+  ...
+# Subtest: envelope sem carimbo legivel e tratado como vazio
+ok 51 - envelope sem carimbo legivel e tratado como vazio
+  ---
+  duration_ms: 0.2317
+  type: 'test'
+  ...
+1..51
+# tests 51
+# suites 0
+# pass 51
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3716.5396

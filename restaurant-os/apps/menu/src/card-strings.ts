@@ -30,7 +30,11 @@ export const tc = {
     backHint: "Código de segurança · nunca guardamos esse código.",
     brand: (name: string) => (({ visa: "Visa", master: "Mastercard", amex: "American Express", elo: "Elo", hipercard: "Hipercard" } as Record<string, string>)[name] ?? name.toUpperCase()),
     terms: (max: number) => max > 1 ? `Crédito · até ${max}x sem juros` : "Crédito · à vista",
-    confirm: "Confirmar dados do cartão", ready: "Cartão pronto para confirmar", change: "Alterar dados",
+    // "Cartão pronto" e nao "pronto para confirmar" (R5, revisao de UX M2): a
+    // pessoa ACABOU de confirmar, e a frase longa quebrava em 2 linhas a 360 px
+    // — com o titular embaixo a linha de status (role=status) dava 3, contra a
+    // regra das 2 linhas do dono. A cobranca so acontece no "Pagar" do rodape.
+    confirm: "Confirmar dados do cartão", ready: "Cartão pronto", change: "Alterar dados",
     confirmInstallment: (count: number, value: string) => `${count}x de ${value}`,
     confirmHint: "A cobrança acontece apenas ao confirmar o pedido.", back: "Voltar ao checkout",
   },

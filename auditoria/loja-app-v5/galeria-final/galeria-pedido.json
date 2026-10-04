@@ -1,0 +1,664 @@
+{
+  "artifactKind": "built-dist",
+  "fixture": "Actual built App and serve.mjs. Same-origin HTTP API fixtures + explicit Mapbox image double; no production, PG ledger or real provider writes.",
+  "facts": [
+    "initial tracking projection does not manufacture a notification",
+    "1p notification is produced by the next real authoritative GET transition",
+    "1p delivery tracking uses declared public courier/code/map and server timeline",
+    "1q form admitted by real GET eligibility and five-star draft is usable",
+    "review POST carries one immutable UUID/body, then declared response is lost after commit",
+    "unknown review recovers by GET receipt, without duplicate POST or loyalty promise",
+    "1r two device-local history cards hydrate public facts without phone lookup",
+    "reorder uses the current catalog price through App, never the historical total",
+    "1s public coupon lists server value and branch-timezone date",
+    "coupon action runs the actual App quote callback before navigation",
+    "all reads and actions are guest/device-local; no fabricated bearer or phone-based account lookup",
+    "actual final client tracking opts in to v5 on every history and engine read (paymentView=v2 is the R4 k2 contract)",
+    "no browser runtime exceptions"
+  ],
+  "requests": [
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "?receipt=points",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "?receipt=points",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "?receipt=points",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "rating": 5,
+        "tags": [
+          "SABOR"
+        ],
+        "comment": "Peixe muito bom!"
+      },
+      "key": "5dad12a0-40bf-42b8-b665-fec6da77cb6b",
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "?receipt=points",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/session",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/beacon",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "version": 1,
+        "kind": "funnel",
+        "rung": "cart"
+      },
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "fulfillment": "PICKUP",
+        "subtotalCents": 6400,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 2
+          }
+        ],
+        "cartSession": "final-order-session"
+      },
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/coupons",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/session",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "fulfillment": "PICKUP",
+        "subtotalCents": 6400,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 2
+          }
+        ],
+        "couponCode": "PUBLIC15",
+        "cartSession": "final-order-session"
+      },
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    }
+  ],
+  "captures": [
+    {
+      "state": "1p-tracking",
+      "screenshot": "fotos/1p-tracking-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [
+          {
+            "element": "<div.shop-notification> \"Saiu para entregaA caminho do seu endereço.\"",
+            "lines": 2
+          }
+        ],
+        "violations": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "fotos/1p-tracking-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [
+          {
+            "element": "<div.shop-notification> \"Saiu para entregaA caminho do seu endereço.\"",
+            "lines": 2
+          }
+        ],
+        "violations": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "fotos/1p-tracking-390-text200.png",
+      "mode": "text200",
+      "geometry": {
+        "rootFont": "32px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "fotos/1p-tracking-390-forced-colors.png",
+      "mode": "forced-colors",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(255, 255, 255)",
+        "dark": false,
+        "forcedColors": true,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "fotos/1p-tracking-390-desktop-1280.png",
+      "mode": "desktop",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 1280,
+        "scrollWidth": 1280,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1q-rating",
+      "screenshot": "fotos/1q-rating-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "state": "1q-rating",
+      "screenshot": "fotos/1q-rating-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "state": "extra-review-thanks",
+      "screenshot": "fotos/extra-review-thanks-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "state": "extra-review-thanks",
+      "screenshot": "fotos/extra-review-thanks-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "state": "1r-orders",
+      "screenshot": "fotos/1r-orders-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "state": "1r-orders",
+      "screenshot": "fotos/1r-orders-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "state": "1s-coupons",
+      "screenshot": "fotos/1s-coupons-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "state": "1s-coupons",
+      "screenshot": "fotos/1s-coupons-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    }
+  ],
+  "runtimeErrors": [],
+  "htmlSha256": "ed273bba27874e3d676114945977c7ba36f63a9ba1bcf4a472544380c9a8f50e",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "544cc57bd761afabc69de239300e8fccdcc4ae6521a1bd14fa975dba8e12981e",
+    "artifactHash": "f8e83c198ab9ec9e98b7705b12bf969969a824893ecea3193d4f5b0f4570b2db"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.53",
+    "revision": "@5af6e80f702cffe10645c6d6433668f011b739be",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.7"
+  },
+  "notificationText200": {
+    "notice": {
+      "x": 32,
+      "y": 20,
+      "width": 326,
+      "height": 302,
+      "top": 20,
+      "right": 358,
+      "bottom": 322,
+      "left": 32
+    },
+    "message": {
+      "x": 60,
+      "y": 156,
+      "width": 270,
+      "height": 142,
+      "top": 156,
+      "right": 330,
+      "bottom": 298,
+      "left": 60
+    },
+    "close": {
+      "x": 242,
+      "y": 44,
+      "width": 88,
+      "height": 88,
+      "top": 44,
+      "right": 330,
+      "bottom": 132,
+      "left": 242
+    },
+    "words": [
+      {
+        "word": "Saiu",
+        "fragments": 1
+      },
+      {
+        "word": "para",
+        "fragments": 1
+      },
+      {
+        "word": "entrega",
+        "fragments": 1
+      },
+      {
+        "word": "caminho",
+        "fragments": 1
+      },
+      {
+        "word": "endereço",
+        "fragments": 1
+      }
+    ],
+    "viewport": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "providerDouble": {
+    "served": [],
+    "unmapped": [],
+    "onlyDeviceProfile": true
+  },
+  "status": "PASS",
+  "cleanupErrors": []
+}

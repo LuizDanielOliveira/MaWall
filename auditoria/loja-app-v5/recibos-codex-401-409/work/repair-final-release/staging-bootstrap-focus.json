@@ -1,0 +1,24 @@
+{
+  "base": "0a7dcd073a73197028dad59885eab7f3a39df226",
+  "scope": "CAPTCHA typed configuration bootstrap regression and single input focus CSS",
+  "selected": [
+    {
+      "path": "restaurant-os/apps/menu/src/shop-accessibility.css"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/storefront-v5-blocks.css"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.config.spec.ts"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.config.ts"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.service.spec.ts"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.service.ts"
+    }
+  ]
+}

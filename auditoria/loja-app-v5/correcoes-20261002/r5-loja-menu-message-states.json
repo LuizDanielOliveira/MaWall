@@ -1,0 +1,4110 @@
+{
+  "status": "passed",
+  "gate": "menu-browser-quality (--only-message-states)",
+  "sourceSha": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+  "browser": "Chrome/154.0.8037.95",
+  "artifact": "apps/menu/dist",
+  "artifactFreshness": {
+    "builtAt": "2026-10-04T00:42:04.199Z",
+    "newestSourceAt": "2026-10-04T00:12:37.950Z",
+    "stale": false,
+    "staleByMinutes": 0,
+    "note": "artefato construido depois da ultima mudanca de fonte"
+  },
+  "failures": [],
+  "messageStates": [
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechado · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-hoje-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechado · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-hoje-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechado · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-hoje-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechado · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-hoje-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechado · abre amanhã às 06:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre amanhã às 06:00Veja o cardápio e peça quando \"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-amanha-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechado · abre amanhã às 06:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre amanhã às 06:00Veja o cardápio e peça quando \"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-amanha-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechado · abre domingo às 18:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre domingo às 18:00Veja o cardápio e peça quando\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-outro-dia-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechado · abre domingo às 18:00Veja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre domingo às 18:00Veja o cardápio e peça quando\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-outro-dia-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Pedidos pausados agoraVeja o cardápio e tente mais tarde.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Pedidos pausados agoraVeja o cardápio e tente mais tarde.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "pausada-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Pedidos pausados agoraVeja o cardápio e tente mais tarde.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Pedidos pausados agoraVeja o cardápio e tente mais tarde.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "pausada-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechado agoraVeja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-sem-horario-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechado agoraVeja o cardápio e peça quando abrir.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fechada-sem-horario-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Conferindo o horário da lojaVeja o cardápio enquanto isso.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Conferindo o horário da lojaVeja o cardápio enquanto isso.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "status-velho-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Conferindo o horário da lojaVeja o cardápio enquanto isso.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Conferindo o horário da lojaVeja o cardápio enquanto isso.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "status-velho-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Sem pedidos pelo site agoraVeja o cardápio ou fale com a loja.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Sem pedidos pelo site agoraVeja o cardápio ou fale com a loj\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "sem-pedidos-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Sem pedidos pelo site agoraVeja o cardápio ou fale com a loja.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Sem pedidos pelo site agoraVeja o cardápio ou fale com a loj\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "sem-pedidos-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 82,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "mesa-nao-achada-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 82,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "mesa-nao-achada-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 97,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "mesa-nao-achada-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-action> \"Não achamos esta mesa. Leia o QR de novo ou chame a equipe.T\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Tentar novamente\"",
+          "inset": 97,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "mesa-nao-achada-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Esta filial não aceita pedido na mesa.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Esta filial não aceita pedido na mesa.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "mesa-desligada-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Esta filial não aceita pedido na mesa.",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso> \"Esta filial não aceita pedido na mesa.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "mesa-desligada-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": 446,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 83,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "boas-vindas-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": 446,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 83,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "boas-vindas-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": 449,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 98,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "boas-vindas-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": 449,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 98,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "boas-vindas-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Prato artesanal numero 4",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 5",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 6",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 7",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": {
+          "left": 255,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62,
+          "against": "button"
+        }
+      ],
+      "shot": "sacola-no-topo-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Prato artesanal numero 4",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 5",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 6",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 7",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": {
+          "left": 255,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62,
+          "against": "button"
+        }
+      ],
+      "shot": "sacola-no-topo-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Prato artesanal numero 5",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 6",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 7",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 8",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": {
+          "left": 285,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62,
+          "against": "button"
+        }
+      ],
+      "shot": "sacola-no-topo-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Prato artesanal numero 5",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 6",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 7",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Prato artesanal numero 8",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": {
+          "left": 285,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-sticky__action.is-order> \"15\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-orderbar__btn> \"15Ver sacolaR$ 375,00R$ 375,00\"",
+          "inset": 16,
+          "height": 62,
+          "against": "button"
+        }
+      ],
+      "shot": "sacola-no-topo-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechado agoraVeja o cardápio e peça quando abrir.",
+        "blockedDeadPx": 14,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<p.shop-card__blocked> \"Loja fechada agora. Os pedidos voltam quando ela abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "cartao-fechado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechado agoraVeja o cardápio e peça quando abrir.",
+        "blockedDeadPx": 14,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-home-aviso.is-closed> \"Fechado agoraVeja o cardápio e peça quando abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<p.shop-card__blocked> \"Loja fechada agora. Os pedidos voltam quando ela abrir.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "cartao-fechado-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "cupom-vencido",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-coupon-refusal__why> \"Ficou 6 h na sacola sem pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--primary.shop-order__cta> \"ContinuarR$ 64,00R$ 64,00\"",
+          "inset": 18,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "cupom-vencido-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "cupom-vencido",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-coupon-refusal__why> \"Ficou 6 h na sacola sem pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--primary.shop-order__cta> \"ContinuarR$ 64,00R$ 64,00\"",
+          "inset": 18,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "cupom-vencido-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "cupom-vencido",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-coupon-refusal__why> \"Ficou 6 h na sacola sem pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-coupon-refusal__retry> \"Aplicar de novo\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--primary.shop-order__cta> \"ContinuarR$ 64,00R$ 64,00\"",
+          "inset": 20,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "cupom-vencido-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "cupom-vencido",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-coupon-refusal__why> \"Ficou 6 h na sacola sem pedido.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-coupon-refusal__retry> \"Aplicar de novo\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--primary.shop-order__cta> \"ContinuarR$ 64,00R$ 64,00\"",
+          "inset": 20,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "cupom-vencido-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas-tres-condicoes",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": 465,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 40,00 · 1º pedido · até 31/10\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 83,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "boas-vindas-tres-condicoes-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "boas-vindas-tres-condicoes",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": 449,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-welcome__terms> \"mínimo R$ 40,00 · 1º pedido · até 31/10\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-action> \"Usar este cupom\"",
+          "inset": 98,
+          "height": 58,
+          "against": "button"
+        }
+      ],
+      "shot": "boas-vindas-tres-condicoes-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "conta-exigida-unica",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-co__alter> \"Entrar\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+          "inset": 64,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--primary> \"Entrar para fazer o pedido·R$ 32,00R$ 32,00\"",
+          "inset": 19,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "conta-exigida-unica-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "conta-exigida-unica",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-co__alter> \"Entrar\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+          "inset": 79,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--primary> \"Entrar para fazer o pedido·R$ 32,00R$ 32,00\"",
+          "inset": 19,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "conta-exigida-unica-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "vitrine-banner",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<strong> \"30% OFF no primeiro pedido\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "vitrine-banner-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "vitrine-banner",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<strong> \"30% OFF no primeiro pedido\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "vitrine-banner-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "vitrine-banner",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<strong> \"30% OFF no primeiro pedido\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "vitrine-banner-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "vitrine-banner",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+          "lines": 1
+        },
+        {
+          "kind": "message",
+          "element": "<strong> \"30% OFF no primeiro pedido\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "vitrine-banner-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "clube-padrao",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Clube da Casa: cada R$ 1 vira 1 ponto",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Suco do Dia",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Lanches 12\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas 12\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches 22\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas 22\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Conhecer o Clube\"",
+          "inset": 14,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "clube-padrao-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "clube-padrao",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Clube da Casa: cada R$ 1 vira 1 ponto",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Suco do Dia",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches 22\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Conhecer o Clube\"",
+          "inset": 14,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "clube-padrao-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "clube-padrao",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Clube da Casa: cada R$ 1 vira 1 ponto",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Suco do Dia",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Lanches 12\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas 12\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches 22\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas 22\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Conhecer o Clube\"",
+          "inset": 14,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "clube-padrao-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "clube-padrao",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Clube da Casa: cada R$ 1 vira 1 ponto",
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Suco do Dia",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches 22\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Conhecer o Clube\"",
+          "inset": 14,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "clube-padrao-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fotos-reserva",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fotos-reserva-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fotos-reserva",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fotos-reserva-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "fotos-reserva",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item> \"Bebidas2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fotos-reserva-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "fotos-reserva",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [
+          {
+            "name": "Sanduiche Simples",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Burger da Casa",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          },
+          {
+            "name": "Refrigerante Lata",
+            "heartOverDiscPx2": 0,
+            "ghostOutsidePx": 0
+          }
+        ],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+          "inset": 15,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "fotos-reserva-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-cartao-recusado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com Pix ou outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 100,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-cartao-recusado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-cartao-recusado",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com Pix ou outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 100,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-cartao-recusado-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-cartao-recusado",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com Pix ou outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 115,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-cartao-recusado-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-cartao-recusado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com Pix ou outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 115,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-cartao-recusado-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-recusado-sem-pix",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 100,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-recusado-sem-pix-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-recusado-sem-pix",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 100,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-recusado-sem-pix-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-recusado-sem-pix",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 115,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-recusado-sem-pix-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-recusado-sem-pix",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Pedir de novo\"",
+          "inset": 115,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-recusado-sem-pix-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-aceito",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pedido aceitoA loja confirmou.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-aceito-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-aceito",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pedido aceitoA loja confirmou.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-aceito-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-em-preparo",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Em preparoA cozinha já começou.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-em-preparo-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-em-preparo",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Em preparoA cozinha já começou.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-em-preparo-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-pronto",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pedido prontoJá saiu da cozinha.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-pronto-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-pronto",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pedido prontoJá saiu da cozinha.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-pronto-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-pronto-retirar",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pronto para retirarPode buscar no balcão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__refresh> \"Atualizar pedido\"",
+          "inset": 17,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-pronto-retirar-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-pronto-retirar",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pronto para retirarPode buscar no balcão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__refresh> \"Atualizar pedido\"",
+          "inset": 17,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-pronto-retirar-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-saiu-para-entrega",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Saiu para entregaA caminho do seu endereço.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-saiu-para-entrega-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-saiu-para-entrega",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Saiu para entregaA caminho do seu endereço.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-saiu-para-entrega-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-saiu-para-entrega",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Saiu para entregaA caminho do seu endereço.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-saiu-para-entrega-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-saiu-para-entrega",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Saiu para entregaA caminho do seu endereço.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-saiu-para-entrega-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-entregue",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pedido entregueBom apetite!\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 72,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-entregue-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-entregue",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pedido entregueBom apetite!\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-entregue-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-recusado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Fale com o restaurante para entender.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"A loja não pôde aceitarVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 72,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-recusado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-recusado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Fale com o restaurante para entender.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"A loja não pôde aceitarVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-recusado-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-cancelado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Fale com o restaurante para entender e resolver.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"O pedido foi canceladoVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 72,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-cancelado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-cancelado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Fale com o restaurante para entender e resolver.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"O pedido foi canceladoVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-cancelado-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-expirado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Se ainda quiser, faça um novo pedido.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Sem resposta da lojaVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 69,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 72,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-expirado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-expirado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Se ainda quiser, faça um novo pedido.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Sem resposta da lojaVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+          "inset": 87,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-expirado-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-cartao-recusado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com Pix ou outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Cartão recusadoVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Fazer outro pedido\"",
+          "inset": 80,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-cartao-recusado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-cartao-recusado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Nada foi cobrado. Peça de novo com Pix ou outro cartão.\"",
+          "lines": 2
+        },
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Cartão recusadoVeja abaixo o que fazer.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__cta> \"Fazer outro pedido\"",
+          "inset": 95,
+          "height": 60,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-cartao-recusado-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-mesa-pronto",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pronto para servirJá saiu da cozinha.\"",
+          "lines": 2
+        }
+      ],
+      "shot": "aviso-mesa-pronto-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "aviso-mesa-pronto",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<div.shop-notification> \"Pronto para servirJá saiu da cozinha.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "aviso-mesa-pronto-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-sem-conexao",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Você está sem conexão. Mostramos a última atualização recebi\"",
+          "lines": 2
+        }
+      ],
+      "shot": "acompanhamento-sem-conexao-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-sem-conexao",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Você está sem conexão. Mostramos a última atualização recebi\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-sem-conexao-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-desatualizado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Não conseguimos atualizar agora. As informações abaixo são d\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__refresh> \"Atualizar pedido\"",
+          "inset": 17,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-desatualizado-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-desatualizado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Não conseguimos atualizar agora. As informações abaixo são d\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__refresh> \"Atualizar pedido\"",
+          "inset": 17,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-desatualizado-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-link-indisponivel",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Este link de pedido não está disponível.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__refresh> \"Atualizar pedido\"",
+          "inset": 17,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-link-indisponivel-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "acompanhamento-link-indisponivel",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Este link de pedido não está disponível.\"",
+          "lines": 1
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-order__refresh> \"Atualizar pedido\"",
+          "inset": 17,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+          "inset": 84,
+          "height": 52,
+          "against": "button"
+        }
+      ],
+      "shot": "acompanhamento-link-indisponivel-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "conta-clube-fora",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Não foi possível consultar seu Clube. Tente novamente.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-club__retry> \"Tentar novamente\"",
+          "inset": 17,
+          "height": 45,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus endereçosAdicione Casa, Trabalho ou outro endereço\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Formas de pagamentoConsulte a disponibilidade de cartões sal\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"NotificaçõesAvisos do pedido neste aparelho\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus pedidosSeu histórico nesta rede\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Editar meu nomeComo você quer ser chamado\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Acesso e recuperaçãoE-mail confirmado para recuperar sua sen\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Ajuda e contatoFale com a loja sobre seu pedido\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        }
+      ],
+      "shot": "conta-clube-fora-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "conta-clube-fora",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Não foi possível consultar seu Clube. Tente novamente.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-club__retry> \"Tentar novamente\"",
+          "inset": 17,
+          "height": 45,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus endereçosAdicione Casa, Trabalho ou outro endereço\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Formas de pagamentoConsulte a disponibilidade de cartões sal\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"NotificaçõesAvisos do pedido neste aparelho\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus pedidosSeu histórico nesta rede\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Editar meu nomeComo você quer ser chamado\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Acesso e recuperaçãoE-mail confirmado para recuperar sua sen\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Ajuda e contatoFale com a loja sobre seu pedido\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        }
+      ],
+      "shot": "conta-clube-fora-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "conta-clube-fora",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Não foi possível consultar seu Clube. Tente novamente.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-club__retry> \"Tentar novamente\"",
+          "inset": 17,
+          "height": 45,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus endereçosAdicione Casa, Trabalho ou outro endereço\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Formas de pagamentoConsulte a disponibilidade de cartões sal\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"NotificaçõesAvisos do pedido neste aparelho\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus pedidosSeu histórico nesta rede\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Editar meu nomeComo você quer ser chamado\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Acesso e recuperaçãoE-mail confirmado para recuperar sua sen\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Ajuda e contatoFale com a loja sobre seu pedido\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        }
+      ],
+      "shot": "conta-clube-fora-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "conta-clube-fora",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "message",
+          "element": "<p> \"Não foi possível consultar seu Clube. Tente novamente.\"",
+          "lines": 2
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-club__retry> \"Tentar novamente\"",
+          "inset": 17,
+          "height": 45,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus endereçosAdicione Casa, Trabalho ou outro endereço\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Formas de pagamentoConsulte a disponibilidade de cartões sal\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"NotificaçõesAvisos do pedido neste aparelho\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Meus pedidosSeu histórico nesta rede\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Editar meu nomeComo você quer ser chamado\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Acesso e recuperaçãoE-mail confirmado para recuperar sua sen\"",
+          "inset": 16,
+          "height": 101,
+          "against": "card"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-account__row> \"Ajuda e contatoFale com a loja sobre seu pedido\"",
+          "inset": 16,
+          "height": 78,
+          "against": "card"
+        }
+      ],
+      "shot": "conta-clube-fora-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "cupons-codigo",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 16,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+          "inset": 8,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 12,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "cupons-codigo-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "cupons-codigo",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 16,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+          "inset": 8,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 12,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "cupons-codigo-360-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "cupons-codigo",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 16,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+          "inset": 8,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 12,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "cupons-codigo-390-claro.png",
+      "violations": []
+    },
+    {
+      "state": "cupons-codigo",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null
+      },
+      "measured": [
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 16,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+          "inset": 8,
+          "height": 44,
+          "against": "button"
+        },
+        {
+          "kind": "button",
+          "element": "<button> \"Aplicar\"",
+          "inset": 12,
+          "height": 44,
+          "against": "button"
+        }
+      ],
+      "shot": "cupons-codigo-390-escuro.png",
+      "violations": []
+    },
+    {
+      "state": "checkout-200-cartao",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null,
+        "reflow": {
+          "clientWidth": 345,
+          "scrollWidth": 345,
+          "offenders": [
+            "<input type=text.> pai .shop-honeypot opacidade 1 [32, 410]"
+          ]
+        }
+      },
+      "measured": [],
+      "shot": "checkout-200-cartao-360-claro.png",
+      "violations": []
+    },
+    {
+      "state": "checkout-200-cartao",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "blockedDeadPx": null,
+        "thumbs": [],
+        "panelHeight": null,
+        "bag": null,
+        "reflow": {
+          "clientWidth": 375,
+          "scrollWidth": 375,
+          "offenders": [
+            "<input type=text.> pai .shop-honeypot opacidade 1 [32, 410]"
+          ]
+        }
+      },
+      "measured": [],
+      "shot": "checkout-200-cartao-390-escuro.png",
+      "violations": []
+    }
+  ]
+}

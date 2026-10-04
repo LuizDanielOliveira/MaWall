@@ -1,0 +1,2203 @@
+{
+  "schema": 1,
+  "kind": "Local fixture reference gallery, not production/external homologation",
+  "canvas": "docs/mockups/loja-app-v5/Loja App - Telas.dc.html",
+  "artifact": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "7a97159c87943aa3b1a762a4304e6499eff702748f16901fa287c7888a629166",
+    "artifactHash": "6bc0fef411614021b14898d844062affef2d16ea8fb721ef6ce6f858329d1db5",
+    "htmlSha256": "6fc69d359afc05ef6568e6727667e27ff83f8e22ac574ad80b4bc766c23060f9"
+  },
+  "screens": [
+    {
+      "id": "1a",
+      "title": "Home · Capa da filial",
+      "files": {
+        "light": "fotos/S1-capa-390.png",
+        "dark": "fotos/S1-capa-390-dark.png",
+        "desktop": "fotos/S1-desktop-1280.png",
+        "text200": "fotos/S1-capa-390-text200.png",
+        "forcedColors": "fotos/S1-capa-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "9a50e46ea35970345e27a52220faa37ece8872f465679ead305e93ba30dadf4f",
+        "dark": "fc39fb0ce6fabe61c1fda628ba90c449b80ea5b7c6201819780ac8abe8fd5cd8",
+        "desktop": "a5ad9470f487d6966787f65e8ce80d0cd733017b3150e9f6e1eae7111ab8642e",
+        "text200": "8db99154b9d64185564c3dbe86e221892f7e179e9b963f36f4ce5555555e6b65",
+        "forcedColors": "dcdf87f946a61d08857881b78ed102cb42d4c5fa65a56138a0bbdda06ec11530"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 187.5,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 349,
+                "bottom": 334,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 161.5,
+            "height": 44,
+            "top": 290,
+            "right": 187.5,
+            "bottom": 334,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 187.5,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 349,
+                "bottom": 334,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 161.5,
+            "height": 44,
+            "top": 290,
+            "right": 187.5,
+            "bottom": 334,
+            "left": 26
+          }
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1265,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 923.34375,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1076.671875,
+                "bottom": 219.1875,
+                "left": 923.34375
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 1076.671875,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1230,
+                "bottom": 219.1875,
+                "left": 1076.671875
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 923.34375,
+            "y": 175.1875,
+            "width": 153.328125,
+            "height": 44,
+            "top": 175.1875,
+            "right": 1076.671875,
+            "bottom": 219.1875,
+            "left": 923.34375
+          }
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 52,
+                "y": 886.375,
+                "width": 135.5,
+                "height": 88,
+                "top": 886.375,
+                "right": 187.5,
+                "bottom": 974.375,
+                "left": 52
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 886.375,
+                "width": 135.5,
+                "height": 88,
+                "top": 886.375,
+                "right": 323,
+                "bottom": 974.375,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 52,
+            "y": 886.375,
+            "width": 135.5,
+            "height": 88,
+            "top": 886.375,
+            "right": 187.5,
+            "bottom": 974.375,
+            "left": 52
+          }
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 187.5,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 349,
+                "bottom": 334,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 161.5,
+            "height": 44,
+            "top": 290,
+            "right": 187.5,
+            "bottom": 334,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "galeria-S1.json",
+      "limit": null
+    },
+    {
+      "id": "1b",
+      "title": "Home · Promo primeiro, grade",
+      "files": {
+        "light": "fotos/S1-promo-390.png",
+        "dark": "fotos/S1-promo-390-dark.png",
+        "text200": "fotos/S1-promo-390-text200.png",
+        "forcedColors": "fotos/S1-promo-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "957c3643d2fa02982372200f1865127f0452b1dee036249a8dd31472b71c3012",
+        "dark": "227e7ad1872f8f3bb16e6db53b6618dca12cd73464beeae23cde4605d105018a",
+        "text200": "63a36c5634404086571ae29be35dfa970dff4d3052bffcf4edf22265e33bfc4c",
+        "forcedColors": "15e6fa20d43d4f8dd5e7bc745474224cc83c04d4557ab920ba62e8d823b2c3ad"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 453,
+                "width": 161.5,
+                "height": 44,
+                "top": 453,
+                "right": 187.5,
+                "bottom": 497,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 453,
+                "width": 161.5,
+                "height": 44,
+                "top": 453,
+                "right": 349,
+                "bottom": 497,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 453,
+            "width": 161.5,
+            "height": 44,
+            "top": 453,
+            "right": 187.5,
+            "bottom": 497,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 453,
+                "width": 161.5,
+                "height": 44,
+                "top": 453,
+                "right": 187.5,
+                "bottom": 497,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 453,
+                "width": 161.5,
+                "height": 44,
+                "top": 453,
+                "right": 349,
+                "bottom": 497,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 453,
+            "width": 161.5,
+            "height": 44,
+            "top": 453,
+            "right": 187.5,
+            "bottom": 497,
+            "left": 26
+          }
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 52,
+                "y": 1179.59375,
+                "width": 135.5,
+                "height": 88,
+                "top": 1179.59375,
+                "right": 187.5,
+                "bottom": 1267.59375,
+                "left": 52
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 1179.59375,
+                "width": 135.5,
+                "height": 88,
+                "top": 1179.59375,
+                "right": 323,
+                "bottom": 1267.59375,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 52,
+            "y": 1179.59375,
+            "width": 135.5,
+            "height": 88,
+            "top": 1179.59375,
+            "right": 187.5,
+            "bottom": 1267.59375,
+            "left": 52
+          }
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 455,
+                "width": 161.5,
+                "height": 44,
+                "top": 455,
+                "right": 187.5,
+                "bottom": 499,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 455,
+                "width": 161.5,
+                "height": 44,
+                "top": 455,
+                "right": 349,
+                "bottom": 499,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 455,
+            "width": 161.5,
+            "height": 44,
+            "top": 455,
+            "right": 187.5,
+            "bottom": 499,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "galeria-S1.json",
+      "limit": null
+    },
+    {
+      "id": "1c",
+      "title": "Pop-up de cupom na entrada",
+      "files": {
+        "light": "fotos/S1-welcome-390.png",
+        "dark": "fotos/S1-welcome-390-dark.png",
+        "text200": "fotos/S1-welcome-390-text200.png",
+        "forcedColors": "fotos/S1-welcome-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "8855704005bf696a39b3e1e9e4fdf57dd0618a67e3a57125fe60892a8c11b7fb",
+        "dark": "998894e6bc7e9e75bdc6e9ee85ccaab3f2070119193282636b475302c3c09042",
+        "text200": "099f8136f886830c05351fa8c59d0dfae1cfbbbebcac99a8bfaf6dee7f28d1ec",
+        "forcedColors": "19379015df54f0aea0582925184305877733fc86a5370a8418f8e71db4e6f385"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 195,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 364,
+                "bottom": 334,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 169,
+            "height": 44,
+            "top": 290,
+            "right": 195,
+            "bottom": 334,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 195,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 364,
+                "bottom": 334,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 169,
+            "height": 44,
+            "top": 290,
+            "right": 195,
+            "bottom": 334,
+            "left": 26
+          }
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 52,
+                "y": 886.375,
+                "width": 143,
+                "height": 88,
+                "top": 886.375,
+                "right": 195,
+                "bottom": 974.375,
+                "left": 52
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 886.375,
+                "width": 143,
+                "height": 88,
+                "top": 886.375,
+                "right": 338,
+                "bottom": 974.375,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 52,
+            "y": 886.375,
+            "width": 143,
+            "height": 88,
+            "top": 886.375,
+            "right": 195,
+            "bottom": 974.375,
+            "left": 52
+          }
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 195,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 364,
+                "bottom": 334,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 169,
+            "height": 44,
+            "top": 290,
+            "right": 195,
+            "bottom": 334,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "galeria-S1.json",
+      "limit": null
+    },
+    {
+      "id": "1d",
+      "title": "Trocar filial",
+      "files": {
+        "light": "fotos/S1-branches-390.png",
+        "dark": "fotos/S1-branches-390-dark.png"
+      },
+      "sha256": {
+        "light": "1c21eb4b13288cd4302c04742439753212d2bc2116bd118aef4a0ac9d9aa772e",
+        "dark": "4d9461c5c29c81cbfe19fcd25ed17f4c7ee784da9bd5ca1121c332246d4922f7"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 195,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 364,
+                "bottom": 334,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 169,
+            "height": 44,
+            "top": 290,
+            "right": 195,
+            "bottom": 334,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 195,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 364,
+                "bottom": 334,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 169,
+            "height": 44,
+            "top": 290,
+            "right": 195,
+            "bottom": 334,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "galeria-S1.json",
+      "limit": null
+    },
+    {
+      "id": "1e",
+      "title": "Filial fechada · aviso de duas linhas",
+      "files": {
+        "light": "fotos/S1-closed-390.png",
+        "dark": "fotos/S1-closed-390-dark.png"
+      },
+      "sha256": {
+        "light": "7fd1e7b62c09a1022f45129d0a62b31c0c0332da6c9152dfe434ce1437b2a433",
+        "dark": "43adca2e1cd89150715799fe30388876fa6cb7cf9c22bc4bb913576a65353007"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 187.5,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 349,
+                "bottom": 334,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 161.5,
+            "height": 44,
+            "top": 290,
+            "right": 187.5,
+            "bottom": 334,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 187.5,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 187.5,
+                "y": 290,
+                "width": 161.5,
+                "height": 44,
+                "top": 290,
+                "right": 349,
+                "bottom": 334,
+                "left": 187.5
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 161.5,
+            "height": 44,
+            "top": 290,
+            "right": 187.5,
+            "bottom": 334,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "galeria-S1.json",
+      "limit": "Substitui \"pedir para depois\": o agendamento saiu por decisão do dono (02/10); a loja fechada mostra \"Fechado · abre hoje às 18:00 / Veja o cardápio e peça quando abrir.\""
+    },
+    {
+      "id": "1f",
+      "title": "Produto · página cheia",
+      "files": {
+        "light": "fotos/S2-product-page-clean-390.png",
+        "dark": "fotos/S2-product-page-clean-390-dark.png",
+        "desktop": "fotos/S2-product-page-clean-390-desktop-1280.png"
+      },
+      "sha256": {
+        "light": "1d023a43dc94e277223b035aec2e39f12211e5f4de4e86710e009417a7454b94",
+        "dark": "267f5fff219999574ec21537c932a29b8ffa11e7d90f3fc2cf32b3706e577a94",
+        "desktop": "89e76694035a7394cef97a9fb4ec5d86db12a74eb0d82f704edd2be32032a549"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1280,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 938.34375,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1091.671875,
+                "bottom": 219.1875,
+                "left": 938.34375
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 1091.671875,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1245,
+                "bottom": 219.1875,
+                "left": 1091.671875
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 938.34375,
+            "y": 175.1875,
+            "width": 153.328125,
+            "height": 44,
+            "top": 175.1875,
+            "right": 1091.671875,
+            "bottom": 219.1875,
+            "left": 938.34375
+          }
+        }
+      },
+      "evidence": "galeria-S2.json",
+      "limit": null
+    },
+    {
+      "id": "1g",
+      "title": "Produto · gaveta sobre o cardápio",
+      "files": {
+        "light": "fotos/S2-product-sheet-clean-390.png",
+        "dark": "fotos/S2-product-sheet-clean-390-dark.png"
+      },
+      "sha256": {
+        "light": "2fd25ade11c3f613951195292d1ca51a026874faa6d708888004d123db10d077",
+        "dark": "a6e94177197959df1493dcadbbd189a1106b318d1c5fa08b6803de8613ff530d"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 195,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 364,
+                "bottom": 334,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 169,
+            "height": 44,
+            "top": 290,
+            "right": 195,
+            "bottom": 334,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 195,
+                "bottom": 334,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 290,
+                "width": 169,
+                "height": 44,
+                "top": 290,
+                "right": 364,
+                "bottom": 334,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 290,
+            "width": 169,
+            "height": 44,
+            "top": 290,
+            "right": 195,
+            "bottom": 334,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "galeria-S2.json",
+      "limit": null
+    },
+    {
+      "id": "1h",
+      "title": "Monte sua travessa · meio a meio",
+      "files": {
+        "light": "fotos/S2-builder-390.png",
+        "dark": "fotos/S2-builder-390-dark.png"
+      },
+      "sha256": {
+        "light": "72e6d6d95b962dd9a62eac93e6aecc09013f26183e3d01cc8ac295605557b1bc",
+        "dark": "facec5f3d245b0de8e4c61827d1ce03d65324e869b72be4e047ddf8e2e46137f"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S2.json",
+      "limit": null
+    },
+    {
+      "id": "1i",
+      "title": "Sacola · cupom + peça também",
+      "files": {
+        "light": "fotos/S2-cart-coupon-390.png",
+        "dark": "fotos/S2-cart-coupon-390-dark.png"
+      },
+      "sha256": {
+        "light": "ea3635cb44e535124ec871dc4028bd34cdc95f4491cd938ff0a9624f71dce5c8",
+        "dark": "670e84e3553ea964a792a9137037f64d253dd5e5200277fd137dfd84a693bbec"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S2.json",
+      "limit": "O \"desfazer\" da sacola saiu no #408 (01/10, decisão S31 do dono); a remoção de item só é anunciada. A foto é a sacola com o cupom aplicado."
+    },
+    {
+      "id": "1j",
+      "title": "Checkout · página única",
+      "files": {
+        "light": "fotos/S3a-checkout-single-mobile-checkout-ready.png",
+        "dark": "fotos/S3a-checkout-single-mobile-checkout-ready-dark.png",
+        "desktop": "fotos/S3a-checkout-single-mobile-checkout-ready-desktop-1280.png",
+        "text200": "fotos/S3a-checkout-single-mobile-checkout-ready-text200.png",
+        "forcedColors": "fotos/S3a-checkout-single-mobile-checkout-ready-forced-colors.png"
+      },
+      "sha256": {
+        "light": "c5edcf9ce8bd840a2872c2351b88a63e22a4ff3d5e613dabca413e69a33a470b",
+        "dark": "6f34e0a6d22d013937af06aff3b89ce81ccbdc2024d9c0a8c754ef846f3ac2c5",
+        "desktop": "fd639ec5beb04553af2227d73c86ab43661a49576da9817906de722df7dd8b42",
+        "text200": "104289d3c8b0e75366f129394dab37f6f353a97d52440db951c4efedc9d3bcae",
+        "forcedColors": "183af85cba8c34dfdac886e60f6b987a751129ee39cedb7e9cb236bc2a658b6d"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1265,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 409,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S3a.json",
+      "limit": "Sem caixa de aceite: desde a R3 o aviso de privacidade (2026-10-02) é um link que abre o texto. O cartão aparece resumido depois de confirmado na página própria."
+    },
+    {
+      "id": "1k",
+      "title": "Checkout · na mesa",
+      "files": {
+        "light": "fotos/1k-TABLE-checkout.png",
+        "dark": "fotos/1k-TABLE-checkout-dark.png"
+      },
+      "sha256": {
+        "light": "ff11e5e7571c8d0d140a4ba5dfbe716bd65393f375c6004fd2679d462a3e86ba",
+        "dark": "2e0551202ce5cd25cdfeec57487f3f648d6754cdf7988800b6f60e078ea7d06e"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-mesa.json",
+      "limit": "Mesa não aceita agendamento (D26) e o agendamento saiu de vez em 02/10."
+    },
+    {
+      "id": "1l",
+      "title": "Checkout · etapas 1/3",
+      "files": {
+        "light": "fotos/S3a-checkout-steps-mobile-receive.png",
+        "dark": "fotos/S3a-checkout-steps-mobile-receive-dark.png"
+      },
+      "sha256": {
+        "light": "53e0c71401295e778ea0bc184c22e8ac27dc8d6c00fa813791d5ef28f14526f9",
+        "dark": "58f6d2a2c9bb7137f79cd48b2c81ccf0e032d19c72876217f3930006fb0ce539"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S3a.json",
+      "limit": null
+    },
+    {
+      "id": "1m",
+      "title": "Etapas 2/3 · cartão confirmado",
+      "files": {
+        "light": "fotos/S3a-checkout-steps-mobile-payment-confirmed.png",
+        "dark": "fotos/S3a-checkout-steps-mobile-payment-confirmed-dark.png"
+      },
+      "sha256": {
+        "light": "efe56d932a1a8c32e2a7e6cca6924de4f4755b264658b17341b94a7853d70a5d",
+        "dark": "ab3089dde6627816962762e93b2948d9158e6a6e6144c0937327c9f42c7bbc0e"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S3a.json",
+      "limit": "A confirmação visual não tokeniza nem cobra. Desde a R3 o editor do cartão fica oculto no checkout depois de confirmar (o recolhimento do desenho); o desvio antigo, campos seguros visíveis, acabou."
+    },
+    {
+      "id": "1n",
+      "title": "Etapas 3/3 · revisão",
+      "files": {
+        "light": "fotos/S3a-checkout-steps-mobile-review-ready.png",
+        "dark": "fotos/S3a-checkout-steps-mobile-review-ready-dark.png"
+      },
+      "sha256": {
+        "light": "cdbf08257c4615756f14d31dd06638cd0b77126786b21f02207b14e16e82e0be",
+        "dark": "32dd70e9d82218fde08193a4b500213ac28aa9ab9730c4511e0f3920572a8d17"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S3a.json",
+      "limit": "Revisão alcançada pelos controles reais; \"Alterar\" do pagamento volta à etapa 2 sem remontar os campos seguros."
+    },
+    {
+      "id": "1o",
+      "title": "Pix · código para pagamento",
+      "files": {
+        "light": "fotos/CAP-PIX-isolated-recovered.png",
+        "dark": "fotos/CAP-PIX-isolated-recovered-dark.png"
+      },
+      "sha256": {
+        "light": "a4da7b2a336512c87cb789fa0d90e2066dc405b693f8a350fab69d2d26d8d030",
+        "dark": "5e5171de4a651e5d10a6f6572cdada41c52b39619782bfddaab5823893e0ea5b"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-pix.json",
+      "limit": "API/PSP declarados; imagem QR gerada na fixture a partir do mesmo payload Pix não pagável. A prova confere imagem carregada e cópia desse payload, sem alegar homologação do PSP."
+    },
+    {
+      "id": "1p",
+      "title": "Pedido em andamento + aviso",
+      "files": {
+        "light": "fotos/1p-tracking-390.png",
+        "dark": "fotos/1p-tracking-390-dark.png",
+        "desktop": "fotos/1p-tracking-390-desktop-1280.png",
+        "text200": "fotos/1p-tracking-390-text200.png",
+        "forcedColors": "fotos/1p-tracking-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "25666e728a8eaec72c581bfe68b63f9bfe62f029a6d153429bb30cac83a890c6",
+        "dark": "a17e3910e246eb1bdb8aee3fb0d10df0104ed3315895915001d6f198bf8fff7f",
+        "desktop": "66533657df7ea5339cc93cf6f339fc712518789deb4509b6c4231dbdb7eb2635",
+        "text200": "96fe561969ef21bc688234601018ce74e80e0415e1f894669e3be7d69c0277e0",
+        "forcedColors": "84a5a2308e368bc7456e79c6c6da8670fcdb398f1a6525099457c94846a711c0"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1280,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-pedido.json",
+      "limit": null
+    },
+    {
+      "id": "1q",
+      "title": "Avaliar pedido",
+      "files": {
+        "light": "fotos/1q-rating-390.png",
+        "dark": "fotos/1q-rating-390-dark.png"
+      },
+      "sha256": {
+        "light": "f4cd7e719edff40991fc50fee1973c06f0d1043f9720aa9126910fc62db6b49c",
+        "dark": "ee9a0e07c42ac768ba4c22062b9cc976ee87463879bcb266abd7266505b0ef43"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-pedido.json",
+      "limit": null
+    },
+    {
+      "id": "1r",
+      "title": "Meus pedidos",
+      "files": {
+        "light": "fotos/1r-orders-390.png",
+        "dark": "fotos/1r-orders-390-dark.png"
+      },
+      "sha256": {
+        "light": "9aeed7c5c24e9cbe13575a89d54116c1ec7cf00a0c3f4eb0336ce33e5855eb10",
+        "dark": "abd88658c6be5b17d8dcb103b6aced18475daea061865d4875a4ba3307b7d403"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-pedido.json",
+      "limit": null
+    },
+    {
+      "id": "1s",
+      "title": "Cupons e ofertas",
+      "files": {
+        "light": "fotos/1s-coupons-390.png",
+        "dark": "fotos/1s-coupons-390-dark.png"
+      },
+      "sha256": {
+        "light": "db38f9ae1145f72fb1eb07e55716d67ee7c15c0c20b68c653ef6e3ac1924bfd6",
+        "dark": "3d43b477f1a93cf8613452d264a6f5543a7873c5f0d61b9a80bda92ed5f45e9f"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-pedido.json",
+      "limit": null
+    },
+    {
+      "id": "1t",
+      "title": "Minha conta (entrada com senha)",
+      "files": {
+        "light": "fotos/S5-account-390.png",
+        "dark": "fotos/S5-account-390-dark.png"
+      },
+      "sha256": {
+        "light": "f3be94afc0d762e4f7086bcf83f0d0d51dabfe637acc5f7c2504ab3a027c74bc",
+        "dark": "8a77135e45f17d45722cf85fb075b44264f1503e21aae156fe488c9e6fabf3b7"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-conta.json",
+      "limit": "Substitui o perfil local por telefone: a conta entra com telefone e senha (decisão do dono de 02/10). Conta, Clube e linhas vêm de servidor de contas declarado; nenhum login real."
+    },
+    {
+      "id": "1u",
+      "title": "Entrar com telefone e senha",
+      "files": {
+        "light": "fotos/S5-password-entry-390.png",
+        "dark": "fotos/S5-password-entry-390-dark.png"
+      },
+      "sha256": {
+        "light": "813dac5f030dcff50a69d7fb21cbadb0773fa6da6ffb265701901fda1c46b1a6",
+        "dark": "7f136a9d7f3a2e4dd635107bd1f5469dd913f8a19c6770c5dd2d08945725d4c9"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-conta.json",
+      "limit": "Substitui \"Entrar com telefone\": o SMS/código saiu por decisão do dono (02/10); a entrada é telefone e senha."
+    },
+    {
+      "id": "1v",
+      "title": "Tela do cartão · frente",
+      "files": {
+        "light": "fotos/S3a-checkout-single-mobile-card-front-clean.png",
+        "dark": "fotos/S3a-checkout-single-mobile-card-front-clean-dark.png"
+      },
+      "sha256": {
+        "light": "92072da23992c31d0d822e50a76eb3795f5dfa747d75ce31728a458993e942a1",
+        "dark": "d3ddf0e5eab3319ac02d8a28d6c01d5476bc9dc3e7e6a1e0b309d31b3863fd2d"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S3a.json",
+      "limit": "Cartão decorativo exibe marcadores; PAN/validade/CVV reais pertencem somente aos campos seguros do PSP. Desde a R3 o toque em \"Cartão de crédito\" já abre esta página."
+    },
+    {
+      "id": "1w",
+      "title": "Cartão vira no CVV",
+      "files": {
+        "light": "fotos/S3a-checkout-single-mobile-card-back-clean.png",
+        "dark": "fotos/S3a-checkout-single-mobile-card-back-clean-dark.png"
+      },
+      "sha256": {
+        "light": "4e364c0af7dbf2c8f9cf708dfb6efdde347afe2507cfb568109efee4fd3fb3a5",
+        "dark": "b80adcf63c5b81cfafa441087cf634d66f1bba9ae57fbdabb036deba32612b03"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S3a.json",
+      "limit": "Captura limpa com o controle real de virar. O foco no CVV vira o cartão sozinho; conferido na mesma sonda."
+    },
+    {
+      "id": "1x",
+      "title": "Banco pede confirmação",
+      "files": {
+        "light": "fotos/S3a-bank-action-390.png",
+        "dark": "fotos/S3a-bank-action-390-dark.png"
+      },
+      "sha256": {
+        "light": "e6a22d1a9bbfd3234fcfde24243cb6edec786f746ff1e49f48ebfed5c8b4274b",
+        "dark": "df432083eec57e535ba84718d68c05c116838c34eebbb59bdf81f815ce270df5"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-3ds.json",
+      "limit": "A ação do banco é a folha \"Confirme com seu banco\". O desafio foi exercitado com ACS/PSP declarados, POST creq real em TLS loopback e o documento 3DS do produto. Não é homologação do emissor."
+    },
+    {
+      "id": "1y",
+      "title": "Cartão aprovado",
+      "files": {
+        "light": "fotos/S3a-card-approved-390.png",
+        "dark": "fotos/S3a-card-approved-390-dark.png"
+      },
+      "sha256": {
+        "light": "ec2890603e5932ad2a4011e1905c8f41ec4288f5f300550b813d2fc4743b368d",
+        "dark": "32324593566786343b05baa9c46da401111ee9f76949cb172a75e8d459bb3d96"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-3ds.json",
+      "limit": "Selo só depois da projeção PAID do servidor declarado e F5; não é inferido do clique."
+    },
+    {
+      "id": "2a",
+      "title": "Novo · Cartão recusado no checkout",
+      "files": {
+        "light": "fotos/S3a-checkout-card-refused-390.png",
+        "dark": "fotos/S3a-checkout-card-refused-390-dark.png"
+      },
+      "sha256": {
+        "light": "ed4bbb52b86a747a35b03ca782ebda692e063c15ddbd9be4a443f0aaa304ebe5",
+        "dark": "fc4db6f9a18df59bcfc1364a6d0ad3c62763631edeebdbfe5284ec02b021f03d"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-S3a.json",
+      "limit": "Estado criado na campanha (R3/R4): recusa do emissor (percurso `card-online-declined` do gate), com o motivo do servidor e as saídas \"Trocar para Pix\" e \"Digitar de novo\". Nenhum acompanhamento nasce."
+    },
+    {
+      "id": "2b",
+      "title": "Novo · Cartão recusado no acompanhamento (k2)",
+      "files": {
+        "light": "fotos/R4-tracking-card-refused-390.png",
+        "dark": "fotos/R4-tracking-card-refused-390-dark.png"
+      },
+      "sha256": {
+        "light": "e01809aa00533ca19e3d2d59ee37b362bcbb642835b93ad4ae7dbf83434d71db",
+        "dark": "7df74f6aaa8449e9cb8ef1ca433c05719c50584fe1f026d376a33750d48e97d4"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-mensagens.json",
+      "limit": "Estado criado na R4 (contrato k2): \"Cartão recusado\" com uma frase e a saída \"Pedir de novo\"; total e código de um pedido de verdade. Estado `acompanhamento-cartao-recusado` do gate."
+    },
+    {
+      "id": "2c",
+      "title": "Novo · Boas-vindas com condições em 1 linha",
+      "files": {
+        "light": "fotos/R4-welcome-one-line-390.png",
+        "dark": "fotos/R4-welcome-one-line-390-dark.png"
+      },
+      "sha256": {
+        "light": "d30ba78426d5f22516062ec59b2280811ffd46b93641f90dc11e0f9fc4b0d690",
+        "dark": "7e0ac05de0934267984a9927f54367392ad1d40b20b4c03e695ab62f5ff99235"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "galeria-mensagens.json",
+      "limit": "Estado criado na R4: as condições do cupom cabem numa linha a 390 px e o painel fica abaixo de 460 px. Estado `boas-vindas` do gate."
+    }
+  ],
+  "totalStates": 28,
+  "canvasStates": 25,
+  "campaignStates": 3,
+  "themePairs": 28,
+  "twoLineRule": {
+    "rule": "Cada mensagem cabe em no máximo 2 linhas a 390 px; botão com rótulo de 1 linha, 8 px de folga e 44 px de altura (messageLinesProbe do gate), medido em cada foto clara e escura.",
+    "photographsMeasured": 56,
+    "maxLinesSeen": 3,
+    "photographsWithViolations": 6,
+    "violations": [
+      {
+        "id": "1p",
+        "mode": "light",
+        "messages": 1,
+        "maxLines": 3,
+        "violations": [
+          "1p-tracking-390.png: mensagem com 3 linhas (maximo 2): <div.shop-notification> \"Saiu para entregaO pedido está a caminho do endereço que voc\""
+        ]
+      },
+      {
+        "id": "1p",
+        "mode": "dark",
+        "messages": 1,
+        "maxLines": 3,
+        "violations": [
+          "1p-tracking-390-dark.png: mensagem com 3 linhas (maximo 2): <div.shop-notification> \"Saiu para entregaO pedido está a caminho do endereço que voc\""
+        ]
+      },
+      {
+        "id": "1s",
+        "mode": "light",
+        "messages": 0,
+        "maxLines": 0,
+        "violations": [
+          "1s-coupons-390.png: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"PUBLIC15\""
+        ]
+      },
+      {
+        "id": "1s",
+        "mode": "dark",
+        "messages": 0,
+        "maxLines": 0,
+        "violations": [
+          "1s-coupons-390-dark.png: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"PUBLIC15\""
+        ]
+      },
+      {
+        "id": "1t",
+        "mode": "light",
+        "messages": 0,
+        "maxLines": 0,
+        "violations": [
+          "S5-account-390.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus endereçosAdicione Casa, Trabalho ou outro endereço\"",
+          "S5-account-390.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Formas de pagamentoConsulte a disponibilidade de cartões sal\"",
+          "S5-account-390.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"NotificaçõesAvisos do pedido neste aparelho\"",
+          "S5-account-390.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus pedidosSeu histórico nesta rede\"",
+          "S5-account-390.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Editar meu nomeComo você quer ser chamado\"",
+          "S5-account-390.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Acesso e recuperaçãoE-mail confirmado para recuperar sua sen\"",
+          "S5-account-390.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Ajuda e contatoFale com a loja sobre seu pedido\""
+        ]
+      },
+      {
+        "id": "1t",
+        "mode": "dark",
+        "messages": 0,
+        "maxLines": 0,
+        "violations": [
+          "S5-account-390-dark.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus endereçosAdicione Casa, Trabalho ou outro endereço\"",
+          "S5-account-390-dark.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Formas de pagamentoConsulte a disponibilidade de cartões sal\"",
+          "S5-account-390-dark.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"NotificaçõesAvisos do pedido neste aparelho\"",
+          "S5-account-390-dark.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus pedidosSeu histórico nesta rede\"",
+          "S5-account-390-dark.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Editar meu nomeComo você quer ser chamado\"",
+          "S5-account-390-dark.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Acesso e recuperaçãoE-mail confirmado para recuperar sua sen\"",
+          "S5-account-390-dark.png: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Ajuda e contatoFale com a loja sobre seu pedido\""
+        ]
+      }
+    ]
+  },
+  "horizontalOverflow": [
+    {
+      "id": "1j",
+      "mode": "text200",
+      "width": 390,
+      "scrollWidth": 409
+    }
+  ],
+  "limits": [
+    "Photographs use declared store/catalog/PSP/API/account fixtures and the real built App, trusted controls and isolated browser profiles. Data and imagery differ from the illustrative MaWall canvas.",
+    "Images document state and layout; financial assertions and canonical accessibility/performance results remain in their own reports.",
+    "Dark/media/text200/forced-colors are Edge headless on Windows; external PSP/SMS/maps/production validation remain separate.",
+    "Checkout photos (1j-1n, 1v-1y, 2a) use a branch fixture without \"exigir conta\"; the account entry and the signed-in account are 1u and 1t."
+  ]
+}

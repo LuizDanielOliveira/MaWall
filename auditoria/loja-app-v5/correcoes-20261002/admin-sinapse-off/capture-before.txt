@@ -1,0 +1,390 @@
+﻿node.exe : CAPTURE mobile/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0}
+No linha:1 caractere:623
++ ... L='before'; & node "$s\capture-gate.mjs" --route=/app/settings --view ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (CAPTURE mobile/...lowContrast":0}:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+CAPTURE mobile/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":0,"lowContrast":0}
+CAPTURE tablet-portrait/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0}
+CAPTURE tablet-portrait/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0}
+CAPTURE desktop/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0}
+CAPTURE desktop/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0}
+CAPTURE laptop/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0}
+CAPTURE laptop/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0}
+file:///C:/Users/Luiz/AppData/Local/Temp/claude/C--Users-Luiz-Documents-GitHub-MaWall/3af1ba94-91c0-454b-8072-d8dffe519
+426/scratchpad/sinapse-off/capture-gate.mjs:513
+      throw new Error(
+            ^
+
+Error: WEB_BROWSER_QUALITY_FAILED
+- mobile//app/settings: settings-storefront mobile/inicio: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- mobile//app/settings: settings-storefront mobile/primeira-vez: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- mobile//app/settings: settings-storefront mobile/cupons-desligados: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/inicio: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/previa: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/previa: o paginador da previa esta 46px fora do 
+eixo do celular
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/marca: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/banners: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/horarios: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/pix: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/presente-quem-ganha: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/protecao: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/indice: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/presente: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/presente-testar: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/clube-programa: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/clube-banner: o botao flutuante da Sinapse voltou 
+ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/clube-banner-arte: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/clube-banner-acoes: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/recompensa-nova: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/story-leva: o botao flutuante da Sinapse voltou 
+ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/sabado-editando: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/pronta: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/lgpd-apagar: o botao flutuante da Sinapse voltou 
+ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/primeira-vez: o botao flutuante da Sinapse voltou 
+ao painel (desligado por decisao do dono, 03/10/2026)
+- tablet-portrait//app/settings: settings-storefront tablet-portrait/cupons-desligados: o botao flutuante da Sinapse 
+voltou ao painel (desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/inicio: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/inicio: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/previa: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/previa: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/marca: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/marca: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/banners: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/banners: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/horarios: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/horarios: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/pix: o botao flutuante da Sinapse voltou ao painel (desligado por 
+decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/pix: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/presente-quem-ganha: o botao flutuante da Sinapse voltou ao 
+painel (desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/presente-quem-ganha: o paginador da previa esta 46px fora do eixo 
+do celular
+- desktop//app/settings: settings-storefront desktop/protecao: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/protecao: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/indice: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/indice: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/presente: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/presente: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/presente-testar: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/presente-testar: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/clube-programa: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/clube-programa: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/clube-banner: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/clube-banner: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/clube-banner-arte: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/clube-banner-arte: o paginador da previa esta 46px fora do eixo 
+do celular
+- desktop//app/settings: settings-storefront desktop/clube-banner-acoes: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/clube-banner-acoes: o paginador da previa esta 46px fora do eixo 
+do celular
+- desktop//app/settings: settings-storefront desktop/recompensa-nova: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/recompensa-nova: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/story-leva: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/story-leva: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/sabado-editando: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/sabado-editando: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/pronta: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/pronta: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront desktop/lgpd-apagar: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/lgpd-apagar: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/primeira-vez: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/primeira-vez: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront desktop/cupons-desligados: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront desktop/cupons-desligados: o paginador da previa esta 46px fora do eixo 
+do celular
+- desktop//app/settings: settings-storefront laptop/inicio: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/inicio: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/previa: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/previa: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/marca: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/marca: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/banners: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/banners: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/horarios: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/horarios: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/pix: o botao flutuante da Sinapse voltou ao painel (desligado por 
+decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/pix: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/presente-quem-ganha: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/presente-quem-ganha: o paginador da previa esta 46px fora do eixo 
+do celular
+- desktop//app/settings: settings-storefront laptop/protecao: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/protecao: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/indice: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/indice: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/presente: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/presente: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/presente-testar: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/presente-testar: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/clube-programa: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/clube-programa: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/clube-banner: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/clube-banner: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/clube-banner-arte: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/clube-banner-arte: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/clube-banner-acoes: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/clube-banner-acoes: o paginador da previa esta 46px fora do eixo 
+do celular
+- desktop//app/settings: settings-storefront laptop/recompensa-nova: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/recompensa-nova: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/story-leva: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/story-leva: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/sabado-editando: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/sabado-editando: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/pronta: o botao flutuante da Sinapse voltou ao painel (desligado 
+por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/pronta: o paginador da previa esta 46px fora do eixo do celular
+- desktop//app/settings: settings-storefront laptop/lgpd-apagar: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/lgpd-apagar: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/primeira-vez: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/primeira-vez: o paginador da previa esta 46px fora do eixo do 
+celular
+- desktop//app/settings: settings-storefront laptop/cupons-desligados: o botao flutuante da Sinapse voltou ao painel 
+(desligado por decisao do dono, 03/10/2026)
+- desktop//app/settings: settings-storefront laptop/cupons-desligados: o paginador da previa esta 46px fora do eixo do 
+celular
+INTERACTION_DIAGNOSTICS:[{"path":"/app/settings","viewport":"mobile","performance":{"cumulativeLayoutShift":0,"layoutSh
+iftDiagnostics":{"totalEntries":1,"truncatedEntries":0,"serializationErrors":0,"entries":[{"value":0.001463821866114464
+,"startTime":258.2000000178814,"hadRecentInput":true,"sources":[{"node":null,"previousRect":{"x":236.171875,"y":27.0781
+25,"width":153.828125,"height":253},"currentRect":{"x":246.609375,"y":33.078125,"width":143.390625,"height":242}}]}]},"
+largestContentfulPaintMs":316,"loadMs":199,"transferBytes":552019,"scriptTransferBytes":393726,"stylesheetTransferBytes
+":132393,"resourceCount":137},"checks":[{"name":"access-user-dialog-lifecycle","dialogRect":{"x":8,"y":1665.859375,"top
+":1665.859375,"right":1001,"bottom":2176,"left":8,"width":993,"height":510.140625},"boundsContained":true,"focusInside"
+:true,"focusWraps":true,"bodyLocked":true,"bodyOverflow":0,"bodyOverflowY":"auto"},{"name":"access-user-dialog-dismissa
+l","closed":true,"focusRestored":true},{"name":"settings-storefront","states":[{"viewport":"mobile","state":"inicio","p
+ageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"vie
+wport":"mobile","state":"previa","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pager
+Offset":0,"lowContrast":0},{"viewport":"mobile","state":"marca","pageScroll":0,"clipped":0,"smallFields":0,"smallTarget
+s":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"banners","pageScroll":0,"cli
+pped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","
+state":"horarios","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"l
+owContrast":0},{"viewport":"mobile","state":"pix","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseL
+auncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"presente-quem-ganha","pageScroll":0,"clipp
+ed":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","st
+ate":"protecao","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"low
+Contrast":0},{"viewport":"mobile","state":"indice","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapse
+Launcher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"presente","pageScroll":0,"clipped":0,"sma
+llFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"pres
+ente-testar","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowCon
+trast":0},{"viewport":"mobile","state":"clube-programa","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"si
+napseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"clube-banner","pageScroll":0,"clippe
+d":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","sta
+te":"clube-banner-arte","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":n
+ull,"lowContrast":0},{"viewport":"mobile","state":"clube-banner-acoes","pageScroll":0,"clipped":0,"smallFields":0,"smal
+lTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"recompensa-nova","pag
+eScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewp
+ort":"mobile","state":"story-leva","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pag
+erOffset":null,"lowContrast":0},{"viewport":"mobile","state":"sabado-editando","pageScroll":0,"clipped":0,"smallFields"
+:0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"pronta","page
+Scroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewpo
+rt":"mobile","state":"lgpd-apagar","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pag
+erOffset":null,"lowContrast":0},{"viewport":"mobile","state":"primeira-vez","pageScroll":0,"clipped":0,"smallFields":0,
+"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"mobile","state":"cupons-desligado
+s","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0}]
+}]},{"path":"/app/settings","viewport":"tablet-portrait","performance":{"cumulativeLayoutShift":0.0011,"layoutShiftDiag
+nostics":{"totalEntries":1,"truncatedEntries":0,"serializationErrors":0,"entries":[{"value":0.0011247675865888596,"star
+tTime":181.10000002384186,"hadRecentInput":false,"sources":[{"node":null,"previousRect":{"x":475.75,"y":0,"width":280.2
+5,"height":213.484375},"currentRect":{"x":490.9375,"y":0,"width":265.0625,"height":206.484375}}]}]},"largestContentfulP
+aintMs":240,"loadMs":112,"transferBytes":552019,"scriptTransferBytes":393726,"stylesheetTransferBytes":132393,"resource
+Count":137},"checks":[{"name":"access-user-dialog-lifecycle","dialogRect":{"x":98,"y":252.921875,"top":252.921875,"righ
+t":658,"bottom":771.0625,"left":98,"width":560,"height":518.140625},"boundsContained":true,"focusInside":true,"focusWra
+ps":true,"bodyLocked":true,"bodyOverflow":0,"bodyOverflowY":"auto"},{"name":"access-user-dialog-dismissal","closed":tru
+e,"focusRestored":true},{"name":"settings-storefront","states":[{"viewport":"tablet-portrait","state":"inicio","pageScr
+oll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport"
+:"tablet-portrait","state":"previa","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pa
+gerOffset":46,"lowContrast":0},{"viewport":"tablet-portrait","state":"marca","pageScroll":0,"clipped":0,"smallFields":0
+,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"banner
+s","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},
+{"viewport":"tablet-portrait","state":"horarios","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLa
+uncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"pix","pageScroll":0,"clipped":0,"s
+mallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","s
+tate":"presente-quem-ganha","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffse
+t":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"protecao","pageScroll":0,"clipped":0,"smallFields":0,"s
+mallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"indice","
+pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"vi
+ewport":"tablet-portrait","state":"presente","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLaunch
+er":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"presente-testar","pageScroll":0,"clipp
+ed":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-port
+rait","state":"clube-programa","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOf
+fset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"clube-banner","pageScroll":0,"clipped":0,"smallField
+s":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"cl
+ube-banner-arte","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lo
+wContrast":0},{"viewport":"tablet-portrait","state":"clube-banner-acoes","pageScroll":0,"clipped":0,"smallFields":0,"sm
+allTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"recompensa
+-nova","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast"
+:0},{"viewport":"tablet-portrait","state":"story-leva","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sin
+apseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"sabado-editando","pageScroll
+":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"t
+ablet-portrait","state":"pronta","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pager
+Offset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"lgpd-apagar","pageScroll":0,"clipped":0,"smallFiel
+ds":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0},{"viewport":"tablet-portrait","state":"p
+rimeira-vez","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":null,"lowCon
+trast":0},{"viewport":"tablet-portrait","state":"cupons-desligados","pageScroll":0,"clipped":0,"smallFields":0,"smallTa
+rgets":0,"sinapseLauncher":1,"pagerOffset":null,"lowContrast":0}]}]},{"path":"/app/settings","viewport":"desktop","perf
+ormance":{"cumulativeLayoutShift":0.0035,"layoutShiftDiagnostics":{"totalEntries":2,"truncatedEntries":0,"serialization
+Errors":0,"entries":[{"value":0.0032097126525125383,"startTime":301.80000001192093,"hadRecentInput":false,"sources":[{"
+node":null,"previousRect":{"x":902.546875,"y":0,"width":525.453125,"height":401.40625},"currentRect":{"x":931,"y":0,"wi
+dth":497,"height":387.40625}}]},{"value":0.00027838102833726083,"startTime":727.5,"hadRecentInput":false,"sources":[{"n
+ode":{"tag":"div","id":"","classes":["app-topbar-actions"]},"previousRect":{"x":741.875,"y":14,"width":652.125,"height"
+:49.59375},"currentRect":{"x":757.546875,"y":14,"width":636.453125,"height":49.59375}}]}]},"largestContentfulPaintMs":3
+68,"loadMs":211,"transferBytes":552019,"scriptTransferBytes":393726,"stylesheetTransferBytes":132393,"resourceCount":13
+7},"checks":[{"name":"access-user-dialog-lifecycle","dialogRect":{"x":434,"y":190.921875,"top":190.921875,"right":994,"
+bottom":709.0625,"left":434,"width":560,"height":518.140625},"boundsContained":true,"focusInside":true,"focusWraps":tru
+e,"bodyLocked":true,"bodyOverflow":0,"bodyOverflowY":"auto"},{"name":"access-user-dialog-dismissal","closed":true,"focu
+sRestored":true},{"name":"settings-storefront","states":[{"viewport":"desktop","state":"inicio","pageScroll":0,"clipped
+":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state
+":"previa","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContras
+t":0},{"viewport":"desktop","state":"marca","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLaunche
+r":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"banners","pageScroll":0,"clipped":0,"smallFields"
+:0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"horarios","pag
+eScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewpor
+t":"desktop","state":"pix","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset
+":46,"lowContrast":0},{"viewport":"desktop","state":"presente-quem-ganha","pageScroll":0,"clipped":0,"smallFields":0,"s
+mallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"protecao","pageScro
+ll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"d
+esktop","state":"indice","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":
+46,"lowContrast":0},{"viewport":"desktop","state":"presente","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":
+0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"presente-testar","pageScroll":0,
+"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop
+","state":"clube-programa","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset
+":46,"lowContrast":0},{"viewport":"desktop","state":"clube-banner","pageScroll":0,"clipped":0,"smallFields":0,"smallTar
+gets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"clube-banner-arte","pageSc
+roll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":
+"desktop","state":"clube-banner-acoes","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,
+"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"recompensa-nova","pageScroll":0,"clipped":0,"smallFiel
+ds":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"story-leva"
+,"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"vi
+ewport":"desktop","state":"sabado-editando","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLaunche
+r":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"pronta","pageScroll":0,"clipped":0,"smallFields":
+0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"desktop","state":"lgpd-apagar","p
+ageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewp
+ort":"desktop","state":"clique-real-cartoes","clicked":29,"skipped":0},{"viewport":"desktop","state":"primeira-vez","pa
+geScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewpo
+rt":"desktop","state":"cupons-desligados","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher"
+:1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"inicio","pageScroll":0,"clipped":0,"smallFields":0,"
+smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"previa","pageScroll
+":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"lap
+top","state":"marca","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"
+lowContrast":0},{"viewport":"laptop","state":"banners","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sin
+apseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"horarios","pageScroll":0,"clipped":0,"s
+mallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"pix"
+,"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"vi
+ewport":"laptop","state":"presente-quem-ganha","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLaun
+cher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"protecao","pageScroll":0,"clipped":0,"smallFiel
+ds":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"indice","pag
+eScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewpor
+t":"laptop","state":"presente","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOf
+fset":46,"lowContrast":0},{"viewport":"laptop","state":"presente-testar","pageScroll":0,"clipped":0,"smallFields":0,"sm
+allTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"clube-programa","page
+Scroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport
+":"laptop","state":"clube-banner","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"page
+rOffset":46,"lowContrast":0},{"viewport":"laptop","state":"clube-banner-arte","pageScroll":0,"clipped":0,"smallFields":
+0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"clube-banner-aco
+es","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{
+"viewport":"laptop","state":"recompensa-nova","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLaunc
+her":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"story-leva","pageScroll":0,"clipped":0,"smallFie
+lds":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"sabado-edit
+ando","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0}
+,{"viewport":"laptop","state":"pronta","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,
+"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"lgpd-apagar","pageScroll":0,"clipped":0,"smallFields":0
+,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewport":"laptop","state":"primeira-vez","pa
+geScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":1,"pagerOffset":46,"lowContrast":0},{"viewpo
+rt":"laptop","state":"cupons-desligados","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":
+1,"pagerOffset":46,"lowContrast":0}]}]}]
+    at main (file:///C:/Users/Luiz/AppData/Local/Temp/claude/C--Users-Luiz-Documents-GitHub-MaWall/3af1ba94-91c0-454b-8
+072-d8dffe519426/scratchpad/sinapse-off/capture-gate.mjs:513:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async file:///C:/Users/Luiz/AppData/Local/Temp/claude/C--Users-Luiz-Documents-GitHub-MaWall/3af1ba94-91c0-454b-8
+072-d8dffe519426/scratchpad/sinapse-off/capture-gate.mjs:10790:3
+
+Node.js v22.23.3

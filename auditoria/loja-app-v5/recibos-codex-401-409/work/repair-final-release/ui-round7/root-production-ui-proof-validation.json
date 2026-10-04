@@ -1,0 +1,26 @@
+{
+  "status": "ROOT_UI_BOUND_PROOF_PASS",
+  "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "checkedAt": "2026-10-01T14:45:40.292Z",
+  "receipt": "root-production-ui-receipt.json",
+  "receiptSha256": "30e38bf3157033a24560198e7c24733ac37ffa2e18e490064dd1abce990b66d8",
+  "artifacts": [
+    {
+      "path": "round7-public-frontends-readonly-2026-10-01T14-43-40-025Z.json",
+      "bytes": 1099,
+      "sha256": "c9866e8224188cc6fbb0cc7d8e3e1428f829d0abef4066494c41913e8abc6522"
+    },
+    {
+      "path": "signup-password-dom-production.json",
+      "bytes": 562,
+      "sha256": "ccbd74370880bc2d8085ae459b065284024f1c90781cdae3dc5f1e7503c02372"
+    },
+    {
+      "path": "signup-minimum-five-production.png",
+      "bytes": 36674,
+      "sha256": "222abda20b7ae0d8fc642ff21b00c17112cf589a039af5bb2f74764aaeb9387a"
+    }
+  ],
+  "productionMutations": 0,
+  "secretsEmitted": false
+}

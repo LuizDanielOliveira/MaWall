@@ -1,0 +1,175 @@
+{
+  "artifactKind": "built-dist",
+  "fixture": "Real built App and static 3DS; all API/PSP/ACS responses declared doubles. No real payment/provider writes or issuer homologation.",
+  "checks": [
+    "one real App submit creates one declared order and one token",
+    "pending issuer challenge never displays an approved badge",
+    "issuer action is a real trusted click on the visible App control",
+    "3DS document consumes opaque fragment key and accepts own issuer record",
+    "issuer envelope is consumed once from temporary browser record",
+    "native issuer form posts declared creq only to owned TLS loopback ACS double",
+    "F5 cannot replay already consumed issuer challenge",
+    "issuer navigation and replay rejection do not create another order or token",
+    "F5 renders approval only from declared authoritative paid tracking"
+  ],
+  "status": "passed",
+  "htmlSha256": "ed273bba27874e3d676114945977c7ba36f63a9ba1bcf4a472544380c9a8f50e",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "544cc57bd761afabc69de239300e8fccdcc4ae6521a1bd14fa975dba8e12981e",
+    "artifactHash": "f8e83c198ab9ec9e98b7705b12bf969969a824893ecea3193d4f5b0f4570b2db"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.53",
+    "revision": "@5af6e80f702cffe10645c6d6433668f011b739be",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.7"
+  },
+  "fixtureEpoch": "2026-10-04T03:23:55.793Z",
+  "photographs": [
+    {
+      "screenshot": "fotos/S3a-bank-action-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "screenshot": "fotos/S3a-bank-action-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "screenshot": "fotos/S3a-bank-issuer-double-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "background": "rgba(0, 0, 0, 0)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "screenshot": "fotos/S3a-bank-issuer-double-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "background": "rgba(0, 0, 0, 0)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "screenshot": "fotos/S3a-card-approved-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "screenshot": "fotos/S3a-card-approved-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    }
+  ],
+  "screenshots": [
+    "fotos/S3a-bank-action-390.png",
+    "fotos/S3a-bank-action-390-dark.png",
+    "fotos/S3a-bank-issuer-double-390.png",
+    "fotos/S3a-bank-issuer-double-390-dark.png",
+    "fotos/S3a-card-approved-390.png",
+    "fotos/S3a-card-approved-390-dark.png"
+  ],
+  "stage": "issuer document attached after native window open",
+  "acsRequests": [
+    {
+      "method": "POST",
+      "url": "https://127.0.0.1:52817/confirm",
+      "envelope": true
+    }
+  ],
+  "cleanupErrors": []
+}

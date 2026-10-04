@@ -1,0 +1,20 @@
+*** Begin Patch
+*** Update File: C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/menu/menu-workspace.css
+@@
+-@media (max-width: 720px) {
++/* The inspector shares the application's usable canvas with its navigation. */
++@media (min-width: 761px) and (max-width: 1023px) {
++  .ros-nav-v3 .mw-inspector {
++    inset-inline-start: var(--ros-rail-w, 72px);
++  }
++}
++
++@media (max-width: 760px) {
++  .ros-nav-v3 .mw-inspector {
++    inset-block-end: calc(72px + env(safe-area-inset-bottom, 0px));
++    max-height: calc(82dvh - 72px - env(safe-area-inset-bottom, 0px));
++  }
++}
++
++@media (max-width: 720px) {
+*** End Patch

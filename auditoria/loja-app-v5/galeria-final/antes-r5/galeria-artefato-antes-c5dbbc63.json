@@ -1,0 +1,15 @@
+{
+  "measuredAt": "2026-10-03T22:21:47.783Z",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "7a97159c87943aa3b1a762a4304e6499eff702748f16901fa287c7888a629166",
+    "artifactHash": "6bc0fef411614021b14898d844062affef2d16ea8fb721ef6ce6f858329d1db5"
+  },
+  "currentGitCommit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+  "immutableDistribution": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\galeria-candidate-c5dbbc63\\dist",
+  "measuredArtifactHash": "6bc0fef411614021b14898d844062affef2d16ea8fb721ef6ce6f858329d1db5",
+  "measuredSourceHash": "7a97159c87943aa3b1a762a4304e6499eff702748f16901fa287c7888a629166",
+  "htmlSha256": "6fc69d359afc05ef6568e6727667e27ff83f8e22ac574ad80b4bc766c23060f9"
+}

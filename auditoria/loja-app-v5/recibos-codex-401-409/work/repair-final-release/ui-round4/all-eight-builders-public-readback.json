@@ -1,0 +1,81 @@
+{
+  "checkedAt": "2026-10-01T12:08:54.637Z",
+  "origin": "https://storefront-production-aa20.up.railway.app",
+  "builders": [
+    {
+      "name": "Travessa de peixe meio a meio",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de peixe 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    },
+    {
+      "name": "Travessa premium de peixe",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de peixe 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    },
+    {
+      "name": "Dueto de petiscos",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de petiscos 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    },
+    {
+      "name": "Festival de petiscos meio a meio",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de petiscos 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    },
+    {
+      "name": "Moqueca meio a meio",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de moqueca 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    },
+    {
+      "name": "Moqueca especial do mar",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de moqueca 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    },
+    {
+      "name": "Pizza meio a meio da casa",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de pizza 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    },
+    {
+      "name": "Pizza especial meio a meio",
+      "groups": [
+        "  - group \"Design · Tamanho da montagem Obrigatório\":",
+        "  - group \"Design · Sabores de pizza 0/2\":"
+      ],
+      "sizeOptions": 3,
+      "initialAddDisabled": true
+    }
+  ],
+  "pizzaPresentationCorrectedViaAdmin": true,
+  "noCartAddition": true,
+  "noOrder": true
+}

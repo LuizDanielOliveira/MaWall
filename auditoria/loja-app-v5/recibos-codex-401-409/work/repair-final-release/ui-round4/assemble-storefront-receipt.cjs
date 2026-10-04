@@ -1,0 +1,18 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {schemaIdentity}=require('C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/lib/schema-identity.mjs');
+const REPO='C:/Users/Luiz/Documents/GitHub/MaWall';
+const scope=require('./storefront-source-ownership.json');
+const digest=relative=>{const value=fs.readFileSync(path.join(REPO,relative));return {path:relative,bytes:value.length,sha256:crypto.createHash('sha256').update(value).digest('hex')};};
+const artifactDigest=name=>{const value=fs.readFileSync(path.join(__dirname,name));return {file:name,bytes:value.length,sha256:crypto.createHash('sha256').update(value).digest('hex')};};
+const helpers=['round4-release-executor.cjs','round4-frontend-rollout.cjs','round4-schema-postdeploy-readonly.cjs','round4-schema-contract.json','round4-watchdog-readonly.cjs','round4-source-freeze.cjs','round4-table-flag-transition.cjs','read-release-round4.cjs'];
+const receipt={kind:'storefront-motion-checkout-and-branch-club-round4',recordedAt:new Date().toISOString(),baseCommit:scope.baseSha,
+ status:'PASS_LOCAL_RELEASE_SOURCE_FREEZE_AND_BROWSER_PROOF_PENDING',
+ tests:{storefrontMotionCheckout:69,schedulingDisabledReviewFinal:35,loyaltyMenuFinal:4,apiUnit:89,postgres:51,releaseGuards:82,remoteInventoryGuards:4,apiBuild:'PASS',menuFinalBuild:'PASS',webFinalBuild:'PASS',menuFinalTypecheck:'PASS',webFinalTypecheck:'PASS',apiLintBudget:{status:'PASS',debt:880},targetedEslint:'PASS',prismaGenerate:'PASS',publicStoreIsolation:'PASS',tenantIsolation:'PASS',integrationRegistration:'PASS',diffWhitespace:'PASS'},
+ schema:schemaIdentity(path.join(REPO,'restaurant-os/services/api/prisma/migrations')),
+ behavior:{payment:'620ms check draw/settle; no confetti. Real PSP/order PAID remains authoritative; reduced motion and once-only continuation preserved.',banners:'No visible pause button; automatic back/forth with pointer/focus/hover/hidden/reduced-motion pauses.',stories:'360ms directional transition, hold/swipe feedback, continuous paused progress, protected cancelled/superseded gestures.',privacy:'Compact informative notice; details stay legible and accessible; no fictitious consent checkbox or submission rail changes.',schedule:'Explicit schedule.enabled=false removes schedule CTA and selector; real reopening time retained.',club:'13 branch-scoped presentation fields; nested validation, allowlisted media, whole-gradient contrast>=4.5, safe backward-compatible public defaults. No earning/balance/reward calculation changes.'},
+ sources:[...scope.modifiedFiles,...scope.newFiles].sort().map(digest),newFiles:scope.newFiles,releaseHelpers:helpers.map(artifactDigest),
+ productionWrites:false,networkOperations:{implementation:false,laterInventory:'Read-only gh/Railway projection; no writes, separate dated receipt'},gitMutations:false,
+ remaining:['Root builds final explicit manifest combining agents and UI/assets, performs browser QA, then freezes reviewed source before commit/merge.','Release SHA not recorded; seven-service strict293/runtime/watchdog proof must be collected by root using new round4 helpers.','Actual PSP transaction/3DS, physical QR scan and authenticated salon/waiter notifications are separate production acceptance work.','Design billing reactivation remains deferred by user.']};
+fs.writeFileSync(path.join(__dirname,'storefront-final-receipt.json'),JSON.stringify(receipt,null,2)+'\n');
+console.log(JSON.stringify({status:receipt.status,sourceCount:receipt.sources.length,newFiles:receipt.newFiles.length,schema:receipt.schema,network:0,productionMutations:0}));

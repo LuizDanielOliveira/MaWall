@@ -1,0 +1,41 @@
+{
+  "checkedAt": "2026-10-01T01:57:36.8688831Z",
+  "scope": "Local CUA fixture, no production order or payment",
+  "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "route": "Home > Entrega > Usar este endereco > Sacola > Checkout > Alterar endereco",
+  "results": [
+    "CTA applied delivery address successfully",
+    "Bag retained delivery fee of R$ 5.00 and total of R$ 57.00",
+    "Checkout retained Rua de demonstracao 111",
+    "Checkout address editor footer remained in separate row"
+  ],
+  "measurements": [
+    {
+      "footerBottom": 740,
+      "viewport": "320x740",
+      "footerTop": 671,
+      "scrollBodyBottom": 671,
+      "horizontalOverflow": false
+    },
+    {
+      "footerBottom": 844,
+      "viewport": "390x844",
+      "footerTop": 775,
+      "scrollBodyBottom": 775,
+      "horizontalOverflow": false
+    },
+    {
+      "footerBottom": 884,
+      "viewport": "487x884",
+      "footerTop": 815,
+      "scrollBodyBottom": 815,
+      "horizontalOverflow": false
+    }
+  ],
+  "screenshots": [
+    "../repair-public-proof/address-footer-final-320.png",
+    "../repair-public-proof/address-footer-final-487.png"
+  ],
+  "status": "PASS_LOCAL",
+  "boundary": "Synthetic local address and quote. No proof of a real production order, PSP charge, or real delivery."
+}

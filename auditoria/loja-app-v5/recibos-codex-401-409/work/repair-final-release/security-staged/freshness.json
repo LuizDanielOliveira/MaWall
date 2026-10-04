@@ -1,0 +1,11 @@
+{
+  "checkedAt": "2026-10-01T00:23:33.103Z",
+  "count": 202,
+  "changedIndex": [],
+  "removedIndex": [],
+  "changedWorkingTree": [
+    "restaurant-os/apps/menu/DESIGN-PARITY-REPAIR.md",
+    "restaurant-os/apps/menu/performance-budget.test.mjs"
+  ],
+  "snapshotFilesStable": true
+}

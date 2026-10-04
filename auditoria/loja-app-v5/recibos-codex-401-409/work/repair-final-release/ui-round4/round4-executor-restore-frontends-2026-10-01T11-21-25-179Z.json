@@ -1,0 +1,183 @@
+{
+  "operation": "restore-frontends",
+  "target": "35d1815fbd537c2f558a7761aa500e244e215344",
+  "startedAt": "2026-10-01T11:21:25.179Z",
+  "mutations": 2,
+  "secretsEmitted": false,
+  "actions": [
+    {
+      "kind": "AUTODEPLOY_UPDATE",
+      "service": "storefront",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "enabled": true,
+      "attemptedAt": "2026-10-01T11:22:05.852Z",
+      "acknowledgedAt": "2026-10-01T11:22:07.116Z"
+    },
+    {
+      "kind": "AUTODEPLOY_UPDATE",
+      "service": "MaWall",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "enabled": true,
+      "attemptedAt": "2026-10-01T11:22:07.116Z",
+      "acknowledgedAt": "2026-10-01T11:22:08.927Z"
+    }
+  ],
+  "status": "ORIGINAL_AUTODEPLOY_RESTORED",
+  "sourceFreeze": {
+    "count": 63,
+    "snapshotDigest": "957987ce29f1e3dad0050b8c7da105958f6b3a414ca1e51384fd02521f0eeb34",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    }
+  },
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "manifest": "api",
+      "deploymentId": "25ce77bf-b6cc-42f9-a4dd-349b22d0b5ab",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T10:56:19.638Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "manifest": "worker",
+      "deploymentId": "4510a1d9-2fde-4981-84c4-f1b12fb150bf",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T10:56:19.946Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "manifest": "worker-outbound",
+      "deploymentId": "d6e8ccf8-8190-4f67-99bd-b09efc27edd3",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T10:56:19.637Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "manifest": "worker-analytics",
+      "deploymentId": "264db91e-716c-49c5-9510-0ccd7e8ca0db",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T10:56:19.636Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "manifest": "kafka-consumer",
+      "deploymentId": "dd3a26a1-e3ea-4c97-86e5-48f7c5ae2557",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T10:56:19.636Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "manifest": "menu",
+      "deploymentId": "2b3e2fee-8887-4fc3-97e6-dff9674589f4",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T11:14:30.390Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "manifest": "web",
+      "deploymentId": "be60582c-cebc-41a2-af65-a2fd51c1c6c8",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T11:14:32.709Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    }
+  ],
+  "fleet": {
+    "ok": true,
+    "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+    "expected": [
+      "api",
+      "worker-critical",
+      "worker-outbound",
+      "worker-analytics",
+      "kafka-consumer"
+    ],
+    "members": [
+      {
+        "component": "api",
+        "role": "api",
+        "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T11:04:17.741Z",
+        "seenAt": "2026-10-01T11:21:48.335Z"
+      },
+      {
+        "component": "kafka-consumer",
+        "role": "kafka",
+        "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T11:08:36.627Z",
+        "seenAt": "2026-10-01T11:21:37.117Z"
+      },
+      {
+        "component": "worker-analytics",
+        "role": "analytics",
+        "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T11:04:03.242Z",
+        "seenAt": "2026-10-01T11:21:33.514Z"
+      },
+      {
+        "component": "worker-critical",
+        "role": "critical",
+        "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T11:04:58.358Z",
+        "seenAt": "2026-10-01T11:21:58.601Z"
+      },
+      {
+        "component": "worker-outbound",
+        "role": "outbound",
+        "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T11:04:17.744Z",
+        "seenAt": "2026-10-01T11:21:48.203Z"
+      }
+    ],
+    "capturedAt": "2026-10-01T11:21:59.154Z"
+  },
+  "wholeSevenVerifiedAt": "2026-10-01T11:21:59.609Z",
+  "finishedAt": "2026-10-01T11:22:13.162Z"
+}

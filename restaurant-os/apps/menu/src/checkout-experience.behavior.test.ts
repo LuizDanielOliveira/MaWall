@@ -229,7 +229,7 @@ test("card presentation/steps retain holder and SDK containers; visual confirmat
     await input(screen.element.querySelector('.shop-cardpay input[inputmode="numeric"]'), '11144477735');
     await click(screen.element.querySelector('.shop-cardpay__confirm'));
     assert.equal(preparations, 0); assert.equal(submitted, 0);
-    assert.match(screen.element.querySelector('.shop-cardpay__confirmed')?.textContent ?? '', /Cartão pronto para confirmar/);
+    assert.match(screen.element.querySelector('.shop-cardpay__confirmed')?.textContent ?? '', /Cartão pronto(?! para)/);
     await click(screen.element.querySelector('input[name="card-installments"][value="3"]'));
     assert.match(screen.element.querySelector('.shop-cardpay__confirm')?.textContent ?? '', /3x de R\$\s*3,33/);
     await click(screen.element.querySelector('.shop-cardpay__confirm'));

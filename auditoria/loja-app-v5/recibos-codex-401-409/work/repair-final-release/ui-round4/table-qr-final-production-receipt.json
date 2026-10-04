@@ -1,0 +1,95 @@
+{
+  "checkedAt": "2026-10-01T11:59:49.707Z",
+  "administrativeUi": {
+    "sixActiveQr": true,
+    "tableOrderSettingSaved": true,
+    "originalMesa1And2Rotated": true
+  },
+  "qr": [
+    {
+      "table": 3,
+      "origin": "https://pedir.mawall.com.br",
+      "path": "/pedir/design",
+      "tokenShapeValid": true,
+      "tokenHashPrefix": "768874640093"
+    },
+    {
+      "table": 4,
+      "origin": "https://pedir.mawall.com.br",
+      "path": "/pedir/design",
+      "tokenShapeValid": true,
+      "tokenHashPrefix": "6a3e57ab83ec"
+    },
+    {
+      "table": 5,
+      "origin": "https://pedir.mawall.com.br",
+      "path": "/pedir/design",
+      "tokenShapeValid": true,
+      "tokenHashPrefix": "fa2f4386f27f"
+    },
+    {
+      "table": 6,
+      "origin": "https://pedir.mawall.com.br",
+      "path": "/pedir/design",
+      "tokenShapeValid": true,
+      "tokenHashPrefix": "b34dcace77e9"
+    },
+    {
+      "table": 1,
+      "origin": "https://pedir.mawall.com.br",
+      "path": "/pedir/design",
+      "tokenShapeValid": true,
+      "tokenHashPrefix": "f804e8309a8a"
+    },
+    {
+      "table": 2,
+      "origin": "https://pedir.mawall.com.br",
+      "path": "/pedir/design",
+      "tokenShapeValid": true,
+      "tokenHashPrefix": "1f7460b3833b"
+    }
+  ],
+  "publicReadback": {
+    "origin": "https://storefront-production-aa20.up.railway.app",
+    "checks": [
+      {
+        "table": 1,
+        "identified": true,
+        "closed": true
+      },
+      {
+        "table": 2,
+        "identified": true,
+        "closed": true
+      },
+      {
+        "table": 3,
+        "identified": true,
+        "closed": true
+      },
+      {
+        "table": 4,
+        "identified": true,
+        "closed": true
+      },
+      {
+        "table": 5,
+        "identified": true,
+        "closed": true
+      },
+      {
+        "table": 6,
+        "identified": true,
+        "closed": true
+      }
+    ],
+    "noAttendanceOpened": true,
+    "noOrderSubmitted": true
+  },
+  "printPdf": "output/pdf/design-qr-mesas-1-a-6.pdf",
+  "pdfDecoded": "pdf-qr-verification-receipt.json",
+  "limitations": [
+    "Physical scan and real order in open salon attendance remain untested",
+    "Secondary origin is read-only; canonical submission stays protected"
+  ]
+}

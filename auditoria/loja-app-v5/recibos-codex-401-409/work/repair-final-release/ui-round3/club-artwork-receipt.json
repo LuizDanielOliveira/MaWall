@@ -1,0 +1,14 @@
+{
+  "createdAt": "2026-10-01T05:52:35.283Z",
+  "method": "built-in image_gen",
+  "source": "C:/Users/Luiz/.codex/generated_images/01a0f458-37e1-7560-8582-e9b7e570606c/exec-db4668ed-d4b7-4f53-b5a8-73affde27238.png",
+  "asset": "C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/menu/public/assets/club-rewards-v1.webp",
+  "sha256": "f7f9c6b6f0f5d6f5f1bd404349db20ce4e5d1b09421fea3f17fce2b613a4d679",
+  "bytes": 43900,
+  "width": 512,
+  "height": 512,
+  "hasAlpha": true,
+  "optimization": "Sharp existing local dependency: resize fit-inside512, WebP quality84 alphaQuality100 effort6; no crop or compositing.",
+  "purpose": "Original decorative loyalty illustration. Not a redeemable item; all balances, rewards, costs and product photos remain API data.",
+  "prompt": "Use case: stylized-concept. Asset type: small original transparent 3D illustration for a restaurant loyalty-club card, to be displayed at 110–150 px alongside real points and rewards. Primary request: a polished tactile 3D composition of one rounded warm ivory gift box with a deep forest-green satin ribbon and flowing bow, lid slightly lifted, with three floating embossed gold star medallions around it. Premium playful restaurant-app style, detailed bevels, convincing depth and studio lighting; cohesive compact diagonal composition, three-quarter view, entire object visible with generous transparent margin. Gold metallic edges, soft cream clay body, green ribbon. No text, letters, numbers, logos, mascots, food brand identities or watermark. No circle badge behind objects and no solid background. Real alpha-transparent background; subtle contact shadow only, no floor plane. This is decorative generic reward art, not a specific redeemable prize."
+}

@@ -1,0 +1,142 @@
+TAP version 13
+# Subtest: new account gate refuses a new anonymous command while replay preserves the old frozen command
+ok 1 - new account gate refuses a new anonymous command while replay preserves the old frozen command
+  ---
+  duration_ms: 5.139
+  type: 'test'
+  ...
+# Subtest: delivery re-quote after authentication remains possible when coupons are disabled
+ok 2 - delivery re-quote after authentication remains possible when coupons are disabled
+  ---
+  duration_ms: 10.1535
+  type: 'test'
+  ...
+# Subtest: conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+ok 3 - conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+  ---
+  duration_ms: 233.6921
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 4 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 139.1177
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco, observação e agendamento em memória
+ok 5 - voltar do endereço preserva forma, troco, observação e agendamento em memória
+  ---
+  duration_ms: 297.7219
+  type: 'test'
+  ...
+# Subtest: entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+ok 6 - entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+  ---
+  duration_ms: 146.9646
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 7 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 470.8665
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 8 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 95.6413
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early and records presentation of the notice without inventing consent
+ok 9 - STEPS never submits early and records presentation of the notice without inventing consent
+  ---
+  duration_ms: 301.8701
+  type: 'test'
+  ...
+# Subtest: required account gates step changes and synthetic submits before any card preparation or order command
+ok 10 - required account gates step changes and synthetic submits before any card preparation or order command
+  ---
+  duration_ms: 125.6492
+  type: 'test'
+  ...
+# Subtest: restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+ok 11 - restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+  ---
+  duration_ms: 119.4581
+  type: 'test'
+  ...
+# Subtest: a phone/password account without a profile name can order without borrowing a device name or inventing consent
+ok 12 - a phone/password account without a profile name can order without borrowing a device name or inventing consent
+  ---
+  duration_ms: 83.6005
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 13 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 379.1978
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 14 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 93.0611
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 15 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 59.311
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 16 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 100.7048
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 17 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 29.5338
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 18 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 426.6586
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 19 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 79.8261
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 20 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 110.8856
+  type: 'test'
+  ...
+# Subtest: native Continuar click cannot reuse the node to submit review or retain an old scroll position
+ok 21 - native Continuar click cannot reuse the node to submit review or retain an old scroll position
+  ---
+  duration_ms: 62.2207
+  type: 'test'
+  ...
+# Subtest: erro inesperado ao preparar cartão libera checkout sem enviar pedido
+ok 22 - erro inesperado ao preparar cartão libera checkout sem enviar pedido
+  ---
+  duration_ms: 208.8667
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5110.4715

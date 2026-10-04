@@ -1,0 +1,3345 @@
+{
+  "generatedAt": "2026-10-01T01:17:31.492Z",
+  "repository": "C:/Users/Luiz/Documents/GitHub/MaWall",
+  "branch": "feat/loja-app-v5",
+  "head": "736d2c870a086d73a0084616b53172025450fdf2",
+  "originMainLocalRef": "0afce5fb0b301ddf0a731dc534109e071f308241",
+  "boundary": "Proposal only. No add/commit/merge/fetch. Refresh before staging; source may still be edited by agents.",
+  "counts": {
+    "selected": 226,
+    "tracked": 226,
+    "new": 0,
+    "excluded": 349
+  },
+  "selected": [
+    {
+      "path": "auditoria/loja-app-v5/CONTINUAR-LOJA-APP-V5.md",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 45494,
+      "sha256Lf": "a8baec9a396c9f881bd04a17d0105c45ec73069e2bcc44e4e5ca6cfbf05e0ba5"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/repair-20260930-review.md",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 29406,
+      "sha256Lf": "d9e34832921be1b08ad6fcc9fd1ef13d127b1ad6ac95849c0d3db1980dde366b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/checkout-dispatch.behavior.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 13894,
+      "sha256Lf": "2036655c9ee25a0e583b6878a2832c7716393f67e7bc70046ff871992d56aa6d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/css-cascade.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 27300,
+      "sha256Lf": "28067e1c8eb8bb8acdfc084be0d339f066bfdbe2c1670af5a886d569c29f4779"
+    },
+    {
+      "path": "restaurant-os/apps/menu/DESIGN-PARITY-REPAIR.md",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 18077,
+      "sha256Lf": "c792144802f8f6f2a69f982a25aac30a612e6286eaf524b772b9b36a38cea727"
+    },
+    {
+      "path": "restaurant-os/apps/menu/dictionary-keys.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 15660,
+      "sha256Lf": "77ed103b23ff01cc952df95450f6304b97f3644f5767f3d9075bfb06d8bba9ba"
+    },
+    {
+      "path": "restaurant-os/apps/menu/dictionary-keys.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16032,
+      "sha256Lf": "4f1e5129d6f1c119695c1919c6db84a557cc9566971d27ef4b5b54b9525d8fd5"
+    },
+    {
+      "path": "restaurant-os/apps/menu/payment-rail-freeze.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 20636,
+      "sha256Lf": "afeb257cc3e9a6e51346dad42d754810ac3528a3daaa6729c079ea76a58310c7"
+    },
+    {
+      "path": "restaurant-os/apps/menu/performance-budget.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12103,
+      "sha256Lf": "b8a587e9b850d027897069b465418dcbbe6df0ad1bc94fdee93434ba79044c18"
+    },
+    {
+      "path": "restaurant-os/apps/menu/pub03-contract.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 20487,
+      "sha256Lf": "5337268a387eb317374a3281988516196e5ecd711499f3a72b4d6790a68b3ba0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/public-response-schemas.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 22185,
+      "sha256Lf": "2d880323ea9e475112c9f3ec18f05b9db46074ecb02290ddfeb03a2275a414b3"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/account-local.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4911,
+      "sha256Lf": "2f9515ca132ce18733ba68023b4433cc022731f586e86cd070dc7a6c9a9c2c20"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/address-map.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 28326,
+      "sha256Lf": "3da601ce2be5155f5a06487a3281bfa9ee5729c7bba5f4b0d6910c5dd5257926"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api-customer.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 13881,
+      "sha256Lf": "1beedd36cdfc7ecad15ee83cc8e23c70106129114fe3283dae4b23aa29d476a3"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api-loyalty.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4311,
+      "sha256Lf": "b2e5132ab5c0355f78d0494a2edd5ff0574d3810223b35a287cc103c623851db"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api-order-context.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5687,
+      "sha256Lf": "c37c8a7a3e63a13c524fc366bf75c2da742166261354baf364d322571ecb0a78"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api-review.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2637,
+      "sha256Lf": "ff4185af718044ce028a31ba0c8e209183b48497011fc0c700269ea076ea5b4f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api-wallet.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4391,
+      "sha256Lf": "6f6b29a2d153de9148fdd428d086bb98c9fbb2ae4225033fc9a00e8143116868"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 67357,
+      "sha256Lf": "4a3c4839d1a4f8254b03fba0784faf10a75aa949b098b19eb31596ec76b60044"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 150892,
+      "sha256Lf": "a648144aca17013de3344e458d92eae84e4a553fe557260ddcd97466c6816f28"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/bank-confirmation.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2857,
+      "sha256Lf": "5da89d91261bf91add996525d49898ef3d75cf0587cfcee6802c028b1d03dc1d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/card-payment-form.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8327,
+      "sha256Lf": "d49b4f2257ac2c5f413172e69539e7de9f82d2baaea11b64d98b27cd8e7f4592"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/card-strings.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 9772,
+      "sha256Lf": "45c6ac490b8d8c1afe710d365cfca463efffdebe440eee698e41d0fcc89e8b28"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2417,
+      "sha256Lf": "8ecf816a2868d23e2f61b9f4a3ed1d3fdcc8d7f1037a83d62293774e8fde0f7d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/checkout-experience.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 17947,
+      "sha256Lf": "88674b94208874539dc520ca5deb7c0c49add1eee3289a07f8ced4066a53d58b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/checkout-experience.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7526,
+      "sha256Lf": "2cdcf2e8b39a716948039c017488191b9a347f86d5136e5485109d9d30863baf"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountAddressManager.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6566,
+      "sha256Lf": "5eb4d20baf020f07ca66f88a24ba9ca2c71a570ecbb3fbe770bc111512d9f341"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountCardPaymentForm.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5080,
+      "sha256Lf": "a868d16a70c07c342d1909c864469c72008399f0c0e87e0656460e9835388ccb"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountLoyalty.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12627,
+      "sha256Lf": "d98785a118c271b79b097ed08bb52f4fd7f2aa18367ba5eda81d51e11e0b29c7"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountWallet.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5976,
+      "sha256Lf": "abf0ab120e8ae95264638970ef722bfa4e42b1cd2fc13ff690472f17d81a235f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/BagBar.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7011,
+      "sha256Lf": "055d2d9128fc600e2f1fa8d805a9f7754a6f12f9b61446f9b0209e302f6d219f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/BankConfirmation.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2522,
+      "sha256Lf": "03300c68be2cab357f2a8a99f9e92b9dd7f7ce1b1a226eb23e409caaf69864d7"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CaptchaDialog.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2397,
+      "sha256Lf": "09165b9814dfc4bf3a203d55a6ad4c39d20fa9e58adb207215f7d48656898541"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/Card3D.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6465,
+      "sha256Lf": "937506782067b7476f9f2f007acee2aa554ecc10fbf64d805eca06908eedce57"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CardPaymentForm.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 33520,
+      "sha256Lf": "d49ea2184b62057cd0c1df175f0093c2737ec566ee34122e021d69dc984de9e6"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/LoyaltyTeaser.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 580,
+      "sha256Lf": "b6145fedf481377b86c760c384d67faf4fe6568f0fe3871caa473cc60e1c495b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/NotificationBanner.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1523,
+      "sha256Lf": "cd6effe2f64e1ef6a1296814307a7161169cb139cdc6aa1374c223fa78503075"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/PaymentApproved.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2240,
+      "sha256Lf": "03df9e89f876cf5218774968ab35e30d364b6b4e51d0fbb873205637cf79e97a"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/PaymentOverlay.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 3265,
+      "sha256Lf": "ec1647a61b282a09f229a6f78b0af5f040bbc2787c9cbcf517a701c500d0cb1a"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/ProductCard.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 11651,
+      "sha256Lf": "9a9c823aa62eb4eb123a453d6948d953c9109602b40006203c09808fda8334d9"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/SavedAddressChoices.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1246,
+      "sha256Lf": "3a6d750b5411a2e015010bb391e74391f5297d8a86229ed34b332afab3af2f12"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/SavedCardPaymentForm.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7683,
+      "sha256Lf": "a6d441c12e7ffa2822366d1d1036d94c7d929171bed46a18e25e900c996158e4"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoreIdentity.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16613,
+      "sha256Lf": "18a239af2fa774ea515890cd977759349a0e68b32ac0ec90768b21609e639529"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoriesRail.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 3657,
+      "sha256Lf": "4d2d7a31c20321fa2a02fd020ddf5380e2d85d559f8e9ef1c217b447ba368b35"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoryViewer.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7871,
+      "sha256Lf": "ece28898d6a5d428720eb9ba3bbfffec8c73777923818793e69e1ccd98481aee"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6771,
+      "sha256Lf": "85fbd1f2c8170b3e5a286b1af3edea3ece148612cda285ed94aecc0073fc9a64"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-api.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6654,
+      "sha256Lf": "a38ca01af31ff013888c818c7a5571e3cdbf2b73e999416dc771509c4f98a4e1"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7469,
+      "sha256Lf": "9bc05d8e4cbdf3fbabab98edda8af30a17cb9dcca2db8ebee2b8aaa3b7ad67e6"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-session.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8008,
+      "sha256Lf": "a6099a9677ed9985c6840d9a83506158d47f2fedff371b660a50b02d491bfd70"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/loyalty-account.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16098,
+      "sha256Lf": "461b42e71295a784ac3693357fe52e31d82761bd43548ea43bbcf56d7d0123d5"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/order-experience.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8728,
+      "sha256Lf": "200b5fe44e383911d6368b3b19742311a6318a3acd48cce3d0dc375038d726a7"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/product-experience.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 31936,
+      "sha256Lf": "c8f09a83713b11025398a42b82dea7aa1166ea9c9b4befac012d1409c39d1338"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/public-response-schemas.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 48165,
+      "sha256Lf": "bd7cfdf19e6e0d87a6661fc18e2d8a314c38da0cf43f6cd283972164fea28798"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/receipt-progress.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8895,
+      "sha256Lf": "76f519f3aa18ba380ea5205ff77a12eebf5092b0e9cc3f1b9a21f5c907efa586"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/refund-pending.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 11600,
+      "sha256Lf": "63fe1dfea92c5da22e64c2a7750b2ed27439f6f747baa92d98daab0f27cd2aa3"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/AccountScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12828,
+      "sha256Lf": "d0c5434279e5d523f5d3a9b3202dcb45541a5f749a7cc9e8cf8bd75e48d068d5"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/AddressStep.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 51200,
+      "sha256Lf": "34ef3ba2ffe377d21387d4339e4275a413fd09fa85e52cde156c59e687c54184"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/BuilderScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6349,
+      "sha256Lf": "47264fa4ef96f718ec527e74523714fbde1b421e76515b41d860ed0a5f0bb51b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8959,
+      "sha256Lf": "ec75062052671457855e168844eea2c3f56954f6e74230aedba765959c08412b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 95824,
+      "sha256Lf": "57d095ee92856105a412dd047aa6bef5c510619a2462575bff72b608110fbae1"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/DoneScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 75414,
+      "sha256Lf": "c6db4748ec5877008dbee0e316dcdb65ee3d6d11bac31ba4280c8947ad6ffaad"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/FulfillmentPicker.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6140,
+      "sha256Lf": "a4e2dea3439fae11c3474ea5c03811d48be708bca7f96cdc509d6806117278ec"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/LoginScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12290,
+      "sha256Lf": "076d980063e37d084dba423d2f863870fc06448504a1bd1df6f84f70c85320b7"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/MenuScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 34211,
+      "sha256Lf": "9dbb606c58720b4fc23fedf57a96d5e882a2dc33e302a70b9f993a5e7e871a59"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/OrdersScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10409,
+      "sha256Lf": "5c80952862a48248e87208be517061d14b045063359e2bd76b839ad511a3fbc6"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12497,
+      "sha256Lf": "6a6736a481e9e2afdee95147f8f7e4d53506a32a7653976e1f142221805f54e2"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/RateScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10943,
+      "sha256Lf": "1f9490a7b1d780164c0dbd8d6623918ab92cfa53303e61ee3f6cda5def5220ca"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/TrackingScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10458,
+      "sha256Lf": "67717744412886ee7215426875ecd47dbb09291399243c5b71b3a1e55efdd042"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10769,
+      "sha256Lf": "cfb600768003955a5cfa68fbd973411c1f0b5add2eadac55112a8d5440303bdf"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-accessibility.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 11898,
+      "sha256Lf": "0757939c2967277d449acde38995dd382467fcde3082ff8230b552e223c219b8"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-account-address.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 114,
+      "sha256Lf": "6b51a4ffe398179e42ce103a846a46d9e7773eb04d98fd86aa12b16a5fd96242"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-address-choices.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1180,
+      "sha256Lf": "95a0217f0bb567056b8fa38615ec50c91ea856db6b2be5cb08228f25bf2f1e2f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-app.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 35944,
+      "sha256Lf": "f0a7f208dd64617b714ed783070f8f9f07b9ab622ce5482963b1f4130e5f35a3"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-bank-confirmation.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2090,
+      "sha256Lf": "1daa9e80c3d07fafd7e1ac24604f7a28bf905e21eae667167190ed2fafb9c068"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-catalog.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 23790,
+      "sha256Lf": "844ceb960ecc44ec7c6de2f000eab1ad55a57707ec0285314ad2e3128d59d24f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-checkout-v5.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 20145,
+      "sha256Lf": "9424819a6f363b576667a197711657b12fde3754b77d8974e6461b177f2e8107"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-loyalty-account.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4902,
+      "sha256Lf": "43c0e8fc8a09a6d45ccae9f8ba2a6f9644e7ed3f9056ba0abfc76d95a8cfe494"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-order.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 24621,
+      "sha256Lf": "b521614383c56b1cd103f60a3efec5fc94bcda1faa9678c95b16749d710e17ee"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-stories.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5027,
+      "sha256Lf": "e56949eafd5a3708c720c1c2e045dcd03c6bbb587a6257e40fe76b0ed0bcdcff"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-tokens.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 30470,
+      "sha256Lf": "0bd09ed6e5b642cdfafcce95969c1056e5a3aaa51b2e32141f4f38d8c67f2910"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-wallet.css",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1306,
+      "sha256Lf": "cf7ecf00f335de3dd30d6b6fce56a74990e5263f89a44936bdef4f379936056e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/card-tokenization.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 46888,
+      "sha256Lf": "4b2987eb4d97cab81c863403137bbc627ff9bd7e57787b5f188f6b7724659a7a"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/card-tokenization.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 36091,
+      "sha256Lf": "2736ce36a06896a9eed47f162c374bc3fa1ccd344c4745064e357419839c76e5"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/catalog-draft.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7282,
+      "sha256Lf": "705b12525894cba374cc5d08a7e2ea42d964fccd3cd2ffa9a25883429a3af533"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/catalog-draft.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5082,
+      "sha256Lf": "4580aa2dc82fa9f23c6c8436068434250528a240e844a271bbea90ce1cbe1d9f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/coupon.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8972,
+      "sha256Lf": "4e1ae470abd0adbdfd814dc4cbc39496ea37f7561a34e3b610a543adb2ee9a99"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/coupon.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6948,
+      "sha256Lf": "225a057c2fe7dbbbe56347772749cddf530d9445f894560a51ca676154801876"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/customer-action.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 895,
+      "sha256Lf": "2c02c33672b9a277a0633ba32ff254f77afc3386075ff7917e4ab5e235500243"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/customer-context.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 659,
+      "sha256Lf": "d22b9a00a8f1f73345602a98ec38f2047a644572ccc36a3732f86a8274151b07"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/customer-session.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4172,
+      "sha256Lf": "faeaead1799be33832560f5bab372e9f666eb7d5feb51e5516655a690ddc627b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/loyalty-command.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 3256,
+      "sha256Lf": "0c9cb25e23531a447ac8dfafbc871fadcc4ef6789fe4c6ce7dbfd1450e09b86f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/modifiers.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6408,
+      "sha256Lf": "64ddefb570a59d0b3ef97aa583d64b59ec887ffda30fa20bdbae4387e2070e29"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/quote-session.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 11159,
+      "sha256Lf": "b08fb08f3fac5323f300edf140cb01e925ef2e333da9655ba080a382afb4b56b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/review-eligibility.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2345,
+      "sha256Lf": "030b4ca1d4afcf43fee2cbc25bb3945a816934ea937418f79f76f626d708d117"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4035,
+      "sha256Lf": "36bd33b6f5336f17a322644b618f798e1cec1a32bfd3ed162fac43056f63014d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/story-gesture.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 785,
+      "sha256Lf": "b0676be9261077cd846969d011fdde0cd0470e87239755ab9330070e71ca297c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/story-gesture.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 646,
+      "sha256Lf": "830f4cd5e3ef5023496e7de78a04652fa9cce0b252babfd8eeda99a510ba54f9"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/table-lifecycle.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2968,
+      "sha256Lf": "7375c08c08582337b758bee01afbd019512c7f3ff74327533c114beb2227060e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/table-order.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8468,
+      "sha256Lf": "43a41f4c462d42768fc6e50f73d7ddf3e3909ab1a7f8c334c52a0a29a7843c57"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/turnstile.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1964,
+      "sha256Lf": "d3c223797b05dddb5cbd651f25fdb09ee7b77c0020da8315a33e9d8ff5c74431"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/stories.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5407,
+      "sha256Lf": "7c31b298c99caa71e57743a5ee351c03fcbe6d02f8c4b26c4e7b94ccb8618417"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/strings-account.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4036,
+      "sha256Lf": "1fc3c983a2dc91124430cc55e0ffb306be2dbfc1432b3dff0b88a8b5bcd4438b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/strings-catalog.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4478,
+      "sha256Lf": "4973ecf25dc9025385d65da9420d4f0148a93185025a33cfeb1270dd302d8e4d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/strings-checkout.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2159,
+      "sha256Lf": "4e832a2cf044766b18e0077d08797287e94faa7b2044040f907e253d42e4c1d8"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/strings-order.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5204,
+      "sha256Lf": "ffd7dd6877828b35b68752e8977c0cb00d442a41d357425e7a8df3a78d8a0677"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/strings-stories.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 682,
+      "sha256Lf": "643ee8808595006c6c806c51ccd436c166467750cb1ad5be371a04d218b84f6c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/strings.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 63509,
+      "sha256Lf": "bfa43ada872fa6982d107169a4a75c0d71514e79d0601563340c0ad9a17ce689"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/tracking-table.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10525,
+      "sha256Lf": "143929bdaac2028e648f2fb5dc6517d4a5ed471428be98ea088ec1bd6c3ab6b9"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/wallet.behavior.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12429,
+      "sha256Lf": "0881d4e01939a84bcaf217c56dbe83122ee688d79ce4d40951e96decdbe97b36"
+    },
+    {
+      "path": "restaurant-os/apps/menu/vite.config.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 35551,
+      "sha256Lf": "b4f1ab2f428f9c03e85054f4112689c00edd177cc800f613fef19416309964af"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/modifiers/builder-multiplier.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 384,
+      "sha256Lf": "373a981f339aa0fa6dde421e141856e1eb7b22a6ff6317905632772ccde1678f"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/modifiers/ModifierForm.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6737,
+      "sha256Lf": "2b6325134512a35912add0b1356130cffb02a1d750f99fd4ad6e5ffcadc844b8"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/modifiers/ModifierGroupForm.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7731,
+      "sha256Lf": "779639789768c3bd285a7ae2d84d745c353b26371e6c4a720aaecc5872125ecc"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/modifiers/ModifierGroupsCenter.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16598,
+      "sha256Lf": "3e644daa34b57f532fc9799371fd120f8c94332cc56bbac34b203f4cad23369b"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/modifiers/ProductModifierGroupsPanel.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8174,
+      "sha256Lf": "a03ba6b6b69090cdf39d9db064964dc304ca4b6be7c5b8abf01eee6d22437a34"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/StorefrontVitrineBlock.tsx",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7175,
+      "sha256Lf": "992ffe5242b23cf2e84db2399b772f1cc670b593b3ba11f4f7158f8ec09ea3ee"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/i18n/locales/parts/en-US.menu.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 27179,
+      "sha256Lf": "f8ebce844f3defb58efc315ddeb03672ccbdf9a7b000241ea7161781cbbeee6d"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/i18n/locales/parts/en-US.storefrontV5.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 25291,
+      "sha256Lf": "f5a786633018cd04d5ae8da1fa320851ce6bdd4f0066eb2967ad907da8edbfd3"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.menu.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 28919,
+      "sha256Lf": "55057102fb71d77cc753b27d1e3e6c5d1949eee8ade98a28e250ff1a7246e25c"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.storefrontV5.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 26963,
+      "sha256Lf": "50c8140aa62f9c4029baff801172cabb791c610d35fdab8840cc97a0a458dc86"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/api.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 437044,
+      "sha256Lf": "56e6c13293080604e8c5c3dbef3e28534e6946793db84cb35e34a1b1ab35fa29"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/builder-admin.behavior.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2180,
+      "sha256Lf": "6b911c02d38887757528ddc1b73c6f5e648321dc803cc1f06476cbe19f342ce4"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/effective-feature-flags.d.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4307,
+      "sha256Lf": "b879525178fcd617cc054464a6de89cdc1f5782ad968deefb388b23fa6e6da6c"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/effective-feature-flags.js",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7675,
+      "sha256Lf": "8606c08a71da625ab09d64396392c3dc6d106fe68ca240172fda9c1dc99c248b"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/effective-feature-flags.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 15248,
+      "sha256Lf": "2aefbe42090b023dff7f20f2d14e3832177375df723f1d7f2e1784496eeb54a5"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/storefront-admin.behavior.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 33877,
+      "sha256Lf": "f2d024a9ad2b7ae9d4f6ef8ee86a093da8cff946b0075b13ce83a551399e85c5"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/capability-inventory.json",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6884,
+      "sha256Lf": "0a7228e1da6808f235ef2512e788a482abad5edb5cc90872b69839a0cd4b36ad"
+    },
+    {
+      "path": "restaurant-os/docs/lgpd-inventario-dados-pessoais.md",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 61130,
+      "sha256Lf": "9bc8fc788fc93371892973075f8ea576ec7c6f37a31cdb94581ab07038959ff1"
+    },
+    {
+      "path": "restaurant-os/docs/releases/full-capability-sandbox.json",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2190,
+      "sha256Lf": "c9540860a02a9cf7a63142a04503e305e9aec1cab084ac9819e8f34045133fff"
+    },
+    {
+      "path": "restaurant-os/docs/releases/rel-00-beta-candidate.json",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4061,
+      "sha256Lf": "17240a197cfc04acc38303d8d470e35222f7774ca9336650674b0f2cccb56265"
+    },
+    {
+      "path": "restaurant-os/docs/releases/rel-01-rehearsal.template.json",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7733,
+      "sha256Lf": "54f8caaee2591675d712261d82aa724940640cad397507f3fc661758db7d51b8"
+    },
+    {
+      "path": "restaurant-os/packages/money-core/src/index.test.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 14292,
+      "sha256Lf": "f86e9e87ee13d58a9c0fe09e55f1bc67dd26342611b6db3b527adcb203235e4b"
+    },
+    {
+      "path": "restaurant-os/packages/money-core/src/index.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 19271,
+      "sha256Lf": "622e6af620f2a6df5a290653d61d9db9898fd244ed717bc63fe93c80454b3b48"
+    },
+    {
+      "path": "restaurant-os/scripts/check-public-store-isolation.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 75881,
+      "sha256Lf": "93a153841a4c5367bfcc536f57c951acf647611e847b415a2563b4f44af551c8"
+    },
+    {
+      "path": "restaurant-os/scripts/lib/release-candidate.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 135894,
+      "sha256Lf": "36a67e19dde9b86afc4308642b6b491f05af4394e239b27e051e6a58f3036b4d"
+    },
+    {
+      "path": "restaurant-os/scripts/tests/release-capability-inventory.test.mjs",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 6011,
+      "sha256Lf": "bb15e10cb98dba6b15b788c31d46a13aae3e47c000d28380147db8b0a077e2fc"
+    },
+    {
+      "path": "restaurant-os/services/api/.env.example",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 29486,
+      "sha256Lf": "b2e6afcf534a7c79dc5798f60c8010893937b824f7b1cbbe785180c65c423105"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/migrations/20261001000500_customer_password_auth/migration.sql",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2551,
+      "sha256Lf": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/migrations/20261001002000_builder_size_pricing/migration.sql",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1161,
+      "sha256Lf": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/migrations/20261001003000_loyalty_reward_product/migration.sql",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 896,
+      "sha256Lf": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/migrations/20261001004000_customer_payment_profile/migration.sql",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1590,
+      "sha256Lf": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/schema.prisma",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 382544,
+      "sha256Lf": "9cf5e1d966bc412e229ab1dd64335840b54555daf7dfb22c77dec25bb1c3203c"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/tenant-isolation.contract.json",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 44423,
+      "sha256Lf": "8c20bc99103887cefc1f769c5c45df51412a7b144a9edff1fc36633719c49349"
+    },
+    {
+      "path": "restaurant-os/services/api/src/auth/route-authentication-contract.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 28558,
+      "sha256Lf": "940ab07bb6b76439a21ff137a500ae7e0bf410c52e532abcefb5f70b0f16cb44"
+    },
+    {
+      "path": "restaurant-os/services/api/src/auth/route-authority-inventory.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 80547,
+      "sha256Lf": "96f63150ced700c300701f6efdcf6afa6d309bd6f3cfee15d58357172f394596"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/build-identity.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8879,
+      "sha256Lf": "6c7d251c9c69a6b5afbaab1a86e24776e05016fee233bdb628b82dbe5de3898f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/build-identity.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 11630,
+      "sha256Lf": "cd792a77b20c547e29616adb371733a9e8e4384ade428a36fb7d8128c61b3132"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/env.schema.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 99761,
+      "sha256Lf": "9d0f9c66f87ec289c77f95710c3b9f78469ccfe954ab14dbeae0f46ba26eb32d"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/production-deploy-preflight.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 57517,
+      "sha256Lf": "ec59cf1358286dde4bab5fb7439a7f5897cf12631e90b075471bbd42bc325bb6"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/rel-sha-001-release-identity.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 18164,
+      "sha256Lf": "cbcef439a3dd908b1c43dce2841f0ce176d8b69d7e914b6c443304f5aadfcc70"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/release-capabilities.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 32733,
+      "sha256Lf": "14d301edfef3192080aa7631a53764e841ffb4a24a58b9c7f0d955243d8a6f64"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/release-capabilities.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 43679,
+      "sha256Lf": "588754aee16e426b872627cebabfb4093fea9bf119b84367364577217eae8b01"
+    },
+    {
+      "path": "restaurant-os/services/api/src/config/release-capability.guard.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 3423,
+      "sha256Lf": "918fd110dd34d03f3dd56188873b6247126a64505de618c14e7c95104dc3c34c"
+    },
+    {
+      "path": "restaurant-os/services/api/src/coupons/coupons.service.first-order.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 9125,
+      "sha256Lf": "d4de1fdaa9ebb87dda089e24e2ff1d549bcb8f8a3e64eafc6faea8e8c2fb7b5b"
+    },
+    {
+      "path": "restaurant-os/services/api/src/coupons/coupons.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 25472,
+      "sha256Lf": "4d12baa0b025d3aa121c7319d6101ab889d33ccf0aff17daba69ecba476ba6df"
+    },
+    {
+      "path": "restaurant-os/services/api/src/customers/data-subject.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 57972,
+      "sha256Lf": "d9f07d4a793c0650c41e48e33fdedba7562a438af32c75eabcbe18ce97d2c09b"
+    },
+    {
+      "path": "restaurant-os/services/api/src/customers/store-customer-erasure-concurrency.integration.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 11449,
+      "sha256Lf": "690de39c3a11bbe8ae45d1e563dcbedb48dac9bab49a257c0a409fde779e5a3e"
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/retention-policy.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 52487,
+      "sha256Lf": "88befecd10060526eee175be38c2d4b61304ac727b0ba5d2edbe8d4c159004d5"
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/retention-policy.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 99401,
+      "sha256Lf": "c6a7c902ba352d8a299096ed78581ba62553513d07a36316545b24f8deff51c9"
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/tenant-offboarding-plan.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7102,
+      "sha256Lf": "96fde9137aef2cdc599182b429e20822db9cb9b9984bf80d2cf8b9f688c7871f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/tenant-offboarding-plan.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 25086,
+      "sha256Lf": "b87503e4863026b7b906246c25aec83a77e94194e1590382bb5b8976a03dd914"
+    },
+    {
+      "path": "restaurant-os/services/api/src/database/onda3-schema-preflight.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 79114,
+      "sha256Lf": "c9677a3c49d0e9f5d2e16f3757a62704d20a26e565608206cb90268885821b30"
+    },
+    {
+      "path": "restaurant-os/services/api/src/database/onda3-tenant-subscription-coverage.integration.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12117,
+      "sha256Lf": "0f397b0baf0b6a42fa5cb1b59fd89caee7af56f1283324aaebb2dc847692f612"
+    },
+    {
+      "path": "restaurant-os/services/api/src/domain-events/http-idempotency-route-inventory.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 56107,
+      "sha256Lf": "fd929c36a8b94d3d6a7f20aba6cb7bfc1323c83d1e53bd46cd3e4929f1a9b9b7"
+    },
+    {
+      "path": "restaurant-os/services/api/src/mail/templates/mail-templates.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16348,
+      "sha256Lf": "466f8b8529e4e97341f589b92c6a048c09f88a850df32cb53de256004cbde33b"
+    },
+    {
+      "path": "restaurant-os/services/api/src/modifier-groups/dto/create-modifier-group.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1225,
+      "sha256Lf": "7af09aeaea5e35fbc904a0a67434937afb51c3a10f370db0334c2864a3cf7c2f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/modifier-groups/dto/create-modifier.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1087,
+      "sha256Lf": "3098adbabebf59dd34b3057df109e81eb805ce817966fbe78cd3424326aec62b"
+    },
+    {
+      "path": "restaurant-os/services/api/src/modifier-groups/dto/update-modifier-group.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1015,
+      "sha256Lf": "157371c8c031d2f7659c3efaca037ec4f83fdcde677d287e7297bc273c2573e8"
+    },
+    {
+      "path": "restaurant-os/services/api/src/modifier-groups/dto/update-modifier.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 866,
+      "sha256Lf": "eaf2c0d5f271db7198f89743b874311b2dbc02b6291ba4218af09800be452a2d"
+    },
+    {
+      "path": "restaurant-os/services/api/src/modifier-groups/modifier-groups.service.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7618,
+      "sha256Lf": "13afdb000e50d0fd8ebf0f420b2ad28978b3662e37bd890d9595d36660fb6afd"
+    },
+    {
+      "path": "restaurant-os/services/api/src/modifier-groups/modifier-groups.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16748,
+      "sha256Lf": "4a4d30db7d61875558200d9a6a3a8cf550982a16ca454921396bd4926994b8a2"
+    },
+    {
+      "path": "restaurant-os/services/api/src/orders/builder-pricing.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10896,
+      "sha256Lf": "c3fa0f262af00439e2dd2ac0bedb7be324a16207199cff27c50e4f304f46a428"
+    },
+    {
+      "path": "restaurant-os/services/api/src/orders/builder-pricing.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2610,
+      "sha256Lf": "d5aee70139bd3cc0c144f89f0bdca15d528da34b0974b78e40064a39aaad0056"
+    },
+    {
+      "path": "restaurant-os/services/api/src/orders/direct-order.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 26766,
+      "sha256Lf": "08d9250260204ebf7d1d4100b248f64a50fb71179a6a3cab63c9e62065415ea5"
+    },
+    {
+      "path": "restaurant-os/services/api/src/orders/modifier-selection.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10935,
+      "sha256Lf": "72c6dec06b63cdd72e70e82d7ec21dffb4aafbb61bf032ba084a79abb2f301f8"
+    },
+    {
+      "path": "restaurant-os/services/api/src/orders/orders.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 117071,
+      "sha256Lf": "8471cb5e9ab15ecc88c67fa0a814ad3f96499c4ad6041e837c636a9180ca4503"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/card-charge-lifecycle.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 33600,
+      "sha256Lf": "5c05ba3a08e3e678b068aef82af4290bf99e4435942c31ce349d7b46293c3af4"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/card-online-provider.port.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 19866,
+      "sha256Lf": "db0761b0e6dd5f7fd981d16282adb9b9f52ce23614b39ed1bc3d30a86b566493"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/mercadopago-card-risk-signals.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 19768,
+      "sha256Lf": "20076c037874f2d79d3f17def69cd0fe2fd0a31d7f0e0d317d35adfb17965a32"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/mercadopago-card.client.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 37644,
+      "sha256Lf": "515cc002bd22b72ab0b574c068abb07e7645c64b236dd16a405d3e7560b1c0ed"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/mercadopago-card.registry.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 9360,
+      "sha256Lf": "a9d9751f3a6dce101a8a477d824d7d290bb8ade8bc0e9b489ed7ad8a5661b2f6"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/mercadopago-wallet.client.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5737,
+      "sha256Lf": "ba34b54191f5dbf565e826d42838c7963cdec8711019ef5950b91e0e9f213419"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/mercadopago-wallet.client.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7408,
+      "sha256Lf": "269de6dd9d90c7f755c873283db51ee38cfc7f3baaef3178560d05112f1aee47"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/payment-charges.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 237308,
+      "sha256Lf": "6bcb46b40a8f00bb8ae2b37a1f7a1807e651bacc06ffe936e030538b5394e1ed"
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/payments.module.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7197,
+      "sha256Lf": "e5b33a49235f2ee90ddb10dce90a2f92dbacba6f2fce91b7247ff5564416fbe8"
+    },
+    {
+      "path": "restaurant-os/services/api/src/products/products.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 33170,
+      "sha256Lf": "e53c10c9f5a8e07baf225e96948925d45c3f382fd575f561fad3c80e84cf53a7"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 1127,
+      "sha256Lf": "22564ebb09a4dcda06f36870394bc82340cff7630a79c5e40e85e8f12794117e"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/dto/store-customer.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 2636,
+      "sha256Lf": "1a862b51a812cc8fd5a5a54bfe2b8dee9bca5a4c23e9ff05e981858e86df1432"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/public-customer-disabled-http.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 9446,
+      "sha256Lf": "9146ccfcfa575193882e3eb867012eb7a3a2e4cb980379143731650d88b6d24f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/public-customer-password.controller.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5513,
+      "sha256Lf": "835d0746434882aea00d8826ce447b61ac09cbf33227038ae87fce57057bbc04"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/public-customer-wallet.controller.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 3394,
+      "sha256Lf": "38735d48a4ea5f052fcdd83c201cff361638e53133f317b7faf243c06efe87bd"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/public-customer.controller.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 17000,
+      "sha256Lf": "096b6df635c7ec582c21654e1b9f8dc26c00b6ea94a072b852a43ee705e5b014"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-account.service.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 27466,
+      "sha256Lf": "44a5c95e9b5dd82dad84d4773dd757d82eb961f9d4aca21d055bd95b359aae0e"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-account.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 20514,
+      "sha256Lf": "92b368052943834b81f1b38a557eea39ffc35412ae775c6cdcc0087ce02f4d0f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-address.service.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7799,
+      "sha256Lf": "b1c5803f267ccbe2e69f210147dbd17a31288b60b61ed1bc94973db6182e4933"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-address.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7287,
+      "sha256Lf": "f4dc161bf778efbcd360886e07d27e32f29cee988c1c27f9bfbb1f795731010f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-anonymize.monitor.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 8794,
+      "sha256Lf": "0583339dea84c6443e0369773afed2616230d1134e977871b4f145d15e43fcc0"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16545,
+      "sha256Lf": "5484beadd0b5f59b670117307e4da6057ecf0bd90b4bde12640da5c04b6d8511"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-wallet.integration.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 13114,
+      "sha256Lf": "723b6e16d234e7585d563e1902c8ab81659ca4db4ce80120f1723b24c6f3c6f2"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-wallet.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 12056,
+      "sha256Lf": "331a8834ccfa350183594e50c15a73426867920d57f383af795400ef9228b6e8"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 87870,
+      "sha256Lf": "eaa4127ac342bffd32b913998faebae3a8d7c54262bf758045f9bba955413af8"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/delivery-quote.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 34892,
+      "sha256Lf": "b55cd2a85ffefb95be30b3dabf6821cc836e58667cd04f3b89372728dbec6820"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/delivery-quote.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 29868,
+      "sha256Lf": "63607990076ddced673affb1f580eee1aa5617194e42446981817ac19eff5fce"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/dto/create-public-order.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 17123,
+      "sha256Lf": "515008f079bc44d2d4a0df2cd06303295456488d5e5ee7aa1724262322a31dab"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/dto/public-quote.dto.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 7261,
+      "sha256Lf": "8d004b4e90a4e65c3561e1c6bc37494ddc87b3a73cc21e204a82674deb413a06"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/loyalty/loyalty.integration.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 23041,
+      "sha256Lf": "ea404265b2dc610a84e49643edc8cbe1d5e3a4bc610fa142f131d1a81b68ed5f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/loyalty/loyalty.service.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 41506,
+      "sha256Lf": "addbabf65386b8ff027b7acdc6e2a9eff99e7b249820c815cd72a4d1d339d804"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/loyalty/loyalty.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 57643,
+      "sha256Lf": "bf740d4075ab48b6dff67ea24928953347e1c00903c3555d84f67358d0b436e7"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/loyalty/public-loyalty.controller.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 4445,
+      "sha256Lf": "7c2ee348f9f02c5c271f7824d6821cfdd6e99d9f0a8b88753121b66b4f310254"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/payment-rail-freeze.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 22244,
+      "sha256Lf": "76dcc61b3dbaefafaa71e279453a6e2bd22a9dc1c4878d1601e0ed8f08858313"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-menu.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 31711,
+      "sha256Lf": "14b2dfc4c835b750d23b53458c59574d3a00c71c015ff17198c3d89002cad6a5"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-order-context.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 11705,
+      "sha256Lf": "b0154b09af83efa8739ac12e867ba279f5b18bb0b2a9476146457c99b2404bf0"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-order-wallet.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 3980,
+      "sha256Lf": "58d3211f906a25903b6fa35e3414c6049dcda1877c193f888ee35a22daeebb70"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-order.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 136445,
+      "sha256Lf": "8d0b5d67357fb9ee9b662a631011fde19255e0686b71d9486a161968b2af2b93"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store-vitrine.service.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10850,
+      "sha256Lf": "513540a8166a5102c7c1e8480d5f35088df7bce4096ab955b2e6437633266f1f"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store-vitrine.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 14956,
+      "sha256Lf": "86e5654f35cd9056374218b7e8d88d9d41c43a72a4e72f5f079701ca773443fb"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.controller.contract.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 47281,
+      "sha256Lf": "17d0b7179201e678598d9fee5c9da6b2a95e4138be373188ab84ee78da547409"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.controller.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 82961,
+      "sha256Lf": "08bdde79f45a967a76f3bdc9785051fd0e39f59cc8865a50c45e1addc9bf48d7"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.module.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 16358,
+      "sha256Lf": "c23bb5e187e17a30b59ea09f836b578c82b601622be73fa75222fc8e98b62d56"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/reviews/public-review-read.controller.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5685,
+      "sha256Lf": "06a375061ea2f0594115b4e0847550622310114757c93ce358ad00b7d18fdf37"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/reviews/public-review.controller.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 5234,
+      "sha256Lf": "ec469fdff81cf807e3e2f58b6a10bcb08f1cc6997b35737e0999acd5dc3a73b3"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/reviews/store-order-review.service.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 26109,
+      "sha256Lf": "87f9bc7227e5f74e9d7fa7b19ee81d54c8aa8fa897bf4ad751809debe1aa1397"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/reviews/store-order-review.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 23635,
+      "sha256Lf": "22596506d0c5d183a17a2008af197d54a58582a99d4603ff2ae49322f12c5051"
+    },
+    {
+      "path": "restaurant-os/services/api/src/tenants/tenant-lifecycle.service.spec.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 40319,
+      "sha256Lf": "09b31ab69a1592641c9708824d71f42ddec6ab6beaf0ae5d572570507ebe2bd1"
+    },
+    {
+      "path": "restaurant-os/services/api/src/tenants/tenant-lifecycle.service.ts",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 70628,
+      "sha256Lf": "3a7e64ac1178643999ccf6976cf81b47e6777c5a1d08139b58cec1b286e6df5e"
+    },
+    {
+      "path": "restaurant-os/services/api/test/jest-integration.json",
+      "state": "tracked-change",
+      "present": true,
+      "bytes": 10351,
+      "sha256Lf": "427f363c3034d69ef4a80ca054bd9d91a50eff6d66d18eb0e0f867d12a1cd1ea"
+    }
+  ],
+  "excluded": [
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/1p-tracking-390-light.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/1r-thanks-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/1r-thanks-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/1s-orders-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/1s-orders-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/1t-coupons-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/1t-coupons-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-dark-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-dark-light.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-light-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-light-light.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/CAP-CARD-isolated-recovered-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/CAP-CARD-isolated-recovered.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/CAP-CARD-recovered.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/CAP-PIX-recovered.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-counterfactual-after-wheel.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-counterfactual-initial.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-original-blank-area.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-original-initial.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-capture-narrow-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-narrow-text200-total.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-narrow-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-normal.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline-middle-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline-short-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-short-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-promo-390-text200-eaf-negative.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount-forced-colors.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-forced-colors.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain-forced-colors.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount-forced-colors.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain-forced-colors.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-cart-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-cart-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-account-address-focus-local-profile.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-builder-min-two-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-builder-one-or-two.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-builder-with-product-sheet.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-cart-undo-coupon-address.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-desktop-sheet.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-page-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-page.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-sheet.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-product-page-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-product-page-390-desktop-1280.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-product-page-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-product-sheet-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S2-product-sheet-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-bank-issuer-double-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-bank-issuer-double-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-payment-confirmed-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-payment-confirmed.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-receive-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-receive.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-receive-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-receive.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-payment-confirmed-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-payment-confirmed.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-receive-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-receive.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-receive-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-receive.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-built-dist-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-built-dist-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-source-dev-filled-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-source-dev-initial-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-payment-confirmed.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-receive-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-receive.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-review-awaiting-consent.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-checkout.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-checkout-top-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-checkout-top.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-consent-selected-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-consent-selected.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-checkout.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-payment-confirmed-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-payment-confirmed.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-receive-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-receive.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-review-awaiting-consent-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-review-awaiting-consent.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-checkout.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-payment-confirmed-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-payment-confirmed.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-receive-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-receive.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-review-awaiting-consent-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-review-awaiting-consent.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front-clean-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front-clean.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-checkout.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S5-local-address-focus-use-erase-active-390-dark.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/S5-local-address-focus-use-erase-active-390.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/sheet-zorder-source-normal.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/evidence/sheet-zorder-source-text200.png",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-captcha-App-browser-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-captcha-final-controller-review.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-captcha-final-controller-review.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-captcha-request-review.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-captcha-request-review.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-map-analyze.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-map-analyze.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-map-build.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-map-build.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-source-audit.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-source-audit.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-standard-build.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-entry-standard-size.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S1-size.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S1-source-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S2-source-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S3a-controller-proof.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S3a-controller-proof.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S3a-payment-recovery.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S3a-source-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S3b-browser-proof.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S3b-handoff.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S5-focus-source-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S5-focus-source-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S5-focus-source-probe.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-S5-source-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-table-controller-independent-proof.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-table-controller-independent-proof.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave2-table-independent-review.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-S4-browser-proof.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-S4-handoff.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-S4-probe.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-table-App-blocks.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-table-App-review.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-table-client-handoff.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-table-client-probe.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-table-client-proof.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-table-client-proposal.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave3-table-confirmed.test.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-admin-preview-contrast-attempt-1.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-admin-preview-contrast-negative.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-admin-pricing-320-admission-control.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-canonical-linux-fixes.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-card-reflow-source-final.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-card-reflow-source-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-cart-scrollbar-diagnostic.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-cart-scrollbar-diagnostic.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-diagnostic.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-probe.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-source-narrow-text200.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-source.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-320-layout-negative.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-after.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-final.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-probe.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-ip-salt-readonly.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-6bd8-after.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-6bd8-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-7d60349c-after.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-7d60349c-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-be8-after.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-be8-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-c66eca10-after.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-c66eca10-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-eaf0e0de-after.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-eaf0e0de-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-eaf0e0de-snapshot.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-linux-browser-environment.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-canonical.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-6bd8-conditional.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-6bd8-default.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-6bd8-run.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-7d60349c-conditional.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-7d60349c-default.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-7d60349c-run.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-be8-conditional.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-be8-default.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-be8-run.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-c66eca10-conditional.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-c66eca10-default.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-c66eca10-run.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-eaf0e0de-conditional.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-eaf0e0de-default.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-eaf0e0de-run.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-before-6bd8.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-probe.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-review.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-source-card-bridge-diagnostic.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-source-card-diagnostic.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-source-corrected.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-source-final.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-order-footer-source-tab320-diagnostic.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-pg-ca-readonly.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-pg-ssh-ca-readonly.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-preflight-typecheck.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-promo-header-probe.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-promo-header-source.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-public-design-readonly.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-railway-readonly.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-S3a-direct-focus-failure.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-S3a-focus-source-normal.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-S3a-focus-source-reduced.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-S3a-text200-frame-diagnostic-eaf.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-S3a-text200-frame-failure-eaf.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-before.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-handoff.md",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-probe.mjs",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-source.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-storefront-domains-readonly.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-table-production-readonly.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/wave5-windows-browser-artifact.json",
+      "state": "untracked",
+      "reason": "Historical wave evidence; do not relabel or mix with this repair."
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "state": "untracked",
+      "reason": "Root lockfile is unrelated; actual workspace lock lives under restaurant-os and is unchanged."
+    }
+  ]
+}

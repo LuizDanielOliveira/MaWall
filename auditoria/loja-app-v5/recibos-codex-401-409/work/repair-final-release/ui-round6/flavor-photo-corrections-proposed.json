@@ -1,0 +1,54 @@
+{
+  "status": "PROPOSED_PENDING_PARENT_VISUAL_PREVIEW",
+  "timestampUtc": "2026-10-01T12:55:49.4634399Z",
+  "sourceField": "Modifier.imageUrl",
+  "proposals": [
+    {
+      "forOption": "Bolinho de peixe",
+      "photoURL": "https://images.unsplash.com/photo-1767974963436-2208b3553561?w=640&h=480&fit=crop",
+      "source": "https://unsplash.com/photos/two-fried-croquettes-on-a-white-plate-__S2PQuHUjE",
+      "author": "tommao wang",
+      "caption": "Two fried croquettes on a white plate",
+      "match": "Fried croquettes, representative shape only; fish filling not certified",
+      "license": "Unsplash License",
+      "verification": "Official page image link resolved; parent pixel preview required"
+    },
+    {
+      "forOption": "Bolinho de peixe (alternative)",
+      "photoURL": "https://images.unsplash.com/photo-1760047550367-3d72fa3053c5?w=640&h=480&fit=crop",
+      "source": "https://unsplash.com/photos/golden-brown-fish-cakes-frying-in-hot-oil-qko9r2lfDNI",
+      "author": "James Lo",
+      "caption": "Golden brown fish cakes frying in hot oil",
+      "match": "Fish cakes, preparation shot; recipe/presentation not the Brazilian dish",
+      "license": "Unsplash License",
+      "verification": "Official page image link resolved; parent pixel preview required"
+    },
+    {
+      "forOption": "Tilápia grelhada / Peixe com alho e manteiga",
+      "photoURL": "https://images.unsplash.com/photo-1785800930168-2aab343af264?w=640&h=480&fit=crop",
+      "source": "https://unsplash.com/photos/cooked-fish-rice-roasted-brussels-sprouts-tomatoes-and-capers-t-nJ8mDq2M0",
+      "author": "David B Townsend",
+      "caption": "Mediterranean Fish Dinner - white fish filet with mixed grilled vegetables",
+      "match": "Author identifies cooked white fish filet; species and exact sauce not certified",
+      "license": "Unsplash License",
+      "verification": "Official page image link resolved; parent pixel preview required"
+    },
+    {
+      "forOption": "Mandioca com ervas (conditional alternative)",
+      "photoURL": "https://upload.wikimedia.org/wikipedia/commons/8/85/Mandioca_frita_en_restaurante_de_Argentina.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Mandioca_frita_en_restaurante_de_Argentina.jpg",
+      "author": "Horacio Cambeiro",
+      "caption": "Mandioca frita en restaurante de Argentina",
+      "match": "Uploader description explicitly identifies thick fried cassava strips; herb addition not certified",
+      "license": "CC BY-SA 3.0",
+      "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "attribution": "Mandioca frita en restaurante de Argentina - Horacio Cambeiro, CC BY-SA 3.0",
+      "requirement": "Use only with visible attribution, source/license link and change notice; adaptations must retain compatible license",
+      "verification": "Official file page and original-image URL resolved; parent pixel preview required",
+      "applyReady": false
+    }
+  ],
+  "noCorrectFriedCassavaFoundOnUnsplash": true,
+  "dataOrSourceEdits": false,
+  "supersedes": "Do not infer photo subject from existing product names. Root pixel review found photo-1535399831218-d5bd36d1a6b3 is ceviche, not salmon."
+}

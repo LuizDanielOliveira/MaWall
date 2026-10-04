@@ -1,0 +1,6 @@
+{
+  "priorReleaseGate": "PASS_CURRENT_RELEASE_PROBES_OBSERVED",
+  "priorReleaseSha": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "newRoundBase": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "newRoundStatus": "IMPLEMENTING_NEW_USER_STEERING"
+}

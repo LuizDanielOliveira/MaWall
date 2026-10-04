@@ -1,0 +1,72 @@
+{
+  "recordedAtUtc": "2026-10-01T04:34:12.6193887Z",
+  "sourceCommit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "kind": "local UI delta, not production or provider proof",
+  "files": [
+    {
+      "path": "apps/menu/src/components/PaymentApproved.tsx",
+      "sha256": "0f5eda568a827ad2b6ab6b5ef087aad6dd5344b94133e11d9af5080dd75a0a18"
+    },
+    {
+      "path": "apps/menu/src/components/CheckoutReview.tsx",
+      "sha256": "95138c1a3803b0df10fb9b61efdd5f3bdc837b8e077f285d3faaa8625d1a349e"
+    },
+    {
+      "path": "apps/menu/src/screens/CheckoutScreen.tsx",
+      "sha256": "5d805f9668fe51ed31c322a2414292cece0a8336bcdf84715d4b6de9096afeb4"
+    },
+    {
+      "path": "apps/menu/src/screens/TrackingScreen.tsx",
+      "sha256": "abca81551829170b801c0d44988c1f3d34def76cea89d41a70a8b3c48e917b2c"
+    },
+    {
+      "path": "apps/menu/src/screens/PixScreen.tsx",
+      "sha256": "7d65dd85572ef0b6788fc0b6bd36c010aa6e3c9879e7fa3d50fffd4d841dde43"
+    },
+    {
+      "path": "apps/menu/src/screens/RateScreen.tsx",
+      "sha256": "686bf5506745d916470a1f39bac6a8a953e1468a97f575779c76f353f3b2524f"
+    },
+    {
+      "path": "apps/menu/src/shop-checkout-v5.css",
+      "sha256": "8d7b1b904a95216181187e39e4b952592b9b361457d656e6b0778a946a4e5b4f"
+    },
+    {
+      "path": "apps/menu/src/shop-order.css",
+      "sha256": "5fa0163893d536fd5ebf4fab1319498381ce6d3f40ed4cebb951e39da16ac925"
+    },
+    {
+      "path": "apps/menu/src/bank-confirmation.behavior.test.ts",
+      "sha256": "643a5764f6653c66d1524ab456d4a5c8c5c966ee2ca606c08665a41735cb7a27"
+    },
+    {
+      "path": "apps/menu/src/tracking-table.behavior.test.ts",
+      "sha256": "9dca6867249309941b6d8ea856d083725dc3d5e5af42f82ced9219d4d07daced"
+    }
+  ],
+  "unit": {
+    "failed": 0,
+    "passed": 30,
+    "log": "design-exact-checkout-order-unit.log"
+  },
+  "css": {
+    "failed": 0,
+    "passed": 29,
+    "initialLog": "design-exact-checkout-order-css.log",
+    "log": "design-exact-checkout-order-css-final.log",
+    "initialFailure": "font-size literal; corrected to existing token without changing test"
+  },
+  "typecheck": {
+    "exit": 0,
+    "log": "design-exact-checkout-order-typecheck.log"
+  },
+  "limits": [
+    "Root owns build and browser proof",
+    "STEPS activation requires storefront configuration",
+    "PAID overlay blurs real tracking context; does not retain unmounted checkout",
+    "No brand or last4 exposed by existing OrderViewModel; displays authoritative total and known method only",
+    "No invented review reward points",
+    "No financial/SDK/API contracts changed",
+    "No deploy, commit, production or Railway mutation"
+  ]
+}

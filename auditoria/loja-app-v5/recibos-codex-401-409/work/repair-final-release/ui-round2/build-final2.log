@@ -1,0 +1,105 @@
+$ node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core
+build-injected-deps: construir (invocacao direta (Railway, portao local, dev): ninguem construiu os pacotes antes): @restaurant-os/money-core
+$ tsc -p tsconfig.json
+$ tsc -b && vite build && vite build --config vite.courier.config.ts
+vite v8.3.0 building client environment for production...
+transforming...
+✓ 210 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/version.json                                                   0.14 kB │ gzip:   0.14 kB
+dist/3ds.js                                                         1.15 kB
+dist/index.html                                                     2.66 kB │ gzip:   1.17 kB
+dist/assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2     6.71 kB
+dist/assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2    9.32 kB
+dist/assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2     18.94 kB
+dist/assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2    19.58 kB
+dist/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2         22.28 kB
+dist/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2        34.70 kB
+dist/assets/AddressStep-_JKZa2Zz.css                                0.96 kB │ gzip:   0.41 kB
+dist/assets/shop-wallet-Fa6A65jy.css                                1.17 kB │ gzip:   0.44 kB
+dist/assets/DoneScreen-ByBzQtnI.css                                 1.86 kB │ gzip:   0.61 kB
+dist/assets/OrdersScreen-Buc37Kka.css                               3.94 kB │ gzip:   1.02 kB
+dist/assets/AccountScreen-Wriw4hCU.css                              5.21 kB │ gzip:   1.47 kB
+dist/assets/CouponsScreen-C5iQpSod.css                              5.31 kB │ gzip:   1.41 kB
+dist/assets/StoryViewer-DG8zWlLZ.css                                5.51 kB │ gzip:   1.50 kB
+dist/assets/TableCheckoutScreen-C1Wrh6qG.css                        5.83 kB │ gzip:   1.40 kB
+dist/assets/CheckoutScreen-BSsQZwqy.css                            18.78 kB │ gzip:   3.75 kB
+dist/assets/index-Bx25JxH3.css                                    246.26 kB │ gzip:  41.23 kB
+dist/assets/rolldown-runtime-BpQH8Ho1.js                            0.22 kB │ gzip:   0.19 kB
+dist/assets/BagDrawer-kIO26qux.js                                   0.32 kB │ gzip:   0.23 kB
+dist/assets/device-profile-DW339o0J.js                              0.57 kB │ gzip:   0.38 kB
+dist/assets/copy-text-frHzTjap.js                                   0.59 kB │ gzip:   0.37 kB
+dist/assets/OrderFreshness-Cm1vv6a9.js                              0.80 kB │ gzip:   0.46 kB
+dist/assets/StoreInfoDrawer-BNnUSXJi.js                             1.00 kB │ gzip:   0.44 kB
+dist/assets/catalog-footer-CP0rl6Fj.js                              1.07 kB │ gzip:   0.59 kB
+dist/assets/CaptchaDialog-Dv4LKiK3.js                               1.44 kB │ gzip:   0.74 kB
+dist/assets/WelcomeCouponPopup-SdehtK7i.js                          1.75 kB │ gzip:   0.71 kB
+dist/assets/api-catalog-CsBLuhhn.js                                 2.22 kB │ gzip:   1.03 kB
+dist/assets/catalog-draft-CYXyAgPk.js                               2.32 kB │ gzip:   0.94 kB
+dist/assets/strings-catalog-BTldxDed.js                             2.34 kB │ gzip:   1.14 kB
+dist/assets/PixScreen-BReazz4z.js                                   2.45 kB │ gzip:   1.10 kB
+dist/assets/shop-wallet-By_-HTcv.js                                 2.70 kB │ gzip:   1.33 kB
+dist/assets/api-order-context-ChQTkoHZ.js                           2.74 kB │ gzip:   1.17 kB
+dist/assets/api-review-yaVPc-vE.js                                  2.79 kB │ gzip:   1.06 kB
+dist/assets/BranchSwitcher-DfVo60W5.js                              3.12 kB │ gzip:   1.40 kB
+dist/assets/OrderHeader-Ecg6KkOO.js                                 3.48 kB │ gzip:   1.55 kB
+dist/assets/AccountWallet-Hi_MWj9O.js                               4.52 kB │ gzip:   1.84 kB
+dist/assets/StoryViewer-TTPDgv8S.js                                 5.20 kB │ gzip:   2.05 kB
+dist/assets/BuilderScreen-C81nlab1.js                               5.23 kB │ gzip:   1.96 kB
+dist/assets/store-secondary-text-Qg466oQO.js                        6.57 kB │ gzip:   2.78 kB
+dist/assets/RateScreen-BVaTO0HQ.js                                  6.91 kB │ gzip:   2.41 kB
+dist/assets/CouponsScreen-CvjPW0yq.js                               7.11 kB │ gzip:   2.72 kB
+dist/assets/OrderPanel-CkspSq3P.js                                  7.12 kB │ gzip:   2.32 kB
+dist/assets/AccountCardPaymentForm-BLJaezmT.js                      7.80 kB │ gzip:   2.92 kB
+dist/assets/ProductScreen-Sexpejua.js                              10.02 kB │ gzip:   3.76 kB
+dist/assets/TableCheckoutScreen-CDRQUe0o.js                        10.20 kB │ gzip:   3.23 kB
+dist/assets/TrackingScreen-DHW2LZAY.js                             10.59 kB │ gzip:   3.47 kB
+dist/assets/OrdersScreen-Bh9kHpEH.js                               10.83 kB │ gzip:   3.69 kB
+dist/assets/CartScreen-xbmt_puK.js                                 11.61 kB │ gzip:   3.78 kB
+dist/assets/AddressStep-BTwv_o_g.js                                16.48 kB │ gzip:   5.35 kB
+dist/assets/LoginScreen-Dai2YTs3.js                                17.68 kB │ gzip:   4.91 kB
+dist/assets/DoneScreen-DApIUD8e.js                                 21.75 kB │ gzip:   6.78 kB
+dist/assets/CardPaymentForm-DhJycxwC.js                            26.38 kB │ gzip:   8.20 kB
+dist/assets/AccountScreen-CSwvmkRh.js                              37.86 kB │ gzip:  10.15 kB
+dist/assets/CheckoutScreen-CnQGOXb_.js                             41.89 kB │ gzip:  12.15 kB
+dist/assets/store-core-BxSCAOkw.js                                 87.29 kB │ gzip:  28.14 kB
+dist/assets/index-H9bw1GGp.js                                     346.07 kB │ gzip: 108.67 kB
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/state/table-lifecycle.ts is dynamically imported by src/App.tsx but also statically imported by src/App.tsx, dynamic import will not move module into another chunk.
+
+✓ built in 21.83s
+[PLUGIN_TIMINGS] Plugin hooks ran for 21.7s of this 21.8s build (99%).
+The slowest hooks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+  - menu-dictionary-keys buildStart (77%, 16.7s, 1 call)
+Additional hook time came from the hooks below and from hooks under 1s.
+2 hooks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. To find their cost, profile the build with `node --cpu-prof`:
+  - vite:terser renderChunk (39 calls)
+  - vite:css transform (27 calls)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+
+vite v8.3.0 building client environment for production...
+transforming...
+✓ 28 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/3ds.js                                                         1.15 kB
+dist/courier.html                                                   2.10 kB │ gzip:  0.99 kB
+dist/assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2     6.71 kB
+dist/assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2    9.32 kB
+dist/assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2     18.94 kB
+dist/assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2    19.58 kB
+dist/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2         22.28 kB
+dist/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2        34.70 kB
+dist/assets/courier-BnzXrmRH.css                                   65.66 kB │ gzip: 12.65 kB
+dist/assets/courier-CFEjmysP.js                                   123.83 kB │ gzip: 40.36 kB
+
+✓ built in 15.61s
+[PLUGIN_TIMINGS] Plugin hooks ran for 15.6s of this 15.6s build (100%).
+The slowest hooks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+  - menu-dictionary-keys buildStart (99%, 15.4s, 1 call)
+Additional hook time came from the hooks below and from hooks under 1s.
+1 hook is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - vite:css transform (5 calls)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+

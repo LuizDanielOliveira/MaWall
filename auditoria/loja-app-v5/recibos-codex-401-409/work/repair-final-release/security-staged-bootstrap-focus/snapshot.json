@@ -1,0 +1,47 @@
+{
+  "generatedAt": "2026-10-01T01:43:16.422Z",
+  "head": "0a7dcd073a73197028dad59885eab7f3a39df226",
+  "branch": "feat/loja-app-v5",
+  "scope": "Exact index blobs for reviewed staging manifest; no history or excluded evidence",
+  "count": 6,
+  "rulesSha256": "4634c84aa3db2781183fb0582c432d1afd1958790ebcbdbe1e1af0395751802e",
+  "entries": [
+    {
+      "path": "restaurant-os/apps/menu/src/shop-accessibility.css",
+      "objectId": "74dd5a3c029c175572353982cc157818bee09ada",
+      "bytes": 13632,
+      "sha256": "bf78fb7b453ca36ee7c02c34826c4c0f7803eb5899eea23799ef16cd107f5d76"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/storefront-v5-blocks.css",
+      "objectId": "0da55ddaa869c45adc5c875678b6ff43fbdc69be",
+      "bytes": 15868,
+      "sha256": "8ff2cf23d5e9af1cc18c1c3100c09486bc1b63cbb42ae85507894d3068e945d7"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.config.spec.ts",
+      "objectId": "e473db31b908da521bbabe9cbbf6fb55eb2465e8",
+      "bytes": 9005,
+      "sha256": "9a3751bcb6724baf85f8f00812e86467b144d5e7cff23fe22403ee373057cc93"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.config.ts",
+      "objectId": "40a39c9ac432c818514c200dc60f421e6e45488e",
+      "bytes": 9013,
+      "sha256": "5450ea864ee9a14bebb49238abd51316ecd16ad2b8089460fa0f8cfc73f9738c"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.service.spec.ts",
+      "objectId": "fd84c8808a0ee458c8260863a37ba3c7575d6059",
+      "bytes": 12033,
+      "sha256": "e62d029c6d2cefbb0adf13fff076c18d00483a0f7b0aea4c549cb331f923b005"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.service.ts",
+      "objectId": "b0bb83545c941bf262193fd34915ceecc64b1a8f",
+      "bytes": 10736,
+      "sha256": "f25f46d2da3487abb19c966dc400a2d8b15dce7ce234fc78572a4a6961c4bfc5"
+    }
+  ],
+  "contentSetSha256": "215cee6d7f6e716493c692351b6d0ec042b55cacb61206f33d3caf061c07360d"
+}

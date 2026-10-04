@@ -1,0 +1,165 @@
+# R5 repositório: checagem de links relativos (scratchpad/check-links.mjs) nos 7 documentos mexidos, 03/10/2026 21:02 de Brasília (04/10 00:02 UTC)
+# "existem mas NÃO versionados" = alvo existe no disco e ainda não está no git (entra no commit da R5).
+auditoria/loja-app-v5/correcoes-20261002/r5-repositorio.md: links relativos conferidos
+  existem mas NÃO versionados:
+   6: auditoria/loja-app-v5/FECHAMENTO-2026-10-03.md
+   10: auditoria/loja-app-v5/recibos-codex-401-409/README.md
+   18: auditoria/loja-app-v5/recibos-codex-401-409/README.md
+   88: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-desktop-tests.txt
+   93: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-mac-builder-npm-ci.txt
+   129: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-i18n-chaves.cjs
+   130: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-i18n-chaves.json
+   181: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-desktop-tests.txt
+   182: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-mac-builder-npm-ci.txt
+   183: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-web-tests.txt
+   184: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-css-head.txt
+   185: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-i18n-adoption.txt
+   186: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio-web-typecheck-lint.txt
+auditoria/loja-app-v5/CONTINUAR-LOJA-APP-V5.md: links relativos conferidos
+  existem mas NÃO versionados:
+   18: auditoria/loja-app-v5/FECHAMENTO-2026-10-03.md
+   28: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio.md
+   160: auditoria/loja-app-v5/galeria-final/RELATORIO.md
+   168: auditoria/loja-app-v5/recibos-codex-401-409/README.md
+   174: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio.md
+   231: auditoria/loja-app-v5/analise-20261001/RELATORIO-ANALISE-MAIN-2026-10-01.md
+   232: auditoria/loja-app-v5/FECHAMENTO-2026-10-03.md
+   232: auditoria/loja-app-v5/galeria-final/RELATORIO.md
+   233: auditoria/loja-app-v5/recibos-codex-401-409/README.md
+auditoria/loja-app-v5/correcoes-20261002/README.md: links relativos conferidos
+  existem mas NÃO versionados:
+   16: auditoria/loja-app-v5/analise-20261001/RELATORIO-ANALISE-MAIN-2026-10-01.md
+   17: auditoria/loja-app-v5/analise-20261001/A-pagamento.md
+   17: auditoria/loja-app-v5/analise-20261001/B-backend-seguranca.md
+   17: auditoria/loja-app-v5/analise-20261001/C-fidelidade-loja.md
+   17: auditoria/loja-app-v5/analise-20261001/D-engenharia-loja.md
+   17: auditoria/loja-app-v5/analise-20261001/E-aba-loja-publica.md
+   17: auditoria/loja-app-v5/analise-20261001/F-origem-processo.md
+   17: auditoria/loja-app-v5/analise-20261001/V-loja-admin.md
+   17: auditoria/loja-app-v5/analise-20261001/V-pagamento-backend-processo.md
+   35: auditoria/loja-app-v5/correcoes-20261002/r2-A-handoff.md
+   36: auditoria/loja-app-v5/correcoes-20261002/r2-A2-handoff.md
+   37: auditoria/loja-app-v5/correcoes-20261002/r2-B-handoff.md
+   38: auditoria/loja-app-v5/correcoes-20261002/r2-C-handoff.md
+   78: auditoria/loja-app-v5/FECHAMENTO-2026-10-03.md
+   79: auditoria/loja-app-v5/galeria-final/RELATORIO.md
+   80: auditoria/loja-app-v5/correcoes-20261002/r5-repositorio.md
+auditoria/loja-app-v5/recibos-codex-401-409/README.md: links relativos conferidos
+  existem mas NÃO versionados:
+   15: auditoria/loja-app-v5/recibos-codex-401-409/manifesto.json
+restaurant-os/docs/releases/evidence/loja-app-v5-screens/README.md: links relativos conferidos
+  existem mas NÃO versionados:
+   5: auditoria/loja-app-v5/galeria-final/manifesto-galeria.json
+   5: auditoria/loja-app-v5/galeria-final/RELATORIO.md
+   22: auditoria/loja-app-v5/galeria-final/fotos/S1-capa-390.png
+   22: auditoria/loja-app-v5/galeria-final/fotos/S1-capa-390-dark.png
+   22: auditoria/loja-app-v5/galeria-final/fotos/S1-desktop-1280.png
+   22: auditoria/loja-app-v5/galeria-final/fotos/S1-capa-390-text200.png
+   22: auditoria/loja-app-v5/galeria-final/fotos/S1-capa-390-forced-colors.png
+   22: auditoria/loja-app-v5/galeria-final/galeria-S1.json
+   23: auditoria/loja-app-v5/galeria-final/fotos/S1-promo-390.png
+   23: auditoria/loja-app-v5/galeria-final/fotos/S1-promo-390-dark.png
+   23: auditoria/loja-app-v5/galeria-final/fotos/S1-promo-390-text200.png
+   23: auditoria/loja-app-v5/galeria-final/fotos/S1-promo-390-forced-colors.png
+   23: auditoria/loja-app-v5/galeria-final/galeria-S1.json
+   24: auditoria/loja-app-v5/galeria-final/fotos/S1-welcome-390.png
+   24: auditoria/loja-app-v5/galeria-final/fotos/S1-welcome-390-dark.png
+   24: auditoria/loja-app-v5/galeria-final/fotos/S1-welcome-390-text200.png
+   24: auditoria/loja-app-v5/galeria-final/fotos/S1-welcome-390-forced-colors.png
+   24: auditoria/loja-app-v5/galeria-final/galeria-S1.json
+   25: auditoria/loja-app-v5/galeria-final/fotos/S1-branches-390.png
+   25: auditoria/loja-app-v5/galeria-final/fotos/S1-branches-390-dark.png
+   25: auditoria/loja-app-v5/galeria-final/galeria-S1.json
+   26: auditoria/loja-app-v5/galeria-final/fotos/S1-closed-390.png
+   26: auditoria/loja-app-v5/galeria-final/fotos/S1-closed-390-dark.png
+   26: auditoria/loja-app-v5/galeria-final/galeria-S1.json
+   27: auditoria/loja-app-v5/galeria-final/fotos/S2-product-page-clean-390.png
+   27: auditoria/loja-app-v5/galeria-final/fotos/S2-product-page-clean-390-dark.png
+   27: auditoria/loja-app-v5/galeria-final/fotos/S2-product-page-clean-390-desktop-1280.png
+   27: auditoria/loja-app-v5/galeria-final/galeria-S2.json
+   28: auditoria/loja-app-v5/galeria-final/fotos/S2-product-sheet-clean-390.png
+   28: auditoria/loja-app-v5/galeria-final/fotos/S2-product-sheet-clean-390-dark.png
+   28: auditoria/loja-app-v5/galeria-final/galeria-S2.json
+   29: auditoria/loja-app-v5/galeria-final/fotos/S2-builder-390.png
+   29: auditoria/loja-app-v5/galeria-final/fotos/S2-builder-390-dark.png
+   29: auditoria/loja-app-v5/galeria-final/galeria-S2.json
+   30: auditoria/loja-app-v5/galeria-final/fotos/S2-cart-coupon-390.png
+   30: auditoria/loja-app-v5/galeria-final/fotos/S2-cart-coupon-390-dark.png
+   30: auditoria/loja-app-v5/galeria-final/galeria-S2.json
+   31: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-checkout-ready.png
+   31: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-checkout-ready-dark.png
+   31: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-checkout-ready-desktop-1280.png
+   31: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-checkout-ready-text200.png
+   31: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-checkout-ready-forced-colors.png
+   31: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   32: auditoria/loja-app-v5/galeria-final/fotos/1k-TABLE-checkout.png
+   32: auditoria/loja-app-v5/galeria-final/fotos/1k-TABLE-checkout-dark.png
+   32: auditoria/loja-app-v5/galeria-final/galeria-mesa.json
+   33: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-steps-mobile-receive.png
+   33: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-steps-mobile-receive-dark.png
+   33: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   34: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-steps-mobile-payment-confirmed.png
+   34: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-steps-mobile-payment-confirmed-dark.png
+   34: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   35: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-steps-mobile-review-ready.png
+   35: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-steps-mobile-review-ready-dark.png
+   35: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   36: auditoria/loja-app-v5/galeria-final/fotos/CAP-PIX-isolated-recovered.png
+   36: auditoria/loja-app-v5/galeria-final/fotos/CAP-PIX-isolated-recovered-dark.png
+   36: auditoria/loja-app-v5/galeria-final/galeria-pix.json
+   37: auditoria/loja-app-v5/galeria-final/fotos/1p-tracking-390.png
+   37: auditoria/loja-app-v5/galeria-final/fotos/1p-tracking-390-dark.png
+   37: auditoria/loja-app-v5/galeria-final/fotos/1p-tracking-390-desktop-1280.png
+   37: auditoria/loja-app-v5/galeria-final/fotos/1p-tracking-390-text200.png
+   37: auditoria/loja-app-v5/galeria-final/fotos/1p-tracking-390-forced-colors.png
+   37: auditoria/loja-app-v5/galeria-final/galeria-pedido.json
+   38: auditoria/loja-app-v5/galeria-final/fotos/1q-rating-390.png
+   38: auditoria/loja-app-v5/galeria-final/fotos/1q-rating-390-dark.png
+   38: auditoria/loja-app-v5/galeria-final/galeria-pedido.json
+   39: auditoria/loja-app-v5/galeria-final/fotos/1r-orders-390.png
+   39: auditoria/loja-app-v5/galeria-final/fotos/1r-orders-390-dark.png
+   39: auditoria/loja-app-v5/galeria-final/galeria-pedido.json
+   40: auditoria/loja-app-v5/galeria-final/fotos/1s-coupons-390.png
+   40: auditoria/loja-app-v5/galeria-final/fotos/1s-coupons-390-dark.png
+   40: auditoria/loja-app-v5/galeria-final/galeria-pedido.json
+   41: auditoria/loja-app-v5/galeria-final/fotos/S5-account-390.png
+   41: auditoria/loja-app-v5/galeria-final/fotos/S5-account-390-dark.png
+   41: auditoria/loja-app-v5/galeria-final/galeria-conta.json
+   42: auditoria/loja-app-v5/galeria-final/fotos/S5-password-entry-390.png
+   42: auditoria/loja-app-v5/galeria-final/fotos/S5-password-entry-390-dark.png
+   42: auditoria/loja-app-v5/galeria-final/galeria-conta.json
+   43: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-card-front-clean.png
+   43: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-card-front-clean-dark.png
+   43: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   44: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-card-back-clean.png
+   44: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-single-mobile-card-back-clean-dark.png
+   44: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   45: auditoria/loja-app-v5/galeria-final/fotos/S3a-bank-action-390.png
+   45: auditoria/loja-app-v5/galeria-final/fotos/S3a-bank-action-390-dark.png
+   45: auditoria/loja-app-v5/galeria-final/galeria-3ds.json
+   46: auditoria/loja-app-v5/galeria-final/fotos/S3a-card-approved-390.png
+   46: auditoria/loja-app-v5/galeria-final/fotos/S3a-card-approved-390-dark.png
+   46: auditoria/loja-app-v5/galeria-final/galeria-3ds.json
+   47: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-card-refused-390.png
+   47: auditoria/loja-app-v5/galeria-final/fotos/S3a-checkout-card-refused-390-dark.png
+   47: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   48: auditoria/loja-app-v5/galeria-final/fotos/R4-tracking-card-refused-390.png
+   48: auditoria/loja-app-v5/galeria-final/fotos/R4-tracking-card-refused-390-dark.png
+   48: auditoria/loja-app-v5/galeria-final/galeria-mensagens.json
+   49: auditoria/loja-app-v5/galeria-final/fotos/R4-welcome-one-line-390.png
+   49: auditoria/loja-app-v5/galeria-final/fotos/R4-welcome-one-line-390-dark.png
+   49: auditoria/loja-app-v5/galeria-final/galeria-mensagens.json
+   55: auditoria/loja-app-v5/galeria-final/galeria-S1.json
+   56: auditoria/loja-app-v5/galeria-final/galeria-S2.json
+   57: auditoria/loja-app-v5/galeria-final/galeria-S3a.json
+   58: auditoria/loja-app-v5/galeria-final/galeria-mesa.json
+   59: auditoria/loja-app-v5/galeria-final/galeria-pix.json
+   60: auditoria/loja-app-v5/galeria-final/galeria-pedido.json
+   61: auditoria/loja-app-v5/galeria-final/galeria-conta.json
+   62: auditoria/loja-app-v5/galeria-final/galeria-3ds.json
+   63: auditoria/loja-app-v5/galeria-final/galeria-mensagens.json
+   65: auditoria/loja-app-v5/galeria-final/RELATORIO.md
+auditoria/loja-app-v5/galeria-final/RELATORIO.md: links relativos conferidos
+restaurant-os/apps/desktop/README.md: links relativos conferidos
+{"total":233,"broken":0}
+exit=0

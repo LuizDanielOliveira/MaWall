@@ -1,0 +1,171 @@
+{
+  "task": "Loja App v5 backend recovery + prepared Verify account",
+  "checkout": "C:/Users/Luiz/Documents/GitHub/MaWall",
+  "branch": "feat/loja-app-v5",
+  "ownership": "restaurant-os/services/api only; no commit",
+  "smsPolicy": "Disabled. No external SMS, credentials, variables, feature flags or production mutations performed.",
+  "runtime": "Node 22.23.3, repository pnpm",
+  "files": [
+    "restaurant-os/services/api/prisma/schema.prisma",
+    "restaurant-os/services/api/prisma/migrations/20260930230000_customer_verify_provider/migration.sql",
+    "restaurant-os/services/api/src/config/build-identity.ts",
+    "restaurant-os/services/api/src/config/env.schema.ts",
+    "restaurant-os/services/api/src/config/release-capabilities.ts",
+    "restaurant-os/services/api/src/config/customer-otp-trial.spec.ts",
+    "restaurant-os/services/api/src/messaging/messaging.module.ts",
+    "restaurant-os/services/api/src/messaging/twilio-verify.service.ts",
+    "restaurant-os/services/api/src/messaging/twilio-verify.service.spec.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer-otp.service.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer-verify.service.spec.ts",
+    "restaurant-os/services/api/src/public-store/customer/public-customer-disabled-http.spec.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts",
+    "restaurant-os/services/api/src/database/onda3-schema-preflight.ts",
+    "restaurant-os/services/api/src/database/onda3-schema-preflight.spec.ts",
+    "restaurant-os/services/api/src/database/onda3-tenant-subscription-coverage.integration.spec.ts"
+  ],
+  "validation": {
+    "build": {
+      "exit": 0,
+      "log": "C:/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/verify-strict-build.log"
+    },
+    "typecheck": {
+      "exit": 0,
+      "log": "C:/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/verify-strict-typecheck.log"
+    },
+    "eslint": {
+      "exit": 0,
+      "files": 11,
+      "log": "C:/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/verify-lint-final.log"
+    },
+    "focused": {
+      "suites": 11,
+      "passed": 365,
+      "log": "C:/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/verify-focused-tests.log"
+    },
+    "offGuestProtocols": {
+      "suites": 5,
+      "passed": 94,
+      "log": "C:/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/verify-off-guest-contracts.log"
+    },
+    "integration": {
+      "passed": 25,
+      "postgres": "18.6 disposable cluster loopback 55439",
+      "migrations": 287,
+      "provider": "test double",
+      "suiteExit": 0,
+      "stopExit": 0,
+      "log": "C:/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/verify-account-postgres.log",
+      "receipt": "C:/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/verify-account-postgres.json"
+    },
+    "isolation": {
+      "files": 80,
+      "queries": 300,
+      "violations": 0,
+      "selfTests": 32,
+      "log": "work/verify-isolation-final.log"
+    },
+    "diffCheck": {
+      "exit": 0
+    },
+    "strictSchema": {
+      "unitPassed": 34,
+      "postgresPassed": 34,
+      "postgresSuites": 2,
+      "migrations": 287,
+      "suiteExit": 0,
+      "stopExit": 0,
+      "lintExit": 0,
+      "unitLog": "work/verify-strict-unit.log",
+      "postgresLog": "work/verify-strict-postgres.log",
+      "lintLog": "work/verify-strict-lint.log",
+      "scope": "Actual CLI denies missing ledger, each runtime column and CHECK; SMS off never bypasses schema"
+    },
+    "fullApiUnit": {
+      "status": "passed",
+      "log": "work/verify-api-unit-full.log",
+      "sourceBoundary": "Run started before strict schema guard delta; final guard validated separately",
+      "suites": 717,
+      "passed": 10003,
+      "exit": 0,
+      "seconds": 470.992
+    },
+    "integrationRegistration": {
+      "exit": 0,
+      "specs": 863,
+      "liveSuites": 7,
+      "log": "work/verify-integration-registration.log"
+    },
+    "lintBudget": {
+      "exit": 0,
+      "debt": 880,
+      "budgetsIncreased": false,
+      "log": "work/verify-api-lint-budget.log"
+    },
+    "canonicalQuick": {
+      "exit": 0,
+      "stages": 7,
+      "receipt": "work/verify-canonical-backend-quick.json",
+      "browser": "not executed"
+    },
+    "freshAccount": {
+      "exit": 0,
+      "invariants": 40,
+      "httpCalls": 40,
+      "postgres": "18.6 disposable loopback 55440",
+      "redis": "8.0.5 disposable loopback 56441",
+      "postgresStopExit": 0,
+      "redisStopExit": 0,
+      "log": "work/verify-fresh-account.log",
+      "receipt": "work/verify-fresh-account.json",
+      "sms": "disabled"
+    },
+    "fullIntegration": {
+      "status": "completed with failures",
+      "suitesPassed": 140,
+      "suitesFailed": 3,
+      "testsPassed": 1114,
+      "testsFailed": 4,
+      "seconds": 762.686,
+      "postgres": "18.6",
+      "suiteExit": 1,
+      "stopExit": 0,
+      "sourceBoundary": "Pre password/wallet/builder expansions; 16-file prepared Verify and strict schema source",
+      "log": "work/verify-api-integration-full.log",
+      "receipt": "work/verify-api-integration-full.json"
+    }
+  },
+  "releaseNotes": [
+    "P0 guest DTO undefined-protocol fix previously committed by root as e1490690; separate from these files.",
+    "Twilio Verify is explicit opt-in CUSTOMER_OTP_SMS_PROVIDER=twilio-verify; existing twilio-messaging remains default.",
+    "Login default-off and noop unchanged. HTTP actual release/branch guards tested with missing/false feature, noop channel and missing secret; OTP methods never called.",
+    "Trial allowlist validated as 1-5 unique canonical Brazilian mobiles only when CUSTOMER_OTP_TRIAL_MODE=true. Values never returned in public capability or config fingerprint.",
+    "Provider SID/service/phone/channel and approved=true status binding required. No local code fallback for pending Verify challenges.",
+    "Provider-approved code stored only HMAC for privacy-notice retry. Existing atomic attempts, supersession, consume/session and tenant isolation preserved.",
+    "Migration additive; old inserts obtain LOCAL automatically, old fields kept, Verify initial hash random. No financial table changes.",
+    "Real SMS provider delivery and real browser OTP are deliberately unverified while SMS remains disabled.",
+    "Strict startup barrier now pins Verify migration SHA256 plus StoreCustomerOtp table, four runtime columns and validated provider CHECK. API owns migration deployment; workers wait for it."
+  ],
+  "tablePilotAudit": {
+    "mode": "read-only code audit, no production data/activation",
+    "actualBranchField": "BranchSettings.publicOrderAcceptsTable",
+    "adminDtoField": "acceptsTable",
+    "globalCapability": "PUBLIC_TABLE (also depends on PUBLIC_STOREFRONT)",
+    "releaseAllowlist": "No dedicated tenant/branch allowlist exists.",
+    "exclusivity": "Global true enables all branches with acceptsTable true. Inspect all branch switches before enabling for Design; dedicated exclusive release pilot requires additional allowlist implementation if needed.",
+    "sequence": [
+      "Select Design branch in authenticated staff context.",
+      "GET /api/v1/storefront/tables/qr; create restaurant table via /api/tables only if necessary.",
+      "POST /api/v1/storefront/tables/:tableId/qr with branch.manage + table.manage. Token exposed once, only hash persisted; reissue invalidates previous QR.",
+      "PUT /api/v1/storefront/config {acceptsTable:true}; requires at least one active branch QR.",
+      "Open original table session using POST /api/table-sessions/open (table.session.open).",
+      "GET /api/public/v1/s/:slug/table/:token with x-public-order-protocol:v5 supplies tableContextRef.",
+      "Public link /pedir/:slug#mesa=token. Freeze original table token/context plus any already verified account context; header and body orderProtocol=v5.",
+      "Submit guest TABLE remains independent from SMS/login. Staff acceptance attaches to original open session; closing/reopening rejects rather than moving to new guests."
+    ],
+    "restrictions": [
+      "TABLE accepts payment with waiter only; online Pix/card rejected.",
+      "TABLE coupons rejected to avoid changing shared bill discount.",
+      "QR tenant/branch and active status enforced; closed session refused; durable session context rechecked at placement and acceptance."
+    ]
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "checkedAt": "2026-10-01T11:56:47.317Z",
+  "scope": "Decode six QR from the existing three 150 dpi rendered PDF pages; compare only token hashes. No network, browser, source, Git or PDF mutation.",
+  "pdf": {
+    "path": "output/pdf/design-qr-mesas-1-a-6.pdf",
+    "bytes": 54642,
+    "sha256": "39222fc60ebc749d0614d688e7d8b175fe0dcf1aea476a085d8bbc753115daa2"
+  },
+  "decoder": {
+    "package": "jsqr",
+    "version": "1.4.0",
+    "sharp": "0.35.4",
+    "helperSha256": "2486fb043b5d01f2b35a506a5cad7db2d021319483988dc0a6164194c9dfc450"
+  },
+  "pages": [
+    {
+      "page": 1,
+      "pngSha256": "4280bc402eaa99a5fad2fb0b85294bb91e1626f7ae6328c98b8940d2fd60280b",
+      "width": 1241,
+      "height": 1754
+    },
+    {
+      "page": 2,
+      "pngSha256": "a67016a432aaaf8f4f3cd148932e0ada9da0223266b6b46209981455633e28d8",
+      "width": 1241,
+      "height": 1754
+    },
+    {
+      "page": 3,
+      "pngSha256": "5af38ce29c5cccd8bf4ae0e91ce8307d7ad5158884c8ef9b81287b93674a843b",
+      "width": 1241,
+      "height": 1754
+    }
+  ],
+  "cells": [
+    {
+      "label": "Mesa 1",
+      "page": 1,
+      "position": "top",
+      "crop": {
+        "left": 379,
+        "top": 255,
+        "width": 481,
+        "height": 481
+      },
+      "expectedHashPrefix": "f804e8309a8a",
+      "decodedHashPrefix": "f804e8309a8a",
+      "match": true
+    },
+    {
+      "label": "Mesa 2",
+      "page": 1,
+      "position": "bottom",
+      "crop": {
+        "left": 379,
+        "top": 1023,
+        "width": 481,
+        "height": 481
+      },
+      "expectedHashPrefix": "1f7460b3833b",
+      "decodedHashPrefix": "1f7460b3833b",
+      "match": true
+    },
+    {
+      "label": "Mesa 3",
+      "page": 2,
+      "position": "top",
+      "crop": {
+        "left": 379,
+        "top": 255,
+        "width": 481,
+        "height": 481
+      },
+      "expectedHashPrefix": "768874640093",
+      "decodedHashPrefix": "768874640093",
+      "match": true
+    },
+    {
+      "label": "Mesa 4",
+      "page": 2,
+      "position": "bottom",
+      "crop": {
+        "left": 379,
+        "top": 1023,
+        "width": 481,
+        "height": 481
+      },
+      "expectedHashPrefix": "6a3e57ab83ec",
+      "decodedHashPrefix": "6a3e57ab83ec",
+      "match": true
+    },
+    {
+      "label": "Mesa 5",
+      "page": 3,
+      "position": "top",
+      "crop": {
+        "left": 379,
+        "top": 255,
+        "width": 481,
+        "height": 481
+      },
+      "expectedHashPrefix": "fa2f4386f27f",
+      "decodedHashPrefix": "fa2f4386f27f",
+      "match": true
+    },
+    {
+      "label": "Mesa 6",
+      "page": 3,
+      "position": "bottom",
+      "crop": {
+        "left": 379,
+        "top": 1023,
+        "width": 481,
+        "height": 481
+      },
+      "expectedHashPrefix": "b34dcace77e9",
+      "decodedHashPrefix": "b34dcace77e9",
+      "match": true
+    }
+  ],
+  "credentialHandling": "URL strings and token-bearing image buffers remain in RAM only; receipt/stdout contain labels, hashes and geometric metadata only.",
+  "limitations": "Decoded print pixels prove payload correspondence and readability at 150 dpi. No physical scanner, production admission or session/order mutation is asserted.",
+  "passed": true,
+  "pdfTextLabels": {
+    "method": "pypdf 3-page text extraction, only Mesa labels output",
+    "pages": [
+      {
+        "labels": [
+          "Mesa 1",
+          "Mesa 2"
+        ],
+        "page": 1
+      },
+      {
+        "labels": [
+          "Mesa 3",
+          "Mesa 4"
+        ],
+        "page": 2
+      },
+      {
+        "labels": [
+          "Mesa 5",
+          "Mesa 6"
+        ],
+        "page": 3
+      }
+    ],
+    "match": true
+  },
+  "pdfUnchangedAfterTextRead": true
+}

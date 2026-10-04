@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-10-01T00:34:50.792Z",
+  "version": "1.162.0",
+  "network": "unshare user+net namespace; no network interface enabled",
+  "rules": "unchanged repository local rules",
+  "cases": [
+    {
+      "kind": "supplemental",
+      "exit": 0,
+      "error": null,
+      "files": 1,
+      "scannedPaths": [
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final2/source/restaurant-os/scripts/tests/release-capability-inventory.test.mjs"
+      ],
+      "findings": [],
+      "errors": [],
+      "matchedRuleCount": 0,
+      "passed": true,
+      "stderrBytes": 588,
+      "stderrSha256": "33aae07101ff7716dd54504cd7dfc7c0cad68c32fb01b3afeffc0977d40cc6d2"
+    }
+  ]
+}

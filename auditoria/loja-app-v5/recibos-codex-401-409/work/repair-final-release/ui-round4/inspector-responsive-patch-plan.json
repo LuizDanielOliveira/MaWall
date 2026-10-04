@@ -1,0 +1,10 @@
+{
+  "status": "PROPOSED_NOT_APPLIED_AWAITING_ROOT_GO",
+  "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\components\\menu\\menu-workspace.css",
+  "sourceSha256": "44af35638d001703b551b66aed97299608d75646e1aa54a5ea177b9adf82bcaa",
+  "sourceBytes": 36965,
+  "patch": "inspector-responsive-proposed.patch",
+  "candidateCss": "inspector-responsive-candidate.css",
+  "policy": "No auth or query guard change; preserve section stacking and navigation reachability",
+  "atUtc": "2026-10-01T11:30:38.6583688Z"
+}

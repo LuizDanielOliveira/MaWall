@@ -1,0 +1,135 @@
+{
+  "capturedAt": "2026-10-01T01:57:25.410Z",
+  "project": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environment": "production",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "boundary": "Control-plane configuration only; not loaded process values, siteverify proof, email delivery or activation.",
+  "consistentAcrossFive": {
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+    "PUBLIC_CUSTOMER_LOGIN": true,
+    "PUBLIC_TABLE": true,
+    "PUBLIC_CHECKOUT_CAPTCHA_PROVIDER": true,
+    "PUBLIC_CHECKOUT_CAPTCHA_SECRET": true,
+    "PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY": true,
+    "PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES": true,
+    "PUBLIC_CHECKOUT_CAPTCHA_SEND_IP": true
+  },
+  "services": [
+    {
+      "service": "intelligent-charm",
+      "storefront": true,
+      "passwordLogin": true,
+      "smsOtpLogin": false,
+      "table": false,
+      "savedCards": "MISSING",
+      "otpChannel": "MISSING",
+      "captcha": {
+        "provider": "turnstile",
+        "secretPresent": true,
+        "siteKeyPresent": true,
+        "allowedHostsPresent": true,
+        "sendIp": false
+      },
+      "mail": {
+        "enabled": true,
+        "provider": "resend",
+        "secretReferenceValidShape": true,
+        "fromAddressPresent": true,
+        "customerOriginValidHttpsOrigin": true
+      }
+    },
+    {
+      "service": "restaurant-os-worker",
+      "storefront": true,
+      "passwordLogin": true,
+      "smsOtpLogin": false,
+      "table": false,
+      "savedCards": "MISSING",
+      "otpChannel": "MISSING",
+      "captcha": {
+        "provider": "turnstile",
+        "secretPresent": true,
+        "siteKeyPresent": true,
+        "allowedHostsPresent": true,
+        "sendIp": false
+      },
+      "mail": {
+        "enabled": "MISSING",
+        "provider": "MISSING",
+        "secretReferenceValidShape": false,
+        "fromAddressPresent": false,
+        "customerOriginValidHttpsOrigin": false
+      }
+    },
+    {
+      "service": "restaurant-os-worker-outbound",
+      "storefront": true,
+      "passwordLogin": true,
+      "smsOtpLogin": false,
+      "table": false,
+      "savedCards": "MISSING",
+      "otpChannel": "MISSING",
+      "captcha": {
+        "provider": "turnstile",
+        "secretPresent": true,
+        "siteKeyPresent": true,
+        "allowedHostsPresent": true,
+        "sendIp": false
+      },
+      "mail": {
+        "enabled": "MISSING",
+        "provider": "MISSING",
+        "secretReferenceValidShape": false,
+        "fromAddressPresent": false,
+        "customerOriginValidHttpsOrigin": false
+      }
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "storefront": true,
+      "passwordLogin": true,
+      "smsOtpLogin": false,
+      "table": false,
+      "savedCards": "MISSING",
+      "otpChannel": "MISSING",
+      "captcha": {
+        "provider": "turnstile",
+        "secretPresent": true,
+        "siteKeyPresent": true,
+        "allowedHostsPresent": true,
+        "sendIp": false
+      },
+      "mail": {
+        "enabled": "MISSING",
+        "provider": "MISSING",
+        "secretReferenceValidShape": false,
+        "fromAddressPresent": false,
+        "customerOriginValidHttpsOrigin": false
+      }
+    },
+    {
+      "service": "restaurant-os-kafka-consumer",
+      "storefront": true,
+      "passwordLogin": true,
+      "smsOtpLogin": false,
+      "table": false,
+      "savedCards": "MISSING",
+      "otpChannel": "MISSING",
+      "captcha": {
+        "provider": "turnstile",
+        "secretPresent": true,
+        "siteKeyPresent": true,
+        "allowedHostsPresent": true,
+        "sendIp": false
+      },
+      "mail": {
+        "enabled": "MISSING",
+        "provider": "MISSING",
+        "secretReferenceValidShape": false,
+        "fromAddressPresent": false,
+        "customerOriginValidHttpsOrigin": false
+      }
+    }
+  ]
+}

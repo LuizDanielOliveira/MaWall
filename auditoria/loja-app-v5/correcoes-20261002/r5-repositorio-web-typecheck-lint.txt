@@ -1,0 +1,10 @@
+# R5 repositório: typecheck do painel (tsc --noEmit -p apps/web) e ESLint dos 4 dicionários mudados
+$ tsc --noEmit -p .
+exit=0
+$ eslint src/i18n/locales/parts/{pt-BR,en-US}.storefrontV5.ts src/i18n/locales/parts/storefront-v5/shell.{pt-BR,en-US}.ts
+exit=0
+$ node --test --test-name-pattern='texto padrao do Clube' apps/menu/pub03-contract.test.mjs   (teste da loja que lê o dicionário do painel)
+ok 1 - o texto padrao do Clube e o mesmo na API, na loja e no painel, e o gate o mede
+# tests 1
+# pass 1
+# fail 0

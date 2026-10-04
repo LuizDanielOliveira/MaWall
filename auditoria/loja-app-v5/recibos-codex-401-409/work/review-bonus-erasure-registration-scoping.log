@@ -1,0 +1,9 @@
+$ node ./scripts/check-integration-specs-registered.mjs
+[integration-specs] OK — 868 specs no disco, todos executados por alguma das 7 suites vivas.
+$ node ./scripts/check-spec-emit.mjs
+[spec-emit] OK — 880 specs compilam para JS valido.
+$ node ./scripts/check-tenant-query-scoping.mjs
+
+[tenant-scoping] 2865 queries tenant-scoped analisadas, 345 sem tenantId em 70 arquivos.
+[tenant-scoping] 1 melhorias — rode check:tenant-query-scoping:update para apertar a catraca.
+[tenant-scoping] OK — nenhuma query nova sem tenantId.

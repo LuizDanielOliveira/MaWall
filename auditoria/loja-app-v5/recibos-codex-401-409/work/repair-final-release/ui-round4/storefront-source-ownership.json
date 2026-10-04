@@ -1,0 +1,36 @@
+{
+  "baseSha": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "newFiles": [
+    "restaurant-os/apps/menu/src/components/CheckoutPrivacyNotice.tsx",
+    "restaurant-os/apps/menu/src/banner-carousel.behavior.test.ts",
+    "restaurant-os/apps/menu/src/shop-approval-motion.css",
+    "restaurant-os/apps/menu/src/shop-checkout-privacy.css",
+    "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.ts",
+    "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.spec.ts",
+    "restaurant-os/services/api/src/public-store/dto/loyalty-teaser.dto.ts",
+    "restaurant-os/services/api/prisma/migrations/20261001010000_loyalty_teaser_presentation/migration.sql"
+  ],
+  "modifiedFiles": [
+    "restaurant-os/apps/menu/src/components/BannerCarousel.tsx",
+    "restaurant-os/apps/menu/src/components/HomeContent.tsx",
+    "restaurant-os/apps/menu/src/components/PaymentApproved.tsx",
+    "restaurant-os/apps/menu/src/components/StoryViewer.tsx",
+    "restaurant-os/apps/menu/src/components/CheckoutReview.tsx",
+    "restaurant-os/apps/menu/src/checkout-experience.behavior.test.ts",
+    "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+    "restaurant-os/apps/menu/src/shop-stories.css",
+    "restaurant-os/apps/menu/src/bank-confirmation.behavior.test.ts",
+    "restaurant-os/apps/menu/src/stories.behavior.test.ts",
+    "restaurant-os/apps/menu/src/home-presentation.behavior.test.ts",
+    "restaurant-os/services/api/prisma/schema.prisma",
+    "restaurant-os/services/api/src/public-store/dto/update-storefront.dto.ts",
+    "restaurant-os/services/api/src/public-store/storefront-admin.service.ts",
+    "restaurant-os/services/api/src/public-store/storefront-admin-v5.spec.ts",
+    "restaurant-os/services/api/src/public-store/public-store-vitrine.service.ts",
+    "restaurant-os/services/api/src/public-store/public-store-vitrine.service.spec.ts",
+    "restaurant-os/services/api/src/public-store/public-store.controller.ts",
+    "restaurant-os/services/api/src/public-store/public-store.integration.spec.ts",
+    "restaurant-os/services/api/src/database/onda3-schema-preflight.ts",
+    "restaurant-os/services/api/src/database/onda3-schema-preflight.spec.ts"
+  ]
+}

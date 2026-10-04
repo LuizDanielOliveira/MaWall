@@ -1,0 +1,18 @@
+'use strict';
+// Incident projections only. Build/runtime log messages stay in RAM.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const run=require('node:util').promisify(require('node:child_process').execFile);
+const e=require('./round6-release-executor.cjs');
+const CLI='C:/Users/Luiz/AppData/Roaming/npm/node_modules/@railway/cli/bin/railway.exe';
+const cwd='C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os';
+const startedAt=new Date().toISOString();
+const old={sha:'7078515e6621347068eb719ffef06ce1af563a75',id:'00afe2c0-75db-4ea0-a3eb-f56821b8d130'};
+const current={sha:'93a5a9d9cc9546ce701c4a2286290c59fffc3968',id:'329bf276-dd89-47dc-b4a3-939fd8938c02'};
+async function logs(id,service,flags){try{return (await run(CLI,['logs',id,...flags,'--json','-p',e.PROJECT,'-e',e.ENVIRONMENT,'-s',service],{cwd,windowsHide:true,encoding:'utf8',timeout:25000,maxBuffer:4*1024*1024})).stdout;}catch{return null;}}
+function messages(raw){return (raw??'').split(/\r?\n/).filter(Boolean).flatMap(line=>{try{const row=JSON.parse(line);return typeof row.message==='string'?[{message:row.message,timestamp:typeof row.timestamp==='string'&&Number.isFinite(Date.parse(row.timestamp))?row.timestamp:null}]:[];}catch{return [];}});}
+async function bundle(row){const raw=await logs(row.id,e.ROSTER[5].id,['--build','--lines','1000']);const text=messages(raw).map(row=>row.message).join('\n');return {sha:row.sha,deploymentId:row.id,readAvailable:raw!==null,cartAssets:[...new Set(text.match(/CartScreen-[A-Za-z0-9_-]+\.js/g)??[])],indexAssets:[...new Set(text.match(/\bindex-[A-Za-z0-9_-]+\.js/g)??[])]};}
+async function asset(origin,name,query=''){const url=origin+'/assets/'+name+query;try{const response=await fetch(url,{headers:{'cache-control':'no-cache'},redirect:'error',signal:AbortSignal.timeout(12000)});const bytes=Buffer.from(await response.arrayBuffer());return {origin,asset:name,cacheBypassQuery:Boolean(query),status:response.status,mime:response.headers.get('content-type'),cacheControl:response.headers.get('cache-control'),bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')};}catch{return {origin,asset:name,cacheBypassQuery:Boolean(query),status:'READ_UNAVAILABLE'};}}
+async function main(){const builds=await Promise.all([bundle(old),bundle(current)]);const assets=[];for(const build of builds)for(const name of build.cartAssets){assets.push(await asset(e.PRIMARY,name));assets.push(await asset(e.PRIMARY,name,'?mawall_retry=1'));assets.push(await asset(e.SECONDARY,name));}
+ const raw=await logs('dcb2fe6c-5874-4ff6-b6b6-272e8495e5f8',e.API_ID,['--lines','1000','--filter','74601811']);const matched=messages(raw).filter(row=>row.message.includes('74601811'));const telemetry={reference:'74601811',readAvailable:raw!==null,matchedLogLines:matched.length,rows:matched.map(row=>({timestamp:row.timestamp,knownEvent:row.message.includes('storefront_client_error'),surfaces:[...new Set(row.message.match(/\bpublic-[a-z-]+\b/g)??[])],failureClasses:[...new Set(row.message.match(/\b(?:TypeError|Error|RangeError|ReferenceError|SyntaxError|UnknownFailure|ChunkLoadError)\b/g)??[])],releaseShas:[...new Set(row.message.match(/\b[a-f0-9]{40}\b/g)??[])]}))};
+ const report={status:'INCIDENT_READ_ONLY',startedAt,finishedAt:new Date().toISOString(),productionMutations:0,secretsEmitted:false,builds,assets,telemetry};fs.writeFileSync(path.join(__dirname,'round6-incident-asset-readonly-'+startedAt.replace(/[:.]/g,'-')+'.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(report));}
+main().catch(()=>{console.error('SAFE_INCIDENT_READ_FAILED');process.exitCode=1;});

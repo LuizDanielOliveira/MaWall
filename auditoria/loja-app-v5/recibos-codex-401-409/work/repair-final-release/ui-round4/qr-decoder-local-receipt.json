@@ -1,0 +1,34 @@
+{
+  "status": "PASS_LOCAL_SYNTHETIC_VISUAL_DECODER",
+  "package": "jsqr",
+  "version": "1.4.0",
+  "packageMainSha256": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859",
+  "cases": [
+    {
+      "input": "official-qrcode-generator-clean-GIF-in-RAM",
+      "passed": true
+    },
+    {
+      "input": "synthetic-PNG-320px",
+      "passed": true
+    },
+    {
+      "input": "synthetic-PNG-200px",
+      "passed": true
+    },
+    {
+      "input": "synthetic-PNG-160px",
+      "passed": true
+    },
+    {
+      "input": "foreign-origin-rejected",
+      "passed": true
+    }
+  ],
+  "productionInputs": 0,
+  "productionWrites": 0,
+  "tokenOutputOrPersistence": false,
+  "primaryDocumentation": "https://github.com/cozmo/jsQR",
+  "node": "v22.23.3",
+  "atUtc": "2026-10-01T11:14:44.825Z"
+}

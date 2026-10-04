@@ -1,0 +1,328 @@
+TAP version 13
+# Subtest: toda folha da loja tem camada declarada no mapa deste teste
+ok 1 - toda folha da loja tem camada declarada no mapa deste teste
+  ---
+  duration_ms: 1.4136
+  type: 'test'
+  ...
+# Subtest: a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+ok 2 - a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+  ---
+  duration_ms: 16.8324
+  type: 'test'
+  ...
+# Subtest: cada folha esta INTEIRA dentro da sua camada
+ok 3 - cada folha esta INTEIRA dentro da sua camada
+  ---
+  duration_ms: 38.7842
+  type: 'test'
+  ...
+# Subtest: main.tsx importa shop-tokens.css antes de qualquer outra folha
+ok 4 - main.tsx importa shop-tokens.css antes de qualquer outra folha
+  ---
+  duration_ms: 5.6299
+  type: 'test'
+  ...
+# Subtest: nenhum font-size literal fora de shop-tokens.css
+ok 5 - nenhum font-size literal fora de shop-tokens.css
+  ---
+  duration_ms: 19.8481
+  type: 'test'
+  ...
+# Subtest: o orcamento de !important por folha esta congelado
+ok 6 - o orcamento de !important por folha esta congelado
+  ---
+  duration_ms: 16.6378
+  type: 'test'
+  ...
+# Subtest: a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+ok 7 - a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+  ---
+  duration_ms: 2.3463
+  type: 'test'
+  ...
+# Subtest: texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+ok 8 - texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+  ---
+  duration_ms: 2.7553
+  type: 'test'
+  ...
+# Subtest: cursor de acao so em elemento que o TSX renderiza como controle
+ok 9 - cursor de acao so em elemento que o TSX renderiza como controle
+  ---
+  duration_ms: 42.9954
+  type: 'test'
+  ...
+# Subtest: todo piso de alvo da camada a11y le o pedido do componente
+ok 10 - todo piso de alvo da camada a11y le o pedido do componente
+  ---
+  duration_ms: 0.9822
+  type: 'test'
+  ...
+# Subtest: pedido de alvo maior que o piso viaja em --store-target-block
+ok 11 - pedido de alvo maior que o piso viaja em --store-target-block
+  ---
+  duration_ms: 30.1056
+  type: 'test'
+  ...
+# Subtest: guest Club invitation shows no inferred balance and only opens real account login when enabled
+ok 12 - guest Club invitation shows no inferred balance and only opens real account login when enabled
+  ---
+  duration_ms: 101.336
+  type: 'test'
+  ...
+# Subtest: cancel/save address editor returns focus to still-open Sheet and keeps address identity
+ok 13 - cancel/save address editor returns focus to still-open Sheet and keeps address identity
+  ---
+  duration_ms: 112.7023
+  type: 'test'
+  ...
+# Subtest: same previously formatted phone enters locally without replacement confirmation or data loss
+ok 14 - same previously formatted phone enters locally without replacement confirmation or data loss
+  ---
+  duration_ms: 29.3306
+  type: 'test'
+  ...
+# Subtest: different phone requires explicit confirmation before clearing previous local identity
+ok 15 - different phone requires explicit confirmation before clearing previous local identity
+  ---
+  duration_ms: 64.845
+  type: 'test'
+  ...
+# Subtest: invalid phone does not update local profile or navigate
+ok 16 - invalid phone does not update local profile or navigate
+  ---
+  duration_ms: 46.4354
+  type: 'test'
+  ...
+# Subtest: SMS disabled offers visitor details explicitly, never an account or private network request
+ok 17 - SMS disabled offers visitor details explicitly, never an account or private network request
+  ---
+  duration_ms: 374.9924
+  type: 'test'
+  ...
+# Subtest: challenge acceptance and invalid OTP cannot become login; verification uses customer-login CAPTCHA
+ok 18 - challenge acceptance and invalid OTP cannot become login; verification uses customer-login CAPTCHA
+  ---
+  duration_ms: 223.4988
+  type: 'test'
+  ...
+# Subtest: an address can be added without products; retry after an unknown response keeps the command key
+ok 19 - an address can be added without products; retry after an unknown response keeps the command key
+  ---
+  duration_ms: 142.7348
+  type: 'test'
+  ...
+# Subtest: a late private refresh from an unmounted Account screen cannot overwrite the next account
+ok 20 - a late private refresh from an unmounted Account screen cannot overwrite the next account
+  ---
+  duration_ms: 157.6523
+  type: 'test'
+  ...
+# Subtest: reward command survives reload, is scoped by account/branch and cannot switch reward while unknown
+ok 21 - reward command survives reload, is scoped by account/branch and cannot switch reward while unknown
+  ---
+  duration_ms: 2.2337
+  type: 'test'
+  ...
+# Subtest: storage unavailable, invalid or silently discarding a command fails before redemption
+ok 22 - storage unavailable, invalid or silently discarding a command fails before redemption
+  ---
+  duration_ms: 0.2587
+  type: 'test'
+  ...
+# Subtest: catalog and receipt reject malformed money, identity and availability instead of claiming rewards
+ok 23 - catalog and receipt reject malformed money, identity and availability instead of claiming rewards
+  ---
+  duration_ms: 1.3731
+  type: 'test'
+  ...
+# Subtest: private catalog has no cookies/cache and redemption sends one POST with a stable key, even on 503
+ok 24 - private catalog has no cookies/cache and redemption sends one POST with a stable key, even on 503
+  ---
+  duration_ms: 17.5823
+  type: 'test'
+  ...
+# Subtest: redeem requires explicit confirmation; lost response and remount retry the original debit key
+ok 25 - redeem requires explicit confirmation; lost response and remount retry the original debit key
+  ---
+  duration_ms: 363.5692
+  type: 'test'
+  ...
+# Subtest: late redemption cannot set the next account or start a new command after unmount
+ok 26 - late redemption cannot set the next account or start a new command after unmount
+  ---
+  duration_ms: 127.9227
+  type: 'test'
+  ...
+# Subtest: using recovered reward adds its actual catalog product and keeps coupon for authoritative cart quote
+ok 27 - using recovered reward adds its actual catalog product and keeps coupon for authoritative cart quote
+  ---
+  duration_ms: 95.9007
+  type: 'test'
+  ...
+# Subtest: closed coupon capability preserves points and saved coupons without allowing new redemption or use
+ok 28 - closed coupon capability preserves points and saved coupons without allowing new redemption or use
+  ---
+  duration_ms: 78.7672
+  type: 'test'
+  ...
+# Subtest: closing confirmation during a slow redemption releases the sheet and keeps the original pending command
+ok 29 - closing confirmation during a slow redemption releases the sheet and keeps the original pending command
+  ---
+  duration_ms: 123.4445
+  type: 'test'
+  ...
+# Subtest: definitive unavailable/disabled refusals clear a command; ambiguous failures preserve it
+ok 30 - definitive unavailable/disabled refusals clear a command; ambiguous failures preserve it
+  ---
+  duration_ms: 240.4235
+  type: 'test'
+  ...
+# Subtest: expired uncertain command needs explicit review, preserves a reference and never replays the debit
+ok 31 - expired uncertain command needs explicit review, preserves a reference and never replays the debit
+  ---
+  duration_ms: 77.4993
+  type: 'test'
+  ...
+# Subtest: failed archive cannot drop the pending reference; recent and wrong-key commands cannot be acknowledged
+ok 32 - failed archive cannot drop the pending reference; recent and wrong-key commands cannot be acknowledged
+  ---
+  duration_ms: 0.4996
+  type: 'test'
+  ...
+# Subtest: pending recovery remains reachable when the program is disabled or its catalog fails
+ok 33 - pending recovery remains reachable when the program is disabled or its catalog fails
+  ---
+  duration_ms: 126.8099
+  type: 'test'
+  ...
+# Subtest: previous benefits survive reload with Club and coupon gates off, remain copyable, and never expose a new redemption
+ok 34 - previous benefits survive reload with Club and coupon gates off, remain copyable, and never expose a new redemption
+  ---
+  duration_ms: 95.3996
+  type: 'test'
+  ...
+# Subtest: a product reward never discounts another product with the same subtotal
+ok 35 - a product reward never discounts another product with the same subtotal
+  ---
+  duration_ms: 3.5106
+  type: 'test'
+  ...
+# Subtest: percentual arredonda para BAIXO, como no servidor
+ok 36 - percentual arredonda para BAIXO, como no servidor
+  ---
+  duration_ms: 0.5077
+  type: 'test'
+  ...
+# Subtest: an automatic free shipping fallback does not accept an invalid typed code
+ok 37 - an automatic free shipping fallback does not accept an invalid typed code
+  ---
+  duration_ms: 0.6239
+  type: 'test'
+  ...
+# Subtest: a degraded coupon cannot crash a reduced basket or silently authorize its stale total
+ok 38 - a degraded coupon cannot crash a reduced basket or silently authorize its stale total
+  ---
+  duration_ms: 0.7475
+  type: 'test'
+  ...
+# Subtest: restore the known coupon rule only for the same degraded quote
+ok 39 - restore the known coupon rule only for the same degraded quote
+  ---
+  duration_ms: 0.5338
+  type: 'test'
+  ...
+# Subtest: o desconto nao passa da comida: a entrega continua sendo paga
+ok 40 - o desconto nao passa da comida: a entrega continua sendo paga
+  ---
+  duration_ms: 0.2182
+  type: 'test'
+  ...
+# Subtest: frete gratis tira exatamente a taxa
+ok 41 - frete gratis tira exatamente a taxa
+  ---
+  duration_ms: 0.2795
+  type: 'test'
+  ...
+# Subtest: abaixo do piso, o desconto e zero — e a tela nao promete nada
+ok 42 - abaixo do piso, o desconto e zero — e a tela nao promete nada
+  ---
+  duration_ms: 0.1735
+  type: 'test'
+  ...
+# Subtest: o desconto acompanha a sacola sem pedir outra cotacao
+ok 43 - o desconto acompanha a sacola sem pedir outra cotacao
+  ---
+  duration_ms: 0.5015
+  type: 'test'
+  ...
+# Subtest: sem a regra, vale o valor congelado — o desconto nao some da tela
+ok 44 - sem a regra, vale o valor congelado — o desconto nao some da tela
+  ---
+  duration_ms: 0.6226
+  type: 'test'
+  ...
+# Subtest: cupom recusado nao desconta nada
+ok 45 - cupom recusado nao desconta nada
+  ---
+  duration_ms: 0.2923
+  type: 'test'
+  ...
+# Subtest: sem cotacao nenhuma, a conta e subtotal + taxa
+ok 46 - sem cotacao nenhuma, a conta e subtotal + taxa
+  ---
+  duration_ms: 0.1531
+  type: 'test'
+  ...
+# Subtest: total acima do teto monetario de entrada falha fechado
+ok 47 - total acima do teto monetario de entrada falha fechado
+  ---
+  duration_ms: 0.3065
+  type: 'test'
+  ...
+# Subtest: o campo do cupom so aparece quando o servidor devolve o eco
+ok 48 - o campo do cupom so aparece quando o servidor devolve o eco
+  ---
+  duration_ms: 0.1899
+  type: 'test'
+  ...
+# Subtest: public catalog accepts real values and a genuine empty branch
+ok 49 - public catalog accepts real values and a genuine empty branch
+  ---
+  duration_ms: 2.1523
+  type: 'test'
+  ...
+# Subtest: private fields and redemption counters cannot be projected accidentally
+ok 50 - private fields and redemption counters cannot be projected accidentally
+  ---
+  duration_ms: 0.5289
+  type: 'test'
+  ...
+# Subtest: invalid monetary value, coupon type, expiry, duplicated code or excessive catalog fails closed
+ok 51 - invalid monetary value, coupon type, expiry, duplicated code or excessive catalog fails closed
+  ---
+  duration_ms: 1.2517
+  type: 'test'
+  ...
+# Subtest: selected code never means applied; automatic fallback from another code does not qualify
+ok 52 - selected code never means applied; automatic fallback from another code does not qualify
+  ---
+  duration_ms: 0.7442
+  type: 'test'
+  ...
+# Subtest: expiry uses the branch timezone, and no expiry stays unpublished
+ok 53 - expiry uses the branch timezone, and no expiry stays unpublished
+  ---
+  duration_ms: 20.0154
+  type: 'test'
+  ...
+1..53
+# tests 53
+# suites 0
+# pass 53
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3276.9099

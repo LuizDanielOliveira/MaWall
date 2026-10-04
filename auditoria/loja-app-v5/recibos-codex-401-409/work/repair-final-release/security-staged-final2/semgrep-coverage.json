@@ -1,0 +1,11 @@
+{
+  "checkedAt": "2026-10-01T00:31:44.2717231Z",
+  "semgrepSnapshot": "70043ad39a50faf9933d64e4d5c47c8f1872ef96070e1dfdeadca64077a1332a",
+  "currentSnapshot": "1045692ea323e51d2d93a48f64794a241a7be7a6f17b963b6e4921f95af41e7e",
+  "differences": [
+    "auditoria/loja-app-v5/ondas/repair-20260930-review.md"
+  ],
+  "onlyMarkdownChanged": true,
+  "rulesUnchanged": true,
+  "codeFiles": 174
+}

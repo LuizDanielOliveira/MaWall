@@ -1,0 +1,98 @@
+[
+  {
+    "path": "/@vite/client",
+    "status": 200
+  },
+  {
+    "path": "/node_modules/.vite/deps/react-dom_client.js?v=1163f2db",
+    "status": 200
+  },
+  {
+    "path": "/node_modules/.vite/deps/@tanstack_react-query.js?v=1163f2db",
+    "status": 200
+  },
+  {
+    "path": "/node_modules/.vite/deps/i18next.js?v=1163f2db",
+    "status": 200
+  },
+  {
+    "path": "/node_modules/.vite/deps/react-i18next.js?v=1163f2db",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/design-system/v2/tokens.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/design-system/v2/foundations.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/styles.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/theme-ember.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/theme-command.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/design-system.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/ui/components.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/design-system/v2/design-100.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/features/shell/operations-shell-v2.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/menu/menu-workspace.css",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/i18n/locales/pt-BR.ts",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.menu.ts",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/menu/ProductInspector.tsx",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/authorization-session.ts",
+    "status": 200
+  },
+  {
+    "path": "/@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/ui/formatters.ts",
+    "status": 200
+  },
+  {
+    "path": "/mock-context.ts",
+    "status": 200
+  },
+  {
+    "path": "/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=1163f2db",
+    "status": 200
+  },
+  {
+    "path": "/@react-refresh",
+    "status": 200
+  },
+  {
+    "path": "/entry.tsx",
+    "status": 200
+  }
+]

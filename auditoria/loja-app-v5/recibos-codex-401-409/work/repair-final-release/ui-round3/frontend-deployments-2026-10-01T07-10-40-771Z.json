@@ -1,0 +1,57 @@
+{
+  "capturedAt": "2026-10-01T07:10:40.771Z",
+  "project": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environment": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+  "targetCommit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "scope": "Two requested frontend deployment IDs only; no variables, proxy requests or logs",
+  "services": [
+    {
+      "role": "menu",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "expectedDeploymentId": "27f8d3d7-d38d-48c9-8167-f17f4e08f22e",
+      "target": {
+        "deploymentId": "27f8d3d7-d38d-48c9-8167-f17f4e08f22e",
+        "status": "SUCCESS",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "createdAt": "2026-10-01T07:05:54.467Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "latestSuccess": {
+        "deploymentId": "27f8d3d7-d38d-48c9-8167-f17f4e08f22e",
+        "status": "SUCCESS",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "createdAt": "2026-10-01T07:05:54.467Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_SUCCESS"
+    },
+    {
+      "role": "web",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "expectedDeploymentId": "bf6a16c1-7064-4759-b712-e27a39fd0b5d",
+      "target": {
+        "deploymentId": "bf6a16c1-7064-4759-b712-e27a39fd0b5d",
+        "status": "SUCCESS",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "createdAt": "2026-10-01T07:05:56.382Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "latestSuccess": {
+        "deploymentId": "bf6a16c1-7064-4759-b712-e27a39fd0b5d",
+        "status": "SUCCESS",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "createdAt": "2026-10-01T07:05:56.382Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_SUCCESS"
+    }
+  ],
+  "finishedAt": "2026-10-01T07:10:42.113Z",
+  "status": "BOTH_FRONTENDS_TARGET_SUCCESS"
+}

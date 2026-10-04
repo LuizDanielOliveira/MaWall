@@ -1,0 +1,2 @@
+{"status":"ok","service":"restaurant-os-api","database":"connected","checks":{"database":{"status":"up","durationMs":2.62},"backgroundJobs":{"status":"up","mode":"queue","role":"api","producerState":"up","reason":"queue-configured"},"alertChannel":{"status":"up","state":"PRONTO","missing":[]}},"timestamp":"2026-10-03T22:31:09.862Z"}
+HTTP 200

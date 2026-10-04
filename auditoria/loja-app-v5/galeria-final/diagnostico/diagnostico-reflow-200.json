@@ -1,0 +1,297 @@
+{
+  "fixture": "Declared local fixtures, real App and cross-origin PSP doubles; no real payments or provider homologation",
+  "artifactKind": "built-dist",
+  "sourceHashBefore": null,
+  "sourceHashAfter": null,
+  "htmlSha256": "6fc69d359afc05ef6568e6727667e27ff83f8e22ac574ad80b4bc766c23060f9",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "7a97159c87943aa3b1a762a4304e6499eff702748f16901fa287c7888a629166",
+    "artifactHash": "6bc0fef411614021b14898d844062affef2d16ea8fb721ef6ce6f858329d1db5"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.53",
+    "revision": "@5af6e80f702cffe10645c6d6433668f011b739be",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.7"
+  },
+  "cleanupErrors": [],
+  "results": [
+    {
+      "id": "checkout-single-390x844-text200",
+      "status": "failed",
+      "checks": [
+        "choosing card opens the real card route",
+        "card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "checkout shows the confirmed card summary and hides the secure-field editor"
+      ],
+      "surfaces": [
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0,
+          "unmeasurableContrastEvidence": []
+        }
+      ],
+      "screenshots": [
+        "fotos/S3a-checkout-single-390x844-text200-checkout-top.png",
+        "fotos/S3a-checkout-single-390x844-text200-checkout-top-dark.png"
+      ],
+      "checkoutGeometry": {
+        "clientWidth": 375,
+        "scrollWidth": 409,
+        "overflow": [
+          {
+            "class": "shop-checkout-receipt__line",
+            "rect": {
+              "x": 68,
+              "y": 4533.015625,
+              "width": 341.125,
+              "height": 90,
+              "top": 4533.015625,
+              "right": 409.125,
+              "bottom": 4623.015625,
+              "left": 68
+            },
+            "scrollWidth": 341,
+            "clientWidth": 341
+          },
+          {
+            "class": "",
+            "rect": {
+              "x": 290.484375,
+              "y": 4533.015625,
+              "width": 118.640625,
+              "height": 45,
+              "top": 4533.015625,
+              "right": 409.125,
+              "bottom": 4578.015625,
+              "left": 290.484375
+            },
+            "scrollWidth": 119,
+            "clientWidth": 119
+          },
+          {
+            "class": "",
+            "rect": {
+              "x": 32,
+              "y": 374.78125,
+              "width": 378,
+              "height": 88,
+              "top": 374.78125,
+              "right": 410,
+              "bottom": 462.78125,
+              "left": 32
+            },
+            "scrollWidth": 374,
+            "clientWidth": 374
+          }
+        ],
+        "cta": {
+          "x": 32,
+          "y": 5611.390625,
+          "width": 311,
+          "height": 157,
+          "top": 5611.390625,
+          "right": 343,
+          "bottom": 5768.390625,
+          "left": 32
+        },
+        "consent": null
+      },
+      "photographs": [
+        {
+          "screenshot": "fotos/S3a-checkout-single-390x844-text200-checkout-top.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 409,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "fotos/S3a-checkout-single-390x844-text200-checkout-top-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 409,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        }
+      ],
+      "error": "Error: SINGLE checkout text200 has no horizontal document overflow",
+      "focusDiagnostic": {
+        "activeTag": "H1",
+        "activeId": "checkout-title",
+        "cardPressed": "true",
+        "events": [
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "BUTTON",
+            "host": ""
+          },
+          {
+            "type": "focusin",
+            "target": "BUTTON",
+            "active": "BUTTON",
+            "host": ""
+          },
+          {
+            "type": "focusin",
+            "target": "BUTTON",
+            "active": "H1",
+            "host": "checkout-title"
+          },
+          {
+            "type": "focusin",
+            "target": "H1",
+            "active": "H1",
+            "host": "checkout-title"
+          }
+        ],
+        "providerFocus": [
+          "cardNumber",
+          "expirationDate",
+          "securityCode"
+        ]
+      },
+      "viewportLayout": {
+        "height": 844,
+        "visualHeight": 829,
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 375,
+          "height": 366.78125,
+          "top": 0,
+          "right": 375,
+          "bottom": 366.78125,
+          "left": 0
+        },
+        "grid": {
+          "x": 0,
+          "y": 366.78125,
+          "width": 375,
+          "height": 5235.609375,
+          "top": 366.78125,
+          "right": 375,
+          "bottom": 5602.390625,
+          "left": 0
+        },
+        "footer": {
+          "x": 0,
+          "y": 5602.390625,
+          "width": 375,
+          "height": 315.5625,
+          "top": 5602.390625,
+          "right": 375,
+          "bottom": 5917.953125,
+          "left": 0
+        },
+        "radio": {
+          "x": 68,
+          "y": 1367.375,
+          "width": 239,
+          "height": 398.5,
+          "top": 1367.375,
+          "right": 307,
+          "bottom": 1765.875,
+          "left": 68
+        },
+        "stepStyle": null
+      }
+    }
+  ]
+}

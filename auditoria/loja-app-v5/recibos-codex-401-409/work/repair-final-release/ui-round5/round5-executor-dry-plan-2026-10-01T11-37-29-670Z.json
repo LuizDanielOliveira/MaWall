@@ -1,0 +1,32 @@
+{
+  "operation": "dry-plan",
+  "target": null,
+  "startedAt": "2026-10-01T11:37:29.670Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "actions": [],
+  "status": "DRY_PLAN_NO_NETWORK",
+  "schema": {
+    "count": 293,
+    "head": "20261001010000_loyalty_teaser_presentation",
+    "checksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+  },
+  "sourceFreeze": {
+    "status": "PENDING_FINAL_SOURCE_FREEZE",
+    "count": null,
+    "allSevenMatched": false
+  },
+  "operations": [
+    "pause-frontends",
+    "root confirms authorized TABLE=true and preserves password/wallet=true OTP=false on all five backends",
+    "merge reviewed candidate externally",
+    "read-status SHA",
+    "deploy-backends SHA only if missing/SKIPPED",
+    "strict-schema SHA",
+    "deploy-frontends SHA",
+    "verify-release SHA",
+    "restore-frontends SHA",
+    "retag-watchdog SHA"
+  ],
+  "finishedAt": "2026-10-01T11:37:29.671Z"
+}

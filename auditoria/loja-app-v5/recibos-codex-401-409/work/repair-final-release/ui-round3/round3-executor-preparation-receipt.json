@@ -1,0 +1,89 @@
+{
+  "recordedAt": "2026-10-01T06:52:43.678Z",
+  "status": "PREPARED_AND_LOCAL_TESTS_PASS",
+  "productionMutationsByPreparer": 0,
+  "repositorySourceMutationsByPreparerInThisPreparation": 0,
+  "tests": {
+    "frontend": 12,
+    "strict292": 34,
+    "central": 17,
+    "watchdog": 4,
+    "combinedPassed": 67,
+    "combinedFailed": 0,
+    "source": "node --test --test-reporter=dot, exit 0; all mutation/remote paths use test doubles"
+  },
+  "defaultMode": "dry-plan; zero network",
+  "mergeTargetReportedByReleaseOwner": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "preservedPriorRound": "ui-round2 untouched",
+  "baseline": "round3-frontend-autodeploy-baseline.json, exclusive-create wx",
+  "schema": {
+    "migrations": 292,
+    "head": "20261001005000_customer_persistent_identity",
+    "checksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80"
+  },
+  "markerAdded": false,
+  "allSevenWatchPatternsMatched": true,
+  "tools": {
+    "node": "22.23.3",
+    "railway": "5.29.0",
+    "wrangler": "4.131.1"
+  },
+  "walletPolicy": "Authorized global true with --skip-deploys; pinned branch default false; enable eligible Design via authorized admin after migration; real provider proof reported separately",
+  "files": [
+    {
+      "path": "round3-release-executor.cjs",
+      "bytes": 19971,
+      "sha256": "aa010775cbbab6d87963b6b7681b6c1fb54c4df41f4529c59ec3baf2406d9042"
+    },
+    {
+      "path": "round3-release-executor.test.cjs",
+      "bytes": 12708,
+      "sha256": "a8d67d9fa1271e47e42ea0ef8a80d65dbb277e0d2a5d301befbbca416093804e"
+    },
+    {
+      "path": "round3-frontend-rollout.cjs",
+      "bytes": 11645,
+      "sha256": "47ecfce60b642cb987cf64771a39ed7938aa66bff0ae3ed73124e4fe362b69f6"
+    },
+    {
+      "path": "round3-frontend-rollout.test.cjs",
+      "bytes": 8197,
+      "sha256": "c570768ec95987da64bee579875a58134f5fc5d60b2476d3deef0925ba470262"
+    },
+    {
+      "path": "round3-schema-postdeploy-readonly.cjs",
+      "bytes": 17752,
+      "sha256": "623f68bb9326741e4006bf1c606d1bf36ac2b8fc0e4a5cbe3a5d98309e56a368"
+    },
+    {
+      "path": "round3-schema-postdeploy-readonly.test.cjs",
+      "bytes": 21984,
+      "sha256": "193d32d32e53a5ec3062a2e71111b48d51ae69c12fdefd6ee63614d8a8e5f0d0"
+    },
+    {
+      "path": "round3-schema-contract.json",
+      "bytes": 1067,
+      "sha256": "d749640b0a8120403651d66dbe0bd492a5d854b50caad75885a898c3cc0a7992"
+    },
+    {
+      "path": "round3-watchdog-readonly.cjs",
+      "bytes": 2642,
+      "sha256": "3c725023ff4a49d77bd7cebee92cb5110c4a28442b74f061b1a4fa743b509836"
+    },
+    {
+      "path": "round3-watchdog-readonly.test.cjs",
+      "bytes": 2130,
+      "sha256": "d3452587d2a37cf719ce2b1295fa2009cbc8ae8568b095b17f7b4fe3e4aaff5d"
+    },
+    {
+      "path": "round3-watch-patterns.json",
+      "bytes": 24219,
+      "sha256": "3990bdee06cb86a92a335f40c36b304fae5ab1fc4ea1511d4ca397be93c49726"
+    },
+    {
+      "path": "round3-release-commands.md",
+      "bytes": 7514,
+      "sha256": "947ca3c6e249339d8b209fbd39b88e8abdf061e5f8e387c936e2a159eaf9af55"
+    }
+  ]
+}

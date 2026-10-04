@@ -1,0 +1,8 @@
+HTTP/1.1 307 Temporary Redirect Location: https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.4/MaWall-0.1.0-beta.4-macos-arm64.zip  <- /baixar/mac/apple
+HTTP/1.1 307 Temporary Redirect Location: https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.4/MaWall-0.1.0-beta.4-macos-x64.zip  <- /baixar/mac/intel
+HTTP/1.1 404 Not Found  <- /baixar/apple/0.1.0-beta.4
+HTTP/1.1 404 Not Found  <- /baixar/intel/0.1.0-beta.4
+HTTP/1.1 307 Temporary Redirect Location: https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.4/MaWall-0.1.0-beta.4-macos-arm64.zip  <- /baixar/mac/apple/0.1.0-beta.4
+HTTP/1.1 307 Temporary Redirect Location: https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.4/MaWall-0.1.0-beta.4-macos-x64.zip  <- /baixar/mac/intel/0.1.0-beta.4
+HTTP/1.1 307 Temporary Redirect Location: https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/MaWall-0.1.0-beta.3-windows-x64-setup.exe  <- /baixar/windows
+HTTP/1.1 307 Temporary Redirect Location: https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/MaWall-0.1.0-beta.3-windows-x64-setup.exe  <- /baixar/windows/0.1.0-beta.3

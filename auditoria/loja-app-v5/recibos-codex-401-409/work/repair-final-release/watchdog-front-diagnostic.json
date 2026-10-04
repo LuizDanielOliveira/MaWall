@@ -1,0 +1,43 @@
+{
+  "generatedAt": "2026-10-01T02:24:27.094Z",
+  "mutations": 0,
+  "reason": "Frontend probes run on aligned 15-minute slots; API probes every 5 minutes",
+  "observations": [
+    {
+      "check": "admin-version",
+      "stored": {
+        "phase": "failing",
+        "code": "RELEASE_IDENTITY_DIVERGED",
+        "lastObservedAt": "2026-10-01T02:15:00.579Z",
+        "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "consecutiveFailures": 1
+      },
+      "publicEndpoint": {
+        "url": "https://restaurant-os.up.railway.app/version.json",
+        "status": 200,
+        "validContract": true,
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2"
+      },
+      "intervalMinutes": 15,
+      "nextDueAfterRetag": "2026-10-01T02:30:00.000Z"
+    },
+    {
+      "check": "menu-version",
+      "stored": {
+        "phase": "failing",
+        "code": "RELEASE_IDENTITY_DIVERGED",
+        "lastObservedAt": "2026-10-01T02:15:00.579Z",
+        "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "consecutiveFailures": 1
+      },
+      "publicEndpoint": {
+        "url": "https://storefront-production-aa20.up.railway.app/version.json",
+        "status": 200,
+        "validContract": true,
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2"
+      },
+      "intervalMinutes": 15,
+      "nextDueAfterRetag": "2026-10-01T02:30:00.000Z"
+    }
+  ]
+}

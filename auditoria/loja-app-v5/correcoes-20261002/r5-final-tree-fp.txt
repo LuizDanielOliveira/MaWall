@@ -1,0 +1,3 @@
+# Impressao da arvore do produto (restaurant-os), r5-final-ferramentas/tree-fp.sh: diff contra o HEAD + sha256 de cada arquivo nao rastreado.
+antes 2026-10-04T00:25:55-03:00 9b538d5219551bc25288908f4490314d913c33191e08717e3c722570c2d6a25c
+depois 2026-10-04T01:30:33-03:00 9b538d5219551bc25288908f4490314d913c33191e08717e3c722570c2d6a25c

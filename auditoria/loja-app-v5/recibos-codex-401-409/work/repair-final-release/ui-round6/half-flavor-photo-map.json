@@ -1,0 +1,224 @@
+{
+  "kind": "half-and-half-flavor-photo-proposal",
+  "recordedAt": "2026-10-01T12:43:14.8179471Z",
+  "status": "PROPOSED_FOR_PARENT_AUTHORIZED_UI_SAVE",
+  "sourceField": "Modifier.imageUrl",
+  "groups": [
+    {
+      "name": "Design · Sabores de peixe",
+      "options": [
+        {
+          "name": "Tilápia grelhada",
+          "photoURL": "https://images.unsplash.com/photo-1580476262798-bddd9f4b7369?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Filé de tilápia grelhado",
+          "match": "Reuse the existing grilled tilapia product photo.",
+          "visualVerification": "Existing product DOM read by parent; representative test photo, not exact recipe certification."
+        },
+        {
+          "name": "Tilápia empanada",
+          "photoURL": "https://images.unsplash.com/photo-1562967914-608f82629710?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Isca de tilápia empanada",
+          "match": "Reuse the existing breaded tilapia product photo.",
+          "visualVerification": "Existing product DOM read by parent; representative test photo, not exact recipe certification."
+        },
+        {
+          "name": "Salmão grelhado",
+          "photoURL": "https://images.unsplash.com/photo-1535399831218-d5bd36d1a6b3?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Salmão ao molho de maracujá",
+          "match": "Reuse existing salmon-family photo; sauce differs.",
+          "visualVerification": "Existing product DOM read by parent; representative test photo, not exact recipe certification."
+        },
+        {
+          "name": "Peixe ao molho de camarão",
+          "photoURL": "https://images.unsplash.com/photo-1580476262798-bddd9f4b7369?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Filé de tilápia grelhado",
+          "match": "Fish-family representative; shrimp sauce is not separately certified.",
+          "visualVerification": "Existing product DOM read by parent; representative test photo, not exact recipe certification."
+        },
+        {
+          "name": "Peixe à parmegiana",
+          "photoURL": "https://images.unsplash.com/photo-1535399831218-d5bd36d1a6b3?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Peixe à parmegiana",
+          "match": "Reuse existing product photo; exact breading/cheese is not certified.",
+          "visualVerification": "Existing product DOM read by parent; representative test photo, not exact recipe certification."
+        },
+        {
+          "name": "Peixe com alho e manteiga",
+          "photoURL": "https://images.unsplash.com/photo-1580476262798-bddd9f4b7369?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Filé de tilápia grelhado",
+          "match": "Fish-family representative; garlic/butter finish is not separately certified.",
+          "visualVerification": "Existing product DOM read by parent; representative test photo, not exact recipe certification."
+        }
+      ]
+    },
+    {
+      "name": "Design · Sabores de petiscos",
+      "options": [
+        {
+          "name": "Iscas de tilápia",
+          "photoURL": "https://images.unsplash.com/photo-1562967914-608f82629710?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Isca de tilápia empanada",
+          "match": "Reuse existing product image; representative test image, not newly certified dish photography."
+        },
+        {
+          "name": "Bolinho de peixe",
+          "photoURL": "https://images.unsplash.com/photo-1562967914-608f82629710?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Bolinho de peixe",
+          "match": "Reuse existing product image; representative test image, not newly certified dish photography."
+        },
+        {
+          "name": "Camarão crocante",
+          "photoURL": "https://images.unsplash.com/photo-1750308250159-eabb42417e0c?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/fried-shrimp-tempura-on-a-plate-O1S3z5NJldI",
+          "author": "Jay",
+          "match": "Official caption confirms fried shrimp tempura."
+        },
+        {
+          "name": "Mandioca com ervas",
+          "photoURL": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Porção de mandioca frita",
+          "match": "Reuse existing product image; fried side representative, not an exact cassava-specific photograph."
+        },
+        {
+          "name": "Batata rústica",
+          "photoURL": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Batata rústica com ervas",
+          "match": "Reuse existing potato image."
+        },
+        {
+          "name": "Anéis de cebola",
+          "photoURL": "https://images.unsplash.com/photo-1639024471283-03518883512d?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-pile-of-fried-onion-rings-sitting-on-top-of-a-newspaper-4FO9vox0T7M",
+          "author": "Esperanza Doronila",
+          "match": "Official caption confirms fried onion rings; replaces generic fries."
+        }
+      ]
+    },
+    {
+      "name": "Design · Sabores de moqueca",
+      "options": [
+        {
+          "name": "Moqueca de tilápia",
+          "photoURL": "https://images.unsplash.com/photo-1696071506684-98cc784a89df?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-bowl-of-soup-with-a-spoon-in-it-IGsSbLoTkro",
+          "author": "Travis",
+          "match": "Author identifies actual Moqueca Lunch in Ilha Grande, Brazil; species not certified.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Moqueca de camarão",
+          "photoURL": "https://images.unsplash.com/photo-1621174438159-6a9a82405498?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/cooked-food-on-brown-ceramic-plate-8ni7LN6vaQ8",
+          "author": "henry perks",
+          "match": "Fish/shrimp stew representative; source dish is bouillabaisse, not exact Brazilian moqueca.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Moqueca de peixe e banana",
+          "photoURL": "https://images.unsplash.com/photo-1696071506684-98cc784a89df?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-bowl-of-soup-with-a-spoon-in-it-IGsSbLoTkro",
+          "author": "Travis",
+          "match": "Actual moqueca-family photo; banana addition is not separately certified.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Moqueca de salmão",
+          "photoURL": "https://images.unsplash.com/photo-1535399831218-d5bd36d1a6b3?w=640&h=480&fit=crop",
+          "source": "product-photo-readback.json",
+          "sourceProduct": "Salmão ao molho de maracujá",
+          "match": "Salmon-family representative; source photo is not a specific stew recipe.",
+          "visualVerification": "Existing product DOM read by parent; representative test photo, not exact recipe certification."
+        },
+        {
+          "name": "Moqueca de legumes",
+          "photoURL": "https://images.unsplash.com/photo-1620894586257-d40704a83c96?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/vegetable-salad-in-stainless-steel-bowl-aApxuprXL_4",
+          "author": "Vinitha V",
+          "match": "Author identifies Veg Stew; cooked vegetables/soup representative, no fish substituted.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Moqueca da casa",
+          "photoURL": "https://images.unsplash.com/photo-1621174438159-6a9a82405498?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/cooked-food-on-brown-ceramic-plate-8ni7LN6vaQ8",
+          "author": "henry perks",
+          "match": "Fish/shrimp stew representative; source dish is bouillabaisse, not exact house recipe.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        }
+      ]
+    },
+    {
+      "name": "Design · Sabores de pizza",
+      "options": [
+        {
+          "name": "Muçarela",
+          "photoURL": "https://images.unsplash.com/photo-1772631547196-1aeeaa4c2f7f?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-cheese-pizza-rests-on-a-wooden-board-PUGneTjeOqs",
+          "author": "Ansis Kančs",
+          "match": "Cheese pizza on wooden board; mozzarella-family representative.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Calabresa",
+          "photoURL": "https://images.unsplash.com/photo-1528137871618-79d2761e3fd5?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/pepperoni-pizza-eSeo6IzOV00",
+          "author": "Vita Marija Murenaite",
+          "match": "Sausage pizza representative; source uses pepperoni, not exact Brazilian calabresa.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Frango com requeijão",
+          "photoURL": "https://images.unsplash.com/photo-1767065603670-d44bcdf1da5e?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-close-up-of-a-delicious-barbecue-chicken-pizza-RDN2HrQghCY",
+          "author": "Diego Arenas de Rodrigo",
+          "match": "Chicken pizza representative; source is barbecue chicken, not exact requeijao recipe.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Quatro queijos",
+          "photoURL": "https://images.unsplash.com/photo-1762631179015-e8e8239f0ecf?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-delicious-four-cheese-pizza-with-fresh-greens-oqPaz_fyGbQ",
+          "author": "joe boshra",
+          "match": "Official caption identifies four-cheese pizza with greens.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Camarão com alho",
+          "photoURL": "https://images.unsplash.com/photo-1652952561151-97e82f26c336?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-pizza-sitting-on-top-of-a-wooden-cutting-board-I3_z3BZODfo",
+          "author": "Ryan Concepcion",
+          "match": "Official author identifies seafood pizza; specific shrimp/garlic toppings require preview confirmation.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        },
+        {
+          "name": "Vegetariana",
+          "photoURL": "https://images.unsplash.com/photo-1774806189061-9c2b5fff7ce7?w=640&h=480&fit=crop",
+          "source": "https://unsplash.com/photos/a-vegetarian-pizza-topped-with-chickpeas-and-sprouts-hClXJ6Pl4LI",
+          "author": "Diego Arenas de Rodrigo",
+          "match": "Official caption identifies vegetarian pizza with chickpeas and sprouts.",
+          "visualVerification": "Official Unsplash photo/page association verified; browser preview check pending at UI save."
+        }
+      ]
+    }
+  ],
+  "optionCount": 24,
+  "uniquePhotoCount": 15,
+  "noMutationsPerformed": true,
+  "constraints": [
+    "Only existing public product DOM URLs or IDs extracted from official Unsplash photo-page links; no invented image IDs.",
+    "Stock photos are representative test imagery. Named dishes/species/sauces not independently certified are declared in each match field.",
+    "No fish/shrimp image is assigned to vegetarian pizza or vegetable moqueca.",
+    "No browser available in this subagent; parent should verify load and crop in the preview while saving via UI.",
+    "Original public user tab, admin tab and primary origin were not loaded or changed."
+  ]
+}

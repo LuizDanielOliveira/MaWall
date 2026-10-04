@@ -1,0 +1,128 @@
+{
+  "atUtc": "2026-10-01T10:35:39.173Z",
+  "status": "PASS_LOCAL_DEPENDENCY_INPUT_INTEGRITY_ONLY",
+  "head": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "node": "v22.23.3",
+  "nodeRequired": "22.23.3",
+  "pnpm": "11.26.0",
+  "pnpmRequired": "11.26.0",
+  "unchangedInputCount": 14,
+  "inputCount": 14,
+  "entries": [
+    {
+      "path": "package.json",
+      "bytes": 737,
+      "sha256": "f0938c8b8002ecd4f2ccf8461665de0224152988e909ee283095798e6cdfaf6a",
+      "currentGitBlob": "deeffbe8a46ddb77e2bab6690f60f6c43f520421",
+      "headGitBlob": "deeffbe8a46ddb77e2bab6690f60f6c43f520421",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/apps/desktop/package.json",
+      "bytes": 2149,
+      "sha256": "1bda031b1389c531a123ec8c594aeb54a13cc5b3719d2a2c949a84b2b7398008",
+      "currentGitBlob": "5b408410e1495277dedca49b22f51b1b18d6edbb",
+      "headGitBlob": "5b408410e1495277dedca49b22f51b1b18d6edbb",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/apps/menu/package.json",
+      "bytes": 1139,
+      "sha256": "88541d3f80f3b683f954f3b719d9a06dfd3c9eb760f17d23365a382b8ad02ed1",
+      "currentGitBlob": "3c5f3dd8f990b0dcac8f727c9a66a2317404d00d",
+      "headGitBlob": "3c5f3dd8f990b0dcac8f727c9a66a2317404d00d",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/apps/web/package.json",
+      "bytes": 2188,
+      "sha256": "6d25c9db688bc241de79399f284db651e83ea70cbdd24f209d9800c7c013c7c3",
+      "currentGitBlob": "498dcc006fc341c254e899492edbf8028dade4f8",
+      "headGitBlob": "498dcc006fc341c254e899492edbf8028dade4f8",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/package.json",
+      "bytes": 11318,
+      "sha256": "a03ac7625c7a7ebec08b91e2230d65e27d1182ccb8ea92be57f531531b577b5b",
+      "currentGitBlob": "11e84f412726ffc22cf90aaa4010ef1d637bfaff",
+      "headGitBlob": "11e84f412726ffc22cf90aaa4010ef1d637bfaff",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/packages/api-client/package.json",
+      "bytes": 496,
+      "sha256": "ad9252a0ded04a0e22157c9c7324ae628f048786b2529883eecd3a51d1255970",
+      "currentGitBlob": "e3eb782a4db2df43452be4301ff486fd6c4fac5b",
+      "headGitBlob": "e3eb782a4db2df43452be4301ff486fd6c4fac5b",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/packages/contracts/package.json",
+      "bytes": 452,
+      "sha256": "6d3a8f330e73592c128d843f455d483eb22718c3e6ef36ee2bf0285275ef3ed9",
+      "currentGitBlob": "c69941f743f1af130fdbb96462dc59c122de1b8f",
+      "headGitBlob": "c69941f743f1af130fdbb96462dc59c122de1b8f",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/packages/help-catalog/package.json",
+      "bytes": 448,
+      "sha256": "cec463d5b014b6dd6305f1dcaadb0f1a9bf4258ab1a2865b594c8a2da4e70711",
+      "currentGitBlob": "8e932bc172f33d37cc807e26ff5ef28bb4771280",
+      "headGitBlob": "8e932bc172f33d37cc807e26ff5ef28bb4771280",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/packages/money-core/package.json",
+      "bytes": 427,
+      "sha256": "9f03b75a2402e5cc7c95466abc961015a4f0a4e06a8bb75b816a0f851a3a5491",
+      "currentGitBlob": "5a14928d7555bcba58e0b1bf888cbf5f4d1f2316",
+      "headGitBlob": "5a14928d7555bcba58e0b1bf888cbf5f4d1f2316",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/packages/offline-sync/package.json",
+      "bytes": 792,
+      "sha256": "028bf90747c03268c584e377e200a170055f304df4b2f6200afc013f3d4dfdee",
+      "currentGitBlob": "3afbec8bc5666a6f3c1233e19db9a498b8c8f167",
+      "headGitBlob": "3afbec8bc5666a6f3c1233e19db9a498b8c8f167",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/pnpm-lock.yaml",
+      "bytes": 598809,
+      "sha256": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd",
+      "currentGitBlob": "56e32adc44b45f26a12deea88ffa4833beab2d95",
+      "headGitBlob": "56e32adc44b45f26a12deea88ffa4833beab2d95",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/pnpm-workspace.yaml",
+      "bytes": 6733,
+      "sha256": "58c4a33b31e27fe42d34d0a550eaac0d235e78e98489c3b987f38a48503540f0",
+      "currentGitBlob": "fc7ad8c7f4d3d5f5dd1990ea1c2327528a55b290",
+      "headGitBlob": "fc7ad8c7f4d3d5f5dd1990ea1c2327528a55b290",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/services/api/package.json",
+      "bytes": 8196,
+      "sha256": "adf78839ef33254a7c31f54267d3ded80ba0e462908e1ce0858602e71c60e23a",
+      "currentGitBlob": "ff50fa8506f6057875afd1e7758e8e982781e36b",
+      "headGitBlob": "ff50fa8506f6057875afd1e7758e8e982781e36b",
+      "unchanged": true
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/package.json",
+      "bytes": 626,
+      "sha256": "4f6efb98fc99daa17a3d159228fde4f6344c779059706b7c38db3bf3eefaae7c",
+      "currentGitBlob": "4a05eb73bc3e7bd185e02cf7eee9a43b64add160",
+      "headGitBlob": "4a05eb73bc3e7bd185e02cf7eee9a43b64add160",
+      "unchanged": true
+    }
+  ],
+  "network": 0,
+  "installedDependenciesReinstalled": false,
+  "advisoryAudit": "NOT_RUN: no offline advisory procedure/cache was documented in the previous source-security receipt. No vulnerability-currentness claim."
+}

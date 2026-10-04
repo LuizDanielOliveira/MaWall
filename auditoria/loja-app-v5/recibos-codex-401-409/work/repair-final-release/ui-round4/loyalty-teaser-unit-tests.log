@@ -1,0 +1,6 @@
+
+Test Suites: 5 passed, 5 total
+Tests:       89 passed, 89 total
+Snapshots:   0 total
+Time:        6.729 s
+Ran all test suites matching src/public-store/storefront-loyalty-teaser.spec.ts|src/public-store/storefront-admin-v5.spec.ts|src/public-store/public-store-vitrine.service.spec.ts|src/database/onda3-schema-preflight.spec.ts|src/public-store/storefront-vitrine.spec.ts.

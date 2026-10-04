@@ -1,0 +1,3521 @@
+﻿node.exe : CAPTURE mobile/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0}
+No C:\Users\Luiz\AppData\Local\Temp\claude\C--Users-Luiz-Documents-GitHub-MaWall\3af1ba94-91c0-454b-8072-d8dffe519426\s
+cratchpad\sinapse-off\after-all.ps1:8 caractere:1
++ & node "$s\capture-gate.mjs" --route=/app/settings --viewport=desktop ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (CAPTURE mobile/...lowContrast":0}:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+CAPTURE mobile/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":0,"lowContrast":0}
+CAPTURE tablet-portrait/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0}
+CAPTURE tablet-portrait/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":0,"lowContrast":0}
+CAPTURE desktop/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":0,"lowContrast":0}
+CAPTURE desktop/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":0,"lowContrast":0}
+CAPTURE laptop/inicio 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":0,"lowContrast":0}
+CAPTURE laptop/previa 
+{"pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":0,"lowContrast":0}
+{
+  "gate": "web-browser-quality",
+  "browser": "Chrome/154.0.8037.95",
+  "visualBaseline": {
+    "mode": "skipped",
+    "reason": "scoped route/viewport audit"
+  },
+  "screenshots": {
+    "policy": "Temporary PNGs are retained only during baseline updates for human review; their SHA-256 values are diagnostic and non-blocking.",
+    "directory": null
+  },
+  "pages": [
+    {
+      "path": "/app/settings",
+      "readySelector": ".set-page",
+      "viewport": "mobile",
+      "finalUrl": "http://127.0.0.1:55721/app/settings",
+      "performance": {
+        "cumulativeLayoutShift": 0,
+        "layoutShiftDiagnostics": {
+          "totalEntries": 1,
+          "truncatedEntries": 0,
+          "serializationErrors": 0,
+          "entries": [
+            {
+              "value": 0.001463821866114464,
+              "startTime": 282.59999999403954,
+              "hadRecentInput": true,
+              "sources": [
+                {
+                  "node": null,
+                  "previousRect": {
+                    "x": 236.171875,
+                    "y": 27.078125,
+                    "width": 153.828125,
+                    "height": 253
+                  },
+                  "currentRect": {
+                    "x": 246.609375,
+                    "y": 33.078125,
+                    "width": 143.390625,
+                    "height": 242
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "largestContentfulPaintMs": 356,
+        "loadMs": 214,
+        "transferBytes": 551214,
+        "scriptTransferBytes": 392928,
+        "stylesheetTransferBytes": 132387,
+        "resourceCount": 136
+      },
+      "visual": {
+        "screenshotBytes": 56086,
+        "screenshotSha256": "8f396532e7a16aa904b792d3f34b75ea3dfcb9db83a344f0ce998dc4a6095e2c",
+        "structuralSha256": "651801e99ac3d9cbbbce3000a7e01bb5ed9e8a18ba7e3571e43fcfc5484466d6",
+        "structure": {
+          "readyVisible": true,
+          "readyElement": {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "set-page"
+            ],
+            "width": 354,
+            "height": 1819
+          },
+          "mainVisible": true,
+          "mainRect": {
+            "width": 390,
+            "height": 2003
+          },
+          "h1Text": "Configurações",
+          "visibleTextLength": 1269,
+          "volatileTextLength": 0,
+          "visibleInteractiveCount": 28,
+          "visibleSectionCount": 1,
+          "visibleDialogCount": 0,
+          "visibleLandmarkCount": 5,
+          "visualAnchors": [
+            {
+              "tag": "div",
+              "id": null,
+              "classes": [
+                "set-page"
+              ],
+              "rect4": {
+                "x": 20,
+                "y": 96,
+                "width": 356,
+                "height": 1820
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "main",
+              "id": "main-content",
+              "classes": [
+                "app-main"
+              ],
+              "rect4": {
+                "x": 0,
+                "y": 0,
+                "width": 392,
+                "height": 2004
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "header",
+              "id": null,
+              "classes": [
+                "app-topbar"
+              ],
+              "rect4": {
+                "x": 0,
+                "y": 0,
+                "width": 392,
+                "height": 76
+              },
+              "backgroundColor": "color(srgb 0.952941 0.937255 0.905882 / 0.82)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "header",
+              "id": null,
+              "classes": [
+                "set-head"
+              ],
+              "rect4": {
+                "x": 20,
+                "y": 96,
+                "width": 356,
+                "height": 96
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "16px"
+            },
+            {
+              "tag": "nav",
+              "id": null,
+              "classes": [
+                "set-nav"
+              ],
+              "rect4": {
+                "x": 20,
+                "y": 220,
+                "width": 356,
+                "height": 80
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "24px"
+            },
+            {
+              "tag": "nav",
+              "id": null,
+              "classes": [
+                "ros-bottom-bar"
+              ],
+              "rect4": {
+                "x": 0,
+                "y": 780,
+                "width": 392,
+                "height": 64
+              },
+              "backgroundColor": "color(srgb 1 1 1 / 0.92)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "section",
+              "id": null,
+              "classes": [
+                "dloc-card"
+              ],
+              "rect4": {
+                "x": 20,
+                "y": 316,
+                "width": 356,
+                "height": 1092
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "14px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "skip-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": -56,
+                "width": 252,
+                "height": 44
+              },
+              "backgroundColor": "rgb(32, 28, 24)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "8px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "help-trigger",
+                "is-compact"
+              ],
+              "rect4": {
+                "x": 168,
+                "y": 16,
+                "width": 40,
+                "height": 40
+              },
+              "backgroundColor": "color(srgb 1 1 1 / 0.92)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+              "borderRadius": "12px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "alr-bell-btn",
+                "has-unacknowledged"
+              ],
+              "rect4": {
+                "x": 272,
+                "y": 16,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "color(srgb 0.986353 0.936314 0.918118)",
+              "color": "rgb(169, 48, 23)",
+              "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.42)",
+              "borderRadius": "11px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-theme-toggle"
+              ],
+              "rect4": {
+                "x": 328,
+                "y": 16,
+                "width": 44,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "12px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "set-nav-switch"
+              ],
+              "rect4": {
+                "x": 28,
+                "y": 228,
+                "width": 332,
+                "height": 60
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 36,
+                "y": 448,
+                "width": 320,
+                "height": 44
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-save"
+              ],
+              "rect4": {
+                "x": 36,
+                "y": 500,
+                "width": 148,
+                "height": 44
+              },
+              "backgroundColor": "rgb(198, 56, 23)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 36,
+                "y": 568,
+                "width": 24,
+                "height": 24
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 88,
+                "y": 1200,
+                "width": 56,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 56,
+                "y": 1240,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 164,
+                "y": 1240,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-x"
+              ],
+              "rect4": {
+                "x": 328,
+                "y": 1240,
+                "width": 28,
+                "height": 28
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(196, 66, 62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 56,
+                "y": 1276,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 164,
+                "y": 1276,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-x"
+              ],
+              "rect4": {
+                "x": 328,
+                "y": 1280,
+                "width": 28,
+                "height": 28
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(196, 66, 62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 56,
+                "y": 1312,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 164,
+                "y": 1312,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-x"
+              ],
+              "rect4": {
+                "x": 328,
+                "y": 1316,
+                "width": 28,
+                "height": 28
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(196, 66, 62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-add"
+              ],
+              "rect4": {
+                "x": 36,
+                "y": 1356,
+                "width": 124,
+                "height": 36
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "8px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-save"
+              ],
+              "rect4": {
+                "x": 236,
+                "y": 1356,
+                "width": 120,
+                "height": 40
+              },
+              "backgroundColor": "rgb(198, 56, 23)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "select",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 40,
+                "y": 1552,
+                "width": 200,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.2)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "select",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 40,
+                "y": 1704,
+                "width": 200,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.2)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "select",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 40,
+                "y": 1832,
+                "width": 200,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.2)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 0,
+                "y": 780,
+                "width": 80,
+                "height": 64
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.62)",
+              "borderColor": "rgba(32, 28, 24, 0.62)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 80,
+                "y": 780,
+                "width": 80,
+                "height": 64
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.62)",
+              "borderColor": "rgba(32, 28, 24, 0.62)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 156,
+                "y": 780,
+                "width": 80,
+                "height": 64
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.62)",
+              "borderColor": "rgba(32, 28, 24, 0.62)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 236,
+                "y": 780,
+                "width": 80,
+                "height": 64
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.62)",
+              "borderColor": "rgba(32, 28, 24, 0.62)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 312,
+                "y": 780,
+                "width": 80,
+                "height": 64
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.62)",
+              "borderColor": "rgba(32, 28, 24, 0.62)",
+              "borderRadius": "0px"
+            }
+          ],
+          "runtimeErrors": [],
+          "canvasAlerts": [],
+          "fatalErrorSurface": null
+        },
+        "interactionScreenshot": {
+          "name": "mobile-app-settings-interaction.png",
+          "bytes": 17042,
+          "sha256": "54b89c1dcbd19606d5477a0f5dac41c53cc52c92fe1f497dcefa7d41324bdbdd"
+        }
+      },
+      "interaction": {
+        "pathname": "/app/settings",
+        "checks": [
+          {
+            "name": "access-user-dialog-lifecycle",
+            "dialogRect": {
+              "x": 8,
+              "y": 1665.859375,
+              "top": 1665.859375,
+              "right": 1001,
+              "bottom": 2176,
+              "left": 8,
+              "width": 993,
+              "height": 510.140625
+            },
+            "boundsContained": true,
+            "focusInside": true,
+            "focusWraps": true,
+            "bodyLocked": true,
+            "bodyOverflow": 0,
+            "bodyOverflowY": "auto"
+          },
+          {
+            "name": "access-user-dialog-dismissal",
+            "closed": true,
+            "focusRestored": true
+          },
+          {
+            "name": "settings-storefront",
+            "states": [
+              {
+                "viewport": "mobile",
+                "state": "inicio",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "previa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "marca",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "banners",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "horarios",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "pix",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "presente-quem-ganha",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "protecao",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "indice",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "presente",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "presente-testar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "clube-programa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "clube-banner",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "clube-banner-arte",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "clube-banner-acoes",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "recompensa-nova",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "story-leva",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "sabado-editando",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "pronta",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "lgpd-apagar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "primeira-vez",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "mobile",
+                "state": "cupons-desligados",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              }
+            ]
+          }
+        ],
+        "failures": []
+      }
+    },
+    {
+      "path": "/app/settings",
+      "readySelector": ".set-page",
+      "viewport": "tablet-portrait",
+      "finalUrl": "http://127.0.0.1:55721/app/settings",
+      "performance": {
+        "cumulativeLayoutShift": 0.0011,
+        "layoutShiftDiagnostics": {
+          "totalEntries": 1,
+          "truncatedEntries": 0,
+          "serializationErrors": 0,
+          "entries": [
+            {
+              "value": 0.0011247675865888596,
+              "startTime": 198.59999999403954,
+              "hadRecentInput": false,
+              "sources": [
+                {
+                  "node": null,
+                  "previousRect": {
+                    "x": 475.75,
+                    "y": 0,
+                    "width": 280.25,
+                    "height": 213.484375
+                  },
+                  "currentRect": {
+                    "x": 490.9375,
+                    "y": 0,
+                    "width": 265.0625,
+                    "height": 206.484375
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "largestContentfulPaintMs": 240,
+        "loadMs": 118,
+        "transferBytes": 551214,
+        "scriptTransferBytes": 392928,
+        "stylesheetTransferBytes": 132387,
+        "resourceCount": 136
+      },
+      "visual": {
+        "screenshotBytes": 97019,
+        "screenshotSha256": "013ae2503f1fb8ec4e50746f0bdd3218cd1ed4466e9a50a113c4fe9f0bd19c08",
+        "structuralSha256": "67a66b37116142ed96029b32d822e6bf2844036f7842b90c9deced2c77d85879",
+        "structure": {
+          "readyVisible": true,
+          "readyElement": {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "set-page"
+            ],
+            "width": 648,
+            "height": 1617
+          },
+          "mainVisible": true,
+          "mainRect": {
+            "width": 684,
+            "height": 1729
+          },
+          "h1Text": "Configurações",
+          "visibleTextLength": 1548,
+          "volatileTextLength": 0,
+          "visibleInteractiveCount": 35,
+          "visibleSectionCount": 1,
+          "visibleDialogCount": 0,
+          "visibleLandmarkCount": 6,
+          "visualAnchors": [
+            {
+              "tag": "div",
+              "id": null,
+              "classes": [
+                "set-page"
+              ],
+              "rect4": {
+                "x": 92,
+                "y": 96,
+                "width": 648,
+                "height": 1616
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "main",
+              "id": "main-content",
+              "classes": [
+                "app-main"
+              ],
+              "rect4": {
+                "x": 72,
+                "y": 0,
+                "width": 684,
+                "height": 1728
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "aside",
+              "id": null,
+              "classes": [
+                "ros-rail"
+              ],
+              "rect4": {
+                "x": 0,
+                "y": 0,
+                "width": 72,
+                "height": 1024
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24) rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "nav",
+              "id": null,
+              "classes": [
+                "ros-rail-center"
+              ],
+              "rect4": {
+                "x": 0,
+                "y": 184,
+                "width": 72,
+                "height": 436
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "header",
+              "id": null,
+              "classes": [
+                "app-topbar"
+              ],
+              "rect4": {
+                "x": 72,
+                "y": 0,
+                "width": 684,
+                "height": 76
+              },
+              "backgroundColor": "color(srgb 0.952941 0.937255 0.905882 / 0.82)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "header",
+              "id": null,
+              "classes": [
+                "set-head"
+              ],
+              "rect4": {
+                "x": 92,
+                "y": 96,
+                "width": 648,
+                "height": 60
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "16px"
+            },
+            {
+              "tag": "nav",
+              "id": null,
+              "classes": [
+                "set-nav"
+              ],
+              "rect4": {
+                "x": 92,
+                "y": 184,
+                "width": 648,
+                "height": 80
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "24px"
+            },
+            {
+              "tag": "section",
+              "id": null,
+              "classes": [
+                "dloc-card"
+              ],
+              "rect4": {
+                "x": 92,
+                "y": 280,
+                "width": 648,
+                "height": 928
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "14px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "skip-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": -56,
+                "width": 252,
+                "height": 44
+              },
+              "backgroundColor": "rgb(32, 28, 24)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "8px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-brand"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 16,
+                "width": 44,
+                "height": 44
+              },
+              "backgroundColor": "rgb(198, 56, 23)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-btn",
+                "ros-rail-expand"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 68,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-btn"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 136,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 192,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 248,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 300,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 356,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 408,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 464,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "is-active",
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 516,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgb(249, 227, 219)",
+              "color": "rgb(198, 56, 23)",
+              "borderColor": "rgb(198, 56, 23)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-btn",
+                "ros-rail-modules"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 572,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-avatar"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": 968,
+                "width": 44,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "999px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "help-trigger",
+                "is-compact"
+              ],
+              "rect4": {
+                "x": 532,
+                "y": 16,
+                "width": 40,
+                "height": 40
+              },
+              "backgroundColor": "color(srgb 1 1 1 / 0.92)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+              "borderRadius": "12px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "alr-bell-btn",
+                "has-unacknowledged"
+              ],
+              "rect4": {
+                "x": 636,
+                "y": 16,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "color(srgb 0.986353 0.936314 0.918118)",
+              "color": "rgb(169, 48, 23)",
+              "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.42)",
+              "borderRadius": "11px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-theme-toggle"
+              ],
+              "rect4": {
+                "x": 696,
+                "y": 16,
+                "width": 44,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "12px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "set-nav-switch"
+              ],
+              "rect4": {
+                "x": 100,
+                "y": 196,
+                "width": 628,
+                "height": 60
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 108,
+                "y": 396,
+                "width": 456,
+                "height": 44
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-save"
+              ],
+              "rect4": {
+                "x": 572,
+                "y": 396,
+                "width": 148,
+                "height": 44
+              },
+              "backgroundColor": "rgb(198, 56, 23)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 108,
+                "y": 460,
+                "width": 24,
+                "height": 24
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 644,
+                "y": 996,
+                "width": 56,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 1036,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 236,
+                "y": 1036,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-x"
+              ],
+              "rect4": {
+                "x": 696,
+                "y": 1040,
+                "width": 28,
+                "height": 28
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(196, 66, 62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 1076,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 236,
+                "y": 1076,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-x"
+              ],
+              "rect4": {
+                "x": 696,
+                "y": 1076,
+                "width": 28,
+                "height": 28
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(196, 66, 62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 1112,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 236,
+                "y": 1112,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-x"
+              ],
+              "rect4": {
+                "x": 696,
+                "y": 1116,
+                "width": 28,
+                "height": 28
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(196, 66, 62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-zone-add"
+              ],
+              "rect4": {
+                "x": 108,
+                "y": 1152,
+                "width": 124,
+                "height": 36
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.62)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "8px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-save"
+              ],
+              "rect4": {
+                "x": 600,
+                "y": 1152,
+                "width": 120,
+                "height": 40
+              },
+              "backgroundColor": "rgb(198, 56, 23)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "select",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 112,
+                "y": 1348,
+                "width": 200,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.2)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "select",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 112,
+                "y": 1500,
+                "width": 200,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.2)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "select",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 112,
+                "y": 1632,
+                "width": 200,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.2)",
+              "borderRadius": "10px"
+            }
+          ],
+          "runtimeErrors": [],
+          "canvasAlerts": [],
+          "fatalErrorSurface": null
+        },
+        "interactionScreenshot": {
+          "name": "tablet-portrait-app-settings-interaction.png",
+          "bytes": 91282,
+          "sha256": "2a4989984b7155bcae346506180c367d1ce140546e096ecace0bf1dbd6e0628f"
+        }
+      },
+      "interaction": {
+        "pathname": "/app/settings",
+        "checks": [
+          {
+            "name": "access-user-dialog-lifecycle",
+            "dialogRect": {
+              "x": 98,
+              "y": 252.921875,
+              "top": 252.921875,
+              "right": 658,
+              "bottom": 771.0625,
+              "left": 98,
+              "width": 560,
+              "height": 518.140625
+            },
+            "boundsContained": true,
+            "focusInside": true,
+            "focusWraps": true,
+            "bodyLocked": true,
+            "bodyOverflow": 0,
+            "bodyOverflowY": "auto"
+          },
+          {
+            "name": "access-user-dialog-dismissal",
+            "closed": true,
+            "focusRestored": true
+          },
+          {
+            "name": "settings-storefront",
+            "states": [
+              {
+                "viewport": "tablet-portrait",
+                "state": "inicio",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "previa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "marca",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "banners",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "horarios",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "pix",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "presente-quem-ganha",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "protecao",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "indice",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "presente",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "presente-testar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "clube-programa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "clube-banner",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "clube-banner-arte",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "clube-banner-acoes",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "recompensa-nova",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "story-leva",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "sabado-editando",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "pronta",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "lgpd-apagar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "primeira-vez",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "tablet-portrait",
+                "state": "cupons-desligados",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": null,
+                "lowContrast": 0
+              }
+            ]
+          }
+        ],
+        "failures": []
+      }
+    },
+    {
+      "path": "/app/settings",
+      "readySelector": ".set-page",
+      "viewport": "desktop",
+      "finalUrl": "http://127.0.0.1:55721/app/settings",
+      "performance": {
+        "cumulativeLayoutShift": 0.0107,
+        "layoutShiftDiagnostics": {
+          "totalEntries": 2,
+          "truncatedEntries": 0,
+          "serializationErrors": 0,
+          "entries": [
+            {
+              "value": 0.0104705738711259,
+              "startTime": 195.10000002384186,
+              "hadRecentInput": false,
+              "sources": [
+                {
+                  "node": null,
+                  "previousRect": {
+                    "x": 171.59375,
+                    "y": 258.78125,
+                    "width": 640,
+                    "height": 416.421875
+                  },
+                  "currentRect": {
+                    "x": 171.59375,
+                    "y": 222.125,
+                    "width": 640,
+                    "height": 489.734375
+                  }
+                },
+                {
+                  "node": null,
+                  "previousRect": {
+                    "x": 902.546875,
+                    "y": 0,
+                    "width": 525.453125,
+                    "height": 401.40625
+                  },
+                  "currentRect": {
+                    "x": 931,
+                    "y": 0,
+                    "width": 497,
+                    "height": 387.40625
+                  }
+                },
+                {
+                  "node": null,
+                  "previousRect": {
+                    "x": 171.59375,
+                    "y": 432.78125,
+                    "width": 610,
+                    "height": 246.625
+                  },
+                  "currentRect": {
+                    "x": 171.59375,
+                    "y": 398.125,
+                    "width": 610,
+                    "height": 246.625
+                  }
+                },
+                {
+                  "node": null,
+                  "previousRect": {
+                    "x": 147.59375,
+                    "y": 234.78125,
+                    "width": 180,
+                    "height": 180
+                  },
+                  "currentRect": {
+                    "x": 147.59375,
+                    "y": 198.125,
+                    "width": 180,
+                    "height": 180
+                  }
+                }
+              ]
+            },
+            {
+              "value": 0.00027838102833726083,
+              "startTime": 605.8000000119209,
+              "hadRecentInput": false,
+              "sources": [
+                {
+                  "node": {
+                    "tag": "div",
+                    "id": "",
+                    "classes": [
+                      "app-topbar-actions"
+                    ]
+                  },
+                  "previousRect": {
+                    "x": 741.875,
+                    "y": 14,
+                    "width": 652.125,
+                    "height": 49.59375
+                  },
+                  "currentRect": {
+                    "x": 757.546875,
+                    "y": 14,
+                    "width": 636.453125,
+                    "height": 49.59375
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "largestContentfulPaintMs": 240,
+        "loadMs": 114,
+        "transferBytes": 551214,
+        "scriptTransferBytes": 392928,
+        "stylesheetTransferBytes": 132387,
+        "resourceCount": 136
+      },
+      "visual": {
+        "screenshotBytes": 129407,
+        "screenshotSha256": "fc7ce8995081e40d73b437fb19851d88a4a32a57b1b8d5e73790b30c7ae1b1a0",
+        "structuralSha256": "a481b7a2f892e2c416fb307b8d9c76f1d42de3627029aa6548c8d6ef98c045c3",
+        "structure": {
+          "readyVisible": true,
+          "readyElement": {
+            "tag": "div",
+            "id": null,
+            "classes": [
+              "set-page"
+            ],
+            "width": 1276,
+            "height": 1361
+          },
+          "mainVisible": true,
+          "mainRect": {
+            "width": 1348,
+            "height": 1511
+          },
+          "h1Text": "Configurações",
+          "visibleTextLength": 1835,
+          "volatileTextLength": 27,
+          "visibleInteractiveCount": 53,
+          "visibleSectionCount": 1,
+          "visibleDialogCount": 0,
+          "visibleLandmarkCount": 6,
+          "visualAnchors": [
+            {
+              "tag": "div",
+              "id": null,
+              "classes": [
+                "set-page"
+              ],
+              "rect4": {
+                "x": 116,
+                "y": 116,
+                "width": 1276,
+                "height": 1360
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "main",
+              "id": "main-content",
+              "classes": [
+                "app-main"
+              ],
+              "rect4": {
+                "x": 80,
+                "y": 0,
+                "width": 1348,
+                "height": 1512
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "aside",
+              "id": null,
+              "classes": [
+                "ros-rail"
+              ],
+              "rect4": {
+                "x": 0,
+                "y": 0,
+                "width": 80,
+                "height": 900
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24) rgba(40, 32, 24, 0.12) rgb(32, 28, 24) rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "nav",
+              "id": null,
+              "classes": [
+                "ros-rail-center"
+              ],
+              "rect4": {
+                "x": 0,
+                "y": 184,
+                "width": 80,
+                "height": 436
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "header",
+              "id": null,
+              "classes": [
+                "app-topbar"
+              ],
+              "rect4": {
+                "x": 80,
+                "y": 0,
+                "width": 1348,
+                "height": 80
+              },
+              "backgroundColor": "color(srgb 0.952941 0.937255 0.905882 / 0.82)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "header",
+              "id": null,
+              "classes": [
+                "set-head"
+              ],
+              "rect4": {
+                "x": 116,
+                "y": 116,
+                "width": 1276,
+                "height": 60
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "16px"
+            },
+            {
+              "tag": "nav",
+              "id": null,
+              "classes": [
+                "set-nav"
+              ],
+              "rect4": {
+                "x": 116,
+                "y": 204,
+                "width": 224,
+                "height": 896
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "24px"
+            },
+            {
+              "tag": "section",
+              "id": null,
+              "classes": [
+                "dloc-card"
+              ],
+              "rect4": {
+                "x": 356,
+                "y": 204,
+                "width": 1036,
+                "height": 928
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "14px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "skip-link"
+              ],
+              "rect4": {
+                "x": 12,
+                "y": -56,
+                "width": 252,
+                "height": 44
+              },
+              "backgroundColor": "rgb(32, 28, 24)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "8px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-brand"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 16,
+                "width": 44,
+                "height": 44
+              },
+              "backgroundColor": "rgb(198, 56, 23)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-btn",
+                "ros-rail-expand"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 68,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-btn"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 136,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 192,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 248,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 300,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 356,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 408,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 464,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "a",
+              "id": null,
+              "classes": [
+                "is-active",
+                "ros-rail-link"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 516,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgb(249, 227, 219)",
+              "color": "rgb(198, 56, 23)",
+              "borderColor": "rgb(198, 56, 23)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-btn",
+                "ros-rail-modules"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 572,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "13px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-rail-avatar"
+              ],
+              "rect4": {
+                "x": 16,
+                "y": 844,
+                "width": 44,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "999px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "help-trigger",
+                "is-compact"
+              ],
+              "rect4": {
+                "x": 1048,
+                "y": 20,
+                "width": 40,
+                "height": 40
+              },
+              "backgroundColor": "color(srgb 1 1 1 / 0.92)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "color(srgb 0.156863 0.12549 0.0941176 / 0.102118)",
+              "borderRadius": "12px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "alr-bell-btn",
+                "has-unacknowledged"
+              ],
+              "rect4": {
+                "x": 1292,
+                "y": 16,
+                "width": 48,
+                "height": 48
+              },
+              "backgroundColor": "color(srgb 0.986353 0.936314 0.918118)",
+              "color": "rgb(169, 48, 23)",
+              "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.42)",
+              "borderRadius": "11px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "ros-theme-toggle"
+              ],
+              "rect4": {
+                "x": 1352,
+                "y": 16,
+                "width": 44,
+                "height": 44
+              },
+              "backgroundColor": "rgb(255, 255, 255)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "12px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 216,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "is-active"
+              ],
+              "rect4": {
+                "x": 128,
+                "y": 260,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgb(249, 227, 219)",
+              "color": "rgb(169, 48, 23)",
+              "borderColor": "rgb(169, 48, 23)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 308,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 352,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 400,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 444,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 492,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 536,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 584,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 628,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 676,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 720,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 768,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 812,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 860,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 904,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 952,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 996,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 128,
+                "y": 1044,
+                "width": 204,
+                "height": 44
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgba(32, 28, 24, 0.75)",
+              "borderColor": "rgba(32, 28, 24, 0.75)",
+              "borderRadius": "10px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 372,
+                "y": 320,
+                "width": 844,
+                "height": 44
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "button",
+              "id": null,
+              "classes": [
+                "dloc-save"
+              ],
+              "rect4": {
+                "x": 1224,
+                "y": 320,
+                "width": 148,
+                "height": 44
+              },
+              "backgroundColor": "rgb(198, 56, 23)",
+              "color": "rgb(255, 255, 255)",
+              "borderColor": "rgb(255, 255, 255)",
+              "borderRadius": "9px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 372,
+                "y": 384,
+                "width": 24,
+                "height": 24
+              },
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgb(32, 28, 24)",
+              "borderRadius": "0px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 1300,
+                "y": 920,
+                "width": 56,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            },
+            {
+              "tag": "input",
+              "id": null,
+              "classes": [],
+              "rect4": {
+                "x": 396,
+                "y": 960,
+                "width": 64,
+                "height": 32
+              },
+              "backgroundColor": "rgb(250, 248, 243)",
+              "color": "rgb(32, 28, 24)",
+              "borderColor": "rgba(40, 32, 24, 0.12)",
+              "borderRadius": "7px"
+            }
+          ],
+          "runtimeErrors": [],
+          "canvasAlerts": [],
+          "fatalErrorSurface": null
+        },
+        "interactionScreenshot": {
+          "name": "desktop-app-settings-interaction.png",
+          "bytes": 145551,
+          "sha256": "666922e1f5ddcf647873b0a70a41cc3a635194a57b8175afc45750b64927be11"
+        }
+      },
+      "interaction": {
+        "pathname": "/app/settings",
+        "checks": [
+          {
+            "name": "access-user-dialog-lifecycle",
+            "dialogRect": {
+              "x": 434,
+              "y": 190.921875,
+              "top": 190.921875,
+              "right": 994,
+              "bottom": 709.0625,
+              "left": 434,
+              "width": 560,
+              "height": 518.140625
+            },
+            "boundsContained": true,
+            "focusInside": true,
+            "focusWraps": true,
+            "bodyLocked": true,
+            "bodyOverflow": 0,
+            "bodyOverflowY": "auto"
+          },
+          {
+            "name": "access-user-dialog-dismissal",
+            "closed": true,
+            "focusRestored": true
+          },
+          {
+            "name": "settings-storefront",
+            "states": [
+              {
+                "viewport": "desktop",
+                "state": "inicio",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "previa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "marca",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "banners",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "horarios",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "pix",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "presente-quem-ganha",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "protecao",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "indice",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "presente",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "presente-testar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "clube-programa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "clube-banner",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "clube-banner-arte",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "clube-banner-acoes",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "recompensa-nova",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "story-leva",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "sabado-editando",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "pronta",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "lgpd-apagar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "clique-real-cartoes",
+                "clicked": 29,
+                "skipped": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "primeira-vez",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "desktop",
+                "state": "cupons-desligados",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "inicio",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "previa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "marca",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "banners",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "horarios",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "pix",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "presente-quem-ganha",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "protecao",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "indice",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "presente",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "presente-testar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "clube-programa",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "clube-banner",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "clube-banner-arte",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "clube-banner-acoes",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "recompensa-nova",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "story-leva",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "sabado-editando",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "pronta",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "lgpd-apagar",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "primeira-vez",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              },
+              {
+                "viewport": "laptop",
+                "state": "cupons-desligados",
+                "pageScroll": 0,
+                "clipped": 0,
+                "smallFields": 0,
+                "smallTargets": 0,
+                "sinapseLauncher": 0,
+                "pagerOffset": 0,
+                "lowContrast": 0
+              }
+            ]
+          }
+        ],
+        "failures": []
+      }
+    }
+  ],
+  "accessibilityChecks": [
+    "document language and viewport",
+    "landmarks and heading hierarchy",
+    "accessible controls and images",
+    "duplicate ids and ARIA focus traps",
+    "KDS view tabs preserve unique native ids, panel references and selected-tab semantics",
+    "keyboard focus visibility",
+    "WCAG AA text contrast",
+    "horizontal overflow at mobile and desktop widths",
+    "deterministic screenshot capture with SHA-256 evidence",
+    "floor selection keeps its target visible outside contextual safe insets",
+    "floor locator stays out of the permanent canvas and opens on demand",
+    "floor movement radar is confined to Flow mode",
+    "floor command rail remains reachable without browser zoom",
+    "table primary action opens its operational modal",
+    "free and occupied table flows use the v2 modal surface",
+    "MFA fits every viewport without global page scrolling",
+    "three-level navigation preserves rail proportions, containment and dialog bounds",
+    "alert bell badge and dropdown stay inside their composition",
+    "sell counter turns a touch into a bag line, a moving total and a 44px control",
+    "sell counter finishes a product that requires a choice, and the line says which",
+    "delivery uses vector vehicle markers without emoji",
+    "delivery courier action opens its accessible modal",
+    "legacy customer, reservation, access and platform dialogs stay contained, trap focus and restore their trigger",
+    "short laptop viewport validates sticky actions and internal dialog scrolling",
+    "font readiness and image decode before screenshot capture",
+    "cross-machine Chromium baseline with geometry, color, border and radius evidence",
+    "canvas health: shadow-map loop, lost WebGL context and shader errors in the console",
+    "fatal-runtime-error and unhandled-rejection detection"
+  ]
+}
+exit=0

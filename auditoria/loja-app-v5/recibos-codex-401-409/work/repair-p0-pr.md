@@ -1,0 +1,5 @@
+Pedidos de visitantes e cotações de entrega retornavam HTTP 503 porque o ValidationPipe cria `orderProtocol: undefined` nos DTOs ES2023. A segunda validação no controller interpretava essa propriedade como um protocolo informado e incompatível. Agora a ausência de valor permanece ausência; protocolos explícitos inválidos e contextos sem protocolo continuam rejeitados. A mensagem de incompatibilidade também passa a orientar o cliente sem jargão interno.
+
+Validação: regressão reproduzida antes da correção; 5 suítes e 115 testes passaram novamente após a alteração, incluindo DTOs reais pelo ValidationPipe/HTTP, controllers, contextos, tracking e congelamento do pagamento. API build e lint direcionado aprovados. Os seis meios de pagamento mantêm canonização, idempotência e ordem das fases. Não altera provedor, valores, migrations ou configuração de produção. Ainda não foi executada uma compra/cobrança real com esta correção.
+
+Correção urgente independente dos ajustes de interface e de conta por SMS em andamento. GitHub Actions não foi executado; evidência local e observação de deploy são separadas.

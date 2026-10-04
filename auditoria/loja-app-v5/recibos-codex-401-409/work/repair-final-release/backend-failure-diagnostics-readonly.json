@@ -1,0 +1,327 @@
+{
+  "target": "0a7dcd073a73197028dad59885eab7f3a39df226",
+  "capturedAt": "2026-10-01T01:35:12.198Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "services": [
+    {
+      "service": "intelligent-charm",
+      "deploymentId": "21fcab4f-80d0-4a54-83ab-0e725e380cf5",
+      "projected": [
+        {
+          "timestamp": "2026-10-01T01:29:33.056976278Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "api"
+        },
+        {
+          "timestamp": "2026-10-01T01:29:34.426226878Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:29:37.291311600Z",
+          "diagnostics": [
+            "migrations have been successfully applied"
+          ]
+        },
+        {
+          "timestamp": "2026-10-01T01:29:38.211427032Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:29:39.422089677Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:01.663608908Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "api"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:02.479855614Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:03.166026749Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:07.040427606Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "api"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:08.118662011Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:08.735493069Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:11.949715921Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "api"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:13.025521553Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:13.699519628Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:16.762519463Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "api"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:17.804593259Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.424782157Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        }
+      ],
+      "lines": 144
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "deploymentId": "c1dc8149-c739-4272-96c2-83cc569b79f3",
+      "projected": [
+        {
+          "timestamp": "2026-10-01T01:30:00.778469485Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "worker"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:01.822204955Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:02.528725171Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:21.147358371Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "worker"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:21.294192569Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:21.905091938Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:25.269613899Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "worker"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:26.329192451Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:26.824104787Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:30.336601574Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "worker"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:31.350089612Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:31.828468969Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:34.845140887Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "worker"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:35.863843969Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:36.659194141Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        }
+      ],
+      "lines": 101
+    },
+    {
+      "service": "restaurant-os-kafka-consumer",
+      "deploymentId": "7d75cf2b-3035-4792-8d88-5ebb3129ba88",
+      "projected": [
+        {
+          "timestamp": "2026-10-01T01:26:08.851851810Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "consumer"
+        },
+        {
+          "timestamp": "2026-10-01T01:26:09.933692862Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:29:44.279223345Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:03.661046268Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "consumer"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:04.706804080Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:05.775792708Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:12.820345294Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "consumer"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:13.827427476Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.063285454Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:22.019320150Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "consumer"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.158491776Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:24.264394338Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:30.849191881Z",
+          "code": "PRODUCTION_DEPLOY_PREFLIGHT_OK",
+          "name": "consumer"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:32.013887312Z",
+          "event": "onda2c_database_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.375057796Z",
+          "event": "onda3_schema_preflight",
+          "errorType": null,
+          "ready": true,
+          "findings": []
+        }
+      ],
+      "lines": 101
+    }
+  ]
+}

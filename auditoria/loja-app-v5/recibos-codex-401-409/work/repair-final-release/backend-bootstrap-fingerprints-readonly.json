@@ -1,0 +1,706 @@
+{
+  "capturedAt": "2026-10-01T01:36:17.444Z",
+  "target": "0a7dcd073a73197028dad59885eab7f3a39df226",
+  "secretsEmitted": false,
+  "services": [
+    {
+      "service": "intelligent-charm",
+      "events": [
+        {
+          "timestamp": "2026-10-01T01:30:03.827453416Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:04.881Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:04.938Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:04.943Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:04.943Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:04.951Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f6caabb8877f705ef8fb11a21dbfa339ef911c986518f6efe140b62cac596420"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:04.954Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:05.007Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.420196518Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:10.309Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:10.359Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:10.362Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:10.362Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:10.367Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f6caabb8877f705ef8fb11a21dbfa339ef911c986518f6efe140b62cac596420"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:10.369Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:10.412Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:14.299761224Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.193Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.242Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.246Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.246Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.250Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f6caabb8877f705ef8fb11a21dbfa339ef911c986518f6efe140b62cac596420"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.253Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:15.298Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:19.059497944Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:19.926Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:19.972Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:19.975Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:19.975Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:19.980Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f6caabb8877f705ef8fb11a21dbfa339ef911c986518f6efe140b62cac596420"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:19.983Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:20.045Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        }
+      ]
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "events": [
+        {
+          "timestamp": "2026-10-01T01:30:22.662592337Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.410Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.457Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.460Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.460Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.462Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.464Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:23.502Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.597065013Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:28.329Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:28.379Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:28.382Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:28.382Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:28.384Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:28.386Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:28.428Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:32.511358779Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.209Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.263Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.266Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.266Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.268Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.270Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:33.319Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:37.388880628Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:38.060Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:38.108Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:38.111Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:38.111Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:38.116Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:38.119Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:38.163Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        }
+      ]
+    },
+    {
+      "service": "restaurant-os-kafka-consumer",
+      "events": [
+        {
+          "timestamp": "2026-10-01T01:30:08.039106145Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.112Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.221Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.229Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.229Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.233Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.239Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:09.331Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:17.098554836Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.477Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.589Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.597Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.597Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.600Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.605Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:18.694Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:26.295667516Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.351Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.462Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.471Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.471Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.476Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.482Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:27.567Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        },
+        {
+          "timestamp": "2026-10-01T01:30:35.507248213Z",
+          "event": "telemetry.disabled",
+          "errorFingerprint": null,
+          "messageFingerprint": null,
+          "reason": "disabled"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:36.808Z",
+          "event": "application.message",
+          "context": "NestFactory",
+          "errorFingerprint": null,
+          "messageFingerprint": "9dd29ce49884850b071f52c10dbb32f339de4ed8a2407ccbb90a7853cff11381"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:36.921Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "8951e70681730f194a7007974cc25a865739da797fec459140a05cc1266bfc89"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:36.936Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "3071c6a66103363276d467c98a8e1a4aef9af79889cf7a14c50c91f921721e27"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:36.936Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "411216e53eb3266b1c24d3a2f5630dd0f1a097711b4fd57f91679cf1473941ec"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:36.940Z",
+          "event": "application.message",
+          "context": "MediaStorage",
+          "errorFingerprint": null,
+          "messageFingerprint": "f80a395f6f487d3373e2e6063942269a331237179937ee64418687519022c461"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:36.946Z",
+          "event": "application.message",
+          "context": "InstanceLoader",
+          "errorFingerprint": null,
+          "messageFingerprint": "7cfc4f0e6c3eaa1849f142eaed9f646bf94b806c4ad5c3e906ea56aa23ce00d1"
+        },
+        {
+          "timestamp": "2026-10-01T01:30:37.051Z",
+          "event": "application.error",
+          "context": "ExceptionHandler",
+          "errorType": "TypeError",
+          "errorFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+          "messageFingerprint": null
+        }
+      ]
+    }
+  ]
+}

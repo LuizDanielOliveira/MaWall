@@ -1,0 +1,71 @@
+{
+  "checkedAt": "2026-10-01T06:28:44.318Z",
+  "snapshot": "b2c726f6c84d3e0591bf17350dfb3676b5ec4ee3d9d0ccf3599faba89addac6e",
+  "changed": [],
+  "snapshotStable": true,
+  "indexUnchanged": true,
+  "pathSetStable": true,
+  "rulesUnchanged": true,
+  "workflowUnchanged": true,
+  "headUnchanged": true,
+  "scannerUnchanged": true,
+  "semgrepCoverage": {
+    "expected": 95,
+    "covered": 95,
+    "missing": [],
+    "notSemgrepLanguages": [
+      {
+        "path": "auditoria/loja-app-v5/ondas/repair-20261001-persistent-review.md",
+        "bytes": 5736
+      },
+      {
+        "path": "restaurant-os/apps/menu/public/assets/club-rewards-v1.webp",
+        "bytes": 43900
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-app.css",
+        "bytes": 37452
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-checkout-v5.css",
+        "bytes": 20415
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-club-visual.css",
+        "bytes": 2624
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-orders.css",
+        "bytes": 4764
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-payment-card.css",
+        "bytes": 3692
+      },
+      {
+        "path": "restaurant-os/docs/lgpd-inventario-dados-pessoais.md",
+        "bytes": 63777
+      },
+      {
+        "path": "restaurant-os/services/api/prisma/migrations/20261001005000_customer_persistent_identity/migration.sql",
+        "bytes": 6496
+      },
+      {
+        "path": "restaurant-os/services/api/prisma/schema.prisma",
+        "bytes": 384959
+      },
+      {
+        "path": "restaurant-os/services/api/prisma/tenant-isolation.contract.json",
+        "bytes": 45956
+      }
+    ]
+  },
+  "secretsScope": {
+    "inputFiles": 106,
+    "inputBytes": 3461362,
+    "scope": "Entire isolated snapshot directory; TruffleHog content support applies. Binary artwork is byte-hashed, not OCR-certified; no Git history or dependency audit."
+  },
+  "allSemgrepCasesPass": true,
+  "allSecretCasesPass": true,
+  "passed": true
+}

@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-10-01T04:59:52.682Z",
+  "stagedCount": 36,
+  "stagedMatchesFinal3": true,
+  "mismatches": [],
+  "deliberateChange": [
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "before": "863abcfbbce2652f2f754cbd39bd39c498e5af6589ee8d55d572d4c5a133a84c",
+      "after": "d142a4900fb5d6455404efd05fc89f0181ebe0bac2dc394e34e35b2019cbea85"
+    }
+  ],
+  "unstaged": [
+    "restaurant-os/apps/menu/src/App.tsx"
+  ],
+  "expectedApp": "d142a4900fb5d6455404efd05fc89f0181ebe0bac2dc394e34e35b2019cbea85",
+  "passed": true
+}

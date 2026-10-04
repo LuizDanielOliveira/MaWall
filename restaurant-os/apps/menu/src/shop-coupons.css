@@ -10,7 +10,8 @@
   .shop-coupons button { --store-target-block: 2.75rem; min-height: var(--store-target-block); border: 0; border-radius: var(--store-radius-pill); padding: 0.6rem 1rem; background: var(--store-ink-surface); color: var(--store-ink-on); font-size: var(--store-text-label); font-weight: 800; }
   .shop-coupons button:disabled { cursor: not-allowed; opacity: 0.6; }
   .shop-coupons__notice, .shop-coupons__disclaimer { font-size: var(--store-text-support); color: var(--store-text-muted); margin: 1rem 0; }
-  .shop-coupons__list { padding: 0; margin: 1rem 0 0; list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
+  /* A lista e o conteiner do cupom empilhado (R5, M1; ver o @container abaixo). */
+  .shop-coupons__list { padding: 0; margin: 1rem 0 0; list-style: none; display: flex; flex-direction: column; gap: 0.75rem; container: shop-coupons / inline-size; }
   .shop-coupons__card { --shop-coupon-stub: clamp(4.5rem, 25%, 5.75rem); position: relative; isolation: isolate; display: flex; border-radius: 1.375rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); overflow: hidden; }
   .shop-coupons__face { width: var(--shop-coupon-stub); flex: none; padding: 1rem 0.375rem; background: radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--store-brand) 62%, var(--store-hero-on)), var(--store-brand-strong) 65%, color-mix(in srgb, var(--store-brand-strong) 80%, var(--store-ink-surface))); color: var(--store-brand-contrast); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow-wrap: anywhere; }
   .shop-coupons__card::before, .shop-coupons__card::after { content: ''; position: absolute; z-index: 1; left: calc(var(--shop-coupon-stub) - 0.5625rem); width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--store-bg); pointer-events: none; }
@@ -21,10 +22,18 @@
   .shop-coupons__body h2 { margin: 0; font-size: var(--store-text-support); line-height: 1.25; font-weight: 800; }
   .shop-coupons__body p { margin: 0.25rem 0 0; font-size: var(--store-text-support); line-height: 1.35; color: var(--store-text-muted); }
   .shop-coupons__body .shop-coupons__conditions { font-size: var(--store-text-label); }
-  .shop-coupons__actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.375rem; }
+  /* A FILEIRA QUEBRA (R5, revisao de UX M1): com o texto ampliado o codigo e o
+     "Aplicar" nao cabiam lado a lado — o botao do codigo encolhia ate uma letra
+     por linha e o "Aplicar" saia do cartao (cortado a 390 px; a 360 a pagina
+     rolava para o lado). Agora o "Aplicar" desce para a linha de baixo, a
+     direita (margin-left: auto), e o codigo fica inteiro (flex: none) ate a
+     largura da linha. A 100% os dois continuam na mesma linha. */
+  .shop-coupons__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.375rem; }
   .shop-coupons__actions code { font-family: var(--store-font-display); font-size: var(--store-text-label); font-weight: 700; letter-spacing: 0; border-radius: 0.4375rem; background: var(--store-bg); padding: 0.25rem 0.4375rem; overflow-wrap: anywhere; }
   .shop-coupons__actions button { flex: none; margin-left: auto; padding-inline: 0.75rem; display: flex; align-items: center; gap: 0.25rem; }
-  .shop-coupons__actions .shop-coupons__details-toggle { flex: 0 1 auto; min-width: 0; margin-left: 0; padding-inline: 0.25rem; gap: 0.125rem; border-radius: 0.4375rem; background: var(--store-bg); color: var(--store-text); }
+  /* O codigo do cupom a 8 px da borda do botao (R5, achado A4: estava a 4 px,
+     "encostado"; a regra 3 da guarda das duas linhas pede >= 8). */
+  .shop-coupons__actions .shop-coupons__details-toggle { flex: none; max-width: 100%; margin-left: 0; padding-inline: 0.5rem; gap: 0.125rem; border-radius: 0.4375rem; background: var(--store-bg); color: var(--store-text); }
   .shop-coupons__details-toggle code { min-width: 0; padding: 0; background: transparent; }
   .shop-coupons__actions .shop-coupons__details-toggle .shop-icon { flex: none; width: 0.75rem; height: 0.75rem; }
   .shop-coupons__details-toggle[aria-expanded="true"] .shop-icon { transform: rotate(180deg); }
@@ -47,6 +56,20 @@
   .shop-coupons__card.is-ineligible h2 { color: var(--store-text-muted); }
   .shop-coupons__body .shop-coupons__reason { display: flex; align-items: flex-start; gap: 0.375rem; margin-top: 0.375rem; color: var(--store-text); font-size: var(--store-text-label); font-weight: 600; }
   .shop-coupons__reason .shop-icon { flex: none; width: 1rem; height: 1rem; margin-top: 0.125rem; color: var(--store-warning); }
+  /* O CUPOM EMPILHA COM O TEXTO AMPLIADO (R5, revisao de UX M1). O canhoto
+     (--shop-coupon-stub) cresce com o texto: a 200% e 360 px ele levava 144
+     dos 281 px do cartao e sobravam ~79 px para o titulo, o codigo e o
+     "Aplicar" — o "PUBLIC15" saia uma letra por linha. Com a lista abaixo de
+     14em (texto a ~150% ou mais num celular; a 100% ela mede 20em ou mais), o
+     canhoto vira uma faixa em cima e o corpo ganha a largura inteira. Os
+     recortes do canhoto so fazem sentido lado a lado: somem. */
+  @container shop-coupons (max-width: 14em) {
+    .shop-coupons__card { flex-direction: column; }
+    .shop-coupons__face { width: auto; flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0.5rem; padding: 0.75rem 0.875rem; text-align: start; }
+    .shop-coupons__face span { margin-top: 0; }
+    .shop-coupons__body { border-left: 0; border-top: 2px dashed var(--store-border); }
+    .shop-coupons__card::before, .shop-coupons__card::after { display: none; }
+  }
   @media (forced-colors: active) { .shop-coupons__card { border: 1px solid CanvasText; } .shop-coupons__face { background: Canvas; color: CanvasText; } .shop-coupons__card::before, .shop-coupons__card::after { border: 1px solid CanvasText; background: Canvas; } }
   @media (min-width: 62rem) { .shop-coupons { padding-top: 2rem; } }
 }

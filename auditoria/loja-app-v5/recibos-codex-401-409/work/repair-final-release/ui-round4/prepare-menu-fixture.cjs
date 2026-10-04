@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path');
+const before='C:/Users/Luiz/AppData/Local/Temp/mawall-loja-ui-round3-20261001';
+const target='C:/Users/Luiz/AppData/Local/Temp/mawall-loja-ui-round4-20261001';
+fs.mkdirSync(target,{recursive:true});
+for(const file of ['store.json','menu.json','coupons.json'])fs.copyFileSync(path.join(before,file),path.join(target,file));
+let source=fs.readFileSync(path.join(before,'server.mjs'),'utf8').replaceAll('3087','3092');
+const anchor="store.variants.checkout='STEPS';";
+if(!source.includes(anchor))throw new Error('Fixture setup anchor missing');
+source=source.replace(anchor,anchor+"\nstore.schedule={enabled:false,minLeadMinutes:30,maxDays:7,slotMinutes:30};\nstore.loyaltyTeaser={enabled:true,eyebrow:'CLUBE DA CASA',title:'Seu pedido vale recompensas',description:'Peça o que você gosta e troque seus pontos por recompensas.',imageUrl:null,backgroundFrom:'#173F36',backgroundTo:'#0C2B25',textColor:'#FFFFFF',accentColor:'#F8CD81',buttonLabel:'Conhecer o Clube',destination:'ACCOUNT',showPoints:true,showRate:true};");
+fs.writeFileSync(path.join(target,'server.mjs'),source);
+console.log('Round4 loopback-only fixture prepared at port3092; synthetic accounts and payments only.');

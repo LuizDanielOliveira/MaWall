@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "round": 5,
+  "preparedAt": "2026-10-01T11:39:22.351Z",
+  "network": 0,
+  "productionMutations": 0,
+  "sourceBase": "35d1815fbd537c2f558a7761aa500e244e215344",
+  "candidateCommit": null,
+  "candidateState": "ROOT RECORDS REVIEWED MERGED SHA",
+  "sourceFreeze": {
+    "status": "PENDING_FINAL_SOURCE_FREEZE",
+    "count": null,
+    "allSevenMatched": false
+  },
+  "expectedPaths": [
+    "restaurant-os/apps/web/src/components/menu/menu-workspace.css",
+    "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+  ],
+  "explicitNewFiles": [],
+  "sourceSchema": {
+    "migrationHead": "20261001010000_loyalty_teaser_presentation",
+    "schemaFingerprint": "sha256:d15736d98c1dd728",
+    "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+    "migrationCount": 293
+  },
+  "headChecksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e",
+  "migrationContract": [
+    {
+      "name": "20260930230000_customer_verify_provider",
+      "checksum": "6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f"
+    },
+    {
+      "name": "20261001000500_customer_password_auth",
+      "checksum": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+    },
+    {
+      "name": "20261001002000_builder_size_pricing",
+      "checksum": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+    },
+    {
+      "name": "20261001003000_loyalty_reward_product",
+      "checksum": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+    },
+    {
+      "name": "20261001004000_customer_payment_profile",
+      "checksum": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+    },
+    {
+      "name": "20261001005000_customer_persistent_identity",
+      "checksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80"
+    },
+    {
+      "name": "20261001010000_loyalty_teaser_presentation",
+      "checksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+    }
+  ],
+  "serviceRoster": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "manifest": "api"
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "manifest": "worker"
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "manifest": "worker-outbound"
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "manifest": "worker-analytics"
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "manifest": "kafka-consumer"
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "manifest": "menu"
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "manifest": "web"
+    }
+  ],
+  "flags": {
+    "mode": "VERIFY_EXISTING_ONLY",
+    "PUBLIC_TABLE": true,
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+    "CUSTOMER_SAVED_CARDS_ENABLED": true,
+    "PUBLIC_CUSTOMER_LOGIN": false,
+    "CUSTOMER_OTP_CHANNEL": "must not enable sms/whatsapp"
+  },
+  "sourceScope": "CSS inspector bottom offset above the permanent rail at 761–1023px; reviewed RELEASE_TRIGGER.md activates all seven existing watchPatterns. Prior 63 product files are already committed in the base.",
+  "rollout": [
+    "Root completes CSS pointer/keyboard/rail regression QA and two-file offline security scan; menu/backend sources and schema stay unchanged.",
+    "Root emits a new exclusive freeze from base35d for exactly CSS + RELEASE_TRIGGER, with newFiles=[]. Verify current bytes and ten shared manifest/watchdog inputs. Preserve all historical untracked work and ui-round4 receipts.",
+    "Build this blueprint and dry-plan again after freeze. Observe seven healthy predecessor deployments and autodeploy=true originals. Pause only menu/web into a new round5 baseline; do not copy an earlier baseline.",
+    "Root commits the two reviewed files and merges externally. Verify exact final SHA, remote/main, changed-file scope and every frozen Git blob. No Actions.",
+    "Observe five automatic backend builds caused by RELEASE_TRIGGER. No redeploy for existing target SUCCESS or in-progress. Fallback exact-SHA deploy only for target missing/SKIPPED. Unknown write outcome stops without retry.",
+    "Require fresh strict293 receipt on the five exact target deployment IDs: reviewed seven required migration checksums, Onda2/Onda3 strict logs and fresh fleet. API is the only migrator; workers wait strict.",
+    "Promote menu/web only through the central executor after strict293, fresh fleet, unchanged flags, canonical public origin and paused round5 baseline. Standalone frontend promotion is rejected.",
+    "Require seven SUCCESS and target public version manifests; restore exactly both original autodeploy states. Retag the existing watchdog once with all three service identities at target, preserving keep_vars and secrets.",
+    "Observe four healthy post-retag states through normal cron/KV. API/fleet cadence5min and admin/menu cadence15min; KV may propagate later. Do not force cron, selftest, refresh, alerts or metrics.",
+    "Root verifies the inspector and existing published test catalog/QR configuration in the real browser after the new web runtime is live."
+  ],
+  "limits": [
+    "Local preparation is not a new deployment or production acceptance.",
+    "No variable writes, billing reactivation, secret rotation or financial order mutation.",
+    "Real PSP/3DS, physical QR scanning and salon/waiter notifications remain separate proof."
+  ]
+}

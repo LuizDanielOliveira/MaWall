@@ -1,0 +1,91 @@
+﻿node : file:///C:/Users/Luiz/AppData/Local/Temp/claude/C--Users-Luiz-Documents-GitHub-MaWall/3af1ba94-91c0-454b-8072-d8
+dffe519426/scratchpad/verifier-sinapse-off/mutant-A.mjs:513
+No linha:1 caractere:662
++ ... nt-$m.txt"; node "$S\mutant-$m.mjs" --route=/app/settings --viewport= ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (file:///C:/User...utant-A.mjs:513:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+      throw new Error(
+            ^
+
+Error: WEB_BROWSER_QUALITY_FAILED
+- desktop//app/settings: settings-storefront desktop/previa: a previa nao mostrou o celular com o paginador embaixo
+- desktop//app/settings: settings-storefront laptop/previa: a previa nao mostrou o celular com o paginador embaixo
+INTERACTION_DIAGNOSTICS:[{"path":"/app/settings","viewport":"desktop","performance":{"cumulativeLayoutShift":0.0003,"la
+youtShiftDiagnostics":{"totalEntries":1,"truncatedEntries":0,"serializationErrors":0,"entries":[{"value":0.000278381028
+33726083,"startTime":663.6999999880791,"hadRecentInput":false,"sources":[{"node":{"tag":"div","id":"","classes":["app-t
+opbar-actions"]},"previousRect":{"x":741.875,"y":14,"width":652.125,"height":49.59375},"currentRect":{"x":757.546875,"y
+":14,"width":636.453125,"height":49.59375}}]}]},"largestContentfulPaintMs":296,"loadMs":185,"transferBytes":551242,"scr
+iptTransferBytes":392923,"stylesheetTransferBytes":132387,"resourceCount":136},"checks":[{"name":"access-user-dialog-li
+fecycle","dialogRect":{"x":434,"y":190.921875,"top":190.921875,"right":994,"bottom":709.0625,"left":434,"width":560,"he
+ight":518.140625},"boundsContained":true,"focusInside":true,"focusWraps":true,"bodyLocked":true,"bodyOverflow":0,"bodyO
+verflowY":"auto"},{"name":"access-user-dialog-dismissal","closed":true,"focusRestored":true},{"name":"settings-storefro
+nt","states":[{"viewport":"desktop","state":"inicio","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinap
+seLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"previa","pageScroll":0,"clipped":0,"sm
+allFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"ma
+rca","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0
+},{"viewport":"desktop","state":"banners","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher"
+:0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"horarios","pageScroll":0,"clipped":0,"smallFields
+":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"pix","pageS
+croll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewpor
+t":"desktop","state":"presente-quem-ganha","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher
+":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"protecao","pageScroll":0,"clipped":0,"smallField
+s":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"indice","p
+ageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"vie
+wport":"desktop","state":"presente","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pa
+gerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"presente-testar","pageScroll":0,"clipped":0,"smallField
+s":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"clube-prog
+rama","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":
+0},{"viewport":"desktop","state":"clube-banner","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLau
+ncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"clube-banner-arte","pageScroll":0,"clipped"
+:0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","stat
+e":"clube-banner-acoes","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":n
+ull,"lowContrast":0},{"viewport":"desktop","state":"recompensa-nova","pageScroll":0,"clipped":0,"smallFields":0,"smallT
+argets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"story-leva","pageScrol
+l":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"
+desktop","state":"sabado-editando","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pag
+erOffset":null,"lowContrast":0},{"viewport":"desktop","state":"pronta","pageScroll":0,"clipped":0,"smallFields":0,"smal
+lTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"desktop","state":"lgpd-apagar","pageSc
+roll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport
+":"desktop","state":"clique-real-cartoes","clicked":29,"skipped":0},{"viewport":"desktop","state":"primeira-vez","pageS
+croll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewpor
+t":"desktop","state":"cupons-desligados","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":
+0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"inicio","pageScroll":0,"clipped":0,"smallFields":0,
+"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"previa","pageScr
+oll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport"
+:"laptop","state":"marca","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset"
+:null,"lowContrast":0},{"viewport":"laptop","state":"banners","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets"
+:0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"horarios","pageScroll":0,"clip
+ped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","s
+tate":"pix","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowCont
+rast":0},{"viewport":"laptop","state":"presente-quem-ganha","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0
+,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"protecao","pageScroll":0,"clippe
+d":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","sta
+te":"indice","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowCon
+trast":0},{"viewport":"laptop","state":"presente","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseL
+auncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"presente-testar","pageScroll":0,"clipped":
+0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state"
+:"clube-programa","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"l
+owContrast":0},{"viewport":"laptop","state":"clube-banner","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,
+"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"clube-banner-arte","pageScroll":0
+,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"lapt
+op","state":"clube-banner-acoes","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pager
+Offset":null,"lowContrast":0},{"viewport":"laptop","state":"recompensa-nova","pageScroll":0,"clipped":0,"smallFields":0
+,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"story-leva","pa
+geScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"view
+port":"laptop","state":"sabado-editando","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":
+0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"pronta","pageScroll":0,"clipped":0,"smallFields":0,
+"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"lgpd-apagar","pa
+geScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0},{"view
+port":"laptop","state":"primeira-vez","pageScroll":0,"clipped":0,"smallFields":0,"smallTargets":0,"sinapseLauncher":0,"
+pagerOffset":null,"lowContrast":0},{"viewport":"laptop","state":"cupons-desligados","pageScroll":0,"clipped":0,"smallFi
+elds":0,"smallTargets":0,"sinapseLauncher":0,"pagerOffset":null,"lowContrast":0}]}]}]
+    at main (file:///C:/Users/Luiz/AppData/Local/Temp/claude/C--Users-Luiz-Documents-GitHub-MaWall/3af1ba94-91c0-454b-8
+072-d8dffe519426/scratchpad/verifier-sinapse-off/mutant-A.mjs:513:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async file:///C:/Users/Luiz/AppData/Local/Temp/claude/C--Users-Luiz-Documents-GitHub-MaWall/3af1ba94-91c0-454b-8
+072-d8dffe519426/scratchpad/verifier-sinapse-off/mutant-A.mjs:10791:3
+
+Node.js v22.23.3
+exit=1

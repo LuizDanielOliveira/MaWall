@@ -1,0 +1,37 @@
+[
+  {
+    "name": "plan",
+    "exit": 0,
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\verify-canonical-plan.log"
+  },
+  {
+    "name": "deploy",
+    "exit": 0,
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\verify-canonical-deploy.log"
+  },
+  {
+    "name": "capabilities",
+    "exit": 0,
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\verify-canonical-capabilities.log"
+  },
+  {
+    "name": "spec-emit",
+    "exit": 0,
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\verify-canonical-spec-emit.log"
+  },
+  {
+    "name": "tenant-isolation",
+    "exit": 0,
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\verify-canonical-tenant-isolation.log"
+  },
+  {
+    "name": "tenant-query",
+    "exit": 0,
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\verify-canonical-tenant-query.log"
+  },
+  {
+    "name": "blockers",
+    "exit": 0,
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\verify-canonical-blockers.log"
+  }
+]

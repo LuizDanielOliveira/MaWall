@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-01T05:33:05.147Z",
+  "mutations": 0,
+  "key": "check:production:admin-version",
+  "phase": "failing",
+  "code": "HTTP_TIMEOUT",
+  "lastObservedAt": "2026-10-01T05:30:57.756Z",
+  "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "consecutiveFailures": 1
+}

@@ -1,0 +1,6 @@
+
+Test Suites: 3 passed, 3 total
+Tests:       61 passed, 61 total
+Snapshots:   0 total
+Time:        8.334 s, estimated 13 s
+Ran all test suites within paths "src/public-store/reviews/store-order-review.service.spec.ts", "src/public-store/reviews/public-review-read.controller.spec.ts", "src/public-store/loyalty/loyalty.service.spec.ts".

@@ -1,0 +1,13 @@
+{
+  "status": "PROPOSED_FOR_AUTHORIZED_UI_SAVE",
+  "group": "Design · Sabores de petiscos",
+  "visualVerification": "Existing images were read from the live product DOM by the parent. New Unsplash URLs were extracted from official photo links; parent should confirm their previews when saving.",
+  "options": [
+    { "name": "Iscas de tilápia", "photoURL": "https://images.unsplash.com/photo-1562967914-608f82629710?w=640&h=480&fit=crop", "source": "product-photo-readback.json", "sourceProduct": "Isca de tilápia empanada", "match": "Reuse existing product image; representative test image, not newly certified dish photography." },
+    { "name": "Bolinho de peixe", "photoURL": "https://images.unsplash.com/photo-1562967914-608f82629710?w=640&h=480&fit=crop", "source": "product-photo-readback.json", "sourceProduct": "Bolinho de peixe", "match": "Reuse existing product image; representative test image, not newly certified dish photography." },
+    { "name": "Camarão crocante", "photoURL": "https://images.unsplash.com/photo-1750308250159-eabb42417e0c?w=640&h=480&fit=crop", "source": "https://unsplash.com/photos/fried-shrimp-tempura-on-a-plate-O1S3z5NJldI", "author": "Jay", "match": "Official caption confirms fried shrimp tempura." },
+    { "name": "Mandioca com ervas", "photoURL": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=640&h=480&fit=crop", "source": "product-photo-readback.json", "sourceProduct": "Porção de mandioca frita", "match": "Reuse existing product image; fried side representative, not an exact cassava-specific photograph." },
+    { "name": "Batata rústica", "photoURL": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=640&h=480&fit=crop", "source": "product-photo-readback.json", "sourceProduct": "Batata rústica com ervas", "match": "Reuse existing potato image." },
+    { "name": "Anéis de cebola", "photoURL": "https://images.unsplash.com/photo-1639024471283-03518883512d?w=640&h=480&fit=crop", "source": "https://unsplash.com/photos/a-pile-of-fried-onion-rings-sitting-on-top-of-a-newspaper-4FO9vox0T7M", "author": "Esperanza Doronila", "match": "Official caption confirms fried onion rings; replaces generic fries." }
+  ]
+}

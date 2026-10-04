@@ -1,0 +1,920 @@
+{
+  "fixture": "Built App + serve.mjs + same-origin HTTP API fixture. No production or real financial provider writes.",
+  "artifactKind": "built-dist",
+  "cases": [
+    {
+      "intent": "CASH_ON_DELIVERY",
+      "checks": [
+        "actual TABLE placement uses selected presential intent and original durable UUID",
+        "tracking uses server table label before reload",
+        "F5 rehydrates TABLE projection without pickup copy",
+        "TABLE never renders delivery map, courier, code or pickup instructions",
+        "F5 performs read-only tracking and creates no duplicate order",
+        "actual API read opts into v5 before D30 without write headers"
+      ],
+      "status": "passed",
+      "clientRequestId": "5742254c-9e77-4556-9d2e-0c96d595c723",
+      "screenshot": "fotos/TABLE-tracking-F5-CASH_ON_DELIVERY.png"
+    },
+    {
+      "intent": "CARD_ON_DELIVERY",
+      "checks": [
+        "checkout 1k presents the resolved table before placement",
+        "actual TABLE placement uses selected presential intent and original durable UUID",
+        "tracking uses server table label before reload",
+        "F5 rehydrates TABLE projection without pickup copy",
+        "TABLE never renders delivery map, courier, code or pickup instructions",
+        "F5 performs read-only tracking and creates no duplicate order",
+        "actual API read opts into v5 before D30 without write headers"
+      ],
+      "status": "passed",
+      "clientRequestId": "fb4f7e7d-5038-4692-9fc2-b96d0a2bfdb2",
+      "screenshot": "fotos/TABLE-tracking-F5-CARD_ON_DELIVERY.png"
+    },
+    {
+      "intent": "PIX_ON_DELIVERY",
+      "checks": [
+        "actual TABLE placement uses selected presential intent and original durable UUID",
+        "tracking uses server table label before reload",
+        "F5 rehydrates TABLE projection without pickup copy",
+        "TABLE never renders delivery map, courier, code or pickup instructions",
+        "F5 performs read-only tracking and creates no duplicate order",
+        "actual API read opts into v5 before D30 without write headers"
+      ],
+      "status": "passed",
+      "clientRequestId": "b7487e7f-cb3c-4063-85d8-a9940f97203a",
+      "screenshot": "fotos/TABLE-tracking-F5-PIX_ON_DELIVERY.png"
+    },
+    {
+      "intent": "VOUCHER_ON_DELIVERY",
+      "checks": [
+        "actual TABLE placement uses selected presential intent and original durable UUID",
+        "tracking uses server table label before reload",
+        "F5 rehydrates TABLE projection without pickup copy",
+        "TABLE never renders delivery map, courier, code or pickup instructions",
+        "F5 performs read-only tracking and creates no duplicate order",
+        "actual API read opts into v5 before D30 without write headers"
+      ],
+      "status": "passed",
+      "clientRequestId": "8a839d5e-bb50-42a9-841d-d310acf45217",
+      "screenshot": "fotos/TABLE-tracking-F5-VOUCHER_ON_DELIVERY.png"
+    }
+  ],
+  "requests": [
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/orders",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "cashTenderedCents": null,
+        "clientRequestId": "5742254c-9e77-4556-9d2e-0c96d595c723",
+        "customerName": "Cliente Mesa",
+        "customerPhone": "11987654321",
+        "elapsedMs": 3808,
+        "fulfillment": "TABLE",
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ],
+        "orderProtocol": "v5",
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "privacyNoticePresentedVersion": "2026-10-02",
+        "tableContextRef": "table:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2:e60621b1-75c1-4e4a-947f-ddf7e96b9729",
+        "tableToken": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "protocol": "v5",
+      "key": "5742254c-9e77-4556-9d2e-0c96d595c723"
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ccccccccccccccccccccccccccccccccccccccccccc",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ccccccccccccccccccccccccccccccccccccccccccc",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ccccccccccccccccccccccccccccccccccccccccccc",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ccccccccccccccccccccccccccccccccccccccccccc",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ccccccccccccccccccccccccccccccccccccccccccc",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/orders",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "cashTenderedCents": null,
+        "clientRequestId": "fb4f7e7d-5038-4692-9fc2-b96d0a2bfdb2",
+        "customerName": "Cliente Mesa",
+        "customerPhone": "11987654321",
+        "elapsedMs": 4158,
+        "fulfillment": "TABLE",
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ],
+        "orderProtocol": "v5",
+        "paymentIntent": "CARD_ON_DELIVERY",
+        "paymentIntentNote": "Crédito",
+        "privacyNoticePresentedVersion": "2026-10-02",
+        "tableContextRef": "table:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2:e60621b1-75c1-4e4a-947f-ddf7e96b9729",
+        "tableToken": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "protocol": "v5",
+      "key": "fb4f7e7d-5038-4692-9fc2-b96d0a2bfdb2"
+    },
+    {
+      "path": "/s/table-tracking-proof/t/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/orders",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "cashTenderedCents": null,
+        "clientRequestId": "b7487e7f-cb3c-4063-85d8-a9940f97203a",
+        "customerName": "Cliente Mesa",
+        "customerPhone": "11987654321",
+        "elapsedMs": 3560,
+        "fulfillment": "TABLE",
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ],
+        "orderProtocol": "v5",
+        "paymentIntent": "PIX_ON_DELIVERY",
+        "privacyNoticePresentedVersion": "2026-10-02",
+        "tableContextRef": "table:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2:e60621b1-75c1-4e4a-947f-ddf7e96b9729",
+        "tableToken": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "protocol": "v5",
+      "key": "b7487e7f-cb3c-4063-85d8-a9940f97203a"
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ppppppppppppppppppppppppppppppppppppppppppp",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ppppppppppppppppppppppppppppppppppppppppppp",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ppppppppppppppppppppppppppppppppppppppppppp",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ppppppppppppppppppppppppppppppppppppppppppp",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/ppppppppppppppppppppppppppppppppppppppppppp",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "orderProtocol": "v5",
+        "fulfillment": "TABLE",
+        "subtotalCents": 3200,
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ]
+      },
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/orders",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "cashTenderedCents": null,
+        "clientRequestId": "8a839d5e-bb50-42a9-841d-d310acf45217",
+        "customerName": "Cliente Mesa",
+        "customerPhone": "11987654321",
+        "elapsedMs": 3549,
+        "fulfillment": "TABLE",
+        "items": [
+          {
+            "productId": "a1a31731-d86c-4e10-bc87-b82b378ed150",
+            "quantity": 1
+          }
+        ],
+        "orderProtocol": "v5",
+        "paymentIntent": "VOUCHER_ON_DELIVERY",
+        "privacyNoticePresentedVersion": "2026-10-02",
+        "tableContextRef": "table:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2:e60621b1-75c1-4e4a-947f-ddf7e96b9729",
+        "tableToken": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "protocol": "v5",
+      "key": "8a839d5e-bb50-42a9-841d-d310acf45217"
+    },
+    {
+      "path": "/s/table-tracking-proof/t/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/table/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "protocol": "v5",
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    },
+    {
+      "path": "/s/table-tracking-proof/t/vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+      "search": "?view=v5&paymentView=v2",
+      "method": "GET",
+      "body": null,
+      "protocol": null,
+      "key": null
+    }
+  ],
+  "htmlSha256": "ed273bba27874e3d676114945977c7ba36f63a9ba1bcf4a472544380c9a8f50e",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "544cc57bd761afabc69de239300e8fccdcc4ae6521a1bd14fa975dba8e12981e",
+    "artifactHash": "f8e83c198ab9ec9e98b7705b12bf969969a824893ecea3193d4f5b0f4570b2db"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.53",
+    "revision": "@5af6e80f702cffe10645c6d6433668f011b739be",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.7"
+  },
+  "checkoutVariants": [
+    {
+      "screenshot": "fotos/1k-TABLE-checkout.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 375,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    },
+    {
+      "screenshot": "fotos/1k-TABLE-checkout-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 375,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      },
+      "messageLines": {
+        "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+        "measured": [],
+        "violations": []
+      }
+    }
+  ],
+  "checkoutScreenshot": "fotos/1k-TABLE-checkout.png",
+  "checkoutDesignState": "1k, TABLE without schedule (D26)",
+  "cleanupErrors": []
+}

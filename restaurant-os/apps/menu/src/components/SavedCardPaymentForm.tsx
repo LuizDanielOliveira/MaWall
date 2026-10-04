@@ -55,8 +55,13 @@ export function SavedCardPaymentForm({ card, policy, totalCents, currency, local
     reopen() { setConfirmed(false); },
   }), [card, chosen, onCardPageChange]);
   const locked = disabled || busy || loading;
+  // A LINHA DO CARTAO SALVO NAO FINGE PRONTO (R5, borda do r4-final §5.7):
+  // depois de "Corrigir dados" (`reopen`) e de voltar sem conferir, o rodape
+  // pede o cartao de novo ("Adicionar cartao"), mas a linha seguia com
+  // "Trocar", como se o cartao estivesse confirmado. Sem o "Confirmar" da
+  // pagina, o botao diz o que falta; ele abre a mesma pagina (CVV e Confirmar).
   return <div className="shop-cardpay shop-cardpay--v5" data-card-page={cardPage || undefined}>
-    {!cardPage ? <div className="shop-cardpay__confirmed"><span className="shop-cardpay__mini" aria-hidden="true"><PaymentBrand brand={card.brand} /></span><div><strong>{card.brand} ···· {card.last4}</strong><span>{chosen}x</span></div><button type="button" disabled={locked} onClick={() => onCardPageChange?.(true)}>Trocar</button></div> : <header className="shop-cardpay__page-head"><button type="button" aria-label="Voltar ao pedido" disabled={locked} onClick={() => onCardPageChange?.(false)}>←</button><div><h2>Seu cartão</h2><p>{card.brand} ···· {card.last4}</p></div></header>}
+    {!cardPage ? <div className="shop-cardpay__confirmed"><span className="shop-cardpay__mini" aria-hidden="true"><PaymentBrand brand={card.brand} /></span><div><strong>{card.brand} ···· {card.last4}</strong><span>{chosen}x</span></div><button type="button" disabled={locked} onClick={() => onCardPageChange?.(true)}>{confirmed ? 'Trocar' : 'Confirmar'}</button></div> : <header className="shop-cardpay__page-head"><button type="button" aria-label="Voltar ao pedido" disabled={locked} onClick={() => onCardPageChange?.(false)}>←</button><div><h2>Seu cartão</h2><p>{card.brand} ···· {card.last4}</p></div></header>}
     {cardPage ? cardChoices : null}
     <div className="shop-cardpay__editor" hidden={!cardPage}>
       <Card3D holder="Cartão salvo" brand={card.brand} installments={chosen} disabled={locked} focusedBack saved={card} completed={{ number: true, expiry: true, cvc: validCvv }} />

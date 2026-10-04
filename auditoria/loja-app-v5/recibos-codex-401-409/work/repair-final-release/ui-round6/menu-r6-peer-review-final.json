@@ -1,0 +1,70 @@
+{
+  "status": "READ_ONLY_PEER_REVIEW_PASS",
+  "timestampUtc": "2026-10-01T12:58:36.5339469Z",
+  "reviewer": "/root/settings_round4",
+  "baseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+  "sourceHashes": [
+    {
+      "path": "apps/menu/src/App.tsx",
+      "sha256": "199b0a7332f6c1146611d22c4753e07e6fb4d1ab8f4c06499f57378d473522ce"
+    },
+    {
+      "path": "apps/menu/src/components/CartLines.tsx",
+      "sha256": "18857a97675dbf6a62b064397b949c14f8d50d27ed7c01a2b8c9f2fa33ce46a3"
+    },
+    {
+      "path": "apps/menu/src/screens/CartScreen.tsx",
+      "sha256": "8f8da13572b59709b49c0bfe7fec453c63b4ddc7add19bb4cd1c1d64a260818e"
+    },
+    {
+      "path": "apps/menu/src/state/shop-shell.tsx",
+      "sha256": "5063b4bc5e81171d4c5bda60e58812c6816fdb41f9608de6f41ca5b100cc8bac"
+    },
+    {
+      "path": "apps/menu/src/catalog-navigation.behavior.test.ts",
+      "sha256": "3e940679f1a6dd23539f13751f48a80c66e430e0bbdf0af9a3209441ff02b96c"
+    }
+  ],
+  "openFindings": [],
+  "resolvedFindings": [
+    {
+      "priority": 2,
+      "title": "Repeated same-name removal did not mutate the live region",
+      "resolution": "Each accepted removal increments announcementSequence. The stable polite/atomic status region replaces only its keyed child. A real App handler regression verifies two equal phrases cause separate child mutations while count changes 2 to 1 to 0 and storage becomes empty.",
+      "priorReceipt": "menu-r6-peer-review-initial.json"
+    }
+  ],
+  "confirmed": [
+    "All five source diffs reviewed against base707; no remaining undo state/action/toast wiring in the live App or CartScreen path",
+    "Removal uses unchanged useCart line update and branch-scoped effect persistence with no undo timer dependency",
+    "Configured line removal preserves remaining notes/modifiers/price and survives reopen; another branch storage stays intact",
+    "Empty cart exposes browse action and removes totals/checkout footer",
+    "Submission lock guards and disabled controls retained",
+    "Financial calculations, coupon policy, canonical payment and protected imports unchanged in the five-file diff",
+    "Discreet CSS-hidden status region is persistent polite/atomic; sequential identical removal announcements change its child node"
+  ],
+  "validation": [
+    {
+      "command": "Node22.23.3 --test apps/menu/src/catalog-navigation.behavior.test.ts apps/menu/src/state/cart.test.ts apps/menu/src/state/coupon.test.ts",
+      "tests": 35,
+      "passed": 35,
+      "failed": 0
+    },
+    {
+      "command": "Node22.23.3 --test apps/menu/payment-rail-freeze.test.mjs",
+      "tests": 6,
+      "passed": 6,
+      "failed": 0
+    }
+  ],
+  "limits": [
+    "DOM behavior is certified locally; no real screen-reader or deployed-browser announcement certification",
+    "Storage blocked by browser retains existing in-memory behavior",
+    "Persistence proof is after React commit/effect; no hard-close-before-commit experiment",
+    "No production payment was created or executed"
+  ],
+  "sourceEdits": false,
+  "gitReadOnlyDiffAuthorized": true,
+  "gitMutations": false,
+  "dataOrBrowserMutations": false
+}

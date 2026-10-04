@@ -1,0 +1,13 @@
+/* The inspector shares the application's usable canvas with its navigation. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .ros-nav-v3 .mw-inspector {
+    inset-inline-start: var(--ros-rail-w, 72px);
+  }
+}
+
+@media (max-width: 760px) {
+  .ros-nav-v3 .mw-inspector {
+    inset-block-end: calc(72px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(82dvh - 72px - env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "status": "CLOSED_RUNTIME_READS_PASS",
+  "target": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "startedAt": "2026-10-01T13:26:37.565Z",
+  "finishedAt": "2026-10-01T13:26:41.058Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "reads": [
+    {
+      "stage": "FLAGS:intelligent-charm",
+      "passed": true,
+      "password": true,
+      "wallet": true,
+      "table": true,
+      "otp": false,
+      "elapsedMs": 1486
+    },
+    {
+      "stage": "FLAGS:restaurant-os-worker",
+      "passed": true,
+      "password": true,
+      "wallet": true,
+      "table": true,
+      "otp": false,
+      "elapsedMs": 1576
+    },
+    {
+      "stage": "FLAGS:restaurant-os-worker-outbound",
+      "passed": true,
+      "password": true,
+      "wallet": true,
+      "table": true,
+      "otp": false,
+      "elapsedMs": 3456
+    },
+    {
+      "stage": "FLAGS:restaurant-os-worker-analytics",
+      "passed": true,
+      "password": true,
+      "wallet": true,
+      "table": true,
+      "otp": false,
+      "elapsedMs": 2126
+    },
+    {
+      "stage": "FLAGS:restaurant-os-kafka-consumer",
+      "passed": true,
+      "password": true,
+      "wallet": true,
+      "table": true,
+      "otp": false,
+      "elapsedMs": 2511
+    },
+    {
+      "stage": "VERSION:restaurant-os-menu",
+      "passed": true,
+      "httpStatus": 200,
+      "serviceMatches": true,
+      "targetMatches": true,
+      "elapsedMs": 304
+    },
+    {
+      "stage": "VERSION:restaurant-os-web",
+      "passed": true,
+      "httpStatus": 200,
+      "serviceMatches": true,
+      "targetMatches": true,
+      "elapsedMs": 239
+    }
+  ]
+}

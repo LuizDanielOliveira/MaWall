@@ -1,0 +1,15 @@
+{
+  "observedAt": "2026-10-01T01:43:44.743Z",
+  "failedRelease": "0a7dcd073a73197028dad59885eab7f3a39df226",
+  "productionFingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+  "reproduced": {
+    "errorType": "TypeError",
+    "message": "(read(...) ?? \"\").trim is not a function",
+    "fingerprint": "54b775b3b26a935f13164898954fc2c4ca506038ee56b9fb119c549ce6816b9b",
+    "matched": true
+  },
+  "source": "exact merged source loaded locally; fixture has no production values",
+  "schemaChanges": 0,
+  "productionMutations": 0,
+  "secretsEmitted": false
+}

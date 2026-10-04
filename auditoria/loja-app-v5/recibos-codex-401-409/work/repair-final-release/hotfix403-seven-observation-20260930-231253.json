@@ -1,0 +1,517 @@
+{
+  "capturedAt": "2026-10-01T02:12:46.915Z",
+  "project": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environment": "production",
+  "targetCommit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "scope": "Bounded deployment list only; no variables, logs, credentials or business data",
+  "services": [
+    {
+      "service": "intelligent-charm",
+      "checkedAt": "2026-10-01T02:12:46.917Z",
+      "attempts": 1,
+      "deployments": [
+        {
+          "id": "89eedbac-6999-400e-9346-e1580dc9aab4",
+          "status": "SUCCESS",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "createdAt": "2026-10-01T01:56:30.961Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "21fcab4f-80d0-4a54-83ab-0e725e380cf5",
+          "status": "FAILED",
+          "commit": "0a7dcd073a73197028dad59885eab7f3a39df226",
+          "createdAt": "2026-10-01T01:22:11.897Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "49ac0338-2d97-418d-950b-f57b90a778d8",
+          "status": "REMOVED",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:07:26.146Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "049fb759-96e9-4278-aaa4-a2d3d5ad6532",
+          "status": "SKIPPED",
+          "commit": "0c7bf89573c73973667073d2ba2e755a713d11ae",
+          "createdAt": "2026-09-30T20:41:50.863Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "a2b0560b-b1f8-4395-9ed3-62840d4f073c",
+          "status": "REMOVED",
+          "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+          "createdAt": "2026-09-30T19:53:35.478Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "e885aa8e-b92a-42de-82fb-9ddfd3d2035c",
+          "status": "SKIPPED",
+          "commit": "6c7438109b13b9beae59aa724747ddf21289b233",
+          "createdAt": "2026-09-30T09:11:42.495Z",
+          "updatedAt": null,
+          "deployedAt": null
+        }
+      ],
+      "latestSuccess": {
+        "id": "89eedbac-6999-400e-9346-e1580dc9aab4",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.961Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "target": {
+        "id": "89eedbac-6999-400e-9346-e1580dc9aab4",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.961Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_SUCCESS"
+    },
+    {
+      "service": "restaurant-os-worker",
+      "checkedAt": "2026-10-01T02:12:46.938Z",
+      "attempts": 1,
+      "deployments": [
+        {
+          "id": "f42148c8-9ca7-4e2d-9a11-6a446db1da4d",
+          "status": "SUCCESS",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "createdAt": "2026-10-01T01:56:31.352Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "11da044d-eaf9-4c5d-9e6d-1cb8da07f1e3",
+          "status": "FAILED",
+          "commit": "0a7dcd073a73197028dad59885eab7f3a39df226",
+          "createdAt": "2026-10-01T01:22:12.351Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "a0b99eac-bec1-4912-9617-635d96fbebf8",
+          "status": "REMOVED",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:07:26.500Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "071d98c5-348b-403e-8462-86f50c8a8ca9",
+          "status": "SKIPPED",
+          "commit": "0c7bf89573c73973667073d2ba2e755a713d11ae",
+          "createdAt": "2026-09-30T20:41:51.374Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "ac64454f-b674-41a3-a888-c8cd7e1b454e",
+          "status": "REMOVED",
+          "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+          "createdAt": "2026-09-30T19:53:36.073Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "09c2012d-6caf-4a71-a5e9-4b360f837e40",
+          "status": "SKIPPED",
+          "commit": "6c7438109b13b9beae59aa724747ddf21289b233",
+          "createdAt": "2026-09-30T09:11:42.992Z",
+          "updatedAt": null,
+          "deployedAt": null
+        }
+      ],
+      "latestSuccess": {
+        "id": "f42148c8-9ca7-4e2d-9a11-6a446db1da4d",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:31.352Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "target": {
+        "id": "f42148c8-9ca7-4e2d-9a11-6a446db1da4d",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:31.352Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_SUCCESS"
+    },
+    {
+      "service": "restaurant-os-worker-outbound",
+      "checkedAt": "2026-10-01T02:12:48.496Z",
+      "attempts": 1,
+      "deployments": [
+        {
+          "id": "10b5c2ba-db78-48b4-b42b-655ef17e4ef9",
+          "status": "SUCCESS",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "createdAt": "2026-10-01T01:56:30.960Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "012ce89e-58b3-4981-b173-6f250c532def",
+          "status": "FAILED",
+          "commit": "0a7dcd073a73197028dad59885eab7f3a39df226",
+          "createdAt": "2026-10-01T01:22:11.894Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "81be7500-f456-452f-b1e8-0632a0aa4281",
+          "status": "REMOVED",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:07:26.144Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "ebfe5cb1-ac5d-438e-83a5-587259b08e96",
+          "status": "SKIPPED",
+          "commit": "0c7bf89573c73973667073d2ba2e755a713d11ae",
+          "createdAt": "2026-09-30T20:41:50.842Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "8a575e22-0f1b-444a-9855-baa659fe3753",
+          "status": "REMOVED",
+          "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+          "createdAt": "2026-09-30T19:53:35.482Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "7d2c8e63-b732-44cb-a6c8-8458fd367f12",
+          "status": "SKIPPED",
+          "commit": "6c7438109b13b9beae59aa724747ddf21289b233",
+          "createdAt": "2026-09-30T09:11:42.503Z",
+          "updatedAt": null,
+          "deployedAt": null
+        }
+      ],
+      "latestSuccess": {
+        "id": "10b5c2ba-db78-48b4-b42b-655ef17e4ef9",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.960Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "target": {
+        "id": "10b5c2ba-db78-48b4-b42b-655ef17e4ef9",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.960Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_SUCCESS"
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "checkedAt": "2026-10-01T02:12:48.517Z",
+      "attempts": 1,
+      "deployments": [
+        {
+          "id": "ff6de6d4-0f72-4fc8-a384-94b29e887aba",
+          "status": "SUCCESS",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "createdAt": "2026-10-01T01:56:30.962Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "c1dc8149-c739-4272-96c2-83cc569b79f3",
+          "status": "FAILED",
+          "commit": "0a7dcd073a73197028dad59885eab7f3a39df226",
+          "createdAt": "2026-10-01T01:22:11.897Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "17a7977c-0993-4a79-9dbd-6b3498ca20c2",
+          "status": "REMOVED",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:07:26.493Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "6d5a159c-4b0a-4849-9805-b6c479dcc5d5",
+          "status": "SKIPPED",
+          "commit": "0c7bf89573c73973667073d2ba2e755a713d11ae",
+          "createdAt": "2026-09-30T20:41:51.462Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "a421793d-9751-4a02-b02f-c43c28c6c1d7",
+          "status": "REMOVED",
+          "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+          "createdAt": "2026-09-30T19:53:35.482Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "f85c68b8-a5bf-434d-93df-2f7d0265ebdd",
+          "status": "SKIPPED",
+          "commit": "6c7438109b13b9beae59aa724747ddf21289b233",
+          "createdAt": "2026-09-30T09:11:43.025Z",
+          "updatedAt": null,
+          "deployedAt": null
+        }
+      ],
+      "latestSuccess": {
+        "id": "ff6de6d4-0f72-4fc8-a384-94b29e887aba",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.962Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "target": {
+        "id": "ff6de6d4-0f72-4fc8-a384-94b29e887aba",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.962Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_SUCCESS"
+    },
+    {
+      "service": "restaurant-os-kafka-consumer",
+      "checkedAt": "2026-10-01T02:12:50.217Z",
+      "attempts": 1,
+      "deployments": [
+        {
+          "id": "82652522-974b-4fd2-87c1-9ac933fd0402",
+          "status": "SUCCESS",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "createdAt": "2026-10-01T01:56:30.959Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "7d75cf2b-3035-4792-8d88-5ebb3129ba88",
+          "status": "FAILED",
+          "commit": "0a7dcd073a73197028dad59885eab7f3a39df226",
+          "createdAt": "2026-10-01T01:22:11.894Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "082ff9e6-5d6c-48c3-a6c7-23124da6fc56",
+          "status": "REMOVED",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:07:26.146Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "b83c0013-389b-4f11-a411-09bbc40f14ea",
+          "status": "SKIPPED",
+          "commit": "0c7bf89573c73973667073d2ba2e755a713d11ae",
+          "createdAt": "2026-09-30T20:41:50.838Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "822cf265-1c8e-4609-a8b4-0f419b9018b3",
+          "status": "REMOVED",
+          "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+          "createdAt": "2026-09-30T19:53:35.479Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "2f8881ee-6429-4e4f-8850-d13224a1da6d",
+          "status": "SKIPPED",
+          "commit": "6c7438109b13b9beae59aa724747ddf21289b233",
+          "createdAt": "2026-09-30T09:11:42.523Z",
+          "updatedAt": null,
+          "deployedAt": null
+        }
+      ],
+      "latestSuccess": {
+        "id": "82652522-974b-4fd2-87c1-9ac933fd0402",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.959Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "target": {
+        "id": "82652522-974b-4fd2-87c1-9ac933fd0402",
+        "status": "SUCCESS",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T01:56:30.959Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_SUCCESS"
+    },
+    {
+      "service": "storefront",
+      "checkedAt": "2026-10-01T02:12:50.233Z",
+      "attempts": 1,
+      "deployments": [
+        {
+          "id": "23ae52f5-5ea4-4c6a-ac97-9357121f1647",
+          "status": "BUILDING",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "createdAt": "2026-10-01T02:10:22.913Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "53cf24c3-a1cf-425b-94b3-41e3cd088ee2",
+          "status": "SUCCESS",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:18:49.885Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "84216726-81de-4725-a4ff-a79912258f56",
+          "status": "SKIPPED",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:07:26.629Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "520436c0-5f72-4aee-a990-4167f88ac98a",
+          "status": "SKIPPED",
+          "commit": "0c7bf89573c73973667073d2ba2e755a713d11ae",
+          "createdAt": "2026-09-30T20:41:50.836Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "f7cb8822-568f-4af0-b261-673646658624",
+          "status": "REMOVED",
+          "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+          "createdAt": "2026-09-30T20:17:38.268Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "c0e22535-7c3f-494a-9a9b-bbdb916543d2",
+          "status": "SKIPPED",
+          "commit": "6c7438109b13b9beae59aa724747ddf21289b233",
+          "createdAt": "2026-09-30T09:11:42.531Z",
+          "updatedAt": null,
+          "deployedAt": null
+        }
+      ],
+      "latestSuccess": {
+        "id": "53cf24c3-a1cf-425b-94b3-41e3cd088ee2",
+        "status": "SUCCESS",
+        "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+        "createdAt": "2026-09-30T22:18:49.885Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "target": {
+        "id": "23ae52f5-5ea4-4c6a-ac97-9357121f1647",
+        "status": "BUILDING",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T02:10:22.913Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_BUILDING"
+    },
+    {
+      "service": "MaWall",
+      "checkedAt": "2026-10-01T02:12:51.934Z",
+      "attempts": 1,
+      "deployments": [
+        {
+          "id": "ea6d7783-2e94-46b3-bb26-55c3dac405f2",
+          "status": "BUILDING",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "createdAt": "2026-10-01T02:10:24.615Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "1b0733af-c823-4f2f-8729-ff6784c1e905",
+          "status": "SUCCESS",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:18:51.874Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "d5beb9c2-5522-464e-bdb3-d460fed95a52",
+          "status": "SKIPPED",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:07:26.651Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "4e083536-9004-4a83-8fa3-d6af4aacbf36",
+          "status": "SKIPPED",
+          "commit": "0c7bf89573c73973667073d2ba2e755a713d11ae",
+          "createdAt": "2026-09-30T20:41:50.840Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "69c6a16e-fe8f-4c03-890c-4068ef7804fd",
+          "status": "REMOVED",
+          "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+          "createdAt": "2026-09-30T20:17:41.125Z",
+          "updatedAt": null,
+          "deployedAt": null
+        },
+        {
+          "id": "b9a605e1-1af9-4d27-a647-0822f55a6950",
+          "status": "SKIPPED",
+          "commit": "6c7438109b13b9beae59aa724747ddf21289b233",
+          "createdAt": "2026-09-30T09:11:43.075Z",
+          "updatedAt": null,
+          "deployedAt": null
+        }
+      ],
+      "latestSuccess": {
+        "id": "1b0733af-c823-4f2f-8729-ff6784c1e905",
+        "status": "SUCCESS",
+        "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+        "createdAt": "2026-09-30T22:18:51.874Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "target": {
+        "id": "ea6d7783-2e94-46b3-bb26-55c3dac405f2",
+        "status": "BUILDING",
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "createdAt": "2026-10-01T02:10:24.615Z",
+        "updatedAt": null,
+        "deployedAt": null
+      },
+      "observation": "TARGET_BUILDING"
+    }
+  ],
+  "finishedAt": "2026-10-01T02:12:53.149Z",
+  "status": "NOT_CONVERGED_OR_INCONCLUSIVE"
+}

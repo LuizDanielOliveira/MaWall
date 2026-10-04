@@ -1,0 +1,63 @@
+{
+  "createdAt": "2026-10-01T14:01:17.188Z",
+  "head": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "branch": "feat/loja-app-v5",
+  "scope": "Exact nine-file Round7 public customer password scope; no historical artifacts, index mutation or Git history scan",
+  "count": 9,
+  "entries": [
+    {
+      "path": "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+      "bytes": 17421,
+      "sha256": "d198c1874163a87596087e4694dc20e53445113d94c91d47975e85d14edd789c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+      "bytes": 21503,
+      "sha256": "3d937034b98708e6de7ed133b65ca5ce11ed3a9d96dcec8d2dd544e880c207d1"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+      "bytes": 13571,
+      "sha256": "30d8bb53f9f285013a10afcb19b1b5a49cb4bfbb4232bee31c883583b2d1f357"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "bytes": 13629,
+      "sha256": "4942c048b65e3d104a0f84f70c785a7e8484cf9ac5aad08ddc2eec5ded606f05"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "bytes": 15649,
+      "sha256": "0604fca5ec700256df2aaba9444aa0282e811ceec4f893ad3891123cef07e111"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+      "bytes": 6200,
+      "sha256": "55b891bff366b9125dd088d02e3a28f04966a69007a6be1bc25e5f7f34a75f92"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+      "bytes": 2227,
+      "sha256": "b8277e6f3292b5992d1a68a5b0cc2f057b551f66b37ed76cf4e3261c7d829a87"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+      "bytes": 20434,
+      "sha256": "af345e34434c8f246bed74d8b7180cb168198fae1e791d89ca022c17895813d6"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts",
+      "bytes": 117170,
+      "sha256": "ff967763d87329ac83996462c81ab8be161b1e21248f624ad65d093555a2c689"
+    }
+  ],
+  "rulesSha256": "4634c84aa3db2781183fb0582c432d1afd1958790ebcbdbe1e1af0395751802e",
+  "workflowSha256": "5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d",
+  "indexSha256": "03070993bfc61f8ec1a27035eb0db60f72a0aae5df1ca79e5679d46ebec24f34",
+  "contentSetSha256": "91b9c2509f0b8da38a019691992024db6299e0dd03184dfa1092450694f9a994",
+  "trufflehogArchiveSha256": "fded1c139fe4d3872d9fde65e1428d82d5556d655439e82f492d87ae8d846779",
+  "trufflehogBinarySha256": "baad7a377d281e19dd3fff7412b2435f88974b98d36c0a7259d44477b67c0e95",
+  "scannerSha256": "fe02c767fe8cfb0e88b62459b2c60c561218e4b8e72aca30a058469694e65727",
+  "untrackedCount": 352,
+  "untrackedExcludedCount": 352
+}

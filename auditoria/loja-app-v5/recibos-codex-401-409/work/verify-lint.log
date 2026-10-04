@@ -1,0 +1,17 @@
+
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\messaging\twilio-verify.service.ts
+  142:9  error  Unexpected control character(s) in regular expression: \x00, \x1f  no-control-regex
+
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\public-store\customer\store-customer-verify.service.spec.ts
+  219:7  error  Unsafe assignment of an `any` value  @typescript-eslint/no-unsafe-assignment
+
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\public-store\customer\store-customer.integration.spec.ts
+  170:11  error  Unsafe return of a value of type `any`              @typescript-eslint/no-unsafe-return
+  174:20  error  Replace `⏎··········.fn()⏎··········` with `.fn()`  prettier/prettier
+  177:1   error  Delete `··`                                         prettier/prettier
+  178:1   error  Replace `············` with `··········`            prettier/prettier
+  179:1   error  Delete `··`                                         prettier/prettier
+
+✖ 7 problems (7 errors, 0 warnings)
+  4 errors and 0 warnings potentially fixable with the `--fix` option.
+

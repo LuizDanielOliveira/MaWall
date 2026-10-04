@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "round": 7,
+  "createdAt": "2026-10-01T14:03:38.079Z",
+  "baseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "count": 9,
+  "entries": [
+    {
+      "path": "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+      "bytes": 17421,
+      "sha256": "d198c1874163a87596087e4694dc20e53445113d94c91d47975e85d14edd789c",
+      "gitBlob": "440f68f0616f614c9de8336e8f950b5eb324ae78"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+      "bytes": 21503,
+      "sha256": "3d937034b98708e6de7ed133b65ca5ce11ed3a9d96dcec8d2dd544e880c207d1",
+      "gitBlob": "12199e2397811db9c322d648de190f3f2268fdc8"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+      "bytes": 13571,
+      "sha256": "30d8bb53f9f285013a10afcb19b1b5a49cb4bfbb4232bee31c883583b2d1f357",
+      "gitBlob": "a52b285dc68f9ff456afaaefbe0b61833c63ff61"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "bytes": 13629,
+      "sha256": "4942c048b65e3d104a0f84f70c785a7e8484cf9ac5aad08ddc2eec5ded606f05",
+      "gitBlob": "599b1a62944fce6851bacb26931a033964270ad1"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "bytes": 15649,
+      "sha256": "0604fca5ec700256df2aaba9444aa0282e811ceec4f893ad3891123cef07e111",
+      "gitBlob": "f77562cf6ae0d650bbfe784e1e3138659175674d"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+      "bytes": 6200,
+      "sha256": "55b891bff366b9125dd088d02e3a28f04966a69007a6be1bc25e5f7f34a75f92",
+      "gitBlob": "4a5355dc6d07f18a232281610eebf7090203799b"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+      "bytes": 2227,
+      "sha256": "b8277e6f3292b5992d1a68a5b0cc2f057b551f66b37ed76cf4e3261c7d829a87",
+      "gitBlob": "3696d8de134628c10afd5fb68381b264b3404833"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+      "bytes": 20434,
+      "sha256": "af345e34434c8f246bed74d8b7180cb168198fae1e791d89ca022c17895813d6",
+      "gitBlob": "12ffc005d54e996781fffa7c2c4582eb4db3e5f2"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts",
+      "bytes": 117170,
+      "sha256": "ff967763d87329ac83996462c81ab8be161b1e21248f624ad65d093555a2c689",
+      "gitBlob": "ab97646c995e0afe5170e7a6788ca5cc2a8ed40a"
+    }
+  ],
+  "dependencyInputs": [
+    {
+      "path": "restaurant-os/deploy/railway/api/railway.json",
+      "bytes": 1700,
+      "sha256": "ee4845be3ebd3753776a53a703e6d603bdd6557c5f6b02a91d9ef0c13fc5afc3",
+      "gitBlob": "a3a75b38f64120eabf105949d6b7c5957cb8b316"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/kafka-consumer/railway.json",
+      "bytes": 1772,
+      "sha256": "34f51f06be45faa18077671c15976fbfe459ad911b7da531fbc86e5ef97026dc",
+      "gitBlob": "c1374d595020693e2cb797194fa11f53d82d76a8"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/menu/railway.json",
+      "bytes": 983,
+      "sha256": "0705480b3ad5ad667989fa5fa086fe3a61cba06fc8214e2cbbe4e94d38850959",
+      "gitBlob": "eddca52e3b6f55262ef9bb83721f975c24ff78b3"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/web/railway.json",
+      "bytes": 932,
+      "sha256": "f1821f908ffdfa2d641bbeb4d091e1bedaae6ba34b1f7755b79b98e0babeaaf7",
+      "gitBlob": "457adc4cd8bc091762cff199d03dcc9593d79797"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker-analytics/railway.json",
+      "bytes": 1821,
+      "sha256": "ccda64fb0aca7b89d942594adddb7404befeb907bbbec907a8f2aff9c1a4b777",
+      "gitBlob": "6499775e593bbb7e03c339c4c164b095adc2e8c8"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker-outbound/railway.json",
+      "bytes": 1815,
+      "sha256": "8b8137dc0b4f8b8f3471b53eb5d005c112e541d93f4b61b7dfa0c0728f7caa6f",
+      "gitBlob": "c5065aa80f2da1013975519639c42cbebab46641"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker/railway.json",
+      "bytes": 1874,
+      "sha256": "1b529d1e866fc2d0dbbdf62b5a6afc743bc8b3a55865f85bb00e5ff0b9977f64",
+      "gitBlob": "d5b58d1ce907edf5d4ff3ac216903df50a8d685a"
+    },
+    {
+      "path": "restaurant-os/railway.json",
+      "bytes": 933,
+      "sha256": "20d472d219502c1300b6d716e90b15a48f9e0e4b58fb932ccdfd180a0dc708cd",
+      "gitBlob": "457adc4cd8bc091762cff199d03dcc9593d79797"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/scripts/release-roster.mjs",
+      "bytes": 6911,
+      "sha256": "fd0bb9d14f96841a4ea6f1756ba59d4a174bff3131203b60c51e670eb72104d6",
+      "gitBlob": "2ffab6b5f7f5afff02d420d44eb4efa1409a9d54"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/wrangler.jsonc",
+      "bytes": 3985,
+      "sha256": "fa5e4de380a0df185ab2e9e4d20ac431c6eb8c6757f07a493dcef3d5166ddad2",
+      "gitBlob": "c2dd8f79ebd8139a8ed7a493714ac3036679a768"
+    }
+  ],
+  "schema": {
+    "migrationHead": "20261001010000_loyalty_teaser_presentation",
+    "schemaFingerprint": "sha256:d15736d98c1dd728",
+    "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+    "migrationCount": 293
+  },
+  "watchPatterns": {
+    "markerAdded": true,
+    "services": [
+      {
+        "role": "api",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+          "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+          "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+        ],
+        "matchedCount": 5,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+          "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+          "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+        ],
+        "matchedCount": 5,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker-outbound",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+          "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+          "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+        ],
+        "matchedCount": 5,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker-analytics",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+          "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+          "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+        ],
+        "matchedCount": 5,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "kafka-consumer",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+          "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+          "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+          "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+        ],
+        "matchedCount": 5,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "menu",
+        "matches": [
+          "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+          "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+          "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+          "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 5,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "web",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      }
+    ]
+  },
+  "snapshotDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1"
+}

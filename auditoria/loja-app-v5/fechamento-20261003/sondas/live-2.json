@@ -1,0 +1,494 @@
+{
+  "startedAt": "2026-10-03T22:43:20.475Z",
+  "loja": [
+    {
+      "width": 360,
+      "log": {
+        "blocked": [
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/A7558923-902A-404C-9C8E-8AA392E20461/to/ws"
+        ],
+        "exceptions": [],
+        "http4xx5xx": []
+      },
+      "home": {
+        "tagsTotal": 41,
+        "tagsCut": [],
+        "listCardHeights": {
+          "n": 43,
+          "min": 134,
+          "max": 182
+        },
+        "firstChipLeft": 16,
+        "bannerBg": [
+          "rgb(66, 69, 155)"
+        ],
+        "scrollWidth": 360,
+        "clientWidth": 360
+      },
+      "builder": {
+        "h1": "Festival de petiscos meio a meio",
+        "fontPx": 21,
+        "lines": 2,
+        "cta": [
+          "AdicionarR$ 40,00R$ 40,00"
+        ],
+        "cardName": "NovoFestival de petiscos meio a meioEscolha o tamanho e comb"
+      },
+      "builderProbe": [],
+      "entry": {
+        "logoImg": true,
+        "logoSrcHost": "imgs.search.brave.com",
+        "h1": "Entre na sua conta",
+        "subtitle": "Fishop Peixaria · Fishop",
+        "heroBgImage": "none",
+        "text": "Entre na sua conta Fishop Peixaria · Fishop Entre com seu telefone e sua senha. CELULAR COM DDD SENHA Mínimo de 5 caracteres. EntrarCriar uma contaEsqueci minha senhaContinuar como visitanteSeus dados e privacidade"
+      },
+      "entryProbe": []
+    },
+    {
+      "width": 390,
+      "log": {
+        "blocked": [
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/26E2973D-60F9-4256-806F-302F4453020A/to/ws"
+        ],
+        "exceptions": [],
+        "http4xx5xx": []
+      },
+      "home": {
+        "tagsTotal": 41,
+        "tagsCut": [],
+        "listCardHeights": {
+          "n": 43,
+          "min": 134,
+          "max": 182
+        },
+        "firstChipLeft": 16,
+        "bannerBg": [
+          "rgb(66, 69, 155)"
+        ],
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "builder": {
+        "h1": "Festival de petiscos meio a meio",
+        "fontPx": 21,
+        "lines": 2,
+        "cta": [
+          "AdicionarR$ 40,00R$ 40,00"
+        ],
+        "cardName": "NovoFestival de petiscos meio a meioEscolha o tamanho e comb"
+      },
+      "builderProbe": [],
+      "entry": {
+        "logoImg": true,
+        "logoSrcHost": "imgs.search.brave.com",
+        "h1": "Entre na sua conta",
+        "subtitle": "Fishop Peixaria · Fishop",
+        "heroBgImage": "none",
+        "text": "Entre na sua conta Fishop Peixaria · Fishop Entre com seu telefone e sua senha. CELULAR COM DDD SENHA Mínimo de 5 caracteres. EntrarCriar uma contaEsqueci minha senhaContinuar como visitanteSeus dados e privacidade"
+      },
+      "entryProbe": []
+    }
+  ],
+  "baixar": [
+    {
+      "width": 360,
+      "tab": "mac",
+      "log": {
+        "blocked": [
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/DA627298-825F-42FE-867F-67FC20F631CF/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/DA627298-825F-42FE-867F-67FC20F631CF/to/ab"
+        ],
+        "exceptions": [],
+        "http4xx5xx": []
+      },
+      "items": [
+        {
+          "t": "Feche o MaWall com Command Q, de preferência fora do horário de pico.",
+          "lines": 2
+        },
+        {
+          "t": "Baixe a versão nova, arraste para Aplicativos e escolha Substituir.",
+          "lines": 2
+        },
+        {
+          "t": "Se o Mac avisar de novo, repita a liberação em Privacidade e Segurança",
+          "lines": 2
+        },
+        {
+          "t": "Janela própria, com login separado do navegador.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, imprime direto nas térmicas da cozinha, bar e caixa.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, fechar só leva à bandeja. Para sair, use Sair do MaWall.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, fechar só esconde a janela. Para sair, use Command Q.",
+          "lines": 2
+        },
+        {
+          "t": "Não funciona sem internet.",
+          "lines": 1
+        },
+        {
+          "t": "Não se atualiza sozinha. Versões novas aparecem nesta página.",
+          "lines": 2
+        },
+        {
+          "t": "Ainda não tem assinatura digital, nem no Windows nem no Mac.",
+          "lines": 2
+        },
+        {
+          "t": "A impressão ainda está em teste nas térmicas. Confira sempre o papel.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, o painel ainda imprime pelo navegador.",
+          "lines": 2
+        }
+      ],
+      "over2": [],
+      "notesOver2": [
+        {
+          "t": "Versão piloto, sem assinatura da Apple: o Mac vai avisar. Veja como ab",
+          "lines": 3
+        }
+      ],
+      "stepsOver2": [
+        {
+          "t": "Arraste para Aplicativos Abra o .zip em Downloads ",
+          "lines": 5
+        },
+        {
+          "t": "Abra o MaWall e feche o aviso No aviso, clique em ",
+          "lines": 5
+        },
+        {
+          "t": "Libere uma vez nos Ajustes Ajustes do Sistema › Pr",
+          "lines": 5
+        },
+        {
+          "t": "Se o Mac disser “está danificado” Só para o MaWall",
+          "lines": 9
+        },
+        {
+          "t": "Cole o comando do arquivo que você baixou e aperte",
+          "lines": 13
+        },
+        {
+          "t": "O Safari pode abrir o .zip sozinho e tirar o arqui",
+          "lines": 3
+        }
+      ],
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "width": 360,
+      "tab": "windows",
+      "log": {
+        "blocked": [
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/41AFF3C6-F6ED-4CC5-994A-B6C8FF730213/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/41AFF3C6-F6ED-4CC5-994A-B6C8FF730213/to/ab"
+        ],
+        "exceptions": [],
+        "http4xx5xx": []
+      },
+      "items": [
+        {
+          "t": "Baixe e abra o instalador novo, de preferência fora do horário de pico",
+          "lines": 2
+        },
+        {
+          "t": "Se o MaWall estiver aberto, o instalador mostra como fechar antes de a",
+          "lines": 2
+        },
+        {
+          "t": "As impressoras escolhidas continuam configuradas neste computador.",
+          "lines": 2
+        },
+        {
+          "t": "Janela própria, com login separado do navegador.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, imprime direto nas térmicas da cozinha, bar e caixa.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, fechar só leva à bandeja. Para sair, use Sair do MaWall.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, fechar só esconde a janela. Para sair, use Command Q.",
+          "lines": 2
+        },
+        {
+          "t": "Não funciona sem internet.",
+          "lines": 1
+        },
+        {
+          "t": "Não se atualiza sozinha. Versões novas aparecem nesta página.",
+          "lines": 2
+        },
+        {
+          "t": "Ainda não tem assinatura digital, nem no Windows nem no Mac.",
+          "lines": 2
+        },
+        {
+          "t": "A impressão ainda está em teste nas térmicas. Confira sempre o papel.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, o painel ainda imprime pelo navegador.",
+          "lines": 2
+        }
+      ],
+      "over2": [],
+      "notesOver2": [
+        {
+          "t": "Versão piloto, sem assinatura digital: o Windows pode avisar. Confira ",
+          "lines": 3
+        }
+      ],
+      "stepsOver2": [
+        {
+          "t": "Baixe o instalador O arquivo MaWall-0.1.0-beta.3-w",
+          "lines": 6
+        },
+        {
+          "t": "Confira o aviso do Windows Esta versão piloto aind",
+          "lines": 11
+        },
+        {
+          "t": "Instale e entre O MaWall instala sozinho, sem perg",
+          "lines": 9
+        },
+        {
+          "t": "Cole este comando e aperte Enter: Get-FileHash \"$H",
+          "lines": 5
+        },
+        {
+          "t": "Se o navegador salvou o arquivo com outro nome, po",
+          "lines": 3
+        }
+      ],
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "width": 390,
+      "tab": "mac",
+      "log": {
+        "blocked": [
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/9D7B7018-77B2-453C-9F87-035AA5B01E68/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/9D7B7018-77B2-453C-9F87-035AA5B01E68/to/ab"
+        ],
+        "exceptions": [],
+        "http4xx5xx": []
+      },
+      "items": [
+        {
+          "t": "Feche o MaWall com Command Q, de preferência fora do horário de pico.",
+          "lines": 2
+        },
+        {
+          "t": "Baixe a versão nova, arraste para Aplicativos e escolha Substituir.",
+          "lines": 2
+        },
+        {
+          "t": "Se o Mac avisar de novo, repita a liberação em Privacidade e Segurança",
+          "lines": 2
+        },
+        {
+          "t": "Janela própria, com login separado do navegador.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, imprime direto nas térmicas da cozinha, bar e caixa.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, fechar só leva à bandeja. Para sair, use Sair do MaWall.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, fechar só esconde a janela. Para sair, use Command Q.",
+          "lines": 2
+        },
+        {
+          "t": "Não funciona sem internet.",
+          "lines": 1
+        },
+        {
+          "t": "Não se atualiza sozinha. Versões novas aparecem nesta página.",
+          "lines": 2
+        },
+        {
+          "t": "Ainda não tem assinatura digital, nem no Windows nem no Mac.",
+          "lines": 2
+        },
+        {
+          "t": "A impressão ainda está em teste nas térmicas. Confira sempre o papel.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, o painel ainda imprime pelo navegador.",
+          "lines": 2
+        }
+      ],
+      "over2": [],
+      "notesOver2": [
+        {
+          "t": "Versão piloto, sem assinatura da Apple: o Mac vai avisar. Veja como ab",
+          "lines": 3
+        }
+      ],
+      "stepsOver2": [
+        {
+          "t": "Arraste para Aplicativos Abra o .zip em Downloads ",
+          "lines": 5
+        },
+        {
+          "t": "Abra o MaWall e feche o aviso No aviso, clique em ",
+          "lines": 5
+        },
+        {
+          "t": "Libere uma vez nos Ajustes Ajustes do Sistema › Pr",
+          "lines": 5
+        },
+        {
+          "t": "Se o Mac disser “está danificado” Só para o MaWall",
+          "lines": 9
+        },
+        {
+          "t": "Cole o comando do arquivo que você baixou e aperte",
+          "lines": 11
+        },
+        {
+          "t": "O Safari pode abrir o .zip sozinho e tirar o arqui",
+          "lines": 3
+        }
+      ],
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "width": 390,
+      "tab": "windows",
+      "log": {
+        "blocked": [
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/767ED138-3B5D-4614-AA07-6265FBB129CC/to/ab",
+          "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/767ED138-3B5D-4614-AA07-6265FBB129CC/to/ab"
+        ],
+        "exceptions": [],
+        "http4xx5xx": []
+      },
+      "items": [
+        {
+          "t": "Baixe e abra o instalador novo, de preferência fora do horário de pico",
+          "lines": 2
+        },
+        {
+          "t": "Se o MaWall estiver aberto, o instalador mostra como fechar antes de a",
+          "lines": 2
+        },
+        {
+          "t": "As impressoras escolhidas continuam configuradas neste computador.",
+          "lines": 2
+        },
+        {
+          "t": "Janela própria, com login separado do navegador.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, imprime direto nas térmicas da cozinha, bar e caixa.",
+          "lines": 2
+        },
+        {
+          "t": "No Windows, fechar só leva à bandeja. Para sair, use Sair do MaWall.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, fechar só esconde a janela. Para sair, use Command Q.",
+          "lines": 2
+        },
+        {
+          "t": "Não funciona sem internet.",
+          "lines": 1
+        },
+        {
+          "t": "Não se atualiza sozinha. Versões novas aparecem nesta página.",
+          "lines": 2
+        },
+        {
+          "t": "Ainda não tem assinatura digital, nem no Windows nem no Mac.",
+          "lines": 2
+        },
+        {
+          "t": "A impressão ainda está em teste nas térmicas. Confira sempre o papel.",
+          "lines": 2
+        },
+        {
+          "t": "No Mac, o painel ainda imprime pelo navegador.",
+          "lines": 2
+        }
+      ],
+      "over2": [],
+      "notesOver2": [
+        {
+          "t": "Versão piloto, sem assinatura digital: o Windows pode avisar. Confira ",
+          "lines": 3
+        }
+      ],
+      "stepsOver2": [
+        {
+          "t": "Baixe o instalador O arquivo MaWall-0.1.0-beta.3-w",
+          "lines": 4
+        },
+        {
+          "t": "Confira o aviso do Windows Esta versão piloto aind",
+          "lines": 11
+        },
+        {
+          "t": "Instale e entre O MaWall instala sozinho, sem perg",
+          "lines": 9
+        },
+        {
+          "t": "Cole este comando e aperte Enter: Get-FileHash \"$H",
+          "lines": 5
+        },
+        {
+          "t": "Se o navegador salvou o arquivo com outro nome, po",
+          "lines": 3
+        }
+      ],
+      "scrollWidth": 390,
+      "clientWidth": 390
+    }
+  ],
+  "finishedAt": "2026-10-03T22:44:07.443Z"
+}

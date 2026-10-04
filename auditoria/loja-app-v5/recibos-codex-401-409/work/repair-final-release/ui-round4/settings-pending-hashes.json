@@ -1,0 +1,38 @@
+[
+  {
+    "path": "restaurant-os/apps/web/src/components/settings/SettingsCenter.tsx",
+    "sha256": "588cc6e3e5741f447b2a78319f0587bdcecad7d021a383f35f8b7f47e2d810c9"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx",
+    "sha256": "1464d82567c74cfe2bbdaf85b45a36b5e2fd5cd35448d7c289211de3c5bf38d2"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/components/settings/StorefrontPanel.tsx",
+    "sha256": "4d3c56775df28bcfb50415c8f09233d32e1dc60414a71c926de59477e0c305cc"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/lib/storefront-setup.ts",
+    "sha256": "22a54e513324a8b65c1045908c7387e32d211a36354dfda3ead22757314eb86f"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/lib/storefront-v5.behavior.test.mjs",
+    "sha256": "0434bf83ea8aa6b6500e89f8e6bd19c50d3ce55182408dbd94d0d577af2eb7b5"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx",
+    "sha256": "aff74c40107b8e0c9f7b6c3e94a877fc8933e7aad351bc0a2d300932eacecdeb"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/components/settings/storefront-workspace-layout.ts",
+    "sha256": "d59f337f70497c7489139d9f6acedb58ecda9595f8d8fbdb69a2527f6c29b2ab"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/components/settings/storefront-workspace.css",
+    "sha256": "1a36468d85a243fc9ddede5a4d75d5119ec3a08879de25a920a1974aa5d19ee2"
+  },
+  {
+    "path": "restaurant-os/apps/web/src/lib/storefront-workspace.behavior.test.mjs",
+    "sha256": "d1aa2c3158ea6f0e588fc6aa4ba3ff3104884d5e3c1e45d90ec87c0e9693e553"
+  }
+]

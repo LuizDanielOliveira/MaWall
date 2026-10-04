@@ -1,0 +1,10 @@
+{
+  "checkedAt": "2026-10-01T06:58:20.5772223Z",
+  "service": "api",
+  "mailEnabled": true,
+  "providerResend": true,
+  "providerSealedReference": true,
+  "accountOriginCanonical": true,
+  "secretPrinted": false,
+  "providerDeliveryTest": false
+}

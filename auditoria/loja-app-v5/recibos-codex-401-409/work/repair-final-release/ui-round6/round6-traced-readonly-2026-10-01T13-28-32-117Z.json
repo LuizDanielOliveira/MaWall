@@ -1,0 +1,76 @@
+{
+  "status": "WHOLE_SEVEN_STRICT293_RUNTIME_PASS",
+  "target": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "startedAt": "2026-10-01T13:28:32.117Z",
+  "finishedAt": "2026-10-01T13:29:10.574Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "steps": [
+    {
+      "stage": "source",
+      "startedAt": "2026-10-01T13:28:32.118Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:28:44.892Z"
+    },
+    {
+      "stage": "inventory",
+      "startedAt": "2026-10-01T13:28:44.892Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:28:55.038Z"
+    },
+    {
+      "stage": "variables:intelligent-charm",
+      "startedAt": "2026-10-01T13:28:55.039Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:28:57.568Z"
+    },
+    {
+      "stage": "variables:restaurant-os-worker",
+      "startedAt": "2026-10-01T13:28:55.049Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:29:09.681Z"
+    },
+    {
+      "stage": "variables:restaurant-os-worker-outbound",
+      "startedAt": "2026-10-01T13:28:55.062Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:28:56.834Z"
+    },
+    {
+      "stage": "variables:restaurant-os-worker-analytics",
+      "startedAt": "2026-10-01T13:28:55.076Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:28:57.012Z"
+    },
+    {
+      "stage": "variables:restaurant-os-kafka-consumer",
+      "startedAt": "2026-10-01T13:28:55.091Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:29:02.738Z"
+    },
+    {
+      "stage": "get:api-version",
+      "startedAt": "2026-10-01T13:29:09.681Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:29:10.053Z"
+    },
+    {
+      "stage": "get:fleet",
+      "startedAt": "2026-10-01T13:29:09.777Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:29:10.114Z"
+    },
+    {
+      "stage": "get:menu-version",
+      "startedAt": "2026-10-01T13:29:10.115Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:29:10.336Z"
+    },
+    {
+      "stage": "get:web-version",
+      "startedAt": "2026-10-01T13:29:10.336Z",
+      "status": "RETURNED",
+      "finishedAt": "2026-10-01T13:29:10.573Z"
+    }
+  ]
+}

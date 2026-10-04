@@ -1,0 +1,27 @@
+SETTINGS_LOCAL_FIXTURE_READY http://127.0.0.1:3091/app/settings/storefront
+06:54:50 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontClubTeaserEditor.tsx
+06:54:50 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-club-teaser.css
+06:57:47 [vite] (client) hmr update /entry.tsx
+06:57:47 [vite] (client) hmr invalidate /entry.tsx Could not Fast Refresh ("true" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+06:57:47 [vite] (client) page reload entry.tsx
+06:58:15 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-workspace.css
+07:00:14 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx
+07:00:16 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx
+07:05:02 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:05:02 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:05:03 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:05:03 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:07:02 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontClubTeaserEditor.tsx
+07:07:02 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-club-teaser.css
+07:10:00 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-workspace.css
+07:10:02 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontClubTeaserEditor.tsx
+07:11:06 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontPanel.tsx
+07:15:27 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-workspace.css
+07:17:09 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-workspace.css
+07:23:30 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:25:23 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:25:23 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-workspace.css
+07:25:24 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-workspace.css
+07:31:50 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:41:27 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx
+07:41:27 [vite] (client) hmr update /@fs/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/components/settings/storefront-workspace.css

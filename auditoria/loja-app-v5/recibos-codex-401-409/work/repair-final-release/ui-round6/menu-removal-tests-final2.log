@@ -1,0 +1,280 @@
+TAP version 13
+# Subtest: bag hides for text typing but returns on a radio or button focus
+ok 1 - bag hides for text typing but returns on a radio or button focus
+  ---
+  duration_ms: 81.0479
+  type: 'test'
+  ...
+# Subtest: cart back labelled cardapio goes to menu even after editing creates repeated history
+ok 2 - cart back labelled cardapio goes to menu even after editing creates repeated history
+  ---
+  duration_ms: 288.1063
+  type: 'test'
+  ...
+# Subtest: removing a configured line commits the basket before leaving, without an undo action, and survives reopening
+ok 3 - removing a configured line commits the basket before leaving, without an undo action, and survives reopening
+  ---
+  duration_ms: 342.396
+  type: 'test'
+  ...
+# Subtest: the real App announces consecutive removals of the same named product through a stable discreet live region
+ok 4 - the real App announces consecutive removals of the same named product through a stable discreet live region
+  ---
+  duration_ms: 463.3407
+  type: 'test'
+  ...
+# Subtest: product video is not mounted before explicit play and transfers keyboard focus in both directions
+ok 5 - product video is not mounted before explicit play and transfers keyboard focus in both directions
+  ---
+  duration_ms: 92.0536
+  type: 'test'
+  ...
+# Subtest: a non-bubbling source error restores the poster and a focused accessible fallback
+ok 6 - a non-bubbling source error restores the poster and a focused accessible fallback
+  ---
+  duration_ms: 14.1029
+  type: 'test'
+  ...
+# Subtest: an asynchronous video error does not take focus away from another customer field
+ok 7 - an asynchronous video error does not take focus away from another customer field
+  ---
+  duration_ms: 34.2657
+  type: 'test'
+  ...
+# Subtest: hiding the page pauses video and unmount removes the visibility listener
+ok 8 - hiding the page pauses video and unmount removes the visibility listener
+  ---
+  duration_ms: 29.2464
+  type: 'test'
+  ...
+# Subtest: a rejected play request keeps native controls usable without claiming a failed product
+ok 9 - a rejected play request keeps native controls usable without claiming a failed product
+  ---
+  duration_ms: 47.3764
+  type: 'test'
+  ...
+# Subtest: broken product photography keeps the explicit video path and then a usable static fallback
+ok 10 - broken product photography keeps the explicit video path and then a usable static fallback
+  ---
+  duration_ms: 32.8227
+  type: 'test'
+  ...
+# Subtest: gallery reveals only the active photo and then the next preview, never eight originals at once
+ok 11 - gallery reveals only the active photo and then the next preview, never eight originals at once
+  ---
+  duration_ms: 33.8216
+  type: 'test'
+  ...
+# Subtest: gallery buttons, thumbnails and keyboard navigate and wrap without losing focus
+ok 12 - gallery buttons, thumbnails and keyboard navigate and wrap without losing focus
+  ---
+  duration_ms: 60.7696
+  type: 'test'
+  ...
+# Subtest: gallery swipes are horizontal touch gestures and do not steal vertical page scrolling
+ok 13 - gallery swipes are horizontal touch gestures and do not steal vertical page scrolling
+  ---
+  duration_ms: 24.5028
+  type: 'test'
+  ...
+# Subtest: changing a gallery photo pauses video and leaves native video arrow controls alone
+ok 14 - changing a gallery photo pauses video and leaves native video arrow controls alone
+  ---
+  duration_ms: 54.3048
+  type: 'test'
+  ...
+# Subtest: broken gallery photos keep navigation and do not invalidate other photos
+ok 15 - broken gallery photos keep navigation and do not invalidate other photos
+  ---
+  duration_ms: 47.3933
+  type: 'test'
+  ...
+# Subtest: switching product or replacing its gallery resets failures, selected photo and playing video
+ok 16 - switching product or replacing its gallery resets failures, selected photo and playing video
+  ---
+  duration_ms: 79.8849
+  type: 'test'
+  ...
+# Subtest: cards and collections use a gallery cover and recover from a broken first photo
+ok 17 - cards and collections use a gallery cover and recover from a broken first photo
+  ---
+  duration_ms: 39.6036
+  type: 'test'
+  ...
+# Subtest: gallery keeps the selected preview visible by scrolling only its horizontal strip
+ok 18 - gallery keeps the selected preview visible by scrolling only its horizontal strip
+  ---
+  duration_ms: 36.0593
+  type: 'test'
+  ...
+# Subtest: thumbnail End and Home move focus to the visible selected photo without scrolling the page
+ok 19 - thumbnail End and Home move focus to the visible selected photo without scrolling the page
+  ---
+  duration_ms: 28.8751
+  type: 'test'
+  ...
+# Subtest: favorites mount, StrictMode effects and remote synchronization never write storage
+ok 20 - favorites mount, StrictMode effects and remote synchronization never write storage
+  ---
+  duration_ms: 7.9726
+  type: 'test'
+  ...
+# Subtest: favorites preserve multiple explicit actions before the same React commit
+ok 21 - favorites preserve multiple explicit actions before the same React commit
+  ---
+  duration_ms: 16.1858
+  type: 'test'
+  ...
+# Subtest: denied persistence preserves favorites for the visit and explains the limitation
+ok 22 - denied persistence preserves favorites for the visit and explains the limitation
+  ---
+  duration_ms: 15.6388
+  type: 'test'
+  ...
+# Subtest: changing store slug isolates favorites and ignores storage events from the previous store
+ok 23 - changing store slug isolates favorites and ignores storage events from the previous store
+  ---
+  duration_ms: 30.9094
+  type: 'test'
+  ...
+# Subtest: the favorite limit explains a refused addition while allowing replacement in the same commit
+ok 24 - the favorite limit explains a refused addition while allowing replacement in the same commit
+  ---
+  duration_ms: 4.4034
+  type: 'test'
+  ...
+# Subtest: removing favorites preserves keyboard position for the next product and the empty state
+ok 25 - removing favorites preserves keyboard position for the next product and the empty state
+  ---
+  duration_ms: 92.8924
+  type: 'test'
+  ...
+# Subtest: a remote favorite update does not steal focus from the menu search
+ok 26 - a remote favorite update does not steal focus from the menu search
+  ---
+  duration_ms: 36.2208
+  type: 'test'
+  ...
+# Subtest: the same product in a collection and category keeps distinct native labels
+ok 27 - the same product in a collection and category keeps distinct native labels
+  ---
+  duration_ms: 10.3469
+  type: 'test'
+  ...
+# Subtest: catalog badges follow the real basket through repeated adds, configured lines, edits, removal and undo
+ok 28 - catalog badges follow the real basket through repeated adds, configured lines, edits, removal and undo
+  ---
+  duration_ms: 197.9311
+  type: 'test'
+  ...
+# Subtest: cardapio inalterado nao inventa mudanca em linha com complemento pago
+ok 29 - cardapio inalterado nao inventa mudanca em linha com complemento pago
+  ---
+  duration_ms: 2.3936
+  type: 'test'
+  ...
+# Subtest: linha com dois complementos e quantidade guarda o preco da configuracao
+ok 30 - linha com dois complementos e quantidade guarda o preco da configuracao
+  ---
+  duration_ms: 0.4386
+  type: 'test'
+  ...
+# Subtest: preco do complemento que subiu vira mudanca REAL, com os dois valores
+ok 31 - preco do complemento que subiu vira mudanca REAL, com os dois valores
+  ---
+  duration_ms: 0.3281
+  type: 'test'
+  ...
+# Subtest: preco do produto que subiu continua sendo anunciado
+ok 32 - preco do produto que subiu continua sendo anunciado
+  ---
+  duration_ms: 0.2724
+  type: 'test'
+  ...
+# Subtest: complemento que saiu do cardapio remove a configuracao e AVISA
+ok 33 - complemento que saiu do cardapio remove a configuracao e AVISA
+  ---
+  duration_ms: 0.2901
+  type: 'test'
+  ...
+# Subtest: grupo que virou obrigatorio invalida linha antiga antes do submit
+ok 34 - grupo que virou obrigatorio invalida linha antiga antes do submit
+  ---
+  duration_ms: 0.8164
+  type: 'test'
+  ...
+# Subtest: linha do reorder em revisao so entra na sacola depois de satisfazer o grupo
+ok 35 - linha do reorder em revisao so entra na sacola depois de satisfazer o grupo
+  ---
+  duration_ms: 0.404
+  type: 'test'
+  ...
+# Subtest: storage descarta negativos, fracionarios, enormes e modifiers duplicados
+ok 36 - storage descarta negativos, fracionarios, enormes e modifiers duplicados
+  ---
+  duration_ms: 0.3814
+  type: 'test'
+  ...
+# Subtest: handlers repetem limites mesmo sem atributo disabled ou input numerico
+ok 37 - handlers repetem limites mesmo sem atributo disabled ou input numerico
+  ---
+  duration_ms: 0.735
+  type: 'test'
+  ...
+# Subtest: subtotal e handlers falham fechado no teto monetario publico
+ok 38 - subtotal e handlers falham fechado no teto monetario publico
+  ---
+  duration_ms: 0.6393
+  type: 'test'
+  ...
+# Subtest: item que sumiu do cardapio sai da sacola e e anunciado pelo nome
+ok 39 - item que sumiu do cardapio sai da sacola e e anunciado pelo nome
+  ---
+  duration_ms: 0.2181
+  type: 'test'
+  ...
+# Subtest: sacola vazia nao produz nem mudanca nem linha
+ok 40 - sacola vazia nao produz nem mudanca nem linha
+  ---
+  duration_ms: 0.112
+  type: 'test'
+  ...
+# Subtest: a sacola dentro do prazo volta inteira, e a vencida volta vazia
+ok 41 - a sacola dentro do prazo volta inteira, e a vencida volta vazia
+  ---
+  duration_ms: 0.2471
+  type: 'test'
+  ...
+# Subtest: a escrita carimba savedAt e expiresAt de 24 horas
+ok 42 - a escrita carimba savedAt e expiresAt de 24 horas
+  ---
+  duration_ms: 0.1193
+  type: 'test'
+  ...
+# Subtest: o formato antigo (array cru) e aceito ate a proxima escrita carimbar
+ok 43 - o formato antigo (array cru) e aceito ate a proxima escrita carimbar
+  ---
+  duration_ms: 0.1357
+  type: 'test'
+  ...
+# Subtest: envelope sem carimbo legivel nao e formato conhecido
+ok 44 - envelope sem carimbo legivel nao e formato conhecido
+  ---
+  duration_ms: 0.1464
+  type: 'test'
+  ...
+# Subtest: linhas adulteradas dentro de um envelope valido continuam sendo saneadas
+ok 45 - linhas adulteradas dentro de um envelope valido continuam sendo saneadas
+  ---
+  duration_ms: 0.2404
+  type: 'test'
+  ...
+1..45
+# tests 45
+# suites 0
+# pass 45
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3446.1796

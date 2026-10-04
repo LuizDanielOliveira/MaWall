@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "round": 5,
+  "status": "DEPLOYED_AND_MONITORED",
+  "targetSha": "7078515e6621347068eb719ffef06ce1af563a75",
+  "generatedAt": "2026-10-01T12:31:10.623Z",
+  "sourceFreeze": {
+    "count": 2,
+    "snapshotDigest": "1a4cd91c2d335614a5f4e0a512f2436c692310ac2fae06b348d04d32fee89ce7",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    }
+  },
+  "schemaContract": {
+    "count": 293,
+    "head": "20261001010000_loyalty_teaser_presentation",
+    "fingerprint": "sha256:d15736d98c1dd728",
+    "reviewedRequiredMigrationChecksumsConfirmed": true,
+    "databaseTotalMigrationCount": null
+  },
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "020e4beb-326f-4891-beb3-97325a04b18f",
+      "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "deploymentId": "41b8b662-31b5-4001-adfd-3a9c928cbfb5",
+      "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "deploymentId": "eb4dbb6d-0a8e-46fc-b283-ec2ce1297fb7",
+      "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "deploymentId": "bc64de9e-85db-442a-85a5-0b67fe4cf782",
+      "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "deploymentId": "f6b5d972-7962-4c82-89d2-a1199230bd62",
+      "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "deploymentId": "00afe2c0-75db-4ea0-a3eb-f56821b8d130",
+      "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "deploymentId": "b82a9a22-fdaa-49e3-9ccc-205152ac9839",
+      "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+      "status": "SUCCESS"
+    }
+  ],
+  "verifiedAt": "2026-10-01T12:20:29.735Z",
+  "autodeploy": {
+    "storefront": true,
+    "web": true,
+    "restoredAt": "2026-10-01T12:21:23.377Z",
+    "originalBaseline": "round5-frontend-autodeploy-baseline.json"
+  },
+  "watchdog": {
+    "versionId": "879bab87-f49a-4329-b1d2-8fb1b57d6c79",
+    "retaggedAt": "2026-10-01T12:22:08.010Z",
+    "keepVarsPreserved": true,
+    "roster": {
+      "restaurant-os-api": "7078515e6621347068eb719ffef06ce1af563a75",
+      "restaurant-os-web": "7078515e6621347068eb719ffef06ce1af563a75",
+      "restaurant-os-menu": "7078515e6621347068eb719ffef06ce1af563a75"
+    },
+    "observedAt": "2026-10-01T12:30:30.273Z",
+    "observations": [
+      {
+        "key": "release:production:first-seen",
+        "releaseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "firstSeenAt": "2026-10-01T12:26:03.812Z",
+        "services": {
+          "restaurant-os-api": "7078515e6621347068eb719ffef06ce1af563a75",
+          "restaurant-os-web": "7078515e6621347068eb719ffef06ce1af563a75",
+          "restaurant-os-menu": "7078515e6621347068eb719ffef06ce1af563a75"
+        },
+        "currentRoster": true,
+        "afterRetag": true,
+        "transitionWindowOpen": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:api-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T12:26:03.812Z",
+        "releaseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "expectedSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "ageSeconds": 266,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:api-fleet",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T12:26:03.812Z",
+        "releaseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "expectedSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "ageSeconds": 266,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:admin-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T12:30:28.060Z",
+        "releaseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "expectedSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "ageSeconds": 2,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:menu-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T12:30:28.060Z",
+        "releaseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "expectedSha": "7078515e6621347068eb719ffef06ce1af563a75",
+        "ageSeconds": 2,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      }
+    ]
+  },
+  "manualBackendFallbacks": 0,
+  "postMergeOperationalWrites": 5,
+  "secretsEmitted": false,
+  "evidence": [
+    "round5-executor-strict-schema-2026-10-01T12-19-12-334Z.json",
+    "round5-executor-deploy-frontends-2026-10-01T12-14-08-287Z.json",
+    "round5-executor-verify-release-2026-10-01T12-20-10-055Z.json",
+    "round5-executor-restore-frontends-2026-10-01T12-20-49-784Z.json",
+    "round5-executor-retag-watchdog-2026-10-01T12-21-44-224Z.json",
+    "round5-watchdog-readonly-2026-10-01T12-30-38-285Z.json",
+    "github-automatic-deployment-status-readback.json"
+  ],
+  "limits": [
+    "This receipt covers deployment/schema/runtime and four normal cron release probes.",
+    "It does not certify a real Mercado Pago payment, 3DS, physical QR scan, waiter/salon notifications or production account persistence.",
+    "This release includes the inspector CSS fix; branch catalog/QR/table enablement and browser acceptance are coordinated separately by the parent.",
+    "No manually dispatched or rerun workflows, forced cron, secret rotation or ambiguous mutation retry. Automatic deployment_status startup failures are recorded separately from Railway success."
+  ],
+  "manualActionsDispatched": 0,
+  "githubActions": {
+    "manuallyDispatchedByReleaseTeam": 0,
+    "automaticRunSnapshot": {
+      "evidence": "github-automatic-deployment-status-readback.json",
+      "fileModifiedAt": "2026-10-01T12:12:22.499Z",
+      "reportedTotal": 8,
+      "recordedRuns": 8,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "runIds": [
+        36859897710,
+        36859640536,
+        36859374453,
+        36859222622,
+        36859199109,
+        36859188445,
+        36858733960,
+        36858733295
+      ],
+      "scope": "Dated parent read-only snapshot. It does not claim the final global run total or a successful CI result."
+    }
+  }
+}

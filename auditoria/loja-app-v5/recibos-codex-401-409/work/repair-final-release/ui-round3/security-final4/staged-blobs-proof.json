@@ -1,0 +1,16 @@
+{
+  "at": "2026-10-01T06:45:28.067Z",
+  "snapshot": "57f2c619322571d410c0153c8881eeef9a8d7a739be9cf555c7b899ba32cc39f",
+  "head": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "branch": "feat/loja-app-v5",
+  "stagedCount": 106,
+  "workingFilesVerified": 106,
+  "mismatches": [],
+  "normalizedLF": 0,
+  "binaryExact": 1,
+  "excludedUntracked": 349,
+  "excludedPathSetStable": true,
+  "indexSha256": "d268d4b1b4ff37bce4d57fb3849aac073bccf3c79f68a733928756462b8f57a6",
+  "repositoryMutation": false,
+  "passed": true
+}

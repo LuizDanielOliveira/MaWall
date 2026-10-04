@@ -1,0 +1,220 @@
+TAP version 13
+# Subtest: tracking exposes the real local notification preference without claiming external delivery
+ok 1 - tracking exposes the real local notification preference without claiming external delivery
+  ---
+  duration_ms: 520.0648
+  type: 'test'
+  ...
+# Subtest: notification timeout pauses while focused and disappears under sheets or payment
+ok 2 - notification timeout pauses while focused and disappears under sheets or payment
+  ---
+  duration_ms: 59.0259
+  type: 'test'
+  ...
+# Subtest: reopening a received review shows its actual stars without submitting again or inventing points
+ok 3 - reopening a received review shows its actual stars without submitting again or inventing points
+  ---
+  duration_ms: 160.6761
+  type: 'test'
+  ...
+# Subtest: review failure keeps the same rating, payload and idempotency key on explicit retry
+ok 4 - review failure keeps the same rating, payload and idempotency key on explicit retry
+  ---
+  duration_ms: 197.4355
+  type: 'test'
+  ...
+# Subtest: pending review stays on sent, without claiming kitchen confirmation
+ok 5 - pending review stays on sent, without claiming kitchen confirmation
+  ---
+  duration_ms: 61.5522
+  type: 'test'
+  ...
+# Subtest: prepay pending stays on sent and names the actual missing payment
+ok 6 - prepay pending stays on sent and names the actual missing payment
+  ---
+  duration_ms: 1.5535
+  type: 'test'
+  ...
+# Subtest: accepted and preparation share one visual step with real timestamp
+ok 7 - accepted and preparation share one visual step with real timestamp
+  ---
+  duration_ms: 1.9929
+  type: 'test'
+  ...
+# Subtest: delivery ready is not dispatched; it waits for the courier
+ok 8 - delivery ready is not dispatched; it waits for the courier
+  ---
+  duration_ms: 0.7904
+  type: 'test'
+  ...
+# Subtest: courier copy respects the publication setting independently of received data
+ok 9 - courier copy respects the publication setting independently of received data
+  ---
+  duration_ms: 1.2486
+  type: 'test'
+  ...
+# Subtest: pickup and table completion use the actual service mode
+ok 10 - pickup and table completion use the actual service mode
+  ---
+  duration_ms: 2.3648
+  type: 'test'
+  ...
+# Subtest: bad endings have no simulated timeline or promise
+ok 11 - bad endings have no simulated timeline or promise
+  ---
+  duration_ms: 0.6636
+  type: 'test'
+  ...
+# Subtest: a published promise uses the store zone and server clock
+ok 12 - a published promise uses the store zone and server clock
+  ---
+  duration_ms: 0.9907
+  type: 'test'
+  ...
+# Subtest: missing server clock omits a relative estimate, missing promise omits all times
+ok 13 - missing server clock omits a relative estimate, missing promise omits all times
+  ---
+  duration_ms: 1.1152
+  type: 'test'
+  ...
+# Subtest: elapsed window says any moment and never shows a past clock
+ok 14 - elapsed window says any moment and never shows a past clock
+  ---
+  duration_ms: 1.2337
+  type: 'test'
+  ...
+# Subtest: pending accepts only a real scheduled date, without a fake prep estimate
+ok 15 - pending accepts only a real scheduled date, without a fake prep estimate
+  ---
+  duration_ms: 1.0116
+  type: 'test'
+  ...
+# Subtest: reviews require delivered for every modality, independently of polling terminality
+ok 16 - reviews require delivered for every modality, independently of polling terminality
+  ---
+  duration_ms: 0.2327
+  type: 'test'
+  ...
+# Subtest: map only uses an https image published at dispatch with permission
+ok 17 - map only uses an https image published at dispatch with permission
+  ---
+  duration_ms: 0.3482
+  type: 'test'
+  ...
+# Subtest: invalid timestamp cannot manufacture a label
+ok 18 - invalid timestamp cannot manufacture a label
+  ---
+  duration_ms: 0.1338
+  type: 'test'
+  ...
+# Subtest: TABLE titles override legacy pickup copy without masking payment or rejected states
+ok 19 - TABLE titles override legacy pickup copy without masking payment or rejected states
+  ---
+  duration_ms: 0.2497
+  type: 'test'
+  ...
+# Subtest: TABLE projections use published kitchen times, never schedule, dispatch or delivery map
+ok 20 - TABLE projections use published kitchen times, never schedule, dispatch or delivery map
+  ---
+  duration_ms: 1.431
+  type: 'test'
+  ...
+# Subtest: rating starts empty and crosses the positive/negative boundary by clearing tags
+ok 21 - rating starts empty and crosses the positive/negative boundary by clearing tags
+  ---
+  duration_ms: 2.8244
+  type: 'test'
+  ...
+# Subtest: only tags offered for this rating can be selected
+ok 22 - only tags offered for this rating can be selected
+  ---
+  duration_ms: 0.4268
+  type: 'test'
+  ...
+# Subtest: invalid draft cannot create a command
+ok 23 - invalid draft cannot create a command
+  ---
+  duration_ms: 0.4795
+  type: 'test'
+  ...
+# Subtest: uncertain retry body is a frozen snapshot, independent of later draft edits
+ok 24 - uncertain retry body is a frozen snapshot, independent of later draft edits
+  ---
+  duration_ms: 0.575
+  type: 'test'
+  ...
+# Subtest: a remount recovers the same intent only for the same store and tracking token
+ok 25 - a remount recovers the same intent only for the same store and tracking token
+  ---
+  duration_ms: 0.5642
+  type: 'test'
+  ...
+# Subtest: receipt parser accepts actual server shape and rejects fabricated awards/PII
+ok 26 - receipt parser accepts actual server shape and rejects fabricated awards/PII
+  ---
+  duration_ms: 1.1584
+  type: 'test'
+  ...
+# Subtest: eligibility admits only the server boolean and the narrow existing receipt
+ok 27 - eligibility admits only the server boolean and the narrow existing receipt
+  ---
+  duration_ms: 5.3046
+  type: 'test'
+  ...
+# Subtest: received recovery uses the explicit read route, no command, account bearer or invented bonus
+ok 28 - received recovery uses the explicit read route, no command, account bearer or invented bonus
+  ---
+  duration_ms: 52.5134
+  type: 'test'
+  ...
+# Subtest: fresh TABLE DTO renders its real table and all four service journey groups
+ok 29 - fresh TABLE DTO renders its real table and all four service journey groups
+  ---
+  duration_ms: 181.6851
+  type: 'test'
+  ...
+# Subtest: TABLE suppresses unrelated delivery payload and does not invent a missing table label
+ok 30 - TABLE suppresses unrelated delivery payload and does not invent a missing table label
+  ---
+  duration_ms: 28.9841
+  type: 'test'
+  ...
+# Subtest: TABLE does not replace authoritative rejection or pending-payment title
+ok 31 - TABLE does not replace authoritative rejection or pending-payment title
+  ---
+  duration_ms: 30.183
+  type: 'test'
+  ...
+# Subtest: notifications report only new authoritative stages, never initial/F5, regression or another token
+ok 32 - notifications report only new authoritative stages, never initial/F5, regression or another token
+  ---
+  duration_ms: 173.4484
+  type: 'test'
+  ...
+# Subtest: server total stays visible when the branch does not publish items
+ok 33 - server total stays visible when the branch does not publish items
+  ---
+  duration_ms: 31.1217
+  type: 'test'
+  ...
+# Subtest: tracking displays the received payment method without claiming payment or inferring it after F5
+ok 34 - tracking displays the received payment method without claiming payment or inferring it after F5
+  ---
+  duration_ms: 62.4681
+  type: 'test'
+  ...
+# Subtest: approval presentation appears only after authoritative PAID and dismissing it never mutates payment
+ok 35 - approval presentation appears only after authoritative PAID and dismissing it never mutates payment
+  ---
+  duration_ms: 52.75
+  type: 'test'
+  ...
+1..35
+# tests 35
+# suites 0
+# pass 35
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3546.1752

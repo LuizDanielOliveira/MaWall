@@ -1,0 +1,87 @@
+file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:1063
+        throw new Error(
+              ^
+
+Error: MENU_MESSAGE_LINES_FAILED
+- duas linhas: aviso-aceito@360-light: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Pedido aceitoA loja confirmou e vai começar o preparo."
+- duas linhas: aviso-aceito@360-light: o aviso nao e o do estado ("Pedido aceitoA loja confirmou e vai começar o preparo.")
+- duas linhas: aviso-aceito@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Pedido aceitoA loja confirmou e vai começar o preparo."
+- duas linhas: aviso-aceito@390-dark: o aviso nao e o do estado ("Pedido aceitoA loja confirmou e vai começar o preparo.")
+- duas linhas: aviso-em-preparo@360-light: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Em preparoA cozinha está preparando seu pedido."
+- duas linhas: aviso-em-preparo@360-light: o aviso nao e o do estado ("Em preparoA cozinha está preparando seu pedido.")
+- duas linhas: aviso-em-preparo@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Em preparoA cozinha está preparando seu pedido."
+- duas linhas: aviso-em-preparo@390-dark: o aviso nao e o do estado ("Em preparoA cozinha está preparando seu pedido.")
+- duas linhas: aviso-pronto@360-light: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Pedido prontoSaiu da cozinha e vai para a entrega."
+- duas linhas: aviso-pronto@360-light: o aviso nao e o do estado ("Pedido prontoSaiu da cozinha e vai para a entrega.")
+- duas linhas: aviso-pronto@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Pedido prontoSaiu da cozinha e vai para a entrega."
+- duas linhas: aviso-pronto@390-dark: o aviso nao e o do estado ("Pedido prontoSaiu da cozinha e vai para a entrega.")
+- duas linhas: aviso-saiu-para-entrega@360-light: mensagem com 4 linhas (maximo 2): <div.shop-notification> "Saiu para entregaO pedido está a caminho do endereço que voc"
+- duas linhas: aviso-saiu-para-entrega@360-light: o aviso nao e o do estado ("Saiu para entregaO pedido está a caminho do endereço que você informou.")
+- duas linhas: aviso-saiu-para-entrega@360-light: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-saiu-para-entrega@360-dark: mensagem com 4 linhas (maximo 2): <div.shop-notification> "Saiu para entregaO pedido está a caminho do endereço que voc"
+- duas linhas: aviso-saiu-para-entrega@360-dark: o aviso nao e o do estado ("Saiu para entregaO pedido está a caminho do endereço que você informou.")
+- duas linhas: aviso-saiu-para-entrega@360-dark: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-saiu-para-entrega@390-light: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Saiu para entregaO pedido está a caminho do endereço que voc"
+- duas linhas: aviso-saiu-para-entrega@390-light: o aviso nao e o do estado ("Saiu para entregaO pedido está a caminho do endereço que você informou.")
+- duas linhas: aviso-saiu-para-entrega@390-light: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-saiu-para-entrega@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Saiu para entregaO pedido está a caminho do endereço que voc"
+- duas linhas: aviso-saiu-para-entrega@390-dark: o aviso nao e o do estado ("Saiu para entregaO pedido está a caminho do endereço que você informou.")
+- duas linhas: aviso-saiu-para-entrega@390-dark: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-entregue@360-light: mensagem com 4 linhas (maximo 2): <div.shop-notification> "Pedido entregueSe algo não chegou como você pediu, fale com "
+- duas linhas: aviso-entregue@360-light: o aviso nao e o do estado ("Pedido entregueSe algo não chegou como você pediu, fale com o restaurante.")
+- duas linhas: aviso-entregue@360-light: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-entregue@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Pedido entregueSe algo não chegou como você pediu, fale com "
+- duas linhas: aviso-entregue@390-dark: o aviso nao e o do estado ("Pedido entregueSe algo não chegou como você pediu, fale com o restaurante.")
+- duas linhas: aviso-entregue@390-dark: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-recusado@360-light: mensagem com 4 linhas (maximo 2): <div.shop-notification> "A loja não pôde aceitarNada foi cobrado. Fale com o restaura"
+- duas linhas: aviso-recusado@360-light: o aviso nao e o do estado ("A loja não pôde aceitarNada foi cobrado. Fale com o restaurante para entender.")
+- duas linhas: aviso-recusado@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "A loja não pôde aceitarNada foi cobrado. Fale com o restaura"
+- duas linhas: aviso-recusado@390-dark: o aviso nao e o do estado ("A loja não pôde aceitarNada foi cobrado. Fale com o restaurante para entender.")
+- duas linhas: aviso-cancelado@360-light: mensagem com 3 linhas (maximo 2): <div.shop-notification> "O pedido foi canceladoFale com o restaurante para entender e"
+- duas linhas: aviso-cancelado@360-light: o aviso nao e o do estado ("O pedido foi canceladoFale com o restaurante para entender e resolver.")
+- duas linhas: aviso-cancelado@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "O pedido foi canceladoFale com o restaurante para entender e"
+- duas linhas: aviso-cancelado@390-dark: o aviso nao e o do estado ("O pedido foi canceladoFale com o restaurante para entender e resolver.")
+- duas linhas: aviso-expirado@360-light: mensagem com 5 linhas (maximo 2): <div.shop-notification> "O pedido expirou sem respostaNada foi cobrado. Se ainda quis"
+- duas linhas: aviso-expirado@360-light: o aviso nao e o do estado ("O pedido expirou sem respostaNada foi cobrado. Se ainda quiser, faça um novo pedido.")
+- duas linhas: aviso-expirado@360-light: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-expirado@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "O pedido expirou sem respostaNada foi cobrado. Se ainda quis"
+- duas linhas: aviso-expirado@390-dark: o aviso nao e o do estado ("O pedido expirou sem respostaNada foi cobrado. Se ainda quiser, faça um novo pedido.")
+- duas linhas: aviso-expirado@390-dark: a tela ainda diz /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/
+- duas linhas: aviso-cartao-recusado@360-light: mensagem com 4 linhas (maximo 2): <div.shop-notification> "Cartão recusadoNada foi cobrado. Peça de novo com Pix ou out"
+- duas linhas: aviso-cartao-recusado@360-light: o aviso nao e o do estado ("Cartão recusadoNada foi cobrado. Peça de novo com Pix ou outro cartão.")
+- duas linhas: aviso-cartao-recusado@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Cartão recusadoNada foi cobrado. Peça de novo com Pix ou out"
+- duas linhas: aviso-cartao-recusado@390-dark: o aviso nao e o do estado ("Cartão recusadoNada foi cobrado. Peça de novo com Pix ou outro cartão.")
+- duas linhas: aviso-mesa-pronto@360-light: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Pronto para servirSaiu da cozinha e vai para a entrega."
+- duas linhas: aviso-mesa-pronto@360-light: o aviso nao e o do estado ("Pronto para servirSaiu da cozinha e vai para a entrega.")
+- duas linhas: aviso-mesa-pronto@390-dark: mensagem com 3 linhas (maximo 2): <div.shop-notification> "Pronto para servirSaiu da cozinha e vai para a entrega."
+- duas linhas: aviso-mesa-pronto@390-dark: o aviso nao e o do estado ("Pronto para servirSaiu da cozinha e vai para a entrega.")
+- duas linhas: conta-clube-fora@360-light: estado interrompido: MENU_TIMEOUT_WAITING:estado conta-clube-fora@360-light (depois): {"url":"http://127.0.0.1:52527/pedir/quality-storefront/conta","title":"Cantina da Esquina · Peça online","body":"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente 
+- duas linhas: conta-clube-fora@360-dark: estado interrompido: MENU_TIMEOUT_WAITING:estado conta-clube-fora@360-dark (depois): {"url":"http://127.0.0.1:52527/pedir/quality-storefront/conta","title":"Cantina da Esquina · Peça online","body":"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente M
+- duas linhas: conta-clube-fora@390-light: estado interrompido: MENU_TIMEOUT_WAITING:estado conta-clube-fora@390-light (depois): {"url":"http://127.0.0.1:52527/pedir/quality-storefront/conta","title":"Cantina da Esquina · Peça online","body":"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente 
+- duas linhas: conta-clube-fora@390-dark: estado interrompido: MENU_TIMEOUT_WAITING:estado conta-clube-fora@390-dark (depois): {"url":"http://127.0.0.1:52527/pedir/quality-storefront/conta","title":"Cantina da Esquina · Peça online","body":"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente M
+- duas linhas: cupons-codigo@360-light: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> "PUBLIC15"
+- duas linhas: cupons-codigo@360-dark: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> "PUBLIC15"
+- duas linhas: cupons-codigo@390-light: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> "PUBLIC15"
+- duas linhas: cupons-codigo@390-dark: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> "PUBLIC15"
+- duas linhas: cupons-codigo-200@360-light: a pagina rola para o lado (370 px em 345): <main.shop.shop-coupons> pai .shop opacidade 1 [0, 370]; <button type=button.> pai .shop-coupons__actions opacidade 1 [310, 450]
+- duas linhas: cupons-codigo-200@360-light: o controle esta cortado em 113 px: <button> "Aplicar"
+- duas linhas: cupons-codigo-200@360-light: o texto partiu no meio (4 linhas): <code> "PUBLIC15"
+- duas linhas: cupons-codigo-200@390-dark: o controle esta cortado em 107 px: <button> "Aplicar"
+- duas linhas: cupons-codigo-200@390-dark: o texto partiu no meio (4 linhas): <code> "PUBLIC15"
+- duas linhas: checkout-100-cartao@360-light: mensagem com 3 linhas (maximo 2): <div.shop-cardpay__confirmed> "Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar da"
+- duas linhas: checkout-100-cartao@360-light: o aviso nao e o do estado ("Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar dados")
+- duas linhas: checkout-100-cartao@390-dark: o aviso nao e o do estado ("Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar dados")
+- duas linhas: checkout-200-cartao@360-light: a pagina rola para o lado (409 px em 345): <div.shop-checkout-receipt__line> pai .shop-checkout-receipt opacidade 1 [68, 409]; <strong.> pai .shop-checkout-receipt__line opacidade 1 [290, 409]; <input type=text.> pai .shop-honeypot opacidade 1 [32, 410]
+- duas linhas: checkout-200-cartao@360-light: o texto partiu no meio (2 linhas): <strong> "R$ 32,00"
+- duas linhas: checkout-200-cartao@360-light: o texto partiu no meio (3 linhas): <strong> "R$ 0,00"
+- duas linhas: checkout-200-cartao@360-light: a palavra "Subtotal" partiu no meio: <span> "Subtotal"
+- duas linhas: checkout-200-cartao@360-light: a palavra "Total" partiu no meio: <span> "Total"
+- duas linhas: checkout-200-cartao@390-dark: a pagina rola para o lado (409 px em 375): <div.shop-checkout-receipt__line> pai .shop-checkout-receipt opacidade 1 [68, 409]; <strong.> pai .shop-checkout-receipt__line opacidade 1 [290, 409]; <input type=text.> pai .shop-honeypot opacidade 1 [32, 410]
+- duas linhas: checkout-200-cartao@390-dark: o texto partiu no meio (2 linhas): <strong> "R$ 0,00"
+- duas linhas: checkout-200-cartao@390-dark: a palavra "Total" partiu no meio: <span> "Total"
+- duas linhas: selo-pago-200@360-light: a palavra "Pagamento" partiu no meio: <span.shop-order__paid> "Pagamento aprovado"
+- duas linhas: selo-pago-200@390-dark: a palavra "Pagamento" partiu no meio: <span.shop-order__paid> "Pagamento aprovado"
+    at main (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:1063:15)
+    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:9395:5
+
+Node.js v22.23.3

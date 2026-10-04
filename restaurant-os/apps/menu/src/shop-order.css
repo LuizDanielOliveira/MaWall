@@ -25,7 +25,12 @@
   .shop-order__heading { min-width: 0; }
   .shop-order__heading h1 { margin: 0; font-family: var(--store-font-display); font-size: var(--store-text-order-header); font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
   .shop-order__heading p { margin: 0.25rem 0 0; font-size: var(--store-text-label); font-weight: 600; color: var(--store-text-muted); overflow-wrap: anywhere; }
-  .shop-order__paid { margin-left: auto; display: inline-flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; padding: 0.375rem 0.75rem; border-radius: var(--store-radius-pill); background: var(--store-success-soft); color: var(--store-success); font-size: var(--store-text-label); font-weight: 800; }
+  /* O selo nao separa o icone do texto (R5, quirk do 1y): com `flex-wrap` o
+     "Pagamento aprovado" descia inteiro e o icone ficava sozinho em cima.
+     Sem ele o icone fica ao lado; o texto ainda quebra se faltar espaco
+     (texto a 200%) — entre as palavras, ver a camada a11y —, sem rolar a
+     pagina para o lado. */
+  .shop-order__paid { margin-left: auto; display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.375rem 0.75rem; border-radius: var(--store-radius-pill); background: var(--store-success-soft); color: var(--store-success); font-size: var(--store-text-label); font-weight: 800; }
   .shop-order__paid .shop-icon { width: 0.875rem; height: 0.875rem; flex: none; }
   .shop-order__freshness { padding-inline: 1rem; font-size: var(--store-text-label); color: var(--store-text-muted); }
   .shop-order__freshness > p { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
@@ -168,7 +173,20 @@
   .shop-order--rate[data-footer-flow] { padding-bottom: env(safe-area-inset-bottom); }
   .shop-order--rate[data-footer-flow] .shop-order__footer { position: static; width: 100%; transform: none; }
   .shop-order--rate[data-footer-flow] .shop-order__footer::before { display: none; }
-  @media (max-width: 360px) { .shop-order__header { flex-wrap: wrap; } .shop-order__paid { margin-left: calc(var(--store-tap-min) + 0.875rem); } .shop-order__eta-value.is-clock { overflow-wrap: anywhere; } .shop-order__courier { flex-wrap: wrap; } }
+  /* O SELO DE PAGO DESCE PARA BAIXO DO TITULO ATE 400 px (R5, quirk do 1y):
+     a 390 ele ficava espremido ao lado do titulo, em duas linhas, e o nome da
+     loja quebrava junto. Na linha de baixo, alinhado ao titulo, ele cabe numa
+     linha so — o mesmo desenho que a 360 ja tinha. */
+  @media (max-width: 25rem) { .shop-order__header { flex-wrap: wrap; } .shop-order__paid { margin-left: calc(var(--store-tap-min) + 0.875rem); } }
+  /* O SELO COM O TEXTO AMPLIADO (revisao de UX da R5, m3): na linha de baixo
+     ele herda o recuo do titulo (--store-tap-min + .875rem, ~116 px a 200%) e
+     sobrava menos que a largura de "Pagamento" — a palavra partia no meio
+     ("Pagame/nto aprovad/o"). Com o cabecalho abaixo de 16em (so com o texto a
+     ~150% ou mais num celular; a 100% ele mede 20em ou mais) o selo vem para
+     a borda e quebra entre as palavras (regra na camada a11y). */
+  .shop-order__header { container: shop-order-header / inline-size; }
+  @container shop-order-header (max-width: 16em) { .shop-order__paid { margin-left: 0; } }
+  @media (max-width: 360px) { .shop-order__eta-value.is-clock { overflow-wrap: anywhere; } .shop-order__courier { flex-wrap: wrap; } }
   @media (min-width: 700px) { .shop-order { padding-top: 1rem; } .shop-order__footer { padding-inline: 1.5rem; } }
   @media (prefers-reduced-motion: no-preference) {
     .shop-order__switch, .shop-order__switch b { transition: background var(--store-dur-standard) var(--store-ease), transform var(--store-dur-standard) var(--store-ease); }

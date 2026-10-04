@@ -1,0 +1,4156 @@
+{
+  "startedAt": "2026-10-02T04:51:32.772Z",
+  "distribution": "C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/menu/dist",
+  "viewport": {
+    "name": "mobile",
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2
+  },
+  "scenarios": [
+    {
+      "id": "A3-novo-corrida",
+      "title": "Corrida: cotacao anonima SEM cupom lenta (900 ms) chega depois da com cupom; depois do cadastro, duas cotacoes com a conta respondem fora de ordem (900/150 ms)",
+      "status": "PASS",
+      "shots": [
+        {
+          "name": "A3-01-sacola-apos-corrida",
+          "files": [
+            "A3-01-sacola-apos-corrida-claro.png",
+            "A3-01-sacola-apos-corrida-escuro.png"
+          ],
+          "facts": {
+            "screen": null,
+            "step": null,
+            "discountRow": "Cupom− R$ 9,60",
+            "totalRow": null,
+            "barButtons": [],
+            "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "h1 \"Sua sacola\"",
+            "submitPresent": false
+          }
+        },
+        {
+          "name": "A3-02-pos-cadastro-corrida",
+          "files": [
+            "A3-02-pos-cadastro-corrida-claro.png",
+            "A3-02-pos-cadastro-corrida-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "1",
+            "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+            "totalRow": "TotalR$ 22,40R$ 22,40",
+            "barButtons": [
+              {
+                "text": "Continuar·R$ 22,40R$ 22,40",
+                "type": "button",
+                "disabled": false
+              }
+            ],
+            "chip": "BEMVINDO10−R$ 9,60",
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [
+              "Conta criada. Use seu telefone e sua senha para entrar."
+            ],
+            "focus": "h1 \"Finalizar pedido\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "A3-03-revisao",
+          "files": [
+            "A3-03-revisao-claro.png",
+            "A3-03-revisao-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "2",
+            "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+            "totalRow": "TotalR$ 22,40R$ 22,40",
+            "barButtons": [
+              {
+                "text": "Fazer pedido·R$ 22,40R$ 22,40",
+                "type": "submit",
+                "disabled": false
+              }
+            ],
+            "chip": "BEMVINDO10−R$ 9,60",
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "h1 \"Finalizar pedido\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "A3-04-confirmacao",
+          "files": [
+            "A3-04-confirmacao-claro.png",
+            "A3-04-confirmacao-escuro.png"
+          ],
+          "facts": {
+            "screen": "tracking",
+            "step": null,
+            "discountRow": null,
+            "totalRow": null,
+            "barButtons": [],
+            "chip": null,
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": null,
+            "toasts": [],
+            "focus": "body \"Pular para o conteúdoPedido enviadoCantina da EsquinaAguardando a loja confirmarAguardando\"",
+            "submitPresent": false
+          }
+        }
+      ],
+      "records": {
+        "bag": {
+          "screen": null,
+          "step": null,
+          "discountRow": "Cupom− R$ 9,60",
+          "totalRow": null,
+          "barButtons": [],
+          "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Sua sacola\"",
+          "submitPresent": false
+        },
+        "raceSamples": [
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 32,00R$ 32,00",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:..."
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 32,00R$ 32,00",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:..."
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:...,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:10,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:10,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:10,BEMVINDO10:9"
+          },
+          {
+            "t": 38,
+            "bar": "Continuar·R$ 22,40R$ 22,40",
+            "quotes": "BEMVINDO10:10,BEMVINDO10:9"
+          }
+        ],
+        "afterAuth": {
+          "screen": "checkout",
+          "step": "1",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Continuar·R$ 22,40R$ 22,40",
+              "type": "button",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [
+            "Conta criada. Use seu telefone e sua senha para entrar."
+          ],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "review": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "beforeSubmit": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        }
+      },
+      "notes": [],
+      "ledger": {
+        "quotes": [
+          {
+            "at": 1,
+            "authorized": false,
+            "fulfillment": "PICKUP",
+            "couponCode": null,
+            "answeredAt": 2,
+            "applied": false,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 4,
+            "authorized": false,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 5,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 7,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 10,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 8,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 9,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          }
+        ],
+        "orders": [
+          {
+            "at": 11,
+            "authorized": true,
+            "quoteToken": "quality-quote-token-PICKUP+coupon:BEMVINDO10",
+            "tokenCoupon": "BEMVINDO10",
+            "hasConfirmedField": true,
+            "confirmedCouponCode": "BEMVINDO10",
+            "idempotencyKey": "ae362682-605e-41e5-a33c-da0038195e80",
+            "status": 200,
+            "couponReason": null
+          }
+        ],
+        "auth": [
+          {
+            "kind": "register",
+            "at": 6
+          }
+        ],
+        "couponLists": [
+          {
+            "authorized": false,
+            "at": 3
+          }
+        ],
+        "me": 1,
+        "sequence": 11
+      },
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP+coupon:BEMVINDO10",
+        "couponCode": "BEMVINDO10",
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 960,
+        "totalCents": 2240
+      },
+      "ux": {
+        "log": [
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Boas-vindas\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-welcome__later \"Agora não\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-card__add \"Adicionar Sanduiche Simples ao pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\"",
+            "text": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-orderbar__btn \"1Ver sacolaR$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Cantina da Esquina\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button \"Cupons\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupons__notice \"Buscando cupons da filial…\"",
+            "text": "Buscando cupons da filial…"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button \"Aplicar BEMVINDO10\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Sua sacola\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Cupom BEMVINDO10 aplicado nesta cotaçã",
+            "text": "Cupom BEMVINDO10 aplicado nesta cotação."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Cupom BEMVINDO10 aplicado nesta cotação."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-order__cta \"ContinuarR$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Entre na sua conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__guest \"Criar uma conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__submit \"Criar minha conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Acesso confirmado. Carregando os dados da sua conta…\"",
+            "text": "Acesso confirmado. Carregando os dados da sua conta…"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupon-refusal__why \"Não conseguimos conferir o cupom BEMVINDO1",
+            "text": "Não conseguimos conferir o cupom BEMVINDO10 agora."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Conta criada. Use seu telefone e sua s",
+            "text": "Conta criada. Use seu telefone e sua senha para entrar."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Conta criada. Use seu telefone e sua senha para entrar."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": false,
+            "where": "p.shop-coupon-refusal__why \"Conferindo o cupom BEMVINDO10…\"",
+            "text": "Conferindo o cupom BEMVINDO10…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Fazer pedido·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          }
+        ],
+        "maxToasts": 1
+      },
+      "runtimeErrors": [],
+      "confirmationTotal": "R$ 22,40",
+      "problems": []
+    },
+    {
+      "id": "B3-anonimo-aplica-login-conta-antiga",
+      "title": "Visitante aplica BEMVINDO10 (pop-up), sacola com desconto, LOGIN numa conta que ja pediu: recusa antes de Fazer pedido; toca Fazer pedido; 'Remover cupom e fazer o pedido'",
+      "status": "PASS",
+      "shots": [
+        {
+          "name": "B3-01-sacola-desconto-anonimo",
+          "files": [
+            "B3-01-sacola-desconto-anonimo-claro.png",
+            "B3-01-sacola-desconto-anonimo-escuro.png"
+          ],
+          "facts": {
+            "screen": null,
+            "step": null,
+            "discountRow": "Cupom− R$ 9,60",
+            "totalRow": null,
+            "barButtons": [],
+            "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "body \"Pular para o conteúdoSua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Edita\"",
+            "submitPresent": false
+          }
+        },
+        {
+          "name": "B3-02-pos-login-pagar",
+          "files": [
+            "B3-02-pos-login-pagar-claro.png",
+            "B3-02-pos-login-pagar-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "1",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Continuar·R$ 32,00R$ 32,00",
+                "type": "button",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover"
+            ],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui",
+            "toasts": [],
+            "focus": "h1 \"Finalizar pedido\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B3-03-revisao-recusa",
+          "files": [
+            "B3-03-revisao-recusa-claro.png",
+            "B3-03-revisao-recusa-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "2",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Fazer pedido·R$ 32,00R$ 32,00",
+                "type": "submit",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover"
+            ],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui",
+            "toasts": [],
+            "focus": "h1 \"Finalizar pedido\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B3-04-fazer-pedido-saida",
+          "files": [
+            "B3-04-fazer-pedido-saida-claro.png",
+            "B3-04-fazer-pedido-saida-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "2",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Fazer pedido·R$ 32,00R$ 32,00",
+                "type": "submit",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiCupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover"
+            ],
+            "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+            "notes": [],
+            "errors": [],
+            "shellLive": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui",
+            "toasts": [],
+            "focus": "button.shop-btn.shop-btn--primary.shop-coupon-refusal__fix \"Remover cupom e fazer o pedido · R$ 32,00\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B3-05-confirmacao-sem-cupom",
+          "files": [
+            "B3-05-confirmacao-sem-cupom-claro.png",
+            "B3-05-confirmacao-sem-cupom-escuro.png"
+          ],
+          "facts": {
+            "screen": "tracking",
+            "step": null,
+            "discountRow": null,
+            "totalRow": null,
+            "barButtons": [],
+            "chip": null,
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": null,
+            "toasts": [],
+            "focus": "body \"Pular para o conteúdoPedido enviadoCantina da EsquinaAguardando a loja confirmarAguardando\"",
+            "submitPresent": false
+          }
+        }
+      ],
+      "records": {
+        "afterWelcome": {
+          "screen": null,
+          "step": null,
+          "discountRow": null,
+          "totalRow": null,
+          "barButtons": [],
+          "chip": null,
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "",
+          "toasts": [
+            "Cupom selecionado. O desconto será conferido no fechamento."
+          ],
+          "focus": "body \"Pular para o conteúdoCantina da EsquinaCDCantina da EsquinaAberto agora25–40 minCDCantina \"",
+          "submitPresent": false
+        },
+        "bag": {
+          "screen": null,
+          "step": null,
+          "discountRow": "Cupom− R$ 9,60",
+          "totalRow": null,
+          "barButtons": [],
+          "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "body \"Pular para o conteúdoSua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Edita\"",
+          "submitPresent": false
+        },
+        "afterAuth": {
+          "screen": "checkout",
+          "step": "1",
+          "discountRow": null,
+          "totalRow": "TotalR$ 32,00R$ 32,00",
+          "barButtons": [
+            {
+              "text": "Continuar·R$ 32,00R$ 32,00",
+              "type": "button",
+              "disabled": false
+            }
+          ],
+          "chip": null,
+          "refusalCards": [
+            "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover"
+          ],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "review": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": null,
+          "totalRow": "TotalR$ 32,00R$ 32,00",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 32,00R$ 32,00",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": null,
+          "refusalCards": [
+            "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover"
+          ],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "contrastLight": {
+          ".shop-coupon-refusal__badge": {
+            "ratio": 4.72,
+            "size": "14px",
+            "weight": "700",
+            "color": "rgb(138, 90, 0)",
+            "text": "Não aplicado"
+          },
+          ".shop-coupon-refusal__why": {
+            "ratio": 14.98,
+            "size": "15px",
+            "weight": "400",
+            "color": "rgb(28, 25, 23)",
+            "text": "Só no 1º pedido — sua conta já tem pedido aqui"
+          },
+          ".shop-coupon-refusal__head code": {
+            "ratio": 14.98,
+            "size": "15px",
+            "weight": "700",
+            "color": "rgb(28, 25, 23)",
+            "text": "BEMVINDO10"
+          },
+          ".shop-coupon-refusal__remove": {
+            "ratio": 14.98,
+            "size": "14px",
+            "weight": "700",
+            "color": "rgb(28, 25, 23)",
+            "text": "Remover"
+          }
+        },
+        "contrastDark": {
+          ".shop-coupon-refusal__badge": {
+            "ratio": 5.93,
+            "size": "14px",
+            "weight": "700",
+            "color": "rgb(138, 90, 0)",
+            "text": "Não aplicado"
+          },
+          ".shop-coupon-refusal__why": {
+            "ratio": 17.49,
+            "size": "15px",
+            "weight": "400",
+            "color": "rgb(28, 25, 23)",
+            "text": "Só no 1º pedido — sua conta já tem pedido aqui"
+          },
+          ".shop-coupon-refusal__head code": {
+            "ratio": 17.49,
+            "size": "15px",
+            "weight": "700",
+            "color": "rgb(28, 25, 23)",
+            "text": "BEMVINDO10"
+          },
+          ".shop-coupon-refusal__remove": {
+            "ratio": 17.49,
+            "size": "14px",
+            "weight": "700",
+            "color": "rgb(28, 25, 23)",
+            "text": "Remover"
+          }
+        },
+        "beforeSubmit": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": null,
+          "totalRow": "TotalR$ 32,00R$ 32,00",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 32,00R$ 32,00",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": null,
+          "refusalCards": [
+            "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover"
+          ],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "remediation": {
+          "ordersBefore": 0,
+          "card": "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiCupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover",
+          "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+          "focused": "shop-btn shop-btn--primary shop-coupon-refusal__fix",
+          "focusedText": "Remover cupom e fazer o pedido · R$ 32,00",
+          "alert": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.",
+          "bar": [
+            "Fazer pedido·R$ 32,00R$ 32,00"
+          ],
+          "fixRect": {
+            "top": 329,
+            "bottom": 403,
+            "height": 74,
+            "vh": 844
+          }
+        }
+      },
+      "notes": [],
+      "ledger": {
+        "quotes": [
+          {
+            "at": 1,
+            "authorized": false,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 2,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 4,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 7,
+            "applied": false,
+            "reason": "FIRST_ORDER_ONLY",
+            "status": 200
+          },
+          {
+            "at": 5,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 6,
+            "applied": false,
+            "reason": "FIRST_ORDER_ONLY",
+            "status": 200
+          }
+        ],
+        "orders": [
+          {
+            "at": 8,
+            "authorized": true,
+            "quoteToken": "quality-quote-token-PICKUP",
+            "tokenCoupon": null,
+            "hasConfirmedField": false,
+            "confirmedCouponCode": null,
+            "idempotencyKey": "b795c98e-fa51-4d6b-9845-bb417ec0efac",
+            "status": 200,
+            "couponReason": null
+          }
+        ],
+        "auth": [
+          {
+            "kind": "login",
+            "at": 3
+          }
+        ],
+        "couponLists": [],
+        "me": 1,
+        "sequence": 8
+      },
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP",
+        "couponCode": null,
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 0,
+        "totalCents": 3200
+      },
+      "ux": {
+        "log": [
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Boas-vindas\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-action \"Usar este cupom\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Cupom selecionado. O desconto será con",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-card__add \"Adicionar Sanduiche Simples ao pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\"",
+            "text": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-orderbar__btn \"1Ver sacolaR$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-order__cta \"ContinuarR$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Entre na sua conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__submit \"Entrar\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Acesso confirmado. Carregando os dados da sua conta…\"",
+            "text": "Acesso confirmado. Carregando os dados da sua conta…"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupon-refusal__why \"Não conseguimos conferir o cupom BEMVINDO1",
+            "text": "Não conseguimos conferir o cupom BEMVINDO10 agora."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": false,
+            "where": "p.shop-coupon-refusal__why \"Conferindo o cupom BEMVINDO10…\"",
+            "text": "Conferindo o cupom BEMVINDO10…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua con",
+            "text": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Fazer pedido·R$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "alert",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-sr \"Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta ",
+            "text": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado."
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-coupon-refusal__fix \"Remover cupom e fazer o pedido · R$ 32,00\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 32,00Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 32,00Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          }
+        ],
+        "maxToasts": 1
+      },
+      "runtimeErrors": [],
+      "confirmationTotal": "R$ 32,00",
+      "problems": []
+    },
+    {
+      "id": "B4-envio-422-com-motivo",
+      "title": "Cotacao aplica (conta por senha; telefone ja pediu), envio recusa 422 FIRST_ORDER_ONLY: saida ao lado do cupom, foco nela, pedido sem cupom",
+      "status": "PASS",
+      "shots": [
+        {
+          "name": "B4-01-revisao-aplicado",
+          "files": [
+            "B4-01-revisao-aplicado-claro.png",
+            "B4-01-revisao-aplicado-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "2",
+            "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+            "totalRow": "TotalR$ 22,40R$ 22,40",
+            "barButtons": [
+              {
+                "text": "Fazer pedido·R$ 22,40R$ 22,40",
+                "type": "submit",
+                "disabled": false
+              }
+            ],
+            "chip": "BEMVINDO10−R$ 9,60",
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "h1 \"Finalizar pedido\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B4-02-422-saida",
+          "files": [
+            "B4-02-422-saida-claro.png",
+            "B4-02-422-saida-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "2",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Fazer pedido·R$ 32,00R$ 32,00",
+                "type": "submit",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiCupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover"
+            ],
+            "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "button.shop-btn.shop-btn--primary.shop-coupon-refusal__fix \"Remover cupom e fazer o pedido · R$ 32,00\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B4-03-confirmacao-sem-cupom",
+          "files": [
+            "B4-03-confirmacao-sem-cupom-claro.png",
+            "B4-03-confirmacao-sem-cupom-escuro.png"
+          ],
+          "facts": {
+            "screen": "tracking",
+            "step": null,
+            "discountRow": null,
+            "totalRow": null,
+            "barButtons": [],
+            "chip": null,
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": null,
+            "toasts": [],
+            "focus": "body \"Pular para o conteúdoPedido enviadoCantina da EsquinaAguardando a loja confirmarAguardando\"",
+            "submitPresent": false
+          }
+        }
+      ],
+      "records": {
+        "afterWelcome": {
+          "screen": null,
+          "step": null,
+          "discountRow": null,
+          "totalRow": null,
+          "barButtons": [],
+          "chip": null,
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "",
+          "toasts": [
+            "Cupom selecionado. O desconto será conferido no fechamento."
+          ],
+          "focus": "body \"Pular para o conteúdoCantina da EsquinaCDCantina da EsquinaAberto agora25–40 minCDCantina \"",
+          "submitPresent": false
+        },
+        "bag": {
+          "screen": null,
+          "step": null,
+          "discountRow": "Cupom− R$ 9,60",
+          "totalRow": null,
+          "barButtons": [],
+          "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "body \"Pular para o conteúdoSua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Edita\"",
+          "submitPresent": false
+        },
+        "afterAuth": {
+          "screen": "checkout",
+          "step": "1",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Continuar·R$ 22,40R$ 22,40",
+              "type": "button",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "review": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "beforeSubmit": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "remediation": {
+          "ordersBefore": 1,
+          "card": "BEMVINDO10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiCupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover",
+          "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+          "focused": "shop-btn shop-btn--primary shop-coupon-refusal__fix",
+          "focusedText": "Remover cupom e fazer o pedido · R$ 32,00",
+          "alert": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.",
+          "bar": [
+            "Fazer pedido·R$ 32,00R$ 32,00"
+          ],
+          "fixRect": {
+            "top": 329,
+            "bottom": 403,
+            "height": 74,
+            "vh": 844
+          }
+        }
+      },
+      "notes": [],
+      "ledger": {
+        "quotes": [
+          {
+            "at": 1,
+            "authorized": false,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 2,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 4,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 7,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 5,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 6,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 9,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": null,
+            "answeredAt": 10,
+            "applied": false,
+            "reason": null,
+            "status": 200
+          }
+        ],
+        "orders": [
+          {
+            "at": 8,
+            "authorized": true,
+            "quoteToken": "quality-quote-token-PICKUP+coupon:BEMVINDO10",
+            "tokenCoupon": "BEMVINDO10",
+            "hasConfirmedField": true,
+            "confirmedCouponCode": "BEMVINDO10",
+            "idempotencyKey": "feee2c01-178e-47d0-8092-c208b9945513",
+            "status": 422,
+            "couponReason": "FIRST_ORDER_ONLY"
+          },
+          {
+            "at": 11,
+            "authorized": true,
+            "quoteToken": "quality-quote-token-PICKUP",
+            "tokenCoupon": null,
+            "hasConfirmedField": false,
+            "confirmedCouponCode": null,
+            "idempotencyKey": "c1acbc4b-ff0f-4a58-96ae-29a0d41adb40",
+            "status": 200,
+            "couponReason": null
+          }
+        ],
+        "auth": [
+          {
+            "kind": "login",
+            "at": 3
+          }
+        ],
+        "couponLists": [],
+        "me": 1,
+        "sequence": 11
+      },
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP",
+        "couponCode": null,
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 0,
+        "totalCents": 3200
+      },
+      "ux": {
+        "log": [
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Boas-vindas\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-action \"Usar este cupom\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Cupom selecionado. O desconto será con",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-card__add \"Adicionar Sanduiche Simples ao pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\"",
+            "text": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-orderbar__btn \"1Ver sacolaR$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-order__cta \"ContinuarR$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Entre na sua conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__submit \"Entrar\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Acesso confirmado. Carregando os dados da sua conta…\"",
+            "text": "Acesso confirmado. Carregando os dados da sua conta…"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupon-refusal__why \"Não conseguimos conferir o cupom BEMVINDO1",
+            "text": "Não conseguimos conferir o cupom BEMVINDO10 agora."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": false,
+            "where": "p.shop-coupon-refusal__why \"Conferindo o cupom BEMVINDO10…\"",
+            "text": "Conferindo o cupom BEMVINDO10…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Fazer pedido·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "alert",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-sr \"Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta ",
+            "text": "Cupom BEMVINDO10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado."
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-coupon-refusal__fix \"Remover cupom e fazer o pedido · R$ 32,00\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 32,00Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 32,00Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          }
+        ],
+        "maxToasts": 1
+      },
+      "runtimeErrors": [],
+      "confirmationTotal": "R$ 32,00",
+      "problems": []
+    },
+    {
+      "id": "B5-envio-422-sem-motivo",
+      "title": "Cotacao aplica, envio recusa 422 SEM couponReason (cupom acabou entre a cotacao e o envio): frase generica, saida, pedido sem cupom",
+      "status": "PASS",
+      "shots": [
+        {
+          "name": "B5-01-422-generico",
+          "files": [
+            "B5-01-422-generico-claro.png",
+            "B5-01-422-generico-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "2",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Fazer pedido·R$ 32,00R$ 32,00",
+                "type": "submit",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10Não aplicadoConfira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido.Cupom BEMVINDO10 não aplicado. Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido. Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover"
+            ],
+            "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "button.shop-btn.shop-btn--primary.shop-coupon-refusal__fix \"Remover cupom e fazer o pedido · R$ 32,00\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B5-02-confirmacao-sem-cupom",
+          "files": [
+            "B5-02-confirmacao-sem-cupom-claro.png",
+            "B5-02-confirmacao-sem-cupom-escuro.png"
+          ],
+          "facts": {
+            "screen": "tracking",
+            "step": null,
+            "discountRow": null,
+            "totalRow": null,
+            "barButtons": [],
+            "chip": null,
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": null,
+            "toasts": [],
+            "focus": "body \"Pular para o conteúdoPedido enviadoCantina da EsquinaAguardando a loja confirmarAguardando\"",
+            "submitPresent": false
+          }
+        }
+      ],
+      "records": {
+        "afterWelcome": {
+          "screen": null,
+          "step": null,
+          "discountRow": null,
+          "totalRow": null,
+          "barButtons": [],
+          "chip": null,
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "",
+          "toasts": [
+            "Cupom selecionado. O desconto será conferido no fechamento."
+          ],
+          "focus": "body \"Pular para o conteúdoCantina da EsquinaCDCantina da EsquinaAberto agora25–40 minCDCantina \"",
+          "submitPresent": false
+        },
+        "bag": {
+          "screen": null,
+          "step": null,
+          "discountRow": "Cupom− R$ 9,60",
+          "totalRow": null,
+          "barButtons": [],
+          "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "body \"Pular para o conteúdoSua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Edita\"",
+          "submitPresent": false
+        },
+        "afterAuth": {
+          "screen": "checkout",
+          "step": "1",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Continuar·R$ 22,40R$ 22,40",
+              "type": "button",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [
+            "Conta criada. Use seu telefone e sua senha para entrar."
+          ],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "review": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "beforeSubmit": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "remediation": {
+          "ordersBefore": 1,
+          "card": "BEMVINDO10Não aplicadoConfira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido.Cupom BEMVINDO10 não aplicado. Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido. Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover",
+          "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+          "focused": "shop-btn shop-btn--primary shop-coupon-refusal__fix",
+          "focusedText": "Remover cupom e fazer o pedido · R$ 32,00",
+          "alert": "Cupom BEMVINDO10 não aplicado. Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido. Remova o cupom e envie de novo. Nada foi cobrado.",
+          "bar": [
+            "Fazer pedido·R$ 32,00R$ 32,00"
+          ],
+          "fixRect": {
+            "top": 371,
+            "bottom": 445,
+            "height": 74,
+            "vh": 844
+          }
+        }
+      },
+      "notes": [],
+      "ledger": {
+        "quotes": [
+          {
+            "at": 1,
+            "authorized": false,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 2,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 4,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 7,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 5,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 6,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 9,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": null,
+            "answeredAt": 10,
+            "applied": false,
+            "reason": null,
+            "status": 200
+          }
+        ],
+        "orders": [
+          {
+            "at": 8,
+            "authorized": true,
+            "quoteToken": "quality-quote-token-PICKUP+coupon:BEMVINDO10",
+            "tokenCoupon": "BEMVINDO10",
+            "hasConfirmedField": true,
+            "confirmedCouponCode": "BEMVINDO10",
+            "idempotencyKey": "1835537c-d4e5-4bc6-baf2-37d08a71fd7f",
+            "status": 422,
+            "couponReason": null
+          },
+          {
+            "at": 11,
+            "authorized": true,
+            "quoteToken": "quality-quote-token-PICKUP",
+            "tokenCoupon": null,
+            "hasConfirmedField": false,
+            "confirmedCouponCode": null,
+            "idempotencyKey": "00ca0aba-5e2d-4e33-bd9d-5874b64c0d79",
+            "status": 200,
+            "couponReason": null
+          }
+        ],
+        "auth": [
+          {
+            "kind": "register",
+            "at": 3
+          }
+        ],
+        "couponLists": [],
+        "me": 1,
+        "sequence": 11
+      },
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP",
+        "couponCode": null,
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 0,
+        "totalCents": 3200
+      },
+      "ux": {
+        "log": [
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Boas-vindas\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-action \"Usar este cupom\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Cupom selecionado. O desconto será con",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-card__add \"Adicionar Sanduiche Simples ao pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\"",
+            "text": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-orderbar__btn \"1Ver sacolaR$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-order__cta \"ContinuarR$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Entre na sua conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__guest \"Criar uma conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__submit \"Criar minha conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Acesso confirmado. Carregando os dados da sua conta…\"",
+            "text": "Acesso confirmado. Carregando os dados da sua conta…"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupon-refusal__why \"Não conseguimos conferir o cupom BEMVINDO1",
+            "text": "Não conseguimos conferir o cupom BEMVINDO10 agora."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Conta criada. Use seu telefone e sua s",
+            "text": "Conta criada. Use seu telefone e sua senha para entrar."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Conta criada. Use seu telefone e sua senha para entrar."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": false,
+            "where": "p.shop-coupon-refusal__why \"Conferindo o cupom BEMVINDO10…\"",
+            "text": "Conferindo o cupom BEMVINDO10…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Fazer pedido·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "alert",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-sr \"Cupom BEMVINDO10 não aplicado. Confira o código com a loja:",
+            "text": "Cupom BEMVINDO10 não aplicado. Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido. Remova o cupom e envie de novo. Nada foi cobrado."
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": false,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-coupon-refusal__fix \"Remover cupom e fazer o pedido · R$ 32,00\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 32,00Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 32,00Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          }
+        ],
+        "maxToasts": 1
+      },
+      "runtimeErrors": [],
+      "confirmationTotal": "R$ 32,00",
+      "problems": []
+    },
+    {
+      "id": "B6-conta-nova-logada-cupons",
+      "title": "Conta sem pedido, ja logada: Cupons mostra ELIGIBLE com Aplicar; aplica; pedido com desconto (sem passo de conta)",
+      "status": "PASS",
+      "shots": [
+        {
+          "name": "B6-01-cupons-conta-nova",
+          "files": [
+            "B6-01-cupons-conta-nova-claro.png",
+            "B6-01-cupons-conta-nova-escuro.png"
+          ],
+          "facts": {
+            "screen": "coupons",
+            "step": null,
+            "discountRow": null,
+            "totalRow": null,
+            "barButtons": [],
+            "chip": null,
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "button.is-active \"Cupons\"",
+            "submitPresent": false
+          }
+        },
+        {
+          "name": "B6-02-sacola-desconto",
+          "files": [
+            "B6-02-sacola-desconto-claro.png",
+            "B6-02-sacola-desconto-escuro.png"
+          ],
+          "facts": {
+            "screen": null,
+            "step": null,
+            "discountRow": "Cupom− R$ 9,60",
+            "totalRow": null,
+            "barButtons": [],
+            "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [
+              "Cupom BEMVINDO10 aplicado nesta cotação."
+            ],
+            "focus": "body \"Pular para o conteúdoSua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Edita\"",
+            "submitPresent": false
+          }
+        },
+        {
+          "name": "B6-03-revisao",
+          "files": [
+            "B6-03-revisao-claro.png",
+            "B6-03-revisao-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "2",
+            "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+            "totalRow": "TotalR$ 22,40R$ 22,40",
+            "barButtons": [
+              {
+                "text": "Fazer pedido·R$ 22,40R$ 22,40",
+                "type": "submit",
+                "disabled": false
+              }
+            ],
+            "chip": "BEMVINDO10−R$ 9,60",
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "h1 \"Finalizar pedido\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B6-04-confirmacao",
+          "files": [
+            "B6-04-confirmacao-claro.png",
+            "B6-04-confirmacao-escuro.png"
+          ],
+          "facts": {
+            "screen": "tracking",
+            "step": null,
+            "discountRow": null,
+            "totalRow": null,
+            "barButtons": [],
+            "chip": null,
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": null,
+            "toasts": [],
+            "focus": "body \"Pular para o conteúdoPedido enviadoCantina da EsquinaAguardando a loja confirmarAguardando\"",
+            "submitPresent": false
+          }
+        }
+      ],
+      "records": {
+        "bag": {
+          "screen": null,
+          "step": null,
+          "discountRow": "Cupom− R$ 9,60",
+          "totalRow": null,
+          "barButtons": [],
+          "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [
+            "Cupom BEMVINDO10 aplicado nesta cotação."
+          ],
+          "focus": "body \"Pular para o conteúdoSua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Edita\"",
+          "submitPresent": false
+        },
+        "review": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "beforeSubmit": {
+          "screen": "checkout",
+          "step": "2",
+          "discountRow": "Desconto · BEMVINDO10-R$ 9,60",
+          "totalRow": "TotalR$ 22,40R$ 22,40",
+          "barButtons": [
+            {
+              "text": "Fazer pedido·R$ 22,40R$ 22,40",
+              "type": "submit",
+              "disabled": false
+            }
+          ],
+          "chip": "BEMVINDO10−R$ 9,60",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        }
+      },
+      "notes": [],
+      "ledger": {
+        "quotes": [
+          {
+            "at": 2,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 3,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          }
+        ],
+        "orders": [
+          {
+            "at": 4,
+            "authorized": true,
+            "quoteToken": "quality-quote-token-PICKUP+coupon:BEMVINDO10",
+            "tokenCoupon": "BEMVINDO10",
+            "hasConfirmedField": true,
+            "confirmedCouponCode": "BEMVINDO10",
+            "idempotencyKey": "28d43628-7f85-419d-968d-6774112b5692",
+            "status": 200,
+            "couponReason": null
+          }
+        ],
+        "auth": [],
+        "couponLists": [
+          {
+            "authorized": true,
+            "at": 1
+          }
+        ],
+        "me": 1,
+        "sequence": 4
+      },
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP+coupon:BEMVINDO10",
+        "couponCode": "BEMVINDO10",
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 960,
+        "totalCents": 2240
+      },
+      "ux": {
+        "log": [
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Boas-vindas\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-welcome__later \"Agora não\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-card__add \"Adicionar Sanduiche Simples ao pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\"",
+            "text": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button \"Cupons\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupons__notice \"Buscando cupons da filial…\"",
+            "text": "Buscando cupons da filial…"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button \"Aplicar BEMVINDO10\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Cupom BEMVINDO10 aplicado nesta cotaçã",
+            "text": "Cupom BEMVINDO10 aplicado nesta cotação."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Cupom BEMVINDO10 aplicado nesta cotação."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-order__cta \"ContinuarR$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Fazer pedido·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "h2 \"Enviando seu pedido…\"",
+            "text": "Enviando seu pedido…"
+          },
+          {
+            "t": 4000,
+            "kind": "focus",
+            "target": "div.shop-payment-overlay__panel \"Enviando seu pedido…R$ 22,40Aguarde a resposta. Não feche esta página.\""
+          },
+          {
+            "t": 4000,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          }
+        ],
+        "maxToasts": 1
+      },
+      "runtimeErrors": [],
+      "confirmationTotal": "R$ 22,40",
+      "problems": []
+    },
+    {
+      "id": "B7-limite-por-cliente",
+      "title": "Conta logada que ja usou o cupom o maximo de vezes: lista e sacola com o motivo do limite",
+      "status": "PASS",
+      "shots": [
+        {
+          "name": "B7-01-cupons-limite",
+          "files": [
+            "B7-01-cupons-limite-claro.png",
+            "B7-01-cupons-limite-escuro.png"
+          ],
+          "facts": {
+            "screen": "coupons",
+            "step": null,
+            "discountRow": null,
+            "totalRow": null,
+            "barButtons": [],
+            "chip": null,
+            "refusalCards": [],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "button.is-active \"Cupons\"",
+            "submitPresent": false
+          }
+        }
+      ],
+      "records": {
+        "couponsScreen": [
+          {
+            "ineligible": false,
+            "reason": null,
+            "buttons": [
+              "Ver condições do cupom 10DO10",
+              "Aplicar 10DO10"
+            ]
+          },
+          {
+            "ineligible": true,
+            "reason": "Você já usou este cupom o máximo de vezes",
+            "buttons": [
+              "Ver condições do cupom BEMVINDO10"
+            ]
+          }
+        ]
+      },
+      "notes": [],
+      "ledger": {
+        "quotes": [],
+        "orders": [],
+        "auth": [],
+        "couponLists": [
+          {
+            "authorized": true,
+            "at": 1
+          }
+        ],
+        "me": 1,
+        "sequence": 1
+      },
+      "serverOrder": null,
+      "ux": {
+        "log": [
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Boas-vindas\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-welcome__later \"Agora não\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-card__add \"Adicionar Sanduiche Simples ao pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\"",
+            "text": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button \"Cupons\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupons__notice \"Buscando cupons da filial…\"",
+            "text": "Buscando cupons da filial…"
+          }
+        ],
+        "maxToasts": 0
+      },
+      "runtimeErrors": [],
+      "confirmationTotal": null,
+      "problems": []
+    },
+    {
+      "id": "B8-rede-cai-apos-login",
+      "title": "Cliente novo: depois do cadastro as duas cotacoes com a conta falham (503): o cupom fica 'conferindo'/'nao conseguimos conferir', nada sai; 'Conferir cupom' recupera",
+      "status": "FAILED",
+      "shots": [
+        {
+          "name": "B8-01-pos-cadastro-rede-caiu",
+          "files": [
+            "B8-01-pos-cadastro-rede-caiu-claro.png",
+            "B8-01-pos-cadastro-rede-caiu-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "1",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Continuar·R$ 32,00R$ 32,00",
+                "type": "button",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10SelecionadoConferindo o cupom BEMVINDO10…Remover"
+            ],
+            "fix": null,
+            "notes": [],
+            "errors": [],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [
+              "Conta criada. Use seu telefone e sua senha para entrar."
+            ],
+            "focus": "h1 \"Finalizar pedido\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B8-02-revisao-sem-veredito",
+          "files": [
+            "B8-02-revisao-sem-veredito-claro.png",
+            "B8-02-revisao-sem-veredito-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "1",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Continuar·R$ 32,00R$ 32,00",
+                "type": "button",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10SelecionadoNão conseguimos conferir o cupom BEMVINDO10 agora.Conferir cupomRemover"
+            ],
+            "fix": null,
+            "notes": [],
+            "errors": [
+              "Escolha se precisa de troco."
+            ],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "button.shop-btn.shop-btn--primary \"Continuar·R$ 32,00R$ 32,00\"",
+            "submitPresent": true
+          }
+        },
+        {
+          "name": "B8-ZZ-erro",
+          "files": [
+            "B8-ZZ-erro-claro.png",
+            "B8-ZZ-erro-escuro.png"
+          ],
+          "facts": {
+            "screen": "checkout",
+            "step": "1",
+            "discountRow": null,
+            "totalRow": "TotalR$ 32,00R$ 32,00",
+            "barButtons": [
+              {
+                "text": "Continuar·R$ 32,00R$ 32,00",
+                "type": "button",
+                "disabled": false
+              }
+            ],
+            "chip": null,
+            "refusalCards": [
+              "BEMVINDO10SelecionadoNão conseguimos conferir o cupom BEMVINDO10 agora.Conferir cupomRemover"
+            ],
+            "fix": null,
+            "notes": [],
+            "errors": [
+              "Escolha se precisa de troco."
+            ],
+            "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+            "toasts": [],
+            "focus": "button.shop-btn.shop-btn--primary \"Continuar·R$ 32,00R$ 32,00\"",
+            "submitPresent": true
+          }
+        }
+      ],
+      "records": {
+        "afterWelcome": {
+          "screen": null,
+          "step": null,
+          "discountRow": null,
+          "totalRow": null,
+          "barButtons": [],
+          "chip": null,
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "",
+          "toasts": [
+            "Cupom selecionado. O desconto será conferido no fechamento."
+          ],
+          "focus": "body \"Pular para o conteúdoCantina da EsquinaCDCantina da EsquinaAberto agora25–40 minCDCantina \"",
+          "submitPresent": false
+        },
+        "bag": {
+          "screen": null,
+          "step": null,
+          "discountRow": "Cupom− R$ 9,60",
+          "totalRow": null,
+          "barButtons": [],
+          "chip": "BEMVINDO10 aplicadoDesconto de R$ 9,60Remover",
+          "refusalCards": [],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "body \"Pular para o conteúdoSua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Edita\"",
+          "submitPresent": false
+        },
+        "afterAuth": {
+          "screen": "checkout",
+          "step": "1",
+          "discountRow": null,
+          "totalRow": "TotalR$ 32,00R$ 32,00",
+          "barButtons": [
+            {
+              "text": "Continuar·R$ 32,00R$ 32,00",
+              "type": "button",
+              "disabled": false
+            }
+          ],
+          "chip": null,
+          "refusalCards": [
+            "BEMVINDO10SelecionadoConferindo o cupom BEMVINDO10…Remover"
+          ],
+          "fix": null,
+          "notes": [],
+          "errors": [],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [
+            "Conta criada. Use seu telefone e sua senha para entrar."
+          ],
+          "focus": "h1 \"Finalizar pedido\"",
+          "submitPresent": true
+        },
+        "review": {
+          "screen": "checkout",
+          "step": "1",
+          "discountRow": null,
+          "totalRow": "TotalR$ 32,00R$ 32,00",
+          "barButtons": [
+            {
+              "text": "Continuar·R$ 32,00R$ 32,00",
+              "type": "button",
+              "disabled": false
+            }
+          ],
+          "chip": null,
+          "refusalCards": [
+            "BEMVINDO10SelecionadoNão conseguimos conferir o cupom BEMVINDO10 agora.Conferir cupomRemover"
+          ],
+          "fix": null,
+          "notes": [],
+          "errors": [
+            "Escolha se precisa de troco."
+          ],
+          "shellLive": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00.",
+          "toasts": [],
+          "focus": "button.shop-btn.shop-btn--primary \"Continuar·R$ 32,00R$ 32,00\"",
+          "submitPresent": true
+        },
+        "ordersBeforeRecheck": 0
+      },
+      "notes": [],
+      "error": "MENU_TAP_FAILED:.shop-coupon-refusal__retry[0]: elemento sem area visivel",
+      "ledger": {
+        "quotes": [
+          {
+            "at": 1,
+            "authorized": false,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 2,
+            "applied": true,
+            "reason": null,
+            "status": 200
+          },
+          {
+            "at": 4,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 7,
+            "applied": null,
+            "reason": null,
+            "status": 503
+          },
+          {
+            "at": 5,
+            "authorized": true,
+            "fulfillment": "PICKUP",
+            "couponCode": "BEMVINDO10",
+            "answeredAt": 6,
+            "applied": null,
+            "reason": null,
+            "status": 503
+          }
+        ],
+        "orders": [],
+        "auth": [
+          {
+            "kind": "register",
+            "at": 3
+          }
+        ],
+        "couponLists": [],
+        "me": 1,
+        "sequence": 7
+      },
+      "serverOrder": null,
+      "ux": {
+        "log": [
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint.shop-fulfillment__note--compact \"Retirada no balcão",
+            "text": "Retirada no balcão"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Boas-vindas\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-action \"Usar este cupom\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Cupom selecionado. O desconto será con",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Cupom selecionado. O desconto será conferido no fechamento."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-card__add \"Adicionar Sanduiche Simples ao pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "span.shop-card__inorder \"1 na sacola\"",
+            "text": "1 na sacola"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": "polite",
+            "inserted": false,
+            "where": "span.shop-sr \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\"",
+            "text": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-orderbar__btn \"1Ver sacolaR$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary.shop-order__cta \"ContinuarR$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 22,40R$ 22,40\"",
+            "text": "R$ 22,40R$ 22,40"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 22,40R$ 22,40\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "span.shop-sr \"Carregando\"",
+            "text": "Carregando"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Entre na sua conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__guest \"Criar uma conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "input \"\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-entry__submit \"Criar minha conta\""
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h2 \"Confirme para continuar\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Carregando a verificação…\"",
+            "text": "Carregando a verificação…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p \"Acesso confirmado. Carregando os dados da sua conta…\"",
+            "text": "Acesso confirmado. Carregando os dados da sua conta…"
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "h1 \"Finalizar pedido\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-field__hint \"Você busca no restaurante. Sem taxa.\"",
+            "text": "Você busca no restaurante. Sem taxa."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-coupon-refusal__why \"Não conseguimos conferir o cupom BEMVINDO1",
+            "text": "Não conseguimos conferir o cupom BEMVINDO10 agora."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "b \"1\"",
+            "text": "1"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "(aria-live)",
+            "live": "polite",
+            "inserted": true,
+            "where": "output \"R$ 32,00R$ 32,00\"",
+            "text": "R$ 32,00R$ 32,00"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": true,
+            "where": "div.shop-undo.shop-toast.is-ok \"Conta criada. Use seu telefone e sua s",
+            "text": "Conta criada. Use seu telefone e sua senha para entrar."
+          },
+          {
+            "t": 0,
+            "kind": "toast",
+            "text": "Conta criada. Use seu telefone e sua senha para entrar."
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": false,
+            "where": "p.shop-coupon-refusal__why \"Conferindo o cupom BEMVINDO10…\"",
+            "text": "Conferindo o cupom BEMVINDO10…"
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "status",
+            "live": null,
+            "inserted": false,
+            "where": "p.shop-coupon-refusal__why \"Não conseguimos conferir o cupom BEMVINDO1",
+            "text": "Não conseguimos conferir o cupom BEMVINDO10 agora."
+          },
+          {
+            "t": 0,
+            "kind": "focus",
+            "target": "button.shop-btn.shop-btn--primary \"Continuar·R$ 32,00R$ 32,00\""
+          },
+          {
+            "t": 0,
+            "kind": "live",
+            "role": "alert",
+            "live": null,
+            "inserted": true,
+            "where": "p.shop-error \"Escolha se precisa de troco.\"",
+            "text": "Escolha se precisa de troco."
+          }
+        ],
+        "maxToasts": 1
+      },
+      "runtimeErrors": [],
+      "confirmationTotal": null,
+      "problems": [
+        "ERRO MENU_TAP_FAILED:.shop-coupon-refusal__retry[0]: elemento sem area visivel"
+      ]
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "finishedAt": "2026-10-02T04:52:32.340Z"
+}

@@ -1,0 +1,238 @@
+TAP version 13
+# Subtest: toda folha da loja tem camada declarada no mapa deste teste
+ok 1 - toda folha da loja tem camada declarada no mapa deste teste
+  ---
+  duration_ms: 1.4057
+  type: 'test'
+  ...
+# Subtest: a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+ok 2 - a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+  ---
+  duration_ms: 25.3383
+  type: 'test'
+  ...
+# Subtest: cada folha esta INTEIRA dentro da sua camada
+ok 3 - cada folha esta INTEIRA dentro da sua camada
+  ---
+  duration_ms: 31.3182
+  type: 'test'
+  ...
+# Subtest: main.tsx importa shop-tokens.css antes de qualquer outra folha
+ok 4 - main.tsx importa shop-tokens.css antes de qualquer outra folha
+  ---
+  duration_ms: 4.6812
+  type: 'test'
+  ...
+# Subtest: nenhum font-size literal fora de shop-tokens.css
+ok 5 - nenhum font-size literal fora de shop-tokens.css
+  ---
+  duration_ms: 16.8898
+  type: 'test'
+  ...
+# Subtest: o orcamento de !important por folha esta congelado
+ok 6 - o orcamento de !important por folha esta congelado
+  ---
+  duration_ms: 12.39
+  type: 'test'
+  ...
+# Subtest: a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+ok 7 - a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+  ---
+  duration_ms: 2.1975
+  type: 'test'
+  ...
+# Subtest: texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+ok 8 - texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+  ---
+  duration_ms: 1.7142
+  type: 'test'
+  ...
+# Subtest: cursor de acao so em elemento que o TSX renderiza como controle
+ok 9 - cursor de acao so em elemento que o TSX renderiza como controle
+  ---
+  duration_ms: 46.7894
+  type: 'test'
+  ...
+# Subtest: todo piso de alvo da camada a11y le o pedido do componente
+ok 10 - todo piso de alvo da camada a11y le o pedido do componente
+  ---
+  duration_ms: 1.2992
+  type: 'test'
+  ...
+# Subtest: pedido de alvo maior que o piso viaja em --store-target-block
+ok 11 - pedido de alvo maior que o piso viaja em --store-target-block
+  ---
+  duration_ms: 35.5711
+  type: 'test'
+  ...
+# Subtest: os fontes reais: o programa renomeado compila, e so os objetos com chave-dado ficam inteiros
+ok 12 - os fontes reais: o programa renomeado compila, e so os objetos com chave-dado ficam inteiros
+  ---
+  duration_ms: 15227.9789
+  type: 'test'
+  ...
+# Subtest: os dicionarios da casca, catalogo e perfil renomeiam suas frases reais
+ok 13 - os dicionarios da casca, catalogo e perfil renomeiam suas frases reais
+  ---
+  duration_ms: 0.4765
+  type: 'test'
+  ...
+# Subtest: um renomeio incompleto e recusado: a referencia que ficou com o nome velho e erro de tipo
+ok 14 - um renomeio incompleto e recusado: a referencia que ficou com o nome velho e erro de tipo
+  ---
+  duration_ms: 11923.3139
+  type: 'test'
+  ...
+# Subtest: o analisador: todo uso que nao e `.chave` estatica deixa as chaves do objeto como estao
+ok 15 - o analisador: todo uso que nao e `.chave` estatica deixa as chaves do objeto como estao
+  ---
+  duration_ms: 1100.1655
+  type: 'test'
+  ...
+# Subtest: shortName: a, b, …, Z, aa, … — e nunca um nome de Object.prototype
+ok 16 - shortName: a, b, …, Z, aa, … — e nunca um nome de Object.prototype
+  ---
+  duration_ms: 1.9292
+  type: 'test'
+  ...
+# Subtest: a tela do portal desenhada pelos fontes renomeados e a mesma, byte a byte
+ok 17 - a tela do portal desenhada pelos fontes renomeados e a mesma, byte a byte
+  ---
+  duration_ms: 611.2294
+  type: 'test'
+  ...
+# Subtest: o dicionario da loja renomeado guarda os MESMOS valores, chave a chave
+ok 18 - o dicionario da loja renomeado guarda os MESMOS valores, chave a chave
+  ---
+  duration_ms: 380.6197
+  type: 'test'
+  ...
+# Subtest: no artefato: as chaves longas sairam do JS, e as chaves-dado continuam
+ok 19 - no artefato: as chaves longas sairam do JS, e as chaves-dado continuam
+  ---
+  duration_ms: 3.3175
+  type: 'test'
+  ...
+# Subtest: a product reward never discounts another product with the same subtotal
+ok 20 - a product reward never discounts another product with the same subtotal
+  ---
+  duration_ms: 1.8454
+  type: 'test'
+  ...
+# Subtest: percentual arredonda para BAIXO, como no servidor
+ok 21 - percentual arredonda para BAIXO, como no servidor
+  ---
+  duration_ms: 0.4495
+  type: 'test'
+  ...
+# Subtest: an automatic free shipping fallback does not accept an invalid typed code
+ok 22 - an automatic free shipping fallback does not accept an invalid typed code
+  ---
+  duration_ms: 2.2582
+  type: 'test'
+  ...
+# Subtest: a degraded coupon cannot crash a reduced basket or silently authorize its stale total
+ok 23 - a degraded coupon cannot crash a reduced basket or silently authorize its stale total
+  ---
+  duration_ms: 0.2749
+  type: 'test'
+  ...
+# Subtest: restore the known coupon rule only for the same degraded quote
+ok 24 - restore the known coupon rule only for the same degraded quote
+  ---
+  duration_ms: 0.3531
+  type: 'test'
+  ...
+# Subtest: o desconto nao passa da comida: a entrega continua sendo paga
+ok 25 - o desconto nao passa da comida: a entrega continua sendo paga
+  ---
+  duration_ms: 0.158
+  type: 'test'
+  ...
+# Subtest: frete gratis tira exatamente a taxa
+ok 26 - frete gratis tira exatamente a taxa
+  ---
+  duration_ms: 0.1864
+  type: 'test'
+  ...
+# Subtest: abaixo do piso, o desconto e zero — e a tela nao promete nada
+ok 27 - abaixo do piso, o desconto e zero — e a tela nao promete nada
+  ---
+  duration_ms: 0.1384
+  type: 'test'
+  ...
+# Subtest: o desconto acompanha a sacola sem pedir outra cotacao
+ok 28 - o desconto acompanha a sacola sem pedir outra cotacao
+  ---
+  duration_ms: 0.3573
+  type: 'test'
+  ...
+# Subtest: sem a regra, vale o valor congelado — o desconto nao some da tela
+ok 29 - sem a regra, vale o valor congelado — o desconto nao some da tela
+  ---
+  duration_ms: 0.4291
+  type: 'test'
+  ...
+# Subtest: cupom recusado nao desconta nada
+ok 30 - cupom recusado nao desconta nada
+  ---
+  duration_ms: 0.2101
+  type: 'test'
+  ...
+# Subtest: sem cotacao nenhuma, a conta e subtotal + taxa
+ok 31 - sem cotacao nenhuma, a conta e subtotal + taxa
+  ---
+  duration_ms: 0.1307
+  type: 'test'
+  ...
+# Subtest: total acima do teto monetario de entrada falha fechado
+ok 32 - total acima do teto monetario de entrada falha fechado
+  ---
+  duration_ms: 0.3098
+  type: 'test'
+  ...
+# Subtest: o campo do cupom so aparece quando o servidor devolve o eco
+ok 33 - o campo do cupom so aparece quando o servidor devolve o eco
+  ---
+  duration_ms: 0.1302
+  type: 'test'
+  ...
+# Subtest: public catalog accepts real values and a genuine empty branch
+ok 34 - public catalog accepts real values and a genuine empty branch
+  ---
+  duration_ms: 2.3027
+  type: 'test'
+  ...
+# Subtest: private fields and redemption counters cannot be projected accidentally
+ok 35 - private fields and redemption counters cannot be projected accidentally
+  ---
+  duration_ms: 0.5241
+  type: 'test'
+  ...
+# Subtest: invalid monetary value, coupon type, expiry, duplicated code or excessive catalog fails closed
+ok 36 - invalid monetary value, coupon type, expiry, duplicated code or excessive catalog fails closed
+  ---
+  duration_ms: 0.7298
+  type: 'test'
+  ...
+# Subtest: selected code never means applied; automatic fallback from another code does not qualify
+ok 37 - selected code never means applied; automatic fallback from another code does not qualify
+  ---
+  duration_ms: 0.3257
+  type: 'test'
+  ...
+# Subtest: expiry uses the branch timezone, and no expiry stays unpublished
+ok 38 - expiry uses the branch timezone, and no expiry stays unpublished
+  ---
+  duration_ms: 21.1881
+  type: 'test'
+  ...
+1..38
+# tests 38
+# suites 0
+# pass 38
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29898.2336

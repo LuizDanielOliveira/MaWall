@@ -1,0 +1,119 @@
+{
+  "generatedAt": "2026-10-01T01:55:17.805Z",
+  "version": "1.162.0",
+  "network": "unshare user+net namespace; no network interface enabled",
+  "rules": "unchanged repository local rules",
+  "cases": [
+    {
+      "kind": "positive",
+      "exit": 1,
+      "error": null,
+      "files": 1,
+      "scannedPaths": [
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx"
+      ],
+      "findings": [
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.javascript.no-dynamic-code-evaluation",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 4,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.javascript.no-dynamic-code-evaluation",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 5,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.web.no-untrusted-html-sinks",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 6,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.web.no-untrusted-html-sinks",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 7,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.react.no-dangerously-set-inner-html",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 8,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.node.no-disabled-tls-verification",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 11,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.node.no-disabled-tls-verification",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 12,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.node.no-child-process-exec",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 13,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.node.no-child-process-exec",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 14,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "security-staged-bootstrap-focus-address.mawall.node.no-child-process-shell",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/positive.tsx",
+          "line": 15,
+          "severity": "ERROR"
+        }
+      ],
+      "errors": [],
+      "matchedRuleCount": 6,
+      "passed": true,
+      "stderrBytes": 591,
+      "stderrSha256": "10ebc4b0a4054499058b64936b8e4af92988ba54953b02e6778b47ec74f8aecf"
+    },
+    {
+      "kind": "negative",
+      "exit": 0,
+      "error": null,
+      "files": 1,
+      "scannedPaths": [
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/fixtures/negative.tsx"
+      ],
+      "findings": [],
+      "errors": [],
+      "matchedRuleCount": 0,
+      "passed": true,
+      "stderrBytes": 588,
+      "stderrSha256": "872ac4fbe68b4edf953c10064e4ad884631a512435b3a11d891a596e702ddbf9"
+    },
+    {
+      "kind": "source",
+      "exit": 0,
+      "error": null,
+      "files": 6,
+      "scannedPaths": [
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/source/restaurant-os/apps/menu/css-cascade.test.mjs",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/source/restaurant-os/apps/menu/src/screens/AddressStep.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/source/restaurant-os/services/api/src/antifraud/captcha.config.spec.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/source/restaurant-os/services/api/src/antifraud/captcha.config.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/source/restaurant-os/services/api/src/antifraud/captcha.service.spec.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-bootstrap-focus-address/source/restaurant-os/services/api/src/antifraud/captcha.service.ts"
+      ],
+      "findings": [],
+      "errors": [],
+      "matchedRuleCount": 0,
+      "passed": true,
+      "stderrBytes": 1366,
+      "stderrSha256": "3f626c8135d053c9bdb6e7b421567a27cb29c5f2bce7be43fd400e0e242772a1"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+TAP version 13
+# Subtest: toda folha da loja tem camada declarada no mapa deste teste
+ok 1 - toda folha da loja tem camada declarada no mapa deste teste
+  ---
+  duration_ms: 1.2678
+  type: 'test'
+  ...
+# Subtest: a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+ok 2 - a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+  ---
+  duration_ms: 16.9781
+  type: 'test'
+  ...
+# Subtest: cada folha esta INTEIRA dentro da sua camada
+ok 3 - cada folha esta INTEIRA dentro da sua camada
+  ---
+  duration_ms: 24.4683
+  type: 'test'
+  ...
+# Subtest: main.tsx importa shop-tokens.css antes de qualquer outra folha
+ok 4 - main.tsx importa shop-tokens.css antes de qualquer outra folha
+  ---
+  duration_ms: 3.9707
+  type: 'test'
+  ...
+# Subtest: nenhum font-size literal fora de shop-tokens.css
+ok 5 - nenhum font-size literal fora de shop-tokens.css
+  ---
+  duration_ms: 17.2666
+  type: 'test'
+  ...
+# Subtest: o orcamento de !important por folha esta congelado
+ok 6 - o orcamento de !important por folha esta congelado
+  ---
+  duration_ms: 15.7656
+  type: 'test'
+  ...
+# Subtest: a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+ok 7 - a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+  ---
+  duration_ms: 3.8459
+  type: 'test'
+  ...
+# Subtest: texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+ok 8 - texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+  ---
+  duration_ms: 3.058
+  type: 'test'
+  ...
+# Subtest: cursor de acao so em elemento que o TSX renderiza como controle
+ok 9 - cursor de acao so em elemento que o TSX renderiza como controle
+  ---
+  duration_ms: 42.9112
+  type: 'test'
+  ...
+# Subtest: todo piso de alvo da camada a11y le o pedido do componente
+ok 10 - todo piso de alvo da camada a11y le o pedido do componente
+  ---
+  duration_ms: 1.2102
+  type: 'test'
+  ...
+# Subtest: pedido de alvo maior que o piso viaja em --store-target-block
+ok 11 - pedido de alvo maior que o piso viaja em --store-target-block
+  ---
+  duration_ms: 30.3224
+  type: 'test'
+  ...
+# Subtest: the home cover stays still inside its hero while the page scrolls
+ok 12 - the home cover stays still inside its hero while the page scrolls
+  ---
+  duration_ms: 94.1946
+  type: 'test'
+  ...
+# Subtest: home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+ok 13 - home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+  ---
+  duration_ms: 64.9196
+  type: 'test'
+  ...
+# Subtest: closed home separates the real next opening from the heading and schedules only when permitted
+ok 14 - closed home separates the real next opening from the heading and schedules only when permitted
+  ---
+  duration_ms: 165.4644
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3025.0949

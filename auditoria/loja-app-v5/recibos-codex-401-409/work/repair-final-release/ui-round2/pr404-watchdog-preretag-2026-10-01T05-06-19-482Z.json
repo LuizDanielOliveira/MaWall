@@ -1,0 +1,77 @@
+{
+  "generatedAt": "2026-10-01T05:06:10.407Z",
+  "worker": "mawall-external-watchdog",
+  "environment": "production",
+  "namespaceId": "71b844ca77a84ff59e50ea7ca49c4310",
+  "mutations": 0,
+  "docs": [
+    "https://developers.cloudflare.com/kv/reference/kv-commands/#kv-key-get",
+    "https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency"
+  ],
+  "status": "INCOMPLETE_INSPECT_FRESHNESS_AND_RELEASE",
+  "targetSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "retaggedAt": "2026-10-01T02:15:41.851Z",
+  "expectedServices": {
+    "restaurant-os-api": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "restaurant-os-web": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "restaurant-os-menu": "f394796ffe875050ef45f6826f1adc2f8e7083e2"
+  },
+  "observations": [
+    {
+      "key": "check:production:api-version",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T04:45:02.870Z",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "expectedSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "ageSeconds": 1267,
+      "afterRetag": true,
+      "currentIdentity": true,
+      "passed": true
+    },
+    {
+      "key": "check:production:api-fleet",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T04:45:02.870Z",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "expectedSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "ageSeconds": 1267,
+      "afterRetag": true,
+      "currentIdentity": true,
+      "passed": true
+    },
+    {
+      "key": "check:production:admin-version",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T04:30:00.585Z",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "expectedSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "ageSeconds": 2169,
+      "afterRetag": true,
+      "currentIdentity": true,
+      "passed": true
+    },
+    {
+      "key": "check:production:menu-version",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T04:30:00.585Z",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "expectedSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "ageSeconds": 2169,
+      "afterRetag": true,
+      "currentIdentity": true,
+      "passed": true
+    }
+  ],
+  "errors": [
+    {
+      "key": "release:production:first-seen",
+      "code": "KV_READ_OR_STATE_PROJECTION_FAILED"
+    }
+  ],
+  "limits": [
+    "Only the four release-bearing probe states and first-seen roster.",
+    "KV propagation can lag; an incomplete snapshot is not a definitive outage verdict.",
+    "Healthy unchanged states refresh at most hourly; afterRetag is required here to prove a post-retag observation.",
+    "No /metrics, synthetic/backup reads, alert sends, secret lookup or remote writes."
+  ]
+}

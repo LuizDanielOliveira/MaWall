@@ -1,0 +1,165 @@
+{
+  "kind": "public-store-settings-bounded-workspace-round4",
+  "recordedAt": "2026-10-01T10:46:53.3805693Z",
+  "status": "PASS_LOCAL_SOURCE_FROZEN_BROWSER_FIXTURE_VERIFIED",
+  "scope": "Only public-store settings. Other internal settings retain their existing navigation and layout.",
+  "modified": [
+    "restaurant-os/apps/web/src/components/settings/SettingsCenter.tsx",
+    "restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx",
+    "restaurant-os/apps/web/src/components/settings/StorefrontPanel.tsx",
+    "restaurant-os/apps/web/src/lib/storefront-setup.ts",
+    "restaurant-os/apps/web/src/lib/storefront-v5.behavior.test.mjs"
+  ],
+  "newFiles": [
+    "restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx",
+    "restaurant-os/apps/web/src/components/settings/storefront-workspace-layout.ts",
+    "restaurant-os/apps/web/src/components/settings/storefront-workspace.css",
+    "restaurant-os/apps/web/src/lib/storefront-workspace.behavior.test.mjs"
+  ],
+  "sources": [
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/SettingsCenter.tsx",
+      "bytes": 37104,
+      "sha256": "588cc6e3e5741f447b2a78319f0587bdcecad7d021a383f35f8b7f47e2d810c9"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx",
+      "bytes": 3757,
+      "sha256": "1464d82567c74cfe2bbdaf85b45a36b5e2fd5cd35448d7c289211de3c5bf38d2"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/StorefrontPanel.tsx",
+      "bytes": 64414,
+      "sha256": "4d3c56775df28bcfb50415c8f09233d32e1dc60414a71c926de59477e0c305cc"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/storefront-setup.ts",
+      "bytes": 986,
+      "sha256": "22a54e513324a8b65c1045908c7387e32d211a36354dfda3ead22757314eb86f"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/storefront-v5.behavior.test.mjs",
+      "bytes": 31471,
+      "sha256": "0434bf83ea8aa6b6500e89f8e6bd19c50d3ce55182408dbd94d0d577af2eb7b5"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx",
+      "bytes": 11209,
+      "sha256": "939716c19e85523a8b5ba5a6d35825da641b48756d51030efcd8d169ae8f4da7"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/storefront-workspace-layout.ts",
+      "bytes": 5509,
+      "sha256": "d59f337f70497c7489139d9f6acedb58ecda9595f8d8fbdb69a2527f6c29b2ab"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/storefront-workspace.css",
+      "bytes": 12007,
+      "sha256": "b3882f25e7913b48980490d72756fad696720878a17b26b293f450219283a00b"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/storefront-workspace.behavior.test.mjs",
+      "bytes": 17405,
+      "sha256": "50da029536b10f889363e87fd66d739e1bd3b858c0c9307a0071c884f9b8ffec"
+    }
+  ],
+  "behavior": {
+    "organization": "Five subjects, task selectors and bounded pages; every existing configuration remains reachable, including table QR, payments, media, campaigns and the 13-field Club banner editor.",
+    "state": "Mounted forms preserve drafts; native invalid fields and dynamic validation errors navigate to the relevant page; permissions and original settings-navigation guards are preserved.",
+    "height": "Page capacity uses actual viewport height and padding, including responsive shell reserve. Preferred label/control groups split only when their combined height cannot fit.",
+    "lists": "Pagination handles 100 products and 100 table QR entries; batched geometry avoids layout thrashing; each row page retains its record context.",
+    "media": "Artwork scales proportionally to the measured available height and QR printing restores the whole printable sheet.",
+    "noClipping": "No overflow:hidden or scroll container is used to hide excess settings controls. Excess content has reachable pages."
+  },
+  "checks": {
+    "DOM": {
+      "status": "PASS",
+      "passed": 60,
+      "failed": 0,
+      "log": "settings-final-dom.log",
+      "suites": [
+        "storefront-workspace",
+        "settings-section-navigation",
+        "storefront-v5",
+        "storefront-admin",
+        "storefront-auth-transition"
+      ]
+    },
+    "focusedESLint": {
+      "status": "PASS",
+      "log": "settings-final-eslint.log",
+      "files": 6
+    },
+    "webBuild": {
+      "status": "PASS",
+      "log": "settings-web-build-final.log",
+      "typecheck": "tsc-b included in complete web build",
+      "node": "22.23.3",
+      "externalActions": false,
+      "dependencyInstalls": false
+    }
+  },
+  "browser": {
+    "executor": "Parent agent /root using the browser UI; no CUA performed by this subagent.",
+    "fixtureUrl": "http://127.0.0.1:3091/app/settings/storefront",
+    "fixture": "Real StorefrontPanel, Workspace, forms and styles; local fake API, owner session/provider and simplified app shell. Local mutations only.",
+    "certifiedArtifacts": [
+      {
+        "file": "settings-browser-1366x768.json",
+        "pages": 109,
+        "viewport": "1366x768",
+        "documentOverflow": 0,
+        "outsideControls": 0,
+        "oversize": 0
+      },
+      {
+        "file": "settings-browser-desktop-final.json",
+        "pages": 253,
+        "viewports": [
+          "1366x768",
+          "1366x600"
+        ],
+        "documentOverflow": 0,
+        "outsideControls": 0,
+        "oversize": 0
+      },
+      {
+        "file": "settings-club-effective-200-percent.json",
+        "pages": 34,
+        "viewport": "683x384",
+        "documentOverflow": 0,
+        "outsideControls": 0,
+        "oversize": 0,
+        "note": "Effective CSS viewport equivalent to 200% of 1366x768; not browser-native zoom certification."
+      },
+      {
+        "file": "settings-browser-resolved-320x600.json",
+        "pages": 435,
+        "viewport": "320x600",
+        "documentOverflow": 0,
+        "outsideControls": 0,
+        "oversize": 0,
+        "note": "Resolved final record including Diagnostic padding retest; supersedes previous historical guards."
+      }
+    ],
+    "parentConfirmedRetests": [
+      "All subjects at 320x600 after responsive and capacity fixes; 100 table QR entries remained reachable without stalling.",
+      "Club banner save, reload, restore defaults and blank required title navigates/focuses its correct page without document overflow.",
+      "Club artwork fits 61px usable height inside the 81px panel at 683x384."
+    ],
+    "historicalArtifacts": [
+      {
+        "file": "settings-browser-with-320.json",
+        "note": "571 pages; one old slug input clipping finding subsequently fixed and retested."
+      },
+      {
+        "file": "settings-browser-stable-320x600.json",
+        "note": "439 historical pages; 36 global diagnostic oversize flags came from hardcoded padding. Superseded by settings-browser-resolved-320x600.json: 435 final pages, zero issues."
+      }
+    ]
+  },
+  "limitations": [
+    "This is local source and fixture proof, not deployment or authenticated production certification.",
+    "Native browser zoom, live payment provider and device hardware are not certified by these checks."
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "dataSubjectSha256": "d9f07d4a793c0650c41e48e33fdedba7562a438af32c75eabcbe18ce97d2c09b",
+  "startedAt": "2026-10-01T01:11:35.7209345Z",
+  "command": "pnpm --filter api run lint",
+  "exit": 0,
+  "finishedAt": "2026-10-01T01:15:25.2967634Z",
+  "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\review-bonus-erasure-api-lint-canonical.log",
+  "script": "node --max-old-space-size=4096 ./scripts/lint-budget.mjs",
+  "budgetRaised": false,
+  "head": "736d2c870a086d73a0084616b53172025450fdf2",
+  "sourceEdited": false,
+  "node": "22.23.3",
+  "debt": 880,
+  "status": "PASS"
+}

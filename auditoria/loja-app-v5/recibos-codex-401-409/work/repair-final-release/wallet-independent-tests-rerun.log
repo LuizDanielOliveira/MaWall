@@ -1,0 +1,12 @@
+[Nest] 19124  - 30/09/2026, 20:56:54    WARN [PaymentChargesService] {"event":"card_charge_unknown_outcome","chargeRef":"a6b719f0eb094225fc5065dc","errorType":"Error","errorFingerprint":"0048910e3da279a28a84dbe6eecff4a19e7bd7a1cc6c4ac9a26ffc59a5e34154","consequencia":"a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta"}
+[Nest] 19124  - 30/09/2026, 20:56:54    WARN [PaymentChargesService] {"event":"card_charge_declined","chargeRef":"a6b719f0eb094225fc5065dc","reason":"CARD_DECLINED:INSUFFICIENT_FUNDS:cc_rejected_insufficient_amount"}
+[Nest] 19124  - 30/09/2026, 20:56:54    WARN [PaymentChargesService] {"event":"card_charge_unknown_outcome","chargeRef":"a6b719f0eb094225fc5065dc","errorType":"Error","errorFingerprint":"3acea88db731fe78fe988b46eba7d2dbfa4f32f3b49a9c3f9cb62aa122df2118","consequencia":"a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta"}
+[Nest] 19124  - 30/09/2026, 20:56:54    WARN [PaymentChargesService] {"event":"card_charge_amount_mismatch","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":10}
+[Nest] 19124  - 30/09/2026, 20:56:54    WARN [PaymentChargesService] {"event":"card_charge_amount_unreadable","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":null}
+[Nest] 19124  - 30/09/2026, 20:56:54    WARN [PaymentChargesService] {"event":"pix_charge_amount_mismatch","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":10}
+
+Test Suites: 4 passed, 4 total
+Tests:       60 passed, 60 total
+Snapshots:   0 total
+Time:        7.034 s, estimated 11 s
+Ran all test suites within paths "src/payments/mercadopago-wallet.client.spec.ts", "src/payments/card-charge-lifecycle.spec.ts", "src/public-store/public-order-wallet.spec.ts", "src/public-store/public-order-context.spec.ts".

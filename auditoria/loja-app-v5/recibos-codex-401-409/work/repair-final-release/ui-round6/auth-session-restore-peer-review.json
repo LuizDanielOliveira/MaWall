@@ -1,0 +1,34 @@
+{
+  "status": "READ_ONLY_PEER_REVIEW_PASS",
+  "timestampUtc": "2026-10-01T12:48:30.8021298Z",
+  "reviewer": "/root/settings_round4",
+  "scope": "AuthProvider bootstrap restore effect and its focused behavior tests",
+  "findings": [],
+  "sourceHashes": [
+    {
+      "path": "apps/web/src/auth/auth-context.tsx",
+      "sha256": "347ef04882b9e48daf4afb2026df2ddce6a476e6bbc4c61af7de9061659b312c"
+    },
+    {
+      "path": "apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+      "sha256": "71ac1c6d934479efdc0da9edcb62c6f5f520cab279c1459540c9577f79226981"
+    }
+  ],
+  "reviewed": [
+    "Fresh HTTP /me result confirms cookie identity only when epoch and captured phase/fingerprint/generation still match",
+    "A restore begun during cookie replacement remains unable to confirm it",
+    "Logout, expiry, login, MFA and replacement invalidate older bootstrap responses",
+    "Finally finishes initialization but preserves loading owned by a newer pending/uncertain login",
+    "Retained query-cache/user data and failed reads do not confirm authentication"
+  ],
+  "validation": {
+    "command": "Node 22.23.3 --test apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+    "tests": 19,
+    "passed": 19,
+    "failed": 0,
+    "environment": "Real React/AuthProvider/authorization-session/query isolation; HTTP boundary synthetic",
+    "browserOrDeploymentProof": false
+  },
+  "sourceEdits": false,
+  "dataOrBrowserMutations": false
+}

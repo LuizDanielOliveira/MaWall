@@ -1,0 +1,16 @@
+$ node --max-old-space-size=4096 ./scripts/lint-budget.mjs
+API lint gate (read-only)
+  @typescript-eslint/no-unsafe-argument: 112/112
+  @typescript-eslint/no-unsafe-member-access: 238/238
+  @typescript-eslint/require-await: 285/285
+  @typescript-eslint/no-unsafe-assignment: 155/155
+  @typescript-eslint/no-unsafe-call: 29/29
+  @typescript-eslint/no-unsafe-return: 38/38
+  @typescript-eslint/no-base-to-string: 21/21
+  @typescript-eslint/unbound-method: 0/0
+  @typescript-eslint/no-unused-vars: 1/1
+  @typescript-eslint/no-floating-promises: 0/0
+  @typescript-eslint/only-throw-error: 0/0
+  no-control-regex: 1/1
+  divida total: 880
+  status: PASS

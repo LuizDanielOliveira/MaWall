@@ -1,0 +1,8 @@
+{
+  "service": "restaurant-os-web",
+  "commit": "215a0044e9f8d19626a914d364605537f6f93940",
+  "builtAt": "2026-10-03T21:58:51.916Z",
+  "configFingerprint": "sha256:09a65ffe870b80bd"
+}
+
+HTTP 200

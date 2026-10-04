@@ -1,0 +1,160 @@
+{
+  "schema": "mawall-menu-deploy-recovery/1",
+  "startedAt": "2026-10-04T04:07:53.137Z",
+  "sourceSha": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+  "distribution": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\dist",
+  "proof": "Artefato construido, servidor de producao da loja (serve.mjs) trocando de dist na mesma porta e Chromium; backend dublado. A versao B e o mesmo build com os pedacos renomeados e outro builtAt.",
+  "cases": [
+    {
+      "id": "release-changed",
+      "title": "Aba aberta na versao A, deploy da B: o pedaco velho da 404, a pagina recarrega UMA vez e a sacola abre com o item",
+      "status": "PASS",
+      "problems": [],
+      "releaseA": "2026-10-04T03:41:18.816Z",
+      "linesBefore": 1,
+      "outcome": "cart",
+      "finalOutcome": "cart",
+      "reloads": 1,
+      "chunkResponses": [
+        {
+          "url": "/assets/CartScreen-aO69n1GB.js",
+          "status": 404
+        },
+        {
+          "url": "/assets/CartScreen-aO69n1GBN.js",
+          "status": 200
+        }
+      ],
+      "screen": {
+        "url": "/pedir/quality-storefront/sacola",
+        "builtAt": "2026-10-04T04:08:53.288Z",
+        "reloadMark": "2026-10-04T04:08:53.288Z",
+        "cartLines": 1,
+        "cartEmpty": false,
+        "cartText": "Sua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Editar1Adicionar mais itensSubtotalR$ 32,00Retirada no balcãoR$ 0,00TotalR$ 32,00R$ 32,00ContinuarR$ 32,00R$ 32,00",
+        "failureText": null,
+        "reloadButton": false,
+        "runtimeErrors": []
+      },
+      "navigations": [
+        "http://127.0.0.1:49876/pedir/quality-storefront",
+        "http://127.0.0.1:49876/pedir/quality-storefront/sacola"
+      ]
+    },
+    {
+      "id": "release-changed-broken",
+      "title": "Deploy da B SEM o pedaco da sacola: uma recarga so (nenhum laco) e a tela de falha com Recarregar",
+      "status": "PASS",
+      "problems": [],
+      "releaseA": "2026-10-04T03:41:18.816Z",
+      "linesBefore": 1,
+      "outcome": "failure-screen",
+      "finalOutcome": "failure-screen",
+      "reloads": 1,
+      "chunkResponses": [
+        {
+          "url": "/assets/CartScreen-aO69n1GB.js",
+          "status": 404
+        },
+        {
+          "url": "/assets/CartScreen-aO69n1GBN.js",
+          "status": 404
+        },
+        {
+          "url": "/assets/CartScreen-aO69n1GBN.js?mawall_retry=1",
+          "status": 404
+        }
+      ],
+      "screen": {
+        "url": "/pedir/quality-storefront/sacola",
+        "builtAt": "2026-10-04T04:08:53.288Z",
+        "reloadMark": "2026-10-04T04:08:53.288Z",
+        "cartLines": 0,
+        "cartEmpty": false,
+        "cartText": null,
+        "failureText": "Não conseguimos abrir esta etapaA loja foi atualizada ou a conexão oscilou. Sua sacola está guardada.RecarregarTentar novamenteVoltar ao cardápioVersão c5dbbc63f348 · referência dc52baa5",
+        "reloadButton": true,
+        "runtimeErrors": []
+      },
+      "navigations": [
+        "http://127.0.0.1:61018/pedir/quality-storefront",
+        "http://127.0.0.1:61018/pedir/quality-storefront/sacola"
+      ]
+    },
+    {
+      "id": "same-release-transient",
+      "title": "Mesma versao, a primeira busca do pedaco falha na rede: uma nova tentativa com URL nova abre a sacola, sem recarregar",
+      "status": "PASS",
+      "problems": [],
+      "releaseA": "2026-10-04T03:41:18.816Z",
+      "linesBefore": 1,
+      "outcome": "cart",
+      "finalOutcome": "cart",
+      "reloads": 0,
+      "chunkResponses": [
+        {
+          "url": "/assets/CartScreen-aO69n1GB.js",
+          "status": "failed-by-gate"
+        },
+        {
+          "url": "/assets/CartScreen-aO69n1GB.js?mawall_retry=1",
+          "status": 200
+        }
+      ],
+      "screen": {
+        "url": "/pedir/quality-storefront/sacola",
+        "builtAt": "2026-10-04T03:41:18.816Z",
+        "reloadMark": null,
+        "cartLines": 1,
+        "cartEmpty": false,
+        "cartText": "Sua sacolaCantina da Esquina · 1 itemSSSanduiche SimplesR$ 32,00Editar1Adicionar mais itensSubtotalR$ 32,00Retirada no balcãoR$ 0,00TotalR$ 32,00R$ 32,00ContinuarR$ 32,00R$ 32,00",
+        "failureText": null,
+        "reloadButton": false,
+        "runtimeErrors": []
+      },
+      "navigations": [
+        "http://127.0.0.1:52392/pedir/quality-storefront"
+      ]
+    },
+    {
+      "id": "checkout-captcha",
+      "title": "Loja com CAPTCHA no envio: fechamento preenchido na A, deploy da B, Fazer pedido: o CAPTCHA ja estava carregado, o pedido sai UMA vez, sem tela de falha e sem Sair do site?",
+      "status": "PASS",
+      "problems": [],
+      "releaseA": "2026-10-04T03:41:18.816Z",
+      "prefetched": true,
+      "outcome": "done",
+      "reloads": 0,
+      "captchaResponses": [
+        {
+          "url": "/assets/CaptchaDialog-CwwTrmKS.js",
+          "status": 200,
+          "afterDeploy": false
+        }
+      ],
+      "dialogs": [],
+      "screen": {
+        "url": "/pedir/quality-storefront/p/quality-tracking-token",
+        "done": true,
+        "failureText": null,
+        "orders": 1,
+        "runtimeErrors": []
+      },
+      "navigations": [
+        "http://127.0.0.1:61189/pedir/quality-storefront"
+      ]
+    }
+  ],
+  "newRelease": {
+    "cartChunk": "CartScreen-aO69n1GBN.js",
+    "renamed": 53
+  },
+  "brokenRelease": {
+    "cartChunk": "CartScreen-aO69n1GBN.js",
+    "renamed": 53
+  },
+  "newBuiltAt": "2026-10-04T04:08:53.288Z",
+  "browser": "Chrome/154.0.8037.95",
+  "status": "PASS",
+  "finishedAt": "2026-10-04T04:08:06.554Z"
+}

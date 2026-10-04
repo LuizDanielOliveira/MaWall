@@ -1,0 +1,1 @@
+travas de producao: 10 alvos sob 7 paredes, em services/api/src/config/release-capabilities.ts e services/api/src/config/production-deploy-preflight.ts, todas com blocker registrado em docs/program/blockers.md

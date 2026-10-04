@@ -1,0 +1,26 @@
+{
+  "expectedMigrationDirectoryCount": 291,
+  "migrationHead": "20261001004000_customer_payment_profile",
+  "requiredMigrations": [
+    {
+      "name": "20260930230000_customer_verify_provider",
+      "checksum": "6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f"
+    },
+    {
+      "name": "20261001000500_customer_password_auth",
+      "checksum": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+    },
+    {
+      "name": "20261001002000_builder_size_pricing",
+      "checksum": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+    },
+    {
+      "name": "20261001003000_loyalty_reward_product",
+      "checksum": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+    },
+    {
+      "name": "20261001004000_customer_payment_profile",
+      "checksum": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+    }
+  ]
+}

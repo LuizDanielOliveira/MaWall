@@ -122,12 +122,27 @@ node scripts/package-mac.mjs   # ~10 min na primeira vez; sem pnpm install
 
 Tudo roda num contêiner `node:22-bookworm` fixado por digest, porque o `Electron.framework` é feito de links simbólicos que o disco do Windows não guarda: o app é copiado para o disco do contêiner e só os zips já conferidos voltam para `dist/`. Em ordem:
 
-1. Instala só `electron-builder` e `electron` nas versões do `package.json` (sem o binário Linux do Electron) e monta os dois `.app` (`--mac dir --arm64 --x64`), com o Electron 44.4.4 darwin baixado pelo electron-builder dos releases oficiais. `identity: null`: o electron-builder não assina. Os fuses são gravados sem `resetAdHocDarwinSignature`, que exigiria o `codesign` do macOS.
+1. Instala `electron-builder` e `electron` com `npm ci`, a partir do `package-lock.json` versionado em `build/mac-builder/` (sem o binário Linux do Electron), e monta os dois `.app` (`--mac dir --arm64 --x64`), com o Electron 44.4.4 darwin baixado pelo electron-builder dos releases oficiais. `identity: null`: o electron-builder não assina. Os fuses são gravados sem `resetAdHocDarwinSignature`, que exigiria o `codesign` do macOS.
 2. Assina cada `.app` ad-hoc e por inteiro (helpers, frameworks e binário principal) com o `rcodesign` 0.29.0 (apple-codesign), cujo SHA-256 fica fixado no script e é conferido com o checksum publicado no release. Sem hardened runtime, que com assinatura ad-hoc impediria o app de carregar os próprios frameworks.
 3. Zipa cada `.app` preservando os links: `MaWall-<versão>-macos-arm64.zip` e `MaWall-<versão>-macos-x64.zip`.
 4. Abre o zip de novo e confere a cópia aberta: árvore idêntica à assinada; todo Mach-O com assinatura ad-hoc válida e da arquitetura certa (o script refaz os hashes de cada página e slot, porque o `rcodesign verify` 0.29.0 tropeça no CMS vazio de toda assinatura ad-hoc); `CodeResources` arquivo a arquivo; `Info.plist` (macOS 13.0); integridade do `app.asar`; fuses. No chip Apple, uma assinatura quebrada vira "MaWall está danificado", sem "Abrir Mesmo Assim".
 
-Ficam em `dist/` os dois zips, `macos-release.json` (nome, bytes e SHA-256 de cada um) e `macos-build.json` (versões das ferramentas e o que foi conferido). O volume Docker `mawall-desktop-mac-cache` guarda os downloads para a próxima vez. `package:mac:dir` continua existindo para montar só os `.app`, sem assinar nem zipar.
+Ficam em `dist/` os dois zips, `macos-release.json` (nome, bytes e SHA-256 de cada um) e `macos-build.json` (versões das ferramentas, o SHA-256 do lockfile e o que foi conferido). O volume Docker `mawall-desktop-mac-cache` guarda os downloads para a próxima vez. `package:mac:dir` continua existindo para montar só os `.app`, sem assinar nem zipar.
+
+#### Ferramentas fixadas (`build/mac-builder/`)
+
+O `package.json` dessa pasta declara só `electron` e `electron-builder`, nas mesmas versões das `devDependencies` do app, e o `package-lock.json` fixa a árvore inteira: 283 pacotes, cada um com a URL do registro npm e a integridade sha512. Ela fica fora do workspace do pnpm porque o build roda com npm, no Linux do contêiner. O `package-mac.mjs` confere o par antes de subir o Docker: se o lockfile não fixar as versões do app, ele para e pede um lockfile novo. O teste `package.test.cjs` faz a mesma conferência.
+
+Ao subir o Electron ou o electron-builder no `package.json` do app, atualize também `build/mac-builder/package.json` e gere o lockfile de novo, na mesma imagem do build (PowerShell, na pasta `apps/desktop`):
+
+```powershell
+$img = 'node:22-bookworm@sha256:363e1587494626837fa7f9a23bdb453d13b0ff3c67c705c2805cfc69c2d2fad7'
+docker run --rm --mount "type=bind,source=$PWD\build\mac-builder,target=/work" `
+  --mount type=volume,source=mawall-desktop-mac-cache,target=/cache -w /work -e npm_config_cache=/cache/npm `
+  $img npm install --package-lock-only --no-audit --no-fund --ignore-scripts
+```
+
+O lockfile atual saiu desse comando em 03/10/2026, com o npm 10.9.9 da imagem e `--prefer-offline`, para reaproveitar os metadados que o build do beta.4 tinha deixado no cache. No mesmo contêiner, a árvore do `npm ci` saiu idêntica, pacote a pacote (caminho, nome e versão), à do comando antigo (`npm install` sem lockfile, com o mesmo cache): 283 pacotes, o mesmo número que o build do beta.4 instalou. Os zips do beta.4 não foram gerados de novo.
 
 O ícone do app sai de `assets/icon-mac.png` (1024 px, a arte de `icon.svg` na grade de ícones do macOS). O `package-mac.mjs` monta o `.icns` (16 a 1024 px, reduções pelo ImageMagick da imagem Docker) e o entrega pronto ao electron-builder: a partir de PNG, o electron-builder 26 baixaria um conversor à parte, e o build reprova qualquer download além dos zips do Electron. O ícone da barra de menus é `assets/trayTemplate.png` (16 px) e `@2x` (32 px). As três imagens saem de `node scripts/render-mac-assets.mjs`, só com Node, idênticas byte a byte a cada execução, e o script não roda nos testes. `Info.plist` recebe `LSMinimumSystemVersion` 13.0 e a categoria Negócios.
 

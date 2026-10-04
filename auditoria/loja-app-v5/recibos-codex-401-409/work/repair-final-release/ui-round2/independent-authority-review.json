@@ -1,0 +1,181 @@
+{
+  "atUtc": "2026-10-01T04:38:01.6219506Z",
+  "head": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "mode": "read-only review and local existing checks",
+  "sourceFiles": [
+    {
+      "path": "apps/menu/src/components/AccountClubInvitation.tsx",
+      "sha256": "f82eb7e7f6f53ff966ccdbea17d3a1f2d543ba693f7190584b1a359668812afd"
+    },
+    {
+      "path": "apps/menu/src/home-presentation.behavior.test.ts",
+      "sha256": "9749cd72ea55896a9485f7feffeccca527f7de56832db30c500f4929aeed1029"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/account-local.behavior.test.ts",
+      "sha256": "d5fe97a2e2f75c58dbfbfe65b291642221d9dd6cf041b7db84e5d81400d6172a"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "sha256": "523069a17e7351c1be92c6795bed70eae28aaf5b88e463619b7173ff531b5403"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/bank-confirmation.behavior.test.ts",
+      "sha256": "643a5764f6653c66d1524ab456d4a5c8c5c966ee2ca606c08665a41735cb7a27"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountLoyalty.tsx",
+      "sha256": "3520df0bca997d3f1658b67ea51cb00084fe8474a12b07fe235e6f2908d57f87"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CheckoutReview.tsx",
+      "sha256": "95138c1a3803b0df10fb9b61efdd5f3bdc837b8e077f285d3faaa8625d1a349e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CouponChip.tsx",
+      "sha256": "96230cc0a5fe4f28ceac95eb72363ada7dcb2957af51185bc27c9e88144da449"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/HomeContent.tsx",
+      "sha256": "29a7926ec2158ff42ead0e55e0c86a2dfd867a132442ee46e7350d1db645304e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/PaymentApproved.tsx",
+      "sha256": "0f5eda568a827ad2b6ab6b5ef087aad6dd5344b94133e11d9af5080dd75a0a18"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoreIdentity.tsx",
+      "sha256": "428ee8fdf143342aee796ac24d460335a53e7010be3ea9035022f009c498fff0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoryViewer.tsx",
+      "sha256": "370cc82d8f7ce45b1b3faa20e05d59d3c14a311e41ab35228fc20e74aee47ada"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/loyalty-account.behavior.test.ts",
+      "sha256": "68c2deb86f27f8280a3cf79451a8f8f52bd07d5663c7330fb1fa6dad18b73af0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/AccountScreen.tsx",
+      "sha256": "8beaf5e9314a9e80ede46ca5c4060e55c4a69d4136238443d12c8976fffca4d0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+      "sha256": "5d805f9668fe51ed31c322a2414292cece0a8336bcdf84715d4b6de9096afeb4"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CouponsScreen.tsx",
+      "sha256": "bd2a6d888b6d49487fb9b2b411bc23f0236e78c77446368a01ca4d61ad05188d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/FulfillmentPicker.tsx",
+      "sha256": "8ec23ee3e8c56497813af008df046fb4b86d5b2749997cd7a0541608c8368460"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/MenuScreen.tsx",
+      "sha256": "f61fdb3d5e28d0cc38d680d31e090f46c7da94c8567c422a52cca2b21048f307"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PixScreen.tsx",
+      "sha256": "7d65dd85572ef0b6788fc0b6bd36c010aa6e3c9879e7fa3d50fffd4d841dde43"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/RateScreen.tsx",
+      "sha256": "686bf5506745d916470a1f39bac6a8a953e1468a97f575779c76f353f3b2524f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/TrackingScreen.tsx",
+      "sha256": "abca81551829170b801c0d44988c1f3d34def76cea89d41a70a8b3c48e917b2c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "sha256": "bbd5a6faacf5093a4c30d228285994bb612a554e07193daa28c479776073a66d"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-account.css",
+      "sha256": "be7377867c028e76858074c3a09a4eac331ca3c36f3b50d3cb412e286235d3aa"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-app.css",
+      "sha256": "e57ea2cb35e478c41d2bcabe3a21c6fe84b6eac7340f32a0b4f9c481126ca5f8"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-catalog.css",
+      "sha256": "a19495a32955bcd196ddd8d966b8be357b63eecb12b2f13c1d9f129ef47e885e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-checkout-v5.css",
+      "sha256": "8d7b1b904a95216181187e39e4b952592b9b361457d656e6b0778a946a4e5b4f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-coupons.css",
+      "sha256": "dffcee8fd269b6352082c679ec2ae0a38d2d4d0ee3316fc8bbdf4a936ec88101"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-experience.css",
+      "sha256": "273e35d4bde28189ae78514365b63d3203cbbaa9d2aa88988d3a7cd1da56fb8f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-loyalty-account.css",
+      "sha256": "2a07b78d0cbe1e93d5124b91b752fed86c37febbf226042c9964677be201487e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-order.css",
+      "sha256": "5fa0163893d536fd5ebf4fab1319498381ce6d3f40ed4cebb951e39da16ac925"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-stories.css",
+      "sha256": "873c589fe5021fb2f4eb21cb23b1983f1edaa798d4511b2af76bf6da31a665b5"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/stories.behavior.test.ts",
+      "sha256": "8fbb708bcf6ff74e0f3bbd26a7f1a1f5829fd3db5c2a2d1bc0a1841d568ebb21"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/tracking-table.behavior.test.ts",
+      "sha256": "9dca6867249309941b6d8ea856d083725dc3d5e5af42f82ced9219d4d07daced"
+    }
+  ],
+  "findings": [],
+  "verdict": "PASS for reviewed authority contracts; visual/live PSP proof not covered",
+  "review": [
+    "onReselectDelivery routes only; goTo reads submissionLockedRef before address navigation",
+    "Selecting a new mode still invalidates quote/coupon through original changeFulfillment; reselecting DELIVERY preserves current draft",
+    "PAID overlay has server-status gate, non-financial one-shot timer with cleanup, pause, Escape and focus containment; background inert",
+    "Pix verify continues calling shared refresh only; original QR and copy remain in DoneScreen",
+    "3DS bank challenge and SecureFields/tokenization source unchanged",
+    "Account and Club presentation changes do not add phone-based lookup, disclose other profiles or infer points",
+    "Existing customer session, wallet ownership, marketing consent and erasure API wiring unchanged",
+    "No API/payments/money-core source changed in integrated diff"
+  ],
+  "checks": [
+    {
+      "log": "api-payment-freeze.log",
+      "command": "pnpm --filter api exec jest --config ./test/jest-unit.json --runInBand src/public-store/payment-rail-freeze",
+      "exit": 0,
+      "passed": 23
+    },
+    {
+      "passed": 94,
+      "cwd": "apps/menu",
+      "log": "menu-authority-contracts.log",
+      "command": "node --test ./payment-rail-freeze.test.mjs ./order-transaction-contract.test.mjs ./checkout-dispatch.behavior.test.mjs ./pix-resume-contract.test.mjs ./src/payment-status-contract.test.ts ./src/bank-confirmation.behavior.test.ts ./src/checkout-experience.behavior.test.ts ./src/customer-session.behavior.test.ts ./src/wallet.behavior.test.ts ./src/account-local.behavior.test.ts ./src/customer-account.behavior.test.ts ./src/loyalty-account.behavior.test.ts",
+      "includesMenuFreeze": 6,
+      "exit": 0
+    },
+    {
+      "log": "provider-goldens.log",
+      "command": "node ./services/api/scripts/check-provider-goldens.mjs",
+      "goldens": 36,
+      "exit": 0
+    }
+  ],
+  "limits": [
+    "No browser/build/deploy/Railway/provider request performed by reviewer",
+    "Source snapshot is shared working tree at recorded time; root owns final freeze",
+    "Approval background is tracking, not previous unmounted checkout",
+    "No brand/last4 is fabricated when DTO has no such fields",
+    "Prospective loyalty bonus not displayed without authority",
+    "Money-core full unit suite not rebuilt or rerun; financial pins and provider fixtures checked"
+  ]
+}

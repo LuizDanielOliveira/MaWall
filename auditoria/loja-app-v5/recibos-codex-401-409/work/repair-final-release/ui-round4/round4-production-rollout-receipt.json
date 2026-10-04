@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "round": 4,
+  "status": "DEPLOYED_AND_MONITORED",
+  "targetSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+  "generatedAt": "2026-10-01T11:34:53.066Z",
+  "sourceFreeze": {
+    "count": 63,
+    "snapshotDigest": "957987ce29f1e3dad0050b8c7da105958f6b3a414ca1e51384fd02521f0eeb34",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    }
+  },
+  "schemaContract": {
+    "count": 293,
+    "head": "20261001010000_loyalty_teaser_presentation",
+    "fingerprint": "sha256:d15736d98c1dd728",
+    "reviewedRequiredMigrationChecksumsConfirmed": true,
+    "databaseTotalMigrationCount": null
+  },
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "25ce77bf-b6cc-42f9-a4dd-349b22d0b5ab",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "deploymentId": "4510a1d9-2fde-4981-84c4-f1b12fb150bf",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "deploymentId": "d6e8ccf8-8190-4f67-99bd-b09efc27edd3",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "deploymentId": "264db91e-716c-49c5-9510-0ccd7e8ca0db",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "deploymentId": "dd3a26a1-e3ea-4c97-86e5-48f7c5ae2557",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "deploymentId": "2b3e2fee-8887-4fc3-97e6-dff9674589f4",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "deploymentId": "be60582c-cebc-41a2-af65-a2fd51c1c6c8",
+      "commit": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "status": "SUCCESS"
+    }
+  ],
+  "verifiedAt": "2026-10-01T11:21:04.225Z",
+  "autodeploy": {
+    "storefront": true,
+    "web": true,
+    "restoredAt": "2026-10-01T11:22:13.162Z",
+    "originalBaseline": "round4-frontend-autodeploy-baseline.json"
+  },
+  "watchdog": {
+    "versionId": "25ad4c5a-3386-4cfa-b11c-30f0bd9f11b9",
+    "retaggedAt": "2026-10-01T11:23:43.987Z",
+    "keepVarsPreserved": true,
+    "roster": {
+      "restaurant-os-api": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "restaurant-os-web": "35d1815fbd537c2f558a7761aa500e244e215344",
+      "restaurant-os-menu": "35d1815fbd537c2f558a7761aa500e244e215344"
+    },
+    "observedAt": "2026-10-01T11:33:11.623Z",
+    "observations": [
+      {
+        "key": "release:production:first-seen",
+        "releaseSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "firstSeenAt": "2026-10-01T11:26:04.516Z",
+        "services": {
+          "restaurant-os-api": "35d1815fbd537c2f558a7761aa500e244e215344",
+          "restaurant-os-web": "35d1815fbd537c2f558a7761aa500e244e215344",
+          "restaurant-os-menu": "35d1815fbd537c2f558a7761aa500e244e215344"
+        },
+        "currentRoster": true,
+        "afterRetag": true,
+        "transitionWindowOpen": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:api-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T11:26:04.516Z",
+        "releaseSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "expectedSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "ageSeconds": 427,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:api-fleet",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T11:26:04.516Z",
+        "releaseSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "expectedSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "ageSeconds": 427,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:admin-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T11:31:20.580Z",
+        "releaseSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "expectedSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "ageSeconds": 111,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      },
+      {
+        "key": "check:production:menu-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T11:31:20.580Z",
+        "releaseSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "expectedSha": "35d1815fbd537c2f558a7761aa500e244e215344",
+        "ageSeconds": 111,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true
+      }
+    ]
+  },
+  "manualBackendFallbacks": 0,
+  "postMergeOperationalWrites": 5,
+  "actionsDispatched": 0,
+  "secretsEmitted": false,
+  "evidence": [
+    "round4-executor-strict-schema-2026-10-01T11-19-26-646Z.json",
+    "round4-executor-deploy-frontends-2026-10-01T11-13-49-003Z.json",
+    "round4-executor-verify-release-2026-10-01T11-20-27-938Z.json",
+    "round4-executor-restore-frontends-2026-10-01T11-21-25-179Z.json",
+    "round4-executor-retag-watchdog-2026-10-01T11-22-32-287Z.json",
+    "round4-watchdog-readonly-2026-10-01T11-33-20-516Z.json"
+  ],
+  "limits": [
+    "This receipt covers deployment/schema/runtime and four normal cron release probes.",
+    "It does not certify a real Mercado Pago payment, 3DS, physical QR scan, waiter/salon notifications or production account persistence.",
+    "Branch catalog/QR/table enablement and the later inspector CSS fix are coordinated separately by the parent.",
+    "No Actions, forced cron, secret rotation or ambiguous mutation retry."
+  ]
+}

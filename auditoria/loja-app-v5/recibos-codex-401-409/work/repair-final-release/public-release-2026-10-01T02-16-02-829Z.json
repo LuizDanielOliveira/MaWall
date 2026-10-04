@@ -1,0 +1,43 @@
+{
+  "checkedAt": "2026-10-01T02:16:02.829Z",
+  "target": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "mutations": 0,
+  "probes": [
+    {
+      "name": "api-ready",
+      "status": 200,
+      "ready": true
+    },
+    {
+      "name": "menu",
+      "status": 200,
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "targetMatches": true
+    },
+    {
+      "name": "web",
+      "status": 200,
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "targetMatches": true
+    },
+    {
+      "name": "design",
+      "status": 200,
+      "capabilities": {
+        "coupon": true,
+        "addressMap": true,
+        "customerLogin": true,
+        "customerPasswordLogin": true,
+        "customerOtpLogin": false,
+        "reviews": true,
+        "loyalty": false,
+        "branches": false,
+        "couponsList": true,
+        "table": false
+      },
+      "captchaConfigured": true
+    }
+  ],
+  "publicReadsOkay": true,
+  "frontendTargetMatches": true
+}

@@ -1,0 +1,220 @@
+TAP version 13
+# Subtest: conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+ok 1 - conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+  ---
+  duration_ms: 240.062
+  type: 'test'
+  ...
+# Subtest: conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+ok 2 - conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+  ---
+  duration_ms: 123.7927
+  type: 'test'
+  ...
+# Subtest: restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+ok 3 - restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+  ---
+  duration_ms: 190.742
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 4 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 95.3463
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco, observação e agendamento em memória
+ok 5 - voltar do endereço preserva forma, troco, observação e agendamento em memória
+  ---
+  duration_ms: 289.1148
+  type: 'test'
+  ...
+# Subtest: entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+ok 6 - entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+  ---
+  duration_ms: 108.6608
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 7 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 443.4942
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 8 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 81.6897
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early and records presentation of the notice without inventing consent
+ok 9 - STEPS never submits early and records presentation of the notice without inventing consent
+  ---
+  duration_ms: 271.8491
+  type: 'test'
+  ...
+# Subtest: review omits when and its edit action when scheduling is disabled, preserving enabled scheduling
+ok 10 - review omits when and its edit action when scheduling is disabled, preserving enabled scheduling
+  ---
+  duration_ms: 103.6893
+  type: 'test'
+  ...
+# Subtest: required account gates step changes and synthetic submits before any card preparation or order command
+ok 11 - required account gates step changes and synthetic submits before any card preparation or order command
+  ---
+  duration_ms: 126.4605
+  type: 'test'
+  ...
+# Subtest: restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+ok 12 - restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+  ---
+  duration_ms: 141.5373
+  type: 'test'
+  ...
+# Subtest: a phone/password account without a profile name can order without borrowing a device name or inventing consent
+ok 13 - a phone/password account without a profile name can order without borrowing a device name or inventing consent
+  ---
+  duration_ms: 79.8492
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 14 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 435.0554
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 15 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 75.5373
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 16 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 74.9765
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 17 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 99.9919
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 18 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 30.7267
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 19 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 335.048
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 20 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 64.4967
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 21 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 142.9214
+  type: 'test'
+  ...
+# Subtest: native Continuar click cannot reuse the node to submit review or retain an old scroll position
+ok 22 - native Continuar click cannot reuse the node to submit review or retain an old scroll position
+  ---
+  duration_ms: 126.2667
+  type: 'test'
+  ...
+# Subtest: the home cover stays still inside its hero while the page scrolls
+ok 23 - the home cover stays still inside its hero while the page scrolls
+  ---
+  duration_ms: 81.2696
+  type: 'test'
+  ...
+# Subtest: compact home pickup hint keeps its full accessible text and leaves default checkout hints unchanged
+ok 24 - compact home pickup hint keeps its full accessible text and leaves default checkout hints unchanged
+  ---
+  duration_ms: 116.0656
+  type: 'test'
+  ...
+# Subtest: home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+ok 25 - home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+  ---
+  duration_ms: 63.1671
+  type: 'test'
+  ...
+# Subtest: closed home separates the real next opening from the heading and schedules only when permitted
+ok 26 - closed home separates the real next opening from the heading and schedules only when permitted
+  ---
+  duration_ms: 128.7791
+  type: 'test'
+  ...
+# Subtest: sem agendamento o corpo continua sendo o de sempre, byte a byte
+ok 27 - sem agendamento o corpo continua sendo o de sempre, byte a byte
+  ---
+  duration_ms: 12.3672
+  type: 'test'
+  ...
+# Subtest: com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta
+ok 28 - com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta
+  ---
+  duration_ms: 21.4121
+  type: 'test'
+  ...
+# Subtest: horario impossivel nao atravessa o envio por Enter
+ok 29 - horario impossivel nao atravessa o envio por Enter
+  ---
+  duration_ms: 1.0565
+  type: 'test'
+  ...
+# Subtest: o tombstone guarda o para-quando — e so ele, sem o QR
+ok 30 - o tombstone guarda o para-quando — e so ele, sem o QR
+  ---
+  duration_ms: 1.6295
+  type: 'test'
+  ...
+# Subtest: o tombstone gravado ANTES desta frente continua valendo
+ok 31 - o tombstone gravado ANTES desta frente continua valendo
+  ---
+  duration_ms: 0.5684
+  type: 'test'
+  ...
+# Subtest: agendamento corrompido no aparelho nao vira frase — o tombstone e podado
+ok 32 - agendamento corrompido no aparelho nao vira frase — o tombstone e podado
+  ---
+  duration_ms: 0.2758
+  type: 'test'
+  ...
+# Subtest: CONTRATO: o campo atravessa a costura que so roda com DOM
+ok 33 - CONTRATO: o campo atravessa a costura que so roda com DOM
+  ---
+  duration_ms: 2.1582
+  type: 'test'
+  ...
+# Subtest: CONTRATO: as TRES paredes da loja fechada cederam ao agendado
+ok 34 - CONTRATO: as TRES paredes da loja fechada cederam ao agendado
+  ---
+  duration_ms: 1.3601
+  type: 'test'
+  ...
+# Subtest: CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
+ok 35 - CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
+  ---
+  duration_ms: 1.3709
+  type: 'test'
+  ...
+1..35
+# tests 35
+# suites 0
+# pass 35
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5217.8386

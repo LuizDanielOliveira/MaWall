@@ -1,0 +1,66 @@
+[
+  {
+    "id": "1j-desktop-stepchip",
+    "chip": {
+      "text": "2Pagamento",
+      "numText": "2",
+      "after": "\" ·\"",
+      "display": "block",
+      "lineTops": [
+        32,
+        33
+      ],
+      "height": 37,
+      "width": 128
+    },
+    "oneLine": false
+  },
+  {
+    "id": "1y-paid-badge-390",
+    "badge": {
+      "text": "Pagamento aprovado",
+      "textLines": 1,
+      "iconBesideText": true,
+      "iconTop": 86,
+      "textTop": 83,
+      "badge": {
+        "x": 74,
+        "y": 76.1875,
+        "width": 180.328125,
+        "height": 33,
+        "top": 76.1875,
+        "right": 254.328125,
+        "bottom": 109.1875,
+        "left": 74
+      },
+      "scroll": {
+        "sw": 390,
+        "cw": 390
+      }
+    }
+  },
+  {
+    "id": "1y-paid-badge-360",
+    "badge": {
+      "text": "Pagamento aprovado",
+      "textLines": 1,
+      "iconBesideText": true,
+      "iconTop": 86,
+      "textTop": 83,
+      "badge": {
+        "x": 74,
+        "y": 76.1875,
+        "width": 180.328125,
+        "height": 33,
+        "top": 76.1875,
+        "right": 254.328125,
+        "bottom": 109.1875,
+        "left": 74
+      },
+      "scroll": {
+        "sw": 360,
+        "cw": 360
+      }
+    }
+  }
+]

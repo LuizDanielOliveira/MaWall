@@ -1,0 +1,2 @@
+[capacidade] OK — 20 capacidades declaradas nos 5 servicos que rodam o pre-deploy (api, kafka-consumer, worker, worker-analytics, worker-outbound).
+[capacidade] Lembrete honesto: isto prova a DECLARACAO, nao a variavel na Railway. Ninguem aqui fala com a Railway.

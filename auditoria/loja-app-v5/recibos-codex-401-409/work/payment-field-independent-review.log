@@ -1,0 +1,348 @@
+TAP version 13
+# Subtest: bank challenge exists only while pending and queries never approve a payment
+ok 1 - bank challenge exists only while pending and queries never approve a payment
+  ---
+  duration_ms: 153.8866
+  type: 'test'
+  ...
+# Subtest: approved animation advances once, supports pause for reading and clears its timer
+ok 2 - approved animation advances once, supports pause for reading and clears its timer
+  ---
+  duration_ms: 88.4464
+  type: 'test'
+  ...
+# Subtest: recusa do pedido remove o status de preparação ao liberar o formulário
+ok 3 - recusa do pedido remove o status de preparação ao liberar o formulário
+  ---
+  duration_ms: 564.2263
+  type: 'test'
+  ...
+# Subtest: token preparado apresenta espera neutra, sem anunciar aprovação financeira
+ok 4 - token preparado apresenta espera neutra, sem anunciar aprovação financeira
+  ---
+  duration_ms: 242.0341
+  type: 'test'
+  ...
+# Subtest: card choices follow the header and precede the 3D form without remounting secure fields
+ok 5 - card choices follow the header and precede the 3D form without remounting secure fields
+  ---
+  duration_ms: 260.9878
+  type: 'test'
+  ...
+# Subtest: new card requires all provider fields; status projection and CVV focus never tokenize
+ok 6 - new card requires all provider fields; status projection and CVV focus never tokenize
+  ---
+  duration_ms: 239.1114
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early, validates receive/payment and requires affirmative consent on review
+ok 7 - STEPS never submits early, validates receive/payment and requires affirmative consent on review
+  ---
+  duration_ms: 379.3432
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 8 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 594.4545
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 9 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 115.9852
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 10 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 98.1243
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 11 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 169.0611
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 12 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 28.0348
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 13 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 584.909
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 14 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 127.0651
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 15 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 237.9984
+  type: 'test'
+  ...
+# Subtest: o SDK nasce amarrado a chave publica DA CONTA QUE RECEBE
+ok 16 - o SDK nasce amarrado a chave publica DA CONTA QUE RECEBE
+  ---
+  duration_ms: 5.9997
+  type: 'test'
+  ...
+# Subtest: so o token sai: o pacote tem exatamente os sete campos do contrato
+ok 17 - so o token sai: o pacote tem exatamente os sete campos do contrato
+  ---
+  duration_ms: 1536.0618
+  type: 'test'
+  ...
+# Subtest: NENHUM digito do cartao atravessa o pacote que vai ao servidor
+ok 18 - NENHUM digito do cartao atravessa o pacote que vai ao servidor
+  ---
+  duration_ms: 1544.7153
+  type: 'test'
+  ...
+# Subtest: a bandeira vem do provedor, pelo BIN, e nunca de uma tabela nossa
+ok 19 - a bandeira vem do provedor, pelo BIN, e nunca de uma tabela nossa
+  ---
+  duration_ms: 1544.5068
+  type: 'test'
+  ...
+# (node:15396) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: emissor ausente vira null, e nao uma string vazia
+ok 20 - emissor ausente vira null, e nao uma string vazia
+  ---
+  duration_ms: 1545.6913
+  type: 'test'
+  ...
+# Subtest: sem bandeira resolvida NENHUM token e emitido
+ok 21 - sem bandeira resolvida NENHUM token e emitido
+  ---
+  duration_ms: 1.0382
+  type: 'test'
+  ...
+# Subtest: resolvePaymentMethod nao inventa nada quando o BIN nao veio
+ok 22 - resolvePaymentMethod nao inventa nada quando o BIN nao veio
+  ---
+  duration_ms: 0.4471
+  type: 'test'
+  ...
+# Subtest: tokenizacao que falha nao produz pacote nenhum
+ok 23 - tokenizacao que falha nao produz pacote nenhum
+  ---
+  duration_ms: 0.8353
+  type: 'test'
+  ...
+# Subtest: consulta de bandeira sem resposta termina sem emitir token ou cobrar
+ok 24 - consulta de bandeira sem resposta termina sem emitir token ou cobrar
+  ---
+  duration_ms: 1.0562
+  type: 'test'
+  ...
+# Subtest: consulta da bandeira visual também tem limite de espera
+ok 25 - consulta da bandeira visual também tem limite de espera
+  ---
+  duration_ms: 0.7077
+  type: 'test'
+  ...
+# Subtest: tokenização sem resposta permite retentativa e ignora resolve tardio
+ok 26 - tokenização sem resposta permite retentativa e ignora resolve tardio
+  ---
+  duration_ms: 1543.3169
+  type: 'test'
+  ...
+# Subtest: tokenização sem resposta permite retentativa e ignora reject tardio
+ok 27 - tokenização sem resposta permite retentativa e ignora reject tardio
+  ---
+  duration_ms: 1547.2631
+  type: 'test'
+  ...
+# Subtest: os tres campos seguros sobem nos contêineres pelo id combinado
+ok 28 - os tres campos seguros sobem nos contêineres pelo id combinado
+  ---
+  duration_ms: 1.292
+  type: 'test'
+  ...
+# Subtest: campo que nao sobe derruba os tres — e nao deixa iframe orfao
+ok 29 - campo que nao sobe derruba os tres — e nao deixa iframe orfao
+  ---
+  duration_ms: 0.2827
+  type: 'test'
+  ...
+# Subtest: CDN fora do ar: o carregador rejeita e libera a proxima tentativa
+ok 30 - CDN fora do ar: o carregador rejeita e libera a proxima tentativa
+  ---
+  duration_ms: 1.2996
+  type: 'test'
+  ...
+# Subtest: script que carrega INCOMPLETO nao vira SDK vazio
+ok 31 - script que carrega INCOMPLETO nao vira SDK vazio
+  ---
+  duration_ms: 0.3439
+  type: 'test'
+  ...
+# Subtest: rede que trava sem falhar tem teto: o carregador desiste
+ok 32 - rede que trava sem falhar tem teto: o carregador desiste
+  ---
+  duration_ms: 12.2334
+  type: 'test'
+  ...
+# Subtest: SDK ja presente resolve sem baixar nada
+ok 33 - SDK ja presente resolve sem baixar nada
+  ---
+  duration_ms: 0.349
+  type: 'test'
+  ...
+# Subtest: o perfil de dispositivo REAL atravessa: `armor.`, pontos e 231 caracteres
+ok 34 - o perfil de dispositivo REAL atravessa: `armor.`, pontos e 231 caracteres
+  ---
+  duration_ms: 0.423
+  type: 'test'
+  ...
+# Subtest: o perfil que chega ATRASADO ainda entra na cobranca
+ok 35 - o perfil que chega ATRASADO ainda entra na cobranca
+  ---
+  duration_ms: 15.5509
+  type: 'test'
+  ...
+# Subtest: o perfil que NUNCA vem nao segura a compra
+ok 36 - o perfil que NUNCA vem nao segura a compra
+  ---
+  duration_ms: 15.3223
+  type: 'test'
+  ...
+# Subtest: o que NAO tem forma de perfil continua virando null
+ok 37 - o que NAO tem forma de perfil continua virando null
+  ---
+  duration_ms: 9282.7963
+  type: 'test'
+  ...
+# Subtest: o cartao entra no corpo SEM tocar no comando congelado
+ok 38 - o cartao entra no corpo SEM tocar no comando congelado
+  ---
+  duration_ms: 0.6469
+  type: 'test'
+  ...
+# Subtest: snapshot corrompido nao vira JSON invalido em silencio
+ok 39 - snapshot corrompido nao vira JSON invalido em silencio
+  ---
+  duration_ms: 0.9365
+  type: 'test'
+  ...
+# Subtest: CONTRATO: so um arquivo desta loja pede um token ao provedor
+ok 40 - CONTRATO: so um arquivo desta loja pede um token ao provedor
+  ---
+  duration_ms: 9.4186
+  type: 'test'
+  ...
+# Subtest: CONTRATO: nada nesta loja tenta ler o numero do cartao
+ok 41 - CONTRATO: nada nesta loja tenta ler o numero do cartao
+  ---
+  duration_ms: 7.1046
+  type: 'test'
+  ...
+# Subtest: CONTRATO: o modulo do cartao nao registra, nao guarda e nao mede nada
+ok 42 - CONTRATO: o modulo do cartao nao registra, nao guarda e nao mede nada
+  ---
+  duration_ms: 1.6572
+  type: 'test'
+  ...
+# Subtest: CONTRATO: os campos do titular nao existem fora do formulario
+ok 43 - CONTRATO: os campos do titular nao existem fora do formulario
+  ---
+  duration_ms: 5.2273
+  type: 'test'
+  ...
+# Subtest: CONTRATO: o formulario de cartao nao pega emprestada a classe de outra tela
+ok 44 - CONTRATO: o formulario de cartao nao pega emprestada a classe de outra tela
+  ---
+  duration_ms: 4.6157
+  type: 'test'
+  ...
+# Subtest: CONTRATO: a CSP permite exatamente as origens que o SDK usa
+ok 45 - CONTRATO: a CSP permite exatamente as origens que o SDK usa
+  ---
+  duration_ms: 1.9776
+  type: 'test'
+  ...
+# Subtest: secure-field feedback exposes only validity/focus/edit flags and stops after destroy
+ok 46 - secure-field feedback exposes only validity/focus/edit flags and stops after destroy
+  ---
+  duration_ms: 0.9003
+  type: 'test'
+  ...
+# Subtest: wallet parser preserves only provider display fields and rejects malformed or unavailable cards
+ok 47 - wallet parser preserves only provider display fields and rejects malformed or unavailable cards
+  ---
+  duration_ms: 4.3478
+  type: 'test'
+  ...
+# Subtest: wallet commands send verified Bearer and the same explicit command key; never raw card fields
+ok 48 - wallet commands send verified Bearer and the same explicit command key; never raw card fields
+  ---
+  duration_ms: 24.788
+  type: 'test'
+  ...
+# Subtest: saved-card confirmation requires provider validity and does not tokenize; each submission obtains a fresh CVV token
+ok 49 - saved-card confirmation requires provider validity and does not tokenize; each submission obtains a fresh CVV token
+  ---
+  duration_ms: 438.2232
+  type: 'test'
+  ...
+# Subtest: a deferred SDK for merchant A cannot mount after the policy changes to merchant B
+ok 50 - a deferred SDK for merchant A cannot mount after the policy changes to merchant B
+  ---
+  duration_ms: 155.127
+  type: 'test'
+  ...
+# Subtest: a token response after card or merchant replacement is discarded
+ok 51 - a token response after card or merchant replacement is discarded
+  ---
+  duration_ms: 106.4233
+  type: 'test'
+  ...
+# Subtest: saving the filled card is opt-in, preserves fields, and never reuses its token for payment
+ok 52 - saving the filled card is opt-in, preserves fields, and never reuses its token for payment
+  ---
+  duration_ms: 67.1762
+  type: 'test'
+  ...
+# Subtest: unknown vault response stops payment and retries exactly the same save before a fresh charge token
+ok 53 - unknown vault response stops payment and retries exactly the same save before a fresh charge token
+  ---
+  duration_ms: 62.2566
+  type: 'test'
+  ...
+# Subtest: an account switch during vault save cannot issue a charge token or overwrite the new wallet
+ok 54 - an account switch during vault save cannot issue a charge token or overwrite the new wallet
+  ---
+  duration_ms: 75.0137
+  type: 'test'
+  ...
+# Subtest: a definitive pre-save rejection unlocks editing and clears consent without charging
+ok 55 - a definitive pre-save rejection unlocks editing and clears consent without charging
+  ---
+  duration_ms: 49.2132
+  type: 'test'
+  ...
+# Subtest: only explicit pre-save 400 verdicts release a vault command; provider 503 stays uncertain
+ok 56 - only explicit pre-save 400 verdicts release a vault command; provider 503 stays uncertain
+  ---
+  duration_ms: 1.0591
+  type: 'test'
+  ...
+1..56
+# tests 56
+# suites 0
+# pass 56
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18985.0286

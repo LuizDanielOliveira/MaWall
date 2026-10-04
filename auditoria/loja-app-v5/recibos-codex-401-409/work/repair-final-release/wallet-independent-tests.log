@@ -1,0 +1,19 @@
+FAIL src/public-store/public-order-context.service.spec.ts
+  ● Test suite failed to run
+
+    ENOENT: no such file or directory, open 'C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\public-store\public-order-context.service.spec.ts'
+
+      at runTestInternal (../../../node_modules/.pnpm/jest-runner@30.5.1_supports-color@10.2.2/node_modules/jest-runner/build/index.js:129:27)
+
+[Nest] 33656  - 30/09/2026, 20:55:35    WARN [PaymentChargesService] {"event":"card_charge_unknown_outcome","chargeRef":"a6b719f0eb094225fc5065dc","errorType":"Error","errorFingerprint":"0048910e3da279a28a84dbe6eecff4a19e7bd7a1cc6c4ac9a26ffc59a5e34154","consequencia":"a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta"}
+[Nest] 33656  - 30/09/2026, 20:55:35    WARN [PaymentChargesService] {"event":"card_charge_declined","chargeRef":"a6b719f0eb094225fc5065dc","reason":"CARD_DECLINED:INSUFFICIENT_FUNDS:cc_rejected_insufficient_amount"}
+[Nest] 33656  - 30/09/2026, 20:55:35    WARN [PaymentChargesService] {"event":"card_charge_unknown_outcome","chargeRef":"a6b719f0eb094225fc5065dc","errorType":"Error","errorFingerprint":"3acea88db731fe78fe988b46eba7d2dbfa4f32f3b49a9c3f9cb62aa122df2118","consequencia":"a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta"}
+[Nest] 33656  - 30/09/2026, 20:55:35    WARN [PaymentChargesService] {"event":"card_charge_amount_mismatch","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":10}
+[Nest] 33656  - 30/09/2026, 20:55:35    WARN [PaymentChargesService] {"event":"card_charge_amount_unreadable","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":null}
+[Nest] 33656  - 30/09/2026, 20:55:35    WARN [PaymentChargesService] {"event":"pix_charge_amount_mismatch","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":10}
+
+Test Suites: 1 failed, 3 passed, 4 total
+Tests:       45 passed, 45 total
+Snapshots:   0 total
+Time:        13.8 s
+Ran all test suites within paths "src/payments/mercadopago-wallet.client.spec.ts", "src/payments/card-charge-lifecycle.spec.ts", "src/public-store/public-order-wallet.spec.ts", "src/public-store/public-order-context.service.spec.ts".

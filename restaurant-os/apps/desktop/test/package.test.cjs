@@ -161,6 +161,41 @@ test('Mac build: unsigned app folders for Apple Silicon and Intel, macOS 13+, zi
   assert.equal(pkg.build.win.icon, 'assets/icon.ico');
 });
 
+test('Mac build tools come from the committed lockfile, pinned to the versions the app declares', () => {
+  // Por que: sem lockfile, cada build do Mac resolvia de novo ~280 pacotes do electron-builder,
+  // e dois zips da mesma versão podiam sair de ferramentas diferentes. O package-mac.mjs agora
+  // roda `npm ci` a partir de build/mac-builder; este teste segura o par manifesto/lockfile
+  // junto das devDependencies do app (quem sobe o Electron precisa gerar o lockfile de novo).
+  const dir = path.join(root, 'build/mac-builder');
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  const lock = JSON.parse(fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8'));
+  const pins = { electron: pkg.devDependencies.electron, 'electron-builder': pkg.devDependencies['electron-builder'] };
+  for (const pin of Object.values(pins)) assert.match(pin, /^\d+\.\d+\.\d+$/, 'exact versions only');
+  assert.equal(manifest.private, true);
+  assert.deepEqual(manifest.devDependencies, pins);
+  assert.equal(manifest.dependencies, undefined);
+  assert.equal(manifest.scripts, undefined, 'the tools manifest runs nothing of its own');
+  assert.equal(lock.lockfileVersion, 3);
+  assert.equal(lock.name, manifest.name);
+  assert.deepEqual(lock.packages[''].devDependencies, pins);
+  for (const [name, pin] of Object.entries(pins)) assert.equal(lock.packages[`node_modules/${name}`].version, pin, name);
+  // Cada pacote vem do registro público com integridade sha512: o `npm ci` confere o
+  // tarball contra ela e recusa qualquer troca.
+  const entries = Object.entries(lock.packages).filter(([key]) => key);
+  assert.ok(entries.length > 200, `${entries.length} packages: the whole electron-builder tree is locked`);
+  for (const [key, entry] of entries) {
+    assert.equal(entry.link, undefined, `${key}: no local links`);
+    assert.match(entry.resolved, /^https:\/\/registry\.npmjs\.org\//, key);
+    assert.match(entry.integrity, /^sha512-/, key);
+  }
+  // O script instala com `npm ci` daquela pasta e confere o par antes de subir o Docker.
+  const script = fs.readFileSync(path.join(root, 'scripts/package-mac.mjs'), 'utf8');
+  assert.match(script, /const BUILDER_DIR = 'build\/mac-builder';/);
+  assert.match(script, /run\('npm', \['ci', '--include=dev', '--no-audit', '--no-fund'\]/);
+  assert.doesNotMatch(script, /\['install'/, 'no unlocked npm install left');
+  assert.match(script, /async function host\(\) \{[\s\S]*?checkBuilderTools\(root, toolPins\(pkg\)\);[\s\S]*?spawnSync\('docker'/);
+});
+
 test('Mac menu bar icon is a template image: black with transparency only, 16 px plus @2x', () => {
   for (const [file, size] of [['assets/trayTemplate.png', 16], ['assets/trayTemplate@2x.png', 32]]) {
     assert.deepEqual(png(file), { magic: 0x89504e47, width: size, height: size, colorType: 6 }, file);

@@ -1,0 +1,26 @@
+{
+  "at": "2026-10-01T12:50:14.727Z",
+  "count": 8,
+  "executable": 7,
+  "byExtension": {
+    ".tsx": 5,
+    ".ts": 1,
+    ".mjs": 1,
+    ".md": 1
+  },
+  "untrackedCount": 350,
+  "allowedNewPresent": [
+    "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs"
+  ],
+  "untrackedOutsideSnapshot": 349,
+  "paths": [
+    "restaurant-os/apps/menu/src/App.tsx",
+    "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+    "restaurant-os/apps/menu/src/components/CartLines.tsx",
+    "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+    "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+    "restaurant-os/apps/web/src/auth/auth-context.tsx",
+    "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+    "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+  ]
+}

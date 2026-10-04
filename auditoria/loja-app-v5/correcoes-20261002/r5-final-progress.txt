@@ -1,0 +1,27 @@
+# Passos da prova final do fixer da R5 (proof.ps1), horario de Brasilia.
+== gate-local start 2026-10-04T00:26:01
+== gate-local exit=0 end 2026-10-04T00:54:37
+== menu-browser-beta start 2026-10-04T00:54:37
+== menu-browser-beta exit=0 end 2026-10-04T00:57:40
+== menu-browser-online start 2026-10-04T00:57:40
+== menu-browser-online exit=0 end 2026-10-04T01:01:26
+== menu-browser-public-link start 2026-10-04T01:01:26
+== menu-browser-public-link exit=0 end 2026-10-04T01:04:50
+== menu-message-states start 2026-10-04T01:04:50
+== menu-message-states exit=0 end 2026-10-04T01:06:38
+== menu-payment-recovery start 2026-10-04T01:06:38
+== menu-payment-recovery exit=0 end 2026-10-04T01:06:53
+== menu-coupon-journey start 2026-10-04T01:06:53
+== menu-coupon-journey exit=0 end 2026-10-04T01:07:53
+== menu-deploy-recovery start 2026-10-04T01:07:53
+== menu-deploy-recovery exit=0 end 2026-10-04T01:08:06
+== payment-rail-freeze start 2026-10-04T01:08:06
+== payment-rail-freeze exit=0 end 2026-10-04T01:08:06
+== synthetic-monitor start 2026-10-04T01:08:06
+== synthetic-monitor exit=0 end 2026-10-04T01:08:07
+== ux-probe start 2026-10-04T01:08:07
+== ux-probe exit=0 end 2026-10-04T01:10:18
+== web-browser-light start 2026-10-04T01:10:18
+== web-browser-light exit=0 end 2026-10-04T01:20:09
+== web-browser-dark start 2026-10-04T01:20:09
+== web-browser-dark exit=0 end 2026-10-04T01:29:58

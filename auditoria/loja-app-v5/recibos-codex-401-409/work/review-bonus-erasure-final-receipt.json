@@ -1,0 +1,47 @@
+{
+  "sourceStable": true,
+  "schemaChanged": false,
+  "hashes": [
+    {
+      "sha256": "d9f07d4a793c0650c41e48e33fdedba7562a438af32c75eabcbe18ce97d2c09b",
+      "path": "services/api/src/customers/data-subject.service.ts"
+    },
+    {
+      "sha256": "690de39c3a11bbe8ae45d1e563dcbedb48dac9bab49a257c0a409fde779e5a3e",
+      "path": "services/api/src/customers/store-customer-erasure-concurrency.integration.spec.ts"
+    },
+    {
+      "sha256": "eaa4127ac342bffd32b913998faebae3a8d7c54262bf758045f9bba955413af8",
+      "path": "services/api/src/public-store/customer/store-customer.integration.spec.ts"
+    },
+    {
+      "sha256": "44a5c95e9b5dd82dad84d4773dd757d82eb961f9d4aca21d055bd95b359aae0e",
+      "path": "services/api/src/public-store/customer/store-customer-account.service.spec.ts"
+    },
+    {
+      "sha256": "427f363c3034d69ef4a80ca054bd9d91a50eff6d66d18eb0e0f867d12a1cd1ea",
+      "path": "services/api/test/jest-integration.json"
+    },
+    {
+      "sha256": "bf740d4075ab48b6dff67ea24928953347e1c00903c3555d84f67358d0b436e7",
+      "path": "services/api/src/public-store/loyalty/loyalty.service.ts"
+    },
+    {
+      "sha256": "22596506d0c5d183a17a2008af197d54a58582a99d4603ff2ae49322f12c5051",
+      "path": "services/api/src/public-store/reviews/store-order-review.service.ts"
+    }
+  ],
+  "tests": {
+    "postgres43": 0,
+    "build": 0,
+    "tenantQueryScoping": 0,
+    "unit37": 0,
+    "specEmit": 0,
+    "focusedLint4": 0,
+    "integrationRegistration": 0,
+    "typecheck": 0
+  },
+  "observedHead": "736d2c870a086d73a0084616b53172025450fdf2",
+  "productionMutated": false,
+  "updatedAt": "2026-10-01T01:10:33.1647298Z"
+}

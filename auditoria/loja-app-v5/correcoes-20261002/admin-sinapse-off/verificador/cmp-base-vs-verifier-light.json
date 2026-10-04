@@ -1,0 +1,453 @@
+{
+  "base": 25,
+  "now": 25,
+  "onlyBase": [],
+  "onlyNow": [],
+  "identical": [
+    "short:/app/alerts",
+    "short:/app/bar",
+    "short:/app/floor",
+    "short:/app/kitchen",
+    "short:/app/overview"
+  ],
+  "changed": [
+    {
+      "key": "compact:/app/delivery",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width",
+        "visualAnchors[10]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width",
+        "visualAnchors[10]"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 49, received 48",
+        "+ visibleInteractiveCount expected 48, received 47"
+      ]
+    },
+    {
+      "key": "compact:/app/settings",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1792, received 1824",
+        "- visibleInteractiveCount expected 53, received 54",
+        "+ stableVisibleTextLengthBand expected 1760, received 1792",
+        "+ visibleInteractiveCount expected 52, received 53"
+      ]
+    },
+    {
+      "key": "compact:/app/settings/subscription",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1312, received 1344",
+        "- visibleInteractiveCount expected 39, received 40",
+        "+ stableVisibleTextLengthBand expected 1280, received 1312",
+        "+ visibleInteractiveCount expected 38, received 39"
+      ]
+    },
+    {
+      "key": "desktop:/app/delivery",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[7].rect4.width",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[7].rect4.width",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 49, received 48",
+        "+ visibleInteractiveCount expected 48, received 47"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1792, received 1824",
+        "- visibleInteractiveCount expected 53, received 54",
+        "+ stableVisibleTextLengthBand expected 1760, received 1792",
+        "+ visibleInteractiveCount expected 52, received 53"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings/subscription",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1312, received 1344",
+        "- visibleInteractiveCount expected 39, received 40",
+        "+ stableVisibleTextLengthBand expected 1280, received 1312",
+        "+ visibleInteractiveCount expected 38, received 39"
+      ]
+    },
+    {
+      "key": "mobile:/app/settings",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 46, received 29",
+        "- visualAnchors count expected 48, received 36.",
+        "+ visibleInteractiveCount expected 45, received 28",
+        "+ visualAnchors count expected 47, received 35."
+      ]
+    },
+    {
+      "key": "mobile:/app/settings/subscription",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 32, received 15",
+        "- visualAnchors count expected 48, received 32.",
+        "+ visibleInteractiveCount expected 31, received 14",
+        "+ visualAnchors count expected 47, received 31."
+      ]
+    },
+    {
+      "key": "short:/app/delivery",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[3].rect4.height",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[3].rect4.height",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 49, received 48",
+        "+ visibleInteractiveCount expected 48, received 47"
+      ]
+    },
+    {
+      "key": "short:/app/settings",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1792, received 1824",
+        "- visibleInteractiveCount expected 53, received 54",
+        "+ stableVisibleTextLengthBand expected 1760, received 1792",
+        "+ visibleInteractiveCount expected 52, received 53"
+      ]
+    },
+    {
+      "key": "short:/app/settings/subscription",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1312, received 1344",
+        "- visibleInteractiveCount expected 39, received 40",
+        "+ stableVisibleTextLengthBand expected 1280, received 1312",
+        "+ visibleInteractiveCount expected 38, received 39"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/delivery",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width",
+        "visualAnchors[10]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width",
+        "visualAnchors[10]"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1120, received 800",
+        "- visibleInteractiveCount expected 49, received 48",
+        "+ stableVisibleTextLengthBand expected 1088, received 768",
+        "+ visibleInteractiveCount expected 48, received 47"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1760, received 1792",
+        "- visibleInteractiveCount expected 53, received 54",
+        "+ stableVisibleTextLengthBand expected 1728, received 1760",
+        "+ visibleInteractiveCount expected 52, received 53"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings/subscription",
+      "fieldsBase": [
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "fieldsNow": [
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 39, received 40",
+        "+ visibleInteractiveCount expected 38, received 39"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/delivery",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width",
+        "visualAnchors[10]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width",
+        "visualAnchors[10]"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1088, received 768",
+        "- visibleInteractiveCount expected 49, received 48",
+        "+ stableVisibleTextLengthBand expected 1056, received 736",
+        "+ visibleInteractiveCount expected 48, received 47"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 53, received 36",
+        "- visualAnchors count expected 48, received 44.",
+        "+ visibleInteractiveCount expected 52, received 35",
+        "+ visualAnchors count expected 48, received 43."
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings/subscription",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1280, received 1088",
+        "- visibleInteractiveCount expected 39, received 22",
+        "- visualAnchors count expected 48, received 40.",
+        "+ stableVisibleTextLengthBand expected 1248, received 1056",
+        "+ visibleInteractiveCount expected 38, received 21",
+        "+ visualAnchors count expected 48, received 39."
+      ]
+    },
+    {
+      "key": "wide:/app/delivery",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[7].rect4.width",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visibleSectionCount",
+        "visualAnchors[7].rect4.width",
+        "visualAnchors[9].rect4.y",
+        "visualAnchors[9].rect4.width"
+      ],
+      "diff": [
+        "- visibleInteractiveCount expected 49, received 48",
+        "+ visibleInteractiveCount expected 48, received 47"
+      ]
+    },
+    {
+      "key": "wide:/app/settings",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height",
+        "visualAnchors[42]",
+        "visualAnchors[43]",
+        "visualAnchors[44]"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1792, received 1824",
+        "- visibleInteractiveCount expected 53, received 54",
+        "+ stableVisibleTextLengthBand expected 1760, received 1792",
+        "+ visibleInteractiveCount expected 52, received 53"
+      ]
+    },
+    {
+      "key": "wide:/app/settings/subscription",
+      "fieldsBase": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "fieldsNow": [
+        "stableVisibleTextLengthBand",
+        "visibleInteractiveCount",
+        "visualAnchors[6].rect4.height"
+      ],
+      "diff": [
+        "- stableVisibleTextLengthBand expected 1312, received 1344",
+        "- visibleInteractiveCount expected 39, received 40",
+        "+ stableVisibleTextLengthBand expected 1280, received 1312",
+        "+ visibleInteractiveCount expected 38, received 39"
+      ]
+    }
+  ],
+  "otherFailuresNow": [],
+  "otherFailuresBase": []
+}

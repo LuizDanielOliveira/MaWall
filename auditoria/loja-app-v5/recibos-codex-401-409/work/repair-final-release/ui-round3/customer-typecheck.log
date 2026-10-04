@@ -1,0 +1,91 @@
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/prisma.config.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/prisma/gerar-chaves-vapid.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/prisma/seed.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/scripts/probe-ifood-financial-2.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/scripts/probe-ifood-financial.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/scripts/prova-mail-001.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/scripts/prova-pix-sandbox.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/app.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/background-jobs-admin.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/courier-portal-receipt.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/delivery-central-incidents.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/delivery-door-payment.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/delivery-incidents.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/delivery-physical-completion.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/delivery-run-receipt.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/delivery-v3-consumers.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/delivery-v3-rollout.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/onda3-http.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/onda3-preflight.global-setup.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/sinapse-arrival-config.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/sinapse-plan-dispatch.e2e-spec.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+error TS6059: File 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/test/unit-env.ts' is not under 'rootDir' 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Matched by default include pattern '**/*'
+  File is CommonJS module because 'C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/package.json' does not have field "type"
+undefined
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api:
+[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command failed with exit code 2: tsc --noEmit

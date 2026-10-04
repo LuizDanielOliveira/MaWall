@@ -266,6 +266,18 @@
   overflow-wrap: anywhere;
 }
 
+/* DINHEIRO E SELO QUEBRAM ENTRE PALAVRAS (revisao de UX da R5, m3 e m4). Com
+ * o texto a 200%, o `anywhere` acima partia "R$ 32,0/0", "Tot/al" e
+ * "Pagame/nto aprovad/o": ele conta cada letra como ponto de quebra ate no
+ * calculo da largura minima, e a linha espremia o texto em vez de descer o
+ * valor. `break-word` so parte uma palavra que nao cabe sozinha na linha — a
+ * rede contra a rolagem lateral continua. Aqui, e nao na folha da tela, porque
+ * esta camada vem por ultimo e a regra acima venceria qualquer outra. */
+.shop .shop-co__row > :is(span, strong),
+.shop .shop-order__paid {
+  overflow-wrap: break-word;
+}
+
 /* A barra fixa precisa de reserva. Quando ela ocupa uma linha propria no
  * layout, o corpo rolavel usa somente o espaco final declarado pela tela. */
 .shop-co__main {

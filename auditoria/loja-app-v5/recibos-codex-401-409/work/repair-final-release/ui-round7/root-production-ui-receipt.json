@@ -1,0 +1,37 @@
+{
+  "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "status": "PASS",
+  "checkedAt": "2026-10-01T14:45:40.292Z",
+  "scope": "customer-password-only",
+  "passwordMinimum": 5,
+  "passwordMaximum": 128,
+  "noCustomerOrOrderMutations": true,
+  "observedPublicRuntimeSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "publicRuntimeCheckedAt": "2026-10-01T14:43:39.634Z",
+  "evidence": [
+    {
+      "path": "round7-public-frontends-readonly-2026-10-01T14-43-40-025Z.json",
+      "bytes": 1099,
+      "sha256": "c9866e8224188cc6fbb0cc7d8e3e1428f829d0abef4066494c41913e8abc6522"
+    },
+    {
+      "path": "signup-password-dom-production.json",
+      "bytes": 562,
+      "sha256": "ccbd74370880bc2d8085ae459b065284024f1c90781cdae3dc5f1e7503c02372"
+    },
+    {
+      "path": "signup-minimum-five-production.png",
+      "bytes": 36674,
+      "sha256": "222abda20b7ae0d8fc642ff21b00c17112cf589a039af5bb2f74764aaeb9387a"
+    }
+  ],
+  "browserOrigin": "secondary production storefront",
+  "primaryAndSecondaryRuntimeMatched": true,
+  "observedHelper": "Mínimo de 5 caracteres.",
+  "accountCreationPerformed": false,
+  "passwordEntries": 0,
+  "orderSubmissions": 0,
+  "limitations": [
+    "Real browser verifies the published signup form and helper. Functional4/5 boundaries were proved in real React/DOM and local PostgreSQL tests, without creating a production account."
+  ]
+}

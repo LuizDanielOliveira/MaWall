@@ -1,0 +1,2139 @@
+{
+  "started": "2026-10-04T02:28:50.991Z",
+  "ended": "2026-10-04T02:29:34.992Z",
+  "browser": "Chrome/154.0.8037.95",
+  "artifact": {
+    "service": "restaurant-os-menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "builtAt": "2026-10-03T21:55:37.442Z",
+    "configFingerprint": "sha256:6fea9be716ff3195"
+  },
+  "results": [
+    {
+      "label": "antes-cartao-salvo-360-claro",
+      "state": "cartao-salvo",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "linha-confirmar": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+              "lines": 1
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-btn.shop-btn--primary> \"Adicionar cartãoR$ 32,00R$ 32,00\"",
+              "inset": 19,
+              "height": 60,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "pagina": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__page-head": [
+              {
+                "text": "←Seu cartãoVisa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 344,
+                  "top": 24,
+                  "width": 328,
+                  "height": 56
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 147,
+                  "top": -1,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay .shop-action": [
+              {
+                "text": "Confirmar cartão",
+                "rect": {
+                  "left": 16,
+                  "right": 344,
+                  "top": 795,
+                  "width": 328,
+                  "height": 58
+                },
+                "textInset": {
+                  "left": 100,
+                  "right": 100,
+                  "top": 18,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 5.28,
+                "boxVsPage": 4.77,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-wallet__tabs button": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 129,
+                  "top": 102,
+                  "width": 113,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 15.82,
+                "borderVsPage": 15.82,
+                "fontPx": 14
+              },
+              {
+                "text": "+ Novo cartão",
+                "rect": {
+                  "left": 137,
+                  "right": 257,
+                  "top": 102,
+                  "width": 120,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 15.82,
+                "fontPx": 14
+              }
+            ]
+          }
+        },
+        "linha-confirmar": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "VISAVisa ···· 48211xTrocar",
+                "rect": {
+                  "left": 38,
+                  "right": 322,
+                  "top": 388,
+                  "width": 284,
+                  "height": 74
+                },
+                "textInset": {
+                  "left": 13,
+                  "right": 13,
+                  "top": 13,
+                  "bottom": 13
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 4.77,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 252,
+                  "right": 309,
+                  "top": 403,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ],
+            ".shop-cardpay__confirmed strong": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 111,
+                  "right": 207,
+                  "top": 402,
+                  "width": 96,
+                  "height": 21
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ]
+          }
+        },
+        "linha-trocar": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 252,
+                  "right": 309,
+                  "top": 403,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ]
+          }
+        },
+        "extra": {
+          "footer": [
+            "Adicionar cartãoR$ 32,00R$ 32,00"
+          ],
+          "footer2": [
+            "Pagar com cartão·R$ 32,00R$ 32,00"
+          ]
+        }
+      },
+      "shots": [
+        "antes-cartao-salvo-360-claro-pagina-cvv.png",
+        "antes-cartao-salvo-360-claro-linha-confirmar.png",
+        "antes-cartao-salvo-360-claro-linha-trocar.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-cartao-salvo-360-escuro",
+      "state": "cartao-salvo",
+      "width": 360,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": {
+        "linha-confirmar": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+              "lines": 1
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-btn.shop-btn--primary> \"Adicionar cartãoR$ 32,00R$ 32,00\"",
+              "inset": 19,
+              "height": 60,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "pagina": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__page-head": [
+              {
+                "text": "←Seu cartãoVisa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 344,
+                  "top": 24,
+                  "width": 328,
+                  "height": 56
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 147,
+                  "top": -1,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay .shop-action": [
+              {
+                "text": "Confirmar cartão",
+                "rect": {
+                  "left": 16,
+                  "right": 344,
+                  "top": 795,
+                  "width": 328,
+                  "height": 58
+                },
+                "textInset": {
+                  "left": 100,
+                  "right": 100,
+                  "top": 18,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.35,
+                "boxVsPage": 6.39,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-wallet__tabs button": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 129,
+                  "top": 102,
+                  "width": 113,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 16,
+                "borderVsPage": 16,
+                "fontPx": 14
+              },
+              {
+                "text": "+ Novo cartão",
+                "rect": {
+                  "left": 137,
+                  "right": 257,
+                  "top": 102,
+                  "width": 120,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 16,
+                "fontPx": 14
+              }
+            ]
+          }
+        },
+        "linha-confirmar": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "VISAVisa ···· 48211xTrocar",
+                "rect": {
+                  "left": 38,
+                  "right": 322,
+                  "top": 388,
+                  "width": 284,
+                  "height": 74
+                },
+                "textInset": {
+                  "left": 13,
+                  "right": 13,
+                  "top": 13,
+                  "bottom": 13
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 6.39,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 252,
+                  "right": 309,
+                  "top": 403,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ],
+            ".shop-cardpay__confirmed strong": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 111,
+                  "right": 207,
+                  "top": 402,
+                  "width": 96,
+                  "height": 21
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ]
+          }
+        },
+        "linha-trocar": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 252,
+                  "right": 309,
+                  "top": 403,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ]
+          }
+        },
+        "extra": {
+          "footer": [
+            "Adicionar cartãoR$ 32,00R$ 32,00"
+          ],
+          "footer2": [
+            "Pagar com cartão·R$ 32,00R$ 32,00"
+          ]
+        }
+      },
+      "shots": [
+        "antes-cartao-salvo-360-escuro-pagina-cvv.png",
+        "antes-cartao-salvo-360-escuro-linha-confirmar.png",
+        "antes-cartao-salvo-360-escuro-linha-trocar.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-cartao-salvo-390-claro",
+      "state": "cartao-salvo",
+      "width": 390,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "linha-confirmar": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+              "lines": 1
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-btn.shop-btn--primary> \"Adicionar cartãoR$ 32,00R$ 32,00\"",
+              "inset": 19,
+              "height": 60,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "pagina": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__page-head": [
+              {
+                "text": "←Seu cartãoVisa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 374,
+                  "top": 24,
+                  "width": 358,
+                  "height": 56
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 174,
+                  "top": -1,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay .shop-action": [
+              {
+                "text": "Confirmar cartão",
+                "rect": {
+                  "left": 16,
+                  "right": 374,
+                  "top": 796,
+                  "width": 358,
+                  "height": 58
+                },
+                "textInset": {
+                  "left": 115,
+                  "right": 115,
+                  "top": 18,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 5.28,
+                "boxVsPage": 4.77,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-wallet__tabs button": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 129,
+                  "top": 102,
+                  "width": 113,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 15.82,
+                "borderVsPage": 15.82,
+                "fontPx": 14
+              },
+              {
+                "text": "+ Novo cartão",
+                "rect": {
+                  "left": 137,
+                  "right": 257,
+                  "top": 102,
+                  "width": 120,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 15.82,
+                "fontPx": 14
+              }
+            ]
+          }
+        },
+        "linha-confirmar": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "VISAVisa ···· 48211xTrocar",
+                "rect": {
+                  "left": 38,
+                  "right": 352,
+                  "top": 389,
+                  "width": 314,
+                  "height": 74
+                },
+                "textInset": {
+                  "left": 13,
+                  "right": 13,
+                  "top": 13,
+                  "bottom": 13
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 4.77,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 282,
+                  "right": 339,
+                  "top": 404,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ],
+            ".shop-cardpay__confirmed strong": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 111,
+                  "right": 207,
+                  "top": 403,
+                  "width": 96,
+                  "height": 21
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ]
+          }
+        },
+        "linha-trocar": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 282,
+                  "right": 339,
+                  "top": 404,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ]
+          }
+        },
+        "extra": {
+          "footer": [
+            "Adicionar cartãoR$ 32,00R$ 32,00"
+          ],
+          "footer2": [
+            "Pagar com cartão·R$ 32,00R$ 32,00"
+          ]
+        }
+      },
+      "shots": [
+        "antes-cartao-salvo-390-claro-pagina-cvv.png",
+        "antes-cartao-salvo-390-claro-linha-confirmar.png",
+        "antes-cartao-salvo-390-claro-linha-trocar.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-cartao-salvo-390-escuro",
+      "state": "cartao-salvo",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": {
+        "linha-confirmar": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+              "lines": 1
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-btn.shop-btn--primary> \"Adicionar cartãoR$ 32,00R$ 32,00\"",
+              "inset": 19,
+              "height": 60,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "pagina": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__page-head": [
+              {
+                "text": "←Seu cartãoVisa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 374,
+                  "top": 24,
+                  "width": 358,
+                  "height": 56
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 174,
+                  "top": -1,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay .shop-action": [
+              {
+                "text": "Confirmar cartão",
+                "rect": {
+                  "left": 16,
+                  "right": 374,
+                  "top": 796,
+                  "width": 358,
+                  "height": 58
+                },
+                "textInset": {
+                  "left": 115,
+                  "right": 115,
+                  "top": 18,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.35,
+                "boxVsPage": 6.39,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ],
+            ".shop-wallet__tabs button": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 16,
+                  "right": 129,
+                  "top": 102,
+                  "width": 113,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 16,
+                "borderVsPage": 16,
+                "fontPx": 14
+              },
+              {
+                "text": "+ Novo cartão",
+                "rect": {
+                  "left": 137,
+                  "right": 257,
+                  "top": 102,
+                  "width": 120,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 15,
+                  "right": 15,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 16,
+                "fontPx": 14
+              }
+            ]
+          }
+        },
+        "linha-confirmar": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "VISAVisa ···· 48211xTrocar",
+                "rect": {
+                  "left": 38,
+                  "right": 352,
+                  "top": 389,
+                  "width": 314,
+                  "height": 74
+                },
+                "textInset": {
+                  "left": 13,
+                  "right": 13,
+                  "top": 13,
+                  "bottom": 13
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 6.39,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 282,
+                  "right": 339,
+                  "top": 404,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ],
+            ".shop-cardpay__confirmed strong": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 111,
+                  "right": 207,
+                  "top": 403,
+                  "width": 96,
+                  "height": 21
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 16
+              }
+            ]
+          }
+        },
+        "linha-trocar": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 282,
+                  "right": 339,
+                  "top": 404,
+                  "width": 57,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ]
+          }
+        },
+        "extra": {
+          "footer": [
+            "Adicionar cartãoR$ 32,00R$ 32,00"
+          ],
+          "footer2": [
+            "Pagar com cartão·R$ 32,00R$ 32,00"
+          ]
+        }
+      },
+      "shots": [
+        "antes-cartao-salvo-390-escuro-pagina-cvv.png",
+        "antes-cartao-salvo-390-escuro-linha-confirmar.png",
+        "antes-cartao-salvo-390-escuro-linha-trocar.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-cartao-salvo-360-claro-200",
+      "state": "cartao-salvo",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "pagina": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-cardpay__page-head": [
+              {
+                "text": "←Seu cartãoVisa ···· 4821",
+                "rect": {
+                  "left": 32,
+                  "right": 328,
+                  "top": 14,
+                  "width": 296,
+                  "height": 208
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": -1,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay .shop-action": [
+              {
+                "text": "Confirmar cartão",
+                "rect": {
+                  "left": 32,
+                  "right": 328,
+                  "top": 2747,
+                  "width": 296,
+                  "height": 152
+                },
+                "textInset": {
+                  "left": 73,
+                  "right": 73,
+                  "top": 31,
+                  "bottom": 31
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 5.28,
+                "boxVsPage": 4.77,
+                "borderVsPage": null,
+                "fontPx": 32
+              }
+            ],
+            ".shop-wallet__tabs button": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 32,
+                  "right": 255,
+                  "top": 266,
+                  "width": 223,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 29,
+                  "right": 29,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 15.82,
+                "borderVsPage": 15.82,
+                "fontPx": 28
+              },
+              {
+                "text": "+ Novo cartão",
+                "rect": {
+                  "left": 271,
+                  "right": 509,
+                  "top": 266,
+                  "width": 238,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 29,
+                  "right": 29,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 15.82,
+                "fontPx": 28
+              }
+            ]
+          }
+        },
+        "linha-confirmar": {
+          "scrollWidth": 409,
+          "clientWidth": 345,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "VISAVisa ···· 48211xTrocar",
+                "rect": {
+                  "left": 76,
+                  "right": 269,
+                  "top": 1347,
+                  "width": 193,
+                  "height": 394
+                },
+                "textInset": {
+                  "left": 25,
+                  "right": 25,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 4.77,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 101,
+                  "right": 203,
+                  "top": 1628,
+                  "width": 102,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-cardpay__confirmed strong": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 101,
+                  "right": 212,
+                  "top": 1463,
+                  "width": 111,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 32
+              }
+            ]
+          }
+        },
+        "linha-trocar": {
+          "scrollWidth": 409,
+          "clientWidth": 345,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 101,
+                  "right": 203,
+                  "top": 1628,
+                  "width": 102,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ]
+          }
+        },
+        "extra": {
+          "footer": [
+            "Adicionar cartãoR$ 32,00R$ 32,00"
+          ],
+          "footer2": [
+            "Pagar com cartão·R$ 32,00R$ 32,00"
+          ]
+        }
+      },
+      "shots": [
+        "antes-cartao-salvo-360-claro-200-pagina-cvv.png",
+        "antes-cartao-salvo-360-claro-200-linha-confirmar.png",
+        "antes-cartao-salvo-360-claro-200-linha-trocar.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-cartao-salvo-390-escuro-200",
+      "state": "cartao-salvo",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "pagina": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-cardpay__page-head": [
+              {
+                "text": "←Seu cartãoVisa ···· 4821",
+                "rect": {
+                  "left": 32,
+                  "right": 358,
+                  "top": 36,
+                  "width": 326,
+                  "height": 163
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": -1,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay .shop-action": [
+              {
+                "text": "Confirmar cartão",
+                "rect": {
+                  "left": 32,
+                  "right": 358,
+                  "top": 2682,
+                  "width": 326,
+                  "height": 116
+                },
+                "textInset": {
+                  "left": 36,
+                  "right": 36,
+                  "top": 37,
+                  "bottom": 37
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.35,
+                "boxVsPage": 6.39,
+                "borderVsPage": null,
+                "fontPx": 32
+              }
+            ],
+            ".shop-wallet__tabs button": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 32,
+                  "right": 255,
+                  "top": 243,
+                  "width": 223,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 29,
+                  "right": 29,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 16,
+                "borderVsPage": 16,
+                "fontPx": 28
+              },
+              {
+                "text": "+ Novo cartão",
+                "rect": {
+                  "left": 271,
+                  "right": 509,
+                  "top": 243,
+                  "width": 238,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 29,
+                  "right": 29,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 16,
+                "fontPx": 28
+              }
+            ]
+          }
+        },
+        "linha-confirmar": {
+          "scrollWidth": 409,
+          "clientWidth": 375,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "VISAVisa ···· 48211xTrocar",
+                "rect": {
+                  "left": 76,
+                  "right": 299,
+                  "top": 1302,
+                  "width": 223,
+                  "height": 394
+                },
+                "textInset": {
+                  "left": 25,
+                  "right": 25,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 6.39,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 101,
+                  "right": 203,
+                  "top": 1583,
+                  "width": 102,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-cardpay__confirmed strong": [
+              {
+                "text": "Visa ···· 4821",
+                "rect": {
+                  "left": 101,
+                  "right": 212,
+                  "top": 1418,
+                  "width": 111,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 32
+              }
+            ]
+          }
+        },
+        "linha-trocar": {
+          "scrollWidth": 409,
+          "clientWidth": 375,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Trocar",
+                "rect": {
+                  "left": 101,
+                  "right": 203,
+                  "top": 1583,
+                  "width": 102,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ]
+          }
+        },
+        "extra": {
+          "footer": [
+            "Adicionar cartãoR$ 32,00R$ 32,00"
+          ],
+          "footer2": [
+            "Pagar com cartão·R$ 32,00R$ 32,00"
+          ]
+        }
+      },
+      "shots": [
+        "antes-cartao-salvo-390-escuro-200-pagina-cvv.png",
+        "antes-cartao-salvo-390-escuro-200-linha-confirmar.png",
+        "antes-cartao-salvo-390-escuro-200-linha-trocar.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-checkout-100-cartao-360-claro",
+      "state": "checkout-100-cartao",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "checkout": {
+          "violations": [
+            "antes-checkout-100-cartao-360-claro:checkout: mensagem com 3 linhas (maximo 2): <div.shop-cardpay__confirmed> \"Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar da\""
+          ],
+          "measured": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-cardpay__confirmed> \"Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar d",
+              "lines": 3
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+              "inset": 64,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-btn.shop-btn--primary> \"Pagar com cartão·R$ 32,00R$ 32,00\"",
+              "inset": 19,
+              "height": 60,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "resumo": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-checkout-receipt__line": [
+              {
+                "text": "1×Sanduiche SimplesR$ 32,00",
+                "rect": {
+                  "left": 34,
+                  "right": 326,
+                  "top": 1220,
+                  "width": 292,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ],
+            ".shop-checkout-receipt__line button": [
+              {
+                "text": "Sanduiche Simples",
+                "rect": {
+                  "left": 66,
+                  "right": 257,
+                  "top": 1220,
+                  "width": 191,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 65,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ],
+            ".shop-checkout-receipt__line strong": [
+              {
+                "text": "R$ 32,00",
+                "rect": {
+                  "left": 267,
+                  "right": 326,
+                  "top": 1230,
+                  "width": 59,
+                  "height": 23
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 1,
+                  "bottom": 2
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ],
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar dados",
+                "rect": {
+                  "left": 38,
+                  "right": 322,
+                  "top": 388,
+                  "width": 284,
+                  "height": 154
+                },
+                "textInset": {
+                  "left": 13,
+                  "right": 13,
+                  "top": 13,
+                  "bottom": 13
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 4.77,
+                "fontPx": 16
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Alterar dados",
+                "rect": {
+                  "left": 51,
+                  "right": 157,
+                  "top": 485,
+                  "width": 106,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 6,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 15
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-checkout-100-cartao-360-claro-resumo.png",
+        "antes-checkout-100-cartao-360-claro-cartao.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-selo-pago-360-claro",
+      "state": "selo-pago",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "selo": {
+          "violations": [],
+          "measured": []
+        }
+      },
+      "facts": {
+        "selo": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-order__paid": [
+              {
+                "text": "Pagamento aprovado",
+                "rect": {
+                  "left": 74,
+                  "right": 254,
+                  "top": 76,
+                  "width": 180,
+                  "height": 33
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 7,
+                  "bottom": 8
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.16,
+                "boxVsPage": 1.09,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading h1": [
+              {
+                "text": "Pedido A12",
+                "rect": {
+                  "left": 74,
+                  "right": 197,
+                  "top": 12,
+                  "width": 123,
+                  "height": 25
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 17,
+                  "top": -1,
+                  "bottom": -1
+                },
+                "overflowX": 0,
+                "overflowY": 1,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 21
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading p": [
+              {
+                "text": "Cantina da Esquina",
+                "rect": {
+                  "left": 74,
+                  "right": 197,
+                  "top": 41,
+                  "width": 123,
+                  "height": 21
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 1,
+                  "bottom": 2
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 5.4,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-selo-pago-360-claro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-selo-pago-390-escuro",
+      "state": "selo-pago",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": {
+        "selo": {
+          "violations": [],
+          "measured": []
+        }
+      },
+      "facts": {
+        "selo": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-order__paid": [
+              {
+                "text": "Pagamento aprovado",
+                "rect": {
+                  "left": 203,
+                  "right": 374,
+                  "top": 21,
+                  "width": 171,
+                  "height": 53
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 22,
+                  "top": 6,
+                  "bottom": 8
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.22,
+                "boxVsPage": 1.44,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading h1": [
+              {
+                "text": "Pedido A12",
+                "rect": {
+                  "left": 74,
+                  "right": 189,
+                  "top": 12,
+                  "width": 115,
+                  "height": 25
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 9,
+                  "top": -1,
+                  "bottom": -1
+                },
+                "overflowX": 0,
+                "overflowY": 1,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 21
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading p": [
+              {
+                "text": "Cantina da Esquina",
+                "rect": {
+                  "left": 74,
+                  "right": 189,
+                  "top": 41,
+                  "width": 115,
+                  "height": 42
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 46,
+                  "top": 1,
+                  "bottom": 2
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.59,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-selo-pago-390-escuro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-selo-pago-360-claro-200",
+      "state": "selo-pago",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "selo": {
+          "scrollWidth": 345,
+          "clientWidth": 345,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-order__paid": [
+              {
+                "text": "Pagamento aprovado",
+                "rect": {
+                  "left": 148,
+                  "right": 313,
+                  "top": 268,
+                  "width": 165,
+                  "height": 232
+                },
+                "textInset": {
+                  "left": 24,
+                  "right": 35,
+                  "top": 12,
+                  "bottom": 15
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.16,
+                "boxVsPage": 1.09,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading h1": [
+              {
+                "text": "Pedido A12",
+                "rect": {
+                  "left": 32,
+                  "right": 278,
+                  "top": 140,
+                  "width": 246,
+                  "height": 50
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 34,
+                  "top": -2,
+                  "bottom": -1
+                },
+                "overflowX": 0,
+                "overflowY": 1,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 42
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading p": [
+              {
+                "text": "Cantina da Esquina",
+                "rect": {
+                  "left": 32,
+                  "right": 278,
+                  "top": 198,
+                  "width": 246,
+                  "height": 42
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 5.4,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-selo-pago-360-claro-200.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-selo-pago-390-escuro-200",
+      "state": "selo-pago",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "selo": {
+          "scrollWidth": 375,
+          "clientWidth": 375,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-order__paid": [
+              {
+                "text": "Pagamento aprovado",
+                "rect": {
+                  "left": 228,
+                  "right": 343,
+                  "top": 143,
+                  "width": 115,
+                  "height": 274
+                },
+                "textInset": {
+                  "left": 24,
+                  "right": 25,
+                  "top": 12,
+                  "bottom": 15
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.22,
+                "boxVsPage": 1.44,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading h1": [
+              {
+                "text": "Pedido A12",
+                "rect": {
+                  "left": 148,
+                  "right": 200,
+                  "top": 24,
+                  "width": 52,
+                  "height": 252
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 2,
+                  "top": -2,
+                  "bottom": -1
+                },
+                "overflowX": 0,
+                "overflowY": 1,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 42
+              }
+            ],
+            "[data-screen='tracking'] .shop-order__heading p": [
+              {
+                "text": "Cantina da Esquina",
+                "rect": {
+                  "left": 148,
+                  "right": 200,
+                  "top": 284,
+                  "width": 52,
+                  "height": 252
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 1,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.59,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-selo-pago-390-escuro-200.png"
+      ],
+      "errors": []
+    }
+  ]
+}

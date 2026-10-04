@@ -1,0 +1,106 @@
+{
+  "generatedAt": "2026-10-01T15:02:34.881Z",
+  "worker": "mawall-external-watchdog",
+  "environment": "production",
+  "namespaceId": "71b844ca77a84ff59e50ea7ca49c4310",
+  "mutations": 0,
+  "docs": [
+    "https://developers.cloudflare.com/kv/reference/kv-commands/#kv-key-get",
+    "https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency"
+  ],
+  "status": "PASS_CURRENT_RELEASE_PROBES_AFTER_PUBLICATION",
+  "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "retaggedAt": "2026-10-01T14:52:05.452Z",
+  "expectedServices": {
+    "restaurant-os-api": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+    "restaurant-os-web": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+    "restaurant-os-menu": "6a7196bd15751b1eb2f25e16455ac6a64faf264e"
+  },
+  "observations": [
+    {
+      "key": "release:production:first-seen",
+      "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "firstSeenAt": "2026-10-01T14:50:27.908Z",
+      "services": {
+        "restaurant-os-api": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "restaurant-os-web": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "restaurant-os-menu": "6a7196bd15751b1eb2f25e16455ac6a64faf264e"
+      },
+      "currentRoster": true,
+      "afterRetag": false,
+      "transitionWindowOpen": true,
+      "passed": true,
+      "version": 3,
+      "proofRole": "PERSISTENT_RELEASE_ROSTER",
+      "timeSemantics": "First-seen belongs to the SHA and remains unchanged when the same SHA is retagged."
+    },
+    {
+      "key": "check:production:api-version",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T14:50:27.908Z",
+      "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "ageSeconds": 726,
+      "afterRetag": false,
+      "currentIdentity": true,
+      "passed": true,
+      "proofRole": "NATURAL_CRON_PROBE",
+      "afterPublication": true
+    },
+    {
+      "key": "check:production:api-fleet",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T14:50:27.908Z",
+      "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "ageSeconds": 726,
+      "afterRetag": false,
+      "currentIdentity": true,
+      "passed": true,
+      "proofRole": "NATURAL_CRON_PROBE",
+      "afterPublication": true
+    },
+    {
+      "key": "check:production:admin-version",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T15:00:27.928Z",
+      "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "ageSeconds": 126,
+      "afterRetag": true,
+      "currentIdentity": true,
+      "passed": true,
+      "proofRole": "NATURAL_CRON_PROBE",
+      "afterPublication": true
+    },
+    {
+      "key": "check:production:menu-version",
+      "phase": "healthy",
+      "lastObservedAt": "2026-10-01T15:00:27.928Z",
+      "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "ageSeconds": 126,
+      "afterRetag": true,
+      "currentIdentity": true,
+      "passed": true,
+      "proofRole": "NATURAL_CRON_PROBE",
+      "afterPublication": true
+    }
+  ],
+  "errors": [],
+  "limits": [
+    "The first-seen roster proves the current SHA/roster, not the latest Worker activation time.",
+    "Four probe timestamps are real persisted observations. Healthy unchanged observations may refresh only hourly.",
+    "No forced cron, product/config changes, KV writes or substitution of a scheduled outcome for probe results."
+  ],
+  "captureStartedAt": "2026-10-01T15:02:25.815Z",
+  "wholeSevenDeploymentBasis": "Seven target deployments SUCCESS, five fresh backend members with strict293, and both frontend runtime manifests",
+  "watchdogVersionId": "2b6f71ad-e7b2-424a-b5dd-bad53959ad7a",
+  "basis": {
+    "kind": "POST_PUBLICATION",
+    "at": "2026-10-01T14:44:46.754Z"
+  },
+  "postRetagChecksComplete": false,
+  "sourceSnapshot": "round7-watchdog-readonly-2026-10-01T15-02-34-882Z.json",
+  "publicationBasisEvidence": "round7-executor-read-status-2026-10-01T14-44-36-384Z.json"
+}

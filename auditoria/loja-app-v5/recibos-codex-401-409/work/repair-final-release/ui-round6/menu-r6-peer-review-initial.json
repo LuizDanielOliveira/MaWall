@@ -1,0 +1,69 @@
+{
+  "status": "CHANGES_REQUESTED_ACCESSIBILITY_ONLY",
+  "timestampUtc": "2026-10-01T12:56:25.2999304Z",
+  "reviewer": "/root/settings_round4",
+  "baseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+  "sourceHashes": [
+    {
+      "path": "apps/menu/src/App.tsx",
+      "sha256": "199b0a7332f6c1146611d22c4753e07e6fb4d1ab8f4c06499f57378d473522ce"
+    },
+    {
+      "path": "apps/menu/src/components/CartLines.tsx",
+      "sha256": "18857a97675dbf6a62b064397b949c14f8d50d27ed7c01a2b8c9f2fa33ce46a3"
+    },
+    {
+      "path": "apps/menu/src/screens/CartScreen.tsx",
+      "sha256": "8f8da13572b59709b49c0bfe7fec453c63b4ddc7add19bb4cd1c1d64a260818e"
+    },
+    {
+      "path": "apps/menu/src/state/shop-shell.tsx",
+      "sha256": "5063b4bc5e81171d4c5bda60e58812c6816fdb41f9608de6f41ca5b100cc8bac"
+    },
+    {
+      "path": "apps/menu/src/catalog-navigation.behavior.test.ts",
+      "sha256": "5abd5439e63a7fd557c2aae43f2e277365b3342b63eaa4fd8cfdd22a884b7b51"
+    }
+  ],
+  "findings": [
+    {
+      "priority": 2,
+      "file": "apps/menu/src/App.tsx",
+      "line": 2108,
+      "title": "Repeated removal of the same product name does not update the live region",
+      "detail": "Different configured lines can share the same name. Consecutive removal sets identical announcement strings, so React leaves the status text unchanged and the second removal has no DOM update to announce.",
+      "requested": "Give each announcement an independent update identity while keeping the live region mounted and visually hidden; cover two same-name removals through the production announcement path.",
+      "financialImpact": false
+    }
+  ],
+  "confirmed": [
+    "Undo state, actions, toast wiring and cart-row placeholder removed from the live application path",
+    "Actual useCart removal updates lines and existing effect-based storage without waiting for an undo timer",
+    "Configured line retained after removal preserves notes/modifiers/price; branch storage isolated; reopen keeps removal",
+    "Empty cart hides totals/checkout footer and shows browse action",
+    "Submission lock and UI disabled controls unchanged",
+    "Financial calculation, coupon policy, canonical payment and protected imports unchanged in the five-file diff"
+  ],
+  "validation": [
+    {
+      "command": "Node22.23.3 --test catalog-navigation.behavior.test.ts state/cart.test.ts state/coupon.test.ts",
+      "tests": 34,
+      "passed": 34,
+      "failed": 0
+    },
+    {
+      "command": "Node22.23.3 --test apps/menu/payment-rail-freeze.test.mjs",
+      "tests": 6,
+      "passed": 6,
+      "failed": 0
+    }
+  ],
+  "limits": [
+    "Storage blocked by browser retains the existing in-memory behavior",
+    "Persistence proof is after React commit/effect; not a hard-close-before-commit browser experiment",
+    "No production payment, browser screen reader or deployed-flow certification"
+  ],
+  "sourceEdits": false,
+  "gitMutations": false,
+  "dataOrBrowserMutations": false
+}

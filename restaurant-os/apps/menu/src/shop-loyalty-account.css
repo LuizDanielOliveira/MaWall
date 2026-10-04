@@ -16,6 +16,10 @@
 .shop-club .shop-club__card--invitation h2 { max-width: 16ch; margin: .875rem 0; font-size: var(--store-text-title); line-height: 1.15; letter-spacing: var(--store-track-tight); }
 .shop-club__card--invitation p:not(.shop-club__eyebrow) { max-width: 35ch; font-size: var(--store-text-support); line-height: 1.45; }
 .shop-club__join { display: inline-flex; align-items: center; justify-content: center; --store-target-block: 2.75rem; min-height: var(--store-target-block); max-width: 100%; margin-top: 1rem; padding: .625rem 1rem; border: 1px solid currentColor; border-radius: var(--store-radius-pill); background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-support); font-weight: 800; }
+/* O botao secundario do Clube fora do ar (R5, A3): o contorno da loja sobre a
+   pagina, nao a caixa padrao do navegador (clara no tema escuro). */
+.shop-club__retry { display: inline-flex; align-items: center; justify-content: center; --store-target-block: 2.75rem; min-height: var(--store-target-block); max-width: 100%; margin-top: .75rem; padding: .625rem 1rem; border: 1px solid var(--store-border-strong); border-radius: var(--store-radius-pill); background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-support); font-weight: 800; }
+.shop-club__retry:disabled { cursor: not-allowed; opacity: .6; }
 .shop-club__heading { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin: 1.5rem 0 .75rem; }
 .shop-club h3 { margin: 0; font: 700 var(--store-text-item)/1.3 var(--store-font-display); }
 .shop-club__heading > span { color: var(--store-text-muted); font-size: var(--store-text-label); }
@@ -37,5 +41,5 @@
 .shop-club__confirmation p { margin: 0; }
 .shop-club__receipt { overflow-wrap: anywhere; letter-spacing: .06em; font-size: var(--store-text-title); }
 @media (max-width: 22rem) { .shop-club__card { padding: 1.125rem; } }
-@media (forced-colors: active) { .shop-club__card, .shop-club__reward, .shop-club__reward button, .shop-club__coupon { border: 1px solid CanvasText; } .shop-club__mark { display: none; } }
+@media (forced-colors: active) { .shop-club__card, .shop-club__reward, .shop-club__reward button, .shop-club__coupon, .shop-club__retry { border: 1px solid CanvasText; } .shop-club__mark { display: none; } }
 }

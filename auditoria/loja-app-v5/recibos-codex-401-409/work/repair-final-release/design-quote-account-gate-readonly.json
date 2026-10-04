@@ -1,0 +1,36 @@
+{
+  "capturedAt": "2026-10-01T02:19:43.575Z",
+  "release": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "observations": [
+    {
+      "timestamp": "2026-10-01T02:17:04.058Z",
+      "context": "StoreAccountGate",
+      "event": "application.message",
+      "messageFingerprint": "3f82e230c76d4328af2a2a3657e031f14f05e6997dfbd869ec3a3b8574558b0e",
+      "correlationRef": "20769d455e95"
+    },
+    {
+      "timestamp": "2026-10-01T02:17:04.058Z",
+      "context": "HttpAccess",
+      "event": "http.request.completed",
+      "route": "/api/public/v1/s/:storeSlug/quote",
+      "statusCode": 409,
+      "correlationRef": "20769d455e95"
+    }
+  ],
+  "conclusion": {
+    "codeEvidence": "Exact displayed message maps only to PublicStoreUnavailableException in store-account-gate.ts",
+    "schemaOrServerFailure": false,
+    "normalizedCode": "PUBLIC_STORE_UNAVAILABLE",
+    "statusEvidence": "Correlated StoreAccountGate and HttpAccess records at2026-10-01T02:17:04.058Z",
+    "deploymentIntegrityBlocked": false,
+    "httpStatus": 409,
+    "pilotOrderAcceptanceBlocked": true,
+    "nextAction": "Owner regularizes contracted period through authorized commercial flow; no bypass, plan change or mutation performed by this investigation",
+    "hourClosure": false,
+    "axisEvidence": "Root inspected authenticated owner Plan and usage UI: LEGACY_FULL Active with contracted period expired and access closed. Logs themselves fingerprint the free-form axis message.",
+    "axis": "SUBSCRIPTION"
+  }
+}

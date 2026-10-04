@@ -1,0 +1,108 @@
+{
+  "startedAt": "2026-10-01T05:16:26.595Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "protectedCredential": "RAM-only, never persisted",
+  "timeoutMs": 12000,
+  "workerTimeoutMsUnchanged": 4000,
+  "api": [
+    {
+      "route": "version",
+      "httpStatus": 200,
+      "latencyMs": 293,
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "migrationHead": "20261001004000_customer_payment_profile",
+      "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+      "expectedIdentity": true
+    },
+    {
+      "route": "fleet",
+      "httpStatus": 200,
+      "latencyMs": 309,
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "migrationHead": null,
+      "schemaFingerprint": null,
+      "fleet": {
+        "ok": true,
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "capturedAt": "2026-10-01T05:16:28.139Z",
+        "members": [
+          {
+            "component": "api",
+            "role": "api",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "startedAt": "2026-10-01T02:02:57.063Z",
+            "seenAt": "2026-10-01T05:16:27.570Z"
+          },
+          {
+            "component": "kafka-consumer",
+            "role": "kafka",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "startedAt": "2026-10-01T02:00:44.183Z",
+            "seenAt": "2026-10-01T05:16:14.485Z"
+          },
+          {
+            "component": "worker-analytics",
+            "role": "analytics",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "startedAt": "2026-10-01T02:04:05.315Z",
+            "seenAt": "2026-10-01T05:16:05.988Z"
+          },
+          {
+            "component": "worker-critical",
+            "role": "critical",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "startedAt": "2026-10-01T02:07:29.190Z",
+            "seenAt": "2026-10-01T05:16:29.496Z"
+          },
+          {
+            "component": "worker-outbound",
+            "role": "outbound",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "startedAt": "2026-10-01T02:05:41.935Z",
+            "seenAt": "2026-10-01T05:16:12.282Z"
+          }
+        ]
+      },
+      "expectedIdentity": true
+    }
+  ],
+  "watchdog": [
+    {
+      "key": "check:production:api-version",
+      "phase": "healthy",
+      "code": "OK",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "lastObservedAt": "2026-10-01T05:16:05.049Z",
+      "consecutiveFailures": 0
+    },
+    {
+      "key": "check:production:api-fleet",
+      "phase": "healthy",
+      "code": "OK",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "lastObservedAt": "2026-10-01T05:16:05.049Z",
+      "consecutiveFailures": 0
+    },
+    {
+      "key": "check:production:menu-version",
+      "phase": "healthy",
+      "code": "OK",
+      "releaseSha": "658d0955c869b44dd3bd756aebc893a416188da2",
+      "lastObservedAt": "2026-10-01T05:16:05.049Z",
+      "consecutiveFailures": 0
+    }
+  ],
+  "finishedAt": "2026-10-01T05:16:28.363Z",
+  "status": "DIRECT_API_IDENTITIES_HEALTHY_WATCHDOG_STATE_SEPARATE"
+}

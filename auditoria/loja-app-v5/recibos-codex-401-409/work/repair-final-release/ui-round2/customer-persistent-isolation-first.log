@@ -1,0 +1,25 @@
+[public-store] autoteste do gate: 32 casos OK (inclui a leitura cross-tenant que a versao anterior aprovava).
+
+[public-store] 87 arquivos, 360 queries analisadas, 14 violacoes, 6 varredura(s) global(is) autorizada(s), 53 leitura(s) de tenant inteiro autorizada(s).
+  services/api/src/public-store/customer/store-customer-account.service.ts:296  [sem-branch] StoreCustomerSession.findFirst sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-crm.ts:16  [sem-branch] StoreCustomerAccount.findFirst sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-crm.ts:56  [sem-branch] StoreCustomerAccount.findFirst sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-crm.ts:65  [sem-branch] Customer.findFirst sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:82  [sem-branch] StoreCustomerSession.findFirst sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:87  [sem-branch] StoreCustomerAccount.findFirst sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:92  [sem-branch] StoreCustomerSession.updateMany sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:117  [sem-branch] StoreCustomerAccount.findFirst sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:125  [sem-branch] StoreCustomerSession.updateMany sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:138  [sem-branch] StoreCustomerSession.create sem branchId no primeiro nivel de "data"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:147  [sem-branch] StoreCustomerAccount.updateMany sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-device-session.service.ts:166  [sem-branch] StoreCustomerSession.updateMany sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-wallet.service.ts:228  [sem-branch] StoreCustomerPaymentProfile.update sem branchId no primeiro nivel de "where"
+  services/api/src/public-store/customer/store-customer-wallet.service.ts:243  [sem-branch] StoreCustomerPaymentProfile.update sem branchId no primeiro nivel de "where"
+
+[public-store] Este modulo nao tem catraca. Toda query precisa de tenantId E branchId
+               DENTRO do where (ou do data, ao criar), e nenhuma pode atravessar
+               relacao por include. Unica excecao por arquivo: public-store-resolver.service.ts.
+               Varredura global exige entrada nomeada em GLOBAL_SWEEP_ALLOWLIST
+               e so pode ler tenantId/branchId. Leitura de tenant inteiro (conta do
+               cliente, clube, filiais irmas) exige entrada em TENANT_WIDE_ALLOWLIST
+               com chave de identidade — e continua exigindo tenantId.

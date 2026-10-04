@@ -1,14 +1,291 @@
 # CONTINUAR — Campanha Loja App v5
 
+> **Comece por aqui.** Este topo foi reescrito em 03/10/2026, no fechamento da campanha de correções
+> (ondas R0 a R4) e do app do Mac. Ele vale sobre tudo o que vem abaixo. O topo anterior, de 02/10, está
+> logo depois, sob **[HISTÓRICO — superado em 03/10]**. Nada foi apagado.
+> Horários em UTC (Brasília = UTC−3). O que não foi medido está escrito **NÃO VERIFICADO**.
+
+## Estado medido em 03/10/2026
+
+**Em uma frase:** as ondas R0, R1+R2, R3 e R4 e o app do Mac estão na `main`, e a produção roda a R4.
+A onda curta **R5 está em andamento** (seção logo abaixo). Fora dela, o que falta depende do dono (seção
+"Com o dono").
+
+### R5 — fechamento (EM ANDAMENTO, 03/10)
+
+> O orquestrador atualiza esta seção depois do merge. Até lá, nada da R5 está na `main` nem em produção.
+
+A verificação final independente ([FECHAMENTO-2026-10-03.md](FECHAMENTO-2026-10-03.md)) deu VERMELHO só
+por defeitos de tela que a galeria final achou. A R5 trata esses defeitos e fecha a dívida de repositório.
+Branch: `fix/loja-v5-r5-fechamento`, a partir de `c5dbbc63`.
+
+- **Loja (A1–A5 da galeria final):**
+  - o aviso "Saiu para entrega" com 3 linhas;
+  - o checkout a 200% de texto rolando para o lado;
+  - o "Tentar novamente" do Clube sem estilo;
+  - as folgas do botão do cupom e das linhas da Conta;
+  - o gate da loja passando a visitar essas telas.
+- **Repositório:** relatório em [r5-repositorio.md](correcoes-20261002/r5-repositorio.md).
+  - os recibos de #401–#409 versionados (m13);
+  - o lockfile das ferramentas do build do Mac;
+  - as correções de documentação que o verificador listou;
+  - a limpeza das chaves `storefrontV5` provadas sem uso.
+- **Loja, relatório:** [r5-loja.md](correcoes-20261002/r5-loja.md) (A1–A5, 1j e 1y com antes e depois; JS total
+  246.203 B, teto 246.246 sem mudança).
+- **Integração e prova única (03/10, 22:10–23:23 de Brasília, sem commit):** [r5-gate.md](correcoes-20261002/r5-gate.md).
+  Veredito **verde depois das correções**: `gate:local --required` 53/53; loja beta, online e link público PASS;
+  37 estados de mensagem com 0 violação; painel inteiro no contêiner Linux 185/185 nos dois temas; revisão de
+  pagamento do diff do cartão salvo aprovada. A galeria DoD20 foi refeita na árvore da R5, com 0 violação e
+  0 rolagem lateral (fotos de antes em `galeria-final/antes-r5/`).
+- **Revisões e fixer (04/10, 00:00–01:30 de Brasília, sem commit):** pagamento aprovou com notas
+  ([r5-review-payment.md](correcoes-20261002/r5-review-payment.md)); UX aprovou com correções
+  ([r5-review-ux.md](correcoes-20261002/r5-review-ux.md)): 2 maiores, os Cupons a 200% e a linha "Cartão
+  pronto para confirmar" com 3 linhas a 360 px (os dois já no ar). O fixer
+  ([r5-final.md](correcoes-20261002/r5-final.md)) consertou os 2 maiores e 3 menores seguros, deixou o título
+  do expirado neutro ("O pedido expirou") e pôs guardas que reprovam a produção atual. Prova final **verde**
+  numa árvore só: `gate:local --required` 53/53, loja PASS, 40 estados de mensagem com 0 violação, painel
+  185/185 nos dois temas; JS total 246.188 B (teto 246.246). O [FECHAMENTO](FECHAMENTO-2026-10-03.md) ganhou a
+  seção "Atualização R5". Novo com o dono: o corpo do expirado ("Nada foi cobrado") num ticket pago que expira.
+
+### Produção
+
+Leitura feita em 03/10, entre 21:53 e 22:04, sem nenhuma escrita: GET público, `railway deployment list`,
+`railway variables` (só nomes e chaves públicas; nenhum segredo impresso), `railway logs` e `wrangler versions list`.
+
+| Item | Estado | Prova |
+| --- | --- | --- |
+| `main` | **`c5dbbc63`** = PR [#414](https://github.com/LuizDanielOliveira/MaWall/pull/414) (app do Mac), squash às 21:51:30. Logo antes, **`215a0044`** = PR [#413](https://github.com/LuizDanielOliveira/MaWall/pull/413) (R4), às 21:47:08 | `gh pr view` |
+| Código dos serviços | **`215a0044`** (R4). O #414 só mexeu em `apps/desktop`: os 8 serviços da Railway marcaram o deploy dele como SKIPPED | `railway deployment list` |
+| Frota | Os 7 serviços (API `intelligent-charm`, `restaurant-os-worker`, `-worker-outbound`, `-worker-analytics`, `-kafka-consumer`, `storefront` e o painel `MaWall`) em **SUCCESS** no `215a0044`, lidos às 22:04. Às 21:54, o worker e o painel ainda estavam na fila e dois workers em build. O `synthetic-monitor` não teve deploy da R4 e segue no build anterior | `railway deployment list` em laço |
+| Loja | `https://pedir.mawall.com.br/version.json` → `215a0044…`, `builtAt` 21:48:40 | GET 21:53 |
+| Painel | `https://restaurant-os.up.railway.app/version.json` → `215a0044…`, `builtAt` 21:58:51 (às 21:53 ainda respondia `93533cfd`, da R3) | GET 21:59 |
+| API | `GET /api/health/ready` → 200: banco conectado, filas e canal de alerta "up" | GET 21:54 |
+| Migração da R4 | `20261003120000_loja_r4_agendamento_desligado` roda no pré-deploy da API (`db:migrate:deploy`, em `restaurant-os/deploy/railway/api/railway.json`), e o deploy da API em `215a0044` terminou SUCCESS. Efeito: agendamento desligado em todas as filiais | deploy list |
+| Vigia externo | Re-marcado em `215a0044` às 22:03:34 (versão `bcda677c-26a2-4745-b018-468c41d031ae`, 100% do tráfego). A raiz responde 404 (etiqueta válida) às 22:04 | `wrangler versions list`; raiz do worker → 404 |
+| Canário de pedido | **HEALTHY** em todos os 13 ciclos lidos, de 19:00 a 22:01. O de 22:01:05 já foi depois do deploy da R4 | `railway logs -s synthetic-monitor` |
+| Login do cliente | Telefone + senha **ligado** (`PUBLIC_CUSTOMER_PASSWORD_LOGIN=true`). SMS/OTP **desligado** (`PUBLIC_CUSTOMER_LOGIN=false`) e fora da loja e da aba desde a R3 | `railway variables` da API, 21:55 |
+| Captcha | `PUBLIC_CHECKOUT_CAPTCHA_PROVIDER=turnstile` | idem |
+| Funções da loja | `PUBLIC_TABLE`, `PUBLIC_COUPON`, `PUBLIC_PIX_ONLINE`, `PUBLIC_CARD_ONLINE` e `CUSTOMER_SAVED_CARDS_ENABLED`: todas `true` | idem |
+| IP real e canário | `TRUST_PROXY=100.64.0.0/10`. `SYNTHETIC_MONITOR_STORE_SLUG=monitorsintetico`. Presentes (valor não lido): `SYNTHETIC_MONITOR_ADMISSION_SECRET`, `STOREFRONT_CLIENT_IP_SECRET` | idem |
+| "Redefinir acesso" (R1) | `CUSTOMER_ACCOUNT_PUBLIC_ORIGIN` e `PUBLIC_STORE_ORIGIN` presentes: a rota não responde mais 503 por falta de origem. Os tetos de cadastro por filial não estão definidos e usam o padrão (alerta 30/h, máximo 120/h) | idem |
+| Pagamento real | Teste do dono em 02/10, ~17:40–17:50. **Pix de R$ 1,00: ok**, com 1 pedido e 1 cobrança liquidada (registro do orquestrador; não há recibo nesta pasta). **Cartão de R$ 0,10:** o Mercado Pago recusou (causa 4037, valor inválido) e o cliente ficou preso em "verificando". Isso virou o P0 da R3, corrigido na R3 e na R4. **Cartão real depois das correções: NÃO FEITO** (com o dono) | [r3-plan.md](correcoes-20261002/r3-plan.md), adendo |
+| Loja `design` (piloto) | Reativação pendente desde 01/10 (Rel. D10). Estado da assinatura: **NÃO VERIFICADO** | — |
+
+### O que cada onda entregou
+
+**R0: PR #410, `1e567491`, 02/10 07:05.** O cupom de boas-vindas voltou a funcionar para o cliente novo. Ele
+não some mais no cadastro nem no login dentro do checkout, e a recusa vem explicada, com saída. A API passou a
+ver o IP real do cliente (ponte assinada mais `TRUST_PROXY`), o canário de pedido ganhou entrada própria e os
+gates foram reparados. Relatório: [r0-final.md](correcoes-20261002/r0-final.md).
+
+**R1+R2: PR #411, `8a4c7355`, 03/10 03:22.** Na R1, a conta do cliente ficou resiliente: recusa de senhas
+fáceis; teto de cadastro por filial, que deixa o pedido entrar como visitante e avisa o dono quando bate;
+"Redefinir acesso" e "Fale com a loja" pelo painel; aviso de privacidade `2026-10-02`; "Excluir minha conta";
+e a loja que se recupera sozinha depois de um deploy. A R2 trouxe a nova aba **Configurações › Loja
+pública**: sem rolagem, com 7 áreas, quadros de cartões e prévia de celular. As duas migrações foram
+aplicadas à mão antes do merge. Relatórios: [r1r2-final.md](correcoes-20261002/r1r2-final.md) e
+[r1r2-gate.md](correcoes-20261002/r1r2-gate.md).
+
+**R3: PR #412, `93533cfd`, 03/10 10:39.** O cartão recusado ganhou resposta clara. A recusa do Mercado Pago
+(o P0 do teste de R$ 0,10) agora diz "Nada foi cobrado" e oferece "Trocar para Pix", em vez de "verificando"
+sem fim. A loja ficou mais fiel ao desenho (fotos de reserva, entrada, cupom). O checkout no celular ficou
+rápido: o tempo de resposta ao toque caiu de 248–272 ms para 40 ms a 360 px. Toda mensagem passou a caber em
+2 linhas, com guarda no gate. O login por SMS e o agendamento saíram da loja e da aba. O botão flutuante da
+Sinapse foi desligado no painel. Relatórios: [r3-final.md](correcoes-20261002/r3-final.md),
+[r3-polish.md](correcoes-20261002/r3-polish.md) (as 2 linhas) e
+[admin-sinapse-off.md](correcoes-20261002/admin-sinapse-off.md).
+
+**R4: PR #413, `215a0044`, 03/10 21:47.** A recusa do cartão agora vai até o acompanhamento. No checkout
+aparecem o motivo e a saída certa: no valor, Pix; num dado errado, "Corrigir dados", sem perder o que foi
+digitado. O acompanhamento diz "Cartão recusado / Nada foi cobrado" e oferece "Pedir de novo". Uma migração
+desligou o agendamento em todas as filiais. O JS da loja voltou para baixo do teto aprovado: a loja mede
+246.220 B, o teto agora é 246.246 B, e o aprovado era 246.525. A aba ganhou o contador "No celular: N linhas". A baseline do painel foi regravada depois
+do "Aceito as 4", e o gate do painel ficou sem regressão. O texto padrão do Clube foi encurtado para 2
+linhas. Revisão final de pagamento: aprovada, 0 bloqueador. Relatórios: [r4-final.md](correcoes-20261002/r4-final.md),
+[r4-gate.md](correcoes-20261002/r4-gate.md), [r4-review-payment-final.md](correcoes-20261002/r4-review-payment-final.md)
+e [r4-baseline-painel.md](correcoes-20261002/r4-baseline-painel.md).
+
+**App do Mac: PR #414, `c5dbbc63`, 03/10 21:51.** O MaWall 0.1.0-beta.4 roda em Mac com chip Apple e com
+Intel (macOS 13 ou mais novo). Não usa conta da Apple: tem assinatura ad-hoc e sai em `.zip`, guardado no R2.
+A impressão térmica pelo CUPS está pronta, mas **não foi testada num Mac de verdade**. Por isso, no Mac, o
+painel ainda imprime pelo navegador. Relatórios: [port.md](../desktop-mac-20261003/port.md),
+[build.md](../desktop-mac-20261003/build.md) e [verify.md](../desktop-mac-20261003/verify.md) (verificador
+independente: verde).
+
+**Página /baixar: siteMaWall PR #2, 03/10 20:54.** `https://www.mawall.com.br/baixar` oferece o Windows
+0.1.0-beta.3 e o Mac 0.1.0-beta.4. O Mac vem em dois arquivos: chip Apple (130.100.374 B) e Intel
+(135.709.801 B). A página traz os 4 passos da primeira abertura no Mac e o SHA-256 de cada arquivo. O
+`baixar.json` e o `macos/latest.json` foram relidos às 21:54. Relatório: [site.md](../desktop-mac-20261003/site.md).
+
+### Decisões do dono que valem hoje
+
+A tabela das decisões até 02/10 (S1–S47) fica no fim do [09-plan-v1.md](09-plan-v1.md), seção
+"Decisões supervenientes". As que valem hoje, incluindo as de 02/10 à noite e de 03/10:
+- **Pagamento:** "congelado" quer dizer **não pode parar de funcionar** (30/09). Visual e costuras
+  auxiliares podem mudar, com diff, revisão de pagamento e re-pino explicado.
+- **Login do cliente:** telefone + senha (mínimo de 5 caracteres) e e-mail para recuperação. O login por
+  **SMS/OTP foi removido** da loja e da aba (02/10). O servidor mantém as rotas desligadas pela chave.
+- **Conta exigida em todo pedido**, inclusive dinheiro e mesa (Rel. D3), mas com saída: se o login cair ou o
+  teto de cadastro bater, o pedido entra como visitante e o dono recebe um alerta. A loja nunca fica sem pedido.
+- **Cartão salvo continua ligado** (Rel. D1), com teste real feito pelo dono.
+- **Agendamento removido** da loja e da aba (02/10) e **desligado em todas as filiais** pela migração da R4 (03/10).
+- **Canário com entrada própria** (Rel. D6), sem captcha.
+- **Aviso de privacidade versão 2026-10-02** (Rel. D2), redigido pelo Claude. Revisão jurídica recomendada.
+- **Botão flutuante "Pergunte à Sinapse" desligado** no painel inteiro (03/10). A Sinapse continua na seção dela.
+- **Toda mensagem em até 2 linhas** a 360 e 390 px, e botão nunca espremido (03/10). O gate da loja reprova
+  quem passar, e a aba Loja pública mostra o contador.
+- **As 4 mudanças estruturais do painel foram aceitas** em 03/10 ("Aceito as 4"): o menu ganhou "Sinapse
+  Chegada"; Configurações no celular usa "Trocar seção"; Entregas V3; e a faixa de ícones do notebook baixo.
+- **Mac sem conta da Apple** (03/10): assinatura ad-hoc, entrega em `.zip` e liberação em Ajustes ›
+  Privacidade e Segurança.
+- **Teto do JS da loja nunca sobe** (Rel. D7): hoje 246.246 B. Cada byte novo se paga com corte.
+- **Processo:** squash sempre e redeploy só do serviço afetado (Rel. D11). Sem toast na tela de operação.
+- **Loja:** mesa por QR ligada; Clube com arte 3D; sem avatar no topo; sem "Desfazer" na sacola; sem pausa
+  nos banners. A aba Loja pública não rola, por desenho (Rel. D9).
+
+### Com o dono (o que falta)
+
+1. **Testar o cartão de verdade.** Fazer um pedido com cartão real de valor mínimo e depois estornar. Use
+   R$ 5 ou mais: o Mercado Pago recusa R$ 0,10. Para testar o cartão salvo, ligue antes "Permitir cartões
+   salvos nesta filial" no painel. Quem digita o cartão é sempre o dono.
+2. **Testar o app num Mac de verdade**, inclusive a impressão na térmica pelo CUPS. Se imprimir certo, o
+   próximo passo é aceitar `'darwin'` em `restaurant-os/apps/web/src/lib/desktop-bridge.ts` e no teste
+   `desktop-bridge.test.mjs`. Só então o painel no Mac imprime direto, sem o navegador.
+3. **Texto padrão do Clube: decidir.** O texto antigo ("Peça o que você gosta e troque seus pontos por
+   recompensas.") dava 3 linhas a 360 px. A R4 trocou o padrão por "Peça e troque seus pontos por
+   recompensas.", com 2 linhas. Falta decidir duas coisas. A frase nova fica, ou você prefere outra? E as
+   lojas que já gravaram o texto antigo continuam com ele: trocamos no banco? Isso é escrita em produção;
+   o SQL de contagem e de troca está em [r4-final.md](correcoes-20261002/r4-final.md) §5.
+4. **Conta de desenvolvedor da Apple, mais tarde.** Com ela, o app do Mac sai assinado e notarizado, e some
+   o passo "Abrir Mesmo Assim".
+5. **Instalador do Windows beta.4, quando for conveniente.** O publicado é o beta.3. O código já está em
+   beta.4, com o nome "MaWall para Windows e Mac". Falta gerar, publicar no R2 e atualizar a /baixar.
+
+Decisões menores, já registradas, sem pressa:
+- Reativar a loja `design` e escolher com quais produtos (Rel. D10).
+- Revisão jurídica do aviso de privacidade, antes de muitas lojas usarem.
+- Duas decisões de dinheiro, com revisão de pagamento: deixar de exigir pagamento online quando o Pix da
+  plataforma cai (M-A) e o teto de estouro do cupom em pedido já pago (F5). Ver [r1r2-final.md](correcoes-20261002/r1r2-final.md) §6.
+- Cartaz A4 da mesa: fazer numa onda própria ou tirar do SPEC da aba.
+- O "Confirmar" da página do cartão fica abaixo da dobra com o teclado aberto. Mudar isso é decisão de desenho.
+- A regra das 2 linhas no banner vale para o banner inteiro ou para cada texto?
+
+### Pendências técnicas (não precisam do dono)
+
+- **Galeria DoD20 (m14): feita** em `c5dbbc63`. São 70 fotos das 25 telas e dos 3 estados novos:
+  [galeria-final/RELATORIO.md](galeria-final/RELATORIO.md), com o índice em
+  `restaurant-os/docs/releases/evidence/loja-app-v5-screens/`. Ela achou A1–A5, que entram na R5:
+  - A1: o aviso "Saiu para entrega" com 3 linhas a 390 px;
+  - A2: o checkout de página única rola para o lado a 200% de texto;
+  - A3: o "Tentar novamente" do Clube fica sem estilo e quase some no escuro;
+  - A4: o código do cupom fica a 4 px da borda do botão;
+  - A5: as linhas da Conta ficam sem folga interna.
+- **Recibos de #401–#409 (m13): versionados na R5** em
+  [recibos-codex-401-409/](recibos-codex-401-409/README.md), com 1.313 arquivos (16,8 MB). Segredos e
+  dados pessoais foram varridos, e o que ficou de fora está listado com o motivo.
+- **Lockfile do build do Mac: feito na R5.** O `package-mac.mjs` instala as ferramentas com `npm ci`, a
+  partir de `restaurant-os/apps/desktop/build/mac-builder/`. Os zips do beta.4 não foram refeitos.
+- **`delivery-pin-adjust`:** re-medir com um build que tenha `VITE_MAPBOX_PUBLIC_TOKEN`.
+- **Chaves `storefrontV5`: 25 removidas na R5** (nos dois idiomas), com prova estática em
+  [r5-repositorio.md](correcoes-20261002/r5-repositorio.md). O "~200" de antes vinha de uma busca que
+  não via os modelos de chave dinâmicos. As outras 2.489 chaves ficam: são usadas, ou cobertas por
+  modelo dinâmico, ou têm dúvida.
+- **Cartão salvo com recusa por dado:** ao reabrir, o "Confirmar" não destrava (caso de borda).
+- **"Pedir de novo"** só aparece com a memória do aparelho ligada. Sem ela, a saída é "Fazer outro pedido".
+
+### Rotina de merge (sem GitHub Actions) — continua valendo
+
+O repositório **não roda GitHub Actions** e não permite auto-merge: o PR não recebe check nenhum. A
+produção auto-deploya da `main`. Por isso a prova local é a **única** barreira.
+
+1. **Prova local**, pelo PowerShell, com o Node portátil na frente do PATH e
+   `DATABASE_URL=TEST_DATABASE_URL=postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os`,
+   `REDIS_URL=redis://127.0.0.1:6379`:
+   - `pnpm gate:local -- --required`, com `WORKFLOW_LINT_DOCKER=1`. São 53 etapas, ~33–38 min medidos. O
+     gate não tem `--from`: se a energia cair na etapa 52 ou 53, rode as duas à parte, na mesma árvore
+     (`pnpm --filter api --fail-if-no-match test:integration` e `pnpm test:fresh-account:gate`).
+   - Se `apps/menu` mudou: `node ./scripts/check-menu-browser-quality.mjs` (beta), com
+     `--include-conditional-online-payment`, com `--include-conditional-public-link` e com
+     `--only-message-states` (as 2 linhas). Mais `check-menu-payment-recovery.mjs`,
+     `check-menu-coupon-journey.mjs`, `check-menu-deploy-recovery.mjs` e `check-menu-mobile-operations.mjs`.
+   - Se `apps/web` mudou: `check-web-browser-quality.mjs` claro e escuro, mais `--route=/app/settings`, e
+     `node apps/web/scripts/measure-storefront-phone-lines.mjs`. A autoridade da baseline do painel é o
+     contêiner Linux (`pnpm check:web:browser:rebaseline`); nunca regrave no Windows.
+   - Se o portal do motoboy mudou: `check-courier-browser-quality.mjs`.
+   - Navegador só pelo PowerShell e só segurando a trava `r3-browser.lock` (scratchpad da sessão).
+   - Etapa que termina INDETERMINADA por timeout roda de novo sozinha, com a máquina quieta. Nunca suba o teto.
+2. **Revisão de pagamento independente** antes do merge, sempre que a onda tocar em pagamento, em pinos de
+   congelamento ou em `payments/**`.
+3. **Recibos** em `auditoria/loja-app-v5/correcoes-20261002/` (LF), com os números no corpo do PR.
+4. **Commit por caminho**, nunca `git add -A` com agente vivo e nunca o `pnpm-lock.yaml` vazio da raiz.
+   `gh pr create` (às vezes trava mais de 100 s; nesse caso rode em segundo plano), depois
+   **`gh pr merge <n> --squash`**: squash sempre (Rel. D11).
+5. **Migração** que os workers precisam ao subir: aplicar antes do merge, à mão, com `prisma migrate deploy`
+   (feito na R1+R2), porque os workers sobem antes do pré-deploy da API. Migração só de dados pode ir pelo
+   pré-deploy (feito na R4).
+6. **Vigiar a Railway** até o estado terminal dos 7 serviços no SHA novo:
+   `railway deployment list -p e479532f-934b-48c4-a03b-e4fb52b685e2 -e production -s <serviço> --json` em laço.
+   Use o CLI oficial `/c/Users/Luiz/AppData/Roaming/npm/railway`: `npx railway` resolve outro pacote.
+   Se o `synthetic-monitor` não reconstruir, rode `railway redeploy --service synthetic-monitor --from-source`.
+7. **Re-marcar o vigia à mão** depois que a frota convergir (o re-tag automático era do Actions). Em
+   `restaurant-os/services/external-watchdog`:
+   `GITHUB_OUTPUT=<arquivo> RELEASE_SHA=<sha> node ./scripts/emit-release-roster.mjs` e depois
+   `pnpm exec wrangler deploy --tag <tag> --var "WATCHDOG_RELEASE_ROSTER:<roster>"`, com as linhas
+   `roster=`/`tag=` do arquivo. Nunca use a tabela impressa. O roster lista só api, web e menu. Prova: a
+   raiz do worker responde 404 (503 = etiqueta inválida) e `wrangler versions list` mostra a etiqueta nova.
+8. **Sondas:** `version.json` da loja e do painel no SHA novo, `GET /api/health/ready` → 200, e o próximo
+   ciclo do canário `HEALTHY`.
+9. **Variável na Railway:** uma de cada vez, cada uma verificada até o estado terminal antes da próxima.
+   O dono é avisado antes de ver qualquer vermelho. `TRUST_PROXY` é mudança de pagamento: refaça a sonda
+   do XFF forjado sempre que mexer.
+
+### Onde está tudo
+
+| O quê | Onde |
+| --- | --- |
+| Índice da campanha (relatórios, recibos, design) | [correcoes-20261002/README.md](correcoes-20261002/README.md) |
+| Análise de 01/10 (fonte dos X, m e Rel. D) | [analise-20261001/RELATORIO-ANALISE-MAIN-2026-10-01.md](analise-20261001/RELATORIO-ANALISE-MAIN-2026-10-01.md), com os anexos na mesma pasta |
+| Verificação final de 03/10 e galeria DoD20 | [FECHAMENTO-2026-10-03.md](FECHAMENTO-2026-10-03.md) (saídas em `fechamento-20261003/`) e [galeria-final/RELATORIO.md](galeria-final/RELATORIO.md) |
+| Recibos dos PRs #401–#409 (Codex) | [recibos-codex-401-409/README.md](recibos-codex-401-409/README.md), um PR por linha |
+| Plano da campanha + decisões supervenientes | [09-plan-v1.md](09-plan-v1.md), seção final |
+| Lei visual da aba Loja pública | [correcoes-20261002/design-aba/final/SPEC.md](correcoes-20261002/design-aba/final/SPEC.md) e [index.html](correcoes-20261002/design-aba/final/index.html) |
+| Lei visual da loja | `restaurant-os/docs/mockups/loja-app-v5/Loja App.dc.html` ([README](../../restaurant-os/docs/mockups/loja-app-v5/README.md)) |
+| Aviso de privacidade 2026-10-02 | [correcoes-20261002/aviso-privacidade-v2026-10-02.md](correcoes-20261002/aviso-privacidade-v2026-10-02.md) |
+| Pacote das 4 mudanças do painel ("Aceito as 4") | [correcoes-20261002/r4-admin-regressoes/index.html](correcoes-20261002/r4-admin-regressoes/index.html) |
+| App do Mac e /baixar | `auditoria/desktop-mac-20261003/`: [port.md](../desktop-mac-20261003/port.md), [build.md](../desktop-mac-20261003/build.md), [site.md](../desktop-mac-20261003/site.md) e [verify.md](../desktop-mac-20261003/verify.md). Código: `restaurant-os/apps/desktop` (o README tem o roteiro do Mac). Site: repositório `siteMaWall` (`baixar.html` + `baixar.json`) |
+
+### Cole isto para começar a sessão nova
+
+```
+Leia o topo de C:\Users\Luiz\Documents\GitHub\MaWall\auditoria\loja-app-v5\CONTINUAR-LOJA-APP-V5.md
+(estado medido em 03/10) e o índice correcoes-20261002\README.md. A campanha de correções (R0 a R4)
+está na main e em produção: os serviços rodam 215a0044 e a main é c5dbbc63 (app do Mac). A onda R5
+(branch fix/loja-v5-r5-fechamento) estava em andamento: confira se ela já entrou na main. O resto
+está em "Com o dono" e em "Pendências técnicas". Antes de mexer, confira a
+produção só lendo: version.json da loja e do painel, railway deployment list e o canário HEALTHY.
+Sem GitHub Actions: siga a "Rotina de merge" deste arquivo. Pagamento não pode parar de funcionar.
+Toda mensagem cabe em até 2 linhas a 360 e 390 px.
+```
+
+---
+
+## [HISTÓRICO — superado em 03/10] Estado medido em 02/10/2026
+
+> **[OBSOLETO 03/10]** Retrato de 02/10, ~17:25 UTC, preservado como estava. Depois dele, a R1+R2 (#411),
+> a R3 (#412), a R4 (#413) e o app do Mac (#414) entraram na `main`. O estado vigente está no topo.
+> Nos títulos que enganariam quem lê, há uma nota **[OBSOLETO 03/10]**.
+>
+> Nota original do topo de 02/10:
+>
 > **Comece por aqui.** Este topo foi reescrito em 02/10/2026, na onda R4 da campanha de
 > correções, com o estado **medido**. Ele vale sobre tudo o que vem abaixo. O texto antigo
 > foi preservado como histórico. O que ficou falso está marcado **[OBSOLETO 02/10]** no
 > próprio lugar, e a lista completa está em "O que ficou obsoleto no texto antigo".
 > Horários em UTC (Brasília = UTC−3). O que não foi medido está escrito **NÃO VERIFICADO**.
 
-## Estado medido em 02/10/2026
-
 ### Produção
+
+> **[OBSOLETO 03/10]** Retrato de 02/10. A `main`, a frota, o vigia e as variáveis mudaram: veja "Produção" no topo.
 
 | Item | Estado | Prova |
 | --- | --- | --- |
@@ -52,6 +329,8 @@
 
 ### Ondas da campanha de correção
 
+> **[OBSOLETO 03/10]** R1+R2 (#411), R3 (#412) e R4 (#413) foram mescladas e estão em produção. O estado de cada onda está em "O que cada onda entregou", no topo.
+
 A campanha nasceu da análise de 01/10 (`RELATORIO-ANALISE-MAIN-2026-10-01.md`, scratchpad da sessão
 `3af1ba94`, pasta `analise-20261001/`; **ainda não versionado**).
 
@@ -74,6 +353,8 @@ recibos `r1r2-gate-*`). Veredito do integrador: **VERMELHO por um item desta ond
 
 ### Teto do JS da loja: dívida com prazo
 
+> **[OBSOLETO 03/10]** Dívida paga: a R4 deixou o teto em 246.246 B, abaixo dos 246.525 aprovados. O teto temporário de 252.425 B acabou.
+
 `apps/menu/performance-budget.test.mjs` está com `totalJs` **temporário** em `251_401 + 1024` = 252.425 B
 (Brotli Q11). Isso foi decisão do **orquestrador** em 02/10 07:02, sob a autorização geral do dono, para não
 segurar a correção do cupom; o dono foi avisado às 07:13. A D7 do relatório ("reapertar") continua valendo:
@@ -83,6 +364,8 @@ com corte na mesma onda. Em 02/10 14:20 de Brasília, a R1+R2 estava em 253.218 
 proposta pelo integrador é antecipar o corte do render antigo do `DoneScreen` (−1.696 B), e ela espera a decisão do dono.
 
 ### Rotina de merge (sem GitHub Actions)
+
+> **[OBSOLETO 03/10]** Substituída pela "Rotina de merge" do topo, que acrescenta os gates da R3/R4, a revisão de pagamento e a migração antes do merge.
 
 O repositório **não roda GitHub Actions** e não permite auto-merge: o PR não recebe check nenhum. A
 produção auto-deploya da `main`. Por isso a prova local é a **única** barreira.
@@ -117,6 +400,8 @@ produção auto-deploya da `main`. Por isso a prova local é a **única** barrei
 
 ### Decisões do dono que valem hoje
 
+> **[OBSOLETO 03/10]** Desde então: SMS e agendamento removidos, Sinapse flutuante desligada, regra das 2 linhas, "Aceito as 4" e Mac sem conta da Apple. Os 793 B acima do teto foram pagos. A lista vigente está no topo.
+
 A tabela completa, com data, fonte e efeito, fica no fim do `09-plan-v1.md`, na seção "Decisões
 supervenientes (registradas em 02/10/2026)". "Rel. Dn" = decisão do relatório de 01/10; "Dn" sem prefixo = decisão do plano. O essencial:
 - **Pagamento:** "congelado" quer dizer **não pode parar de funcionar** (30/09). O visual e as costuras
@@ -145,6 +430,8 @@ supervenientes (registradas em 02/10/2026)". "Rel. Dn" = decisão do relatório 
 
 ### Onde está tudo
 
+> **[OBSOLETO 03/10]** A análise de 01/10 agora está em `auditoria/loja-app-v5/analise-20261001/`. A tabela vigente está no topo.
+
 | O quê | Onde |
 | --- | --- |
 | Recibos, revisões e design desta campanha | `auditoria/loja-app-v5/correcoes-20261002/`, com índice em `README.md` |
@@ -157,6 +444,8 @@ supervenientes (registradas em 02/10/2026)". "Rel. Dn" = decisão do relatório 
 | Análise de 01/10 (fonte dos X/m/D) | scratchpad da sessão `3af1ba94`: `analise-20261001/RELATORIO-ANALISE-MAIN-2026-10-01.md` (não versionado) |
 
 ### Cole isto para começar a sessão nova
+
+> **[OBSOLETO 03/10]** Cita a R1+R2 não commitada. Use o bloco "Cole isto" do topo.
 
 ```
 Leia o topo de C:\Users\Luiz\Documents\GitHub\MaWall\auditoria\loja-app-v5\CONTINUAR-LOJA-APP-V5.md

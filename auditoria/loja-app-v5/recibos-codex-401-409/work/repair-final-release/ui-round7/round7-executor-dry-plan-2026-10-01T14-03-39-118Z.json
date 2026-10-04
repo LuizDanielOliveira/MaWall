@@ -1,0 +1,39 @@
+{
+  "operation": "dry-plan",
+  "target": null,
+  "startedAt": "2026-10-01T14:03:39.118Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "actions": [],
+  "status": "DRY_PLAN_NO_NETWORK",
+  "schema": {
+    "count": 293,
+    "head": "20261001010000_loyalty_teaser_presentation",
+    "checksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+  },
+  "sourceFreeze": {
+    "status": "FROZEN",
+    "count": 9,
+    "snapshotDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    },
+    "allSevenMatched": true
+  },
+  "operations": [
+    "pause-frontends",
+    "verify existing TABLE/password/wallet=true and OTP=false on all five backends; no flag rewrites",
+    "merge reviewed candidate externally",
+    "read-status SHA",
+    "deploy-backends SHA only if missing/SKIPPED",
+    "strict-schema SHA",
+    "deploy-frontends SHA",
+    "verify-release SHA",
+    "restore-frontends SHA",
+    "retag-watchdog SHA"
+  ],
+  "finishedAt": "2026-10-01T14:03:39.121Z"
+}

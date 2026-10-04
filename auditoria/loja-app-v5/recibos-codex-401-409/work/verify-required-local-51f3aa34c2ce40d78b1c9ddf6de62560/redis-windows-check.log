@@ -1,0 +1,2 @@
+[ioredis] Unhandled error event: Error: connect ECONNREFUSED 127.0.0.1:56441
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16)

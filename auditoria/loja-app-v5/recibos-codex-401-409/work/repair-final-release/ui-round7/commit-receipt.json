@@ -1,0 +1,21 @@
+{
+  "status": "LOCAL_COMMIT_FROZEN_SCOPE_PASS",
+  "createdAt": "2026-10-01T14:13:40.375Z",
+  "baseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "commitSha": "b15e1671797e0c35a7344f6f8e164cd8c647db64",
+  "count": 9,
+  "expectedPaths": [
+    "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+    "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+    "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+    "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+    "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+    "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+    "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+  ],
+  "snapshotDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1",
+  "untrackedPathsPreserved": 352,
+  "pushPerformed": false
+}

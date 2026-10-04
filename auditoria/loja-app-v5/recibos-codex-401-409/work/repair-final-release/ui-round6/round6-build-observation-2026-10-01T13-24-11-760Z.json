@@ -1,0 +1,26 @@
+{
+  "status": "READ_ONLY",
+  "target": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "mode": "frontends",
+  "observedAt": "2026-10-01T13:24:11.760Z",
+  "secretsEmitted": false,
+  "mutations": 0,
+  "services": [
+    {
+      "name": "storefront",
+      "status": "SUCCESS",
+      "deploymentId": "329bf276-dd89-47dc-b4a3-939fd8938c02",
+      "stage": "EXPORT_IMAGE",
+      "recognizedErrorCodes": [],
+      "buildFailureMarker": false
+    },
+    {
+      "name": "MaWall",
+      "status": "SUCCESS",
+      "deploymentId": "4329b0b1-839d-4333-8366-9e4545c07382",
+      "stage": "EXPORT_IMAGE",
+      "recognizedErrorCodes": [],
+      "buildFailureMarker": false
+    }
+  ]
+}

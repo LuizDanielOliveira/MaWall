@@ -1,0 +1,326 @@
+{
+  "operation": "configure-table",
+  "priorRelease": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "startedAt": "2026-10-01T10:49:56.366Z",
+  "mutations": 5,
+  "secretsEmitted": false,
+  "actions": [
+    {
+      "kind": "SET_TABLE_ONLY_SKIP_DEPLOYS",
+      "service": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "key": "PUBLIC_TABLE",
+      "value": true,
+      "attemptedAt": "2026-10-01T10:50:23.936Z",
+      "acknowledgedAt": "2026-10-01T10:50:33.537Z"
+    },
+    {
+      "kind": "SET_TABLE_ONLY_SKIP_DEPLOYS",
+      "service": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "key": "PUBLIC_TABLE",
+      "value": true,
+      "attemptedAt": "2026-10-01T10:50:35.435Z",
+      "acknowledgedAt": "2026-10-01T10:50:42.342Z"
+    },
+    {
+      "kind": "SET_TABLE_ONLY_SKIP_DEPLOYS",
+      "service": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "key": "PUBLIC_TABLE",
+      "value": true,
+      "attemptedAt": "2026-10-01T10:50:46.815Z",
+      "acknowledgedAt": "2026-10-01T10:50:54.450Z"
+    },
+    {
+      "kind": "SET_TABLE_ONLY_SKIP_DEPLOYS",
+      "service": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "key": "PUBLIC_TABLE",
+      "value": true,
+      "attemptedAt": "2026-10-01T10:50:55.885Z",
+      "acknowledgedAt": "2026-10-01T10:51:02.665Z"
+    },
+    {
+      "kind": "SET_TABLE_ONLY_SKIP_DEPLOYS",
+      "service": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "key": "PUBLIC_TABLE",
+      "value": true,
+      "attemptedAt": "2026-10-01T10:51:04.172Z",
+      "acknowledgedAt": "2026-10-01T10:51:13.260Z"
+    }
+  ],
+  "status": "TABLE_TRUE_FIVE_CONFIRMED_NO_DEPLOY",
+  "sourceFreeze": {
+    "count": 63,
+    "snapshotDigest": "957987ce29f1e3dad0050b8c7da105958f6b3a414ca1e51384fd02521f0eeb34",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    }
+  },
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "manifest": "api",
+      "deploymentId": "7b5bf25b-b36c-48cb-991f-a487bba9c779",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.640Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "manifest": "worker",
+      "deploymentId": "08c3b328-de4f-47dc-8b6a-8e2937962630",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.964Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "manifest": "worker-outbound",
+      "deploymentId": "2d32bb46-c931-4311-bb89-ef89f0d3f3e4",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.641Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "manifest": "worker-analytics",
+      "deploymentId": "bb2dd30c-eb1e-4e0b-9dec-a513e351f9a9",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.641Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "manifest": "kafka-consumer",
+      "deploymentId": "aa0e2c10-220f-4975-a1ca-d33c15db1470",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.641Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "manifest": "menu",
+      "deploymentId": "27f8d3d7-d38d-48c9-8167-f17f4e08f22e",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T07:05:54.467Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "manifest": "web",
+      "deploymentId": "bf6a16c1-7064-4759-b712-e27a39fd0b5d",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T07:05:56.382Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    }
+  ],
+  "before": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "flags": {
+        "PUBLIC_TABLE": false,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": true,
+        "PUBLIC_PIX_ONLINE": true
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": false,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "flags": {
+        "PUBLIC_TABLE": false,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": false,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "flags": {
+        "PUBLIC_TABLE": false,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": false,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "flags": {
+        "PUBLIC_TABLE": false,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": false,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "flags": {
+        "PUBLIC_TABLE": false,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": false,
+      "passwordAndWalletPreserved": true
+    }
+  ],
+  "after": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "flags": {
+        "PUBLIC_TABLE": true,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": true,
+        "PUBLIC_PIX_ONLINE": true
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": true,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "flags": {
+        "PUBLIC_TABLE": true,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": true,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "flags": {
+        "PUBLIC_TABLE": true,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": true,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "flags": {
+        "PUBLIC_TABLE": true,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": true,
+      "passwordAndWalletPreserved": true
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "flags": {
+        "PUBLIC_TABLE": true,
+        "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+        "CUSTOMER_SAVED_CARDS_ENABLED": true,
+        "PUBLIC_CUSTOMER_LOGIN": false,
+        "PUBLIC_CARD_ONLINE": false,
+        "PUBLIC_PIX_ONLINE": false
+      },
+      "otpChannel": null,
+      "otpDisabled": true,
+      "smsEffective": false,
+      "tableDesiredValueMatchesRound4": true,
+      "passwordAndWalletPreserved": true
+    }
+  ],
+  "finishedAt": "2026-10-01T10:51:17.818Z"
+}

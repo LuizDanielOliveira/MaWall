@@ -1,0 +1,574 @@
+TAP version 13
+# Subtest: toda mutacao da Central tem onError
+ok 1 - toda mutacao da Central tem onError
+  ---
+  duration_ms: 3.7493
+  type: 'test'
+  ...
+# Subtest: o erro vira frase de operador, nunca error.message
+ok 2 - o erro vira frase de operador, nunca error.message
+  ---
+  duration_ms: 0.4138
+  type: 'test'
+  ...
+# Subtest: a recusa de permissao e ApiError, para poder ser traduzida
+ok 3 - a recusa de permissao e ApiError, para poder ser traduzida
+  ---
+  duration_ms: 0.3323
+  type: 'test'
+  ...
+# Subtest: o servidor recusa `assign` numa entrega ja atribuida a outro
+ok 4 - o servidor recusa `assign` numa entrega ja atribuida a outro
+  ---
+  duration_ms: 0.4224
+  type: 'test'
+  ...
+# Subtest: a tela chama a troca explicita, com motivo e versao
+ok 5 - a tela chama a troca explicita, com motivo e versao
+  ---
+  duration_ms: 0.9421
+  type: 'test'
+  ...
+# Subtest: o motivo e exigido no cliente com o mesmo minimo do servidor
+ok 6 - o motivo e exigido no cliente com o mesmo minimo do servidor
+  ---
+  duration_ms: 0.4996
+  type: 'test'
+  ...
+# Subtest: o cliente manda If-Match, e o tipo carrega a versao
+ok 7 - o cliente manda If-Match, e o tipo carrega a versao
+  ---
+  duration_ms: 0.5956
+  type: 'test'
+  ...
+# Subtest: tirar o entregador existe no servidor E na tela
+ok 8 - tirar o entregador existe no servidor E na tela
+  ---
+  duration_ms: 0.3091
+  type: 'test'
+  ...
+# Subtest: o erro da baixa anterior nao recebe a proxima entrega
+ok 9 - o erro da baixa anterior nao recebe a proxima entrega
+  ---
+  duration_ms: 0.6081
+  type: 'test'
+  ...
+# Subtest: o campo de motivo respeita o piso de toque da Central
+ok 10 - o campo de motivo respeita o piso de toque da Central
+  ---
+  duration_ms: 0.5474
+  type: 'test'
+  ...
+# Subtest: os dois catalogos dizem o que falhou, nos dois idiomas
+ok 11 - os dois catalogos dizem o que falhou, nos dois idiomas
+  ---
+  duration_ms: 3.5992
+  type: 'test'
+  ...
+# Subtest: o fixture do portao tem uma entrega ATRIBUIDA e versao em todas
+ok 12 - o fixture do portao tem uma entrega ATRIBUIDA e versao em todas
+  ---
+  duration_ms: 0.6301
+  type: 'test'
+  ...
+# Subtest: o modal de acerto pede o RESTANTE, nunca o total do pedido
+ok 13 - o modal de acerto pede o RESTANTE, nunca o total do pedido
+  ---
+  duration_ms: 0.2351
+  type: 'test'
+  ...
+# Subtest: o servidor manda o estado de pagamento da conta, e nunca zero inventado
+ok 14 - o servidor manda o estado de pagamento da conta, e nunca zero inventado
+  ---
+  duration_ms: 4.0097
+  type: 'test'
+  ...
+# Subtest: o fixture do portao carrega o estado de pagamento de cada entrega
+ok 15 - o fixture do portao carrega o estado de pagamento de cada entrega
+  ---
+  duration_ms: 0.4981
+  type: 'test'
+  ...
+# Subtest: os dois catalogos nomeiam o que se cobra na porta
+ok 16 - os dois catalogos nomeiam o que se cobra na porta
+  ---
+  duration_ms: 0.74
+  type: 'test'
+  ...
+# Subtest: o pagamento do entregador chega a uma tela
+ok 17 - o pagamento do entregador chega a uma tela
+  ---
+  duration_ms: 0.9257
+  type: 'test'
+  ...
+# Subtest: 'atrasou' mede a promessa, e a folga so decide quem aparece
+ok 18 - 'atrasou' mede a promessa, e a folga so decide quem aparece
+  ---
+  duration_ms: 1.5297
+  type: 'test'
+  ...
+# Subtest: o aviso ao cliente diz o que FALTA, nao o total da rota
+ok 19 - o aviso ao cliente diz o que FALTA, nao o total da rota
+  ---
+  duration_ms: 0.5494
+  type: 'test'
+  ...
+# Subtest: o rotulo do dinheiro parado nao diz que ele esta na rua
+ok 20 - o rotulo do dinheiro parado nao diz que ele esta na rua
+  ---
+  duration_ms: 0.4553
+  type: 'test'
+  ...
+# Subtest: a cor do entregador acompanha o tema
+ok 21 - a cor do entregador acompanha o tema
+  ---
+  duration_ms: 0.2175
+  type: 'test'
+  ...
+# Subtest: a rota de cancelar existe com permissao PROPRIA, e o cliente a chama
+ok 22 - a rota de cancelar existe com permissao PROPRIA, e o cliente a chama
+  ---
+  duration_ms: 0.4771
+  type: 'test'
+  ...
+# Subtest: a tela pede a permissao certa e nao engole a recusa
+ok 23 - a tela pede a permissao certa e nao engole a recusa
+  ---
+  duration_ms: 0.283
+  type: 'test'
+  ...
+# Subtest: desistir exige motivo, e o minimo e o do servidor
+ok 24 - desistir exige motivo, e o minimo e o do servidor
+  ---
+  duration_ms: 0.6432
+  type: 'test'
+  ...
+# Subtest: os dois catalogos dizem as mesmas coisas sobre desistir
+ok 25 - os dois catalogos dizem as mesmas coisas sobre desistir
+  ---
+  duration_ms: 5.0999
+  type: 'test'
+  ...
+# Subtest: a linha pendente recebe o relogio, e a espera vem de placedAt
+ok 26 - a linha pendente recebe o relogio, e a espera vem de placedAt
+  ---
+  duration_ms: 0.2995
+  type: 'test'
+  ...
+# Subtest: o pino do mapa emite o mesmo sinal de espera, pelo mesmo limite
+ok 27 - o pino do mapa emite o mesmo sinal de espera, pelo mesmo limite
+  ---
+  duration_ms: 0.4034
+  type: 'test'
+  ...
+# Subtest: a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu
+ok 28 - a regra de espera longa existe na folha, e o aviso de 'nao entrou' sumiu
+  ---
+  duration_ms: 0.897
+  type: 'test'
+  ...
+# Subtest: o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px
+ok 29 - o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px
+  ---
+  duration_ms: 2.8135
+  type: 'test'
+  ...
+# Subtest: os cabecalhos de faixa contam o conjunto verdadeiro
+ok 30 - os cabecalhos de faixa contam o conjunto verdadeiro
+  ---
+  duration_ms: 1.6764
+  type: 'test'
+  ...
+# Subtest: o mapa tem um laco estimado e um burst GPS finito; feedback de marcador nao usa timer
+ok 31 - o mapa tem um laco estimado e um burst GPS finito; feedback de marcador nao usa timer
+  ---
+  duration_ms: 1.2319
+  type: 'test'
+  ...
+# Subtest: a rota selecionada acende por expressao, nunca por N setPaintProperty
+ok 32 - a rota selecionada acende por expressao, nunca por N setPaintProperty
+  ---
+  duration_ms: 2.1393
+  type: 'test'
+  ...
+# Subtest: a troca de filtro usa transicao de vista, com o nome so durante a troca
+ok 33 - a troca de filtro usa transicao de vista, com o nome so durante a troca
+  ---
+  duration_ms: 0.7765
+  type: 'test'
+  ...
+# Subtest: os dois catalogos dizem a espera e os filtros nos dois idiomas
+ok 34 - os dois catalogos dizem a espera e os filtros nos dois idiomas
+  ---
+  duration_ms: 0.9005
+  type: 'test'
+  ...
+# Subtest: o halo e o burst do veiculo redeclaram a caixa que a folha legada deixou
+ok 35 - o halo e o burst do veiculo redeclaram a caixa que a folha legada deixou
+  ---
+  duration_ms: 0.4489
+  type: 'test'
+  ...
+# Subtest: o pino so cai quando e novo no MESMO snapshot, nunca ao ligar o historico
+ok 36 - o pino so cai quando e novo no MESMO snapshot, nunca ao ligar o historico
+  ---
+  duration_ms: 0.9251
+  type: 'test'
+  ...
+# Subtest: flash nao acende marcador fora do DOM, e sair do DOM limpa o burst pendente
+ok 37 - flash nao acende marcador fora do DOM, e sair do DOM limpa o burst pendente
+  ---
+  duration_ms: 0.357
+  type: 'test'
+  ...
+# Subtest: o entregador carrega o estado e a folha o pinta com um anel de 2px no tom
+ok 38 - o entregador carrega o estado e a folha o pinta com um anel de 2px no tom
+  ---
+  duration_ms: 0.7024
+  type: 'test'
+  ...
+# Subtest: o comentario do relogio diz quem assina: a linha pendente assina
+ok 39 - o comentario do relogio diz quem assina: a linha pendente assina
+  ---
+  duration_ms: 0.5814
+  type: 'test'
+  ...
+# Subtest: sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero conta
+ok 40 - sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero conta
+  ---
+  duration_ms: 2.2677
+  type: 'test'
+  ...
+# Subtest: o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionado
+ok 41 - o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionado
+  ---
+  duration_ms: 1.4474
+  type: 'test'
+  ...
+# Subtest: nenhuma chave orfa de contagem sobrou nos catalogos
+ok 42 - nenhuma chave orfa de contagem sobrou nos catalogos
+  ---
+  duration_ms: 1.1025
+  type: 'test'
+  ...
+# Subtest: o piso de 2.75rem dos botoes de acao vence tudo o que vem depois na folha
+ok 43 - o piso de 2.75rem dos botoes de acao vence tudo o que vem depois na folha
+  ---
+  duration_ms: 4.6499
+  type: 'test'
+  ...
+# Subtest: toda superficie com brasa tem a regra que a acende, e vice-versa
+ok 44 - toda superficie com brasa tem a regra que a acende, e vice-versa
+  ---
+  duration_ms: 18.0779
+  type: 'test'
+  ...
+# Subtest: a fila limpa e uma silhueta sem caixa; so o vazio do mapa tem caixa
+ok 45 - a fila limpa e uma silhueta sem caixa; so o vazio do mapa tem caixa
+  ---
+  duration_ms: 0.5002
+  type: 'test'
+  ...
+# Subtest: o Leaflet emite o mesmo sinal de espera longa que a legenda promete
+ok 46 - o Leaflet emite o mesmo sinal de espera longa que a legenda promete
+  ---
+  duration_ms: 0.4273
+  type: 'test'
+  ...
+# Subtest: 'atrasado' no painel tem o desenho da espera longa, e os entregadores chegam em cascata
+ok 47 - 'atrasado' no painel tem o desenho da espera longa, e os entregadores chegam em cascata
+  ---
+  duration_ms: 0.4298
+  type: 'test'
+  ...
+# Subtest: o planejador gira na marca e avisa em perigo, por token
+ok 48 - o planejador gira na marca e avisa em perigo, por token
+  ---
+  duration_ms: 0.3532
+  type: 'test'
+  ...
+# Subtest: nada nasce acima da doca quando o snapshot chega (CLS)
+ok 49 - nada nasce acima da doca quando o snapshot chega (CLS)
+  ---
+  duration_ms: 0.3433
+  type: 'test'
+  ...
+# Subtest: o Leaflet emite os mesmos sinais de movimento que o Mapbox, pelos mesmos criterios
+ok 50 - o Leaflet emite os mesmos sinais de movimento que o Mapbox, pelos mesmos criterios
+  ---
+  duration_ms: 2.4803
+  type: 'test'
+  ...
+# Subtest: os quatro dialogos nascem no toque, na mola do sistema, e param sem movimento
+ok 51 - os quatro dialogos nascem no toque, na mola do sistema, e param sem movimento
+  ---
+  duration_ms: 1.1845
+  type: 'test'
+  ...
+# Subtest: o acerto de contas e superficie plana por token, com o total em mono e o metodo no tom
+ok 52 - o acerto de contas e superficie plana por token, com o total em mono e o metodo no tom
+  ---
+  duration_ms: 2.4607
+  type: 'test'
+  ...
+# Subtest: o vidro e um material: blur de 10px na folha e o token nos DOIS temas
+ok 53 - o vidro e um material: blur de 10px na folha e o token nos DOIS temas
+  ---
+  duration_ms: 0.6214
+  type: 'test'
+  ...
+# Subtest: a coluna de 4px e o ESTADO, e o tom nasce do data-status
+ok 54 - a coluna de 4px e o ESTADO, e o tom nasce do data-status
+  ---
+  duration_ms: 0.916
+  type: 'test'
+  ...
+# Subtest: todo movimento novo para sem movimento: vidros, cascata, coluna, pino
+ok 55 - todo movimento novo para sem movimento: vidros, cascata, coluna, pino
+  ---
+  duration_ms: 1.2837
+  type: 'test'
+  ...
+# Subtest: o cartao selecionado fica nos 84px do mockup: a segunda linha abre a pedido
+ok 56 - o cartao selecionado fica nos 84px do mockup: a segunda linha abre a pedido
+  ---
+  duration_ms: 1.0581
+  type: 'test'
+  ...
+# Subtest: a barra de progresso e do relogio real, e sai sob o acelerador
+ok 57 - a barra de progresso e do relogio real, e sai sob o acelerador
+  ---
+  duration_ms: 0.6008
+  type: 'test'
+  ...
+# Subtest: no estreito a folha fechada usa a largura inteira (sem canto da Sinapse), e o kbd some
+ok 58 - no estreito a folha fechada usa a largura inteira (sem canto da Sinapse), e o kbd some
+  ---
+  duration_ms: 0.486
+  type: 'test'
+  ...
+# Subtest: a rota de liberar existe com permissao PROPRIA, e o cliente a chama
+ok 59 - a rota de liberar existe com permissao PROPRIA, e o cliente a chama
+  ---
+  duration_ms: 0.5967
+  type: 'test'
+  ...
+# Subtest: a tela pede `delivery.code.waive` e nao engole a recusa
+ok 60 - a tela pede `delivery.code.waive` e nao engole a recusa
+  ---
+  duration_ms: 0.4895
+  type: 'test'
+  ...
+# Subtest: liberar exige motivo, no mesmo campo e no mesmo minimo do cancelamento
+ok 61 - liberar exige motivo, no mesmo campo e no mesmo minimo do cancelamento
+  ---
+  duration_ms: 0.522
+  type: 'test'
+  ...
+# Subtest: o valor do codigo nao chega ao painel: nem no tipo, nem na tela, nem no catalogo
+ok 62 - o valor do codigo nao chega ao painel: nem no tipo, nem na tela, nem no catalogo
+  ---
+  duration_ms: 1.232
+  type: 'test'
+  ...
+# Subtest: o selo diz POR QUE espera — e cala quando o servidor nao manda motivo
+ok 63 - o selo diz POR QUE espera — e cala quando o servidor nao manda motivo
+  ---
+  duration_ms: 0.7167
+  type: 'test'
+  ...
+# Subtest: tentativas esgotadas: a doca diz que so a loja destrava
+ok 64 - tentativas esgotadas: a doca diz que so a loja destrava
+  ---
+  duration_ms: 0.7212
+  type: 'test'
+  ...
+# Subtest: a espera pelo codigo vai para a BORDA ESQUERDA, nunca no vermelho da marca
+ok 65 - a espera pelo codigo vai para a BORDA ESQUERDA, nunca no vermelho da marca
+  ---
+  duration_ms: 0.3909
+  type: 'test'
+  ...
+# Subtest: os dois catalogos dizem as mesmas coisas sobre o codigo da porta
+ok 66 - os dois catalogos dizem as mesmas coisas sobre o codigo da porta
+  ---
+  duration_ms: 6.402
+  type: 'test'
+  ...
+# Subtest: a chave de evento muda com fila, ordem, estado e janela de desfazer; nao com o relogio
+ok 67 - a chave de evento muda com fila, ordem, estado e janela de desfazer; nao com o relogio
+  ---
+  duration_ms: 1.1068
+  type: 'test'
+  ...
+# Subtest: montar, trocar de vista, filtro ou pagina NUNCA anima; so o evento no mesmo layout
+ok 68 - montar, trocar de vista, filtro ou pagina NUNCA anima; so o evento no mesmo layout
+  ---
+  duration_ms: 0.334
+  type: 'test'
+  ...
+# Subtest: curva: 'Marcar pronto' tocado aqui e mola; iniciar e mudanca remota sao padrao
+ok 69 - curva: 'Marcar pronto' tocado aqui e mola; iniciar e mudanca remota sao padrao
+  ---
+  duration_ms: 0.2977
+  type: 'test'
+  ...
+# Subtest: o ticket que ficou pronto viaja ate o cartao do seu pedido no passe
+ok 70 - o ticket que ficou pronto viaja ate o cartao do seu pedido no passe
+  ---
+  duration_ms: 2.1365
+  type: 'test'
+  ...
+# Subtest: FLIP, viagem e chegada respeitam o orçamento remanescente reservado pelo dono da saída
+ok 71 - FLIP, viagem e chegada respeitam o orçamento remanescente reservado pelo dono da saída
+  ---
+  duration_ms: 0.7965
+  type: 'test'
+  ...
+# Subtest: folha e componentes: sem animacao de montagem, chegada de linha guardada, FLIP depois da classe
+ok 72 - folha e componentes: sem animacao de montagem, chegada de linha guardada, FLIP depois da classe
+  ---
+  duration_ms: 7.8728
+  type: 'test'
+  ...
+# Subtest: fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao esvazia por casca e o quiosque sem quadro guarda a ajuda
+ok 73 - fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao esvazia por casca e o quiosque sem quadro guarda a ajuda
+  ---
+  duration_ms: 37.9726
+  type: 'test'
+  ...
+# Subtest: a tinta do launcher é medida, nunca branco fixo
+ok 74 - a tinta do launcher é medida, nunca branco fixo
+  ---
+  duration_ms: 2.848
+  type: 'test'
+  ...
+# Subtest: o estado “chamando” não repinta o botão com uma cor que não foi medida
+ok 75 - o estado “chamando” não repinta o botão com uma cor que não foi medida
+  ---
+  duration_ms: 1.2818
+  type: 'test'
+  ...
+# Subtest: nada pulsa para sempre no canto de quem está operando
+ok 76 - nada pulsa para sempre no canto de quem está operando
+  ---
+  duration_ms: 0.8321
+  type: 'test'
+  ...
+# Subtest: o botão leva ao lugar que o rótulo promete
+ok 77 - o botão leva ao lugar que o rótulo promete
+  ---
+  duration_ms: 0.4264
+  type: 'test'
+  ...
+# Subtest: o botão flutuante está desligado em todo o painel (decisão do dono, 03/10/2026)
+ok 78 - o botão flutuante está desligado em todo o painel (decisão do dono, 03/10/2026)
+  ---
+  duration_ms: 583.6428
+  type: 'test'
+  ...
+# Subtest: nenhuma tela guarda mais o canto de baixo para o botão
+ok 79 - nenhuma tela guarda mais o canto de baixo para o botão
+  ---
+  duration_ms: 4.1913
+  type: 'test'
+  ...
+# Subtest: every panel of the registry has an area, a component file and valid preview screens
+ok 80 - every panel of the registry has an area, a component file and valid preview screens
+  ---
+  duration_ms: 7.4954
+  type: 'test'
+  ...
+# Subtest: every registry text exists in both catalogs: areas, panels, tabs and short tab labels
+ok 81 - every registry text exists in both catalogs: areas, panels, tabs and short tab labels
+  ---
+  duration_ms: 0.5391
+  type: 'test'
+  ...
+# Subtest: every index entry opens a panel and a tab that exist
+ok 82 - every index entry opens a panel and a tab that exist
+  ---
+  duration_ms: 1.0825
+  type: 'test'
+  ...
+# Subtest: every index entry shows the CURRENT value, never an invented one
+ok 83 - every index entry shows the CURRENT value, never an invented one
+  ---
+  duration_ms: 3.2604
+  type: 'test'
+  ...
+# Subtest: the index search ignores accents and case, and marks the matched slice
+ok 84 - the index search ignores accents and case, and marks the matched slice
+  ---
+  duration_ms: 64.9577
+  type: 'test'
+  ...
+# Subtest: the index search finds plurals, accents and the owner's own words
+ok 85 - the index search finds plurals, accents and the owner's own words
+  ---
+  duration_ms: 72.4234
+  type: 'test'
+  ...
+# Subtest: the Home says what is wrong first, and every alert leads to the place that fixes it
+ok 86 - the Home says what is wrong first, and every alert leads to the place that fixes it
+  ---
+  duration_ms: 0.7517
+  type: 'test'
+  ...
+# Subtest: pausing counts the minutes left up, and the +15 respects the 480-minute ceiling
+ok 87 - pausing counts the minutes left up, and the +15 respects the 480-minute ceiling
+  ---
+  duration_ms: 0.3186
+  type: 'test'
+  ...
+# Subtest: each journey step says what the customer already sees, or what the step solves
+ok 88 - each journey step says what the customer already sees, or what the step solves
+  ---
+  duration_ms: 1.1978
+  type: 'test'
+  ...
+# Subtest: every phone card says the current value in one line, from the same readings as the index
+ok 89 - every phone card says the current value in one line, from the same readings as the index
+  ---
+  duration_ms: 9.3612
+  type: 'test'
+  ...
+# Subtest: the status line tells the truth in the order that matters to the owner
+ok 90 - the status line tells the truth in the order that matters to the owner
+  ---
+  duration_ms: 2.3419
+  type: 'test'
+  ...
+# Subtest: rail counters count only problems, never optional fractions
+ok 91 - rail counters count only problems, never optional fractions
+  ---
+  duration_ms: 0.5734
+  type: 'test'
+  ...
+# Subtest: closing, switching panel or area with a composite draft asks in the footer before discarding
+ok 92 - closing, switching panel or area with a composite draft asks in the footer before discarding
+  ---
+  duration_ms: 1897.5513
+  type: 'test'
+  ...
+# Subtest: the storefront tab neither yields nor reserves the Sinapse corner, and the preview pager shares the phone axis
+ok 93 - the storefront tab neither yields nor reserves the Sinapse corner, and the preview pager shares the phone axis
+  ---
+  duration_ms: 4.0151
+  type: 'test'
+  ...
+# Subtest: a store refusing every order leads the Home alerts to Pix, and the Pix copy never says Pix-only when the card is live
+ok 94 - a store refusing every order leads the Home alerts to Pix, and the Pix copy never says Pix-only when the card is live
+  ---
+  duration_ms: 0.7802
+  type: 'test'
+  ...
+1..94
+# tests 94
+# suites 0
+# pass 94
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5341.0123

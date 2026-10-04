@@ -1,0 +1,10 @@
+{
+  "previous": "f7e5987c5b4a852c81703c7c33103f7e301c4d04850e112a94f6349a6ae1edb3",
+  "current": "f1ad4cc53924c9ffa9d9c5dc5a8b2cd3cae139bf74daa9e0abc4c2426d8482aa",
+  "changed": [
+    "restaurant-os/apps/menu/src/screens/CouponsScreen.tsx",
+    "restaurant-os/apps/menu/src/shop-account.css",
+    "restaurant-os/apps/menu/src/shop-coupons.css",
+    "restaurant-os/apps/menu/src/strings-coupons.ts"
+  ]
+}

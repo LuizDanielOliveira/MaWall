@@ -1,0 +1,59 @@
+aviso-aceito-360-escuro: ok 0 violacoes
+aviso-aceito-390-claro: ok 0 violacoes
+aviso-em-preparo-360-escuro: ok 0 violacoes
+aviso-em-preparo-390-claro: ok 0 violacoes
+aviso-pronto-360-escuro: ok 0 violacoes
+aviso-pronto-390-claro: ok 0 violacoes
+aviso-pronto-retirar-360-escuro: ok 0 violacoes
+aviso-pronto-retirar-390-claro: ok 0 violacoes
+aviso-saiu-para-entrega-360-escuro: ok 0 violacoes
+aviso-saiu-para-entrega-390-claro: ok 0 violacoes
+aviso-entregue-360-escuro: ok 0 violacoes
+aviso-entregue-390-claro: ok 0 violacoes
+aviso-recusado-360-escuro: ok 0 violacoes
+aviso-recusado-390-claro: ok 0 violacoes
+aviso-cancelado-360-escuro: ok 0 violacoes
+aviso-cancelado-390-claro: ok 0 violacoes
+aviso-expirado-360-escuro: ok 0 violacoes
+aviso-expirado-390-claro: ok 0 violacoes
+aviso-cartao-recusado-360-escuro: ok 0 violacoes
+aviso-cartao-recusado-390-claro: ok 0 violacoes
+aviso-mesa-pronto-360-escuro: ok 0 violacoes
+aviso-mesa-pronto-390-claro: ok 0 violacoes
+aviso-saiu-para-entrega-360-claro-200: ok 
+aviso-saiu-para-entrega-390-escuro-200: ok 
+aviso-cartao-recusado-360-claro-200: ok 
+aviso-cartao-recusado-390-escuro-200: ok 
+aviso-expirado-360-claro-200: ok 
+aviso-expirado-390-escuro-200: ok 
+aviso-entregue-360-claro-200: ok 
+aviso-entregue-390-escuro-200: ok 
+conta-clube-fora-360-claro: ok 0 violacoes
+cupons-codigo-360-claro: ok 0 violacoes
+cartao-salvo-360-claro: ok 0 violacoes
+conta-clube-fora-360-escuro: ok 0 violacoes
+cupons-codigo-360-escuro: ok 0 violacoes
+cartao-salvo-360-escuro: ok 0 violacoes
+conta-clube-fora-390-claro: ok 0 violacoes
+cupons-codigo-390-claro: ok 0 violacoes
+cartao-salvo-390-claro: ok 0 violacoes
+conta-clube-fora-390-escuro: ok 0 violacoes
+cupons-codigo-390-escuro: ok 0 violacoes
+cartao-salvo-390-escuro: ok 0 violacoes
+conta-clube-fora-360-claro-200: ok 
+cupons-codigo-360-claro-200: ok 
+cartao-salvo-360-claro-200: ok 
+conta-clube-fora-390-escuro-200: ok 
+cupons-codigo-390-escuro-200: ok 
+cartao-salvo-390-escuro-200: ok 
+checkout-200-cartao-360-claro-200: ok 
+checkout-200-cartao-360-escuro-200: ok 
+checkout-200-cartao-390-claro-200: ok 
+checkout-200-cartao-390-escuro-200: ok 
+checkout-100-cartao-360-claro: ok 0 violacoes
+selo-pago-360-claro: ok 0 violacoes
+selo-pago-390-escuro: ok 0 violacoes
+selo-pago-360-claro-200: ok 
+selo-pago-390-escuro-200: ok 
+
+ux-probe exit=0 start=2026-10-04T01:08:07 end=2026-10-04T01:10:18
