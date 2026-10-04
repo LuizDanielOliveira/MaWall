@@ -161,7 +161,11 @@ import {
   type DockDraftStore,
 } from "./dock-drafts";
 import { queueReasons } from "./queue-readiness";
-import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
+import {
+  createLiveClock,
+  projectLiveClock,
+  type LiveClock,
+} from "../../lib/live-clock.js";
 import type {
   LeafletDeliveryMapHandle,
   LeafletMapData,
@@ -5729,10 +5733,29 @@ const DeliveryRow = memo(function DeliveryRow({
    * aqui nem la — ele deriva de `simulationArrived`, que roda no MESMO relogio
    * simulado do ETA e por isso nunca atrasa.
    */
-  const nowMs = useDeliveryClock(clock, true);
+  const rowTime = useMemo(() => {
+    const placedAtMs = Date.parse(d.placedAt);
+    const scheduledForMs =
+      typeof d.scheduledFor === "string" ? Date.parse(d.scheduledFor) : NaN;
+    return {
+      placedAtMs,
+      projection: projectLiveClock(clock, (nowMs) => {
+        const minutes = Math.max(0, Math.floor((nowMs - placedAtMs) / 60_000));
+        const scheduled =
+          Number.isFinite(scheduledForMs) && scheduledForMs > nowMs;
+        // String keeps an unreadable placedAt (NaN) stable between ticks too.
+        return `${minutes}:${scheduled}`;
+      }),
+    };
+  }, [clock, d.placedAt, d.scheduledFor]);
+  const nowMs = useSyncExternalStore(
+    clock.subscribe,
+    rowTime.projection.getSnapshot,
+    rowTime.projection.getSnapshot,
+  );
   const waitedMinutes = Math.max(
     0,
-    Math.floor((nowMs - Date.parse(d.placedAt)) / 60_000),
+    Math.floor((nowMs - rowTime.placedAtMs) / 60_000),
   );
   const waitingLong =
     Number.isFinite(waitedMinutes) &&

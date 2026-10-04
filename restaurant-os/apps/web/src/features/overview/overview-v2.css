@@ -507,7 +507,7 @@
 }
 
 .ros-overview-source strong { color: var(--ros-overview-text); font-size: inherit; }
-.ros-overview-source.is-loading i { background: var(--ros-overview-info); animation: ros-overview-pulse 1.2s ease-in-out infinite; }
+.ros-overview-source.is-loading i { background: var(--ros-overview-info); }
 .ros-overview-source.is-error i { background: var(--ros-overview-critical); }
 .ros-overview-source.is-unavailable i { background: var(--ros-overview-text-soft); }
 
@@ -681,7 +681,6 @@
   color: transparent;
   border-radius: 6px;
   background: color-mix(in srgb, var(--ros-overview-border) 68%, transparent);
-  animation: ros-overview-pulse 1.2s ease-in-out infinite;
 }
 
 .ros-overview-fact.is-loading .ros-overview-fact-value { width: 74%; }

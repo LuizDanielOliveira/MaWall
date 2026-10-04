@@ -71,6 +71,8 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
     const swap = () => view.element.querySelector(".app-section-swap");
     assert.equal(oldRenders, 1);
     assert.equal(swap().className, "app-section-swap");
+    assert.equal(swap().hasAttribute("inert"), false);
+    assert.equal(swap().getAttribute("aria-hidden"), null);
     assert.equal(typeof handle.current, "function", "a moldura entrega o startTransition dela");
 
     await act(async () => {
@@ -79,6 +81,8 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
     // A tela nova ainda carrega: a antiga fica na frente, com a barra acesa.
     assert.equal(swap().className, "app-section-swap is-pending");
     assert.equal(swap().getAttribute("aria-busy"), "true");
+    assert.equal(swap().hasAttribute("inert"), false, "a tela ainda ativa nao fica oculta enquanto a proxima suspende");
+    assert.equal(swap().getAttribute("aria-hidden"), null);
     assert.match(view.element.textContent, /tela antiga/);
     assert.equal(oldRenders, 1, "acender a barra nao re-renderiza a tela que sai");
 
@@ -91,6 +95,8 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
     assert.match(view.element.textContent, /tela nova/);
     assert.equal(swap().className, "app-section-swap");
     assert.equal(swap().getAttribute("aria-busy"), "false");
+    assert.equal(swap().hasAttribute("inert"), false);
+    assert.equal(swap().getAttribute("aria-hidden"), null);
   } finally {
     await view.unmount();
   }
@@ -159,6 +165,10 @@ test("a tela guardada volta com o estado dela, sem rodar nada nem re-renderizar 
     assert.equal(frame("a").getAttribute("data-section-kept"), "hidden");
     assert.equal(frame("b").getAttribute("data-section-kept"), null);
     assert.equal(frame("a").getAttribute("aria-busy"), null);
+    assert.equal(frame("a").hasAttribute("inert"), true, "a guarda DOM vale tambem no fallback display:none do React");
+    assert.equal(frame("a").getAttribute("aria-hidden"), "true");
+    assert.equal(frame("b").hasAttribute("inert"), false);
+    assert.equal(frame("b").getAttribute("aria-hidden"), null);
     // Oculta: sem `content-visibility` no jsdom, fica o `display: none` do React.
     assert.equal(
       view.element.querySelector('[data-screen="a"]').style.display,
@@ -195,6 +205,10 @@ test("a tela guardada volta com o estado dela, sem rodar nada nem re-renderizar 
     assert.equal(view.element.querySelector('[data-screen="a"]').style.display, "");
     assert.equal(frame("a").getAttribute("data-section-kept"), null);
     assert.equal(frame("b").getAttribute("data-section-kept"), "hidden");
+    assert.equal(frame("a").hasAttribute("inert"), false, "revelar tira a guarda no mesmo commit");
+    assert.equal(frame("a").getAttribute("aria-hidden"), null);
+    assert.equal(frame("b").hasAttribute("inert"), true);
+    assert.equal(frame("b").getAttribute("aria-hidden"), "true");
     assert.ok(log.includes("efeito a on"), "revelada, a tela remonta os efeitos");
     assert.ok(log.includes("efeito b off"), "e a que saiu desmonta os dela");
     // Mesma ordem no DOM de antes: voltar nao move a moldura.

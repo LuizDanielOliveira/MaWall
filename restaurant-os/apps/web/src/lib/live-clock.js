@@ -68,3 +68,25 @@ export function createLiveClock(
     },
   };
 }
+
+/**
+ * Keep a leaf's timestamp stable while the values it displays stay the same.
+ * The original subscription owns the timer and visibility lifecycle; this
+ * projection only lets useSyncExternalStore skip an unchanged leaf snapshot.
+ */
+export function projectLiveClock(clock, keyOf) {
+  let snapshot = clock.getSnapshot();
+  let key = keyOf(snapshot);
+  return {
+    subscribe: clock.subscribe,
+    getSnapshot() {
+      const next = clock.getSnapshot();
+      const nextKey = keyOf(next);
+      if (!Object.is(key, nextKey)) {
+        key = nextKey;
+        snapshot = next;
+      }
+      return snapshot;
+    },
+  };
+}

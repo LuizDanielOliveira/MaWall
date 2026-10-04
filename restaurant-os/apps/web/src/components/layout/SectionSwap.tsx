@@ -44,10 +44,11 @@ import {
  *   chega, e sem isso cada tela guardada re-renderizaria junto, em segundo
  *   plano, para ninguem ver. Na volta ela renderiza com as props DE AGORA, na
  *   mesma transicao da troca — nunca aparece um quadro com dado velho;
- * - OCULTA NAO E ALCANCAVEL. Sem foco, fora da arvore de acessibilidade e sem
- *   toque: o conteudo fica com `display: none` (o jeito do React) ou com
- *   `content-visibility: hidden` (abaixo), e os dois tiram a tela do Tab, do
- *   leitor de tela e da busca da pagina;
+ * - OCULTA NAO E ALCANCAVEL. A moldura recebe `inert` e `aria-hidden` no
+ *   mesmo commit que a Activity fica oculta. A guarda explicita bloqueia
+ *   foco, Tab e toque, e tira a tela da arvore de acessibilidade. A regra de
+ *   `visibility` impede pintura ate da raiz da tela; content-visibility
+ *   sozinho nao garante isolamento da navegacao sequencial;
  * - A MOLDURA ATIVA E A DE SEMPRE: mesma classe, mesmo lugar no DOM, mesma
  *   animacao de entrada (a escondida perde a animacao e a recebe de volta ao
  *   reaparecer, como uma montagem nova), mesma barra e mesmo veu.
@@ -59,10 +60,12 @@ import {
  * pedaco do primeiro quadro (140-200 ms a CPU 4x, lisura-painel.md). Com
  * `content-visibility: hidden` na raiz da tela (o filho da moldura, regra em
  * features/shell/operations-shell-v2.css) o navegador pula a tela do mesmo
- * jeito (nao pinta, nao faz layout, nao expoe) mas GUARDA o estilo e o layout
- * calculados. Por isso, logo depois do commit que esconde (no mesmo quadro,
- * antes de qualquer calculo de estilo), a moldura tira o `display: none` que o
- * React pos no filho dela e deixa a `content-visibility` fazer o trabalho.
+ * jeito, preservando sua geometria para a volta. Por isso, logo depois do
+ * commit que esconde (no mesmo quadro, antes de qualquer calculo de estilo),
+ * a moldura tira o `display: none` que o React pos no filho dela e deixa
+ * content-visibility reter a tela. Inert/aria-hidden e visibility continuam
+ * sendo a guarda de interacao, acessibilidade e pintura; a retencao nao as
+ * substitui. O custo de esconder/revelar e medido com essa guarda ativa.
  * Navegador sem `content-visibility` (Safari < 18, Firefox < 125) fica com o
  * `display: none` do React.
  */
@@ -165,6 +168,8 @@ export function SectionSwap({
         ref={frameRef(key)}
         className={`app-section-swap${active && pending ? " is-pending" : ""}`}
         aria-busy={active ? pending : undefined}
+        inert={active ? undefined : true}
+        aria-hidden={active ? undefined : true}
         data-section-kept={active ? undefined : "hidden"}
       >
         <Activity mode={active ? "visible" : "hidden"}>

@@ -13,3 +13,7 @@ interface LiveClockRuntime {
 export function createLiveClock(
   runtime?: LiveClockRuntime,
 ): LiveClock;
+export function projectLiveClock<Key>(
+  clock: Pick<LiveClock, "getSnapshot" | "subscribe">,
+  keyOf: (nowMs: number) => Key,
+): Pick<LiveClock, "getSnapshot" | "subscribe">;

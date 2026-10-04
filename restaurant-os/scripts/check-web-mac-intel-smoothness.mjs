@@ -1470,7 +1470,8 @@ async function keptSectionsProbe(cdp) {
         if (document.activeElement === el) focused += 1;
       }
       before?.focus?.({ preventScroll: true });
-      const visible = focusables.filter((el) => typeof el.checkVisibility !== "function" || el.checkVisibility()).length;
+      const visible = focusables.filter((el) => typeof el.checkVisibility !== "function"
+        || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length;
       const boxes = frames.map((frame) => { const r = frame.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
       return { frames: frames.length, focusables: focusables.length, focused, visible, boxes };
     })()`,

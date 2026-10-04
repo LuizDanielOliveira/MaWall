@@ -11,6 +11,13 @@ const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider, useQuery } = require("@tanstack/react-query");
 const scopeOf = auth => [auth.user.tenantId, auth.user.branchId, auth.sessionVersion, auth.authorizationIdentity].join(":");
 
+function assertFrameGuard(screen, hidden) {
+  const frame = screen?.closest(".app-section-swap");
+  assert.ok(frame, "a tela pertence a moldura real do Dashboard");
+  assert.equal(frame.hasAttribute("inert"), hidden);
+  assert.equal(frame.getAttribute("aria-hidden"), hidden ? "true" : null);
+}
+
 async function fixture() {
   window.history.replaceState(null, "", "/app/orders");
   const Context = React.createContext(null);
@@ -132,11 +139,14 @@ for (const [name, change] of [
       const oldKitchen = app.screen("kitchen");
       await click(oldKitchen.querySelector("[data-local]"));
       assert.ok(oldOrders.closest('[data-section-kept="hidden"]'));
+      assertFrameGuard(oldOrders, true);
+      assertFrameGuard(oldKitchen, false);
       assert.ok(app.lifecycle.includes(`off:orders:${oldScope}`), "Activity oculta desmonta efeitos");
       const previousRequests = [...app.requests];
       await app.replace(change);
       const currentKitchen = app.screen("kitchen");
       assert.ok(currentKitchen);
+      assertFrameGuard(currentKitchen, false);
       assert.notEqual(currentKitchen, oldKitchen, "a Activity ativa tambem pertence a identidade");
       assert.equal(app.screen("orders"), null, "nenhuma tela escondida anterior sobrevive");
       assert.equal(currentKitchen.querySelector("[data-local]").textContent, `local:${app.scope}`);
@@ -149,6 +159,8 @@ for (const [name, change] of [
       await act(async () => { for (const request of currentRequests) request.resolve(`NOVO:${app.scope}`); });
       await waitFor(() => currentKitchen.querySelector("[data-server]").textContent === `NOVO:${app.scope}`);
       await app.go("orders");
+      assertFrameGuard(app.screen("orders"), false);
+      assertFrameGuard(currentKitchen, true);
       assert.notEqual(app.screen("orders"), oldOrders);
       assert.equal(app.screen("orders").querySelector("[data-local]").textContent, `local:${app.scope}`);
     } finally { await app.dispose(); }
@@ -166,9 +178,13 @@ test("refresh confirmado sem mudanca de identidade preserva estados e consultas 
     await app.replace({ authorizationRevision: 2 }, { isolate: false });
     assert.equal(app.screen("kitchen"), kitchen);
     assert.equal(app.screen("orders"), orders);
+    assertFrameGuard(kitchen, false);
+    assertFrameGuard(orders, true);
     assert.equal(app.requests.length, requests);
     await app.go("orders");
     assert.equal(app.screen("orders"), orders);
+    assertFrameGuard(orders, false);
+    assertFrameGuard(kitchen, true);
     assert.equal(orders.querySelector("[data-local]").textContent, `editado:${app.scope}`);
   } finally { await app.dispose(); }
 });
@@ -181,6 +197,7 @@ test("revogacao de autoridade desmonta a tela guardada sem remontar consulta pro
     await app.replace({ authorizationIdentity: 2, user: { permissions: ["kitchen.queue.view"] } });
     assert.equal(app.screen("orders"), null);
     assert.equal(app.element.querySelector('[data-go="orders"]'), null);
+    assertFrameGuard(app.screen("kitchen"), false);
     await act(async () => { for (const request of pending) request.resolve("VELHO:revogado"); });
     await flush();
     assert.doesNotMatch(app.element.textContent, /VELHO/);
