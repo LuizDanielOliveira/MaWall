@@ -149,6 +149,10 @@ for (const [name, change] of [
       assertFrameGuard(currentKitchen, false);
       assert.notEqual(currentKitchen, oldKitchen, "a Activity ativa tambem pertence a identidade");
       assert.equal(app.screen("orders"), null, "nenhuma tela escondida anterior sobrevive");
+      assert.equal(oldOrders.isConnected, false, "a moldura oculta anterior foi desmontada, nao so filtrada");
+      assert.equal(oldKitchen.isConnected, false, "a moldura ativa anterior foi desmontada");
+      assert.equal(app.element.querySelectorAll(".app-section-swap").length, 1, "identidade nova comeca apenas com a tela ativa");
+      assert.ok(app.lifecycle.includes(`off:kitchen:${oldScope}`), "troca de identidade limpa o efeito da tela ativa antiga");
       assert.equal(currentKitchen.querySelector("[data-local]").textContent, `local:${app.scope}`);
       assert.ok(previousRequests.every(request => request.signal.aborted), "leituras anteriores foram canceladas");
       await act(async () => { for (const request of previousRequests) request.resolve(`VELHO:${oldScope}`); });

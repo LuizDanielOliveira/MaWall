@@ -42,13 +42,47 @@ test("a ordem no DOM e a de entrada: voltar a uma tela nunca a move", () => {
 });
 
 test("passado o limite, sai a menos recente — e a ativa nunca sai", () => {
-  assert.equal(KEEP_ALIVE_LIMIT, 4);
-  const state = visitAll(["overview", "orders", "floor", "kitchen", "orders", "delivery"]);
-  // overview foi a menos recente quando delivery entrou como quinta.
-  assert.deepEqual(state.order, ["orders", "floor", "kitchen", "delivery"]);
-  assert.deepEqual(state.recency, ["delivery", "orders", "kitchen", "floor"]);
+  assert.equal(KEEP_ALIVE_LIMIT, 6);
+  const state = visitAll(["overview", "orders", "floor", "kitchen", "orders", "delivery", "tables", "bar"]);
+  // overview foi a menos recente quando bar entrou como setima.
+  assert.deepEqual(state.order, ["orders", "floor", "kitchen", "delivery", "tables", "bar"]);
+  assert.deepEqual(state.recency, ["bar", "tables", "delivery", "orders", "kitchen", "floor"]);
   const one = visitAll(["orders", "floor"], { limit: 1 });
   assert.deepEqual(one.order, ["floor"]);
+});
+
+test("vaivem de seis telas conserva todas as revisitas e a ordem dos nos", () => {
+  const cycle = ["orders", "floor", "kitchen", "delivery", "tables", "overview"];
+  let state = visitAll(["overview", ...cycle]);
+  const entryOrder = [...state.order];
+  assert.equal(entryOrder.length, 6);
+  for (let round = 0; round < 2; round += 1) {
+    for (const next of cycle) {
+      assert.ok(state.order.includes(next), `${next} deve existir antes da revisita`);
+      const previous = state;
+      const snapshot = JSON.stringify(previous);
+      state = visitKeptSection(state, next);
+      assert.deepEqual(state.order, entryOrder, "revisita nao remonta nem move a moldura");
+      assert.equal(state.recency[0], next);
+      assert.equal(new Set(state.recency).size, 6);
+      assert.equal(JSON.stringify(previous), snapshot, "recencia nova nao altera estado anterior");
+    }
+  }
+});
+
+test("cache cheio mantem drop imediato e filtra autoridade atual sem esconder dinheiro", () => {
+  const state = visitAll(["overview", "orders", "floor", "kitchen", "delivery", "tables"]);
+  const dropped = visitKeptSection(state, "bar", { drop: ["floor"] });
+  assert.deepEqual(dropped.order, ["overview", "orders", "kitchen", "delivery", "tables", "bar"]);
+  assert.ok(!dropped.recency.includes("floor"), "operacao de mesa nao permanece na recencia");
+  assert.deepEqual(
+    renderedKeptSections(dropped, "bar", section => section !== "orders" && section !== "tables"),
+    ["overview", "kitchen", "delivery", "bar"],
+    "revogacao retira todas as molduras afetadas no mesmo render",
+  );
+  const financialVisit = visitKeptSection(dropped, "billing");
+  assert.equal(financialVisit, dropped, "superficie financeira nao entra nem amplia o cache");
+  assert.deepEqual(renderedKeptSections(financialVisit, "billing", () => true), [...dropped.order, "billing"]);
 });
 
 test("tela que nao e guardavel nao entra nem empurra ninguem para fora", () => {

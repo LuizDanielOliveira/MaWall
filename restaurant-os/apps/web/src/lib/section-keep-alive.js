@@ -27,8 +27,12 @@
  *   que casariam com a tela escondida) e as demais telas de gestao, que nao
  *   sao vaivem.
  *
- * QUANTAS. Quatro, contando a ativa: o heap medido com quatro telas guardadas
- * esta em rodada3/A.md. A mais antiga sai quando entra a quinta.
+ * QUANTAS. Experimento com seis, contando a ativa: Pedidos, Salao, Cozinha,
+ * Entregas, Mesas e Inicio cabem no mesmo vaivem. Com quatro, cada tela desse
+ * ciclo ja tinha sido descartada quando a pessoa voltava. A menos recente
+ * sai quando entra a setima. O heap medido com quatro em rodada3/A.md nao
+ * certifica este limite: memoria, repouso e ocultacao de cinco precisam de
+ * nova prova local; identidade, autorizacao e drop continuam obrigatorios.
  *
  * ORDEM NO DOM. A ordem de entrada, nunca a de uso. Reordenar filhos faz o
  * React MOVER o no no DOM, e o navegador descarta estilo e layout do que se
@@ -58,7 +62,7 @@ export const KEEP_ALIVE_SECTIONS = Object.freeze([
 ]);
 
 /** Quantas telas ficam montadas, contando a ativa. */
-export const KEEP_ALIVE_LIMIT = 4;
+export const KEEP_ALIVE_LIMIT = 6;
 
 /** @type {import("./section-keep-alive").KeptSections} */
 export const EMPTY_KEPT_SECTIONS = Object.freeze({
