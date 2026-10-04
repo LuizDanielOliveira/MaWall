@@ -780,45 +780,36 @@
   padding: 5px;
 }
 
-.ros-floor-v2
-  .salon-map-canvas[data-zoom-tier="overview"]
-  .salon-plan-table
-  :is(
-    .salon-plan-table-status,
-    .salon-plan-table-capacity,
-    .salon-plan-table-customer,
-    .salon-plan-table-metric,
-    .salon-plan-table-open,
-    .salon-plan-table-badges,
-    .salon-plan-risk,
-    .salon-plan-table-prediction
-  ) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-table-status,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-table-capacity,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-table-customer,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-table-metric,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-table-open,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-table-badges,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-risk,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="overview"] .salon-plan-table .salon-plan-table-prediction {
   display: none;
 }
 
-.ros-floor-v2
-  .salon-map-canvas[data-zoom-tier="standard"]
-  .salon-plan-table
-  :is(
-    .salon-plan-table-customer,
-    .salon-plan-table-metric,
-    .salon-plan-table-prediction
-  ) {
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="standard"] .salon-plan-table .salon-plan-table-customer,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="standard"] .salon-plan-table .salon-plan-table-metric,
+.ros-floor-v2 .salon-map-canvas[data-zoom-tier="standard"] .salon-plan-table .salon-plan-table-prediction {
   display: none;
 }
 
-.ros-floor-v2
-  .salon-plan-table.is-micro
-  :is(
-    .salon-plan-table-status,
-    .salon-plan-table-capacity,
-    .salon-plan-table-customer,
-    .salon-plan-table-metric,
-    .salon-plan-table-open,
-    .salon-plan-table-badges,
-    .salon-plan-risk,
-    .salon-plan-table-prediction
-  ) {
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-table-status,
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-table-capacity,
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-table-customer,
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-table-metric,
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-table-open,
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-table-badges,
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-risk,
+.ros-floor-v2 .salon-plan-table.is-micro .salon-plan-table-prediction {
   display: none;
 }
 
@@ -1828,13 +1819,10 @@
     min-height: 44px;
   }
 
-  .ros-floor-v2
-    :is(
-      .salon-map-tool,
-      .salon-context-close,
-      .salon-action-dismiss,
-      .salon-inspector-menu-trigger
-    ) {
+  .ros-floor-v2 .salon-map-tool,
+  .ros-floor-v2 .salon-context-close,
+  .ros-floor-v2 .salon-action-dismiss,
+  .ros-floor-v2 .salon-inspector-menu-trigger {
     min-inline-size: 44px;
     min-width: 44px;
   }
@@ -5438,8 +5426,8 @@
   fill: var(--map-text-primary);
 }
 
-.salon-page.ros-floor-v3
-  :is(.salon-live-table-status, .salon-live-table-detail) {
+.salon-page.ros-floor-v3 .salon-live-table-status,
+.salon-page.ros-floor-v3 .salon-live-table-detail {
   fill: var(--map-text-secondary);
 }
 

@@ -115,10 +115,18 @@
   opacity: 0;
 }
 
+/* SEIS VOLTAS E PARA (04/10/2026). O arco girava enquanto durasse o
+   "sincronizando" — e sem realtime (rede caindo, servidor reiniciando) isso
+   e para sempre: um anel de 16 px mantinha o compositor desenhando sem parar
+   e, no MacBook Intel do dono, recompondo os vidros da casca a cada quadro.
+   O estado continua na tela: o arco fica PARADO (aceso, na cor de info) e o
+   rotulo diz "Sincronizando". Uma volta nova ao estado (`data-state` sai e
+   volta) recomeca as seis voltas, porque a animacao CSS renasce quando o
+   seletor volta a casar. */
 .lsc-chip[data-state="syncing"] .lsc-dot-wrap::before {
   border-top-color: var(--ros-info);
   opacity: 1;
-  animation: lsc-spin 900ms linear infinite;
+  animation: lsc-spin 900ms linear 6;
 }
 
 /* Onda única quando um evento realtime chega (classe removida no

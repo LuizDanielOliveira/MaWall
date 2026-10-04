@@ -70,7 +70,10 @@
   isolation: isolate;
 }
 
-.cmd *,
+/* `.cmd *` saiu (rodada 3, 04/10/2026): o `* { box-sizing: border-box }`
+   global de styles.css ja da o mesmo valor a todo elemento, e cada reset
+   repetido era mais uma regra casada em TODO elemento a cada recalculo de
+   estilo. Ficam os pseudo-elementos, que o `*` global nao alcanca. */
 .cmd *::before,
 .cmd *::after {
   box-sizing: border-box;

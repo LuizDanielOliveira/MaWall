@@ -1044,8 +1044,10 @@
   color: var(--ros-success-strong);
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 .rep-live.is-on > svg:first-child {
-  animation: rep-live-pulse 2s ease-in-out infinite;
+  animation: rep-live-pulse 2s ease-in-out 3;
 }
 
 .rep-live.is-closed {
@@ -1675,7 +1677,14 @@
 }
 
 /* text-muted reprova AA no escuro — mesma auditoria do bloco de canais. */
-[data-theme="dark"] :is(.rep-stuck-note, .rep-stuck-do, .rep-null) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+[data-theme="dark"] .rep-stuck-note,
+[data-theme="dark"] .rep-stuck-do,
+[data-theme="dark"] .rep-null {
   color: var(--ros-text-soft);
 }
 

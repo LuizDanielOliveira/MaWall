@@ -652,9 +652,15 @@
   flex: 0 0 auto;
 }
 
-.ros-operations-shell
-  .app-topbar-actions
-  :is(.alr-bell-btn, .ds-realtime, .topbar-refresh, .topbar-theme-toggle) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+.ros-operations-shell .app-topbar-actions .alr-bell-btn,
+.ros-operations-shell .app-topbar-actions .ds-realtime,
+.ros-operations-shell .app-topbar-actions .topbar-refresh,
+.ros-operations-shell .app-topbar-actions .topbar-theme-toggle {
   height: 44px;
   min-height: 44px;
   border-radius: 11px;
@@ -1560,15 +1566,16 @@
   }
 }
 
-/* P0 readability and touch-target contract. */
-.ros-operations-shell
-  :is(
-    .ros-operation-context small,
-    .app-nav-group-label small,
-    .app-nav-copy small,
-    .user-chip span,
-    .ros-topbar-context small
-  ) {
+/* P0 readability and touch-target contract.
+   Rodada 3 (04/10/2026): a lista saiu de dentro do `:is(...)`. Todo argumento
+   tem a mesma especificidade (0,1,1), entao cada seletor escrito por extenso
+   pesa o mesmo de antes — e vai para o balde da tag (small/span) em vez do
+   universal, que o Blink tentava em TODO elemento a cada recalculo. */
+.ros-operations-shell .ros-operation-context small,
+.ros-operations-shell .app-nav-group-label small,
+.ros-operations-shell .app-nav-copy small,
+.ros-operations-shell .user-chip span,
+.ros-operations-shell .ros-topbar-context small {
   font-size: var(--ros-text-2xs, 0.6875rem);
 }
 
@@ -2857,11 +2864,17 @@
  * revelar. A moldura delas:
  * - sai do fluxo (`position: absolute`, altura zero pela contencao): a tela
  *   ativa ocupa o mesmo lugar, com a mesma geometria, como se fosse a unica;
- * - `content-visibility: hidden`: o navegador nao pinta, nao faz layout e nao
- *   expoe o conteudo (fora do Tab, do leitor de tela e da busca), mas GUARDA o
- *   estilo e o layout ja calculados. O `display: none` do React descartaria os
- *   dois, e revelar recalcularia o estilo da tela inteira (140-200 ms a CPU 4x
- *   no Mac Intel emulado);
+ * - `content-visibility: hidden` NA RAIZ DA TELA (o filho da moldura): o
+ *   navegador nao pinta, nao faz layout e nao expoe o conteudo (fora do Tab,
+ *   do leitor de tela e da busca), mas GUARDA o estilo e o layout ja
+ *   calculados. O `display: none` do React descartaria os dois, e revelar
+ *   recalcularia o estilo da tela inteira (140-200 ms a CPU 4x no Mac Intel
+ *   emulado);
+ * - a tranca fica no FILHO, nunca na moldura: o `::before` da moldura e a
+ *   barra "carregando", e um pseudo-elemento dentro da tranca nao recalcula.
+ *   Medido (rodada3/A.md): a moldura escondida no meio de uma troca guardava a
+ *   barra com a animacao infinita viva — 14 quadros/s e 4,9% da thread
+ *   principal com o painel parado;
  * - sem a animacao de entrada: tirar o `animation` aqui e devolve-lo ao
  *   revelar faz a entrada tocar de novo, como numa montagem nova.
  * Nenhuma propriedade HERDADA muda (nada de `visibility`, `pointer-events`
@@ -2871,6 +2884,9 @@
 .ros-operations-shell .app-section-swap[data-section-kept="hidden"] {
   position: absolute;
   inset: 0 0 auto;
-  content-visibility: hidden;
   animation: none;
+}
+
+.ros-operations-shell .app-section-swap[data-section-kept="hidden"] > * {
+  content-visibility: hidden;
 }

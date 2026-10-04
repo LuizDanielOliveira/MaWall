@@ -57,13 +57,14 @@ import {
  * DESCARTA o estilo e o layout de tudo que fica `display: none`: revelar
  * recalcularia o estilo de 1.000-2.000 elementos — e o estilo era o maior
  * pedaco do primeiro quadro (140-200 ms a CPU 4x, lisura-painel.md). Com
- * `content-visibility: hidden` na moldura o navegador pula a tela do mesmo
+ * `content-visibility: hidden` na raiz da tela (o filho da moldura, regra em
+ * features/shell/operations-shell-v2.css) o navegador pula a tela do mesmo
  * jeito (nao pinta, nao faz layout, nao expoe) mas GUARDA o estilo e o layout
- * calculados, e revelar e quase so pintar. Por isso, logo depois do commit que
- * esconde (no mesmo quadro, antes de qualquer calculo de estilo), a moldura
- * tira o `display: none` que o React pos no filho dela e deixa a
- * `content-visibility` fazer o trabalho. Navegador sem `content-visibility`
- * (Safari < 18, Firefox < 125) fica com o `display: none` do React.
+ * calculados. Por isso, logo depois do commit que esconde (no mesmo quadro,
+ * antes de qualquer calculo de estilo), a moldura tira o `display: none` que o
+ * React pos no filho dela e deixa a `content-visibility` fazer o trabalho.
+ * Navegador sem `content-visibility` (Safari < 18, Firefox < 125) fica com o
+ * `display: none` do React.
  */
 
 export type SectionSwapEntry = {

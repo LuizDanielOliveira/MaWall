@@ -1279,7 +1279,9 @@ html[data-rd-page] {
   view-transition-class: rd-queue-row;
 }
 
-::view-transition-group(.rd-queue-row) {
+/* RODADA 3: html::view-transition-* — o pseudo-elemento nasce do <html>;
+   sem o `html` o Blink tentava a regra em TODO elemento a cada recalculo. */
+html::view-transition-group(.rd-queue-row) {
   animation-duration: var(--ros-duration-base);
   animation-timing-function: var(--ros-ease-spring);
 }
@@ -2707,7 +2709,10 @@ html[data-rd-page] {
    opacidade 0,18 -> 0), so `transform`/`opacity` — roda no compositor, nunca
    repinta o WebGL. `::before` porque o `::after` e o anel de despacho
    (`is-dispatch-ping`). Pausa enquanto a camera se mexe: o arraste ja
-   ocupa o compositor. */
+   ocupa o compositor. DOIS pulsos e para (04/10/2026): infinito, ele mantinha
+   o compositor desenhando sobre o mapa sem parar (no MacBook Intel do dono,
+   recompondo o canvas inteiro na GPU integrada); dois cabem nos 8 s em que a
+   tela assenta. O pino da casa continua la, parado. */
 [data-ui-version="2"] .rd-pin-origin::before {
   content: "";
   position: absolute;
@@ -2716,7 +2721,7 @@ html[data-rd-page] {
   border-radius: var(--ros-radius-pill);
   opacity: 0;
   pointer-events: none;
-  animation: rd-origin-radar 4s var(--ros-ease-standard) 3;
+  animation: rd-origin-radar 4s var(--ros-ease-standard) 2;
 }
 
 [data-ui-version="2"] .rd-page[data-map-busy~="camera"] .rd-pin-origin::before {
@@ -3486,9 +3491,9 @@ html[data-rd-page] {
     animation: none;
   }
 
-  ::view-transition-group(.rd-queue-row),
-  ::view-transition-old(.rd-queue-row),
-  ::view-transition-new(.rd-queue-row) {
+  html::view-transition-group(.rd-queue-row),
+  html::view-transition-old(.rd-queue-row),
+  html::view-transition-new(.rd-queue-row) {
     animation: none;
   }
 
@@ -3512,8 +3517,14 @@ html[data-rd-page] {
     animation: none;
   }
 
-  [data-ui-version="2"]
-    :is(.rd-veh-signal, .rd-live-route-flow, .rd-route-flow) {
+  /* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+     `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+     guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+     lista dentro de `:where()` caia no balde universal, tentada em TODO
+     elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+  [data-ui-version="2"] .rd-veh-signal,
+  [data-ui-version="2"] .rd-live-route-flow,
+  [data-ui-version="2"] .rd-route-flow {
     animation: none !important;
   }
 
@@ -6168,16 +6179,12 @@ html[data-rd-page] {
   }
 
   [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-panel,
-  [data-ui-version="2"]
-    .rd-page[data-inspector="true"]
-    :is(
-      .rd-island,
-      .rd-map-controls,
-      .rd-map-tools,
-      .rd-legend,
-      .rd-map-kind,
-      .rd-sim
-    ) {
+  [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-island,
+  [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-map-controls,
+  [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-map-tools,
+  [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-legend,
+  [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-map-kind,
+  [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-sim {
     visibility: hidden;
     pointer-events: none;
   }
@@ -6480,7 +6487,8 @@ html[data-rd-page] {
   min-inline-size: max-content;
 }
 
-[data-ui-version="2"] .rd-page .rd-row :is(.rd-row-who, .rd-row-where),
+[data-ui-version="2"] .rd-page .rd-row .rd-row-who,
+[data-ui-version="2"] .rd-page .rd-row .rd-row-where,
 [data-ui-version="2"] .rd-page .rd-run-card .rd-run-who strong,
 [data-ui-version="2"] .rd-page .rd-run-card .rd-run-next,
 [data-ui-version="2"] .rd-page .rd-inspector-head strong {

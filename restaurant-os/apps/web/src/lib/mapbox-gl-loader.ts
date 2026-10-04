@@ -160,6 +160,12 @@ export interface MapboxMap {
   getBearing(): number;
   isStyleLoaded(): boolean;
   loaded(): boolean;
+  /**
+   * A projecao em vigor e a troca dela sem recriar o Map (GL JS v3). Opcionais
+   * porque os dubles dos testes nao as tem; o motor chama com `?.`.
+   */
+  getProjection?(): { name: string } | null;
+  setProjection?(projection: string): void;
   /** Alguma transicao de camera (arraste, zoom, rotacao, easeTo) em curso. */
   isMoving(): boolean;
   /**

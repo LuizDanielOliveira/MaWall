@@ -58,6 +58,7 @@
  *                      do tempo dos commits (dist de PERFIL: react-dom/profiling,
  *                      receita em lisura-painel.md)
  *   --trace-cold=1     tarefas longas da abertura fria
+ *   --save-traces=<pasta>  guarda cada rastro cru (DevTools > Performance)
  *   --phases=explore   o que rola e o que parece aba numa tela nova
  *   --init=<js> / --eval=<js>  experimento A/B sem rebuild (antes do app /
  *                      depois da tela assentar)
@@ -127,8 +128,12 @@ export const BUDGETS = Object.freeze({
   // Clique principal (abrir pedido, gaveta, aba): ate o proximo quadro.
   clickInpP95: 100,
   // Troca de tela pelo trilho: clique ate o primeiro quadro da tela nova.
+  // Rodada 3 (04/10/2026): as telas visitadas ficam guardadas, entao a VOLTA
+  // a uma delas (revisita) tem teto proprio, mais apertado que a primeira
+  // visita, que ainda monta a tela do zero.
   switchInpP95: 100,
-  switchFirstPaintP95: 200,
+  switchFirstPaintRevisitP95: 200,
+  switchFirstPaintFirstVisit: 400,
   // Abertura fria do painel logado com os arquivos ja no cache do aparelho.
   coldOpenTbt: 300,
   // 5 min de uso e parada: o heap nao pode crescer mais que isto.
@@ -705,9 +710,16 @@ async function stopTrace(cdp) {
     if (chunk.eof) break;
   }
   await cdp.send("IO.close", { handle: stream });
+  // --save-traces=<pasta>: guarda o rastro cru (abre no DevTools > Performance)
+  // para olhar o que o resumo da bancada nao mostra.
+  if (argv["save-traces"]) {
+    savedTraces += 1;
+    await writeFile(join(argv["save-traces"], `rastro-${String(savedTraces).padStart(3, "0")}.json`), data).catch(() => {});
+  }
   const parsed = JSON.parse(data);
   return Array.isArray(parsed) ? parsed : parsed.traceEvents;
 }
+let savedTraces = 0;
 
 /** Quadros que a tela realmente desenhou (Display::DrawAndSwap no viz). */
 function framesDrawn(events) {
@@ -1411,7 +1423,51 @@ async function clickPhase(cdp, screen) {
   return out;
 }
 
-async function switchPhase(browser, previewUrl) {
+/**
+ * A TELA GUARDADA NAO E ALCANCAVEL (rodada 3). Oculta, ela nao pode aparecer,
+ * receber foco (nem por `focus()`, nem pelo Tab) ou ser lida pelo leitor de
+ * tela. Prova no navegador de verdade, nao no jsdom.
+ */
+async function keptSectionsProbe(cdp) {
+  const dom = await evaluate(
+    cdp,
+    `(() => {
+      const frames = [...document.querySelectorAll('[data-section-kept="hidden"]')];
+      const focusables = frames.flatMap((frame) => [...frame.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')]);
+      const before = document.activeElement;
+      let focused = 0;
+      for (const el of focusables.slice(0, 80)) {
+        el.focus({ preventScroll: true });
+        if (document.activeElement === el) focused += 1;
+      }
+      before?.focus?.({ preventScroll: true });
+      const visible = focusables.filter((el) => typeof el.checkVisibility !== "function" || el.checkVisibility()).length;
+      const boxes = frames.map((frame) => { const r = frame.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+      return { frames: frames.length, focusables: focusables.length, focused, visible, boxes };
+    })()`,
+  );
+  // Tab percorre a pagina inteira: nenhum passo pode cair numa tela guardada.
+  let tabIntoHidden = 0;
+  for (let i = 0; i < 60; i++) {
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    if (await evaluate(cdp, `Boolean(document.activeElement?.closest('[data-section-kept="hidden"]'))`)) tabIntoHidden += 1;
+  }
+  // Leitor de tela: o no de acessibilidade do primeiro botao guardado.
+  let ax = null;
+  const handle = await cdp.send("Runtime.evaluate", {
+    expression: `document.querySelector('[data-section-kept="hidden"] button')`,
+  });
+  if (handle.result?.objectId) {
+    await cdp.send("Accessibility.enable").catch(() => {});
+    const tree = await cdp.send("Accessibility.getPartialAXTree", { objectId: handle.result.objectId, fetchRelatives: false });
+    const node = tree.nodes?.[0];
+    ax = node ? { ignored: node.ignored, reasons: (node.ignoredReasons ?? []).map((r) => r.name) } : null;
+  }
+  return { ...dom, tabIntoHidden, ax };
+}
+
+async function switchPhase(browser, previewUrl, keptReport = null) {
   const start = SCREENS.find((s) => s.id === "inicio");
   const { cdp } = await openScreen(browser, start, previewUrl);
   const steps = {};
@@ -1462,6 +1518,10 @@ async function switchPhase(browser, previewUrl) {
           entry.errors.push("a tela nova nao apareceu em 15 s");
         } else {
           entry.firstPaint.push(Math.round(result.paintAt - result.t0));
+          // Primeira visita (volta 0) e revisita (voltas seguintes) tem tetos
+          // diferentes desde a rodada 3: a revisita revela a tela guardada.
+          if (round === 0) entry.firstVisit = Math.round(result.paintAt - result.t0);
+          else (entry.revisit ??= []).push(Math.round(result.paintAt - result.t0));
           entry.inp.push(interaction.inp);
           (entry.splits ??= []).push(interaction.split);
           if (interaction.react) (entry.react ??= []).push(interaction.react);
@@ -1471,11 +1531,23 @@ async function switchPhase(browser, previewUrl) {
         await sleep(400);
       }
     }
+    // PARADO COM AS TELAS GUARDADAS (rodada 3): depois da volta, a ultima tela
+    // fica na frente e as visitadas ficam ocultas no DOM. Oculta nao pode
+    // trabalhar: nem thread principal, nem quadro, nem animacao infinita.
+    if (keptReport) {
+      keptReport.keptIdle = await idlePhase(cdp).catch((error) => ({ error: String(error.message ?? error) }));
+      keptReport.keptIdle.kept = await evaluate(
+        cdp,
+        `[...document.querySelectorAll('.app-section-swap')].map((el) => el.getAttribute('data-section-kept') ?? 'ativa')`,
+      ).catch(() => null);
+      keptReport.keptProbe = await keptSectionsProbe(cdp).catch((error) => ({ error: String(error.message ?? error) }));
+    }
   } finally {
     await closeTab(cdp);
   }
   for (const entry of Object.values(steps)) {
     entry.firstPaintP95 = percentile(entry.firstPaint, 0.95);
+    entry.revisitP95 = entry.revisit?.length ? percentile(entry.revisit, 0.95) : null;
     entry.inpP95 = percentile(entry.inp, 0.95);
   }
   return steps;
@@ -1665,7 +1737,33 @@ function judge(report) {
       continue;
     }
     check(id, "troca de tela: INP p95 ms", step.inpP95, `<= ${BUDGETS.switchInpP95}`, step.inpP95 <= BUDGETS.switchInpP95);
-    check(id, "troca de tela: 1o quadro p95 ms", step.firstPaintP95, `<= ${BUDGETS.switchFirstPaintP95}`, step.firstPaintP95 <= BUDGETS.switchFirstPaintP95);
+    if (step.firstVisit !== undefined) {
+      check(id, "troca de tela: 1o quadro 1a visita ms", step.firstVisit, `<= ${BUDGETS.switchFirstPaintFirstVisit}`, step.firstVisit <= BUDGETS.switchFirstPaintFirstVisit);
+    }
+    if (step.revisitP95 !== null && step.revisitP95 !== undefined) {
+      check(id, "troca de tela: 1o quadro revisita p95 ms", step.revisitP95, `<= ${BUDGETS.switchFirstPaintRevisitP95}`, step.revisitP95 <= BUDGETS.switchFirstPaintRevisitP95);
+    }
+  }
+  // A tela guardada nao e alcancavel (rodada 3): foco, Tab, leitor de tela.
+  const probe = report.keptProbe;
+  if (probe) {
+    if (probe.error) check("guardadas", "tela guardada inalcancavel", probe.error, "-", false);
+    else {
+      check("guardadas", "guardada: elementos visiveis", probe.visible, "= 0", probe.visible === 0);
+      check("guardadas", "guardada: recebe foco (focus/Tab)", probe.focused + probe.tabIntoHidden, "= 0", probe.focused + probe.tabIntoHidden === 0);
+      if (probe.ax) check("guardadas", "guardada: fora do leitor de tela", probe.ax.ignored ? "ignorada" : "exposta", "ignorada", probe.ax.ignored === true);
+    }
+  }
+  // Parado com as telas visitadas guardadas e ocultas (rodada 3).
+  const kept = report.keptIdle;
+  if (kept) {
+    if (kept.error) check("guardadas", "parado com telas guardadas", kept.error, "-", false);
+    else {
+      check("guardadas", "parado: thread principal %", kept.mainPct, `<= ${BUDGETS.idleMainPct}`, kept.mainPct <= BUDGETS.idleMainPct);
+      check("guardadas", "parado: quadros/s", kept.framesPerSec, `<= ${BUDGETS.idleFramesPerSec}`, kept.framesPerSec <= BUDGETS.idleFramesPerSec);
+      check("guardadas", "parado: animacoes infinitas", kept.infiniteAnimations, `= ${BUDGETS.idleInfiniteAnimations}`, kept.infiniteAnimations <= BUDGETS.idleInfiniteAnimations);
+      check("guardadas", "parado: rAF/s (animacao em JS)", kept.rafPerSec, `<= ${BUDGETS.idleRafPerSec}`, kept.rafPerSec <= BUDGETS.idleRafPerSec);
+    }
   }
   for (const [id, cold] of Object.entries(report.cold ?? {})) {
     check(id, "abertura fria (cache): TBT ms", cold.tbtMedian, `<= ${BUDGETS.coldOpenTbt}`, cold.tbtMedian <= BUDGETS.coldOpenTbt);
@@ -1800,7 +1898,7 @@ async function main() {
     if (phases.has("switch") && (!screensFilter || screensFilter.includes("inicio"))) {
       for (const arm of arms) {
         process.stderr.write(`[lisura ${arm.label}] troca de tela pelo trilho...\n`);
-        arm.report.switch = await switchPhase(browser, arm.url).catch((error) => ({ erro: { firstPaint: [], inp: [], errors: [String(error.message)] } }));
+        arm.report.switch = await switchPhase(browser, arm.url, arm.report).catch((error) => ({ erro: { firstPaint: [], inp: [], errors: [String(error.message)] } }));
       }
     }
   } finally {

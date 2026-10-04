@@ -71,12 +71,15 @@ export function resolvePowerMode(stored, hints) {
  * ("MacIntel" ate no chip Apple), o user agent ("Macintosh") ou o
  * `userAgentData` ("macOS"). O Brave nao embaralha nenhum dos tres.
  *
+ * So "Macintosh", e nao "Mac OS X": o iPhone escreve "like Mac OS X" no user
+ * agent e nao e Mac.
+ *
  * @param {{ platform?: string, userAgent?: string, userAgentData?: { platform?: string } } | null | undefined} nav
  */
 export function looksLikeMac(nav) {
   return (
     /^Mac/.test(String(nav?.platform ?? "")) ||
-    /Macintosh|Mac OS X/.test(String(nav?.userAgent ?? "")) ||
+    /Macintosh/.test(String(nav?.userAgent ?? "")) ||
     String(nav?.userAgentData?.platform ?? "").toLowerCase() === "macos"
   );
 }

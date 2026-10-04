@@ -157,7 +157,13 @@
   flex-wrap: wrap;
 }
 
-.floor-editor-v2 :where(.floor-map-toolbar-badge, .map-action-button) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+:where(.floor-editor-v2) .floor-map-toolbar-badge,
+:where(.floor-editor-v2) .map-action-button {
   min-block-size: 2.55rem;
   display: inline-flex;
   align-items: center;
@@ -225,7 +231,8 @@
 
 /* Operation mode controls ------------------------------------------------- */
 
-.floor-editor-v2 :where(.gmap-mode-toggle, .gmap-heat-filter) {
+:where(.floor-editor-v2) .gmap-mode-toggle,
+:where(.floor-editor-v2) .gmap-heat-filter {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -271,7 +278,8 @@
   box-shadow: var(--ros-shadow-xs), var(--ros-inset-hairline);
 }
 
-.floor-editor-v2 :where(.floor-table-search, .floor-status-filter) {
+:where(.floor-editor-v2) .floor-table-search,
+:where(.floor-editor-v2) .floor-status-filter {
   min-block-size: var(--ros-control-md);
   block-size: var(--ros-control-md);
   gap: 0.55rem;
@@ -282,8 +290,8 @@
   color: var(--ros-text-muted);
 }
 
-.floor-editor-v2
-  :where(.floor-table-search, .floor-status-filter):focus-within {
+:where(.floor-editor-v2) .floor-table-search:focus-within,
+:where(.floor-editor-v2) .floor-status-filter:focus-within {
   border-color: var(--ros-brand-action);
   background: var(--ros-surface);
   box-shadow: 0 0 0 0.2rem var(--ros-highlight);
@@ -295,8 +303,9 @@
   font-size: var(--ros-text-sm);
 }
 
-.floor-editor-v2
-  :where(.floor-map-navigation, .floor-tool-toggle, .floor-zoom-controls) {
+:where(.floor-editor-v2) .floor-map-navigation,
+:where(.floor-editor-v2) .floor-tool-toggle,
+:where(.floor-editor-v2) .floor-zoom-controls {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -940,7 +949,8 @@
   scrollbar-gutter: stable;
 }
 
-.floor-editor-v2 :where(.selected-table-panel, .floor-inspector-empty) {
+:where(.floor-editor-v2) .selected-table-panel,
+:where(.floor-editor-v2) .floor-inspector-empty {
   gap: 1rem;
 }
 
@@ -1251,13 +1261,9 @@
     grid-template-columns: 3.5rem minmax(0, 1fr);
   }
 
-  .floor-editor-v2
-    .selected-table-panel
-    > :where(
-      .selected-table-grid,
-      .floor-editor-section,
-      .floor-editor-danger
-    ) {
+  .floor-editor-v2 :where(.selected-table-panel) > .selected-table-grid,
+  .floor-editor-v2 :where(.selected-table-panel) > .floor-editor-section,
+  .floor-editor-v2 :where(.selected-table-panel) > .floor-editor-danger {
     grid-column: 1 / -1;
   }
 }
@@ -1398,8 +1404,9 @@
 
   .floor-editor-v2::before,
   .floor-editor-v2 .floor-map-toolbar::after,
-  .floor-editor-v2
-    :where(.floor-edit-hint, .floor-object-palette, .floor-inspector) {
+  :where(.floor-editor-v2) .floor-edit-hint,
+  :where(.floor-editor-v2) .floor-object-palette,
+  :where(.floor-editor-v2) .floor-inspector {
     display: none;
   }
 

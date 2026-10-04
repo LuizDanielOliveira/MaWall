@@ -1116,6 +1116,8 @@
   color: var(--ros-danger-strong);
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 [data-ui-version="2"] .production-command-brief.tone-attention .production-command-copy > span::before {
   content: "";
   display: inline-block;
@@ -1124,7 +1126,7 @@
   margin-inline-end: .4rem;
   border-radius: 50%;
   background: currentColor;
-  animation: ros-kds-attention-pulse 1.4s ease-in-out infinite;
+  animation: ros-kds-attention-pulse 1.4s ease-in-out 3;
 }
 
 @keyframes ros-kds-attention-pulse {
@@ -1603,12 +1605,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-ui-version="2"] :is(
-    .production-board-kds,
-    .production-ticket,
-    .production-ticket-action,
-    .production-metric
-  ) {
+  /* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+     `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+     guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+     lista dentro de `:where()` caia no balde universal, tentada em TODO
+     elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+  [data-ui-version="2"] .production-board-kds,
+  [data-ui-version="2"] .production-ticket,
+  [data-ui-version="2"] .production-ticket-action,
+  [data-ui-version="2"] .production-metric {
     animation: none !important;
     transition: none !important;
   }

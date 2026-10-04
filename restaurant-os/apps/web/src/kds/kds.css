@@ -67,7 +67,10 @@
   white-space: normal;
 }
 
-.kds-board *,
+/* `.kds-board *` saiu (rodada 3, 04/10/2026): o `* { box-sizing: border-box }`
+   global de styles.css ja da o mesmo valor a todo elemento, e cada reset
+   repetido era mais uma regra casada em TODO elemento a cada recalculo de
+   estilo. Ficam os pseudo-elementos, que o `*` global nao alcanca. */
 .kds-board *::before,
 .kds-board *::after {
   box-sizing: border-box;
@@ -3111,9 +3114,17 @@
   margin-left: auto;
 }
 
+/* Rodada 3 (04/10/2026): o seletor com `:has()` mora numa regra so dele.
+   Junto dos outros, o build (esbuild) embrulhava a lista inteira num
+   `:is(...)`, que o Blink tenta em TODO elemento a cada recalculo de estilo;
+   e a especificidade das tres primeiras subia para a do `:has`. Nenhuma
+   outra regra de `display` nesses elementos fica entre as duas. */
 .kds-focus-zone.is-now.is-compact .kds-ticket-meta,
 .kds-focus-zone.is-now.is-compact .kds-ticket-state,
-.kds-focus-zone.is-now.is-compact .kds-fuse,
+.kds-focus-zone.is-now.is-compact .kds-fuse {
+  display: none;
+}
+
 .kds-focus-zone.is-now.is-compact .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
   display: none;
 }

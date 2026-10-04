@@ -253,7 +253,10 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
-::selection {
+/* Mesmos seletores da regra de theme-ember.css, que vem depois e vence
+   (rodada 3: seletor de raiz, ver o porque la). */
+:root::selection,
+[data-ui-version="2"]::selection {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
@@ -5070,12 +5073,14 @@ textarea:focus-visible {
   border-bottom-color: rgba(168, 105, 24, 0.45);
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 .production-board-kds .production-ticket.age-late {
   border-color: rgba(163, 58, 49, 0.55);
   border-left-color: var(--danger);
   border-left-width: 5px;
   background: var(--ros-surface-raised);
-  animation: production-ticket-late-pulse 2.4s ease-in-out infinite;
+  animation: production-ticket-late-pulse 2.4s ease-in-out 3;
 }
 
 @keyframes production-ticket-late-pulse {
@@ -5182,7 +5187,7 @@ textarea:focus-visible {
   border-color: var(--danger);
   border-left-color: var(--danger);
   border-left-width: 5px;
-  animation: production-ticket-late-pulse 2.4s ease-in-out infinite;
+  animation: production-ticket-late-pulse 2.4s ease-in-out 3;
 }
 @keyframes kds-overdue-flash {
   0%,
@@ -12516,7 +12521,7 @@ textarea:focus-visible {
   border-color: rgba(38, 114, 74, 0.22);
   background: var(--success-soft);
   color: var(--success);
-  animation: floor-ready-pulse 1.5s ease-in-out infinite;
+  animation: floor-ready-pulse 1.5s ease-in-out 3;
 }
 
 .table-visual-card > footer {
@@ -14011,7 +14016,7 @@ textarea:focus-visible {
 }
 
 .risk-badge.risk-critical {
-  animation: risk-pulse 1.6s ease-in-out infinite;
+  animation: risk-pulse 1.6s ease-in-out 3;
 }
 
 @keyframes risk-pulse {

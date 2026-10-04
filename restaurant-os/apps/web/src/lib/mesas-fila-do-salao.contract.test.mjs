@@ -392,7 +392,9 @@ test("movimento: cascata na entrada, transicao de vista na troca, e as duas tran
   );
   assert.match(
     semComentariosCss,
-    /::view-transition-group\(\.tbl-queue-row\),\s*::view-transition-old\(\.tbl-queue-row\),\s*::view-transition-new\(\.tbl-queue-row\)\s*\{\s*animation: none;/,
+    // `html::` (rodada 3, 04/10/2026): o pseudo-elemento nasce do <html>, e sem
+    // o `html` o Blink tentava a regra em TODO elemento a cada recalculo.
+    /html::view-transition-group\(\.tbl-queue-row\),\s*html::view-transition-old\(\.tbl-queue-row\),\s*html::view-transition-new\(\.tbl-queue-row\)\s*\{\s*animation: none;/,
     "movimento reduzido tem de zerar tambem a transicao de vista",
   );
   /*

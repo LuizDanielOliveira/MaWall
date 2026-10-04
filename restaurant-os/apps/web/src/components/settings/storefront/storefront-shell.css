@@ -205,8 +205,10 @@
 .sfx-dot--info {
   background: var(--ros-info);
 }
+
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
 .sfx-dot--live {
-  animation: sfx-live 2.4s var(--ros-ease-standard) infinite;
+  animation: sfx-live 2.4s var(--ros-ease-standard) 3;
 }
 @keyframes sfx-live {
   0% {

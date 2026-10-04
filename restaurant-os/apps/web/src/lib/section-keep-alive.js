@@ -34,6 +34,16 @@
  * React MOVER o no no DOM, e o navegador descarta estilo e layout do que se
  * move — justamente o que guardar a tela quer poupar. Por isso a recencia
  * (quem sai primeiro) e a ordem (onde cada um mora) sao listas separadas.
+ *
+ * TELA COM CAMADA ABERTA NAO FICA GUARDADA (`hasOpenSectionLayer`). Dialogos,
+ * gavetas e o quiosque da Cozinha sao portais no `<body>`, FORA da moldura da
+ * tela. O React 19.2 esconde o que esta dentro da `<Activity>`, mas nao um
+ * portal aninhado num elemento dela (react-dom 19.2.7, `commitMutationEffects`
+ * do Offscreen: a busca para no primeiro no do DOM e nao desce ate o portal).
+ * Guardar a tela deixaria o dialogo dela pintado e clicavel por cima da tela
+ * seguinte, com os efeitos (Esc, foco preso) ja desmontados. Por isso, se ha
+ * uma camada da tela aberta na hora de sair, a tela sai como sempre saiu:
+ * desmonta, e a camada vai junto.
  */
 
 /** As telas que ficam guardadas depois de visitadas. */
@@ -104,6 +114,46 @@ export function visitKeptSection(state, next, options = {}) {
  */
 function sameList(a, b) {
   return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/**
+ * As camadas DA CASCA no `<body>`: nao pertencem a tela nenhuma e nao impedem
+ * guardar a que sai. A paleta e a ajuda estao aqui porque navegar por elas e
+ * um caminho normal de troca de tela (elas fecham na mesma troca).
+ */
+export const SHELL_LAYER_SELECTOR = [
+  ".ros-toast-viewport",
+  ".sfr",
+  ".sfr-degraded",
+  ".cmdp-root",
+  ".help-drawer-backdrop",
+].join(", ");
+
+/**
+ * Toda raiz de portal do painel declara o escopo de tema
+ * (`data-ui-version="2"`) ou `data-ui-scope="portal"` — o contrato em
+ * section-keep-alive.test.mjs varre os `createPortal` e reprova quem nao
+ * declarar. Assim um no que uma extensao do navegador pendura no `<body>` nao
+ * desliga o guardar das telas.
+ */
+const APP_LAYER_SELECTOR = '[data-ui-scope="portal"], [data-ui-version]';
+
+/**
+ * Ha uma camada aberta que pode ser da tela que esta saindo?
+ *
+ * @param {Document} [doc]
+ * @returns {boolean}
+ */
+export function hasOpenSectionLayer(doc = globalThis.document) {
+  const body = doc?.body;
+  if (!body) return false;
+  for (const node of body.children) {
+    if (node.id === "root") continue;
+    if (!node.matches(APP_LAYER_SELECTOR)) continue;
+    if (node.matches(SHELL_LAYER_SELECTOR)) continue;
+    return true;
+  }
+  return false;
 }
 
 /**

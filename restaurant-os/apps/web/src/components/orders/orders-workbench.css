@@ -69,7 +69,13 @@
   min-block-size: 2.75rem;
 }
 
-.orders-workbench :is(.orders-tools, .sfi__pause-options) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+.orders-workbench .orders-tools,
+.orders-workbench .sfi__pause-options {
   position: relative;
 }
 .orders-workbench :is(.orders-tools, .sfi__pause-options) > summary {
@@ -98,12 +104,9 @@
   background: var(--op-accent-soft);
   color: var(--op-accent);
 }
-.orders-workbench
-  :is(
-    .orders-tools-popover,
-    .sfi__pause-options-popover,
-    .orders-filters-popover
-  ) {
+.orders-workbench .orders-tools-popover,
+.orders-workbench .sfi__pause-options-popover,
+.orders-workbench .orders-filters-popover {
   position: absolute;
   z-index: 45;
   inset-block-start: calc(100% + 7px);
@@ -307,7 +310,9 @@
 .orders-workbench .order-detail-body {
   gap: 0;
 }
-.orders-workbench .order-detail-body > :is(.order-items-card, .order-production-card, .order-fulfillment-card),
+.orders-workbench .order-detail-body > .order-items-card,
+.orders-workbench .order-detail-body > .order-production-card,
+.orders-workbench .order-detail-body > .order-fulfillment-card,
 .orders-workbench .channel-cards > .channel-card,
 .orders-workbench .channel-cards > .channel-live-strip {
   padding: 18px 0;

@@ -393,6 +393,8 @@
   color: var(--ros-text);
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 /*
  * ATRASO: a espera passa de 15 min e o numero acende no tom do motivo. E a
  * unica coisa da tela que muda sozinha sob o olho do operador, entao ela
@@ -401,7 +403,7 @@
 .tbl-wait[data-late="true"] {
   color: var(--tbl-ink);
   font-weight: 700;
-  animation: tbl-late-breath 3s var(--ros-ease-standard) infinite;
+  animation: tbl-late-breath 3s var(--ros-ease-standard) 3;
 }
 
 .tbl-actions {
@@ -544,7 +546,9 @@
   view-transition-class: tbl-queue-row;
 }
 
-::view-transition-group(.tbl-queue-row) {
+/* RODADA 3: html::view-transition-* — o pseudo-elemento nasce do <html>;
+   sem o `html` o Blink tentava a regra em TODO elemento a cada recalculo. */
+html::view-transition-group(.tbl-queue-row) {
   animation-duration: var(--ros-duration-base);
   animation-timing-function: var(--ros-ease-spring);
 }
@@ -573,9 +577,9 @@
     transform: none;
   }
 
-  ::view-transition-group(.tbl-queue-row),
-  ::view-transition-old(.tbl-queue-row),
-  ::view-transition-new(.tbl-queue-row) {
+  html::view-transition-group(.tbl-queue-row),
+  html::view-transition-old(.tbl-queue-row),
+  html::view-transition-new(.tbl-queue-row) {
     animation: none;
   }
 }
