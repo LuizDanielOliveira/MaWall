@@ -28,7 +28,7 @@ function installWindow(env) {
   };
 }
 
-function createWindow({ storage = "normal", dark = false, reduced = false } = {}) {
+function createWindow({ storage = "normal", dark = false, reduced = false, componentCss = "" } = {}) {
   const dom = new JSDOM('<!doctype html><html><head><meta name="theme-color"></head><body><div id="root" data-ui-version="2"></div></body></html>', {
     url: "https://mawall.test/app", pretendToBeVisual: true,
   });
@@ -59,6 +59,13 @@ function createWindow({ storage = "normal", dark = false, reduced = false } = {}
     });
   } else if (storage === "absent") {
     Object.defineProperty(env, "localStorage", { configurable: true, value: undefined });
+  }
+  // Instalar a folha local primeiro: jsdom registra as folhas por insercao,
+  // mesmo quando um prepend posterior as deixa antes no DOM.
+  if (componentCss) {
+    const componentStyle = env.document.createElement("style");
+    componentStyle.textContent = componentCss;
+    env.document.head.append(componentStyle);
   }
   const style = env.document.createElement("style");
   style.textContent = transitionCss;
@@ -224,7 +231,9 @@ test("preferencia salva e boot continuam funcionando sem memoria da sessao anter
 
 for (const power of ["full", "lite"]) {
   test(`circulo funciona em ${power}, com raio da viewport e sem leituras de layout`, async t => {
-    const view = fixture(t);
+    const view = fixture(t, {
+      componentCss: ".theme-descendant-probe { transition: filter 180ms ease; animation: local-pulse 600ms; }",
+    });
     view.env.document.documentElement.dataset.rosPower = power;
     Object.defineProperty(view.env, "innerWidth", { value: 1792, configurable: true });
     Object.defineProperty(view.env, "innerHeight", { value: 1120, configurable: true });
@@ -235,6 +244,9 @@ for (const power of ["full", "lite"]) {
     theme.initTheme();
     const probe = await view.probe(theme);
     const root = view.env.document.documentElement;
+    const descendant = view.env.document.createElement("img");
+    descendant.className = "theme-descendant-probe";
+    view.env.document.body.append(descendant);
     await act(async () => theme.setThemePreferenceAnimated("dark", { x: 1760, y: 30 }));
     assert.equal(entries.length, 1, "modo leve deve manter a transicao de vista");
     assert.equal(root.dataset.theme, "light", "a API captura o tema antigo antes da atualizacao");
@@ -242,12 +254,15 @@ for (const power of ["full", "lite"]) {
     assert.equal(probe.hook.value.preference, "system", "consumidores ainda estao no tema aplicado");
     assert.equal(probe.hook.value.resolved, "light");
     assert.ok(!root.classList.contains("ros-theme-transition"), "preparacao nao invalida estilo do tema antigo");
+    assert.equal(view.env.getComputedStyle(descendant).transition, "filter 180ms ease", "captura antiga conserva as transicoes locais");
     assert.ok(!root.classList.contains("ros-theme-fading"));
     assert.equal(root.style.length, 1, "apenas color-scheme do boot; nenhuma origem herdavel");
     assert.equal(animations.entries.length, 0, "nao anima antes da captura nova");
     await act(async () => entries[0].update());
     assertTheme(view, theme, "dark", "dark", probe);
     assert.ok(root.classList.contains("ros-theme-transition"));
+    assert.equal(view.env.getComputedStyle(descendant).transition, "none", "captura nova nao interpola o filtro do componente");
+    assert.equal(view.env.getComputedStyle(descendant).animation, "local-pulse 600ms", "freeze de transicao nao desliga animacoes locais");
     await act(async () => entries[0].present());
     assert.equal(animations.entries.length, 1);
     const animation = animations.entries[0];
@@ -273,6 +288,7 @@ for (const power of ["full", "lite"]) {
     assert.equal(animation.cancelled, 1);
     assert.equal(view.motionListeners.size, 0, "fim remove o listener da preferencia de movimento");
     assert.equal(root.className, "");
+    assert.equal(view.env.getComputedStyle(descendant).transition, "filter 180ms ease", "fim restaura as transicoes do componente");
     for (const property of ["--ros-vt-x", "--ros-vt-y", "--ros-vt-radius"])
       assert.equal(root.style.getPropertyValue(property), "");
   });

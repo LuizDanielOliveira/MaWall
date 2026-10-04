@@ -35,6 +35,17 @@ html[data-theme="light"] #root {
   background-color: #f3efe7;
 }
 
+/*
+ * A captura nova precisa mostrar o tema final, sem interpolacoes concorrentes
+ * de cores, sombras ou filtros dos componentes (incluindo tiles do mapa).
+ * A classe entra somente no callback que atualiza o tema, depois da captura
+ * antiga, e sai ao terminar/interromper a VT. O movimento fica nos snapshots:
+ * este seletor nao desliga animation nem atinge seus pseudo-elementos.
+ */
+html.ros-theme-transition * {
+  transition: none !important;
+}
+
 html.ros-theme-transition::view-transition-image-pair(root) {
   isolation: isolate;
 }

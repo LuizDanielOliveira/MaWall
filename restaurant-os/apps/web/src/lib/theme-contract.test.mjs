@@ -158,7 +158,11 @@ test("premium theme switch: 520ms circle and receding snapshot without a full-sc
     /html\.ros-theme-fading,\s*html\.ros-theme-fading body,\s*html\.ros-theme-fading #root,\s*html\.ros-theme-fading \.ros-operations-shell \.app-topbar\s*\{/,
   );
   const cssRules = themeTransition.replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.doesNotMatch(cssRules, /\*/);
+  // A unica regra universal apenas impede interpolacoes no tema novo enquanto
+  // os snapshots animam. Nenhum fade universal nem animation:none em filhos.
+  const snapshotFreeze = /html\.ros-theme-transition\s+\*\s*\{\s*transition:\s*none\s*!important;\s*\}/g;
+  assert.equal([...cssRules.matchAll(snapshotFreeze)].length, 1);
+  assert.doesNotMatch(cssRules.replace(snapshotFreeze, ""), /\*/);
   assert.doesNotMatch(cssRules, /transition:[^;]*(?:[,\n]\s*color\s|border-color)/);
   // Reduced motion desliga os dois caminhos.
   const reduced = themeTransition.slice(
