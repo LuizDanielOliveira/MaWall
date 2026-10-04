@@ -1,7 +1,8 @@
 'use strict';
 
-const { app, BaseWindow, BrowserWindow, Menu, Notification, Tray, WebContentsView, dialog, ipcMain,
+const { app, BaseWindow, BrowserWindow, Menu, Notification, Tray, WebContentsView, clipboard, dialog, ipcMain,
   nativeImage, nativeTheme, protocol, screen, session, shell } = require('electron');
+const os = require('node:os');
 const path = require('node:path');
 const { APP_URL, SETTINGS_URL, UNAVAILABLE_URL, TITLEBAR_URL, BOOT_URL, isAppUrl, isExternalHttps } = require('./security.cjs');
 const { DesktopStore } = require('./store.cjs');
@@ -16,7 +17,12 @@ const { PALETTES, isTheme, themeFromColor, overlayFor, cleanTitle, layout, nextZ
 const { WINDOW_STATE_FILE, MIN_WIDTH, MIN_HEIGHT, readWindowState, placeWindow, createWindowStateSaver } = require('./window-state.cjs');
 const { UNCERTAIN_BADGE_DESCRIPTION, createTray, notifyStillRunning, requestsDevices, requestsQuit,
   userTasks } = require('./tray.cjs');
-const { MAC_CLOSE_NOTICE, isMac, systemName, acceleratorsFor, macAppMenuTemplate, dockMenuTemplate } = require('./mac.cjs');
+const { MAC_CLOSE_NOTICE, ROSETTA_NOTICE, isMac, systemName, acceleratorsFor, macAppMenuTemplate,
+  dockMenuTemplate } = require('./mac.cjs');
+const { AUTO_PRINT_REPORT_ARGUMENT, FIRST_FRAME_SCRIPT, FIRST_FRAME_WORLD_ID, FIRST_FRAME_WAIT_MS, panelKeepsRunning,
+  sameBounds, createFrameCoalescer, chromiumSwitchesFor } = require('./perf.cjs');
+const { DIAGNOSTICS_COPIED, DIAGNOSTICS_FAILED, collectDiagnostics } = require('./diagnostics.cjs');
+const { QUIT_LOG_FILE, createQuitErrorGuard } = require('./quit-guard.cjs');
 
 // Tudo o que é só do Mac fica atrás desta constante; o Windows segue pelo caminho de sempre.
 const MAC = isMac(process.platform);
@@ -25,6 +31,12 @@ const KEYS = acceleratorsFor(process.platform);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'mawall-local', privileges: { standard: true, secure: true } }]);
 app.enableSandbox();
+// Mac com chip Intel: só chaves do Chromium documentadas pelo Electron, antes do 'ready' (perf.cjs
+// explica cada uma). No Windows e no Mac com chip Apple a lista é vazia.
+for (const [name, value] of chromiumSwitchesFor(process.platform, process.arch)) {
+  if (value === undefined) app.commandLine.appendSwitch(name);
+  else app.commandLine.appendSwitch(name, value);
+}
 // Identidade da barra de tarefas e das notificações do Windows; a API nem existe no Mac.
 if (!MAC) app.setAppUserModelId('com.mawall.desktop');
 
@@ -41,6 +53,16 @@ const SESSION_ENDING_MS = 10_000;
 // A panel that never answers its beforeunload cannot hold the exit forever.
 const UNLOAD_ANSWER_MS = 10_000;
 const auxiliaryWindows = new Set();
+// Último recurso da saída (src/quit-guard.cjs): só é ligado quando a saída já está decidida
+// (quitting), então um erro na operação normal continua mostrando a caixa do Electron.
+const quitGuard = createQuitErrorGuard({ target: process, logFile: quitLogFile,
+  details: () => `MaWall ${app.getVersion()} ${SYSTEM}` });
+
+/** Windows: %APPDATA%\MaWall\logs; Mac: ~/Library/Logs/MaWall. */
+function quitLogFile() {
+  try { return path.join(app.getPath('logs'), QUIT_LOG_FILE); }
+  catch { return path.join(app.getPath('userData'), 'logs', QUIT_LOG_FILE); }
+}
 
 let mainWindow;
 let appView;
@@ -65,6 +87,13 @@ let externalPromptOpen = false;
 let uncertainCount = -1;
 // Mac: o Dock pode pedir a janela ("activate") antes de ela aparecer pela primeira vez.
 let revealed = false;
+// Mac: o que o preload do painel informou sobre a impressão automática de Pedidos, e se a regra
+// de pausa do painel já vale (só depois da primeira carga; veja applyPanelBackgroundPolicy).
+let panelAutoPrint = false;
+let panelPolicyActive = false;
+// Mac: a abertura esperando o primeiro quadro do painel (dismissBootAfterFirstFrame).
+let bootDismissal = null;
+let diagnosing = null;
 let unavailableLoading;
 let appLoading;
 let attemptSerial = 0;
@@ -76,14 +105,25 @@ const chromeFields = { title: '', connection: 'loading',
   printers: { configured: 0, total: 3, uncertain: 0, pending: { kitchen: 0, bar: 0, cashier: 0, drawer: 0, test: 0 } },
   zoomPercent: 100, focused: true, fullScreen: false };
 
+/**
+ * A WebContents viva de uma view, ou null. No Electron 44, depois que a WebContents de uma
+ * WebContentsView é destruída, `view.webContents` passa a ser undefined (medido no Electron real).
+ * Na saída o painel fecha ANTES da janela (releasePanel); ler `view.webContents.isDestroyed()` no
+ * 'closed' da janela lançava TypeError, e era essa a caixa "A JavaScript error occurred in the
+ * main process" que ficava na tela ao sair (Windows 0.1.0-beta.3 e Mac 0.1.0-beta.4).
+ */
+function liveContents(view) {
+  const contents = view?.webContents;
+  return contents && !contents.isDestroyed() ? contents : null;
+}
+
 // The rest of the app sees each view as a "window": destroyed when either the
 // main window or the view's WebContents is gone (a View itself has no isDestroyed).
 function viewFacade(getView) {
   return {
     get webContents() { return getView()?.webContents; },
     isDestroyed() {
-      const view = getView();
-      return !mainWindow || mainWindow.isDestroyed() || !view || view.webContents.isDestroyed();
+      return !mainWindow || mainWindow.isDestroyed() || !liveContents(getView());
     },
   };
 }
@@ -257,20 +297,36 @@ function toggleFullScreen() {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setFullScreen(!mainWindow.isFullScreen());
 }
 
+/** Mesmo retângulo, nenhum pedido ao Chromium: cada setBounds redimensiona a página da view. */
+function setViewBounds(view, bounds) {
+  if (view && !sameBounds(view.getBounds(), bounds)) view.setBounds(bounds);
+}
+
 function relayout() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const { width, height } = mainWindow.getContentBounds();
   const fullScreen = mainWindow.isFullScreen();
   const next = layout({ width, height, fullScreen });
-  chromeView?.setBounds(next.chrome);
-  chromeView?.setVisible(!fullScreen);
-  appView?.setBounds(next.app);
-  bootView?.setBounds(next.boot);
+  setViewBounds(chromeView, next.chrome);
+  if (chromeView && chromeView.getVisible() !== !fullScreen) chromeView.setVisible(!fullScreen);
+  setViewBounds(appView, next.app);
+  setViewBounds(bootView, next.boot);
 }
 
-function onGeometryChanged() {
+function applyGeometry() {
   relayout();
   updateChrome({ fullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) });
+}
+
+// Mac: no redimensionamento ao vivo o macOS manda um 'resize' a cada movimento do mouse ou do
+// trackpad, e cada um redimensiona o painel inteiro. Junta em no máximo um por quadro (16 ms):
+// o primeiro de cada quadro vale na hora, sem atraso; os do meio do quadro viram um só no fim.
+// O Windows segue aplicando cada 'resize' na hora, como sempre.
+const geometry = MAC ? createFrameCoalescer(applyGeometry, { now: () => Date.now(), timers: { setTimeout, clearTimeout } })
+  : { request: applyGeometry, cancel() {} };
+
+function onGeometryChanged() {
+  geometry.request();
   stateSaver?.schedule();
 }
 
@@ -307,6 +363,29 @@ function dismissBoot() {
   // Removing a view does not destroy its WebContents; close it so no renderer is left behind.
   if (!view.webContents.isDestroyed()) view.webContents.close();
   if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) focusApp();
+}
+
+/**
+ * Mac: a abertura sai quando o painel já desenhou o primeiro quadro depois de carregar, e não no
+ * did-finish-load: nesse instante o React ainda monta a tela e nada foi pintado (medido: ~115 ms
+ * em 2 núcleos), então o logotipo dava lugar a uma tela vazia antes do painel. Um painel que não
+ * desenha em FIRST_FRAME_WAIT_MS não segura a abertura. O Windows segue tirando a abertura no
+ * did-finish-load, como sempre.
+ */
+function dismissBootAfterFirstFrame(contents) {
+  if (!MAC) {
+    dismissBoot();
+    return;
+  }
+  if (!bootView || bootDismissal) return;
+  let frame;
+  try { frame = contents.executeJavaScriptInIsolatedWorld(FIRST_FRAME_WORLD_ID, [{ code: FIRST_FRAME_SCRIPT }]); }
+  catch { frame = null; }
+  bootDismissal = Promise.race([Promise.resolve(frame).catch(() => {}), delay(FIRST_FRAME_WAIT_MS)])
+    .then(() => {
+      bootDismissal = null;
+      dismissBoot();
+    });
 }
 
 /**
@@ -446,10 +525,91 @@ function appMenuTemplate(handOff = () => {}) {
       checked: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
       click: () => toggleFullScreen() },
     { type: 'separator' },
+    { label: 'Diagnóstico de desempenho', click: away(() => { void runDiagnostics(); }) },
     { label: 'Sobre o MaWall', click: away(() => { void showAbout(); }) },
     { type: 'separator' },
     { label: 'Sair do MaWall', ...(KEYS.quit ? { accelerator: KEYS.quit } : {}), click: away(() => app.quit()) },
   ];
+}
+
+/** Processo → nome que o dono entende (painel, barra...). Só para o texto do diagnóstico. */
+function processLabeler() {
+  const labels = new Map([[process.pid, 'Principal']]);
+  const add = (contents, label) => {
+    try { if (contents && !contents.isDestroyed()) labels.set(contents.getOSProcessId(), label); } catch { /* Fechando. */ }
+  };
+  add(appContents(), 'Painel');
+  add(chromeWindow.isDestroyed() ? null : chromeWindow.webContents, 'Barra');
+  add(bootView?.webContents, 'Abertura');
+  add(settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow.webContents : null, 'Dispositivos');
+  for (const win of auxiliaryWindows) add(win.isDestroyed() ? null : win.webContents, 'Janela do painel');
+  return (pid) => labels.get(pid) ?? null;
+}
+
+function diagnosticsFacts() {
+  const contents = appContents();
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const cpus = os.cpus();
+  let display = null;
+  try {
+    const current = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+    display = { width: current.size.width, height: current.size.height, scaleFactor: current.scaleFactor,
+      frequency: Math.round(current.displayFrequency) || null, internal: current.internal };
+  } catch { display = null; }
+  const power = require('electron').powerMonitor;
+  let onBattery = null;
+  let thermal = null;
+  try { onBattery = power.isOnBatteryPower(); } catch { onBattery = null; }
+  // Só o macOS informa o estado térmico ('nominal', 'fair', 'serious', 'critical').
+  if (MAC) { try { thermal = power.getCurrentThermalState(); } catch { thermal = null; } }
+  let osVersion = os.release();
+  try { osVersion = process.getSystemVersion(); } catch { /* os.release() basta. */ }
+  let windowFacts = null;
+  if (win) {
+    const { width, height } = win.getContentBounds();
+    windowFacts = { width, height, visible: win.isVisible(), focused: win.isFocused(), fullScreen: win.isFullScreen(),
+      zoomPercent: chromeFields.zoomPercent };
+  }
+  return { app, sleep: delay, now: () => Date.now(), panel: contents ? { contents, url: contents.getURL() } : null,
+    labelFor: processLabeler(),
+    cores: cpus.length, cpuModel: (cpus[0]?.model ?? 'processador desconhecido').trim(),
+    memoryGB: Math.round((os.totalmem() / 2 ** 30) * 10) / 10, osName: MAC ? 'macOS' : 'Windows', osVersion,
+    systemName: SYSTEM, arch: process.arch, rosetta: app.runningUnderARM64Translation === true,
+    versions: { app: app.getVersion(), electron: process.versions?.electron ?? '?', chrome: process.versions?.chrome ?? '?' },
+    display, window: windowFacts, background: panelBackgroundSummary(), onBattery, thermal };
+}
+
+/**
+ * Diagnóstico de desempenho: ~5 s medindo, texto na área de transferência e um aviso curto.
+ * Um segundo pedido no meio da medição espera o primeiro em vez de medir duas vezes.
+ */
+function runDiagnostics() {
+  if (!diagnosing) {
+    diagnosing = (async () => {
+      try {
+        clipboard.writeText(await collectDiagnostics(diagnosticsFacts()));
+      } catch {
+        await showMessage({ type: 'warning', ...DIAGNOSTICS_FAILED, buttons: ['OK'], noLink: true });
+        return;
+      }
+      await showMessage({ type: 'info', ...DIAGNOSTICS_COPIED, buttons: ['OK'], noLink: true });
+    })().catch(() => {}).finally(() => { diagnosing = null; });
+  }
+  return diagnosing;
+}
+
+/**
+ * Mac: o app para Intel aberto num Mac com chip Apple roda traduzido (Rosetta), mais lento e mais
+ * quente. Avisa uma vez, com o botão para a página de download. O registro de "já avisado" fica
+ * em window-state.json antes da pergunta, então nem uma queda no meio faz o aviso voltar.
+ */
+async function warnRosettaOnce() {
+  if (!MAC || app.runningUnderARM64Translation !== true || windowState.rosettaNoticeShown) return;
+  windowState.rosettaNoticeShown = true;
+  stateSaver?.flush();
+  const choice = await showMessage({ type: 'info', title: ROSETTA_NOTICE.title, message: ROSETTA_NOTICE.message,
+    buttons: [...ROSETTA_NOTICE.buttons], defaultId: 1, cancelId: 0, noLink: true });
+  if (choice.response === 1) await shell.openExternal(ROSETTA_NOTICE.url, { activate: true });
 }
 
 /** Menu Dispositivos vindo de fora da janela (Dock, barra de menus): a janela principal volta antes. */
@@ -497,12 +657,16 @@ function watchApp(contents) {
     if (isAppUrl(url)) {
       Object.assign(unavailableFacts, { reason: 'load-failed', failedAttempts: 0, lastFailedAt: null, crashedAt: null });
       updateChrome({ connection: 'ready' });
-      dismissBoot();
+      dismissBootAfterFirstFrame(contents);
     } else if (url === UNAVAILABLE_URL) {
       updateChrome({ connection: unavailableFacts.reason === 'crashed' ? 'crashed' : 'unavailable' });
-      dismissBoot();
+      dismissBootAfterFirstFrame(contents);
     }
     refreshZoom();
+    if (MAC && (isAppUrl(url) || url === UNAVAILABLE_URL)) {
+      panelPolicyActive = true;
+      applyPanelBackgroundPolicy();
+    }
   });
   contents.on('did-fail-load', (_event, code, _description, failedUrl, isMainFrame) => {
     if (isMainFrame && code !== -3 && isAppUrl(failedUrl)) void showUnavailable().catch(() => {});
@@ -517,6 +681,53 @@ function watchApp(contents) {
     if (next) applyTheme(next);
   });
   contents.on('zoom-changed', (_event, direction) => zoomApp(direction === 'in' ? 'in' : 'out'));
+  if (MAC) {
+    // Cada troca de tela (inclusive dentro da página) decide de novo se o painel pode pausar.
+    contents.on('did-navigate', () => applyPanelBackgroundPolicy());
+    contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => { if (isMainFrame) applyPanelBackgroundPolicy(); });
+  }
+}
+
+/**
+ * Mac: com a redução de segundo plano ligada, a janela escondida, minimizada ou coberta deixa a
+ * página "oculta": o próprio painel pausa consultas e animações, e nenhum quadro é desenhado. A
+ * exceção é a impressão automática de Pedidos, que precisa seguir consultando com a janela no
+ * Dock: só enquanto ela está ligada (tela /app/orders e interruptor do aparelho) a redução sai.
+ * A decisão vale ANTES de a janela sair da frente, porque o interruptor é ligado com ela na frente.
+ * Medido no Electron 44: tirar a redução de uma página JÁ oculta volta a desenhar, mas a página
+ * continua "oculta" e a consulta do painel, parada; por isso nada aqui espera o esconder.
+ * A regra só passa a valer depois da primeira carga do painel: com a redução ligada desde o
+ * início, a página carregava com a janela ainda escondida (ela aparece com a barra) e a abertura
+ * demorava ~1,7 s a mais (medido: did-finish-load 2,8 s contra 1,0 s).
+ * Windows: nada muda, o painel nunca é reduzido (backgroundThrottling: false fixo).
+ */
+function applyPanelBackgroundPolicy() {
+  if (!MAC || !panelPolicyActive) return;
+  const contents = appContents();
+  // A página indisponível (queda de rede, painel parado) é estática e não decide nada: o painel que
+  // volta dela recarrega no mesmo estado. Assim a impressão automática ligada com a janela no Dock
+  // volta a consultar depois de uma queda, sem esperar alguém trazer a janela para a frente.
+  if (!contents || contents.getURL() === UNAVAILABLE_URL) return;
+  const allowed = !panelKeepsRunning(contents.getURL(), panelAutoPrint);
+  try {
+    if (contents.getBackgroundThrottling() !== allowed) contents.setBackgroundThrottling(allowed);
+  } catch { /* Página fechando: a próxima navegação decide de novo. */ }
+}
+
+function setPanelAutoPrint(enabled) {
+  panelAutoPrint = enabled === true;
+  applyPanelBackgroundPolicy();
+}
+
+function panelBackgroundSummary() {
+  if (!MAC) return 'segue rodando (Windows: sempre, por causa da impressão automática)';
+  const contents = appContents();
+  if (!contents) return null;
+  try {
+    return contents.getBackgroundThrottling()
+      ? 'pausado pelo Chromium (impressão automática de Pedidos desligada)'
+      : 'segue rodando (impressão automática de Pedidos ligada)';
+  } catch { return null; }
 }
 
 function watchChrome(contents) {
@@ -545,6 +756,9 @@ function clearSessionEnding() {
 function onMainClose(event) {
   if (quitting || sessionEnding) {
     // Leaving, or Windows is ending the session: close for real, never hide or ask.
+    // Fechar de verdade a janela principal é sair (inclusive pelo Restart Manager): daqui em
+    // diante um erro vai para o log, nunca para a caixa nativa que ficaria na tela.
+    quitGuard.arm();
     stateSaver?.flush();
     return;
   }
@@ -576,10 +790,10 @@ function hideMainWindow() {
 }
 
 function onMainClosed() {
-  // WebContentsView contents outlive their window unless closed explicitly.
-  for (const view of [bootView, chromeView, appView]) {
-    if (view && !view.webContents.isDestroyed()) view.webContents.close();
-  }
+  geometry.cancel();
+  // WebContentsView contents outlive their window unless closed explicitly. O painel normalmente
+  // já fechou (releasePanel) e a view dele responde webContents undefined: liveContents.
+  for (const view of [bootView, chromeView, appView]) liveContents(view)?.close();
   bootView = null;
   chromeView = null;
   appView = null;
@@ -595,7 +809,14 @@ function createMainWindow() {
   // In the tray the panel must keep polling and printing: without this Chromium
   // marks the page hidden, throttles its timers and the auto-print query stops.
   // Only the panel opts out; the bar and the opening screen keep the default.
-  appView = new WebContentsView({ webPreferences: { ...preferences('persist:mawall'), backgroundThrottling: false } });
+  // Mac: o painel abre como no Windows e, depois da primeira carga, passa a ter a redução (o padrão
+  // do Chromium), que só sai enquanto a impressão automática de Pedidos está ligada
+  // (applyPanelBackgroundPolicy). Sem isso a janela escondida no Dock seguia desenhando cada quadro
+  // do painel: medido, o painel oculto gastava o mesmo que visível
+  // (auditoria/desktop-mac-20261004-desempenho/shell.md). O argumento pede ao preload o aviso do
+  // interruptor.
+  appView = new WebContentsView({ webPreferences: { ...preferences('persist:mawall'), backgroundThrottling: false,
+    ...(MAC ? { additionalArguments: [AUTO_PRINT_REPORT_ARGUMENT] } : {}) } });
   chromeView = new WebContentsView({ webPreferences: preferences('persist:mawall-local') });
   bootView = new WebContentsView({ webPreferences: preferences('persist:mawall-local', false) });
   // Later children are drawn on top: panel, then bar, then the opening screen over the panel area.
@@ -668,6 +889,7 @@ function installMacMenus() {
     onReload: () => { void confirmReload(); },
     onZoom: (direction) => zoomApp(direction),
     onQuit: () => app.quit(),
+    onDiagnostics: () => { void runDiagnostics(); },
   })));
   try { app.dock?.setMenu(Menu.buildFromTemplate(dockMenuTemplate({ onDevices: openDevicesFromShell }))); }
   catch { /* O menu do Dock é opcional, como a lista de atalhos do Windows. */ }
@@ -694,6 +916,26 @@ function revealMainWindow() {
   mainWindow.focus();
   applyTaskbarBadge();
   updateChrome({ focused: mainWindow.isFocused() });
+}
+
+/**
+ * Mac: o pedido do painel sai primeiro (o caminho crítico da abertura é a rede), depois as páginas
+ * locais e o menu do aplicativo, e a janela aparece na hora, sem esperar a barra: a janela, as
+ * views e a abertura já têm o fundo do último tema (window-state.json), então não há clarão. Medido
+ * em 2 núcleos (Mac emulado): esperar a barra deixava a janela aparecer ~870 ms depois do
+ * lançamento, agora ~380 ms; o processo da barra nasce disputando a CPU com o painel e a abertura.
+ * O preço, também medido: o primeiro quadro do painel sai ~70 ms mais tarde (a janela visível já
+ * pede quadros à GPU enquanto o painel carrega). Bandeja, Dock e o resumo das impressoras vêm em
+ * seguida, fora do caminho do painel. Devolve a carga do painel.
+ * O Windows segue a ordem de sempre e espera a barra e a abertura (start).
+ */
+function openMacWindow() {
+  const opening = loadApp();
+  void chromeView.webContents.loadURL(TITLEBAR_URL).catch(() => {});
+  if (bootView) void bootView.webContents.loadURL(BOOT_URL).catch(() => {});
+  installMacMenus();
+  revealMainWindow();
+  return opening;
 }
 
 /**
@@ -751,8 +993,15 @@ function releasePanel() {
 
 async function start() {
   if (process.platform !== 'win32' && !MAC) throw new Error('Esta versão do MaWall Desktop é destinada ao Windows e ao Mac.');
-  if (MAC) installMacMenus();
-  else Menu.setApplicationMenu(null);
+  // Mac: abre a conexão com o servidor (DNS, TCP e TLS) já, em paralelo ao resto da abertura
+  // (menus, arquivos locais, as três views), em vez de só quando o painel começa a carregar.
+  // Só a origem conta; nada é pedido ao servidor. Documentado: session.preconnect (Electron).
+  if (MAC) {
+    try { session.fromPartition('persist:mawall').preconnect({ url: APP_URL, numSockets: 1 }); }
+    catch { /* Sem a conexão adiantada, o painel abre a sua como sempre. */ }
+  }
+  // Mac: o menu do aplicativo é montado em openMacWindow, logo depois dos pedidos das páginas.
+  if (!MAC) Menu.setApplicationMenu(null);
   const userData = app.getPath('userData');
   const stateFile = path.join(userData, WINDOW_STATE_FILE);
   windowState = readWindowState(stateFile);
@@ -777,6 +1026,7 @@ async function start() {
   registerIpc({ ipcMain, printing, openSettings, retry: retryFromUnavailable, unavailableStatus,
     windows: { app: () => appWindow, unavailable: () => appWindow, settings: () => settingsWindow, chrome: () => chromeWindow },
     chrome: { getState: chromeState, action: chromeAction, barSize },
+    panel: { setAutoPrint: setPanelAutoPrint },
     confirmTest: async () => (await dialog.showMessageBox(settingsWindow, { type: 'question', title: 'Teste de impressora',
       message: 'Enviar uma folha de teste à impressora escolhida?', detail: 'O teste consome papel. Ele não abre a gaveta nem altera vendas ou pagamentos.',
       buttons: ['Cancelar', 'Enviar teste'], defaultId: 0, cancelId: 0, noLink: true })).response === 1,
@@ -790,6 +1040,7 @@ async function start() {
       buttons: ['Voltar e conferir', 'Conferi; liberar novo envio manual'], defaultId: 0, cancelId: 0, noLink: true })).response === 1,
   });
   createMainWindow();
+  const macOpening = MAC ? openMacWindow() : null;
   createTrayIcon();
   // A lista de atalhos é do Windows; no Mac o menu do Dock faz esse papel (installMacMenus).
   if (app.isPackaged && !MAC) {
@@ -800,13 +1051,17 @@ async function start() {
     catch { /* Sem o aviso do sistema, o before-quit continua sendo o caminho. */ }
   }
   refreshPrinterSummary();
-  const opening = loadApp();
-  // Local pages come from the package; the window appears with the bar and the opening screen.
-  await Promise.race([Promise.allSettled([chromeView.webContents.loadURL(TITLEBAR_URL),
-    bootView ? bootView.webContents.loadURL(BOOT_URL) : null]), delay(1500)]);
-  revealMainWindow();
+  const opening = macOpening ?? loadApp();
+  if (!MAC) {
+    // Local pages come from the package; the window appears with the bar and the opening screen.
+    await Promise.race([Promise.allSettled([chromeView.webContents.loadURL(TITLEBAR_URL),
+      bootView ? bootView.webContents.loadURL(BOOT_URL) : null]), delay(1500)]);
+    revealMainWindow();
+  }
   if (requestsDevices(process.argv)) void openSettings().catch(() => {});
   await opening;
+  // Depois do painel, para não disputar a abertura: só no Mac Intel aberto num chip Apple.
+  void warnRosettaOnce().catch(() => {});
 }
 
 // O pedido de saída vem do instalador NSIS, que só existe no Windows; no Mac o argumento não significa nada.
@@ -863,6 +1118,9 @@ else {
     }
     // Only after these checks does closing the main window really close it.
     quitting = true;
+    // Não há mais pergunta nem volta: um erro daqui até o fim do processo vai para o log
+    // (src/quit-guard.cjs) em vez da caixa nativa que ficava na tela depois de tudo fechado.
+    quitGuard.arm();
     stateSaver?.flush();
   });
   app.whenReady().then(start).catch(() => {

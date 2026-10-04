@@ -1,3 +1,4 @@
+import { startTransition, useOptimistic } from "react";
 import { Columns3, Focus, Gauge, LayoutGrid, Utensils } from "lucide-react";
 import type { KdsView } from "./kds-model";
 
@@ -23,6 +24,24 @@ export function KdsViewTabs({
   label: string;
   onChange: (view: KdsView) => void;
 }) {
+  /*
+   * A ABA ACENDE NO TOQUE; A VISTA NOVA VEM NUMA TRANSICAO (04/10/2026).
+   * Trocar Foco/Fluxo/Grade remonta o quadro inteiro e roda o encaixe medido
+   * (use-kds-fit): no Mac Intel emulado (CPU 4x, Retina) o toque esperava
+   * 220-560 ms com a tela parada antes do proximo quadro. Agora a aba muda
+   * na hora (estado otimista, so esta barra re-renderiza) e o quadro vem
+   * numa transicao. A vista escolhida e a mesma; so o toque deixou de travar.
+   */
+  const [shown, show] = useOptimistic(
+    value,
+    (_current: KdsView, next: KdsView) => next,
+  );
+  const choose = (next: KdsView) => {
+    startTransition(() => {
+      show(next);
+      onChange(next);
+    });
+  };
   return (
     <div className="kds-view-switch" role="tablist" aria-label={label}>
       {entries.map((entry, index) => {
@@ -33,11 +52,11 @@ export function KdsViewTabs({
             id={`${panelId}-${entry.id}`}
             type="button"
             role="tab"
-            aria-selected={value === entry.id}
+            aria-selected={shown === entry.id}
             aria-controls={panelId}
-            tabIndex={value === entry.id ? 0 : -1}
-            className={value === entry.id ? "is-active" : ""}
-            onClick={() => onChange(entry.id)}
+            tabIndex={shown === entry.id ? 0 : -1}
+            className={shown === entry.id ? "is-active" : ""}
+            onClick={() => choose(entry.id)}
             onKeyDown={(event) => {
               if (event.altKey || event.ctrlKey || event.metaKey) return;
               const next =
@@ -52,7 +71,7 @@ export function KdsViewTabs({
                         : -1;
               if (next < 0) return;
               event.preventDefault();
-              onChange(entries[next].id);
+              choose(entries[next].id);
               event.currentTarget.parentElement
                 ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
                 .item(next)

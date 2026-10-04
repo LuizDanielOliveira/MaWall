@@ -21,14 +21,15 @@ import type * as HelpCenterModule from "../components/help/HelpCenter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Suspense,
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  useTransition,
   type ComponentProps,
   type SetStateAction,
+  type TransitionStartFunction,
 } from "react";
 import {
   settingsDraftScope,
@@ -47,6 +48,7 @@ import {
   type NavBadge,
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
+import { SectionSwap } from "../components/layout/SectionSwap";
 import { withLocalePart } from "../i18n";
 import {
   api,
@@ -237,7 +239,6 @@ const MenuCenter = retryableLazyComponent(
     ),
   ),
 );
-import { StorefrontInbox } from "../features/commerce/StorefrontInbox";
 import { StorefrontAlert } from "../features/commerce/StorefrontAlert";
 
 const OrdersCenter = retryableLazyComponent(() =>
@@ -588,7 +589,17 @@ export function OperationalDashboard() {
 
   // Troca de seção como TRANSIÇÃO: o React mantém a tela atual visível
   // enquanto o chunk lazy da próxima carrega — sem flash branco do Suspense.
-  const [sectionPending, startSectionTransition] = useTransition();
+  //
+  // O `useTransition` da troca mora na moldura (`SectionSwap`), nao aqui
+  // (04/10/2026): o `isPending` virando `true` no clique re-renderizava este
+  // painel inteiro, e com ele a tela que estava saindo, de forma sincrona —
+  // 120-380 ms entre o toque no trilho e o primeiro quadro num Mac Intel
+  // emulado. Antes da moldura montar, vale a transicao sem barra.
+  const sectionSwapRef = useRef<TransitionStartFunction | null>(null);
+  const startSectionTransition = useCallback(
+    (update: () => void) => (sectionSwapRef.current ?? startTransition)(update),
+    [],
+  );
 
   const navigateDashboard = useCallback(
     (
@@ -631,7 +642,12 @@ export function OperationalDashboard() {
         setActiveSectionState(section);
       });
     },
-    [activeSection, sectionAccessContext, visibleSections],
+    [
+      activeSection,
+      sectionAccessContext,
+      startSectionTransition,
+      visibleSections,
+    ],
   );
 
   useEffect(() => {
@@ -933,7 +949,12 @@ export function OperationalDashboard() {
 
     window.addEventListener("popstate", syncFromBrowserHistory);
     return () => window.removeEventListener("popstate", syncFromBrowserHistory);
-  }, [activeSection, fallbackSection, visibleSections]);
+  }, [
+    activeSection,
+    fallbackSection,
+    startSectionTransition,
+    visibleSections,
+  ]);
 
   const tables = useMemo(
     () => (canQueryTables ? (tablesQuery.data ?? []) : []),
@@ -1415,12 +1436,23 @@ export function OperationalDashboard() {
       ) {
         return;
       }
-      setSelectedTableId(tableId);
-      setTableServiceAiDecisionId(ai?.decisionId ?? null);
-      setTableServiceOpen(true);
+      // Na MESMA transicao da navegacao (04/10/2026): sincrono, o toque em
+      // "Atender" renderizava o painel e a tela da mesa antes do proximo
+      // quadro (100-160 ms no Mac Intel emulado, CPU 4x).
+      startSectionTransition(() => {
+        setSelectedTableId(tableId);
+        setTableServiceAiDecisionId(ai?.decisionId ?? null);
+        setTableServiceOpen(true);
+      });
       navigateDashboard(destination, { tableId });
     },
-    [activeSection, visibleSections, sectionAccessContext, navigateDashboard],
+    [
+      activeSection,
+      visibleSections,
+      sectionAccessContext,
+      navigateDashboard,
+      startSectionTransition,
+    ],
   );
 
   function focusTableInFloor(tableId: string) {
@@ -1677,28 +1709,20 @@ export function OperationalDashboard() {
         return (
           <>
             <OrdersCenter
-              inbox={
-                <>
-                  {/* Antes da central de pedidos de proposito: o que chegou pelo link
-                    ainda NAO e pedido, e cada minuto parado aqui e um cliente
-                    esperando sem resposta. */}
-                  <StorefrontInbox
-                    token={token}
-                    canReview={sectionAllowsQuery(
-                      "orders",
-                      "storefront-inbox",
-                      sectionAccessContext,
-                    )}
-                    /* O SLUG E O QUE FAZ O LINK EXISTIR. A API passou a devolver o
-                     token de acompanhamento na fila, e o cartao ja monta a
-                     mensagem de WhatsApp — mas a URL precisa do slug da loja para
-                     nascer, e sem ele o botao "Avisar cliente" manda o texto SEM
-                     link: o cliente recebe "seu pedido esta a caminho" e continua
-                     sem onde acompanhar. */
-                    storeSlug={storefrontSlugQuery.data?.slug ?? null}
-                  />
-                </>
-              }
+              storefrontInbox={{
+                canReview: sectionAllowsQuery(
+                  "orders",
+                  "storefront-inbox",
+                  sectionAccessContext,
+                ),
+                /* O SLUG E O QUE FAZ O LINK EXISTIR. A API passou a devolver o
+                 token de acompanhamento na fila, e o cartao ja monta a
+                 mensagem de WhatsApp — mas a URL precisa do slug da loja para
+                 nascer, e sem ele o botao "Avisar cliente" manda o texto SEM
+                 link: o cliente recebe "seu pedido esta a caminho" e continua
+                 sem onde acompanhar. */
+                storeSlug: storefrontSlugQuery.data?.slug ?? null,
+              }}
               token={token}
               tables={tables}
               canView={sectionAllowsQuery(
@@ -2254,13 +2278,9 @@ export function OperationalDashboard() {
         <Suspense
           fallback={<LoadingPanel label={t("overview.loading.area")} />}
         >
-          <div
-            key={activeSection}
-            className={`app-section-swap${sectionPending ? " is-pending" : ""}`}
-            aria-busy={sectionPending}
-          >
+          <SectionSwap handleRef={sectionSwapRef} sectionKey={activeSection}>
             {renderActiveSection()}
-          </div>
+          </SectionSwap>
         </Suspense>
       </RealtimeAppShell>
 

@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  startTransition,
   useCallback,
   useId,
   useEffect,
@@ -394,10 +395,15 @@ export function KdsBoard({
     `${pendingScopeId}:${kind}:${demo ? "demo" : "live"}`,
     boardRef,
   );
+  // Abrir o detalhe e uma TRANSICAO (04/10/2026): o toque pinta na hora e o
+  // quadro + a gaveta vem logo depois, sem segurar o clique. No Mac Intel
+  // emulado (CPU 4x) o primeiro detalhe da sessao travava 170-330 ms o toque.
   const openDetails = useCallback(
     (id: string) => {
-      setSelectedTicketId(id);
-      selectDetailTicket(id);
+      startTransition(() => {
+        setSelectedTicketId(id);
+        selectDetailTicket(id);
+      });
     },
     [selectDetailTicket],
   );

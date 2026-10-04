@@ -3,7 +3,7 @@
 const { authorizeSender, requireArgs, validateRole, validateChromeAction } = require('./security.cjs');
 
 function registerIpc({ ipcMain, windows, printing, openSettings, retry, unavailableStatus, confirmTest, confirmDrawer,
-  confirmAcknowledge, chrome }) {
+  confirmAcknowledge, chrome, panel }) {
   const handle = (channel, allowed, count, callback) => {
     ipcMain.handle(channel, async (event, ...args) => {
       authorizeSender(event, windows, allowed);
@@ -40,6 +40,12 @@ function registerIpc({ ipcMain, windows, printing, openSettings, retry, unavaila
     authorizeSender(event, windows, ['chrome']);
     const { name, anchor } = validateChromeAction(args, chrome.barSize());
     await chrome.action(name, anchor);
+  });
+  // Mac: o painel avisa só se a impressão automática de Pedidos está ligada (um booleano), para
+  // o processo principal decidir se o painel pode ser pausado com a janela escondida.
+  handle('mawall:panel:auto-print', ['app'], 1, (enabled) => {
+    if (typeof enabled !== 'boolean') throw new Error('Estado da impressão automática inválido.');
+    panel?.setAutoPrint(enabled);
   });
   handle('mawall:drawer:open', ['settings'], 0, async () => {
     const printerName = printing.getRoutes().cashier;

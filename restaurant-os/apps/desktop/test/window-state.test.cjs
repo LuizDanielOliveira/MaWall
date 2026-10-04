@@ -15,7 +15,8 @@ function directory(t) {
 
 const primary = { workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 const right = { workArea: { x: 1920, y: 0, width: 2560, height: 1400 } };
-const valid = { version: 1, bounds: { x: 40, y: 30, width: 1280, height: 800 }, maximized: true, theme: 'light', trayNoticeShown: true };
+const valid = { version: 1, bounds: { x: 40, y: 30, width: 1280, height: 800 }, maximized: true, theme: 'light', trayNoticeShown: true,
+  rosettaNoticeShown: true };
 
 test('missing, corrupt, oversized and non-file window state falls back to the default without throwing', (t) => {
   const folder = directory(t);
@@ -50,8 +51,13 @@ test('wrong types and out-of-range sizes are ignored field by field', (t) => {
     assert.equal(readWindowState(file).bounds, null, JSON.stringify(change));
     assert.equal(readWindowState(file).theme, 'light');
   }
-  fs.writeFileSync(file, JSON.stringify({ version: 1, bounds: valid.bounds, maximized: 'yes', theme: 'blue', trayNoticeShown: 1 }));
-  assert.deepEqual(readWindowState(file), { version: 1, bounds: valid.bounds, maximized: false, theme: null, trayNoticeShown: false });
+  fs.writeFileSync(file, JSON.stringify({ version: 1, bounds: valid.bounds, maximized: 'yes', theme: 'blue', trayNoticeShown: 1,
+    rosettaNoticeShown: 'yes' }));
+  assert.deepEqual(readWindowState(file), { version: 1, bounds: valid.bounds, maximized: false, theme: null, trayNoticeShown: false,
+    rosettaNoticeShown: false });
+  // A file from before the Rosetta notice existed reads as "not shown yet".
+  fs.writeFileSync(file, JSON.stringify({ version: 1, bounds: valid.bounds, maximized: true, theme: 'light', trayNoticeShown: true }));
+  assert.equal(readWindowState(file).rosettaNoticeShown, false);
 });
 
 test('placement keeps a reachable position, centers when the monitor is gone, and fits the work area', () => {

@@ -79,6 +79,7 @@
     "check:web:journey": "node ./scripts/check-web-journey-smoke.mjs",
     "check:web:quality": "node ./scripts/check-web-quality.mjs",
     "check:web:quality:bail": "node ./scripts/check-web-quality.mjs --bail",
+    "bench:web:mac-intel": "node ./scripts/check-web-mac-intel-smoothness.mjs",
     "bench:delivery:geo": "node ./scripts/bench-delivery-geo-sim.mjs",
     "bench:delivery:dock": "node ./scripts/bench-delivery-dock.mjs",
     "bench:delivery:fixtures": "node --test apps/web/src/lib/testing/delivery-fixtures.test.mjs",

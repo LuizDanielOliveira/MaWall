@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAC_CLOSE_NOTICE, ACCELERATORS, isMac, systemName, acceleratorsFor, macAppMenuTemplate,
+const { MAC_CLOSE_NOTICE, ROSETTA_NOTICE, ACCELERATORS, isMac, systemName, acceleratorsFor, macAppMenuTemplate,
   dockMenuTemplate } = require('../src/mac.cjs');
 const { CHROME_HEIGHT, THEME_CSS, TRAFFIC_LIGHTS, TRAFFIC_RESERVE, MAC_CSS, themeCss, windowChrome, menuAnchor,
   overlayFor } = require('../src/chrome.cjs');
@@ -13,7 +13,7 @@ function menu(handlers = {}) {
   const calls = [];
   const record = (name) => (...args) => calls.push([name, ...args]);
   const template = macAppMenuTemplate({ onAbout: record('about'), onDevices: record('devices'), onReload: record('reload'),
-    onZoom: record('zoom'), onQuit: record('quit'), ...handlers });
+    onZoom: record('zoom'), onQuit: record('quit'), onDiagnostics: record('diagnostics'), ...handlers });
   const submenu = (label) => template.find((item) => item.label === label).submenu;
   const item = (menuLabel, label) => submenu(menuLabel).find((entry) => entry.label === label && entry.visible !== false);
   return { template, submenu, item, calls };
@@ -33,7 +33,7 @@ test('platform helpers: only darwin is the Mac; the system name fits the same Po
 test('Mac app menu: MaWall, Editar, Visualizar, Janela in pt-BR; Editar uses the native roles so ⌘C/⌘V work', () => {
   const { template, submenu, item, calls } = menu();
   assert.deepEqual(labels(template), ['MaWall', 'Editar', 'Visualizar', 'Janela']);
-  assert.deepEqual(labels(submenu('MaWall')), ['Sobre o MaWall', '—', 'Dispositivos…', 'Recarregar tela…', '—',
+  assert.deepEqual(labels(submenu('MaWall')), ['Sobre o MaWall', 'Diagnóstico de desempenho', '—', 'Dispositivos…', 'Recarregar tela…', '—',
     'Ocultar o MaWall', 'Ocultar os outros', 'Mostrar tudo', '—', 'Sair do MaWall']);
   assert.deepEqual(submenu('Editar').map((entry) => entry.role ?? entry.type),
     ['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'selectAll']);
@@ -60,6 +60,11 @@ test('Mac app menu: MaWall, Editar, Visualizar, Janela in pt-BR; Editar uses the
   for (const entry of submenu('Visualizar').filter((candidate) => candidate.click)) entry.click();
   assert.deepEqual(calls, [['quit'], ['about'], ['devices'], ['reload'], ['zoom', 'reset'], ['zoom', 'in'], ['zoom', 'in'], ['zoom', 'out']]);
   // No zoom roles: they would act on whichever view has focus (the bar is locked at 100%) and skip the bar's percentage.
+  // Diagnóstico de desempenho: measured by MaWall itself, no accelerator, no role.
+  const diagnostics = item('MaWall', 'Diagnóstico de desempenho');
+  assert.equal(diagnostics.accelerator, undefined);
+  diagnostics.click();
+  assert.deepEqual(calls.at(-1), ['diagnostics']);
   const roles = template.flatMap((entry) => entry.submenu).map((entry) => entry.role).filter(Boolean);
   for (const role of ['zoomIn', 'zoomOut', 'resetZoom', 'quit', 'reload', 'forceReload', 'toggleDevTools']) assert.ok(!roles.includes(role), role);
 });
@@ -70,6 +75,16 @@ test('Dock menu offers Dispositivos, like the Windows jump list', () => {
   assert.deepEqual(labels(template), ['Dispositivos…']);
   template[0].click();
   assert.equal(opened, 1);
+});
+
+test('the Rosetta notice names the fix in at most two short lines and points to the Mac downloads', () => {
+  assert.equal(ROSETTA_NOTICE.message, 'Este Mac tem chip Apple: baixe a versão para chip Apple');
+  // About 50 characters per line at 360–390 px: two lines; buttons on one line each.
+  assert.ok(ROSETTA_NOTICE.message.length <= 100);
+  for (const button of ROSETTA_NOTICE.buttons) assert.ok(button.length <= 32, button);
+  assert.equal(ROSETTA_NOTICE.url, 'https://www.mawall.com.br/baixar#mac');
+  assert.equal(Object.isFrozen(ROSETTA_NOTICE), true);
+  assert.equal(Object.isFrozen(ROSETTA_NOTICE.buttons), true);
 });
 
 test('first-close notice on the Mac speaks of the Dock and ⌘Q, in at most two short lines', () => {

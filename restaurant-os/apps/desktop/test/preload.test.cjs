@@ -99,3 +99,71 @@ test('on the Mac the panel bridge says darwin, honestly; the API is otherwise id
   assert.equal(Object.isFrozen(mac), true);
   assert.deepEqual(load('https://evil.test', true, 'darwin').exposed, {});
 });
+
+/** The panel's preload with a DOM-like window: listeners, localStorage and timers the test drives. */
+function loadPanel({ url = 'https://restaurant-os.up.railway.app/app/orders', argv = ['--mawall-report=auto-print'],
+  mainFrame = true, stored = null, storageThrows = false, rejectInvoke = false } = {}) {
+  const calls = []; const listeners = []; const timers = [];
+  const storage = { value: stored, reads: 0 };
+  const window = {
+    location: new URL(url),
+    addEventListener: (type, listener, capture) => listeners.push({ type, listener, capture: capture === true }),
+    localStorage: { getItem: (key) => {
+      storage.reads++;
+      if (storageThrows) throw new Error('SecurityError');
+      return key === 'mawall.orders.channel-auto-print' ? storage.value : null;
+    } },
+  };
+  vm.runInNewContext(source, { process: { isMainFrame: mainFrame, platform: 'darwin', ...(argv ? { argv } : {}) }, window,
+    setTimeout: (fn, ms) => { timers.push([fn, ms]); },
+    require: () => ({ contextBridge: { exposeInMainWorld() {} },
+      ipcRenderer: { invoke: (...args) => { calls.push(args); return rejectInvoke ? Promise.reject(new Error('refused')) : Promise.resolve(); },
+        on() {} } }) });
+  const emit = (type, event = {}) => { for (const entry of listeners.filter((candidate) => candidate.type === type)) entry.listener(event); };
+  const runTimers = () => { for (const [fn] of timers.splice(0)) fn(); };
+  return { calls, listeners, storage, emit, runTimers, timers };
+}
+
+test('Mac panel reports only the auto-print switch, once and then on change, and only when the main process asks', async () => {
+  const panel = loadPanel({ stored: '0' });
+  assert.deepEqual(panel.calls, [['mawall:panel:auto-print', false]], 'the current value at load');
+  assert.deepEqual(panel.listeners.map(({ type, capture }) => [type, capture]), [['change', true], ['storage', false]]);
+  // The switch writes localStorage in its own click; the native change event comes right after.
+  panel.storage.value = '1';
+  panel.emit('change');
+  assert.equal(panel.calls.length, 1, 'read on the next turn, after the panel handled the click');
+  assert.equal(panel.timers[0][1], 0);
+  panel.runTimers();
+  assert.deepEqual(panel.calls.at(-1), ['mawall:panel:auto-print', true]);
+  // Any other change event (forms everywhere in the panel) sends nothing while the value is the same.
+  for (let i = 0; i < 5; i++) panel.emit('change');
+  panel.runTimers();
+  assert.equal(panel.calls.length, 2);
+  // Another window of the panel turning it off: the storage event reports at once.
+  panel.storage.value = '0';
+  panel.emit('storage', { key: 'mawall.orders.channel-auto-print' });
+  assert.deepEqual(panel.calls.at(-1), ['mawall:panel:auto-print', false]);
+  // Only a boolean ever leaves: storage that throws or holds anything but "1" reads as off.
+  assert.deepEqual(loadPanel({ stored: 'true' }).calls, [['mawall:panel:auto-print', false]]);
+  assert.deepEqual(loadPanel({ stored: '1', storageThrows: true }).calls, [['mawall:panel:auto-print', false]]);
+  assert.deepEqual(loadPanel({ stored: '1' }).calls, [['mawall:panel:auto-print', true]]);
+});
+
+test('without the request (Windows), on other pages or in a subframe the preload watches nothing', () => {
+  for (const options of [{ argv: null }, { argv: [] }, { argv: ['--mawall-report=other'] }, { url: 'https://evil.test/app/orders' },
+    { url: 'mawall-local://desktop/settings.html' }, { mainFrame: false }]) {
+    const panel = loadPanel({ stored: '1', ...options });
+    assert.deepEqual(panel.calls.filter(([channel]) => channel === 'mawall:panel:auto-print'), [], JSON.stringify(options));
+    assert.deepEqual(panel.listeners, [], JSON.stringify(options));
+    assert.equal(panel.storage.reads, 0, JSON.stringify(options));
+  }
+});
+
+test('a refused report is sent again on the next change instead of being lost', async () => {
+  const panel = loadPanel({ stored: '1', rejectInvoke: true });
+  assert.equal(panel.calls.length, 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  panel.emit('change');
+  panel.runTimers();
+  assert.equal(panel.calls.length, 2, 'same value, but the first report never arrived');
+});

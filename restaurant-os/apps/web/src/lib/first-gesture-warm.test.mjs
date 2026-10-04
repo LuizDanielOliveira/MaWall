@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { WARM_GESTURES, warmOnFirstGesture } from "./first-gesture-warm.js";
+import {
+  deferPastGesture,
+  WARM_GESTURES,
+  warmOnFirstGesture,
+} from "./first-gesture-warm.js";
 
 const appSource = readFileSync(
   new URL("../app/App.tsx", import.meta.url),
@@ -71,9 +75,15 @@ test("`keydown` NAO e gatilho de aquecimento", () => {
 test("aquece uma vez so e larga os ouvintes no primeiro gesto", () => {
   const target = recordingTarget();
   let warmed = 0;
-  warmOnFirstGesture(target, () => {
-    warmed += 1;
-  });
+  // Agendador sincrono: aqui se prova o "uma vez so"; QUANDO o trabalho roda
+  // e provado no teste do agendador padrao, mais abaixo.
+  warmOnFirstGesture(
+    target,
+    () => {
+      warmed += 1;
+    },
+    (work) => work(),
+  );
 
   target.fire("pointerdown");
   target.fire("pointerdown");
@@ -101,6 +111,100 @@ test("o cancelamento larga os ouvintes sem aquecer", () => {
     target.removed.map((entry) => entry.type).sort(),
     [...WARM_GESTURES].sort(),
   );
+});
+
+/**
+ * Troca rAF, requestIdleCallback e setTimeout do `globalThis` por filas que o
+ * teste esvazia na mao, e devolve tudo no fim — o relogio de verdade nunca
+ * entra no teste.
+ */
+function withFakeScheduler(run, { idle = true } = {}) {
+  const saved = {
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    requestIdleCallback: globalThis.requestIdleCallback,
+    setTimeout: globalThis.setTimeout,
+  };
+  const frames = [];
+  const idles = [];
+  const timers = [];
+  globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+  globalThis.requestIdleCallback = idle
+    ? (callback, options) => idles.push({ callback, options })
+    : undefined;
+  globalThis.setTimeout = (callback, delay) => timers.push({ callback, delay });
+  try {
+    run({ frames, idles, timers });
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+}
+
+test("o agendador padrao tira o aquecimento de dentro do gesto", () => {
+  // Medido na bancada do Mac Intel (04/10/2026): rodar o aquecimento DENTRO
+  // do pointerdown custava 37 a 122 ms ao primeiro clique de cada tela.
+  withFakeScheduler(({ frames, idles }) => {
+    const target = recordingTarget();
+    let warmed = 0;
+    warmOnFirstGesture(target, () => {
+      warmed += 1;
+    });
+
+    target.fire("pointerdown");
+    assert.equal(warmed, 0, "o aquecimento rodou dentro do gesto");
+    assert.equal(frames.length, 1, "o gesto nao esperou o proximo quadro");
+
+    frames.shift()();
+    assert.equal(warmed, 0, "o aquecimento rodou antes do respiro ocioso");
+    assert.equal(idles.length, 1);
+    assert.ok(
+      idles[0].options.timeout > 0 && idles[0].options.timeout <= 2_000,
+      "o respiro ocioso precisa de teto para nao esperar para sempre",
+    );
+
+    idles.shift().callback();
+    assert.equal(warmed, 1);
+  });
+});
+
+test("sem requestIdleCallback (Safari) o aquecimento cai numa tarefa depois do quadro", () => {
+  withFakeScheduler(
+    ({ frames, timers }) => {
+      let warmed = 0;
+      deferPastGesture(() => {
+        warmed += 1;
+      });
+      frames.shift()();
+      assert.equal(warmed, 0);
+      assert.equal(timers.length, 1);
+      // O objeto de opcoes do requestIdleCallback vira atraso zero no
+      // setTimeout: a tarefa roda logo depois do quadro que o clique pintou.
+      assert.ok(!(Number(timers[0].delay) > 0));
+      timers.shift().callback();
+      assert.equal(warmed, 1);
+    },
+    { idle: false },
+  );
+});
+
+test("cancelar depois do gesto nao apaga o aquecimento ja agendado", () => {
+  // O mesmo clique que troca de secao desmonta o efeito (cancel) — quando o
+  // aquecimento rodava na hora, ele ja tinha acontecido. Continua igual.
+  const target = recordingTarget();
+  const scheduled = [];
+  let warmed = 0;
+  const cancel = warmOnFirstGesture(
+    target,
+    () => {
+      warmed += 1;
+    },
+    (work) => scheduled.push(work),
+  );
+
+  target.fire("pointerdown");
+  cancel();
+  scheduled.forEach((work) => work());
+
+  assert.equal(warmed, 1);
 });
 
 /*

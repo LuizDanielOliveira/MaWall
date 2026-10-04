@@ -28,6 +28,7 @@ import {
 } from "../lib/authorization-session";
 import { safeAuthErrorMessage } from "../lib/async-auth-error-message";
 import type { SafeAuthErrorMessageOptions } from "../lib/auth-error-message.js";
+import { isLowPowerMode } from "../design-system/v2/theme";
 
 /**
  * Sentinela de sessao. O access token vive apenas em cookie httpOnly (inacessivel
@@ -46,7 +47,9 @@ function withViewTransition(update: () => void) {
   const reduce =
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (doc.startViewTransition && !reduce) {
+  // Modo leve (Mac Intel): entra direto, sem o cruzamento com desfoque da
+  // tela inteira (`isLowPowerMode`, design-system/v2/theme.ts).
+  if (doc.startViewTransition && !reduce && !isLowPowerMode()) {
     const root = document.documentElement;
     const transitionClass = "ros-auth-transition";
     const cleanup = () => root.classList.remove(transitionClass);

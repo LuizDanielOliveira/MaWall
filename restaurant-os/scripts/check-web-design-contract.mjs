@@ -72,6 +72,10 @@ const visualCssFiles = [
   "apps/web/src/components/delivery/run-receipt/run-receipt.css",
   "apps/web/src/customers.css",
   "apps/web/src/ui/components.css",
+  // Folha do modo leve (Mac Intel, lib/power-mode.js; 04/10/2026). So tira
+  // movimento e desfoque, mas e global e casa em todas as telas: entra na lista
+  // no mesmo PR em que nasce, como as de cima.
+  "apps/web/src/design-system/power-lite.css",
 ];
 
 const failures = [];

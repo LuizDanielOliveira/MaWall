@@ -22,6 +22,15 @@ const MAC_CLOSE_NOTICE = Object.freeze({
   body: 'Fechar só esconde a janela: ele segue no Dock e conectado. Para sair, use ⌘Q.',
 });
 
+// O app para Intel aberto num Mac com chip Apple roda traduzido pelo Rosetta: mais lento e mais
+// quente que o app para chip Apple. Aviso mostrado uma vez, em até 2 linhas a 360–390 px.
+const ROSETTA_NOTICE = Object.freeze({
+  title: 'MaWall para chip Apple',
+  message: 'Este Mac tem chip Apple: baixe a versão para chip Apple',
+  buttons: Object.freeze(['Agora não', 'Baixar versão para chip Apple']),
+  url: 'https://www.mawall.com.br/baixar#mac',
+});
+
 // Atalhos que aparecem no menu MaWall ⌄ da barra. O Windows mantém os de sempre; no Mac são os
 // do menu do aplicativo, que é quem de fato os recebe (o menu da barra só os mostra).
 const ACCELERATORS = Object.freeze({
@@ -42,12 +51,14 @@ function acceleratorsFor(platform) {
  * na view com foco (podia ser a barra, travada em 100%), sem o limite de 58% a 173% e sem a
  * porcentagem na barra.
  */
-function macAppMenuTemplate({ onAbout, onDevices, onReload, onZoom, onQuit }) {
+function macAppMenuTemplate({ onAbout, onDevices, onReload, onZoom, onQuit, onDiagnostics }) {
   const keys = ACCELERATORS.darwin;
   return [
     // O macOS mostra o nome do app (CFBundleName) no lugar deste rótulo.
     { label: 'MaWall', submenu: [
       { label: 'Sobre o MaWall', click: () => onAbout() },
+      // Mede este Mac por 5 s e copia o resultado para o suporte (src/diagnostics.cjs).
+      { label: 'Diagnóstico de desempenho', click: () => onDiagnostics?.() },
       { type: 'separator' },
       { label: 'Dispositivos…', accelerator: keys.devices, click: () => onDevices() },
       { label: 'Recarregar tela…', accelerator: keys.reload, click: () => onReload() },
@@ -93,5 +104,5 @@ function dockMenuTemplate({ onDevices }) {
   return [{ label: 'Dispositivos…', click: () => onDevices() }];
 }
 
-module.exports = { MAC_PLATFORM, MAC_CLOSE_NOTICE, ACCELERATORS, isMac, systemName, acceleratorsFor,
+module.exports = { MAC_PLATFORM, MAC_CLOSE_NOTICE, ROSETTA_NOTICE, ACCELERATORS, isMac, systemName, acceleratorsFor,
   macAppMenuTemplate, dockMenuTemplate };

@@ -79,6 +79,28 @@ test('IPC routes validate arity, origin and local-only operations before touchin
   assert.equal(tests, 0);
 });
 
+test('the auto-print report is one boolean from the official panel top frame, and touches nothing else', async () => {
+  const handlers = new Map();
+  const app = windowAt(APP_URL); const settings = windowAt(SETTINGS_URL);
+  const reports = [];
+  let printing = 0;
+  registerIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    windows: { app: () => app, settings: () => settings },
+    printing: new Proxy({}, { get: () => () => { printing++; } }),
+    panel: { setAutoPrint: (enabled) => reports.push(enabled) } });
+  const report = handlers.get('mawall:panel:auto-print');
+  await report(eventFor(app), true);
+  await report(eventFor(app), false);
+  assert.deepEqual(reports, [true, false]);
+  for (const value of ['true', 1, null, undefined, {}, []]) await assert.rejects(report(eventFor(app), value), String(value));
+  await assert.rejects(report(eventFor(app)));
+  await assert.rejects(report(eventFor(app), true, 'extra'));
+  await assert.rejects(report(eventFor(settings), true), 'Dispositivos is not the panel');
+  await assert.rejects(report({ sender: app.webContents, senderFrame: { url: APP_URL } }, true), 'a subframe is not the top frame');
+  assert.deepEqual(reports, [true, false]);
+  assert.equal(printing, 0);
+});
+
 test('permissions require exact app mainframe and explicit operator decision', async () => {
   const win = windowAt(APP_URL);
   let request; let check; let promptCalls = 0;

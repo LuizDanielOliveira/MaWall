@@ -1,0 +1,161 @@
+/*
+ * MODO LEVE DO PAINEL (04/10/2026) — so casa com `html[data-ros-power="lite"]`.
+ *
+ * Quem liga e lib/power-mode.js: por padrao SO no Mac com processador Intel
+ * (ou quando o aparelho escolheu `ros-power=lite`). Em Windows, Linux e Mac com
+ * chip Apple o atributo nao existe e nenhuma regra daqui casa — o teste
+ * `power-mode.test.mjs` reprova qualquer seletor que nao comece nele.
+ *
+ * O QUE A BANCADA MEDIU (MacBook Intel Retina emulado: CPU 4x, tela 2x;
+ * auditoria/desktop-mac-20261004-desempenho/panel.md):
+ *   - Salao com mesa pedindo atencao: o halo anima `stroke-width`, que nao vai
+ *     para a GPU — 83 quadros por segundo de estilo + layout + pintura do SVG,
+ *     15% da thread principal com a tela PARADA (22% de um nucleo no
+ *     renderer e outros 22% no processo da GPU, sem desaceleracao).
+ *   - Inicio: o ponto "ao vivo" de 8 px mantem o compositor desenhando sem
+ *     parar; com ele parado a tela fica sem quadro nenhum.
+ *   - Entregas: tracejado e radar do mapa (o mapa ja tinha modo leve proprio;
+ *     agora ele herda este).
+ *
+ * O QUE MUDA, e so isto:
+ *   1. MOVIMENTO QUE NUNCA ACABA vira TRES pulsos. O sinal aparece, pulsa tres
+ *      vezes e fica parado no proprio estado de atencao — a cor, o tracejado e
+ *      o ponto continuam na tela. Uma mesa que PASSA a pedir atencao pulsa de
+ *      novo, porque a animacao CSS recomeca quando o seletor volta a casar.
+ *      Spinner de carregamento e esqueleto NAO entram: eles dizem "estou
+ *      trabalhando" e somem sozinhos; parar um deles pareceria travamento.
+ *   2. DESFOQUE (`backdrop-filter`) sai das superficies grandes ou que ficam
+ *      sobre conteudo que rola/anima. Numa GPU integrada com tela Retina o
+ *      desfoque e refeito a cada quadro de rolagem. Essas superficies ja sao
+ *      88-95% opacas; a barra do topo (82%) vira opaca para o texto rolando
+ *      por baixo nao aparecer nitido.
+ *   3. Os digitos que rolam (RollingNumber) deixam de reservar uma camada de
+ *      GPU cada um quando estao parados: 22 camadas a menos no Inicio. A
+ *      transicao de `transform` continua no compositor quando o numero muda.
+ *
+ * Nenhum dado, texto, controle ou atualizacao muda. Tudo com !important
+ * porque as regras de origem tem especificidades variadas e esta folha so
+ * existe para vencer quando o modo leve esta ligado.
+ */
+
+/* 1. Movimento que nunca acaba: tres pulsos e para no estado de atencao. */
+html[data-ros-power="lite"] .ros-overview-state-label i,
+html[data-ros-power="lite"] .ros-operations-shell .ros-live-dot,
+html[data-ros-power="lite"]
+  .ros-floor-v3
+  .salon-live-table.is-attention
+  .salon-live-table-halo,
+html[data-ros-power="lite"] .ros-floor-v2 .salon-plan-table.is-attention::after,
+html[data-ros-power="lite"] .salon-blip,
+html[data-ros-power="lite"] .salon-cell.is-attention::before,
+html[data-ros-power="lite"] .salon-hero-kicker i,
+html[data-ros-power="lite"] .salon-hero-radar,
+html[data-ros-power="lite"] .salon-card-kicker.is-live i,
+html[data-ros-power="lite"] .tbl-wait[data-late="true"],
+html[data-ros-power="lite"]
+  .production-command-brief.tone-attention
+  .production-command-copy
+  > span::before,
+html[data-ros-power="lite"] .production-board-kds .production-ticket.age-late,
+html[data-ros-power="lite"] .production-board-kds .production-ticket.is-overdue,
+html[data-ros-power="lite"] .table-production-flow span.is-ready,
+html[data-ros-power="lite"] .risk-badge.risk-critical,
+html[data-ros-power="lite"] .rd-row[data-waiting="long"]::before,
+html[data-ros-power="lite"] .rd-row[data-report="returnLate"]::before,
+html[data-ros-power="lite"] .rd-row[data-code="locked"]::before,
+html[data-ros-power="lite"] .rd-courier[data-live] .rd-courier-av,
+html[data-ros-power="lite"] .bil-row[data-reason="overpaid"],
+html[data-ros-power="lite"] .bil-wait[data-late="true"],
+html[data-ros-power="lite"] .commerce-v2 .cash-open-dot::after,
+html[data-ros-power="lite"] .alr-command-live i,
+html[data-ros-power="lite"] .sfx-dot--live,
+html[data-ros-power="lite"] .sfr__ring,
+html[data-ros-power="lite"] .rep-live.is-on > svg:first-child {
+  animation-iteration-count: 3 !important;
+}
+
+/* 1b. Tela de entrada: a cena ja nasce na pose de repouso (login.css). O
+   assentamento de 2,4 s e de uma vez so, mas move a imagem cheia com filtro,
+   veu com mix-blend-mode e selo com backdrop-filter — no Mac Intel nem isso. */
+html[data-ros-power="lite"] .login-human-scene-image {
+  animation: none !important;
+}
+
+/* 2. Desfoque fora das superficies grandes ou sobre conteudo vivo. */
+html[data-ros-power="lite"] .ros-operations-shell .app-topbar {
+  background: var(--ros-canvas) !important;
+  backdrop-filter: none !important;
+}
+
+html[data-ros-power="lite"] .ros-operations-shell > .ros-command-backdrop,
+html[data-ros-power="lite"] .ros-floor-v3 .salon-controls-toggle,
+html[data-ros-power="lite"] .ros-floor-v3.is-controls-open .salon-controlbar,
+html[data-ros-power="lite"] .ros-floor-v3.is-controls-open .salon-spotlight,
+html[data-ros-power="lite"] .ros-floor-v3 .salon-live-camera,
+html[data-ros-power="lite"] .ros-floor-v3 .salon-live-movement-dock,
+html[data-ros-power="lite"] .salon-locator-backdrop,
+html[data-ros-power="lite"] .salon-modal-backdrop,
+html[data-ros-power="lite"] .table-directory-toolbar,
+html[data-ros-power="lite"] .cust-modal-backdrop,
+html[data-ros-power="lite"] .inventory-dialog-backdrop,
+html[data-ros-power="lite"] .cash-dialog-backdrop,
+html[data-ros-power="lite"] .ndl-overlay,
+html[data-ros-power="lite"] .rd-modal-backdrop,
+html[data-ros-power="lite"] .doc-modal-backdrop,
+html[data-ros-power="lite"] .ds-modal-backdrop,
+html[data-ros-power="lite"] .cmd-drawer-scrim {
+  backdrop-filter: none !important;
+}
+
+/* 2b. Entregas: o mesmo que o modo leve do proprio mapa ja desliga
+   (delivery-map-motion.css e a razao `quality` de `data-map-busy` em
+   delivery-v2.css) — radar da origem, pulso de parado, tracejado escorrendo e
+   desfoque dos vidros —, aqui sem esperar o medidor do mapa, que so mede com
+   moto andando. O que o mapa ja aprovou como "leve", o Mac Intel herda. */
+html[data-ros-power="lite"] .rd-page .rd-pin-origin::before,
+html[data-ros-power="lite"]
+  .rd-page
+  :is(.rd-mbx-marker, .rd-lf-marker).is-parked
+  .rd-veh::before,
+html[data-ros-power="lite"] .rd-page .rd-live-route-flow,
+html[data-ros-power="lite"] .rd-page .rd-route-flow,
+html[data-ros-power="lite"] .rd-page .rd-legend-line line {
+  animation: none !important;
+}
+
+/* Sinais de Entregas que dizem algo (moto ao vivo, pino esperando demais):
+   tres pulsos, como os do item 1. */
+html[data-ros-power="lite"] .rd-page .rd-veh-signal,
+html[data-ros-power="lite"] .rd-page .rd-veh::before,
+html[data-ros-power="lite"] .rd-page .rd-pin-drop[data-waiting="long"]::after {
+  animation-iteration-count: 3 !important;
+}
+
+html[data-ros-power="lite"] .rd-page .rd-glass,
+html[data-ros-power="lite"] .rd-page .rd-map .leaflet-bar,
+html[data-ros-power="lite"] .rd-page .leaflet-tooltip,
+html[data-ros-power="lite"] .rd-page .rd-map-empty,
+html[data-ros-power="lite"] .rd-page .rd-route-planner,
+html[data-ros-power="lite"] .rd-page .rd-sim-panel,
+html[data-ros-power="lite"] .rd-page .rd-map-degraded,
+html[data-ros-power="lite"] .rd-page .rd-map-notice,
+html[data-ros-power="lite"] .rd-page .rd-island .rd-triage-search,
+html[data-ros-power="lite"] .rd-page .rd-island-found,
+html[data-ros-power="lite"] .rd-page .rd-mbx-tip {
+  backdrop-filter: none !important;
+}
+
+/* 2c. A barra do topo condensa ao rolar (76 -> 64 px) com transicao de
+   `min-height`: propriedade de LAYOUT, entao cada quadro dos 180 ms refaz
+   estilo e layout da pagina inteira abaixo dela (a barra esta no fluxo).
+   Medido no Inicio a CPU 4x + Retina: uma tarefa de 94-139 ms bem no comeco
+   da rolagem. No modo leve ela condensa no mesmo quadro, sem os passos do
+   meio — mesma altura antes e depois. */
+html[data-ros-power="lite"] .ros-nav-v3 .app-topbar {
+  transition: none !important;
+}
+
+/* 3. Digito parado nao reserva camada de GPU. */
+html[data-ros-power="lite"] .ros-roll-stack {
+  will-change: auto !important;
+}

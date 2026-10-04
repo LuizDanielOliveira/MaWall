@@ -9,6 +9,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -574,9 +575,16 @@ export function SalonLiveScene({
   // pai rejeita (ex.: modo "juntar mesas") deixaria a cena destacando a mesa B
   // enquanto o drawer/ações continuam na mesa A — e o inspector executaria
   // ações na mesa errada.
+  /*
+   * SELECIONAR UMA MESA E UMA TRANSICAO (04/10/2026). A selecao mora no
+   * painel (OperationalDashboard), e o toque re-renderizava o painel inteiro
+   * antes do proximo quadro — no Mac Intel emulado (CPU 4x) o toque numa
+   * mesa segurava 120-270 ms. O foco (anel) acende na hora; a selecao e
+   * a ficha vem na transicao, que o navegador interrompe para pintar.
+   */
   const selectTable = useCallback(
     (tableId: string | null) => {
-      onSelectTable(tableId);
+      startTransition(() => onSelectTable(tableId));
     },
     [onSelectTable],
   );

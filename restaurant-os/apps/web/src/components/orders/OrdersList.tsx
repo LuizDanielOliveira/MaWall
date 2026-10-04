@@ -211,7 +211,7 @@ export function OrdersList({
                       )}
                       isNew={newOrderIds?.has(order.id)}
                       disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-                      onSelect={() => onSelect(order.id)}
+                      onSelect={onSelect}
                     />
                   ))}
                 </div>

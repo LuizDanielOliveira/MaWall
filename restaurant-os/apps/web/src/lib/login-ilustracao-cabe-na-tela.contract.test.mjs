@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
  *
  * Perturbacoes registradas (cada uma reprova sozinha):
  *   - apagar restaurant-service-illustration-v3-480w.webp -> "existe";
- *   - remover `srcSet` ou `sizes` do <motion.img> -> "LoginPage";
+ *   - remover `srcSet` ou `sizes` do <img> da cena -> "LoginPage";
  *   - trocar uma variante por um reencode maior que a seguinte -> "menor";
  *   - reencodar a 480w acima de 40 KB -> "< 40000 B";
  *   - gerar uma variante com outra largura -> "dimensoes".
@@ -123,9 +123,9 @@ const dimensoesWebp = (buffer) => {
 
 test("LoginPage monta o srcset com os quatro candidatos e um sizes", () => {
   const img = loginPage.match(
-    /<motion\.img\s+className="login-human-scene-image"[\s\S]*?\/>/,
+    /<img\s+className="login-human-scene-image"[\s\S]*?\/>/,
   );
-  assert.ok(img, 'o <motion.img className="login-human-scene-image"> existe');
+  assert.ok(img, 'o <img className="login-human-scene-image"> existe');
   const marcacao = img[0];
 
   assert.match(
@@ -135,7 +135,7 @@ test("LoginPage monta o srcset com os quatro candidatos e um sizes", () => {
   );
 
   const srcSet = marcacao.match(/\ssrcSet="([^"]+)"/);
-  assert.ok(srcSet, "o <motion.img> declara `srcSet`");
+  assert.ok(srcSet, "o <img> da cena declara `srcSet`");
   const declarados = srcSet[1]
     .split(",")
     .map((parte) => parte.trim().split(/\s+/));
@@ -148,7 +148,7 @@ test("LoginPage monta o srcset com os quatro candidatos e um sizes", () => {
   const sizes = marcacao.match(/\ssizes="([^"]+)"/);
   assert.ok(
     sizes,
-    "o <motion.img> declara `sizes` (sem ele o navegador assume 100vw)",
+    "o <img> da cena declara `sizes` (sem ele o navegador assume 100vw)",
   );
   assert.match(
     sizes[1],

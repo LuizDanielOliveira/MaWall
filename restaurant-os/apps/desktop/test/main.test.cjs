@@ -18,11 +18,23 @@ const UNAVAILABLE_URL = 'mawall-local://desktop/unavailable.html';
 const HARDENED_TRUE = ['sandbox', 'contextIsolation', 'webSecurity'];
 const HARDENED_FALSE = ['nodeIntegration', 'nodeIntegrationInWorker', 'nodeIntegrationInSubFrames', 'webviewTag', 'allowRunningInsecureContent'];
 
+let nextPid = 4000;
 function makeContents() {
   const contents = new EventEmitter();
   Object.assign(contents, {
     mainFrame: { url: '' }, destroyed: false, sent: [], loads: [], zoom: 0, reloads: 0, focusCalls: 0, printers: [], closeCalls: [],
+    throttling: true, throttlingCalls: [], isolatedScripts: [], pid: nextPid++,
     getURL: () => contents.mainFrame.url,
+    getBackgroundThrottling: () => contents.throttling,
+    setBackgroundThrottling: (allowed) => { contents.throttling = allowed; contents.throttlingCalls.push(allowed); },
+    getOSProcessId: () => contents.pid,
+    // The diagnostics probe runs in an isolated world; tests answer it like a panel would.
+    executeJavaScriptInIsolatedWorld: async (worldId, scripts) => {
+      contents.isolatedScripts.push([worldId, scripts]);
+      if (contents.probeAnswer instanceof Error) throw contents.probeAnswer;
+      return contents.probeAnswer ?? { visibility: 'visible', animations: 3, running: 2, infinite: 1, frames: 180,
+        longTasks: 1, longTaskMs: 80, slowFrames: 2, worstFrameMs: 120 };
+    },
     setWindowOpenHandler: (handler) => { contents.open = handler; },
     getPrintersAsync: async () => contents.printers,
     loadURL: (url) => {
@@ -80,7 +92,10 @@ async function boot(t, options = {}) {
     fs.writeFileSync(path.join(temporary, 'devices', 'devices-v1.json'), JSON.stringify(options.devices));
   }
   const windows = []; const views = []; const sessions = new Map(); const ipc = new Map(); const external = [];
-  const trays = []; const notifications = []; const popups = []; const dialogs = []; const responses = []; const timers = [];
+  const trays = []; const notifications = []; const popups = []; const dialogs = []; const responses = [...(options.responses ?? [])];
+  const timers = [];
+  // process.on of main.cjs (the quit guard) lands here, never on the test runner's own process.
+  const processEvents = new EventEmitter();
   const menus = { application: 'unset' };
   // macOS: APIs that exist only on Windows are absent (calling one would crash the app at start),
   // and the ones that exist only on the Mac (app.dock, powerMonitor 'shutdown') are present.
@@ -90,7 +105,12 @@ async function boot(t, options = {}) {
   const windowsOnlyCalls = [];
   const windowsOnly = (name) => () => { windowsOnlyCalls.push(name); throw new Error(`${name} does not exist on macOS`); };
   const app = new EventEmitter();
-  Object.assign(app, { quitCalls: 0, isPackaged: true, tasks: null, userModelIds: [],
+  Object.assign(app, { quitCalls: 0, isPackaged: true, tasks: null, userModelIds: [], switches: [],
+    commandLine: { appendSwitch: (...args) => { app.switches.push(args); } },
+    getAppMetrics: () => options.metrics?.() ?? [], getGPUFeatureStatus: () => ({ gpu_compositing: 'enabled' }),
+    getGPUInfo: async () => ({ machineModelName: 'MacBookPro', machineModelVersion: '15.2',
+      gpuDevice: [{ vendorId: 0x8086, deviceId: 0x3ea5, active: true }], auxAttributes: { glRenderer: 'Intel Iris Plus' } }),
+    ...(options.rosetta === undefined ? {} : { runningUnderARM64Translation: options.rosetta }),
     enableSandbox() {}, setAppUserModelId(id) { app.userModelIds.push(id); }, requestSingleInstanceLock: () => true,
     whenReady: () => Promise.resolve(), getPath: () => temporary, getVersion: () => 'test',
     setUserTasks: (tasks) => { app.tasks = tasks; return true; },
@@ -112,13 +132,25 @@ async function boot(t, options = {}) {
     constructor() { super(); this.children = []; this.bounds = { x: 0, y: 0, width: 0, height: 0 }; this.visible = true; }
     addChildView(view) { this.children = [...this.children.filter((child) => child !== view), view]; }
     removeChildView(view) { this.children = this.children.filter((child) => child !== view); }
-    setBounds(bounds) { this.bounds = { ...bounds }; }
+    setBounds(bounds) { this.bounds = { ...bounds }; this.boundsCalls = (this.boundsCalls ?? 0) + 1; }
     getBounds() { return { ...this.bounds }; }
-    setVisible(visible) { this.visible = visible; }
+    setVisible(visible) { this.visible = visible; this.visibleCalls = (this.visibleCalls ?? 0) + 1; }
+    getVisible() { return this.visible; }
     setBackgroundColor(color) { this.background = color; }
   }
   class WebContentsView extends View {
-    constructor(viewOptions) { super(); this.options = viewOptions; this.webContents = makeContents(); views.push(this); }
+    constructor(viewOptions) {
+      super(); this.options = viewOptions; this.webContents = makeContents(); views.push(this);
+      // Like Electron: the page starts with the throttling its preferences ask for.
+      this.webContents.throttling = viewOptions.webPreferences?.backgroundThrottling !== false;
+      // Like Electron 44 (measured in the real runtime, auditoria/.../erro-ao-sair.md): once its
+      // WebContents is destroyed, the view answers webContents as undefined. Opt-in, because older
+      // tests read the panel's contents through the view after quitting.
+      if (options.realViewContents) {
+        const contents = this.webContents;
+        Object.defineProperty(this, 'webContents', { get: () => (contents.destroyed ? undefined : contents) });
+      }
+    }
   }
   class BaseWindow extends EventEmitter {
     constructor(windowOptions) {
@@ -178,13 +210,16 @@ async function boot(t, options = {}) {
     show() { notifications.push(this); }
   }
   const displays = options.displays ?? [{ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }];
-  const electron = { app, BaseWindow, BrowserWindow, WebContentsView, Tray, Notification,
+  const clipboard = { texts: [], writeText(text) { clipboard.texts.push(text); } };
+  const preconnects = [];
+  const electron = { app, BaseWindow, BrowserWindow, WebContentsView, Tray, Notification, clipboard,
     Menu: { buildFromTemplate: (template) => ({ template, popup: (popupOptions) => popups.push({ template, options: popupOptions }) }),
       setApplicationMenu: (value) => { menus.application = value; } },
     nativeImage: { createFromPath: (file) => ({ file, setTemplateImage(flag) { this.template = flag; } }) },
     powerMonitor,
     nativeTheme: { shouldUseDarkColors: options.dark !== false },
-    screen: { getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0] },
+    screen: { getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0],
+      getDisplayMatching: () => ({ size: { width: 1440, height: 900 }, scaleFactor: 2, displayFrequency: 60, internal: true, ...displays[0] }) },
     dialog: { showMessageBox: async (...args) => { dialogs.push(args); return { response: responses.shift() ?? 0 }; },
       showMessageBoxSync: (...args) => { dialogs.push(args.length === 2 ? args : [undefined, args[0]]); return responses.shift() ?? 0; },
       showErrorBox: (...args) => { throw new Error(args.join(' ')); } },
@@ -196,15 +231,17 @@ async function boot(t, options = {}) {
         ses.setPermissionCheckHandler = (fn) => { ses.check = fn; };
         ses.setDevicePermissionHandler = (fn) => { ses.device = fn; };
         ses.protocol = { handle: (_scheme, fn) => { ses.serve = fn; } };
+        ses.preconnect = (preconnectOptions) => preconnects.push([name, preconnectOptions]);
         sessions.set(name, ses);
       }
       return sessions.get(name);
     } } };
   const originalWebContentsView = WebContentsView;
-  const heldViews = options.holdApp ? class extends originalWebContentsView {
+  const heldViews = options.holdApp || options.onView ? class extends originalWebContentsView {
     constructor(viewOptions) {
       super(viewOptions);
-      if (viewOptions.webPreferences.partition === 'persist:mawall') options.holdApp(this.webContents);
+      if (options.holdApp && viewOptions.webPreferences.partition === 'persist:mawall') options.holdApp(this.webContents);
+      options.onView?.(this.webContents, viewOptions);
     }
   } : originalWebContentsView;
   electron.WebContentsView = heldViews;
@@ -223,9 +260,12 @@ async function boot(t, options = {}) {
       return nativeRequire(name);
     },
     __dirname: path.dirname(filename),
-    process: { platform, env: {}, argv: options.argv ?? (mac ? ['/Applications/MaWall.app/Contents/MacOS/MaWall'] : ['C:\\MaWall\\MaWall.exe']),
+    process: { on: (name, listener) => processEvents.on(name, listener),
+      platform, ...(options.arch ? { arch: options.arch } : {}), env: {}, argv: options.argv ?? (mac ? ['/Applications/MaWall.app/Contents/MacOS/MaWall'] : ['C:\\MaWall\\MaWall.exe']),
       execPath: mac ? '/Applications/MaWall.app/Contents/MacOS/MaWall' : 'C:\\MaWall\\MaWall.exe' },
     URL, Response, setImmediate,
+    // A test clock for the frame coalescer (Date.now inside main.cjs); the real one otherwise.
+    ...(options.clock ? { Date: class extends Date { static now() { return options.clock.now; } } } : {}),
     setTimeout: (fn, ms, ...args) => { const handle = setTimeout(fn, ms, ...args); timers.push({ fn, ms, handle }); return handle; },
     clearTimeout: (handle) => { const timer = timers.find((entry) => entry.handle === handle); if (timer) timer.cleared = true; clearTimeout(handle); },
   }, { filename });
@@ -247,6 +287,7 @@ async function boot(t, options = {}) {
     timer.fn();
   };
   return { app, windows, views, sessions, ipc, external, trays, notifications, popups, dialogs, responses, menus, fire, powerMonitor, windowsOnlyCalls,
+    clipboard, preconnects, timers, processEvents,
     main, appView, chromeView, bootView, settingsWindow, lastState, stateFile, userData: temporary };
 }
 
@@ -382,7 +423,7 @@ test('title bar IPC accepts only the bar view at its exact URL and top frame; ac
   assert.equal(popups[0].options.window, main);
   assert.deepEqual([popups[0].options.x, popups[0].options.y], [8, 40]);
   assert.deepEqual(plain(popups[0].template.map((item) => item.label ?? '—')), ['Dispositivos…', 'Recarregar tela…', '—', 'Ampliar',
-    'Reduzir', 'Tamanho original', 'Tela cheia', '—', 'Sobre o MaWall', '—', 'Sair do MaWall']);
+    'Reduzir', 'Tamanho original', 'Tela cheia', '—', 'Diagnóstico de desempenho', 'Sobre o MaWall', '—', 'Sair do MaWall']);
   const item = (label) => popups.at(-1).template.find((entry) => entry.label === label);
   assert.equal(item('Tamanho original').enabled, false, 'nothing to reset at 100%');
   assert.deepEqual([item('Tela cheia').type, item('Tela cheia').checked], ['checkbox', false]);
@@ -1000,7 +1041,8 @@ test('Windows keeps its own shell: AppUserModelID, jump list, no application men
   await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'menu', { x: 8, y: 40 });
   assert.deepEqual(plain(popups.at(-1).template.map((item) => [item.label ?? null, item.accelerator ?? null])), [['Dispositivos…', null],
     ['Recarregar tela…', 'Ctrl+R'], [null, null], ['Ampliar', 'Ctrl+='], ['Reduzir', 'Ctrl+-'], ['Tamanho original', 'Ctrl+0'],
-    ['Tela cheia', 'F11'], [null, null], ['Sobre o MaWall', null], [null, null], ['Sair do MaWall', null]]);
+    ['Tela cheia', 'F11'], [null, null], ['Diagnóstico de desempenho', null], ['Sobre o MaWall', null], [null, null],
+    ['Sair do MaWall', null]]);
   assert.equal('accelerator' in popups.at(-1).template[0], false);
   assert.equal('accelerator' in popups.at(-1).template.at(-1), false);
   popups.at(-1).template.find((item) => item.label === 'Sobre o MaWall').click();
@@ -1188,4 +1230,398 @@ test('macOS: only valid CUPS queues are listed; a missing one is reported as not
   assert.deepEqual(list.map((printer) => printer.name), ['EPSON_TM_T20', '_192_168_0_40']);
   assert.equal(list[0].displayName, 'EPSON TM-T20');
   await assert.rejects(ipc.get('mawall:routes:set')(eventFor(contents), 'cashier', 'Caixa 1'), /não está instalada no Mac\./);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Desempenho (auditoria/desktop-mac-20261004-desempenho/shell.md): o Windows fica como sempre;
+// o Mac pausa o painel escondido, junta o redimensionamento por quadro e mede a si mesmo.
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+test('Windows keeps the panel always running and every resize applied at once; no Mac-only tuning', async (t) => {
+  const { app, appView, chromeView, main, ipc, preconnects, timers } = await boot(t, { arch: 'x64' });
+  assert.equal(appView.options.webPreferences.backgroundThrottling, false);
+  assert.equal(appView.options.webPreferences.additionalArguments, undefined, 'the preload is never asked about auto-print');
+  assert.deepEqual(app.switches, [], 'no Chromium switch on Windows');
+  assert.deepEqual(preconnects, []);
+  // Even if a report arrived, Windows never touches the panel's throttling.
+  await ipc.get('mawall:panel:auto-print')(eventFor(appView.webContents), true);
+  appView.webContents.mainFrame.url = `${APP_URL}app/orders`;
+  appView.webContents.emit('did-navigate-in-page', {}, `${APP_URL}app/orders`, true);
+  await ipc.get('mawall:panel:auto-print')(eventFor(appView.webContents), false);
+  assert.deepEqual(appView.webContents.throttlingCalls, []);
+  assert.equal(appView.webContents.throttling, false);
+  // Each resize lands at once, as before; an unchanged size asks nothing more of Chromium.
+  const before = { app: appView.boundsCalls, chrome: chromeView.boundsCalls, visible: chromeView.visibleCalls ?? 0 };
+  main.resize(1300, 820);
+  assert.deepEqual(appView.bounds, { x: 0, y: 40, width: 1300, height: 780 });
+  assert.deepEqual(chromeView.bounds, { x: 0, y: 0, width: 1300, height: 40 });
+  main.emit('resize');
+  main.emit('resize');
+  assert.equal(appView.boundsCalls - before.app, 1);
+  assert.equal(chromeView.boundsCalls - before.chrome, 1);
+  assert.equal((chromeView.visibleCalls ?? 0) - before.visible, 0, 'the bar is not told again that it is visible');
+  main.resize(1300, 700);
+  assert.equal(chromeView.boundsCalls - before.chrome, 1, 'height only: the bar keeps its bounds');
+  assert.deepEqual(appView.bounds, { x: 0, y: 40, width: 1300, height: 660 });
+  assert.equal(timers.some((timer) => timer.ms === 16), false, 'no frame timer on Windows');
+});
+
+test('macOS: the panel pauses when hidden unless Pedidos auto-print is on; the switch comes from the preload', async (t) => {
+  const { app, appView, chromeView, ipc, preconnects } = await boot(t, { platform: 'darwin' });
+  const panel = appView.webContents;
+  // It opens like on Windows (a page loading behind a still-hidden window was 1.7 s slower)...
+  assert.equal(appView.options.webPreferences.backgroundThrottling, false);
+  assert.deepEqual(plain(appView.options.webPreferences.additionalArguments), ['--mawall-report=auto-print']);
+  // ...and once the panel has loaded, Chromium may pause it when the window leaves the front.
+  assert.equal(panel.throttling, true, 'Chromium may pause the hidden panel');
+  assert.deepEqual(panel.throttlingCalls, [true]);
+  // The connection to the server opens before the window and its views are built.
+  assert.deepEqual(plain(preconnects), [['persist:mawall', { url: APP_URL, numSockets: 1 }]]);
+  assert.deepEqual(plain(app.switches), [['process-per-site']], 'architecture unknown: no Intel switch');
+  const report = (value) => ipc.get('mawall:panel:auto-print')(eventFor(panel), value);
+  const go = (url) => { panel.mainFrame.url = url; panel.emit('did-navigate-in-page', {}, url, true); };
+  await report(true);
+  assert.equal(panel.throttling, true, 'switch on, but not on Pedidos: nothing to print, so it may pause');
+  go(`${APP_URL}app/orders`);
+  assert.equal(panel.throttling, false, 'Pedidos with auto-print keeps running in the Dock');
+  go(`${APP_URL}app/kitchen`);
+  assert.equal(panel.throttling, true);
+  go(`${APP_URL}app/orders`);
+  assert.equal(panel.throttling, false);
+  await report(false);
+  assert.equal(panel.throttling, true, 'switch off: pauses again');
+  await report(true);
+  assert.equal(panel.throttling, false);
+  // A subframe navigation decides nothing; a full navigation away from the panel pauses.
+  panel.emit('did-navigate-in-page', {}, `${APP_URL}app/kitchen`, false);
+  assert.equal(panel.throttling, false);
+  const calls = panel.throttlingCalls.length;
+  await report(true);
+  assert.equal(panel.throttlingCalls.length, calls, 'same decision: Chromium is not asked again');
+  // Only the panel may report, and only a boolean.
+  await assert.rejects(report('1'));
+  await assert.rejects(report(1));
+  await assert.rejects(ipc.get('mawall:panel:auto-print')(eventFor(panel)));
+  await assert.rejects(ipc.get('mawall:panel:auto-print')(eventFor(chromeView.webContents), true));
+  // A network drop with auto-print on: the static unavailable page keeps the decision, so the panel
+  // that comes back reloads still running (it may be in the Dock); then the screen decides again.
+  panel.mainFrame.url = UNAVAILABLE_URL;
+  panel.emit('did-navigate', {}, UNAVAILABLE_URL);
+  assert.equal(panel.throttling, false, 'the unavailable page decides nothing');
+  await assert.rejects(report(true), 'the local page is not the panel');
+  panel.mainFrame.url = `${APP_URL}app/orders`;
+  panel.emit('did-navigate', {}, `${APP_URL}app/orders`);
+  assert.equal(panel.throttling, false);
+  go(`${APP_URL}app/kitchen`);
+  assert.equal(panel.throttling, true);
+  panel.mainFrame.url = UNAVAILABLE_URL;
+  panel.emit('did-navigate', {}, UNAVAILABLE_URL);
+  assert.equal(panel.throttling, true, 'and keeps a pause too');
+});
+
+test('macOS: nothing pauses the panel before its first load; the unavailable page leaves it as it is', async (t) => {
+  const { appView, ipc } = await boot(t, { platform: 'darwin', holdApp: (contents) => { contents.holding = (url) => url === APP_URL; } });
+  const panel = appView.webContents;
+  assert.equal(panel.throttling, false, 'still loading behind the window that is about to appear');
+  panel.emit('did-navigate', {}, APP_URL);
+  panel.emit('did-navigate-in-page', {}, `${APP_URL}app/kitchen`, true);
+  assert.deepEqual(panel.throttlingCalls, []);
+  panel.release();
+  await settle();
+  assert.equal(panel.throttling, true);
+  // Pedidos with the switch on keeps it running, as soon as the page reports.
+  panel.mainFrame.url = `${APP_URL}app/orders`;
+  await ipc.get('mawall:panel:auto-print')(eventFor(panel), true);
+  panel.emit('did-navigate-in-page', {}, `${APP_URL}app/orders`, true);
+  assert.equal(panel.throttling, false);
+  // Server down at start: the static unavailable page keeps the opening state; the panel that
+  // comes back on a retry turns the rule on.
+  const offline = await boot(t, { platform: 'darwin', holdApp: (contents) => { contents.failing = (url) => url === APP_URL; } });
+  const contents = offline.appView.webContents;
+  assert.equal(contents.getURL(), UNAVAILABLE_URL);
+  assert.equal(contents.throttling, false);
+  contents.failing = null;
+  await offline.ipc.get('mawall:retry')(eventFor(contents));
+  assert.equal(contents.getURL(), APP_URL);
+  assert.equal(contents.throttling, true);
+});
+
+test('macOS: live resize lands at most once per frame; the first at once, the rest of the frame at its end', async (t) => {
+  const clock = { now: 50_000 };
+  const { main, appView, chromeView, fire, lastState } = await boot(t, { platform: 'darwin', clock });
+  const calls = appView.boundsCalls;
+  main.resize(1200, 800);
+  assert.deepEqual(appView.bounds, { x: 0, y: 40, width: 1200, height: 760 }, 'no delay for the first resize');
+  clock.now += 4; main.resize(1210, 805);
+  clock.now += 4; main.resize(1220, 810);
+  clock.now += 4; main.resize(1230, 815);
+  assert.deepEqual(appView.bounds, { x: 0, y: 40, width: 1200, height: 760 });
+  clock.now += 16;
+  fire(16);
+  assert.deepEqual(appView.bounds, { x: 0, y: 40, width: 1230, height: 775 }, 'the last size of the frame');
+  assert.deepEqual(chromeView.bounds, { x: 0, y: 0, width: 1230, height: 40 });
+  assert.equal(appView.boundsCalls - calls, 2, 'four resizes, two layouts');
+  // Full screen after a whole frame: applied at once, the bar hides and the state follows.
+  clock.now += 100;
+  main.setFullScreen(true);
+  assert.equal(chromeView.visible, false);
+  assert.deepEqual(appView.bounds, { x: 0, y: 0, width: 1230, height: 815 });
+  assert.equal(lastState().fullScreen, true);
+  // Closing the window drops a pending layout.
+  clock.now += 100;
+  main.resize(1100, 700);
+  clock.now += 2;
+  main.resize(1000, 700);
+  main.emit('closed');
+  assert.throws(() => fire(16), /pending 16 ms timer/);
+});
+
+test('macOS: the panel request goes out first and the window appears at once; Windows still waits for the bar and the opening screen', async (t) => {
+  // As in real life, all three pages are still loading when the window may appear.
+  const holdApp = (contents) => { contents.holding = (url) => url === APP_URL; };
+  const order = [];
+  const holdLocal = (contents) => {
+    const held = contents.holding;
+    contents.holding = (url) => url === BOOT_URL || url === TITLEBAR_URL || Boolean(held?.(url));
+    const load = contents.loadURL;
+    contents.loadURL = (url) => { order.push(url); return load(url); };
+  };
+  const mac = await boot(t, { platform: 'darwin', holdApp, onView: holdLocal });
+  assert.equal(mac.main.visible, true, 'window, views and opening screen already have the theme background');
+  assert.equal(mac.main.options.backgroundColor, '#171719', 'the dark canvas of the saved or system theme, never white');
+  assert.ok(mac.views.every((view) => view.background === '#171719'));
+  assert.equal(mac.chromeView.webContents.getURL(), '', 'the bar was still loading');
+  assert.equal(mac.bootView.webContents.getURL(), '', 'the opening screen was still loading');
+  assert.deepEqual(order, [APP_URL, TITLEBAR_URL, BOOT_URL], 'the network request leaves before the local pages');
+  assert.ok(Array.isArray(mac.menus.application?.template), 'the Mac app menu is in place');
+  assert.equal(mac.timers.some((timer) => timer.ms === 1500), false, 'nothing waits for the bar');
+  assert.equal(mac.trays.length, 1);
+  // Windows: same order and the same wait as always.
+  order.length = 0;
+  const windows = await boot(t, { holdApp, onView: holdLocal });
+  assert.equal(windows.main.visible, false);
+  assert.deepEqual(order, [APP_URL, TITLEBAR_URL, BOOT_URL]);
+  windows.fire(1500);
+  await settle();
+  assert.equal(windows.main.visible, true);
+});
+
+test('macOS: the opening screen leaves when the panel has drawn its first frame, never later than 1 s', async (t) => {
+  let drawFrame;
+  const mac = await boot(t, { platform: 'darwin', holdApp: (contents) => {
+    contents.holding = (url) => url === APP_URL;
+    contents.probeAnswer = new Promise((resolve) => { drawFrame = resolve; });
+  } });
+  const panel = mac.appView.webContents;
+  panel.release();
+  await settle();
+  assert.equal(mac.lastState().connection, 'ready', 'the bar already says the panel is ready');
+  assert.equal(mac.bootView.webContents.destroyed, false, 'loaded, but nothing drawn yet: the logo stays');
+  const [world, scripts] = panel.isolatedScripts.at(-1);
+  assert.equal(world, 1082, 'an isolated world: the panel never sees it');
+  assert.match(scripts[0].code, /requestAnimationFrame/);
+  drawFrame({});
+  await settle();
+  assert.equal(mac.bootView.webContents.destroyed, true);
+  assert.deepEqual(mac.main.contentView.children, [mac.appView, mac.chromeView]);
+  // A panel that never draws (busy, hung) does not hold the opening screen.
+  const hung = await boot(t, { platform: 'darwin', holdApp: (contents) => {
+    contents.holding = (url) => url === APP_URL;
+    contents.probeAnswer = new Promise(() => {});
+  } });
+  hung.appView.webContents.release();
+  await settle();
+  assert.equal(hung.bootView.webContents.destroyed, false);
+  hung.fire(1000);
+  await settle();
+  assert.equal(hung.bootView.webContents.destroyed, true);
+  // Server down: the local unavailable page draws at once and the opening screen leaves.
+  const offline = await boot(t, { platform: 'darwin', holdApp: (contents) => { contents.failing = (url) => url === APP_URL; } });
+  assert.equal(offline.appView.webContents.getURL(), UNAVAILABLE_URL);
+  assert.equal(offline.bootView.webContents.destroyed, true);
+  // Windows: removed at did-finish-load, as always, with no script in the panel.
+  const windows = await boot(t, { holdApp: (contents) => { contents.holding = (url) => url === APP_URL; } });
+  windows.appView.webContents.release();
+  await settle();
+  assert.equal(windows.bootView.webContents.destroyed, true);
+  assert.deepEqual(windows.appView.webContents.isolatedScripts, []);
+});
+
+test('Mac: one process per site (bar, opening and Dispositivos together; the service worker inside the panel); Intel also keeps the integrated GPU', async (t) => {
+  assert.deepEqual(plain((await boot(t, { platform: 'darwin', arch: 'x64' })).app.switches), [['process-per-site'], ['force_low_power_gpu']]);
+  assert.deepEqual(plain((await boot(t, { platform: 'darwin', arch: 'arm64' })).app.switches), [['process-per-site']]);
+  assert.deepEqual((await boot(t, { arch: 'x64' })).app.switches, [], 'Windows keeps its process model');
+});
+
+test('macOS: the Intel app on an Apple chip says so once, after the panel opens, with the download page', async (t) => {
+  const first = await boot(t, { platform: 'darwin', rosetta: true, responses: [1] });
+  await settle();
+  const notices = (context) => context.dialogs.filter(([, options]) => options.title === 'MaWall para chip Apple');
+  assert.equal(notices(first).length, 1);
+  const [parent, notice] = notices(first)[0];
+  assert.equal(parent, first.main, 'a sheet on the MaWall window');
+  assert.equal(notice.message, 'Este Mac tem chip Apple: baixe a versão para chip Apple');
+  assert.equal(notice.detail, undefined, 'the notice is the message alone: two lines at most');
+  assert.ok(notice.message.length <= 100);
+  assert.deepEqual(plain(notice.buttons), ['Agora não', 'Baixar versão para chip Apple']);
+  assert.deepEqual(first.external, ['https://www.mawall.com.br/baixar#mac']);
+  assert.equal(JSON.parse(fs.readFileSync(first.stateFile, 'utf8')).rosettaNoticeShown, true);
+  // Already shown: never again. Native apps, Windows and Apple-chip builds: never.
+  const again = await boot(t, { platform: 'darwin', rosetta: true, windowState: { version: 1, rosettaNoticeShown: true } });
+  await settle();
+  assert.equal(notices(again).length, 0);
+  for (const options of [{ platform: 'darwin', rosetta: false }, { platform: 'darwin' }, { rosetta: true }]) {
+    const context = await boot(t, options);
+    await settle();
+    assert.equal(notices(context).length, 0, JSON.stringify(options));
+    assert.deepEqual(context.external, []);
+  }
+  const declined = await boot(t, { platform: 'darwin', rosetta: true, responses: [0] });
+  await settle();
+  assert.equal(notices(declined).length, 1);
+  assert.deepEqual(declined.external, [], '"Agora não" opens nothing');
+});
+
+test('Diagnóstico de desempenho measures for 5 s, copies plain text without personal data and confirms in two lines', async (t) => {
+  let reads = 0;
+  let context = null;
+  const clock = { now: 1_000_000 };
+  context = await boot(t, { platform: 'darwin', clock, metrics: () => {
+    reads++;
+    const panelPid = context?.appView.webContents.pid;
+    return [{ pid: panelPid, type: 'Tab', cpu: { cumulativeCPUUsage: reads === 1 ? 10 : 12, percentCPUUsage: 1 },
+      memory: { workingSetSize: 300 * 1024 } },
+    { pid: 1, type: 'GPU', cpu: { cumulativeCPUUsage: reads === 1 ? 4 : 5 }, memory: { workingSetSize: 100 * 1024 } }];
+  } });
+  const { appView, menus, clipboard, dialogs, fire, timers } = context;
+  appView.webContents.mainFrame.url = `${APP_URL}app/orders/abc?cliente=Maria`;
+  const item = appMenuItem(menus, 'MaWall', 'Diagnóstico de desempenho');
+  item.click();
+  item.click();
+  await settle();
+  assert.equal(timers.filter((timer) => timer.ms === 5000 && !timer.fired).length, 1, 'a second click joins the running measurement');
+  assert.equal(clipboard.texts.length, 0, 'nothing is copied before the 5 s');
+  clock.now += 5000;
+  fire(5000);
+  await settle();
+  assert.equal(clipboard.texts.length, 1);
+  const [text] = clipboard.texts;
+  assert.match(text, /^MaWall — diagnóstico de desempenho\n/);
+  assert.match(text, /App: MaWall test para Mac/);
+  assert.match(text, /Painel: \/app\/orders · visível · 60 quadros\/s entregues em 3 s · animações rodando: 2 \(infinitas: 1\) de 3/);
+  assert.match(text, /Painel com a janela escondida: pausado pelo Chromium \(impressão automática de Pedidos desligada\)/);
+  assert.match(text, /Painel ocupado em 3 s: 1 tarefas longas \(80 ms\) · 2 quadros lentos \(pior: 120 ms\)/);
+  assert.match(text, /GPU \(placas\): 8086:3ea5 \(ativa\)/);
+  assert.match(text, /Computador: MacBookPro15\.2/);
+  assert.match(text, / {2}Painel \(Tab\): 40% · 300 MB/);
+  assert.doesNotMatch(text, /Maria|abc|cliente/, 'only the section of the panel address');
+  assert.doesNotMatch(text, new RegExp(escapeRegExp(os.userInfo().username), 'i'));
+  assert.doesNotMatch(text, new RegExp(escapeRegExp(os.hostname()), 'i'));
+  // On the Mac the first isolated script is the opening screen's wait for the panel's first frame (1082).
+  assert.equal(appView.webContents.isolatedScripts.at(-1)[0], 1081, 'measured in an isolated world, not in the panel world');
+  const confirmation = dialogs.at(-1)[1];
+  assert.deepEqual(plain({ title: confirmation.title, message: confirmation.message, detail: confirmation.detail }),
+    { title: 'Diagnóstico de desempenho', message: 'Diagnóstico copiado.', detail: 'Cole o texto na conversa com o suporte do MaWall.' });
+  // Windows: the same item sits in the MaWall menu of the bar; a busy panel only loses its own line.
+  const windows = await boot(t);
+  windows.appView.webContents.probeAnswer = new Error('busy');
+  await windows.ipc.get('mawall:chrome:action')(eventFor(windows.chromeView.webContents), 'menu', { x: 8, y: 40 });
+  windows.popups.at(-1).template.find((entry) => entry.label === 'Diagnóstico de desempenho').click();
+  await settle();
+  windows.fire(5000);
+  await settle();
+  assert.match(windows.clipboard.texts[0], /App: MaWall test para Windows/);
+  assert.match(windows.clipboard.texts[0], /Painel: \/ · medição indisponível \(o painel não respondeu\)/);
+  assert.match(windows.clipboard.texts[0], /Painel com a janela escondida: segue rodando \(Windows: sempre/);
+  assert.equal(windows.dialogs.at(-1)[1].message, 'Diagnóstico copiado.');
+});
+
+// Erro ao sair (04/10, auditoria/desktop-mac-20261004-desempenho/erro-ao-sair.md): no Electron 44 a
+// view do painel responde webContents undefined assim que o painel fecha, e o painel fecha ANTES
+// da janela (releasePanel). O 'closed' da janela lia view.webContents.isDestroyed() e lançava
+// TypeError: a caixa "A JavaScript error occurred in the main process" ficava na tela ao sair.
+test('quitting with Electron 44 views (panel contents gone before the window) reaches the end on every path, Windows and Mac', async (t) => {
+  const sair = (context) => context.trays[0].menu.template.at(-1).click();
+  const paths = [
+    ['win32', 'tray', sair],
+    ['win32', 'MaWall menu of the bar', async (context) => {
+      await context.ipc.get('mawall:chrome:action')(eventFor(context.chromeView.webContents), 'menu', { x: 8, y: 40 });
+      context.popups.at(-1).template.find((entry) => entry.label === 'Sair do MaWall').click();
+    }],
+    ['win32', 'installer', (context) => context.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', '--mawall-quit=installer'], 'C:\\')],
+    ['win32', 'closed to the tray, then Sair', (context) => { context.main.close(); sair(context); }],
+    ['win32', 'two clicks', (context) => { sair(context); sair(context); }],
+    ['win32', 'leave without saving', (context) => { context.appView.webContents.preventsUnload = true; context.responses.push(1); sair(context); }],
+    ['win32', 'still loading', sair, { holdApp: (contents) => { contents.holding = (url) => url === APP_URL; } }],
+    ['darwin', '⌘Q', (context) => appMenuItem(context.menus, 'MaWall', 'Sair do MaWall').click()],
+    ['darwin', 'menu bar icon', sair],
+    ['darwin', 'closed to the Dock, then ⌘Q', (context) => { context.main.close(); appMenuItem(context.menus, 'MaWall', 'Sair do MaWall').click(); }],
+  ];
+  for (const [platform, name, quit, extra] of paths) {
+    const context = await boot(t, { platform, realViewContents: true, ...extra });
+    const panel = context.appView.webContents;
+    const bar = context.chromeView.webContents;
+    await quit(context);
+    await settle();
+    assert.equal(panel.destroyed, true, `${platform} ${name}: the panel got its beforeunload and closed`);
+    assert.equal(context.appView.webContents, undefined, `${platform} ${name}: like Electron 44, the view lost its contents`);
+    assert.equal(context.app.quitted, true, `${platform} ${name}: the exit reached the end`);
+    assert.equal(context.main.destroyed, true, `${platform} ${name}`);
+    assert.equal(bar.destroyed, true, `${platform} ${name}: no renderer left behind`);
+  }
+});
+
+test('between the panel closing and the window closing, the bar still answers instead of throwing', async (t) => {
+  const { appView, chromeView, ipc } = await boot(t, { realViewContents: true });
+  const panel = appView.webContents;
+  panel.close();
+  assert.equal(appView.webContents, undefined);
+  // The bar's zoom reset reaches a panel that is gone: nothing to zoom, no TypeError in the main process.
+  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'zoom-reset');
+  await assert.rejects(ipc.get('mawall:printers:list')(eventFor(panel)), /não autorizada/);
+});
+
+test('last-resort quit guard: nothing changes while working; once leaving is decided an error goes to the log, never to a dialog', async (t) => {
+  const context = await boot(t);
+  const { app, main, trays, responses, processEvents, userData } = context;
+  const listeners = () => [processEvents.listenerCount('uncaughtException'), processEvents.listenerCount('unhandledRejection')];
+  const atBeforeQuit = [];
+  app.on('before-quit', () => atBeforeQuit.push(processEvents.listenerCount('uncaughtException')));
+  // Working: an error keeps Electron's own dialog (one listener of ours would silence it).
+  assert.deepEqual(listeners(), [0, 0]);
+  main.close();
+  assert.deepEqual(listeners(), [0, 0], 'closing to the tray is not leaving');
+  context.appView.webContents.preventsUnload = true;
+  trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.equal(app.quitted, undefined);
+  assert.deepEqual(listeners(), [0, 0], 'staying after "Sair mesmo assim?" is still working');
+  responses.push(1);
+  trays[0].menu.template.at(-1).click();
+  await settle();
+  assert.equal(app.quitted, true);
+  // Stay, then Sair (panel asked), then the quit that decides to leave (and window-all-closed's own quit).
+  assert.deepEqual(atBeforeQuit.slice(0, 3), [0, 0, 1], 'armed in the before-quit that decides to leave, not before');
+  assert.deepEqual(listeners(), [1, 1], 'armed once');
+  processEvents.emit('uncaughtException', new TypeError('teste: erro durante a saída'));
+  processEvents.emit('unhandledRejection', 'motivo sem Error');
+  const log = fs.readFileSync(path.join(userData, 'mawall-saida.log'), 'utf8');
+  assert.match(log, /^\d{4}-\d\d-\d\dT[\d:.]+Z uncaughtException MaWall test Windows\nTypeError: teste: erro durante a saída\n/);
+  assert.match(log, /unhandledRejection MaWall test Windows\nValor não-Error: "motivo sem Error"\n/);
+  // Restart Manager: the close that follows the shutdown query is the exit itself; armed right there.
+  const closing = await boot(t);
+  let armedWhenClosed;
+  closing.main.once('closed', () => { armedWhenClosed = closing.processEvents.listenerCount('uncaughtException'); });
+  closing.main.emit('query-session-end', { reasons: ['close-app'] });
+  assert.equal(closing.main.close(), true);
+  assert.equal(armedWhenClosed, 1);
+  // Mac: shutting down goes through the same close.
+  const mac = await boot(t, { platform: 'darwin' });
+  mac.powerMonitor.emit('shutdown', { preventDefault() {} });
+  await settle();
+  assert.equal(mac.app.quitted, true);
+  assert.deepEqual([mac.processEvents.listenerCount('uncaughtException'), mac.processEvents.listenerCount('unhandledRejection')], [1, 1]);
 });

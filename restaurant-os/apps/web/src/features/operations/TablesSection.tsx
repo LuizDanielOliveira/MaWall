@@ -59,6 +59,7 @@ import {
   describeWaited,
 } from "./table-urgency";
 import { useClockNow, useTableClock } from "./use-table-clock";
+import { isLowPowerMode } from "../../design-system/v2/theme";
 import "./tables-v2.css";
 
 type DirectoryFilter = "ALL" | "NOW" | "SERVICE" | "FREE" | string;
@@ -123,7 +124,7 @@ function withQueueTransition(stream: HTMLElement | null, update: () => void) {
   const reduced = globalThis.matchMedia?.(
     "(prefers-reduced-motion: reduce)",
   )?.matches;
-  if (!doc?.startViewTransition || reduced || !stream) {
+  if (!doc?.startViewTransition || reduced || !stream || isLowPowerMode()) {
     update();
     return;
   }

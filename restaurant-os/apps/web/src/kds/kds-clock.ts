@@ -15,16 +15,34 @@ function tick() {
   listeners.forEach((listener) => listener());
 }
 
+/*
+ * ABA/JANELA OCULTA NAO TICA (04/10/2026). O tique re-renderizava os relogios
+ * de todas as comandas uma vez por segundo tambem com o KDS escondido — e no
+ * Mac a janela escondida agora e "oculta" de verdade (o app de mesa liga a
+ * reducao de segundo plano do Chromium para o Mac nao esquentar a toa). Mesma
+ * regra de `lib/live-clock.js`: oculto para; ao voltar, tica NA HORA, entao
+ * ninguem ve um minuto velho.
+ */
+function syncVisibility() {
+  if (timer !== null) window.clearInterval(timer);
+  timer = null;
+  if (listeners.size === 0 || document.hidden) return;
+  tick();
+  timer = window.setInterval(tick, 1_000);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  if (timer === null) {
+  if (listeners.size === 1) {
     nowMs = Date.now();
-    timer = window.setInterval(tick, 1_000);
+    document.addEventListener("visibilitychange", syncVisibility);
+    if (!document.hidden) timer = window.setInterval(tick, 1_000);
   }
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0 && timer !== null) {
-      window.clearInterval(timer);
+    if (listeners.size === 0) {
+      document.removeEventListener("visibilitychange", syncVisibility);
+      if (timer !== null) window.clearInterval(timer);
       timer = null;
     }
   };

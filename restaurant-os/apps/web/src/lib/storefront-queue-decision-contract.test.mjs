@@ -57,6 +57,7 @@ const kdsCard = read("../kds/KdsTicketCard.tsx");
 const kdsPass = read("../kds/KdsPassView.tsx");
 const kdsCss = read("../kds/kds.css");
 const dashboard = read("../pages/OperationalDashboard.tsx");
+const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const board = read("../kds/KdsBoard.tsx");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
@@ -264,8 +265,11 @@ test("o KDS distingue quem VENDEU de por onde a comida sai", () => {
 // ── 5. O CHAMADOR: cada peca e alcancavel de dentro do restaurante ────────
 
 test("cada peca desta onda tem um chamador no app", () => {
-  // A fila (com abas e pausa) monta na secao de pedidos do dashboard.
-  assert.ok(has(dashboard, "<StorefrontInbox"), "a fila precisa de um ponto de montagem");
+  // A fila (com abas e pausa) monta na secao de pedidos: o dashboard entrega
+  // as props e a Central de Pedidos desenha (o codigo saiu do shell de todas
+  // as rotas em 04/10/2026).
+  assert.ok(has(dashboard, "storefrontInbox={{"), "o dashboard entrega a fila a secao de pedidos");
+  assert.ok(has(ordersCenter, "<StorefrontInbox"), "a fila precisa de um ponto de montagem");
   assert.ok(has(dashboard, "<StorefrontAlert"), "a campainha precisa de um ponto de montagem");
   // O cartao do KDS monta pelo board, que roda nos dois modos (integrado e
   // quiosque) — ver `KdsSection` e `KdsKioskPage`.
