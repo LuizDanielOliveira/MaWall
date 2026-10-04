@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   React,
   act,
+  deferred,
   flush,
   loadComponent,
   mount,
@@ -26,6 +27,195 @@ import {
  * escondida e o conteudo dela nao fica visivel.
  */
 const { SectionSwap } = loadComponent("components/layout/SectionSwap.tsx");
+
+// Observa o hook real, sem fabricar pending: uma Action async ainda aberta
+// conserva a lane do React enquanto uma navegacao urgente ja fez commit.
+// O ensaio nativo encontrou a mesma fronteira com lanes de Activity guardadas;
+// este fixture reproduz a fronteira, nao pretende modelar GPU/pintura do Chromium.
+function loadObservedSectionSwap(observe) {
+  return loadComponent("components/layout/SectionSwap.tsx", {
+    react: {
+      ...React,
+      useTransition() {
+        const transition = React.useTransition();
+        React.useLayoutEffect(() => observe(transition[0]));
+        return transition;
+      },
+    },
+  }).SectionSwap;
+}
+
+const activeFrame = (view) => view.element.querySelector(
+  '.app-section-swap:not([data-section-kept="hidden"])',
+);
+
+function assertPending(view, expected) {
+  const frame = activeFrame(view);
+  assert.ok(frame, "ha uma moldura ativa");
+  assert.equal(frame.classList.contains("is-pending"), expected);
+  assert.equal(frame.getAttribute("aria-busy"), String(expected));
+  for (const hidden of view.element.querySelectorAll('[data-section-kept="hidden"]')) {
+    assert.equal(hidden.classList.contains("is-pending"), false);
+    assert.equal(hidden.getAttribute("aria-busy"), null);
+    assert.equal(hidden.hasAttribute("inert"), true);
+    assert.equal(hidden.getAttribute("aria-hidden"), "true");
+  }
+}
+
+test("um pending React ainda aberto nao acompanha o commit nem ressuscita ao voltar para a origem", async () => {
+  let nativePending = false;
+  const ObservedSectionSwap = loadObservedSectionSwap((value) => { nativePending = value; });
+  const background = deferred();
+  const second = deferred();
+  const handle = { current: null };
+  let goTo;
+  let actionCalls = 0;
+  let actionCompleted = false;
+  function Host() {
+    const [active, setActive] = React.useState("a");
+    goTo = setActive;
+    return React.createElement(ObservedSectionSwap, {
+      handleRef: handle,
+      activeKey: active,
+      sections: ["a", "b"].map((key) => ({
+        key,
+        node: React.createElement("p", { "data-pending-screen": key }, key),
+      })),
+    });
+  }
+  const view = await mount(Host);
+  try {
+    await act(async () => { handle.current(async () => { await background.promise; }); });
+    assert.equal(nativePending, true, "a Action real permanece aberta");
+    assertPending(view, true);
+
+    await act(async () => goTo("b"));
+    assert.equal(nativePending, true, "o commit urgente nao encerrou a Action de fundo");
+    assert.equal(activeFrame(view).querySelector("[data-pending-screen]").dataset.pendingScreen, "b");
+    assertPending(view, false);
+
+    await act(async () => goTo("a"));
+    assert.equal(nativePending, true);
+    assertPending(view, false);
+
+    // O mesmo hook ja esta pending. Um novo pedido precisa sinalizar mesmo
+    // assim, inclusive uma Action que aguarda na propria secao (self-nav).
+    await act(async () => {
+      handle.current(async () => {
+        actionCalls += 1;
+        await second.promise;
+        actionCompleted = true;
+      });
+    });
+    assert.equal(actionCalls, 1, "a Action original e encaminhada uma vez");
+    assert.equal(actionCompleted, false);
+    assert.equal(nativePending, true);
+    assertPending(view, true);
+    await act(async () => {
+      second.resolve();
+      background.resolve();
+      await Promise.all([second.promise, background.promise]);
+    });
+    await flush();
+    assert.equal(actionCompleted, true, "o resultado async continua sendo acompanhado pelo React");
+    assert.equal(nativePending, false);
+    assertPending(view, false);
+  } finally {
+    background.resolve();
+    second.resolve();
+    await view.unmount();
+  }
+});
+
+test("dois destinos Suspense rapidos mantem a origem ate o ultimo destino fazer commit", async () => {
+  const gates = { b: deferred(), c: deferred() };
+  const ready = { b: false, c: false };
+  const handle = { current: null };
+  let goTo;
+  function Screen({ id }) {
+    if (id !== "a" && !ready[id]) throw gates[id].promise;
+    return React.createElement("p", { "data-rapid-screen": id }, id);
+  }
+  function Host() {
+    const [active, setActive] = React.useState("a");
+    goTo = setActive;
+    return React.createElement(React.Suspense, { fallback: React.createElement("p", { "data-fallback": true }, "espera") },
+      React.createElement(SectionSwap, {
+        handleRef: handle,
+        activeKey: active,
+        sections: [{ key: active, node: React.createElement(Screen, { id: active }) }],
+      }));
+  }
+  const view = await mount(Host);
+  try {
+    await act(async () => handle.current(() => goTo("b")));
+    assertPending(view, true);
+    await act(async () => handle.current(() => goTo("c")));
+    assertPending(view, true);
+    assert.equal(activeFrame(view).querySelector("[data-rapid-screen]").dataset.rapidScreen, "a");
+    assert.equal(view.element.querySelector("[data-fallback]"), null);
+    ready.c = true;
+    await act(async () => { gates.c.resolve(); await gates.c.promise; });
+    await flush();
+    assert.equal(activeFrame(view).querySelector("[data-rapid-screen]").dataset.rapidScreen, "c");
+    assertPending(view, false);
+    ready.b = true;
+    await act(async () => { gates.b.resolve(); await gates.b.promise; });
+    await flush();
+    assert.equal(activeFrame(view).querySelector("[data-rapid-screen]").dataset.rapidScreen, "c",
+      "o destino antigo que terminou depois nao vence o ultimo pedido");
+    assertPending(view, false);
+    await act(async () => handle.current(() => goTo("c")));
+    await flush();
+    assertPending(view, false, "self-navigation sincrona nao deixa progresso preso");
+  } finally {
+    gates.b.resolve();
+    gates.c.resolve();
+    await view.unmount();
+  }
+});
+
+test("interromper um destino Suspense pela origem encerra o feedback sem esperar a tela descartada", async () => {
+  const gate = deferred();
+  let ready = false;
+  let nativePending = false;
+  const ObservedSectionSwap = loadObservedSectionSwap((value) => { nativePending = value; });
+  const handle = { current: null };
+  let goTo;
+  function Screen({ id }) {
+    if (id === "b" && !ready) throw gate.promise;
+    return React.createElement("p", { "data-aborted-screen": id }, id);
+  }
+  function Host() {
+    const [active, setActive] = React.useState("a");
+    goTo = setActive;
+    return React.createElement(React.Suspense, { fallback: React.createElement("p", null, "espera") },
+      React.createElement(ObservedSectionSwap, {
+        handleRef: handle,
+        activeKey: active,
+        sections: [{ key: active, node: React.createElement(Screen, { id: active }) }],
+      }));
+  }
+  const view = await mount(Host);
+  try {
+    await act(async () => handle.current(() => goTo("b")));
+    assert.equal(nativePending, true);
+    assertPending(view, true);
+    await act(async () => goTo("a"));
+    await flush();
+    assert.equal(nativePending, false, "a atualizacao urgente descarta o destino que suspendeu");
+    assertPending(view, false);
+    assert.equal(activeFrame(view).querySelector("[data-aborted-screen]").dataset.abortedScreen, "a");
+    ready = true;
+    await act(async () => { gate.resolve(); await gate.promise; });
+    await flush();
+    assert.equal(activeFrame(view).querySelector("[data-aborted-screen]").dataset.abortedScreen, "a");
+    assertPending(view, false);
+  } finally {
+    gate.resolve();
+    await view.unmount();
+  }
+});
 
 test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no commit da nova", async () => {
   let oldRenders = 0;

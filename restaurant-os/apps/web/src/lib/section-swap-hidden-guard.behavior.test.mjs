@@ -261,6 +261,16 @@ test("a folha real declara content-visibility na moldura inteira sem herdar visi
     assert.equal(frameRule.style.getPropertyValue("background"), "none");
     assert.equal(frameRule.style.getPropertyValue("animation"), "none");
     assert.equal(frameRule.style.getPropertyValue("position"), "absolute");
+    // CV nao basta como prova de exclusao de pseudos: o ensaio nativo V7/V8
+    // conservou progresso apos o ciclo do cache. A folha precisa remover a
+    // geracao do conteudo E a animacao antes/depois na propria moldura.
+    for (const pseudo of ["::before", "::after"]) {
+      const pseudoRule = [...style.sheet.cssRules].find((rule) =>
+        rule.selectorText?.split(",").map((entry) => entry.trim()).includes(`${selector}${pseudo}`));
+      assert.ok(pseudoRule, `guarda explicita de ${pseudo}`);
+      assert.equal(pseudoRule.style.getPropertyValue("content"), "none");
+      assert.equal(pseudoRule.style.getPropertyValue("animation"), "none");
+    }
 
     const handle = { current: null };
     let activate;

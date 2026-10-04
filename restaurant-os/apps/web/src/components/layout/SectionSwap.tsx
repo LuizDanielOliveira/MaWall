@@ -5,6 +5,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
   useTransition,
   type ReactNode,
   type Ref,
@@ -27,9 +28,9 @@ import {
  *
  * Agora o painel pede a transicao por esta moldura (`handleRef`): o
  * `isPending` acende so aqui, os filhos sao o mesmo elemento de antes e o
- * React nem desce neles. A barra apaga no mesmo commit que traz a tela nova,
- * como sempre. Mesma barra, mesmo momento, mesmo `aria-busy`: so saiu o
- * render que ninguem via.
+ * React nem desce neles. O pending interno pode continuar depois da troca,
+ * por lanes de Activity guardadas. A barra e o aria-busy representam apenas
+ * a origem da navegacao ainda sem commit, nao essas lanes de fundo.
  *
  * AS TELAS VISITADAS FICAM MONTADAS (rodada 3, 04/10/2026). Cada secao tem a
  * propria moldura, e as ultimas visitadas (regra em lib/section-keep-alive.js)
@@ -66,8 +67,9 @@ import {
  * `display: none !important` que o React pos na raiz da tela; o estilo proprio
  * nao e tocado. Inert/aria-hidden e a Activity permanecem, e a retencao de
  * geometria, foco e pintura deve passar pelo gate real de esconder/revelar.
- * A barra nao justifica prender content-visibility no filho: hoje a classe
- * `is-pending` so existe na moldura ativa, nunca numa moldura guardada.
+ * O ensaio nativo V7/V8 encontrou progresso persistente depois das trocas,
+ * apesar da guarda DOM. A origem agora limita o pending da tela ativa; a
+ * folha tambem elimina explicitamente os pseudos de toda moldura guardada.
  * Navegador sem `content-visibility` (Safari < 18, Firefox < 125) fica com o
  * `display: none` do React.
  */
@@ -119,7 +121,20 @@ export function SectionSwap({
   handleRef: Ref<TransitionStartFunction>;
 }) {
   const [pending, start] = useTransition();
-  useImperativeHandle(handleRef, () => start, [start]);
+  const [pendingOrigin, setPendingOrigin] = useState<{ key: string } | null>(null);
+  const startNavigation = useCallback<TransitionStartFunction>((action) => {
+    // Um objeto novo tambem sinaliza a proxima navegacao quando pending ja
+    // estava true por trabalho de fundo. A Action original chega intacta ao React.
+    setPendingOrigin({ key: activeKey });
+    start(action);
+  }, [activeKey, start]);
+  useImperativeHandle(handleRef, () => startNavigation, [startNavigation]);
+  const navigationPending = pending && pendingOrigin?.key === activeKey;
+  useLayoutEffect(() => {
+    // Este commit ja revelou a nova chave. Nao ressuscitar a origem antiga
+    // se uma lane guardada continuar pending e a pessoa voltar a essa chave.
+    setPendingOrigin(null);
+  }, [activeKey]);
 
   // As molduras ficam FORA da `<Activity>`: o ref delas sobrevive a tela
   // oculta (o React solta os refs de dentro de uma tela escondida), e a
@@ -168,8 +183,8 @@ export function SectionSwap({
       <div
         key={key}
         ref={frameRef(key)}
-        className={`app-section-swap${active && pending ? " is-pending" : ""}`}
-        aria-busy={active ? pending : undefined}
+        className={`app-section-swap${active && navigationPending ? " is-pending" : ""}`}
+        aria-busy={active ? navigationPending : undefined}
         inert={active ? undefined : true}
         aria-hidden={active ? undefined : true}
         data-section-kept={active ? undefined : "hidden"}

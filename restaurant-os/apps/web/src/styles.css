@@ -914,7 +914,7 @@ textarea:focus-visible {
     var(--accent) 45%,
     transparent
   );
-  animation: app-section-progress 1s ease-in-out 120ms infinite both;
+  animation: app-section-progress 1s ease-in-out 120ms 3 both;
   content: "";
   pointer-events: none;
 }

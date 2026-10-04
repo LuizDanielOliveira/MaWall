@@ -2868,9 +2868,9 @@
  *   visibility herdada e sem uma segunda tranca na raiz de cada tela;
  * - a moldura nao tem fundo nem altura para pintar. Inert/aria-hidden ficam
  *   no mesmo commit e continuam sendo a guarda de foco, toque e leitor;
- * - o problema historico do pseudo "carregando" guardado nao corresponde ao
- *   markup atual: SectionSwap so aplica is-pending quando active && pending.
- *   A moldura oculta nao conserva esse pseudo animado;
+ * - V7/V8 nativo encontrou progresso persistente apos o commit, apesar das
+ *   guardas DOM. A origem da navegacao limita a barra ativa; a regra abaixo
+ *   tambem retira conteudo/animacao dos pseudos guardados explicitamente;
  * - sem a animacao de entrada: tirar o `animation` aqui e devolve-lo ao
  *   revelar faz a entrada tocar de novo, como numa montagem nova.
  * Sem suporte a content-visibility, a declaracao e ignorada e o componente
@@ -2885,4 +2885,10 @@
   background: none;
   animation: none;
   content-visibility: hidden;
+}
+
+.ros-operations-shell .app-section-swap[data-section-kept="hidden"]::before,
+.ros-operations-shell .app-section-swap[data-section-kept="hidden"]::after {
+  content: none;
+  animation: none;
 }
