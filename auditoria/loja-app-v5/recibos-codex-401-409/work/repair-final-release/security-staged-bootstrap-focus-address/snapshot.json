@@ -1,0 +1,77 @@
+{
+  "generatedAt": "2026-10-01T01:54:54.916Z",
+  "head": "0a7dcd073a73197028dad59885eab7f3a39df226",
+  "branch": "feat/loja-app-v5",
+  "scope": "Exact index blobs for reviewed staging manifest; no history or excluded evidence",
+  "count": 11,
+  "rulesSha256": "4634c84aa3db2781183fb0582c432d1afd1958790ebcbdbe1e1af0395751802e",
+  "entries": [
+    {
+      "path": "auditoria/loja-app-v5/ondas/repair-20260930-review.md",
+      "objectId": "af2c2eee22361fb3e2535d9b25b562c690143d78",
+      "bytes": 31581,
+      "sha256": "369859c7891c5d6634d37429ee5c7a391b9b76dcd9b9a7f81af218a5d64ff4b5"
+    },
+    {
+      "path": "restaurant-os/apps/menu/css-cascade.test.mjs",
+      "objectId": "f86bade2bea95871ba6e7ff132bb185ff4653fbe",
+      "bytes": 27393,
+      "sha256": "74d4fc8a709930b8c3acc4adfabdbd5223212df7e82d5ed479f1a3399ed1d9a4"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/AddressStep.tsx",
+      "objectId": "f41345603dcb02d073213668c3d592375a64235b",
+      "bytes": 51230,
+      "sha256": "72178b72a72d7fb8dcd1645141c801e416f4c41aa2cd394892803b670a8e950b"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-accessibility.css",
+      "objectId": "74dd5a3c029c175572353982cc157818bee09ada",
+      "bytes": 13632,
+      "sha256": "bf78fb7b453ca36ee7c02c34826c4c0f7803eb5899eea23799ef16cd107f5d76"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-address.css",
+      "objectId": "d274649a331bfa38a12824005c9c6da80329a8f3",
+      "bytes": 1358,
+      "sha256": "b3751412331b401a5a44d0616a80c5a28b1907148d8814dc49a38d233996e8bf"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-checkout-v5.css",
+      "objectId": "11bfe6bd0d50e81ad7133f86cdb885fa22fe9c9c",
+      "bytes": 19563,
+      "sha256": "1707fa390c041d8c8fbbda0f0467005ca0ad1cfb20da8535ce742e804302489d"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/storefront-v5-blocks.css",
+      "objectId": "0da55ddaa869c45adc5c875678b6ff43fbdc69be",
+      "bytes": 15868,
+      "sha256": "8ff2cf23d5e9af1cc18c1c3100c09486bc1b63cbb42ae85507894d3068e945d7"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.config.spec.ts",
+      "objectId": "e473db31b908da521bbabe9cbbf6fb55eb2465e8",
+      "bytes": 9005,
+      "sha256": "9a3751bcb6724baf85f8f00812e86467b144d5e7cff23fe22403ee373057cc93"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.config.ts",
+      "objectId": "40a39c9ac432c818514c200dc60f421e6e45488e",
+      "bytes": 9013,
+      "sha256": "5450ea864ee9a14bebb49238abd51316ecd16ad2b8089460fa0f8cfc73f9738c"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.service.spec.ts",
+      "objectId": "fd84c8808a0ee458c8260863a37ba3c7575d6059",
+      "bytes": 12033,
+      "sha256": "e62d029c6d2cefbb0adf13fff076c18d00483a0f7b0aea4c549cb331f923b005"
+    },
+    {
+      "path": "restaurant-os/services/api/src/antifraud/captcha.service.ts",
+      "objectId": "b0bb83545c941bf262193fd34915ceecc64b1a8f",
+      "bytes": 10736,
+      "sha256": "f25f46d2da3487abb19c966dc400a2d8b15dce7ce234fc78572a4a6961c4bfc5"
+    }
+  ],
+  "contentSetSha256": "cafac5d5b1a577f1b6813eaf60e682f04bec4b18d210bbbd5403eb7718e569f1"
+}

@@ -1,0 +1,65 @@
+
+Placar de adoção V2 (var --ros-* vs. legado) — pior primeiro
+area                               adoção     v2  legado  hexTSX  hexCSS
+legacy-css/admin.css                 100%    101       0       0       1
+legacy-css/alerts.css                100%     52       0       0      19
+app                                  100%      0       0       0       0
+auth                                 100%     67       0       0       1
+components/admin                     100%      3       0       0       0
+components/alerts                    100%    214       0       0      39
+components/billing                   100%    376       0       0       0
+components/boot                      100%     18       0       0      13
+components/brain                     100%    518       0       1       6
+components/cash                      100%     36       0       0       3
+components/commercial                100%     69       0       0       1
+components/common                    100%      0       0       0       0
+components/customers                 100%      2       0       0       0
+components/delivery                  100%   1251       0      13       3
+components/documents                 100%      8       0       0       0
+components/errors                    100%      0       0       0       9
+components/floor-map                 100%    319       0       0     361
+components/help                      100%     72       0       0       4
+components/impact                    100%      0       0       0       0
+components/integrations              100%   1051       0       0       6
+components/inventory                 100%    105       0       0      10
+components/layout                    100%    117       0       0      12
+components/menu                      100%    292       0       0       1
+components/modifiers                 100%     15       0       0       0
+components/onboarding                100%     46       0       0       0
+components/orders                    100%    388       0       0       0
+components/platform                  100%    182       0       0       1
+components/privacy                   100%     19       0       0       0
+components/production                100%      2       0       0       7
+components/remote-data               100%      9       0       0       5
+components/reports                   100%    101       0       0       0
+components/reservations              100%      0       0       0       0
+components/sell                      100%    151       0       0       0
+components/settings                  100%    596       0       0       5
+components/table-action              100%    245       0       0      16
+components/ui                        100%      0       0       0       0
+legacy-css/customers.css             100%    246       0       0       3
+design-system                        100%     46       0       0       2
+legacy-css/documents.print.css       100%     30       0       0      53
+features/commerce                    100%    808       0       0      14
+features/floor                       100%    985       0       0     135
+features/operations                  100%    399       0       0      20
+features/overview                    100%    243       0       0      26
+features/platform                    100%    292       0       0       2
+features/shell                       100%    337       0       0       2
+i18n                                 100%      0       0       0       0
+kds                                  100%    300       0       0      28
+lib                                  100%      0       0       0       0
+legacy-css/login.css                 100%     47       0       0      47
+src-root                             100%      0       0       0       0
+legacy-css/mfa.css                   100%    119       0       0       0
+pages                                100%    158       0      24      24
+realtime                             100%      0       0       0       0
+legacy-css/reports.css               100%    336       0       0       8
+legacy-css/settings.css              100%     74       0       0       8
+legacy-css/studio-preview.css        100%      0       0       0      54
+ui                                   100%    226       0       0       5
+waiter                               100%     56       0       0      20
+
+GLOBAL: adoção 100% | refs v2 11127 | refs legadas 0 | hex TSX 38 | substrato 395.3 KiB | vocabulário legado 109 vars
+
+[token-adoption] OK — nenhuma regressão de adoção V2.

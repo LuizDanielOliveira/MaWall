@@ -1,0 +1,1079 @@
+{
+  "capturedAt": "2026-10-01T06:37:38.533Z",
+  "mutations": 0,
+  "credentialsInOutput": false,
+  "businessDataInOutput": false,
+  "readsOnly": true,
+  "source": {
+    "migrationHead": "20261001005000_customer_persistent_identity",
+    "schemaFingerprint": "sha256:17582674d935604f",
+    "datamodelFingerprint": "sha256:ef4d4a013bd1c83f192af5333c1f63453b41a95b967dc463fbcd119ac2fbbe51",
+    "migrationCount": 292,
+    "sqlChecksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+    "expectedHeadMatches": true,
+    "expectedCountMatches": true,
+    "expectedChecksumMatches": true
+  },
+  "status": {
+    "projectMatches": true,
+    "productionEnvironmentFound": true,
+    "services": [
+      {
+        "role": "api",
+        "service": "intelligent-charm",
+        "serviceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+        "found": true,
+        "latest": {
+          "id": "89eedbac-6999-400e-9346-e1580dc9aab4",
+          "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "status": "SUCCESS",
+          "stopped": false,
+          "createdAt": "2026-10-01T01:56:30.961Z",
+          "usesExpectedConfig": true,
+          "usesLegacyRootWebAlias": false,
+          "rootDirectoryMatches": true,
+          "deployedManifest": {
+            "builder": "RAILPACK",
+            "preDeployRunsPrismaMigrate": true,
+            "preDeployStrictOnda3": true,
+            "preDeployWaitsOnda3": false,
+            "startStrictOnda3": true,
+            "coordinatedReleaseTriggerWatched": true,
+            "healthcheckMatchesRole": true
+          }
+        },
+        "active": [
+          {
+            "id": "89eedbac-6999-400e-9346-e1580dc9aab4",
+            "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "status": "SUCCESS",
+            "stopped": false,
+            "createdAt": "2026-10-01T01:56:30.961Z",
+            "usesExpectedConfig": true,
+            "usesLegacyRootWebAlias": false,
+            "rootDirectoryMatches": true,
+            "deployedManifest": {
+              "builder": "RAILPACK",
+              "preDeployRunsPrismaMigrate": true,
+              "preDeployStrictOnda3": true,
+              "preDeployWaitsOnda3": false,
+              "startStrictOnda3": true,
+              "coordinatedReleaseTriggerWatched": true,
+              "healthcheckMatchesRole": true
+            }
+          }
+        ]
+      },
+      {
+        "role": "critical",
+        "service": "restaurant-os-worker",
+        "serviceId": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+        "found": true,
+        "latest": {
+          "id": "f42148c8-9ca7-4e2d-9a11-6a446db1da4d",
+          "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "status": "SUCCESS",
+          "stopped": false,
+          "createdAt": "2026-10-01T01:56:31.352Z",
+          "usesExpectedConfig": true,
+          "usesLegacyRootWebAlias": false,
+          "rootDirectoryMatches": true,
+          "deployedManifest": {
+            "builder": "RAILPACK",
+            "preDeployRunsPrismaMigrate": false,
+            "preDeployStrictOnda3": false,
+            "preDeployWaitsOnda3": true,
+            "startStrictOnda3": true,
+            "coordinatedReleaseTriggerWatched": true,
+            "healthcheckMatchesRole": true
+          }
+        },
+        "active": [
+          {
+            "id": "f42148c8-9ca7-4e2d-9a11-6a446db1da4d",
+            "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "status": "SUCCESS",
+            "stopped": false,
+            "createdAt": "2026-10-01T01:56:31.352Z",
+            "usesExpectedConfig": true,
+            "usesLegacyRootWebAlias": false,
+            "rootDirectoryMatches": true,
+            "deployedManifest": {
+              "builder": "RAILPACK",
+              "preDeployRunsPrismaMigrate": false,
+              "preDeployStrictOnda3": false,
+              "preDeployWaitsOnda3": true,
+              "startStrictOnda3": true,
+              "coordinatedReleaseTriggerWatched": true,
+              "healthcheckMatchesRole": true
+            }
+          }
+        ]
+      },
+      {
+        "role": "kafka-consumer",
+        "service": "restaurant-os-kafka-consumer",
+        "serviceId": "71ea93b4-738c-4037-8254-935104163259",
+        "found": true,
+        "latest": {
+          "id": "82652522-974b-4fd2-87c1-9ac933fd0402",
+          "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "status": "SUCCESS",
+          "stopped": false,
+          "createdAt": "2026-10-01T01:56:30.959Z",
+          "usesExpectedConfig": true,
+          "usesLegacyRootWebAlias": false,
+          "rootDirectoryMatches": true,
+          "deployedManifest": {
+            "builder": "RAILPACK",
+            "preDeployRunsPrismaMigrate": false,
+            "preDeployStrictOnda3": false,
+            "preDeployWaitsOnda3": true,
+            "startStrictOnda3": true,
+            "coordinatedReleaseTriggerWatched": true,
+            "healthcheckMatchesRole": true
+          }
+        },
+        "active": [
+          {
+            "id": "82652522-974b-4fd2-87c1-9ac933fd0402",
+            "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "status": "SUCCESS",
+            "stopped": false,
+            "createdAt": "2026-10-01T01:56:30.959Z",
+            "usesExpectedConfig": true,
+            "usesLegacyRootWebAlias": false,
+            "rootDirectoryMatches": true,
+            "deployedManifest": {
+              "builder": "RAILPACK",
+              "preDeployRunsPrismaMigrate": false,
+              "preDeployStrictOnda3": false,
+              "preDeployWaitsOnda3": true,
+              "startStrictOnda3": true,
+              "coordinatedReleaseTriggerWatched": true,
+              "healthcheckMatchesRole": true
+            }
+          }
+        ]
+      },
+      {
+        "role": "analytics",
+        "service": "restaurant-os-worker-analytics",
+        "serviceId": "8ff27a4a-b77b-4629-b898-2933969b604a",
+        "found": true,
+        "latest": {
+          "id": "ff6de6d4-0f72-4fc8-a384-94b29e887aba",
+          "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "status": "SUCCESS",
+          "stopped": false,
+          "createdAt": "2026-10-01T01:56:30.962Z",
+          "usesExpectedConfig": true,
+          "usesLegacyRootWebAlias": false,
+          "rootDirectoryMatches": true,
+          "deployedManifest": {
+            "builder": "RAILPACK",
+            "preDeployRunsPrismaMigrate": false,
+            "preDeployStrictOnda3": false,
+            "preDeployWaitsOnda3": true,
+            "startStrictOnda3": true,
+            "coordinatedReleaseTriggerWatched": true,
+            "healthcheckMatchesRole": true
+          }
+        },
+        "active": [
+          {
+            "id": "ff6de6d4-0f72-4fc8-a384-94b29e887aba",
+            "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "status": "SUCCESS",
+            "stopped": false,
+            "createdAt": "2026-10-01T01:56:30.962Z",
+            "usesExpectedConfig": true,
+            "usesLegacyRootWebAlias": false,
+            "rootDirectoryMatches": true,
+            "deployedManifest": {
+              "builder": "RAILPACK",
+              "preDeployRunsPrismaMigrate": false,
+              "preDeployStrictOnda3": false,
+              "preDeployWaitsOnda3": true,
+              "startStrictOnda3": true,
+              "coordinatedReleaseTriggerWatched": true,
+              "healthcheckMatchesRole": true
+            }
+          }
+        ]
+      },
+      {
+        "role": "outbound",
+        "service": "restaurant-os-worker-outbound",
+        "serviceId": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+        "found": true,
+        "latest": {
+          "id": "10b5c2ba-db78-48b4-b42b-655ef17e4ef9",
+          "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "status": "SUCCESS",
+          "stopped": false,
+          "createdAt": "2026-10-01T01:56:30.960Z",
+          "usesExpectedConfig": true,
+          "usesLegacyRootWebAlias": false,
+          "rootDirectoryMatches": true,
+          "deployedManifest": {
+            "builder": "RAILPACK",
+            "preDeployRunsPrismaMigrate": false,
+            "preDeployStrictOnda3": false,
+            "preDeployWaitsOnda3": true,
+            "startStrictOnda3": true,
+            "coordinatedReleaseTriggerWatched": true,
+            "healthcheckMatchesRole": true
+          }
+        },
+        "active": [
+          {
+            "id": "10b5c2ba-db78-48b4-b42b-655ef17e4ef9",
+            "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "status": "SUCCESS",
+            "stopped": false,
+            "createdAt": "2026-10-01T01:56:30.960Z",
+            "usesExpectedConfig": true,
+            "usesLegacyRootWebAlias": false,
+            "rootDirectoryMatches": true,
+            "deployedManifest": {
+              "builder": "RAILPACK",
+              "preDeployRunsPrismaMigrate": false,
+              "preDeployStrictOnda3": false,
+              "preDeployWaitsOnda3": true,
+              "startStrictOnda3": true,
+              "coordinatedReleaseTriggerWatched": true,
+              "healthcheckMatchesRole": true
+            }
+          }
+        ]
+      },
+      {
+        "role": "web",
+        "service": "MaWall",
+        "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+        "found": true,
+        "latest": {
+          "id": "ea6d7783-2e94-46b3-bb26-55c3dac405f2",
+          "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "status": "SUCCESS",
+          "stopped": false,
+          "createdAt": "2026-10-01T02:10:24.615Z",
+          "usesExpectedConfig": true,
+          "usesLegacyRootWebAlias": true,
+          "rootDirectoryMatches": true,
+          "deployedManifest": {
+            "builder": "RAILPACK",
+            "preDeployRunsPrismaMigrate": false,
+            "preDeployStrictOnda3": false,
+            "preDeployWaitsOnda3": false,
+            "startStrictOnda3": false,
+            "coordinatedReleaseTriggerWatched": true,
+            "healthcheckMatchesRole": true
+          }
+        },
+        "active": [
+          {
+            "id": "ea6d7783-2e94-46b3-bb26-55c3dac405f2",
+            "sha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "status": "SUCCESS",
+            "stopped": false,
+            "createdAt": "2026-10-01T02:10:24.615Z",
+            "usesExpectedConfig": true,
+            "usesLegacyRootWebAlias": true,
+            "rootDirectoryMatches": true,
+            "deployedManifest": {
+              "builder": "RAILPACK",
+              "preDeployRunsPrismaMigrate": false,
+              "preDeployStrictOnda3": false,
+              "preDeployWaitsOnda3": false,
+              "startStrictOnda3": false,
+              "coordinatedReleaseTriggerWatched": true,
+              "healthcheckMatchesRole": true
+            }
+          }
+        ]
+      },
+      {
+        "role": "menu",
+        "service": "storefront",
+        "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+        "found": true,
+        "latest": {
+          "id": "87c7b697-44dc-431d-89d1-40089fb3e955",
+          "sha": "658d0955c869b44dd3bd756aebc893a416188da2",
+          "status": "SUCCESS",
+          "stopped": false,
+          "createdAt": "2026-10-01T05:02:43.845Z",
+          "usesExpectedConfig": true,
+          "usesLegacyRootWebAlias": false,
+          "rootDirectoryMatches": true,
+          "deployedManifest": {
+            "builder": "RAILPACK",
+            "preDeployRunsPrismaMigrate": false,
+            "preDeployStrictOnda3": false,
+            "preDeployWaitsOnda3": false,
+            "startStrictOnda3": false,
+            "coordinatedReleaseTriggerWatched": true,
+            "healthcheckMatchesRole": true
+          }
+        },
+        "active": [
+          {
+            "id": "87c7b697-44dc-431d-89d1-40089fb3e955",
+            "sha": "658d0955c869b44dd3bd756aebc893a416188da2",
+            "status": "SUCCESS",
+            "stopped": false,
+            "createdAt": "2026-10-01T05:02:43.845Z",
+            "usesExpectedConfig": true,
+            "usesLegacyRootWebAlias": false,
+            "rootDirectoryMatches": true,
+            "deployedManifest": {
+              "builder": "RAILPACK",
+              "preDeployRunsPrismaMigrate": false,
+              "preDeployStrictOnda3": false,
+              "preDeployWaitsOnda3": false,
+              "startStrictOnda3": false,
+              "coordinatedReleaseTriggerWatched": true,
+              "healthcheckMatchesRole": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "variables": [
+    {
+      "role": "api",
+      "service": "intelligent-charm",
+      "ok": true,
+      "values": {
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+          "PUBLIC_CUSTOMER_LOGIN": false,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": true,
+          "PUBLIC_PIX_ONLINE": true,
+          "PUBLIC_TABLE": false
+        },
+        "walletEffectiveGlobal": false,
+        "otp": {
+          "channel": null,
+          "smsProvider": null,
+          "trialMode": null,
+          "messagingSecretRefPresent": false,
+          "twilioVerifyServicePresent": false,
+          "smsEnabledByConfiguredLoginAndChannel": false
+        },
+        "captcha": {
+          "provider": "turnstile",
+          "secretPresent": true,
+          "siteKeyPresent": true,
+          "hostnamesPresent": true,
+          "containsMenuHostname": true,
+          "containsCustomMenuHostname": true,
+          "sendIp": false
+        },
+        "keyring": {
+          "publicStoreCurrentPresent": true,
+          "publicStoreCurrentHex256": true,
+          "publicStorePreviousPresent": false,
+          "publicStorePreviousHex256": null,
+          "publicStorePreviousDistinct": null,
+          "publicStoreVersionsPresent": false,
+          "publicStorePreviousVersionPresent": false,
+          "masterCurrentPresent": true,
+          "masterCurrentHex256": true,
+          "masterVersionDeclared": false,
+          "masterPreviousPresent": false,
+          "masterPreviousHex256": null,
+          "masterPreviousVersionDeclared": false,
+          "tokenAndMasterDistinct": true,
+          "ipHashSaltPresent": true
+        },
+        "publicStoreOrigins": {
+          "present": true,
+          "count": 2,
+          "allValidHttpsOrigins": true,
+          "containsMenu": true,
+          "containsCustomMenu": true,
+          "containsAdmin": false,
+          "containsUnexpectedOrigin": false
+        },
+        "accountPublicOrigin": {
+          "present": true,
+          "parsed": true,
+          "https": true,
+          "credentialsAbsent": true,
+          "queryAbsent": true,
+          "fragmentAbsent": true,
+          "originClass": "EXPECTED_CUSTOM_MENU",
+          "pathClass": "ROOT"
+        },
+        "storefrontUpstream": null,
+        "storefrontPublicOrigin": null,
+        "configuredBuildIdentity": {
+          "appCommit": null,
+          "platformCommit": null,
+          "migrationHead": null,
+          "schemaFingerprint": null,
+          "schemaHeadMatchesRound3": false
+        }
+      }
+    },
+    {
+      "role": "critical",
+      "service": "restaurant-os-worker",
+      "ok": true,
+      "values": {
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+          "PUBLIC_CUSTOMER_LOGIN": false,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": false,
+          "PUBLIC_PIX_ONLINE": false,
+          "PUBLIC_TABLE": false
+        },
+        "walletEffectiveGlobal": false,
+        "otp": {
+          "channel": null,
+          "smsProvider": null,
+          "trialMode": null,
+          "messagingSecretRefPresent": false,
+          "twilioVerifyServicePresent": false,
+          "smsEnabledByConfiguredLoginAndChannel": false
+        },
+        "captcha": {
+          "provider": "turnstile",
+          "secretPresent": true,
+          "siteKeyPresent": true,
+          "hostnamesPresent": true,
+          "containsMenuHostname": true,
+          "containsCustomMenuHostname": true,
+          "sendIp": false
+        },
+        "keyring": {
+          "publicStoreCurrentPresent": true,
+          "publicStoreCurrentHex256": true,
+          "publicStorePreviousPresent": false,
+          "publicStorePreviousHex256": null,
+          "publicStorePreviousDistinct": null,
+          "publicStoreVersionsPresent": false,
+          "publicStorePreviousVersionPresent": false,
+          "masterCurrentPresent": true,
+          "masterCurrentHex256": true,
+          "masterVersionDeclared": false,
+          "masterPreviousPresent": false,
+          "masterPreviousHex256": null,
+          "masterPreviousVersionDeclared": false,
+          "tokenAndMasterDistinct": true,
+          "ipHashSaltPresent": false
+        },
+        "publicStoreOrigins": {
+          "present": false,
+          "count": 0,
+          "allValidHttpsOrigins": true,
+          "containsMenu": false,
+          "containsCustomMenu": false,
+          "containsAdmin": false,
+          "containsUnexpectedOrigin": false
+        },
+        "accountPublicOrigin": {
+          "present": false
+        },
+        "storefrontUpstream": null,
+        "storefrontPublicOrigin": null,
+        "configuredBuildIdentity": {
+          "appCommit": null,
+          "platformCommit": null,
+          "migrationHead": null,
+          "schemaFingerprint": null,
+          "schemaHeadMatchesRound3": false
+        }
+      }
+    },
+    {
+      "role": "kafka-consumer",
+      "service": "restaurant-os-kafka-consumer",
+      "ok": true,
+      "values": {
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+          "PUBLIC_CUSTOMER_LOGIN": false,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": false,
+          "PUBLIC_PIX_ONLINE": false,
+          "PUBLIC_TABLE": false
+        },
+        "walletEffectiveGlobal": false,
+        "otp": {
+          "channel": null,
+          "smsProvider": null,
+          "trialMode": null,
+          "messagingSecretRefPresent": false,
+          "twilioVerifyServicePresent": false,
+          "smsEnabledByConfiguredLoginAndChannel": false
+        },
+        "captcha": {
+          "provider": "turnstile",
+          "secretPresent": true,
+          "siteKeyPresent": true,
+          "hostnamesPresent": true,
+          "containsMenuHostname": true,
+          "containsCustomMenuHostname": true,
+          "sendIp": false
+        },
+        "keyring": {
+          "publicStoreCurrentPresent": true,
+          "publicStoreCurrentHex256": true,
+          "publicStorePreviousPresent": false,
+          "publicStorePreviousHex256": null,
+          "publicStorePreviousDistinct": null,
+          "publicStoreVersionsPresent": false,
+          "publicStorePreviousVersionPresent": false,
+          "masterCurrentPresent": true,
+          "masterCurrentHex256": true,
+          "masterVersionDeclared": false,
+          "masterPreviousPresent": false,
+          "masterPreviousHex256": null,
+          "masterPreviousVersionDeclared": false,
+          "tokenAndMasterDistinct": true,
+          "ipHashSaltPresent": false
+        },
+        "publicStoreOrigins": {
+          "present": false,
+          "count": 0,
+          "allValidHttpsOrigins": true,
+          "containsMenu": false,
+          "containsCustomMenu": false,
+          "containsAdmin": false,
+          "containsUnexpectedOrigin": false
+        },
+        "accountPublicOrigin": {
+          "present": false
+        },
+        "storefrontUpstream": null,
+        "storefrontPublicOrigin": null,
+        "configuredBuildIdentity": {
+          "appCommit": null,
+          "platformCommit": null,
+          "migrationHead": null,
+          "schemaFingerprint": null,
+          "schemaHeadMatchesRound3": false
+        }
+      }
+    },
+    {
+      "role": "analytics",
+      "service": "restaurant-os-worker-analytics",
+      "ok": true,
+      "values": {
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+          "PUBLIC_CUSTOMER_LOGIN": false,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": false,
+          "PUBLIC_PIX_ONLINE": false,
+          "PUBLIC_TABLE": false
+        },
+        "walletEffectiveGlobal": false,
+        "otp": {
+          "channel": null,
+          "smsProvider": null,
+          "trialMode": null,
+          "messagingSecretRefPresent": false,
+          "twilioVerifyServicePresent": false,
+          "smsEnabledByConfiguredLoginAndChannel": false
+        },
+        "captcha": {
+          "provider": "turnstile",
+          "secretPresent": true,
+          "siteKeyPresent": true,
+          "hostnamesPresent": true,
+          "containsMenuHostname": true,
+          "containsCustomMenuHostname": true,
+          "sendIp": false
+        },
+        "keyring": {
+          "publicStoreCurrentPresent": true,
+          "publicStoreCurrentHex256": true,
+          "publicStorePreviousPresent": false,
+          "publicStorePreviousHex256": null,
+          "publicStorePreviousDistinct": null,
+          "publicStoreVersionsPresent": false,
+          "publicStorePreviousVersionPresent": false,
+          "masterCurrentPresent": true,
+          "masterCurrentHex256": true,
+          "masterVersionDeclared": false,
+          "masterPreviousPresent": false,
+          "masterPreviousHex256": null,
+          "masterPreviousVersionDeclared": false,
+          "tokenAndMasterDistinct": true,
+          "ipHashSaltPresent": false
+        },
+        "publicStoreOrigins": {
+          "present": false,
+          "count": 0,
+          "allValidHttpsOrigins": true,
+          "containsMenu": false,
+          "containsCustomMenu": false,
+          "containsAdmin": false,
+          "containsUnexpectedOrigin": false
+        },
+        "accountPublicOrigin": {
+          "present": false
+        },
+        "storefrontUpstream": null,
+        "storefrontPublicOrigin": null,
+        "configuredBuildIdentity": {
+          "appCommit": null,
+          "platformCommit": null,
+          "migrationHead": null,
+          "schemaFingerprint": null,
+          "schemaHeadMatchesRound3": false
+        }
+      }
+    },
+    {
+      "role": "outbound",
+      "service": "restaurant-os-worker-outbound",
+      "ok": true,
+      "values": {
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+          "PUBLIC_CUSTOMER_LOGIN": false,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": false,
+          "PUBLIC_PIX_ONLINE": false,
+          "PUBLIC_TABLE": false
+        },
+        "walletEffectiveGlobal": false,
+        "otp": {
+          "channel": null,
+          "smsProvider": null,
+          "trialMode": null,
+          "messagingSecretRefPresent": false,
+          "twilioVerifyServicePresent": false,
+          "smsEnabledByConfiguredLoginAndChannel": false
+        },
+        "captcha": {
+          "provider": "turnstile",
+          "secretPresent": true,
+          "siteKeyPresent": true,
+          "hostnamesPresent": true,
+          "containsMenuHostname": true,
+          "containsCustomMenuHostname": true,
+          "sendIp": false
+        },
+        "keyring": {
+          "publicStoreCurrentPresent": true,
+          "publicStoreCurrentHex256": true,
+          "publicStorePreviousPresent": false,
+          "publicStorePreviousHex256": null,
+          "publicStorePreviousDistinct": null,
+          "publicStoreVersionsPresent": false,
+          "publicStorePreviousVersionPresent": false,
+          "masterCurrentPresent": true,
+          "masterCurrentHex256": true,
+          "masterVersionDeclared": false,
+          "masterPreviousPresent": false,
+          "masterPreviousHex256": null,
+          "masterPreviousVersionDeclared": false,
+          "tokenAndMasterDistinct": true,
+          "ipHashSaltPresent": false
+        },
+        "publicStoreOrigins": {
+          "present": false,
+          "count": 0,
+          "allValidHttpsOrigins": true,
+          "containsMenu": false,
+          "containsCustomMenu": false,
+          "containsAdmin": false,
+          "containsUnexpectedOrigin": false
+        },
+        "accountPublicOrigin": {
+          "present": false
+        },
+        "storefrontUpstream": null,
+        "storefrontPublicOrigin": null,
+        "configuredBuildIdentity": {
+          "appCommit": null,
+          "platformCommit": null,
+          "migrationHead": null,
+          "schemaFingerprint": null,
+          "schemaHeadMatchesRound3": false
+        }
+      }
+    },
+    {
+      "role": "web",
+      "service": "MaWall",
+      "ok": true,
+      "values": {
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": null,
+          "PUBLIC_CUSTOMER_LOGIN": null,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": null,
+          "PUBLIC_PIX_ONLINE": null,
+          "PUBLIC_TABLE": null
+        },
+        "walletEffectiveGlobal": false,
+        "otp": {
+          "channel": null,
+          "smsProvider": null,
+          "trialMode": null,
+          "messagingSecretRefPresent": false,
+          "twilioVerifyServicePresent": false,
+          "smsEnabledByConfiguredLoginAndChannel": false
+        },
+        "captcha": {
+          "provider": null,
+          "secretPresent": false,
+          "siteKeyPresent": false,
+          "hostnamesPresent": false,
+          "containsMenuHostname": false,
+          "containsCustomMenuHostname": false,
+          "sendIp": null
+        },
+        "keyring": {
+          "publicStoreCurrentPresent": false,
+          "publicStoreCurrentHex256": false,
+          "publicStorePreviousPresent": false,
+          "publicStorePreviousHex256": null,
+          "publicStorePreviousDistinct": null,
+          "publicStoreVersionsPresent": false,
+          "publicStorePreviousVersionPresent": false,
+          "masterCurrentPresent": false,
+          "masterCurrentHex256": false,
+          "masterVersionDeclared": false,
+          "masterPreviousPresent": false,
+          "masterPreviousHex256": null,
+          "masterPreviousVersionDeclared": false,
+          "tokenAndMasterDistinct": null,
+          "ipHashSaltPresent": false
+        },
+        "publicStoreOrigins": {
+          "present": false,
+          "count": 0,
+          "allValidHttpsOrigins": true,
+          "containsMenu": false,
+          "containsCustomMenu": false,
+          "containsAdmin": false,
+          "containsUnexpectedOrigin": false
+        },
+        "accountPublicOrigin": {
+          "present": false
+        },
+        "storefrontUpstream": null,
+        "storefrontPublicOrigin": null,
+        "configuredBuildIdentity": {
+          "appCommit": null,
+          "platformCommit": null,
+          "migrationHead": null,
+          "schemaFingerprint": null,
+          "schemaHeadMatchesRound3": false
+        }
+      }
+    },
+    {
+      "role": "menu",
+      "service": "storefront",
+      "ok": true,
+      "values": {
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": null,
+          "PUBLIC_CUSTOMER_LOGIN": null,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": null,
+          "PUBLIC_PIX_ONLINE": null,
+          "PUBLIC_TABLE": null
+        },
+        "walletEffectiveGlobal": false,
+        "otp": {
+          "channel": null,
+          "smsProvider": null,
+          "trialMode": null,
+          "messagingSecretRefPresent": false,
+          "twilioVerifyServicePresent": false,
+          "smsEnabledByConfiguredLoginAndChannel": false
+        },
+        "captcha": {
+          "provider": null,
+          "secretPresent": false,
+          "siteKeyPresent": false,
+          "hostnamesPresent": false,
+          "containsMenuHostname": false,
+          "containsCustomMenuHostname": false,
+          "sendIp": null
+        },
+        "keyring": {
+          "publicStoreCurrentPresent": false,
+          "publicStoreCurrentHex256": false,
+          "publicStorePreviousPresent": false,
+          "publicStorePreviousHex256": null,
+          "publicStorePreviousDistinct": null,
+          "publicStoreVersionsPresent": false,
+          "publicStorePreviousVersionPresent": false,
+          "masterCurrentPresent": false,
+          "masterCurrentHex256": false,
+          "masterVersionDeclared": false,
+          "masterPreviousPresent": false,
+          "masterPreviousHex256": null,
+          "masterPreviousVersionDeclared": false,
+          "tokenAndMasterDistinct": null,
+          "ipHashSaltPresent": false
+        },
+        "publicStoreOrigins": {
+          "present": false,
+          "count": 0,
+          "allValidHttpsOrigins": true,
+          "containsMenu": false,
+          "containsCustomMenu": false,
+          "containsAdmin": false,
+          "containsUnexpectedOrigin": false
+        },
+        "accountPublicOrigin": {
+          "present": false
+        },
+        "storefrontUpstream": {
+          "present": true,
+          "parsed": true,
+          "https": true,
+          "credentialsAbsent": true,
+          "queryAbsent": true,
+          "fragmentAbsent": true,
+          "originClass": "EXPECTED_API",
+          "pathClass": "API"
+        },
+        "storefrontPublicOrigin": {
+          "present": false
+        },
+        "configuredBuildIdentity": {
+          "appCommit": null,
+          "platformCommit": null,
+          "migrationHead": null,
+          "schemaFingerprint": null,
+          "schemaHeadMatchesRound3": false
+        }
+      }
+    }
+  ],
+  "sourceContracts": [
+    {
+      "role": "api",
+      "contract": {
+        "builder": "RAILPACK",
+        "preDeployRunsPrismaMigrate": true,
+        "preDeployStrictOnda3": true,
+        "preDeployWaitsOnda3": false,
+        "startStrictOnda3": true,
+        "coordinatedReleaseTriggerWatched": true,
+        "healthcheckMatchesRole": true
+      }
+    },
+    {
+      "role": "critical",
+      "contract": {
+        "builder": "RAILPACK",
+        "preDeployRunsPrismaMigrate": false,
+        "preDeployStrictOnda3": false,
+        "preDeployWaitsOnda3": true,
+        "startStrictOnda3": true,
+        "coordinatedReleaseTriggerWatched": true,
+        "healthcheckMatchesRole": true
+      }
+    },
+    {
+      "role": "kafka-consumer",
+      "contract": {
+        "builder": "RAILPACK",
+        "preDeployRunsPrismaMigrate": false,
+        "preDeployStrictOnda3": false,
+        "preDeployWaitsOnda3": true,
+        "startStrictOnda3": true,
+        "coordinatedReleaseTriggerWatched": true,
+        "healthcheckMatchesRole": true
+      }
+    },
+    {
+      "role": "analytics",
+      "contract": {
+        "builder": "RAILPACK",
+        "preDeployRunsPrismaMigrate": false,
+        "preDeployStrictOnda3": false,
+        "preDeployWaitsOnda3": true,
+        "startStrictOnda3": true,
+        "coordinatedReleaseTriggerWatched": true,
+        "healthcheckMatchesRole": true
+      }
+    },
+    {
+      "role": "outbound",
+      "contract": {
+        "builder": "RAILPACK",
+        "preDeployRunsPrismaMigrate": false,
+        "preDeployStrictOnda3": false,
+        "preDeployWaitsOnda3": true,
+        "startStrictOnda3": true,
+        "coordinatedReleaseTriggerWatched": true,
+        "healthcheckMatchesRole": true
+      }
+    },
+    {
+      "role": "web",
+      "contract": {
+        "builder": "RAILPACK",
+        "preDeployRunsPrismaMigrate": false,
+        "preDeployStrictOnda3": false,
+        "preDeployWaitsOnda3": false,
+        "startStrictOnda3": false,
+        "coordinatedReleaseTriggerWatched": true,
+        "healthcheckMatchesRole": true
+      }
+    },
+    {
+      "role": "menu",
+      "contract": {
+        "builder": "RAILPACK",
+        "preDeployRunsPrismaMigrate": false,
+        "preDeployStrictOnda3": false,
+        "preDeployWaitsOnda3": false,
+        "startStrictOnda3": false,
+        "coordinatedReleaseTriggerWatched": true,
+        "healthcheckMatchesRole": true
+      }
+    }
+  ],
+  "probes": {
+    "designDirect": {
+      "http": 200,
+      "value": {
+        "capabilities": {
+          "customerLogin": true,
+          "customerPasswordLogin": true,
+          "customerOtpLogin": false,
+          "reviews": true,
+          "loyalty": true,
+          "couponsList": true,
+          "table": false
+        },
+        "checkout": "STEPS",
+        "requireCustomerAccountBeforePayment": null,
+        "card": {
+          "mode": "offered",
+          "provider": "mercadopago",
+          "environment": "production",
+          "publicKeyPresent": true,
+          "threeDSecure": null
+        },
+        "captcha": {
+          "provider": "turnstile",
+          "siteKeyPresent": true
+        },
+        "loyaltyPresent": true,
+        "branchWalletGate": "NOT_EXPOSED_BY_PUBLIC_VITRINE; NO_AUTH_OR_DB_PROBE"
+      }
+    },
+    "menuHealth": {
+      "http": 200,
+      "value": {
+        "ok": null,
+        "commit": "658d0955c869b44dd3bd756aebc893a416188da2",
+        "healthyStatus": null
+      }
+    },
+    "apiVersion": {
+      "http": 200,
+      "value": {
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "migrationHead": "20261001004000_customer_payment_profile",
+        "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": false,
+          "PUBLIC_CUSTOMER_LOGIN": false,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": true,
+          "PUBLIC_PIX_ONLINE": true,
+          "PUBLIC_TABLE": false
+        }
+      }
+    },
+    "backendFleet": {
+      "http": 200,
+      "value": {
+        "ok": true,
+        "registryConfigured": true,
+        "members": [
+          {
+            "role": "api",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "stale": null
+          },
+          {
+            "role": "kafka-consumer",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "stale": null
+          },
+          {
+            "role": "analytics",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "stale": null
+          },
+          {
+            "role": "critical",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "stale": null
+          },
+          {
+            "role": "outbound",
+            "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+            "migrationHead": "20261001004000_customer_payment_profile",
+            "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+            "stale": null
+          }
+        ]
+      }
+    },
+    "menuVersion": {
+      "http": 200,
+      "value": {
+        "commit": "658d0955c869b44dd3bd756aebc893a416188da2",
+        "migrationHead": null,
+        "schemaFingerprint": null,
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": null,
+          "PUBLIC_CUSTOMER_LOGIN": null,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": null,
+          "PUBLIC_PIX_ONLINE": null,
+          "PUBLIC_TABLE": null
+        }
+      }
+    },
+    "webVersion": {
+      "http": 200,
+      "value": {
+        "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+        "migrationHead": null,
+        "schemaFingerprint": null,
+        "flags": {
+          "PUBLIC_CUSTOMER_PASSWORD_LOGIN": null,
+          "PUBLIC_CUSTOMER_LOGIN": null,
+          "CUSTOMER_SAVED_CARDS_ENABLED": null,
+          "PUBLIC_CARD_ONLINE": null,
+          "PUBLIC_PIX_ONLINE": null,
+          "PUBLIC_TABLE": null
+        }
+      }
+    }
+  }
+}

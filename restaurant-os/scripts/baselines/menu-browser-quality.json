@@ -52,11 +52,8 @@
       "rationale": "O aceite do aviso de privacidade e requisito explicito do checkout existente: o envio e recusado sem ele, entao o passo precisa aparecer na contagem. A decisao original 3feeb1eb9, de 03/09/2026, mediu beta e pagamento online e deixou explicitamente congelados os quatro percursos de entrega sem esse passo. Reconciliados em 14/09/2026 a partir da matriz completa do SHA dd3d8891f9f4714837009a7de1a9411b39e2e5a6: a comparacao das interacoes prova que somente o aceite de privacidade faltava nas quatro entradas. Esta atualizacao autorizada inclui somente esse passo e sua evidencia; todos os demais contadores e limites permanecem iguais.",
       "retiredAt": "2026-10-03",
       "retiredReason": "O aviso de privacidade 2026-10-02 (onda R1) tirou do fechamento o toque de aceite: o envio registra a APRESENTACAO do aviso, sem inventar consentimento, e o passo saiu de todo percurso. Gravado na onda R4 pelo pnpm check:menu:browser:update (perfis beta, pagamento online, link publico e delivery-simple), so com melhoras: nenhum numero subiu, e os vitais do PUB-03 ficaram os gravados (medidos noutra maquina).",
-      "pendingRemeasure": [
-        "desktop:delivery-pin-adjust",
-        "mobile:delivery-pin-adjust"
-      ],
-      "pendingReason": "delivery-pin-adjust so mede com artefato construido com VITE_MAPBOX_PUBLIC_TOKEN (MENU_PIN_UNAVAILABLE no build hermetico local); a entrada fica como estava ate a proxima rodada com o token, que deve cair um passo e sair desta lista."
+      "remeasuredAt": "2026-10-03",
+      "remeasureNote": "As duas entradas de delivery-pin-adjust foram re-medidas na onda R5 (03/10/2026) num artefato construido com VITE_MAPBOX_PUBLIC_TOKEN (o token publico da loja, so no ambiente do build; o arquivo nao o guarda) e com o mapa estatico do Mapbox respondido pelo duble do gate, sem rede. O toque de aceite saiu das duas, como nas outras entradas; o toque 'Conferi a rua e o numero' entrou (decisao approximate-address-acknowledgement-2026-09-24), e os passos ficaram iguais (13 e 14). quoteCalls caiu de 3 para 2 e deadControls de 2/3 para 0. Gravado pelo --update-baseline escopado (--journey=delivery-pin-adjust); so as duas entradas foram levadas para este arquivo, e os vitais do PUB-03 ficaram os gravados."
     },
     {
       "id": "courier-idempotency-key-2026-09-18",
@@ -83,13 +80,15 @@
     {
       "id": "approximate-address-acknowledgement-2026-09-24",
       "entries": [
+        "desktop:delivery-pin-adjust",
         "desktop:voucher-on-delivery",
+        "mobile:delivery-pin-adjust",
         "mobile:voucher-on-delivery"
       ],
       "metric": "steps",
       "delta": 1,
       "interaction": "tap: Conferi a rua e o numero (posicao aproximada)",
-      "rationale": "Desde ff60d025 (22/09/2026, na main) a loja exige que o cliente confirme rua e numero quando o mapa so achou uma posicao aproximada; sem o aceite, 'Usar este endereco' apenas rola ate a caixa. O percurso do vale (condicional, --include-conditional-public-link) nao era re-medido desde entao e parava no endereco. Re-medido em 24/09/2026 com o toque contado como passo; quoteCalls caiu de 3 para 2 na mesma medicao. delivery-simple e delivery-pin-adjust passam pelo mesmo caminho, mas exigem artefato com VITE_MAPBOX_PUBLIC_TOKEN e nao foram re-medidos: continuam congelados sem o toque. pub03Performance nao foi alterado."
+      "rationale": "Desde ff60d025 (22/09/2026, na main) a loja exige que o cliente confirme rua e numero quando o mapa so achou uma posicao aproximada; sem o aceite, 'Usar este endereco' apenas rola ate a caixa. O percurso do vale (condicional, --include-conditional-public-link) nao era re-medido desde entao e parava no endereco. Re-medido em 24/09/2026 com o toque contado como passo; quoteCalls caiu de 3 para 2 na mesma medicao. delivery-simple e delivery-pin-adjust passam pelo mesmo caminho, mas exigem artefato com VITE_MAPBOX_PUBLIC_TOKEN e nao foram re-medidos: continuam congelados sem o toque. pub03Performance nao foi alterado. Re-medidas em 03/10/2026 (onda R5) com o token: delivery-pin-adjust tambem paga o toque, e o passo do aceite de privacidade que saiu compensa (passos iguais, 13 e 14)."
     }
   ],
   "entries": {
@@ -234,8 +233,8 @@
       "numbers": {
         "steps": 13,
         "typedFields": 4,
-        "quoteCalls": 3,
-        "deadControls": 2,
+        "quoteCalls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -245,14 +244,12 @@
         "stepsToAdjustPin": 2
       },
       "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -262,11 +259,11 @@
           "type: Numero",
           "tap: Ajustar ponto",
           "tap: Confirmar ponto",
+          "tap: Conferi a rua e o numero (posicao aproximada)",
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -683,8 +680,8 @@
       "numbers": {
         "steps": 14,
         "typedFields": 4,
-        "quoteCalls": 3,
-        "deadControls": 3,
+        "quoteCalls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -694,15 +691,12 @@
         "stepsToAdjustPin": 2
       },
       "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -713,11 +707,11 @@
           "type: Numero",
           "tap: Ajustar ponto",
           "tap: Confirmar ponto",
+          "tap: Conferi a rua e o numero (posicao aproximada)",
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }

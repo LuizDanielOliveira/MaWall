@@ -1,0 +1,74 @@
+{
+  "kind": "local-postgres-persistent-identity-final",
+  "recordedAt": "2026-10-01T06:32:29.6460004Z",
+  "baseCommit": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "suiteExit": 0,
+  "stopExit": 0,
+  "testsPassed": 63,
+  "suitesPassed": 3,
+  "suiteCounts": {
+    "secretVaultRotation": 11,
+    "wallet": 10,
+    "storeCustomer": 42
+  },
+  "database": "PostgreSQL16 disposable loopback55439",
+  "migrationCount": 292,
+  "strict": {
+    "findings": [],
+    "ready": true
+  },
+  "runReceipt": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\customer-persistent-round3-final2.json",
+  "runLog": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\customer-persistent-round3-final2.log",
+  "selectedSourceFiles": [
+    {
+      "sha256": "ef4d4a013bd1c83f192af5333c1f63453b41a95b967dc463fbcd119ac2fbbe51",
+      "path": "services/api/prisma/schema.prisma"
+    },
+    {
+      "sha256": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+      "path": "services/api/prisma/migrations/20261001005000_customer_persistent_identity/migration.sql"
+    },
+    {
+      "sha256": "0929006fe35604e0157eb6dfd503dcd840083a6b5e5dc2a2ae3f9ced1c6788e7",
+      "path": "services/api/src/database/onda3-schema-preflight.ts"
+    },
+    {
+      "sha256": "ade55b392f35d674ecf228081c02ef213376622c0310fbdb2d912ef229ca6e6c",
+      "path": "services/api/src/public-store/customer/store-customer.integration.spec.ts"
+    },
+    {
+      "sha256": "92652c39fee1cd2d4494eddf26fff80573307b7a3e60cf53f290819c9f97c6fd",
+      "path": "services/api/src/public-store/customer/store-customer-wallet.integration.spec.ts"
+    },
+    {
+      "sha256": "90a84365e944091ec581e9da5e2b0bf5123cab31115409f16770a64aeae1c854",
+      "path": "services/api/src/secrets/secret-vault-rotation.integration.spec.ts"
+    },
+    {
+      "sha256": "7ee48ca3b7bd1e52d5df9491698c487e28c38f68e331918b0e28100e4d54f4d3",
+      "path": "services/api/src/public-store/customer/store-customer-device-session.service.ts"
+    },
+    {
+      "sha256": "d393891b70677b4accd88b8ab63dff4d0c1f0881c078c67cfbb848f9de323f4e",
+      "path": "services/api/src/public-store/customer/store-customer-password.service.ts"
+    },
+    {
+      "sha256": "8deaabbddefe7cab932422de38e2fc4958e7fa9bc913247566ae31d762400be6",
+      "path": "services/api/src/public-store/customer/store-customer-crm.ts"
+    },
+    {
+      "sha256": "1b129a8326bd2ef363da9e7a1d1845075b86ad4bf458a75af5b512a05ff18d10",
+      "path": "services/api/src/customers/data-subject.service.ts"
+    },
+    {
+      "sha256": "39c281078931f160b9840fb6e6f3ffa8ef931ff7d6dadf3541dd4bde6d9f3d59",
+      "path": "services/api/src/tenants/tenant-lifecycle.service.ts"
+    }
+  ],
+  "hashCapture": "Captured after completed local run; selected files remain frozen",
+  "limits": [
+    "No production migration or deployment",
+    "No real SMS, e-mail or payment provider request",
+    "Retention policy metadata version/note changed after PG; tested SQL/predicates unchanged"
+  ]
+}

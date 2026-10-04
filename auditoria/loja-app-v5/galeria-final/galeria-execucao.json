@@ -1,0 +1,53 @@
+{
+    "finishedAt":  "2026-10-04T00:25:19.3195918-03:00",
+    "snapshot":  "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\galeria-candidate-r5-final",
+    "fixtureWritesOnly":  true,
+    "sourceSha":  "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "probes":  [
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-S1",
+                       "log":  "galeria-S1.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-S2",
+                       "log":  "galeria-S2.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-S3a",
+                       "log":  "galeria-S3a.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-pix",
+                       "log":  "galeria-pix.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-3ds",
+                       "log":  "galeria-3ds.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-pedido",
+                       "log":  "galeria-pedido.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-mesa",
+                       "log":  "galeria-mesa.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-conta",
+                       "log":  "galeria-conta.log"
+                   },
+                   {
+                       "exitCode":  0,
+                       "probe":  "galeria-mensagens",
+                       "log":  "galeria-mensagens.log"
+                   }
+               ]
+}

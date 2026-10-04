@@ -1,0 +1,1201 @@
+{
+  "status": "ALL_24_PUBLIC_FLAVOR_IMAGES_LOADED",
+  "recordedAt": "2026-10-01T12:59:41.807Z",
+  "uniqueSavedOptions": 27,
+  "flavorOptions": 24,
+  "sizeOptions": 3,
+  "allOfficialUiSaveAcknowledgements": true,
+  "stockImagesForInternalTestStore": true,
+  "readbacks": [
+    {
+      "builder": "Dueto de petiscos",
+      "group": "Design · Sabores de petiscos",
+      "images": [
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/ed48285b32cbc27ccde5d39b833317b8.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/c0d64df130ca2d57871da093be78405c.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/9721ec99649bae353790e633a5c7c71c.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/9721ec99649bae353790e633a5c7c71c.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/158eef96f70f36dbc47e298905bd9fe2.webp",
+          "w": 640
+        }
+      ]
+    },
+    {
+      "builder": "Travessa de peixe meio a meio",
+      "group": "Design · Sabores de peixe",
+      "images": [
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/dc41a021827893fd7d421628822e10fb.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e231688fabafb745000499fdeb2bbad5.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/98ab319447ac0349011d621710985a67.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/dc41a021827893fd7d421628822e10fb.webp",
+          "w": 640
+        }
+      ]
+    },
+    {
+      "builder": "Moqueca meio a meio",
+      "group": "Design · Sabores de moqueca",
+      "images": [
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/2318614e2674f07fd055144957b5b4df.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/98ab319447ac0349011d621710985a67.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/2318614e2674f07fd055144957b5b4df.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/2318614e2674f07fd055144957b5b4df.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/78b7436b2ce9767bdec469e2ecea3f72.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/98ab319447ac0349011d621710985a67.webp",
+          "w": 640
+        }
+      ]
+    },
+    {
+      "builder": "Pizza meio a meio da casa",
+      "group": "Design · Sabores de pizza",
+      "images": [
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e9923e293ffaab3c308ef515a8402a30.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/653eec7a73ba6bd86e1ac4e28dc8d489.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/15b4e96c18facc76b970db022b7628a9.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e8be4f23192324599efd19fe9d94f442.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/4fa594efd4e7a6b7a1773b60327c68e7.webp",
+          "w": 640
+        },
+        {
+          "h": 480,
+          "src": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/9132e1753bbbc105b60a21eb4be711b4.webp",
+          "w": 640
+        }
+      ]
+    }
+  ],
+  "savedOptions": [
+    {
+      "group": "Design · Sabores de petiscos",
+      "name": "Iscas de tilápia",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1562967914-608f82629710.jpg",
+      "saveAck": true
+    },
+    {
+      "group": "Design · Sabores de petiscos",
+      "name": "Bolinho de peixe",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/ed48285b32cbc27ccde5d39b833317b8.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1760047550367-3d72fa3053c5.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp"
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Bolinho de peixe"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 2,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "1"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Bolinhos de peixe da casa."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de petiscos",
+      "name": "Camarão crocante",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/c0d64df130ca2d57871da093be78405c.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1750308250159-eabb42417e0c.jpg",
+      "saveAck": true
+    },
+    {
+      "group": "Design · Sabores de petiscos",
+      "name": "Mandioca com ervas",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/9721ec99649bae353790e633a5c7c71c.webp",
+      "saveAck": true
+    },
+    {
+      "group": "Design · Sabores de petiscos",
+      "name": "Batata rústica",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/9721ec99649bae353790e633a5c7c71c.webp",
+      "saveAck": true
+    },
+    {
+      "group": "Design · Sabores de petiscos",
+      "name": "Anéis de cebola",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/158eef96f70f36dbc47e298905bd9fe2.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1639024471283-03518883512d.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Anéis de cebola"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 3,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "5"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Anéis de cebola empanados."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de peixe",
+      "name": "Tilápia grelhada",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/dc41a021827893fd7d421628822e10fb.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1785800930168-2aab343af264.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e231688fabafb745000499fdeb2bbad5.webp"
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Tilápia grelhada"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 0,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "0"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Filé grelhado com ervas."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de peixe",
+      "name": "Tilápia empanada",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Tilápia empanada"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 4,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "1"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Empanado crocante com limão."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de peixe",
+      "name": "Salmão grelhado",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e231688fabafb745000499fdeb2bbad5.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Salmão grelhado"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 18,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "2"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Salmão com ervas e limão."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de peixe",
+      "name": "Peixe ao molho de camarão",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/98ab319447ac0349011d621710985a67.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e231688fabafb745000499fdeb2bbad5.webp"
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Peixe ao molho de camarão"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 16,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "3"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Molho cremoso de camarões."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de peixe",
+      "name": "Peixe à parmegiana",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Peixe à parmegiana"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 8,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "4"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Molho de tomate e queijo gratinado."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de peixe",
+      "name": "Peixe com alho e manteiga",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/dc41a021827893fd7d421628822e10fb.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e231688fabafb745000499fdeb2bbad5.webp"
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Peixe com alho e manteiga"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 6,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "5"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Molho de alho e manteiga."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de moqueca",
+      "name": "Moqueca de tilápia",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/2318614e2674f07fd055144957b5b4df.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1696071506684-98cc784a89df.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Moqueca de tilápia"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 0,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "0"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Tilápia, leite de coco e pimentões."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de moqueca",
+      "name": "Moqueca de camarão",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/98ab319447ac0349011d621710985a67.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1621174438159-6a9a82405498.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Moqueca de camarão"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 20,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "1"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Camarões ao molho de coco."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de moqueca",
+      "name": "Moqueca de peixe e banana",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/2318614e2674f07fd055144957b5b4df.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Moqueca de peixe e banana"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 6,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "2"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Peixe com banana-da-terra."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de moqueca",
+      "name": "Moqueca de salmão",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/2318614e2674f07fd055144957b5b4df.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Moqueca de salmão"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 18,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "3"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Salmão com molho de coco."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de moqueca",
+      "name": "Moqueca da casa",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/98ab319447ac0349011d621710985a67.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Moqueca da casa"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 12,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "5"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Peixe e camarão no molho da casa."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de moqueca",
+      "name": "Moqueca de legumes",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/78b7436b2ce9767bdec469e2ecea3f72.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1620894586257-d40704a83c96.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Moqueca de legumes"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 0,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "4"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Legumes com leite de coco."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de pizza",
+      "name": "Muçarela",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e9923e293ffaab3c308ef515a8402a30.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1772631547196-1aeeaa4c2f7f.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Muçarela"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 0,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "0"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Muçarela, tomate e orégano."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de pizza",
+      "name": "Calabresa",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/653eec7a73ba6bd86e1ac4e28dc8d489.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1528137871618-79d2761e3fd5.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Calabresa"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 4,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "1"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Calabresa com cebola."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de pizza",
+      "name": "Frango com requeijão",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/15b4e96c18facc76b970db022b7628a9.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1767065603670-d44bcdf1da5e.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Frango com requeijão"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 8,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "2"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Frango desfiado e requeijão."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de pizza",
+      "name": "Quatro queijos",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/e8be4f23192324599efd19fe9d94f442.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1762631179015-e8e8239f0ecf.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Quatro queijos"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 10,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "3"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Seleção de quatro queijos."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de pizza",
+      "name": "Camarão com alho",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/4fa594efd4e7a6b7a1773b60327c68e7.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1652952561151-97e82f26c336.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Camarão com alho"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 24,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "4"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Camarões com alho e muçarela."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Sabores de pizza",
+      "name": "Vegetariana",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/9132e1753bbbc105b60a21eb4be711b4.webp",
+      "uploadedFile": "C:\\Users\\Luiz\\Downloads\\photo-1774806189061-9c2b5fff7ce7.jpg",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Vegetariana"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 6,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "5"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Legumes, muçarela e ervas."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Tamanho da montagem",
+      "name": "Individual",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/dc41a021827893fd7d421628822e10fb.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": null,
+          "value": "1"
+        },
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Individual"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 0,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "0"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Uma pessoa."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Tamanho da montagem",
+      "name": "Para compartilhar",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/0f271e05d16ba070862cf3900524d433.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": null,
+          "value": "1.5"
+        },
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Para compartilhar"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 24,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "1"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Porção para duas pessoas."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    },
+    {
+      "group": "Design · Tamanho da montagem",
+      "name": "Família",
+      "imageUrl": "https://mawall-media-public.tisoudrop.workers.dev/tenants/22c1dc75-b1f1-4d16-88b1-a9420b86debd/branches/7feee09c-5771-42f2-943f-5a2a97280cf5/product_photo/2318614e2674f07fd055144957b5b4df.webp",
+      "saveAck": true,
+      "formBefore": [
+        {
+          "checked": false,
+          "type": null,
+          "value": "2"
+        },
+        {
+          "checked": false,
+          "type": "url",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": "file",
+          "value": ""
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Família"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "R$ 48,00"
+        },
+        {
+          "checked": false,
+          "type": "number",
+          "value": "2"
+        },
+        {
+          "checked": false,
+          "type": null,
+          "value": "Porção para três ou quatro pessoas."
+        },
+        {
+          "checked": true,
+          "type": "checkbox",
+          "value": "on"
+        }
+      ]
+    }
+  ],
+  "noOrderSubmitted": true,
+  "userPrimaryTabUntouched": true
+}

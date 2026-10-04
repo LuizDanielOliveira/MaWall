@@ -3,7 +3,8 @@
 // Montado em `../pt-BR.storefrontV5.ts`; o par en-US tem as MESMAS chaves.
 export default {
   shell: {
-    loading: "Carregando a sua loja…",
+    // `shell.loading` e `shell.stage.back` saíram em 03/10 (R5): nenhuma tela os
+    // lia (prova estática em correcoes-20261002/r5-repositorio.md).
     loadFailed: {
       title: "Não conseguimos carregar a sua loja",
       retry: "Tentar novamente",
@@ -65,7 +66,6 @@ export default {
       edit: "Editar",
     },
     stage: {
-      back: "Voltar para a Loja pública",
       journeyTitle: "Começar",
       journeyQuestion: "O que falta para a sua loja ir ao ar?",
       offQuestion: "Sua loja está fora do ar.",

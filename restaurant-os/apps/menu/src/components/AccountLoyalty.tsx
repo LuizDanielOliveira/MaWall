@@ -80,10 +80,14 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
     try { acknowledgeLoyaltyCommand(scope, pending.key); setPending(null); setReview(false); setError(null); }
     catch { setError(tu.club.ackFailed); }
   };
-  const pendingPanel = pending ? <div className="shop-club__pending"><p>{tu.club.pending}</p><button type="button" className="shop-action" disabled={busy || !canRetryLoyaltyCommand(pending) || shell.paymentOpen} onClick={() => void redeem(pending.rewardId)}>{busy ? tu.club.checking : tu.club.check}</button>{!canRetryLoyaltyCommand(pending) ? <><p>{tu.club.pendingHelp}</p><button type="button" disabled={busy || shell.paymentOpen} onClick={() => setReview(true)}>{tu.club.checked}</button></> : null}</div> : null;
+  // OS BOTOES SECUNDARIOS DO CLUBE (R5, achado A3): "Tentar novamente" e "Ja
+  // conferi meus cupons" eram `<button>` sem classe — no escuro, caixa clara
+  // do navegador com texto quase invisivel. `shop-club__retry` e o contorno da
+  // loja (tokens nos dois temas, alvo de 44 px, texto a >= 8 px da borda).
+  const pendingPanel = pending ? <div className="shop-club__pending"><p>{tu.club.pending}</p><button type="button" className="shop-action" disabled={busy || !canRetryLoyaltyCommand(pending) || shell.paymentOpen} onClick={() => void redeem(pending.rewardId)}>{busy ? tu.club.checking : tu.club.check}</button>{!canRetryLoyaltyCommand(pending) ? <><p>{tu.club.pendingHelp}</p><button type="button" className="shop-club__retry" disabled={busy || shell.paymentOpen} onClick={() => setReview(true)}>{tu.club.checked}</button></> : null}</div> : null;
   const reviewSheet = review && pending ? <Sheet title={tu.club.reviewTitle} onClose={() => setReview(false)}><div className="shop-club__confirmation"><p>{tu.club.reviewBody}</p><p>{tu.club.reviewNote}</p><small>{tu.club.reference}<code>{pending.key}</code></small><button type="button" className="shop-action" disabled={busy || shell.paymentOpen} onClick={acknowledge}>{tu.club.close}</button>{error ? <p role="alert">{error}</p> : null}</div></Sheet> : null;
   if (loading && !catalog) return <section className="shop-club" aria-label={tu.club.name}><p role="status">{tu.club.loading}</p></section>;
-  if (!catalog) return <section className="shop-club" aria-label={tu.club.name}><AccountClubInvitation name={store.loyalty?.name ?? tu.club.name} mark={store.name.slice(0, 1)} detail={error ? tu.club.unavailable : undefined} />{error ? <p role="alert">{error}</p> : null}{error || pending ? <button type="button" onClick={() => setReload(value => value + 1)}>{tu.club.retry}</button> : null}{pendingPanel}{reviewSheet}</section>;
+  if (!catalog) return <section className="shop-club" aria-label={tu.club.name}><AccountClubInvitation name={store.loyalty?.name ?? tu.club.name} mark={store.name.slice(0, 1)} detail={error ? tu.club.unavailable : undefined} />{error ? <p role="alert">{error}</p> : null}{error || pending ? <button type="button" className="shop-club__retry" onClick={() => setReload(value => value + 1)}>{tu.club.retry}</button> : null}{pendingPanel}{reviewSheet}</section>;
   const next = catalog.nextReward;
   const programEnabled = catalog.enabled ?? store.capabilities.loyalty;
   return <section className="shop-club" aria-label={catalog.name}>

@@ -1,0 +1,54 @@
+{
+  "previous": "security-final2",
+  "current": "security-final3",
+  "added": [
+    {
+      "path": "restaurant-os/apps/menu/src/state/home-view.test.ts",
+      "bytes": 2532,
+      "sha256": "a2573e5e2bc70bcb336b62e77b62fd609712561d3a5ec16a0371a11daf7a8be9"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/home-view.ts",
+      "bytes": 1492,
+      "sha256": "2fc4ad586f7a0c71d1b417d34025352d852cc1463c922607b8869a397ba3f0de"
+    }
+  ],
+  "changed": [
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "before": "523069a17e7351c1be92c6795bed70eae28aaf5b88e463619b7173ff531b5403",
+      "after": "863abcfbbce2652f2f754cbd39bd39c498e5af6589ee8d55d572d4c5a133a84c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoreIdentity.tsx",
+      "before": "428ee8fdf143342aee796ac24d460335a53e7010be3ea9035022f009c498fff0",
+      "after": "32dcd599a1960ea18eba7f64c1a4e352c2fc2af40e9b77763906c826ceac3066"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/home-presentation.behavior.test.ts",
+      "before": "9749cd72ea55896a9485f7feffeccca527f7de56832db30c500f4929aeed1029",
+      "after": "a484ebe50ff19c7ef2efbd69f722434f08f3043662efe9adc9421db1e697db3f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/FulfillmentPicker.tsx",
+      "before": "8ec23ee3e8c56497813af008df046fb4b86d5b2749997cd7a0541608c8368460",
+      "after": "0a06edfafcc85ae111d9e666f68e6a656d6201b6df0b42b3a1d7e308dd8ccfd6"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/MenuScreen.tsx",
+      "before": "f61fdb3d5e28d0cc38d680d31e090f46c7da94c8567c422a52cca2b21048f307",
+      "after": "ed21942f5cc7ad511fce08886057bf790f5069ddacb4890c82f50e71c6547930"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-app.css",
+      "before": "e57ea2cb35e478c41d2bcabe3a21c6fe84b6eac7340f32a0b4f9c481126ca5f8",
+      "after": "aee49b60c64de344ac80be1a2b2395f437afada68373f8822d586e7f059f2492"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-coupons.css",
+      "before": "7666744f8c5562b098de84ff187b9cbae2ddd7ebeb07d8799d4bc6a82bf1219b",
+      "after": "7f81a08cf16cd953c4d1fccdbc7dc53b09ec4be5728dba28ece0ce44fcab17e4"
+    }
+  ],
+  "removed": []
+}

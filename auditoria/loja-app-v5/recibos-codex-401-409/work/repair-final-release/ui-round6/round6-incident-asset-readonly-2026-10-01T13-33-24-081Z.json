@@ -1,0 +1,99 @@
+{
+  "status": "INCIDENT_READ_ONLY",
+  "startedAt": "2026-10-01T13:33:24.081Z",
+  "finishedAt": "2026-10-01T13:33:39.640Z",
+  "productionMutations": 0,
+  "secretsEmitted": false,
+  "builds": [
+    {
+      "sha": "7078515e6621347068eb719ffef06ce1af563a75",
+      "deploymentId": "00afe2c0-75db-4ea0-a3eb-f56821b8d130",
+      "readAvailable": true,
+      "cartAssets": [
+        "CartScreen-C0tHVBju.js"
+      ],
+      "indexAssets": [
+        "index-BJTLnojh.js"
+      ]
+    },
+    {
+      "sha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "deploymentId": "329bf276-dd89-47dc-b4a3-939fd8938c02",
+      "readAvailable": true,
+      "cartAssets": [
+        "CartScreen-C68R1Bbn.js"
+      ],
+      "indexAssets": [
+        "index-oWgIZIBZ.js"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "origin": "https://pedir.mawall.com.br",
+      "asset": "CartScreen-C0tHVBju.js",
+      "cacheBypassQuery": false,
+      "status": 404,
+      "mime": null,
+      "cacheControl": null,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "origin": "https://pedir.mawall.com.br",
+      "asset": "CartScreen-C0tHVBju.js",
+      "cacheBypassQuery": true,
+      "status": 404,
+      "mime": null,
+      "cacheControl": null,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "origin": "https://storefront-production-aa20.up.railway.app",
+      "asset": "CartScreen-C0tHVBju.js",
+      "cacheBypassQuery": false,
+      "status": 404,
+      "mime": null,
+      "cacheControl": null,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "origin": "https://pedir.mawall.com.br",
+      "asset": "CartScreen-C68R1Bbn.js",
+      "cacheBypassQuery": false,
+      "status": 200,
+      "mime": "text/javascript; charset=utf-8",
+      "cacheControl": "public, max-age=31536000, immutable",
+      "bytes": 11199,
+      "sha256": "cb461c95cd10d3d71d073931ab62963a00bebabf0dfe030c5a07d284bbf079c4"
+    },
+    {
+      "origin": "https://pedir.mawall.com.br",
+      "asset": "CartScreen-C68R1Bbn.js",
+      "cacheBypassQuery": true,
+      "status": 200,
+      "mime": "text/javascript; charset=utf-8",
+      "cacheControl": "public, max-age=31536000, immutable",
+      "bytes": 11199,
+      "sha256": "cb461c95cd10d3d71d073931ab62963a00bebabf0dfe030c5a07d284bbf079c4"
+    },
+    {
+      "origin": "https://storefront-production-aa20.up.railway.app",
+      "asset": "CartScreen-C68R1Bbn.js",
+      "cacheBypassQuery": false,
+      "status": 200,
+      "mime": "text/javascript; charset=utf-8",
+      "cacheControl": "public, max-age=31536000, immutable",
+      "bytes": 11199,
+      "sha256": "cb461c95cd10d3d71d073931ab62963a00bebabf0dfe030c5a07d284bbf079c4"
+    }
+  ],
+  "telemetry": {
+    "reference": "74601811",
+    "readAvailable": true,
+    "matchedLogLines": 0,
+    "rows": []
+  }
+}

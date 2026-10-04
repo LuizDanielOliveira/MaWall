@@ -1,0 +1,387 @@
+{
+  "checkedAt": "2026-10-01T12:09:11.777Z",
+  "administrativeUi": {
+    "halfAndHalfActivation": [
+      {
+        "name": "Travessa de peixe meio a meio",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de peixe"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de peixe\nObrigatório · 6 opções\nPersonalização atualizada."
+      },
+      {
+        "name": "Travessa premium de peixe",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de peixe"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de peixe\nObrigatório · 6 opções\nPersonalização atualizada."
+      },
+      {
+        "name": "Dueto de petiscos",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de petiscos"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de petiscos\nObrigatório · 6 opções\nPersonalização atualizada."
+      },
+      {
+        "name": "Festival de petiscos meio a meio",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de petiscos"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de petiscos\nObrigatório · 6 opções\nPersonalização atualizada."
+      },
+      {
+        "name": "Moqueca meio a meio",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de moqueca"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de moqueca\nObrigatório · 6 opções\nPersonalização atualizada."
+      },
+      {
+        "name": "Moqueca especial do mar",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de moqueca"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de moqueca\nObrigatório · 6 opções\nPersonalização atualizada."
+      },
+      {
+        "name": "Pizza meio a meio da casa",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de pizza"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de pizza\nObrigatório · 6 opções\nPersonalização atualizada."
+      },
+      {
+        "name": "Pizza especial meio a meio",
+        "groups": [
+          "Design · Tamanho da montagem",
+          "Design · Sabores de pizza"
+        ],
+        "available": true,
+        "verified": "Personalização\n2 grupos vinculados\nConfigurar\nDesign · Tamanho da montagem\nObrigatório · 3 opções\nDesign · Sabores de pizza\nObrigatório · 6 opções\nPersonalização atualizada."
+      }
+    ],
+    "beveragePhotoSaves": [
+      {
+        "name": "Suco de laranja 500ml",
+        "photo": "photo-1613478223719-2ab802602423",
+        "saved": true
+      },
+      {
+        "name": "Suco de limão 500ml",
+        "photo": "photo-1692296979427-f3679c8d13e4",
+        "saved": true
+      },
+      {
+        "name": "Água mineral sem gás 500ml",
+        "photo": "photo-1618683133115-12c8ea0282f1",
+        "saved": true
+      },
+      {
+        "name": "Água mineral com gás 500ml",
+        "photo": "photo-1618683133115-12c8ea0282f1",
+        "saved": true
+      },
+      {
+        "name": "Chá gelado de pêssego 500ml",
+        "photo": "photo-1592099759599-24b131b8e824",
+        "saved": true
+      },
+      {
+        "name": "Limonada suíça 500ml",
+        "photo": "photo-1692296979427-f3679c8d13e4",
+        "saved": true
+      }
+    ],
+    "pizzaPresentationCorrection": {
+      "names": [
+        "Pizza meio a meio da casa",
+        "Pizza especial meio a meio"
+      ],
+      "from": "Produto comum",
+      "to": "Montar meio a meio",
+      "savedAndPublicReadback": true
+    }
+  },
+  "publicReadback": {
+    "origin": "https://storefront-production-aa20.up.railway.app",
+    "isolation": "Different-origin storage; user primary cart tab untouched",
+    "uniqueProductCount": 43,
+    "products": [
+      {
+        "id": "7664df2b-d43c-4fe1-a94a-8e9526590f18",
+        "name": "Cerveja lata 350ml"
+      },
+      {
+        "id": "118da784-20ca-4df9-97b7-3d1ecff2c757",
+        "name": "Traíra na brasa"
+      },
+      {
+        "id": "72860d2d-303a-4d33-a6a9-76a9ff856633",
+        "name": "Refrigerante 2L"
+      },
+      {
+        "id": "9786e909-ff80-4f34-9e00-41ae21f1a7ec",
+        "name": "Isca de tilápia empanada"
+      },
+      {
+        "id": "023247fc-b3b8-471f-ad19-24831f2fc74f",
+        "name": "Pudim de leite"
+      },
+      {
+        "id": "15467f52-1038-4ddf-839c-367d96c1ccf1",
+        "name": "Mousse de maracujá"
+      },
+      {
+        "id": "1c205dbf-9a0f-4e72-b2a8-14d269dcebcb",
+        "name": "Dueto de petiscos"
+      },
+      {
+        "id": "54503dce-7940-474d-af0b-7ba78b6c01fa",
+        "name": "Festival de petiscos meio a meio"
+      },
+      {
+        "id": "969e5742-b51f-4352-b752-9690b732a5e6",
+        "name": "Moqueca especial do mar"
+      },
+      {
+        "id": "f8f8a98d-15a9-4e65-a285-a4c2f3934781",
+        "name": "Moqueca meio a meio"
+      },
+      {
+        "id": "cafe0525-e983-4640-8058-60289bf4af45",
+        "name": "Pizza especial meio a meio"
+      },
+      {
+        "id": "d8487282-1171-46b3-b01f-9419ead0a5f1",
+        "name": "Pizza meio a meio da casa"
+      },
+      {
+        "id": "32dcfeb4-602d-4682-9374-a8ef0e9f2288",
+        "name": "Travessa de peixe meio a meio"
+      },
+      {
+        "id": "721cd0dd-5f59-4362-a14b-4e7f112c7349",
+        "name": "Travessa premium de peixe"
+      },
+      {
+        "id": "f88ce1ef-e4c7-4f01-86c0-96b5bcd52991",
+        "name": "Arroz de frutos do mar"
+      },
+      {
+        "id": "1a57eb30-d59c-4fbc-9eb0-887d2b32b49b",
+        "name": "Filé de tilápia grelhado"
+      },
+      {
+        "id": "87d6c2c7-706c-403f-8ac9-35001a0b0c0c",
+        "name": "Moqueca de peixe individual"
+      },
+      {
+        "id": "c4860efb-dad6-4ece-8000-6452be8ea317",
+        "name": "Peixe à parmegiana"
+      },
+      {
+        "id": "481d878d-26d5-4296-8152-f3307f4c2425",
+        "name": "Peixe do dia com legumes"
+      },
+      {
+        "id": "937b2816-027b-4638-a88b-0163c3895bae",
+        "name": "Salmão ao molho de maracujá"
+      },
+      {
+        "id": "eb8f721f-f5c4-45c9-86a6-8798aa51b510",
+        "name": "Água mineral com gás 500ml"
+      },
+      {
+        "id": "59531af0-7506-44fd-b099-9f1320d8ccd1",
+        "name": "Água mineral sem gás 500ml"
+      },
+      {
+        "id": "10e12871-e51d-4272-8c7d-7f27e607dbf7",
+        "name": "Chá gelado de pêssego 500ml"
+      },
+      {
+        "id": "832a9b6b-b799-4145-993a-821cf02ea7a3",
+        "name": "Limonada suíça 500ml"
+      },
+      {
+        "id": "352d806d-8c30-4e9b-91f3-71e57d833154",
+        "name": "Refrigerante lata 350ml"
+      },
+      {
+        "id": "6771401a-95c5-4b4f-a700-dbccd44243c9",
+        "name": "Suco de laranja 500ml"
+      },
+      {
+        "id": "29361451-1a6a-4829-ae8f-9aa593c8451d",
+        "name": "Suco de limão 500ml"
+      },
+      {
+        "id": "5aa94adc-4bb5-4338-aff9-afb17991a680",
+        "name": "Anéis de cebola"
+      },
+      {
+        "id": "21ddd130-6bc7-4927-abb8-12cc7e96eb57",
+        "name": "Arroz branco extra"
+      },
+      {
+        "id": "8169117e-69ff-4dff-9d47-738d0f180a8d",
+        "name": "Batata rústica com ervas"
+      },
+      {
+        "id": "d61b9858-363f-4616-8828-93140f511586",
+        "name": "Bolinho de peixe"
+      },
+      {
+        "id": "ecec730d-51be-4813-a99f-a80e7cea3394",
+        "name": "Caldinho de peixe"
+      },
+      {
+        "id": "bf3448ea-d648-469b-a2d6-24c5e41f96a0",
+        "name": "Caldo de camarão"
+      },
+      {
+        "id": "c0f4b33d-c21a-41df-8673-3f8ace85689e",
+        "name": "Camarão ao alho e óleo"
+      },
+      {
+        "id": "be6ff83f-38c4-434d-822d-097bb576b4ac",
+        "name": "Farofa crocante"
+      },
+      {
+        "id": "a5a31554-fbdb-4307-9c17-19595796756c",
+        "name": "Pirão da casa"
+      },
+      {
+        "id": "d8ebfa17-526b-4b73-bc0e-b88f556696e0",
+        "name": "Porção de mandioca frita"
+      },
+      {
+        "id": "0e999d96-72b2-490f-8d5c-1a3306bfd726",
+        "name": "Salada tropical"
+      },
+      {
+        "id": "f6829a20-adb5-47da-8a09-13fa43424b83",
+        "name": "Traíra frita"
+      },
+      {
+        "id": "7753f678-7677-4bbc-b305-46a3b03196d0",
+        "name": "Banana caramelizada"
+      },
+      {
+        "id": "89a854b0-a21d-42ec-a439-e6bca59e002d",
+        "name": "Brownie com sorvete"
+      },
+      {
+        "id": "b121b1b0-4403-43ab-9340-700b81f82250",
+        "name": "Mousse de chocolate"
+      },
+      {
+        "id": "20448447-e596-423c-89fe-069b024ede66",
+        "name": "Torta de limão"
+      }
+    ],
+    "halfAndHalfPrice": {
+      "base": 32,
+      "sizeDelta": 24,
+      "sizeMultiplier": 1.5,
+      "flavorExtraMax": 18,
+      "total": 83,
+      "thirdFlavorReplacementTotal": 80
+    },
+    "builderSnapshot": "- link \"Pular para o conteúdo\":\n  - /url: \"#conteudo-principal\"\n- main:\n  - button \"Voltar ao cardápio\":\n  - heading \"Monte Travessa de peixe meio a meio\" [level=1]\n  - paragraph: Meio a meio · vale o preço da metade mais cara\n  - generic: TG\n  - generic: SG\n  - paragraph: Tilápia grelhada + Salmão grelhado\n  - group \"Design · Tamanho da montagem Pronto\":\n    - strong: Design · Tamanho da montagem\n    - generic: Pronto\n    - paragraph: Escolha 1\n    - radio \"Individual R$ 32,00\"\n    - strong: Individual\n    - generic: R$ 32,00\n    - radio \"Para compartilhar R$ 56,00\" [checked]\n    - strong: Para compartilhar\n    - generic: R$ 56,00\n    - radio \"Família R$ 80,00\"\n    - strong: Família\n    - generic: R$ 80,00\n  - group \"Design · Sabores de peixe 2/2\":\n    - strong: Design · Sabores de peixe\n    - generic: 2/2\n    - paragraph: Escolha de 1 a 2\n    - paragraph: Ao escolher uma terceira opção, ela substitui a 2ª metade.\n    - button \"Tilápia grelhada Sem acréscimo 1ª metade\" [pressed]:\n      - generic: TG\n      - strong: Tilápia grelhada\n      - generic: Sem acréscimo\n      - generic: 1ª metade\n    - button \"Tilápia empanada + R$ 6,00\":\n      - generic: TE\n      - strong: Tilápia empanada\n      - generic: + R$ 6,00\n    - button \"Salmão grelhado + R$ 27,00 2ª metade\" [active] [pressed]:\n      - generic: SG\n      - strong: Salmão grelhado\n      - generic: + R$ 27,00\n      - generic: 2ª metade\n    - button \"Peixe ao molho de camarão + R$ 24,00\":\n      - generic: PA\n      - strong: Peixe ao molho de camarão\n      - generic: + R$ 24,00\n    - button \"Peixe à parmegiana + R$ 12,00\":\n      - generic: PÀ\n      - strong: Peixe à parmegiana\n      - generic: + R$ 12,00\n    - button \"Peixe com alho e manteiga + R$ 9,00\":\n      - generic: PC\n      - strong: Peixe com alho e manteiga\n      - generic: + R$ 9,00\n  - button \"Adicionar R$ 83,00\":\n    - generic: Adicionar\n    - strong:\n      - generic: R\n      - generic: $\n      - generic: \"8\"\n      - generic: \"3\"\n      - generic: \",\"\n      - generic: \"0\"\n      - generic: \"0\"\n      - generic: R$ 83,00\n- status",
+    "clubArtLoaded": true,
+    "allEightBuilders": [
+      {
+        "name": "Travessa de peixe meio a meio",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de peixe 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      },
+      {
+        "name": "Travessa premium de peixe",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de peixe 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      },
+      {
+        "name": "Dueto de petiscos",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de petiscos 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      },
+      {
+        "name": "Festival de petiscos meio a meio",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de petiscos 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      },
+      {
+        "name": "Moqueca meio a meio",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de moqueca 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      },
+      {
+        "name": "Moqueca especial do mar",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de moqueca 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      },
+      {
+        "name": "Pizza meio a meio da casa",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de pizza 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      },
+      {
+        "name": "Pizza especial meio a meio",
+        "groups": [
+          "  - group \"Design · Tamanho da montagem Obrigatório\":",
+          "  - group \"Design · Sabores de pizza 0/2\":"
+        ],
+        "sizeOptions": 3,
+        "initialAddDisabled": true
+      }
+    ]
+  },
+  "limitations": [
+    "No payment or order submitted",
+    "Primary-origin authenticated checkout not exercised by this read-only mirror proof"
+  ]
+}

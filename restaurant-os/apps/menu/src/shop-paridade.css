@@ -914,7 +914,11 @@ a.shop-skip {
     box-shadow: inset 0 0 0 1.5px var(--ros-brand-action);
   }
 
+  /* "2 ·" NUMA LINHA SO (R5, quirk do 1j no desktop): o `display: grid` de
+     shop-rodada2.css fazia do ` ·` do ::after um segundo item da grade, e o
+     numero ficava em cima do ponto. Em linha, os dois andam juntos. */
   .shop-co__stepnum {
+    display: inline;
     width: auto;
     height: auto;
     background: transparent;

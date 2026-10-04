@@ -1,0 +1,161 @@
+{
+  "at": "2026-10-01T10:44:26.292Z",
+  "version": "1.162.0",
+  "network": "isolated user+network namespace, metrics/version check off, local rules only",
+  "cases": [
+    {
+      "kind": "positive",
+      "exit": 1,
+      "error": null,
+      "scannedPaths": [
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx"
+      ],
+      "findings": [
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.javascript.no-dynamic-code-evaluation",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 4,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.javascript.no-dynamic-code-evaluation",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 5,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.web.no-untrusted-html-sinks",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 6,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.web.no-untrusted-html-sinks",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 7,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.react.no-dangerously-set-inner-html",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 8,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.node.no-disabled-tls-verification",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 11,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.node.no-disabled-tls-verification",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 12,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.node.no-child-process-exec",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 13,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.node.no-child-process-exec",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 14,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "mnt.c.Users.Luiz.Documents.Codex.2026-09-30.use-the-claude-design-mcp-https.work.repair-final-release.ui-round4.security-final3.mawall.node.no-child-process-shell",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/positive.tsx",
+          "line": 15,
+          "severity": "ERROR"
+        }
+      ],
+      "errors": [],
+      "matchedRuleCount": 6,
+      "passed": true,
+      "stderrBytes": 591,
+      "stderrSha256": "10ebc4b0a4054499058b64936b8e4af92988ba54953b02e6778b47ec74f8aecf"
+    },
+    {
+      "kind": "negative",
+      "exit": 0,
+      "error": null,
+      "scannedPaths": [
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/fixtures/negative.tsx"
+      ],
+      "findings": [],
+      "errors": [],
+      "matchedRuleCount": 0,
+      "passed": true,
+      "stderrBytes": 588,
+      "stderrSha256": "872ac4fbe68b4edf953c10064e4ad884631a512435b3a11d891a596e702ddbf9"
+    },
+    {
+      "kind": "source",
+      "exit": 0,
+      "error": null,
+      "scannedPaths": [
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/App.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/api.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/bank-confirmation.behavior.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/banner-carousel.behavior.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/checkout-experience.behavior.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/components/BannerCarousel.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/components/CheckoutPrivacyNotice.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/components/CheckoutReview.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/components/HomeContent.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/components/LoyaltyTeaser.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/components/PaymentApproved.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/components/StoryViewer.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/home-presentation.behavior.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/loyalty-teaser.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/loyalty-teaser.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/screens/TableCheckoutScreen.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/state/table-order.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/state/table-order.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/stories.behavior.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/strings-table.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/menu/src/table-checkout.behavior.test.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/menu/ProductInspector.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/modifiers/ProductModifierGroupsPanel.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/modifiers/product-builder-groups.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/settings/SettingsCenter.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/settings/StorefrontClubTeaserEditor.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/settings/StorefrontPanel.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/components/settings/storefront-workspace-layout.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/i18n/locales/en-US.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/i18n/locales/pt-BR.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/lib/api.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/lib/product-modifier-linkage.behavior.test.mjs",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/lib/storefront-club-teaser.behavior.test.mjs",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/lib/storefront-setup.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/lib/storefront-v5.behavior.test.mjs",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/apps/web/src/lib/storefront-workspace.behavior.test.mjs",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/database/onda3-schema-preflight.spec.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/database/onda3-schema-preflight.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/dto/loyalty-teaser.dto.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/dto/update-storefront.dto.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/public-store-vitrine.service.spec.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/public-store-vitrine.service.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/public-store.controller.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/public-store.integration.spec.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/storefront-admin-v5.spec.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/storefront-admin.service.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.spec.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.ts",
+        "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/ui-round4/security-final3/source/restaurant-os/services/api/src/public-store/tables/table-qr.integration.spec.ts"
+      ],
+      "findings": [],
+      "errors": [],
+      "matchedRuleCount": 0,
+      "passed": true,
+      "stderrBytes": 1368,
+      "stderrSha256": "5a4668f2ba5c8a0d4db8fe98885559f9718e850abbb8a11918f6ce898e749d09"
+    }
+  ]
+}

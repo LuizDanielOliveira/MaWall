@@ -1,0 +1,74 @@
+{
+  "checkedAt": "2026-10-01T10:03:20.102Z",
+  "snapshot": "0538fa9a2c7d806c2dd1bee0ca81dc7c5f38002bc8f2c2c05e8dfca4c47cc5a2",
+  "changed": [
+    "restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx",
+    "restaurant-os/apps/web/src/lib/storefront-workspace.behavior.test.mjs"
+  ],
+  "snapshotStable": true,
+  "indexUnchanged": true,
+  "pathSetStable": true,
+  "rulesUnchanged": true,
+  "workflowUnchanged": true,
+  "headUnchanged": true,
+  "scannerUnchanged": true,
+  "semgrepCoverage": {
+    "expected": 49,
+    "covered": 49,
+    "missing": [],
+    "notSemgrepLanguages": [
+      {
+        "path": "restaurant-os/apps/menu/src/shop-approval-motion.css",
+        "bytes": 901
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-checkout-privacy.css",
+        "bytes": 978
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-loyalty-teaser.css",
+        "bytes": 2445
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-stories.css",
+        "bytes": 6806
+      },
+      {
+        "path": "restaurant-os/apps/menu/src/shop-table.css",
+        "bytes": 7052
+      },
+      {
+        "path": "restaurant-os/apps/web/public/assets/club-rewards-v1.webp",
+        "bytes": 43900
+      },
+      {
+        "path": "restaurant-os/apps/web/src/components/modifiers/product-modifier-groups.css",
+        "bytes": 1268
+      },
+      {
+        "path": "restaurant-os/apps/web/src/components/settings/storefront-club-teaser.css",
+        "bytes": 1794
+      },
+      {
+        "path": "restaurant-os/apps/web/src/components/settings/storefront-workspace.css",
+        "bytes": 10101
+      },
+      {
+        "path": "restaurant-os/services/api/prisma/migrations/20261001010000_loyalty_teaser_presentation/migration.sql",
+        "bytes": 438
+      },
+      {
+        "path": "restaurant-os/services/api/prisma/schema.prisma",
+        "bytes": 385069
+      }
+    ]
+  },
+  "secretsScope": {
+    "inputFiles": 60,
+    "inputBytes": 2437012,
+    "scope": "Entire isolated snapshot directory; TruffleHog content support applies. Binary artwork is byte-hashed, not OCR-certified; no Git history or dependency audit."
+  },
+  "allSemgrepCasesPass": true,
+  "allSecretCasesPass": true,
+  "passed": false
+}

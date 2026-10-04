@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+ok 1 - conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+  ---
+  duration_ms: 247.7715
+  type: 'test'
+  ...
+# Subtest: conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+ok 2 - conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+  ---
+  duration_ms: 107.6931
+  type: 'test'
+  ...
+# Subtest: restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+ok 3 - restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+  ---
+  duration_ms: 238.3807
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 4 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 141.9484
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco, observação e agendamento em memória
+ok 5 - voltar do endereço preserva forma, troco, observação e agendamento em memória
+  ---
+  duration_ms: 395.5823
+  type: 'test'
+  ...
+# Subtest: entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+ok 6 - entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+  ---
+  duration_ms: 124.4501
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 7 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 569.4022
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 8 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 119.1528
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4569.7972

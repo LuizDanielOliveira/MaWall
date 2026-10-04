@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+ok 1 - restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+  ---
+  duration_ms: 212.9649
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3125.3494

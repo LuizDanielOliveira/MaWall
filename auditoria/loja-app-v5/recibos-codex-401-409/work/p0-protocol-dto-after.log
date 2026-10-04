@@ -1,0 +1,6 @@
+
+Test Suites: 5 passed, 5 total
+Tests:       115 passed, 115 total
+Snapshots:   0 total
+Time:        5.088 s, estimated 15 s
+Ran all test suites within paths "src/public-store/public-order-protocol-http.spec.ts", "src/public-store/public-store.controller.contract.spec.ts", "src/public-store/public-order-context.spec.ts", "src/public-store/public-tracking-view.spec.ts", "src/public-store/payment-rail-freeze.spec.ts".

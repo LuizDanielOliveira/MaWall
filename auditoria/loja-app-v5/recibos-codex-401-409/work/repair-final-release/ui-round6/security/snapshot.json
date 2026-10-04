@@ -1,0 +1,58 @@
+{
+  "createdAt": "2026-10-01T12:50:18.102Z",
+  "head": "7078515e6621347068eb719ffef06ce1af563a75",
+  "branch": "feat/loja-app-v5",
+  "scope": "Exact eight-file Round6 scope: seven tracked files plus one explicitly reviewed new AuthProvider regression test; no historical artifacts, index mutation or Git history scan",
+  "count": 8,
+  "entries": [
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "bytes": 153148,
+      "sha256": "7316078f0a0f0f3bc26d41622f2f3b3566c5b22ebb3ba735ea9f9b865bc8bec7"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+      "bytes": 6837,
+      "sha256": "b478439fec9c0a80c2f838efce2814dbf7963f8774648bab54bb038f96898ad3"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CartLines.tsx",
+      "bytes": 3339,
+      "sha256": "18857a97675dbf6a62b064397b949c14f8d50d27ed7c01a2b8c9f2fa33ce46a3"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+      "bytes": 8815,
+      "sha256": "8f8da13572b59709b49c0bfe7fec453c63b4ddc7add19bb4cd1c1d64a260818e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+      "bytes": 3963,
+      "sha256": "5063b4bc5e81171d4c5bda60e58812c6816fdb41f9608de6f41ca5b100cc8bac"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/auth/auth-context.tsx",
+      "bytes": 21458,
+      "sha256": "347ef04882b9e48daf4afb2026df2ddce6a476e6bbc4c61af7de9061659b312c"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+      "bytes": 13988,
+      "sha256": "71ac1c6d934479efdc0da9edcb62c6f5f520cab279c1459540c9577f79226981"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "bytes": 15361,
+      "sha256": "4b0a7b727cd0f91d8f58f3bf564d9c977f7ded56964eddb4ff08929fda709b36"
+    }
+  ],
+  "rulesSha256": "4634c84aa3db2781183fb0582c432d1afd1958790ebcbdbe1e1af0395751802e",
+  "workflowSha256": "5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d",
+  "indexSha256": "1ee96e5e4c56d53c112b88a3b3f7142d6caa30013744ffa942996234c65bd3b2",
+  "contentSetSha256": "a3f61aad73bc3dc68c7fa5c3fdaa2d6971230705156d84ebc28f17e1fe2ef1bf",
+  "trufflehogArchiveSha256": "fded1c139fe4d3872d9fde65e1428d82d5556d655439e82f492d87ae8d846779",
+  "trufflehogBinarySha256": "baad7a377d281e19dd3fff7412b2435f88974b98d36c0a7259d44477b67c0e95",
+  "scannerSha256": "16e572af8040374eb268d240cca1d08427476d1d6faa82a1bd469d5aa8035326",
+  "untrackedCount": 350,
+  "untrackedExcludedCount": 349
+}

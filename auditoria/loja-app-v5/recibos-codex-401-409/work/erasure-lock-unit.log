@@ -1,0 +1,9 @@
+$ jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/customers/data-subject.service.spec.ts" "src/public-store/customer/store-customer-account.service.spec.ts"
+[Nest] 31172  - 30/09/2026, 21:54:45    WARN [StoreCustomerAccountService] {"event":"store_customer_loyalty_summary_failed","detail":"Error"}
+[Nest] 31172  - 30/09/2026, 21:54:45    WARN [StoreCustomerAccountService] {"event":"store_customer_anonymize_failed","detail":"Error"}
+
+Test Suites: 2 passed, 2 total
+Tests:       37 passed, 37 total
+Snapshots:   0 total
+Time:        3.901 s
+Ran all test suites within paths "src/customers/data-subject.service.spec.ts", "src/public-store/customer/store-customer-account.service.spec.ts".

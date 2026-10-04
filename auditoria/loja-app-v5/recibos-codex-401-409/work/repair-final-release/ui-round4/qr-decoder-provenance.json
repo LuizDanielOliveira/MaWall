@@ -1,0 +1,14 @@
+{
+  "status": "PASS_PUBLIC_REGISTRY_INTEGRITY_AND_INSTALLED_MAIN",
+  "package": "jsqr",
+  "version": "1.4.0",
+  "registry": "https://registry.npmjs.org",
+  "repository": "git+https://github.com/cozmo/jsQR.git",
+  "npmIntegrity": "sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==",
+  "installedMainSha256": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859",
+  "installScripts": false,
+  "productionInputs": 0,
+  "productionMutations": 0,
+  "repositorySourceOrLockfileMutation": false,
+  "atUtc": "2026-10-01T11:16:26.517Z"
+}

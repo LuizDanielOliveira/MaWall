@@ -1,0 +1,424 @@
+TAP version 13
+# Subtest: bank challenge exists only while pending and queries never approve a payment
+ok 1 - bank challenge exists only while pending and queries never approve a payment
+  ---
+  duration_ms: 146.7601
+  type: 'test'
+  ...
+# Subtest: approved animation advances once, supports pause for reading and clears its timer
+ok 2 - approved animation advances once, supports pause for reading and clears its timer
+  ---
+  duration_ms: 133.6128
+  type: 'test'
+  ...
+# Subtest: approval keyboard stays in the overlay and Escape only opens tracking
+ok 3 - approval keyboard stays in the overlay and Escape only opens tracking
+  ---
+  duration_ms: 35.6117
+  type: 'test'
+  ...
+# Subtest: banner autoplay moves back and forth, pauses during reading and dragging, and has no visible pause action
+ok 4 - banner autoplay moves back and forth, pauses during reading and dragging, and has no visible pause action
+  ---
+  duration_ms: 345.7567
+  type: 'test'
+  ...
+# Subtest: reduced motion and desktop layouts do not schedule autoplay
+ok 5 - reduced motion and desktop layouts do not schedule autoplay
+  ---
+  duration_ms: 127.96
+  type: 'test'
+  ...
+# Subtest: conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+ok 6 - conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+  ---
+  duration_ms: 369.2294
+  type: 'test'
+  ...
+# Subtest: conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+ok 7 - conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+  ---
+  duration_ms: 189.7718
+  type: 'test'
+  ...
+# Subtest: restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+ok 8 - restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+  ---
+  duration_ms: 286.007
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 9 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 139.9766
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco, observação e agendamento em memória
+ok 10 - voltar do endereço preserva forma, troco, observação e agendamento em memória
+  ---
+  duration_ms: 304.6522
+  type: 'test'
+  ...
+# Subtest: entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+ok 11 - entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+  ---
+  duration_ms: 154.1997
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 12 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 523.0163
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 13 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 110.801
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early and records presentation of the notice without inventing consent
+ok 14 - STEPS never submits early and records presentation of the notice without inventing consent
+  ---
+  duration_ms: 325.1445
+  type: 'test'
+  ...
+# Subtest: required account gates step changes and synthetic submits before any card preparation or order command
+ok 15 - required account gates step changes and synthetic submits before any card preparation or order command
+  ---
+  duration_ms: 141.8278
+  type: 'test'
+  ...
+# Subtest: restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+ok 16 - restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+  ---
+  duration_ms: 138.7262
+  type: 'test'
+  ...
+# Subtest: a phone/password account without a profile name can order without borrowing a device name or inventing consent
+ok 17 - a phone/password account without a profile name can order without borrowing a device name or inventing consent
+  ---
+  duration_ms: 94.6949
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 18 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 513.4885
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 19 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 90.1404
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 20 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 78.8853
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 21 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 125.3668
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 22 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 30.4688
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 23 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 347.1686
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 24 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 63.9563
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 25 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 194.9675
+  type: 'test'
+  ...
+# Subtest: native Continuar click cannot reuse the node to submit review or retain an old scroll position
+ok 26 - native Continuar click cannot reuse the node to submit review or retain an old scroll position
+  ---
+  duration_ms: 172.1709
+  type: 'test'
+  ...
+# Subtest: erro inesperado ao preparar cartão libera checkout sem enviar pedido
+ok 27 - erro inesperado ao preparar cartão libera checkout sem enviar pedido
+  ---
+  duration_ms: 335.9835
+  type: 'test'
+  ...
+# Subtest: the home cover stays still inside its hero while the page scrolls
+ok 28 - the home cover stays still inside its hero while the page scrolls
+  ---
+  duration_ms: 129.5173
+  type: 'test'
+  ...
+# Subtest: compact home pickup hint keeps its full accessible text and leaves default checkout hints unchanged
+ok 29 - compact home pickup hint keeps its full accessible text and leaves default checkout hints unchanged
+  ---
+  duration_ms: 189.253
+  type: 'test'
+  ...
+# Subtest: home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+ok 30 - home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+  ---
+  duration_ms: 77.1743
+  type: 'test'
+  ...
+# Subtest: closed home separates the real next opening from the heading and schedules only when permitted
+ok 31 - closed home separates the real next opening from the heading and schedules only when permitted
+  ---
+  duration_ms: 282.0731
+  type: 'test'
+  ...
+# Subtest: sem agendamento o corpo continua sendo o de sempre, byte a byte
+ok 32 - sem agendamento o corpo continua sendo o de sempre, byte a byte
+  ---
+  duration_ms: 27.69
+  type: 'test'
+  ...
+# Subtest: com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta
+ok 33 - com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta
+  ---
+  duration_ms: 36.0048
+  type: 'test'
+  ...
+# Subtest: horario impossivel nao atravessa o envio por Enter
+ok 34 - horario impossivel nao atravessa o envio por Enter
+  ---
+  duration_ms: 1.9099
+  type: 'test'
+  ...
+# Subtest: o tombstone guarda o para-quando — e so ele, sem o QR
+ok 35 - o tombstone guarda o para-quando — e so ele, sem o QR
+  ---
+  duration_ms: 3.6952
+  type: 'test'
+  ...
+# Subtest: o tombstone gravado ANTES desta frente continua valendo
+ok 36 - o tombstone gravado ANTES desta frente continua valendo
+  ---
+  duration_ms: 0.602
+  type: 'test'
+  ...
+# Subtest: agendamento corrompido no aparelho nao vira frase — o tombstone e podado
+ok 37 - agendamento corrompido no aparelho nao vira frase — o tombstone e podado
+  ---
+  duration_ms: 0.397
+  type: 'test'
+  ...
+# Subtest: CONTRATO: o campo atravessa a costura que so roda com DOM
+ok 38 - CONTRATO: o campo atravessa a costura que so roda com DOM
+  ---
+  duration_ms: 3.0148
+  type: 'test'
+  ...
+# Subtest: CONTRATO: as TRES paredes da loja fechada cederam ao agendado
+ok 39 - CONTRATO: as TRES paredes da loja fechada cederam ao agendado
+  ---
+  duration_ms: 2.7569
+  type: 'test'
+  ...
+# Subtest: CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
+ok 40 - CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
+  ---
+  duration_ms: 2.3655
+  type: 'test'
+  ...
+# Subtest: slots use published timezone, lead, window and exclude closing instant
+ok 41 - slots use published timezone, lead, window and exclude closing instant
+  ---
+  duration_ms: 42.5688
+  type: 'test'
+  ...
+# Subtest: overnight slots include yesterday's window and deduplicate overlaps
+ok 42 - overnight slots include yesterday's window and deduplicate overlaps
+  ---
+  duration_ms: 9.2645
+  type: 'test'
+  ...
+# Subtest: published 10-minute lead and 14-day horizon are honored, disabled/absent hours invent nothing
+ok 43 - published 10-minute lead and 14-day horizon are honored, disabled/absent hours invent nothing
+  ---
+  duration_ms: 16.2152
+  type: 'test'
+  ...
+# Subtest: DST nonexistent wall slots are excluded instead of silently moved
+ok 44 - DST nonexistent wall slots are excluded instead of silently moved
+  ---
+  duration_ms: 4.8714
+  type: 'test'
+  ...
+# Subtest: membership agrees with published slots, rejects closing/off-grid, includes previous overnight window
+ok 45 - membership agrees with published slots, rejects closing/off-grid, includes previous overnight window
+  ---
+  duration_ms: 7.6111
+  type: 'test'
+  ...
+# Subtest: final scheduling preflight uses the fresh server clock and rejects malformed dates
+ok 46 - final scheduling preflight uses the fresh server clock and rejects malformed dates
+  ---
+  duration_ms: 3.1131
+  type: 'test'
+  ...
+# Subtest: invalid calendar days and nonexistent DST times never silently become another time
+ok 47 - invalid calendar days and nonexistent DST times never silently become another time
+  ---
+  duration_ms: 39.2445
+  type: 'test'
+  ...
+# Subtest: v5 configured lead and horizon apply to picker and fresh final preflight
+ok 48 - v5 configured lead and horizon apply to picker and fresh final preflight
+  ---
+  duration_ms: 3.052
+  type: 'test'
+  ...
+# Subtest: turning scheduling off blocks scheduled orders but preserves immediate orders
+ok 49 - turning scheduling off blocks scheduled orders but preserves immediate orders
+  ---
+  duration_ms: 0.2525
+  type: 'test'
+  ...
+# Subtest: picker minimum rounds seconds upward instead of offering an already refused minute
+ok 50 - picker minimum rounds seconds upward instead of offering an already refused minute
+  ---
+  duration_ms: 3.4874
+  type: 'test'
+  ...
+# Subtest: a hora de parede vira instante pelo relogio da LOJA
+ok 51 - a hora de parede vira instante pelo relogio da LOJA
+  ---
+  duration_ms: 1.008
+  type: 'test'
+  ...
+# Subtest: o mesmo relogio de parede muda de instante conforme o fuso da filial
+ok 52 - o mesmo relogio de parede muda de instante conforme o fuso da filial
+  ---
+  duration_ms: 1.2021
+  type: 'test'
+  ...
+# Subtest: o horario de verao nao desloca a escolha em uma hora
+ok 53 - o horario de verao nao desloca a escolha em uma hora
+  ---
+  duration_ms: 0.8418
+  type: 'test'
+  ...
+# Subtest: formato que nao e do seletor nao vira horario nenhum
+ok 54 - formato que nao e do seletor nao vira horario nenhum
+  ---
+  duration_ms: 0.6341
+  type: 'test'
+  ...
+# Subtest: o piso de antecedencia e o do servidor, e ele fecha no minuto
+ok 55 - o piso de antecedencia e o do servidor, e ele fecha no minuto
+  ---
+  duration_ms: 6.2761
+  type: 'test'
+  ...
+# Subtest: o teto de dias e o do servidor, e ele fecha no dia
+ok 56 - o teto de dias e o do servidor, e ele fecha no dia
+  ---
+  duration_ms: 1.7571
+  type: 'test'
+  ...
+# Subtest: os limites do seletor sao o piso e o teto, em hora de parede da loja
+ok 57 - os limites do seletor sao o piso e o teto, em hora de parede da loja
+  ---
+  duration_ms: 2.347
+  type: 'test'
+  ...
+# Subtest: a sugestao arredonda o piso para cima, e nunca cai abaixo dele
+ok 58 - a sugestao arredonda o piso para cima, e nunca cai abaixo dele
+  ---
+  duration_ms: 2.1332
+  type: 'test'
+  ...
+# Subtest: com a loja fechada, a sugestao e a ABERTURA e nao o piso de meia hora
+ok 59 - com a loja fechada, a sugestao e a ABERTURA e nao o piso de meia hora
+  ---
+  duration_ms: 5.1549
+  type: 'test'
+  ...
+# Subtest: "hoje" e "amanha" sao do calendario da LOJA, nao do UTC
+ok 60 - "hoje" e "amanha" sao do calendario da LOJA, nao do UTC
+  ---
+  duration_ms: 4.8098
+  type: 'test'
+  ...
+# Subtest: fora de hoje e amanha o dia vem com data — sete dias tem duas sextas
+ok 61 - fora de hoje e amanha o dia vem com data — sete dias tem duas sextas
+  ---
+  duration_ms: 2.2569
+  type: 'test'
+  ...
+# Subtest: agendamento ilegivel nao vira frase nenhuma
+ok 62 - agendamento ilegivel nao vira frase nenhuma
+  ---
+  duration_ms: 0.2622
+  type: 'test'
+  ...
+# Subtest: story opens an accessible isolated layer and its real product CTA closes before navigating
+ok 63 - story opens an accessible isolated layer and its real product CTA closes before navigating
+  ---
+  duration_ms: 709.459
+  type: 'test'
+  ...
+# Subtest: reduced motion starts paused, controls navigate, and invalid targets never become fake actions
+ok 64 - reduced motion starts paused, controls navigate, and invalid targets never become fake actions
+  ---
+  duration_ms: 226.8574
+  type: 'test'
+  ...
+# Subtest: the story timer pauses without losing elapsed time and cancels frames on unmount
+ok 65 - the story timer pauses without losing elapsed time and cancels frames on unmount
+  ---
+  duration_ms: 211.2668
+  type: 'test'
+  ...
+# Subtest: a canceled drag springs back without navigation, and a superseded gesture cannot skip the new story
+ok 66 - a canceled drag springs back without navigation, and a superseded gesture cannot skip the new story
+  ---
+  duration_ms: 268.7812
+  type: 'test'
+  ...
+# Subtest: focusing story actions pauses automatic progress while preserving keyboard navigation
+ok 67 - focusing story actions pauses automatic progress while preserving keyboard navigation
+  ---
+  duration_ms: 132.4552
+  type: 'test'
+  ...
+# Subtest: a story change keeps the dialog and focused controls while only decorative art overlaps
+ok 68 - a story change keeps the dialog and focused controls while only decorative art overlaps
+  ---
+  duration_ms: 167.7241
+  type: 'test'
+  ...
+# Subtest: reduced motion changes stories immediately without retaining the previous artwork
+ok 69 - reduced motion changes stories immediately without retaining the previous artwork
+  ---
+  duration_ms: 124.8603
+  type: 'test'
+  ...
+1..69
+# tests 69
+# suites 0
+# pass 69
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7537.4036

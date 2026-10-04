@@ -1,0 +1,6 @@
+2026-10-03T22:49:51Z
+HTTP/1.1 200 OK
+x-railway-request-id: uzP9u3s4S-q2vbom9o6EoQ
+x-request-id: 363c6787-7b0e-4fc8-8e33-2858bf1ad554
+HTTP 200
+{"releaseSha":"215a0044e9f8d19626a914d364605537f6f93940","traceId":"7a6fc562c7abccf8de1ded1b0ac746b5","message":"","clientIpKindFingerprint":"efa1f375d76194fa51a3556a97e641e61685f914d446979da50a551a4333ffd7","clientIpFamilyFingerprint":"8e38a1ea5c681c8e9a08f1af465f1f07d33d931de8f71af45ecbe957751c9a86","context":"HttpAccess","route":"/api/public/v1/s/:storeSlug","event":"http.request.completed","requestId":"363c6787-7b0e-4fc8-8e33-2858bf1ad554","timestamp":"2026-10-03T22:49:56.926Z","method":"GET","tenantRefRef":"c3a9eda784b87687c9b9db12","level":"info","statusCode":200,"durationMs":48.07,"releaseShaFingerprint":"8e1551fc3744068b40d7cd2cd396a688b8d4f5d2d31c6a750243116cc9d3f601","forwardedHops":2,"peerIpRangeFingerprint":"ed3826bf824954a605ee5145725bf0ac8d63888d3ee75fda6d8f5e9aa66930ad"}

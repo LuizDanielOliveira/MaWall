@@ -1,0 +1,1 @@
+Railway deploy contract passed: release-trigger roster, web/menu/API manifests, backup/watchdog/synthetic crons, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates

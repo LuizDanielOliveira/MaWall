@@ -1,0 +1,45 @@
+{
+  "release": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "environment": "production",
+  "addressDrawer": {
+    "url": "https://pedir.mawall.com.br/pedir/design/endereco",
+    "observedAtUtc": "2026-10-01T02:23:42Z",
+    "viewport": { "width": 390, "height": 844 },
+    "documentScrollWidth": 390,
+    "body": { "top": 179.53125, "bottom": 775, "height": 595.46875, "overflowY": "auto" },
+    "footer": { "top": 775, "bottom": 844, "height": 69, "position": "static" },
+    "overlap": 0,
+    "screenshot": "../repair-public-proof/production-address-footer-390.png",
+    "commercialQuote": "BLOCKED_BY_EXPIRED_SUBSCRIPTION",
+    "orderCreated": false,
+    "paymentSubmitted": false
+  },
+  "passwordAccount": {
+    "tenantSettingSaved": true,
+    "publicCustomerPasswordLogin": true,
+    "publicCustomerOtpLogin": false,
+    "loginFormObserved": true,
+    "observedAtUtc": "2026-10-01T02:23:12Z",
+    "screenshot": "../repair-public-proof/production-phone-password-login-390.png",
+    "credentialCreatedOrEntered": false,
+    "realRegistrationOrAuthenticationProven": false,
+    "recoveryEmailSent": false
+  },
+  "administrativeReactivation": {
+    "accountIsInternalTest": "USER_CONFIRMED",
+    "currentBrowserPermission": "TENANT_ONLY_PLATFORM_RESTRICTED",
+    "status": "DEFERRED_BY_USER",
+    "mutation": false
+  },
+  "preserved": [
+    "User checkout and card tabs and their drafts",
+    "SMS disabled",
+    "Financial tokenization and payment routines",
+    "Existing business configuration and current opening hours"
+  ],
+  "limits": [
+    "No production successful quote after account activation: subscription gate remains closed",
+    "No real Pix, credit card, ACS, saved-card or recovery-email certification",
+    "Geometry of the published address drawer is independently verified from the business gate"
+  ]
+}

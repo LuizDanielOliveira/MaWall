@@ -1,0 +1,20 @@
+[
+  {
+    "gate": "check-tenant-query-scoping",
+    "startedAt": "2026-10-01T06:29:28.8745058Z",
+    "exit": 0,
+    "finishedAt": "2026-10-01T06:29:31.5631526Z"
+  },
+  {
+    "gate": "check-integration-specs-registered",
+    "startedAt": "2026-10-01T06:29:31.5653332Z",
+    "exit": 0,
+    "finishedAt": "2026-10-01T06:29:31.9333581Z"
+  },
+  {
+    "gate": "check-public-store-isolation",
+    "startedAt": "2026-10-01T06:29:31.9336150Z",
+    "exit": 0,
+    "finishedAt": "2026-10-01T06:29:32.8360666Z"
+  }
+]

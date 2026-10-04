@@ -1,0 +1,27 @@
+{
+  "operation": "pause-frontends",
+  "target": null,
+  "startedAt": "2026-10-01T14:11:53.498Z",
+  "mutations": 2,
+  "secretsEmitted": false,
+  "actions": [
+    {
+      "kind": "AUTODEPLOY_UPDATE",
+      "service": "storefront",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "enabled": false,
+      "attemptedAt": "2026-10-01T14:12:08.661Z",
+      "acknowledgedAt": "2026-10-01T14:12:10.326Z"
+    },
+    {
+      "kind": "AUTODEPLOY_UPDATE",
+      "service": "MaWall",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "enabled": false,
+      "attemptedAt": "2026-10-01T14:12:10.326Z",
+      "acknowledgedAt": "2026-10-01T14:12:13.218Z"
+    }
+  ],
+  "status": "PAUSED_CONFIRMED",
+  "finishedAt": "2026-10-01T14:12:23.869Z"
+}

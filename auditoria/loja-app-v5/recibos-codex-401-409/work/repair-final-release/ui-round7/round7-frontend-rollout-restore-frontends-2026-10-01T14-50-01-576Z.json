@@ -1,0 +1,141 @@
+{
+  "operation": "restore-frontends",
+  "startedAt": "2026-10-01T14:50:01.576Z",
+  "mutations": 2,
+  "secretsEmitted": false,
+  "actions": [
+    {
+      "kind": "AUTODEPLOY_UPDATE",
+      "service": "storefront",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "enabled": true,
+      "attemptedAt": "2026-10-01T14:50:14.636Z",
+      "acknowledgedAt": "2026-10-01T14:50:15.814Z"
+    },
+    {
+      "kind": "AUTODEPLOY_UPDATE",
+      "service": "MaWall",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "enabled": true,
+      "attemptedAt": "2026-10-01T14:50:15.814Z",
+      "acknowledgedAt": "2026-10-01T14:50:21.515Z"
+    }
+  ],
+  "status": "ORIGINAL_AUTODEPLOY_RESTORED",
+  "before": {
+    "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "environment": "production",
+    "checkedAt": "2026-10-01T14:50:14.632Z",
+    "services": [
+      {
+        "name": "storefront",
+        "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+        "enabled": false,
+        "canEnable": true,
+        "triggers": [],
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/menu/railway.json",
+        "latestDeployment": {
+          "id": "7422d3ce-ddfe-4c41-be48-5016bee0f1f1",
+          "status": "SUCCESS",
+          "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+          "createdAt": "2026-10-01T14:35:03.632Z"
+        }
+      },
+      {
+        "name": "MaWall",
+        "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+        "enabled": false,
+        "canEnable": true,
+        "triggers": [],
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/railway.json",
+        "latestDeployment": {
+          "id": "d0969510-81d3-4dfd-ba36-4e66ef0f932b",
+          "status": "SUCCESS",
+          "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+          "createdAt": "2026-10-01T14:41:55.432Z"
+        }
+      }
+    ],
+    "api": {
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "de07c201-d4e0-4d5d-8527-47043685f1aa",
+      "status": "SUCCESS",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e"
+    }
+  },
+  "baselineCapturedAt": "2026-10-01T14:12:08.660Z",
+  "after": {
+    "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "environment": "production",
+    "checkedAt": "2026-10-01T14:50:36.711Z",
+    "services": [
+      {
+        "name": "storefront",
+        "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+        "enabled": true,
+        "canEnable": true,
+        "triggers": [
+          {
+            "branch": "main",
+            "checkSuites": false,
+            "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+            "id": "467c524a-e5e4-44e5-96ba-0ec4205d07c4",
+            "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+            "provider": "github",
+            "repository": "LuizDanielOliveira/MaWall",
+            "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156"
+          }
+        ],
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/menu/railway.json",
+        "latestDeployment": {
+          "id": "7422d3ce-ddfe-4c41-be48-5016bee0f1f1",
+          "status": "SUCCESS",
+          "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+          "createdAt": "2026-10-01T14:35:03.632Z"
+        }
+      },
+      {
+        "name": "MaWall",
+        "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+        "enabled": true,
+        "canEnable": true,
+        "triggers": [
+          {
+            "branch": "main",
+            "checkSuites": false,
+            "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+            "id": "38502433-ab84-4d1e-9bca-efb7f864d4cf",
+            "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+            "provider": "github",
+            "repository": "LuizDanielOliveira/MaWall",
+            "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999"
+          }
+        ],
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/railway.json",
+        "latestDeployment": {
+          "id": "d0969510-81d3-4dfd-ba36-4e66ef0f932b",
+          "status": "SUCCESS",
+          "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+          "createdAt": "2026-10-01T14:41:55.432Z"
+        }
+      }
+    ],
+    "api": {
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "de07c201-d4e0-4d5d-8527-47043685f1aa",
+      "status": "SUCCESS",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e"
+    }
+  },
+  "finishedAt": "2026-10-01T14:50:36.711Z"
+}

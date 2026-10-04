@@ -328,35 +328,12 @@ export default {
       dark: "Dark",
       auto: "Automatic",
     },
-    variantHints: {
-      CAPA: "Brand-first home with the branch cover.",
-      PROMO: "Campaign-first home with a compact header.",
-    },
+    // Os `variantHints` e as demais chaves soltas da prévia eram da prévia antiga
+    // (StorefrontPreview e o bloco da vitrine, apagados no #411). Saíram em 03/10
+    // (R5) com prova estática de que nada no código, nos testes ou nos gates os
+    // lia (auditoria/loja-app-v5/correcoes-20261002/r5-repositorio.md).
     preview: {
-      title: "Store preview",
       draft: "Draft",
-      saved: "Saved configuration",
-      hint: "Visual simulation of the entrance. It is not a real order or availability proof. Campaigns and products come from loaded data.",
-      follow: "Follow configuration",
-      phone: "Mobile storefront entrance simulation",
-      status: "Preview",
-      minutes: "min",
-      pickup: "Pickup",
-      delivery: "Delivery",
-      table: "At the table",
-      freeDelivery: "Free delivery above {{amount}}",
-      noBanner: "No published campaign",
-      menu: "Menu",
-      noProducts: "The menu appears here when products can be loaded.",
-      imageFallback:
-        "An image did not load. The store uses artwork or initials as a fallback.",
-      qr: "Store public URL QR code",
-      publicHint: "This QR opens the public storefront. It is not a table QR.",
-      open: "Open store",
-      noSlug:
-        "Create the public address to open the store and generate its QR.",
-      show: "Show preview",
-      hide: "Collapse preview",
       // A previa nova (Onda 1, Agente C) acrescenta as chaves dela aqui dentro.
       ...previewPart.preview,
     },

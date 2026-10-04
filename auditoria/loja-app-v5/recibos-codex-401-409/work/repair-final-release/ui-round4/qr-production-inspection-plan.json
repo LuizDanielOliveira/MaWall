@@ -1,0 +1,42 @@
+{
+  "status": "PASS_LOCAL_VISUAL_DECODER_PREPARATION_PRODUCTION_CONTEXT_PENDING_ROOT_CUA",
+  "scope": "No production QR, browser, order or attendance mutation by this agent. Only public package installation and external local helpers.",
+  "helper": "decode-visible-table-qr.cjs",
+  "exports": ["decodeTableQrPixels(image, options?) -> URL string in RAM", "tableQrSummary(url, options?) -> origin/path/tokenShapeValid/hashPrefix only"],
+  "acceptedPixels": ["Buffer or Uint8Array", "PNG/GIF/JPEG/WebP data URI", "base64 pixels", "MCP ImageContent block"],
+  "testedSyntheticInputs": ["Official qrcode-generator GIF at scale8/margin4", "PNG320px", "PNG200px", "PNG160px", "Foreign URL rejected"],
+  "pixelTransport": "Read the currently visible QR image with documented CUA screenshot or DOM image-src access. Feed its pixels directly to the helper; keep the decoded URL in the CUA runtime and use the documented browser navigation operation. Do not print/write the URL, image data URI, token or decoder result. No React internals, app storage, API shortcut, request interception or external decoder service.",
+  "expectedPublicContext": {"origin": "https://pedir.mawall.com.br", "path": "/pedir/design", "fragmentShape": "#mesa=<43 base64url characters>"},
+  "primaryDocumentation": "https://github.com/cozmo/jsQR",
+  "library": {"name": "jsqr", "version": "1.4.0", "location": "qr-decoder-deps/node_modules/jsqr", "scriptsDisabled": true, "repoSourceOrLockfileChanged": false, "registryProvenanceReceipt": "qr-decoder-provenance.json", "syntheticTestsReceipt": "qr-decoder-local-receipt.json"},
+  "sourceUiFacts": {
+    "qrActions": ["Emitir QR", "Substituir QR", "Imprimir folha A4", "Fechar e esquecer segredo"],
+    "noCopyOrOpenSecretUrlAction": true,
+    "visibleTextUnderQr": "publicLink only; the fragment is encoded in the image",
+    "secretDisplayLifetimeMinutes": 5,
+    "afterPrintAndAuthTransitionClearSecret": true,
+    "displayExpiryDoesNotExpirePrintedQr": true,
+    "qrRotationInvalidatesAllOlderPrints": true
+  },
+  "adminNavigation": {
+    "qrSection": "Configurações -> Loja pública -> Mesas e QR",
+    "fulfillmentSection": "Atendimento -> Pedidos e horários / Agenda e modalidades",
+    "branchToggleLabel": "Aceitar pedidos na mesa",
+    "adminInput": "acceptsTable: true",
+    "storedField": "BranchSettings.publicOrderAcceptsTable",
+    "branchTogglePrerequisite": "At least one active QR in the same tenant/branch; UI and backend both enforce it.",
+    "readiness": "Capacidade e segurança -> Pedido na mesa; release/global PUBLIC_TABLE and usable presential payment policy must also be available. Required online prepayment can block TABLE."
+  },
+  "rootReadOnlyInvariants": [
+    "Confirm the selected tenant/branch and public slug are Design; use each real salon table already listed, never invented IDs or new duplicate tables.",
+    "Final QR list must have Mesa1 through Mesa6, each with one active QR. Compare the safe 12-character hash prefix from tableQrSummary with the active prefix shown for that same label; prefixes should be distinct.",
+    "A first issue uses Emitir QR; an existing active QR uses Substituir QR and explicit official confirmation. Rotation changes its hash and invalidates older sheets. Preserve an existing valid sheet when it is available rather than expecting the hash list to recover its token.",
+    "The QR URL must use the same public store origin/path and a fragment, never query parameters. Public navigation immediately strips that fragment; the active credential stays in a four-hour tab capsule, not durable order history.",
+    "Public capability table and branch fulfillment table must both be available for resolution. Global PUBLIC_TABLE=false or branch acceptsTable=false deliberately gives unavailable context; that does not prove a QR defect.",
+    "With all six tables Livre/no open attendance, a valid QR resolves the exact MesaN label but sessionOpen=false and no authorizing context reference. The UI should ask the waiter to open attendance and prevent submission. An active QR alone does not open a table session.",
+    "Once an actual attendance is opened by salon/waiter, the server context identifies that exact table/session; later close/reopen or QR rotation must be rejected instead of retargeting an old order. Full order-to-bill proof requires a separately authorized production scenario; do not create a test order during this read-only inspection.",
+    "TABLE uses presential payment with the waiter and does not permit scheduling, coupons or online payment in this shared-bill flow."
+  ],
+  "parentReportedStateBeforeAnyRegeneration": {"salonTables": 6, "labels": "Mesa1 through Mesa6", "allStatus": "Livre", "activeQrLabels": ["Mesa1", "Mesa2"], "missingQrCount": 4},
+  "localContractProof": {"receipt": "table-qr-postgres-293.json", "tests": "6/6", "migrationCount": 293, "productionUiProof": false}
+}

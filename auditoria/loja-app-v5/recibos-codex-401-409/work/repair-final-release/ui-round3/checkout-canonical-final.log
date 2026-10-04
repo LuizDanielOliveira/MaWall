@@ -1,0 +1,154 @@
+TAP version 13
+# Subtest: new account gate refuses a new anonymous command while replay preserves the old frozen command
+ok 1 - new account gate refuses a new anonymous command while replay preserves the old frozen command
+  ---
+  duration_ms: 4.7764
+  type: 'test'
+  ...
+# Subtest: delivery re-quote after authentication remains possible when coupons are disabled
+ok 2 - delivery re-quote after authentication remains possible when coupons are disabled
+  ---
+  duration_ms: 9.0544
+  type: 'test'
+  ...
+# Subtest: conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+ok 3 - conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+  ---
+  duration_ms: 320.0584
+  type: 'test'
+  ...
+# Subtest: conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+ok 4 - conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+  ---
+  duration_ms: 142.9387
+  type: 'test'
+  ...
+# Subtest: restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+ok 5 - restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+  ---
+  duration_ms: 255.9409
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 6 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 157.4179
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco, observação e agendamento em memória
+ok 7 - voltar do endereço preserva forma, troco, observação e agendamento em memória
+  ---
+  duration_ms: 302.4399
+  type: 'test'
+  ...
+# Subtest: entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+ok 8 - entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+  ---
+  duration_ms: 151.6194
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 9 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 533.5307
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 10 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 111.8597
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early and records presentation of the notice without inventing consent
+ok 11 - STEPS never submits early and records presentation of the notice without inventing consent
+  ---
+  duration_ms: 371.8484
+  type: 'test'
+  ...
+# Subtest: required account gates step changes and synthetic submits before any card preparation or order command
+ok 12 - required account gates step changes and synthetic submits before any card preparation or order command
+  ---
+  duration_ms: 126.3988
+  type: 'test'
+  ...
+# Subtest: restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+ok 13 - restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+  ---
+  duration_ms: 138.966
+  type: 'test'
+  ...
+# Subtest: a phone/password account without a profile name can order without borrowing a device name or inventing consent
+ok 14 - a phone/password account without a profile name can order without borrowing a device name or inventing consent
+  ---
+  duration_ms: 94.0262
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 15 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 490.7176
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 16 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 92.0716
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 17 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 78.4375
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 18 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 107.698
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 19 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 29.526
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 20 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 394.6415
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 21 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 80.3198
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 22 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 238.7738
+  type: 'test'
+  ...
+# Subtest: native Continuar click cannot reuse the node to submit review or retain an old scroll position
+ok 23 - native Continuar click cannot reuse the node to submit review or retain an old scroll position
+  ---
+  duration_ms: 163.4937
+  type: 'test'
+  ...
+# Subtest: erro inesperado ao preparar cartão libera checkout sem enviar pedido
+ok 24 - erro inesperado ao preparar cartão libera checkout sem enviar pedido
+  ---
+  duration_ms: 277.5415
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6601.2758

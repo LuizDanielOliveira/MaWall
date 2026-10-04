@@ -1,0 +1,154 @@
+rules:
+  - id: mawall.javascript.no-dynamic-code-evaluation
+    message: Dynamic JavaScript evaluation is forbidden; use a typed parser or an explicit dispatcher.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe: CWE-95
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: mawall.web.no-untrusted-html-sinks
+    message: Direct HTML DOM sinks are forbidden; render text or sanitize with an approved policy first.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe: CWE-79
+    pattern-either:
+      - pattern: $NODE.innerHTML = $VALUE
+      - pattern: $NODE.outerHTML = $VALUE
+      - pattern: $NODE.insertAdjacentHTML(...)
+      - pattern: document.write(...)
+      - pattern: document.writeln(...)
+
+  - id: mawall.react.no-dangerously-set-inner-html
+    message: React dangerouslySetInnerHTML is forbidden; render typed content or use an approved sanitizer component.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe: CWE-79
+    pattern-either:
+      - pattern: <$TAG ... dangerouslySetInnerHTML={$VALUE} ... />
+      - pattern: <$TAG ... dangerouslySetInnerHTML={$VALUE} ... >...</$TAG>
+
+  - id: mawall.node.no-disabled-tls-verification
+    message: TLS certificate verification cannot be disabled.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe: CWE-295
+    pattern-either:
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: |
+          {
+            ...,
+            rejectUnauthorized: false,
+            ...
+          }
+
+  - id: mawall.node.no-child-process-shell
+    message: Do not invoke child processes through a shell; pass an executable and argument array.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe: CWE-78
+    pattern: |
+      $SPAWN(..., {
+        ...,
+        shell: true,
+        ...
+      })
+
+  - id: mawall.node.no-child-process-exec
+    message: child_process exec and execSync always invoke a shell; use execFile/spawn with an explicit argument array.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe: CWE-78
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              import { ..., exec, ... } from "node:child_process";
+              ...
+          - pattern: exec(...)
+      - patterns:
+          - pattern-inside: |
+              import { ..., execSync, ... } from "node:child_process";
+              ...
+          - pattern: execSync(...)
+      - patterns:
+          - pattern-inside: |
+              import { ..., exec, ... } from "child_process";
+              ...
+          - pattern: exec(...)
+      - patterns:
+          - pattern-inside: |
+              import { ..., execSync, ... } from "child_process";
+              ...
+          - pattern: execSync(...)
+      - patterns:
+          - pattern-inside: |
+              const { ..., exec, ... } = require("node:child_process");
+              ...
+          - pattern: exec(...)
+      - patterns:
+          - pattern-inside: |
+              const { ..., execSync, ... } = require("node:child_process");
+              ...
+          - pattern: execSync(...)
+      - patterns:
+          - pattern-inside: |
+              const { ..., exec, ... } = require("child_process");
+              ...
+          - pattern: exec(...)
+      - patterns:
+          - pattern-inside: |
+              const { ..., execSync, ... } = require("child_process");
+              ...
+          - pattern: execSync(...)
+      - pattern: require("node:child_process").exec(...)
+      - pattern: require("node:child_process").execSync(...)
+      - pattern: require("child_process").exec(...)
+      - pattern: require("child_process").execSync(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import * as $CP from "node:child_process";
+                  ...
+              - pattern-inside: |
+                  import * as $CP from "child_process";
+                  ...
+              - pattern-inside: |
+                  const $CP = require("node:child_process");
+                  ...
+              - pattern-inside: |
+                  const $CP = require("child_process");
+                  ...
+          - pattern-either:
+              - pattern: $CP.exec(...)
+              - pattern: $CP.execSync(...)

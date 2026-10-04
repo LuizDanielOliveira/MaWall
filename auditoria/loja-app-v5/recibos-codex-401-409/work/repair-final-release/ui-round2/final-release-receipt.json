@@ -1,0 +1,46 @@
+{
+  "at": "2026-10-01T05:49:43.1940063Z",
+  "status": "UI_IMPLEMENTED_MERGED_DEPLOYED_AND_BROWSER_VERIFIED",
+  "primaryRequest": "Home address must occupy exactly one line",
+  "primaryRequestVerified": true,
+  "pullRequest": "https://github.com/LuizDanielOliveira/MaWall/pull/404",
+  "commit": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "repository": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall",
+  "branch": "feat/loja-app-v5",
+  "changedFiles": 36,
+  "preservedUntrackedFiles": 349,
+  "sourceSecuritySnapshot": "cf8a2bfb1a7fa44bc1d99e463ca0b08653648977be96930c74e0d88774e5c7dc",
+  "localChecks": [
+    "build-final4.log: PASS",
+    "candidate-final4-tests.log: 39/39 PASS",
+    "typecheck and focused account/checkout/stories checks: PASS",
+    "security-final4: 27 TS/TSX SAST, 36-file secret scan and canaries PASS"
+  ],
+  "deployment": "Storefront SUCCESS; public version matches commit; API, four workers and web preserve f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "productionBrowserProof": "production-browser-proof.json",
+  "watchdog": {
+    "versionId": "68c0d5fb-0111-4700-a0e6-b7b3ed4cce80",
+    "retagStartedAt": "2026-10-01T05:07:29.662Z",
+    "partialRosterAccepted": true,
+    "apiAndMenuProbeRecoveryAt": "2026-10-01T05:16:05.049Z",
+    "directApiVersionHttp": 200,
+    "directApiVersionMs": 293,
+    "directApiFleetHttp": 200,
+    "directApiFleetMs": 309,
+    "strictPostRetagGate": "PASS_CURRENT_RELEASE_PROBES_OBSERVED",
+    "forceRefreshOrTimeoutChange": false,
+    "directAdminVersionHttp": 200,
+    "directAdminVersionMs": 400,
+    "gateReceipt": "watchdog-final-normal-window-2026-10-01T05-47-09-997Z.json",
+    "gateObservedAt": "2026-10-01T05:47:09.998Z"
+  },
+  "outstandingEvidence": [
+    "Real PSP/card/bank/3DS payment and authenticated customer lifecycle not repeated in production this round",
+    "Physical device performance not certified"
+  ],
+  "maintainedDeferrals": [
+    "SMS disabled",
+    "Wallet pilot disabled pending provider proof",
+    "TABLE pilot disabled"
+  ]
+}

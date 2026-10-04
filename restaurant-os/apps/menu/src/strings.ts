@@ -615,22 +615,35 @@ export const t = {
       "Ele ainda não foi enviado para preparo; dá para cancelar este pedido.",
     awaitingUnknownPaymentBody:
       "Pedido salvo, aguardando a confirmação do pagamento. Veja abaixo.",
+    /*
+     * O AVISO DO TOPO EM 2 LINHAS (onda R5, achado A1 da galeria final).
+     * Estes corpos so aparecem no aviso que desce quando o pedido anda
+     * (`NotificationBanner`: titulo em negrito + esta linha), numa coluna de
+     * ~192 px a 360 px. "O pedido esta a caminho do endereco que voce
+     * informou." dava titulo + 2 linhas = 3, contra a regra do dono (no
+     * maximo 2). Cada linha agora cabe numa so a 360 px — a guarda
+     * `aviso-*` de `check-menu-browser-quality.mjs` mede cada etapa. Valem
+     * tambem para a mesa (o titulo da mesa vem de `orderServiceTitle`), por
+     * isso nenhuma fala de "entrega" fora da etapa de entrega.
+     */
     acceptedTitle: "Pedido aceito",
-    acceptedBody: "A loja confirmou e vai começar o preparo.",
+    acceptedBody: "A loja confirmou.",
     // A jornada que o ticket público passou a acompanhar. Antes destas frases a
     // tela parava em "aceito" e o cliente ligava para perguntar se já tinha
     // saído — o passo mais ligado para a loja não tinha resposta na tela.
     preparingTitle: "Em preparo",
-    preparingBody: "A cozinha está preparando seu pedido.",
+    preparingBody: "A cozinha já começou.",
     readyTitle: "Pedido pronto",
-    readyBody: "Saiu da cozinha e vai para a entrega.",
+    readyBody: "Já saiu da cozinha.",
     readyPickupTitle: "Pronto para retirar",
     readyPickupBody: "Pode buscar no balcão.",
     dispatchedTitle: "Saiu para entrega",
-    dispatchedBody: "O pedido está a caminho do endereço que você informou.",
+    dispatchedBody: "A caminho do seu endereço.",
     deliveredTitle: "Pedido entregue",
-    deliveredBody:
-      "Se algo não chegou como você pediu, fale com o restaurante.",
+    // "Bom apetite!" e a fala do desenho aprovado ("Pedido entregue. Bom
+    // apetite!"). "Algo errado? Fale com a loja." dava 3 linhas a 360 px; o
+    // caminho para reclamar continua no rodape (contato ou avaliacao).
+    deliveredBody: "Bom apetite!",
     rejectedTitle: "A loja não pôde aceitar",
     rejectedBody: "Nada foi cobrado. Fale com o restaurante para entender.",
     // Cancelado depois do aceite. Nada de "nada foi cobrado" aqui: no
@@ -638,7 +651,13 @@ export const t = {
     // não afirma o que não sabe.
     cancelledTitle: "O pedido foi cancelado",
     cancelledBody: "Fale com o restaurante para entender e resolver.",
-    expiredTitle: "O pedido expirou sem resposta",
+    // Titulo curto (R5, A1): "O pedido expirou sem resposta" quebrava em 2
+    // linhas no aviso do topo e, com o corpo, passava de 2. NEUTRO de proposito
+    // (revisao de pagamento da R5, N1): o ticket com Pix NAO pago tambem expira
+    // em 6 h, e a loja nunca o recebeu — "Sem resposta da loja" punha na conta
+    // dela um silencio que nao era dela. E o texto que ja estava no ar, sem o
+    // "sem resposta". O desfecho fica no corpo, abaixo.
+    expiredTitle: "O pedido expirou",
     expiredBody: "Nada foi cobrado. Se ainda quiser, faça um novo pedido.",
     // Reabrir o link busca o pedido no servidor: existe um instante entre
     // abrir a página e a resposta chegar, e ele precisa dizer o que está

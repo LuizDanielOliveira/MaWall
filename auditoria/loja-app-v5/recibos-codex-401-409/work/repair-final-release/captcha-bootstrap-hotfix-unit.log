@@ -1,0 +1,7 @@
+$ jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/antifraud/captcha.config.spec.ts" "src/antifraud/captcha.service.spec.ts" "src/grafo-de-injecao.spec.ts"
+
+Test Suites: 3 passed, 3 total
+Tests:       61 passed, 61 total
+Snapshots:   0 total
+Time:        17.557 s
+Ran all test suites within paths "src/antifraud/captcha.config.spec.ts", "src/antifraud/captcha.service.spec.ts", "src/grafo-de-injecao.spec.ts".

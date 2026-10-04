@@ -1,0 +1,318 @@
+{
+  "version": 1,
+  "round": 7,
+  "status": "FECHAMENTO_PUBLICACAO",
+  "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "generatedAt": "2026-10-01T15:04:57.805Z",
+  "sourceFreeze": {
+    "count": 9,
+    "snapshotDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    }
+  },
+  "schemaContract": {
+    "count": 293,
+    "head": "20261001010000_loyalty_teaser_presentation",
+    "fingerprint": "sha256:d15736d98c1dd728",
+    "reviewedRequiredMigrationChecksumsConfirmed": true,
+    "databaseTotalMigrationCount": null
+  },
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "de07c201-d4e0-4d5d-8527-47043685f1aa",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "deploymentId": "d103a3cf-8f14-4594-8b95-756e5773aa67",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "deploymentId": "d2f9be62-aa3a-4632-a2f5-ace044cf9cd3",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "deploymentId": "a8a4644e-8f21-4b9c-bf84-00b78b3b6c74",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "deploymentId": "fce11d38-cda0-4e03-903e-e42f171185fc",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "deploymentId": "7422d3ce-ddfe-4c41-be48-5016bee0f1f1",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS"
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "deploymentId": "d0969510-81d3-4dfd-ba36-4e66ef0f932b",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS"
+    }
+  ],
+  "verifiedAt": "2026-10-01T14:48:50.138Z",
+  "autodeploy": {
+    "storefront": true,
+    "web": true,
+    "restoredAt": "2026-10-01T14:50:36.712Z",
+    "originalBaseline": "round7-frontend-autodeploy-baseline.json"
+  },
+  "watchdog": {
+    "versionId": "2b6f71ad-e7b2-424a-b5dd-bad53959ad7a",
+    "retaggedAt": "2026-10-01T14:52:05.452Z",
+    "keepVarsPreserved": true,
+    "roster": {
+      "restaurant-os-api": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "restaurant-os-web": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "restaurant-os-menu": "6a7196bd15751b1eb2f25e16455ac6a64faf264e"
+    },
+    "observedAt": "2026-10-01T15:02:34.881Z",
+    "observations": [
+      {
+        "key": "release:production:first-seen",
+        "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "firstSeenAt": "2026-10-01T14:50:27.908Z",
+        "services": {
+          "restaurant-os-api": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+          "restaurant-os-web": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+          "restaurant-os-menu": "6a7196bd15751b1eb2f25e16455ac6a64faf264e"
+        },
+        "currentRoster": true,
+        "afterRetag": false,
+        "transitionWindowOpen": true,
+        "passed": true,
+        "version": 3,
+        "proofRole": "PERSISTENT_RELEASE_ROSTER",
+        "timeSemantics": "First-seen belongs to the SHA and remains unchanged when the same SHA is retagged."
+      },
+      {
+        "key": "check:production:api-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T14:50:27.908Z",
+        "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "ageSeconds": 726,
+        "afterRetag": false,
+        "currentIdentity": true,
+        "passed": true,
+        "proofRole": "NATURAL_CRON_PROBE",
+        "afterPublication": true
+      },
+      {
+        "key": "check:production:api-fleet",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T14:50:27.908Z",
+        "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "ageSeconds": 726,
+        "afterRetag": false,
+        "currentIdentity": true,
+        "passed": true,
+        "proofRole": "NATURAL_CRON_PROBE",
+        "afterPublication": true
+      },
+      {
+        "key": "check:production:admin-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T15:00:27.928Z",
+        "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "ageSeconds": 126,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true,
+        "proofRole": "NATURAL_CRON_PROBE",
+        "afterPublication": true
+      },
+      {
+        "key": "check:production:menu-version",
+        "phase": "healthy",
+        "lastObservedAt": "2026-10-01T15:00:27.928Z",
+        "releaseSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "expectedSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "ageSeconds": 126,
+        "afterRetag": true,
+        "currentIdentity": true,
+        "passed": true,
+        "proofRole": "NATURAL_CRON_PROBE",
+        "afterPublication": true
+      }
+    ],
+    "postRetag": {
+      "status": "INCOMPLETE_PERSISTED_OBSERVATIONS_PENDING",
+      "certified": false,
+      "acknowledgedAt": "2026-10-01T14:52:23.445Z",
+      "evidence": "round7-watchdog-readonly-2026-10-01T15-02-34-882Z.json",
+      "pendingChecks": [
+        {
+          "key": "check:production:api-version",
+          "lastObservedAt": "2026-10-01T14:50:27.908Z",
+          "afterRetag": false
+        },
+        {
+          "key": "check:production:api-fleet",
+          "lastObservedAt": "2026-10-01T14:50:27.908Z",
+          "afterRetag": false
+        }
+      ]
+    },
+    "keepVarsEvidence": {
+      "path": "restaurant-os/services/external-watchdog/wrangler.jsonc",
+      "sha256": "fa5e4de380a0df185ab2e9e4d20ac431c6eb8c6757f07a493dcef3d5166ddad2",
+      "producerGuard": "round7-release-executor.cjs source gate requires keep_vars:true under WATCHDOG_CONFIG_IDENTITY_MISMATCH"
+    }
+  },
+  "manualBackendFallbacks": 0,
+  "postMergeOperationalWrites": 5,
+  "secretsEmitted": false,
+  "evidence": [
+    "round7-executor-strict-schema-2026-10-01T14-45-56-875Z.json",
+    "round7-executor-deploy-frontends-2026-10-01T14-41-03-447Z.json",
+    "round7-executor-verify-release-2026-10-01T14-47-23-162Z.json",
+    "round7-executor-restore-frontends-2026-10-01T14-49-02-603Z.json",
+    "round7-executor-retag-watchdog-2026-10-01T14-51-17-502Z.json",
+    "round7-watchdog-publication-readonly-2026-10-01T15-03-18-116Z.json",
+    "round7-executor-read-status-2026-10-01T14-44-36-384Z.json",
+    "round7-watchdog-readonly-2026-10-01T15-02-34-882Z.json",
+    "github-automatic-deployment-status-readback.json",
+    "round7-executor-deploy-frontends-2026-10-01T14-33-58-599Z.json",
+    "round7-executor-read-status-2026-10-01T14-35-39-575Z.json",
+    "root-production-ui-receipt.json"
+  ],
+  "limits": [
+    "This receipt closes publication/schema/runtime/UI and four normal cron probe states observed after all seven target deployments succeeded.",
+    "It does not certify a real Mercado Pago payment, 3DS, physical QR scan, waiter/salon notifications or production account persistence.",
+    "This release changes customer password minimum/count to five-to-128 Unicode codepoints; authenticated/customer browser acceptance is coordinated separately by the parent.",
+    "No manually dispatched or rerun workflows, forced cron, secret rotation or ambiguous mutation retry. Automatic deployment_status startup failures are recorded separately from Railway success.",
+    "This is publication closure, not DEPLOYED_AND_MONITORED after the final Worker retag. API/fleet persisted healthy times may precede that retag because identical healthy states refresh only hourly. No time was advanced or inferred from a scheduled outcome.",
+    "Public password form/copy acceptance comes from the target-bound root UI receipt; no production signup, password change, reset or order was submitted."
+  ],
+  "publication": {
+    "status": "CLOSED",
+    "allSevenTargetSuccessAt": "2026-10-01T14:44:46.754Z",
+    "inventoryEvidence": "round7-executor-read-status-2026-10-01T14-44-36-384Z.json",
+    "normalProbeStateEvidence": "round7-watchdog-publication-readonly-2026-10-01T15-03-18-116Z.json"
+  },
+  "receiptBindings": {
+    "exactFrontendPromotionIds": true,
+    "exactTwoRestoredServiceIds": true,
+    "unchangedSevenDeploymentIds": true,
+    "strictBeforeVerification": true,
+    "verifyRestoreRetagChronology": true,
+    "uniqueRetagWrite": true,
+    "unknownPromotionResolvedByWindowBoundTargetReadback": true,
+    "rootPasswordUiTargetAndPostPromotion": true
+  },
+  "manualActionsDispatched": 0,
+  "githubActions": {
+    "manuallyDispatchedByReleaseTeam": 0,
+    "automaticRunSnapshot": {
+      "evidence": "github-automatic-deployment-status-readback.json",
+      "checkedAt": "2026-10-01T14:54:23.203Z",
+      "fileModifiedAt": "2026-10-01T14:54:23.206Z",
+      "reportedTotal": 13,
+      "recordedRuns": 13,
+      "event": "deployment_status",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "runIds": [
+        36878719757,
+        36878392834,
+        36878204729,
+        36877573107,
+        36876403825,
+        36876371860,
+        36876348695,
+        36876110893,
+        36875550158,
+        36875469406,
+        36875433678,
+        36874843193,
+        36874843317
+      ],
+      "scope": "Dated parent read-only snapshot. It does not claim the final global run total or a successful CI result."
+    }
+  },
+  "frontendPromotions": {
+    "mutations": 2,
+    "frontends": [
+      {
+        "service": "storefront",
+        "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+        "deploymentId": "7422d3ce-ddfe-4c41-be48-5016bee0f1f1",
+        "attemptedAt": "2026-10-01T14:34:47.338Z",
+        "attemptReceipt": "round7-executor-deploy-frontends-2026-10-01T14-33-58-599Z.json",
+        "confirmation": "OBSERVED_AFTER_TIMEOUT",
+        "confirmedAt": "2026-10-01T14:36:09.097Z",
+        "observationReceipt": "round7-executor-read-status-2026-10-01T14-35-39-575Z.json"
+      },
+      {
+        "service": "MaWall",
+        "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+        "deploymentId": "d0969510-81d3-4dfd-ba36-4e66ef0f932b",
+        "attemptedAt": "2026-10-01T14:41:55.076Z",
+        "attemptReceipt": "round7-executor-deploy-frontends-2026-10-01T14-41-03-447Z.json",
+        "confirmation": "ACKNOWLEDGED",
+        "confirmedAt": "2026-10-01T14:42:00.650Z",
+        "observationReceipt": null
+      }
+    ],
+    "evidence": [
+      "round7-executor-deploy-frontends-2026-10-01T14-33-58-599Z.json",
+      "round7-executor-read-status-2026-10-01T14-35-39-575Z.json",
+      "round7-executor-deploy-frontends-2026-10-01T14-41-03-447Z.json"
+    ]
+  },
+  "rootProductionUi": {
+    "receipt": "root-production-ui-receipt.json",
+    "sha256": "30e38bf3157033a24560198e7c24733ac37ffa2e18e490064dd1abce990b66d8",
+    "status": "PASS",
+    "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+    "observedPublicRuntimeSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+    "publicRuntimeCheckedAt": "2026-10-01T14:43:39.634Z",
+    "checkedAt": "2026-10-01T14:45:40.292Z",
+    "scope": "customer-password-only",
+    "passwordMinimum": 5,
+    "passwordMaximum": 128,
+    "noCustomerOrOrderMutations": true,
+    "evidence": [
+      {
+        "path": "round7-public-frontends-readonly-2026-10-01T14-43-40-025Z.json",
+        "bytes": 1099,
+        "sha256": "c9866e8224188cc6fbb0cc7d8e3e1428f829d0abef4066494c41913e8abc6522"
+      },
+      {
+        "path": "signup-password-dom-production.json",
+        "bytes": 562,
+        "sha256": "ccbd74370880bc2d8085ae459b065284024f1c90781cdae3dc5f1e7503c02372"
+      },
+      {
+        "path": "signup-minimum-five-production.png",
+        "bytes": 36674,
+        "sha256": "222abda20b7ae0d8fc642ff21b00c17112cf589a039af5bb2f74764aaeb9387a"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "createdAt": "2026-10-01T11:48:24.029Z",
+  "head": "35d1815fbd537c2f558a7761aa500e244e215344",
+  "branch": "feat/loja-app-v5",
+  "scope": "Exact two tracked working-tree files: responsive inspector CSS and release marker Markdown. No JavaScript changed; no historical artifacts, index mutation or Git history scan",
+  "count": 2,
+  "entries": [
+    {
+      "path": "restaurant-os/apps/web/src/components/menu/menu-workspace.css",
+      "bytes": 37387,
+      "sha256": "604ca2f7f58407ea29c68d72bfae96c01a8de5511087ccbf1cf8310a3e02b220"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "bytes": 15003,
+      "sha256": "d9a4934496fdaaa7d97c69bf45561f6ff627a79e4c53b9b63a746f95ecf15720"
+    }
+  ],
+  "rulesSha256": "4634c84aa3db2781183fb0582c432d1afd1958790ebcbdbe1e1af0395751802e",
+  "workflowSha256": "5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d",
+  "indexSha256": "594c1b7ef25aaeb72d573424740f01eed99d4b4a0587c0726cfb36fb11f14ce4",
+  "contentSetSha256": "fa8731b9036872186ab0e0c2aca8e3f9ec2353676ebdb446e115769a5c120b76",
+  "trufflehogArchiveSha256": "fded1c139fe4d3872d9fde65e1428d82d5556d655439e82f492d87ae8d846779",
+  "trufflehogBinarySha256": "baad7a377d281e19dd3fff7412b2435f88974b98d36c0a7259d44477b67c0e95",
+  "scannerSha256": "3ebbd34ef5914f4b2a989388dc9703e86531861a645d4a3f7ea46efd4b05a07a",
+  "untrackedCount": 349,
+  "untrackedExcludedCount": 349
+}

@@ -1,0 +1,4 @@
+[public-store] autoteste do gate: 32 casos OK (inclui a leitura cross-tenant que a versao anterior aprovava).
+
+[public-store] 85 arquivos, 338 queries analisadas, 0 violacoes, 6 varredura(s) global(is) autorizada(s), 53 leitura(s) de tenant inteiro autorizada(s).
+[public-store] OK — baseline zero mantido.

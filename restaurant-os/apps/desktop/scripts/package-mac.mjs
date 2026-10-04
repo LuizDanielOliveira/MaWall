@@ -13,8 +13,10 @@
 // do contêiner, montado, assinado e zipado lá; só os zips prontos saem para dist/.
 //
 // No contêiner (node:22-bookworm fixado por digest), em ordem:
-//   1. npm instala só electron-builder e electron nas versões do package.json, sem o binário
-//      Linux do Electron (ELECTRON_SKIP_BINARY_DOWNLOAD);
+//   1. `npm ci` instala electron-builder e electron pelo package-lock.json versionado em
+//      build/mac-builder/ (as versões repetem as do package.json; a árvore inteira, com
+//      integridade de cada pacote, fica fixada), sem o binário Linux do Electron
+//      (ELECTRON_SKIP_BINARY_DOWNLOAD);
 //   2. electron-builder monta os dois .app e grava os fuses (baixa os zips darwin oficiais do
 //      Electron dos releases do GitHub);
 //   3. rcodesign (versão e SHA-256 fixados aqui e conferidos com o checksum publicado no
@@ -26,8 +28,9 @@
 //      rcodesign verify só pode tropeçar no CMS vazio) e da arquitetura certa, CodeResources
 //      batendo arquivo a arquivo, Info.plist, integridade do app.asar e fuses. Num Mac, uma assinatura quebrada no chip Apple vira "MaWall está danificado",
 //      sem "Abrir Mesmo Assim"; por isso nada sai daqui sem essas provas.
-// Downloads, e só eles: a imagem, os pacotes npm das duas ferramentas, os zips darwin do
-// Electron e o rcodesign. O volume Docker mawall-desktop-mac-cache guarda os três últimos.
+// Downloads, e só eles: a imagem, os pacotes npm listados no package-lock.json, os zips
+// darwin do Electron e o rcodesign. O volume Docker mawall-desktop-mac-cache guarda os três
+// últimos.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -41,6 +44,12 @@ import { fileURLToPath } from 'node:url';
 const IMAGE = process.env.MAWALL_MAC_IMAGE
   || 'node:22-bookworm@sha256:363e1587494626837fa7f9a23bdb453d13b0ff3c67c705c2805cfc69c2d2fad7';
 const CACHE_VOLUME = 'mawall-desktop-mac-cache';
+// Manifesto e lockfile das ferramentas do build, relativos à raiz do app (apps/desktop). O
+// pnpm-lock.yaml do monorepo não serve aqui: o build roda com npm, no Linux do contêiner, numa
+// cópia do app sem o workspace. Sem lockfile, cada build resolveria de novo as ~280
+// dependências do electron-builder, e dois builds da mesma versão poderiam usar ferramentas
+// diferentes sem ninguém ver.
+const BUILDER_DIR = 'build/mac-builder';
 const RCODESIGN = Object.freeze({
   version: '0.29.0',
   asset: 'apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz',
@@ -69,6 +78,38 @@ function fail(message) {
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
+/** Versões exatas do electron e do electron-builder, lidas das devDependencies do app. */
+function toolPins(pkg) {
+  const pins = { electron: pkg.devDependencies.electron, 'electron-builder': pkg.devDependencies['electron-builder'] };
+  for (const [name, pin] of Object.entries(pins)) if (!/^\d+\.\d+\.\d+$/.test(pin)) fail(`${name} precisa de versão exata no package.json (${pin}).`);
+  return pins;
+}
+
+/**
+ * Confere build/mac-builder antes de instalar. O `npm ci` já recusa um lockfile fora de
+ * sincronia com o próprio manifesto, mas não sabe das versões do app: sem esta conferência,
+ * subir o Electron no package.json e esquecer o lockfile geraria o Mac com o Electron antigo.
+ * O SHA-256 vai para o macos-build.json; é calculado com LF porque o checkout do Windows
+ * pode entregar o arquivo com CRLF, e o recibo precisa ser o mesmo nos dois sistemas.
+ */
+function checkBuilderTools(root, pins) {
+  const dir = path.join(root, BUILDER_DIR);
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  const lockText = readFileSync(path.join(dir, 'package-lock.json'), 'utf8').replace(/\r\n/g, '\n');
+  const lock = JSON.parse(lockText);
+  const declared = manifest.devDependencies || {};
+  if (manifest.dependencies || Object.keys(declared).sort().join() !== Object.keys(pins).sort().join()) {
+    fail(`${BUILDER_DIR}/package.json deve declarar só ${Object.keys(pins).join(' e ')} em devDependencies.`);
+  }
+  for (const [name, pin] of Object.entries(pins)) {
+    if (declared[name] !== pin) fail(`${BUILDER_DIR}/package.json pede ${name} ${declared[name]}, e o app usa ${pin}.`);
+    const locked = lock.packages?.[`node_modules/${name}`]?.version;
+    if (locked !== pin) fail(`${BUILDER_DIR}/package-lock.json fixa ${name} ${locked}, e o app usa ${pin}. Gere o lockfile de novo (README).`);
+  }
+  const packages = Object.keys(lock.packages || {}).filter(Boolean).length;
+  return { dir, lockSha256: sha256(lockText), packages };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Fora do contêiner (Windows): sobe o Docker e confere o que voltou.
 
@@ -81,6 +122,8 @@ async function fileSha256(target) {
 async function host() {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  // Falha aqui, antes de subir o Docker, se o lockfile não acompanha as versões do app.
+  checkBuilderTools(root, toolPins(pkg));
   const dist = path.join(root, 'dist');
   mkdirSync(dist, { recursive: true });
   for (const name of readdirSync(dist)) {
@@ -559,8 +602,8 @@ function verifyApp({ app, arch, rcodesign, pkg, tree, icns }) {
 async function inside() {
   const pkg = JSON.parse(readFileSync('/src/package.json', 'utf8'));
   const { version } = pkg;
-  const pins = { electron: pkg.devDependencies.electron, 'electron-builder': pkg.devDependencies['electron-builder'] };
-  for (const [name, pin] of Object.entries(pins)) if (!/^\d+\.\d+\.\d+$/.test(pin)) fail(`${name} precisa de versão exata no package.json (${pin}).`);
+  const pins = toolPins(pkg);
+  const tools = checkBuilderTools('/src', pins);
 
   // 1. Cópia para o disco do contêiner: só o que o electron-builder empacota.
   const work = '/build/app';
@@ -569,9 +612,18 @@ async function inside() {
   for (const entry of ['package.json', 'src', 'assets']) cpSync(path.join('/src', entry), path.join(work, entry), { recursive: true });
   normalizeModes(work);
 
-  run('npm', ['install', '--no-save', '--no-audit', '--no-fund', `electron-builder@${pins['electron-builder']}`, `electron@${pins.electron}`], {
-    cwd: work, env: { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1', npm_config_cache: '/cache/npm', npm_config_update_notifier: 'false' },
+  // As ferramentas entram por `npm ci` numa pasta à parte, com o manifesto e o lockfile de
+  // build/mac-builder: a árvore é exatamente a do lockfile, com a integridade de cada pacote
+  // conferida, e o `npm ci` para se o lockfile não bater com o manifesto. Depois a árvore
+  // vai para o lado do app, onde o electron-builder a procura. A cópia do app continua sem
+  // lockfile, como no beta.4: o electron-builder segue detectando o npm pelo ambiente.
+  const toolsDir = '/build/tools';
+  mkdirSync(toolsDir, { recursive: true });
+  for (const name of ['package.json', 'package-lock.json']) copyFileSync(path.join(tools.dir, name), path.join(toolsDir, name));
+  run('npm', ['ci', '--include=dev', '--no-audit', '--no-fund'], {
+    cwd: toolsDir, env: { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1', npm_config_cache: '/cache/npm', npm_config_update_notifier: 'false' },
   });
+  renameSync(path.join(toolsDir, 'node_modules'), path.join(work, 'node_modules'));
   for (const [name, pin] of Object.entries(pins)) {
     const installed = JSON.parse(readFileSync(path.join(work, 'node_modules', name, 'package.json'), 'utf8')).version;
     if (installed !== pin) fail(`${name} instalado ${installed}, esperado ${pin}.`);
@@ -607,6 +659,7 @@ async function inside() {
   const result = {
     version, builtAt: new Date().toISOString(), image: process.env.MAWALL_MAC_IMAGE || null, node: process.version,
     npm: capture('npm', ['--version']).out, electron: pins.electron, electronBuilder: pins['electron-builder'],
+    builderLock: { file: `${BUILDER_DIR}/package-lock.json`, sha256: tools.lockSha256, packages: tools.packages },
     rcodesign: { ...RCODESIGN }, minimumSystemVersion: MIN_MACOS,
     icns: { bytes: icns.bytes.length, sha256: sha256(icns.bytes), sizes: icns.sizes, imagemagick: icns.imagemagick },
     electronZips: /using cached artifact/.test(builderLog) && !downloads.length ? 'cache' : 'baixados dos releases do Electron',

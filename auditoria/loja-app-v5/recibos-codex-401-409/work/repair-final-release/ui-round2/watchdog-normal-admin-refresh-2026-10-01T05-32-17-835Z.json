@@ -1,0 +1,18 @@
+{
+  "generatedAt": "2026-10-01T05:32:17.835Z",
+  "target": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "retag": "2026-10-01T05:07:29.662Z",
+  "mutations": 0,
+  "secretsRead": false,
+  "observation": {
+    "key": "check:production:admin-version",
+    "phase": "failing",
+    "lastObservedAt": "2026-10-01T05:30:57.756Z",
+    "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "expectedSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "ageSeconds": 80,
+    "afterRetag": true,
+    "currentIdentity": true,
+    "passed": false
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "round": 6,
+  "capturedAt": "2026-10-01T13:03:53.468Z",
+  "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+  "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+  "services": [
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "enabled": true,
+      "canEnable": true,
+      "triggers": [
+        {
+          "branch": "main",
+          "checkSuites": false,
+          "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+          "id": "945b6b1c-6c44-4c4a-a78f-583f717ef39b",
+          "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+          "provider": "github",
+          "repository": "LuizDanielOliveira/MaWall",
+          "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156"
+        }
+      ],
+      "repository": "LuizDanielOliveira/MaWall",
+      "rootDirectory": "/restaurant-os",
+      "configFile": "/restaurant-os/deploy/railway/menu/railway.json",
+      "latestDeployment": {
+        "id": "00afe2c0-75db-4ea0-a3eb-f56821b8d130",
+        "status": "SUCCESS",
+        "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+        "createdAt": "2026-10-01T12:14:49.409Z"
+      }
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "enabled": true,
+      "canEnable": true,
+      "triggers": [
+        {
+          "branch": "main",
+          "checkSuites": false,
+          "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+          "id": "5b743743-9d0d-4e42-9b42-12ce457a88f4",
+          "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+          "provider": "github",
+          "repository": "LuizDanielOliveira/MaWall",
+          "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999"
+        }
+      ],
+      "repository": "LuizDanielOliveira/MaWall",
+      "rootDirectory": "/restaurant-os",
+      "configFile": "/restaurant-os/railway.json",
+      "latestDeployment": {
+        "id": "b82a9a22-fdaa-49e3-9ccc-205152ac9839",
+        "status": "SUCCESS",
+        "commit": "7078515e6621347068eb719ffef06ce1af563a75",
+        "createdAt": "2026-10-01T12:14:52.962Z"
+      }
+    }
+  ]
+}

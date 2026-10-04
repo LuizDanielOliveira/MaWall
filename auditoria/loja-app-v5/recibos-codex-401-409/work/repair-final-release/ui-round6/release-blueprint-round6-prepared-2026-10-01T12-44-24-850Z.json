@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "round": 6,
+  "preparedAt": "2026-10-01T12:44:24.850Z",
+  "network": 0,
+  "productionMutations": 0,
+  "sourceBase": "7078515e6621347068eb719ffef06ce1af563a75",
+  "candidateCommit": null,
+  "candidateState": "ROOT RECORDS REVIEWED MERGED SHA",
+  "sourceFreeze": {
+    "status": "PENDING_FINAL_SOURCE_FREEZE",
+    "count": null,
+    "allSevenMatched": false
+  },
+  "expectedPaths": [
+    "restaurant-os/apps/menu/src/App.tsx",
+    "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+    "restaurant-os/apps/menu/src/components/CartLines.tsx",
+    "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+    "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+    "restaurant-os/apps/web/src/auth/auth-context.tsx",
+    "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+    "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+  ],
+  "explicitNewFiles": [
+    "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs"
+  ],
+  "sourceSchema": {
+    "migrationHead": "20261001010000_loyalty_teaser_presentation",
+    "schemaFingerprint": "sha256:d15736d98c1dd728",
+    "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+    "migrationCount": 293
+  },
+  "headChecksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e",
+  "migrationContract": [
+    {
+      "name": "20260930230000_customer_verify_provider",
+      "checksum": "6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f"
+    },
+    {
+      "name": "20261001000500_customer_password_auth",
+      "checksum": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+    },
+    {
+      "name": "20261001002000_builder_size_pricing",
+      "checksum": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+    },
+    {
+      "name": "20261001003000_loyalty_reward_product",
+      "checksum": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+    },
+    {
+      "name": "20261001004000_customer_payment_profile",
+      "checksum": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+    },
+    {
+      "name": "20261001005000_customer_persistent_identity",
+      "checksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80"
+    },
+    {
+      "name": "20261001010000_loyalty_teaser_presentation",
+      "checksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+    }
+  ],
+  "serviceRoster": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "manifest": "api"
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "manifest": "worker"
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "manifest": "worker-outbound"
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "manifest": "worker-analytics"
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "manifest": "kafka-consumer"
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "manifest": "menu"
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "manifest": "web"
+    }
+  ],
+  "flags": {
+    "mode": "VERIFY_EXISTING_ONLY",
+    "PUBLIC_TABLE": true,
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+    "CUSTOMER_SAVED_CARDS_ENABLED": true,
+    "PUBLIC_CUSTOMER_LOGIN": false,
+    "CUSTOMER_OTP_CHANNEL": "must not enable sms/whatsapp"
+  },
+  "sourceScope": "AuthProvider confirms the restored /me session fingerprint only for its current epoch/transition tuple; public cart removal retains immediate persistence and a discreet live announcement without a temporary undo surface. Reviewed RELEASE_TRIGGER activates all seven existing watchPatterns.",
+  "rollout": [
+    "Root completes AuthProvider epoch/tuple tests and independent review, public cart persistence/removal/browser acceptance, pinned builds and the exact eight-path offline security scan.",
+    "Root emits a new exclusive freeze from base707 for exactly the seven tracked changes and one explicit new auth test. Verify source bytes/Git blobs and ten shared manifest/watchdog inputs. Preserve 349 historical untracked files and all ui-round4/ui-round5 receipts.",
+    "Build this blueprint and dry-plan again after freeze. Run fresh premerge read-only observation of seven SUCCESS predecessors707, fleet293 and both original autodeploy=true states. Only after root authorization pause menu/web into a new round6 baseline.",
+    "Root commits only the frozen eight paths, creates/merges the PR externally and supplies the exact SHA40. Verify origin/main, changed scope and every frozen target Git blob. Do not manually dispatch or rerun workflows; record automatic deployment_status events separately from Railway proof.",
+    "Observe five automatic backend builds from RELEASE_TRIGGER. Do not redeploy target SUCCESS or in-progress. Fallback exact-SHA deployment only for target missing/SKIPPED; failed or unknown write outcomes stop without retry.",
+    "Require strict293 at the five exact current target deployment IDs: reviewed seven migration checksums, Onda2/Onda3 strict logs and fresh fleet. API remains the only migrator and workers wait in strict mode.",
+    "Promote menu/web only through the central executor with strict293, fresh fleet, unchanged flags, canonical public origin and the new paused round6 baseline. Standalone frontend promotion is rejected.",
+    "Require seven target SUCCESS and public version manifests. Restore exactly the two original autodeploy states. Retag the existing watchdog once with the complete three-surface target roster, preserving keep_vars and secrets.",
+    "Observe four healthy post-retag states and the target roster through normal cron/KV. Cadence is five minutes for API/fleet and fifteen for admin/menu; await propagation without forcing cron, selftest, refresh, alerts or metrics.",
+    "Root verifies authenticated bootstrap without the stale Confirmando state and public cart removal on the published runtime. Product photos/catalog edits are production data coordinated separately by root."
+  ],
+  "limits": [
+    "Preparation is local only; no freeze, baseline or deployment proof is inferred.",
+    "No feature-flag rewrites, billing reactivation, secret rotation or financial order mutation.",
+    "Provider payments, physical QR scanning and salon/waiter notifications remain separate proof."
+  ]
+}

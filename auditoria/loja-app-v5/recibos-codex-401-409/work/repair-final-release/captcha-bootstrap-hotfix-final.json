@@ -1,0 +1,43 @@
+{
+  "status": "PASS",
+  "observedAt": "2026-10-01T01:45:43.868Z",
+  "units": {
+    "suites": 3,
+    "passed": 61
+  },
+  "independentReview": {
+    "suites": 2,
+    "passed": 58
+  },
+  "typecheckExit": 0,
+  "buildExit": 0,
+  "lintExit": 0,
+  "diffCheckExit": 0,
+  "distBootstrap": {
+    "timeoutType": "number",
+    "captchaEnabled": true,
+    "missingToken": "failed",
+    "networkAttempts": 0
+  },
+  "schemaChanged": false,
+  "productionMutations": 0,
+  "sourceFrozen": true,
+  "files": [
+    {
+      "path": "services/api/src/antifraud/captcha.config.ts",
+      "sha256": "5450ea864ee9a14bebb49238abd51316ecd16ad2b8089460fa0f8cfc73f9738c"
+    },
+    {
+      "path": "services/api/src/antifraud/captcha.service.ts",
+      "sha256": "f25f46d2da3487abb19c966dc400a2d8b15dce7ce234fc78572a4a6961c4bfc5"
+    },
+    {
+      "path": "services/api/src/antifraud/captcha.config.spec.ts",
+      "sha256": "9a3751bcb6724baf85f8f00812e86467b144d5e7cff23fe22403ee373057cc93"
+    },
+    {
+      "path": "services/api/src/antifraud/captcha.service.spec.ts",
+      "sha256": "e62d029c6d2cefbb0adf13fff076c18d00483a0f7b0aea4c549cb331f923b005"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+[i18n] 1411 caracteres acentuados hardcoded em 48 arquivos TSX.
+[i18n] 17 nós de texto JSX com duas palavras ou mais em 13 arquivos TSX.
+[i18n] 20 props de texto com literal cru em 5 arquivos TSX.
+[i18n] OK — nenhuma regressão de i18n.

@@ -1,0 +1,57 @@
+{
+  "recordedAt": "2026-10-01T07:12:04.030Z",
+  "target": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "environment": "Published primary storefront",
+  "privateCredentialsUsed": false,
+  "accountCreated": false,
+  "paymentCreated": false,
+  "tests": [
+    {
+      "name": "method guard",
+      "status": 405,
+      "code": "CUSTOMER_SESSION_METHOD_NOT_ALLOWED",
+      "noStore": true,
+      "passed": true
+    },
+    {
+      "name": "origin guard",
+      "status": 403,
+      "code": "CUSTOMER_SESSION_ORIGIN_REFUSED",
+      "noStore": true,
+      "passed": true
+    },
+    {
+      "name": "transport guard",
+      "status": 400,
+      "code": "CUSTOMER_SESSION_TRANSPORT_REQUIRED",
+      "noStore": true,
+      "passed": true
+    },
+    {
+      "name": "financial routes excluded",
+      "status": 404,
+      "code": "CUSTOMER_SESSION_ROUTE_NOT_FOUND",
+      "noStore": true,
+      "passed": true
+    },
+    {
+      "name": "request size guard",
+      "status": 413,
+      "code": "CUSTOMER_SESSION_BODY_TOO_LARGE",
+      "noStore": true,
+      "passed": true
+    },
+    {
+      "name": "anonymous refresh refused by upstream",
+      "status": 401,
+      "code": "CUSTOMER_SESSION_INVALID",
+      "noStore": true,
+      "passed": true
+    }
+  ],
+  "status": "PASS",
+  "limits": [
+    "Guard and upstream rejection proof only; no authenticated cookie issuance or real card certification."
+  ],
+  "finishedAt": "2026-10-01T07:12:05.665Z"
+}

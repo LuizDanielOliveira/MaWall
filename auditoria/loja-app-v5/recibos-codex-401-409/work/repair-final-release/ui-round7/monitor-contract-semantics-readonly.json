@@ -1,0 +1,38 @@
+{
+  "status": "MONITOR_CONTRACT_MISMATCH_CONFIRMED",
+  "generatedAt": "2026-10-01T14:58:30.375Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "retaggedAt": "2026-10-01T14:52:05.452Z",
+  "facts": [
+    "Release first-seen is preserved for unchanged SHA and must not be treated as the latest Worker activation timestamp.",
+    "Healthy identical definition/release/deployment observation suppresses KV refresh for 60 minutes.",
+    "Worker scheduled outcome alone does not prove individual probe success because runDueProbes catches failures and results are not logged."
+  ],
+  "proposedContract": {
+    "releaseRoster": "Version3 target SHA and exact three-service roster; firstSeen valid and not in future. Do not assert firstSeen occurred after current retag.",
+    "fourProbeStates": "Healthy exact target identity, real lastObservedAt after unique acknowledged retag and not in future; age no more than75 minutes."
+  },
+  "sources": [
+    {
+      "path": "restaurant-os/services/external-watchdog/src/probes.mjs",
+      "bytes": 38302,
+      "sha256": "8ee249554be18128f6fae0ef2fdaa749b8af33c471677e065120e4d120622ed5"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/src/alerts.mjs",
+      "bytes": 28249,
+      "sha256": "f36c04129bbf098e063e6dd4270c2016bddc82b65b327edab25e435abf29df0a"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/src/index.mjs",
+      "bytes": 6965,
+      "sha256": "5270ae3d4fe0089e5fb07108e8b0c51f51b881aeb6d0e7f99866c91a4f6227e7"
+    }
+  ],
+  "evidence": [
+    "round7-watchdog-readonly-2026-10-01T14-53-08-231Z.json"
+  ],
+  "decision": "Await root review before changing R7 helper; no product/watchdog/config/cron/KV change."
+}

@@ -337,35 +337,12 @@ export default {
       dark: "Escuro",
       auto: "Automático",
     },
-    variantHints: {
-      CAPA: "Marca em destaque com a capa da filial.",
-      PROMO: "Campanhas em destaque com cabeçalho compacto.",
-    },
+    // Os `variantHints` e as demais chaves soltas da prévia eram da prévia antiga
+    // (StorefrontPreview e o bloco da vitrine, apagados no #411). Saíram em 03/10
+    // (R5) com prova estática de que nada no código, nos testes ou nos gates os
+    // lia (auditoria/loja-app-v5/correcoes-20261002/r5-repositorio.md).
     preview: {
-      title: "Prévia da loja",
       draft: "Rascunho",
-      saved: "Configuração salva",
-      hint: "Simulação visual da entrada. Não é um pedido real nem prova de disponibilidade. Campanhas e produtos vêm dos dados consultados.",
-      follow: "Seguir configuração",
-      phone: "Simulação da entrada da loja no celular",
-      status: "Prévia",
-      minutes: "min",
-      pickup: "Retirada",
-      delivery: "Entrega",
-      table: "Na mesa",
-      freeDelivery: "Frete grátis a partir de {{amount}}",
-      noBanner: "Nenhuma campanha publicada",
-      menu: "Cardápio",
-      noProducts:
-        "O cardápio aparece aqui quando houver produtos disponíveis para consulta.",
-      imageFallback:
-        "Uma imagem não carregou. A loja usa a arte ou as iniciais como alternativa.",
-      qr: "QR do endereço público da loja",
-      publicHint: "Este QR abre o link público da loja. Não é um QR de mesa.",
-      open: "Abrir loja",
-      noSlug: "Crie o endereço público para abrir a loja e gerar este QR.",
-      show: "Mostrar prévia",
-      hide: "Recolher prévia",
       // A previa nova (Onda 1, Agente C) acrescenta as chaves dela aqui dentro.
       ...previewPart.preview,
     },

@@ -7,6 +7,11 @@ build/
 **/dist/
 **/dist-studio/
 **/build/
+# Excecao: o manifesto e o package-lock.json das ferramentas do build do Mac moram aqui e
+# precisam entrar no Git (package-mac.mjs instala com `npm ci` a partir deles). O app desktop
+# nao gera nada nesta pasta: a saida do electron-builder vai para dist/ e o buildResources
+# e assets/.
+!restaurant-os/apps/desktop/build/
 
 .turbo/
 **/.turbo/
@@ -16,6 +21,10 @@ build/
 !.env.example
 
 *.log
+# Excecao: os recibos dos PRs #401-#409, trazidos do workspace do Codex em 03/10/2026, sao
+# logs de prova (testes, gates, rollouts) e entram no Git com o nome original, porque os
+# relatorios da campanha (ondas/, analise-20261001/) os citam pelo nome.
+!auditoria/loja-app-v5/recibos-codex-401-409/**/*.log
 *.tmp
 tmp-*
 **/tmp-*

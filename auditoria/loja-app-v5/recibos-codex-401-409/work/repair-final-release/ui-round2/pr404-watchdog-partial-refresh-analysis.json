@@ -1,0 +1,53 @@
+{
+  "at": "2026-10-01T05:07:08.680Z",
+  "status": "READ_ONLY_TIMING_ANALYSIS",
+  "mutations": 0,
+  "sourceCommit": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "finding": "Retagging a partial release does not force a healthy record rewrite for services whose expected SHA, definition and deployment are unchanged.",
+  "evidence": {
+    "healthyThrottle": "restaurant-os/services/external-watchdog/src/alerts.mjs:154",
+    "definitionByService": "restaurant-os/services/external-watchdog/src/probes.mjs:569",
+    "scheduledNoForce": "restaurant-os/services/external-watchdog/src/index.mjs:99",
+    "releaseWindowSeparateKey": "restaurant-os/services/external-watchdog/src/probes.mjs:216",
+    "alignedProbeSlots": "restaurant-os/services/external-watchdog/src/probes.mjs:872"
+  },
+  "snapshot": "pr404-watchdog-preretag-2026-10-01T05-06-19-482Z.json",
+  "snapshotLimit": "First-seen key read failed; four healthy check records were read. Snapshot is not a full watchdog PASS.",
+  "observed": [
+    {
+      "check": "api-version",
+      "lastObservedAt": "2026-10-01T04:45:02.870Z",
+      "expectedRefreshSlots": [
+        "2026-10-01T05:45:00Z",
+        "2026-10-01T05:50:00Z"
+      ]
+    },
+    {
+      "check": "api-fleet",
+      "lastObservedAt": "2026-10-01T04:45:02.870Z",
+      "expectedRefreshSlots": [
+        "2026-10-01T05:45:00Z",
+        "2026-10-01T05:50:00Z"
+      ]
+    },
+    {
+      "check": "admin-version",
+      "lastObservedAt": "2026-10-01T04:30:00.585Z",
+      "expectedRefreshSlots": [
+        "2026-10-01T05:30:00Z",
+        "2026-10-01T05:45:00Z"
+      ]
+    },
+    {
+      "check": "menu-version",
+      "lastObservedAt": "2026-10-01T04:30:00.585Z",
+      "expectedAfterRetagBefore0515": "2026-10-01T05:15:00Z"
+    }
+  ],
+  "limits": [
+    "Expected windows assume cron runs, healthy responses and no later configuration/deployment change. Jitter can defer hourly threshold crossing to next aligned slot.",
+    "KV propagation can delay observation further.",
+    "The helper afterRetag requirement remains unchanged. INCOMPLETE alone before refreshed unchanged records is not proof of outage.",
+    "No forced tick, KV write, gate change or production code change was performed."
+  ]
+}

@@ -1,0 +1,1584 @@
+{
+  "artifactKind": "built-dist",
+  "sourceHashBefore": null,
+  "sourceHashAfter": null,
+  "htmlSha256": "ed273bba27874e3d676114945977c7ba36f63a9ba1bcf4a472544380c9a8f50e",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "544cc57bd761afabc69de239300e8fccdcc4ae6521a1bd14fa975dba8e12981e",
+    "artifactHash": "f8e83c198ab9ec9e98b7705b12bf969969a824893ecea3193d4f5b0f4570b2db"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.53",
+    "revision": "@5af6e80f702cffe10645c6d6433668f011b739be",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.7"
+  },
+  "fixture": "declared local v5 + legacy, no production",
+  "results": [
+    {
+      "id": "capa-v5",
+      "status": "passed",
+      "screenshot": "fotos/S1-capa-390.png",
+      "photographs": [
+        {
+          "screenshot": "fotos/S1-capa-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 187.5,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 349,
+                  "bottom": 334,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 161.5,
+              "height": 44,
+              "top": 290,
+              "right": 187.5,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 2
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-capa-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 187.5,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 349,
+                  "bottom": 334,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 161.5,
+              "height": 44,
+              "top": 290,
+              "right": 187.5,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 2
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-capa-390-text200.png",
+          "mode": "text200",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 886.375,
+                  "width": 135.5,
+                  "height": 88,
+                  "top": 886.375,
+                  "right": 187.5,
+                  "bottom": 974.375,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 886.375,
+                  "width": 135.5,
+                  "height": 88,
+                  "top": 886.375,
+                  "right": 323,
+                  "bottom": 974.375,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 886.375,
+              "width": 135.5,
+              "height": 88,
+              "top": 886.375,
+              "right": 187.5,
+              "bottom": 974.375,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "fotos/S1-capa-390-forced-colors.png",
+          "mode": "forced-colors",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(255, 255, 255)",
+            "dark": false,
+            "forcedColors": true,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 187.5,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 349,
+                  "bottom": 334,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 161.5,
+              "height": 44,
+              "top": 290,
+              "right": 187.5,
+              "bottom": 334,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "promo-v5",
+      "status": "passed",
+      "screenshot": "fotos/S1-promo-390.png",
+      "photographs": [
+        {
+          "screenshot": "fotos/S1-promo-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 453,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 453,
+                  "right": 187.5,
+                  "bottom": 497,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 453,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 453,
+                  "right": 349,
+                  "bottom": 497,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 453,
+              "width": 161.5,
+              "height": 44,
+              "top": 453,
+              "right": 187.5,
+              "bottom": 497,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 1
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 2
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-promo-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 453,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 453,
+                  "right": 187.5,
+                  "bottom": 497,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 453,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 453,
+                  "right": 349,
+                  "bottom": 497,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 453,
+              "width": 161.5,
+              "height": 44,
+              "top": 453,
+              "right": 187.5,
+              "bottom": 497,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 1
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 2
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-promo-390-text200.png",
+          "mode": "text200",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 1179.59375,
+                  "width": 135.5,
+                  "height": 88,
+                  "top": 1179.59375,
+                  "right": 187.5,
+                  "bottom": 1267.59375,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 1179.59375,
+                  "width": 135.5,
+                  "height": 88,
+                  "top": 1179.59375,
+                  "right": 323,
+                  "bottom": 1267.59375,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 1179.59375,
+              "width": 135.5,
+              "height": 88,
+              "top": 1179.59375,
+              "right": 187.5,
+              "bottom": 1267.59375,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "fotos/S1-promo-390-forced-colors.png",
+          "mode": "forced-colors",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(255, 255, 255)",
+            "dark": false,
+            "forcedColors": true,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 455,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 455,
+                  "right": 187.5,
+                  "bottom": 499,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 455,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 455,
+                  "right": 349,
+                  "bottom": 499,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 455,
+              "width": 161.5,
+              "height": 44,
+              "top": 455,
+              "right": 187.5,
+              "bottom": 499,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "capa-v5-desktop",
+      "status": "passed",
+      "screenshot": "fotos/S1-desktop-1280.png",
+      "photographs": [
+        {
+          "screenshot": "fotos/S1-desktop-1280.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 1280,
+            "scrollWidth": 1265,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 923.34375,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1076.671875,
+                  "bottom": 219.1875,
+                  "left": 923.34375
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 1076.671875,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1230,
+                  "bottom": 219.1875,
+                  "left": 1076.671875
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 923.34375,
+              "y": 175.1875,
+              "width": 153.328125,
+              "height": 44,
+              "top": 175.1875,
+              "right": 1076.671875,
+              "bottom": 219.1875,
+              "left": 923.34375
+            }
+          }
+        },
+        {
+          "screenshot": "fotos/S1-desktop-1280-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 1280,
+            "scrollWidth": 1265,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 923.34375,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1076.671875,
+                  "bottom": 219.1875,
+                  "left": 923.34375
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 1076.671875,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1230,
+                  "bottom": 219.1875,
+                  "left": 1076.671875
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 923.34375,
+              "y": 175.1875,
+              "width": 153.328125,
+              "height": 44,
+              "top": 175.1875,
+              "right": 1076.671875,
+              "bottom": 219.1875,
+              "left": 923.34375
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "navDisplay": "none",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<button type=\"button\" class=\"shop-banner\"><span class=\"shop-campaign-art shop-banner__art\" data-gradient=\"ember\" data-glyph=\"🥤\" aria-hidden=\"true\"></span><span class=\"shop-banner__copy\"><strong>Conheça as bebidas</strong><span>Da nossa filial</span></span><span class=\"shop-sr\">Banner 1 de 2</span><",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "welcome-v5",
+      "status": "passed",
+      "screenshot": "fotos/S1-welcome-390.png",
+      "photographs": [
+        {
+          "screenshot": "fotos/S1-welcome-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 195,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 364,
+                  "bottom": 334,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 169,
+              "height": 44,
+              "top": 290,
+              "right": 195,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              },
+              {
+                "element": "<p.shop-welcome__terms> \"mínimo R$ 30,00\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-welcome-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 195,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 364,
+                  "bottom": 334,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 169,
+              "height": 44,
+              "top": 290,
+              "right": 195,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              },
+              {
+                "element": "<p.shop-welcome__terms> \"mínimo R$ 30,00\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-welcome-390-text200.png",
+          "mode": "text200",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 886.375,
+                  "width": 143,
+                  "height": 88,
+                  "top": 886.375,
+                  "right": 195,
+                  "bottom": 974.375,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 886.375,
+                  "width": 143,
+                  "height": 88,
+                  "top": 886.375,
+                  "right": 338,
+                  "bottom": 974.375,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 886.375,
+              "width": 143,
+              "height": 88,
+              "top": 886.375,
+              "right": 195,
+              "bottom": 974.375,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "fotos/S1-welcome-390-forced-colors.png",
+          "mode": "forced-colors",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(255, 255, 255)",
+            "dark": false,
+            "forcedColors": true,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 195,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 364,
+                  "bottom": 334,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 169,
+              "height": 44,
+              "top": 290,
+              "right": 195,
+              "bottom": 334,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      },
+      "welcome": {
+        "discount": "10%OFF",
+        "title": "Boas-vindas à casa",
+        "width": 358,
+        "scrollWidth": 358,
+        "close": {
+          "x": 310,
+          "y": 211.390625,
+          "width": 44,
+          "height": 44,
+          "top": 211.390625,
+          "right": 354,
+          "bottom": 255.390625,
+          "left": 310
+        }
+      },
+      "welcomeVariant": "percent",
+      "couponSelectionVerified": true
+    },
+    {
+      "id": "branches-v5",
+      "status": "passed",
+      "screenshot": "fotos/S1-branches-390.png",
+      "photographs": [
+        {
+          "screenshot": "fotos/S1-branches-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 195,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 364,
+                  "bottom": 334,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 169,
+              "height": 44,
+              "top": 290,
+              "right": 195,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-branches-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 195,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 290,
+                  "width": 169,
+                  "height": 44,
+                  "top": 290,
+                  "right": 364,
+                  "bottom": 334,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 169,
+              "height": 44,
+              "top": 290,
+              "right": 195,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso> \"Entrega grátis acima de R$ 80,00 nesta filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 390,
+          "height": 80,
+          "top": 764,
+          "right": 390,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<div class=\"shop-branches\"><button class=\"shop-branch is-current\" type=\"button\" aria-current=\"true\"><span class=\"shop-branch__mark\" aria-hidden=\"true\">CM</span><span class=\"shop-branch__copy\"><strong>Matriz</strong><span>Rua Central</span><span>Aberta agora</span><em>Filial atual</em></span><svg cla",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "closed-v5",
+      "status": "passed",
+      "screenshot": "fotos/S1-closed-390.png",
+      "photographs": [
+        {
+          "screenshot": "fotos/S1-closed-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 187.5,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 349,
+                  "bottom": 334,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 161.5,
+              "height": 44,
+              "top": 290,
+              "right": 187.5,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+                "lines": 2
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S1-closed-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 187.5,
+                  "bottom": 334,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 187.5,
+                  "y": 290,
+                  "width": 161.5,
+                  "height": 44,
+                  "top": 290,
+                  "right": 349,
+                  "bottom": 334,
+                  "left": 187.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 290,
+              "width": 161.5,
+              "height": 44,
+              "top": 290,
+              "right": 187.5,
+              "bottom": 334,
+              "left": 26
+            }
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Retirada no balcão\"",
+                "lines": 1
+              },
+              {
+                "element": "<div.shop-home-aviso.is-closed> \"Fechado · abre hoje às 18:00Veja o cardápio e peça quando ab\"",
+                "lines": 2
+              },
+              {
+                "element": "<strong> \"Conheça as bebidas\"",
+                "lines": 2
+              },
+              {
+                "element": "<span> \"Da nossa filial\"",
+                "lines": 1
+              },
+              {
+                "element": "<strong> \"Boas-vindas\"",
+                "lines": 1
+              }
+            ],
+            "violations": []
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "capa-v5-320-text200",
+      "status": "passed",
+      "screenshot": "fotos/S1-capa-320-text200.png",
+      "photographs": [
+        {
+          "screenshot": "fotos/S1-capa-320-text200.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 320,
+            "scrollWidth": 305,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 995.5625,
+                  "width": 100.5,
+                  "height": 126,
+                  "top": 995.5625,
+                  "right": 152.5,
+                  "bottom": 1121.5625,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 152.5,
+                  "y": 995.5625,
+                  "width": 100.5,
+                  "height": 126,
+                  "top": 995.5625,
+                  "right": 253,
+                  "bottom": 1121.5625,
+                  "left": 152.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 995.5625,
+              "width": 100.5,
+              "height": 126,
+              "top": 995.5625,
+              "right": 152.5,
+              "bottom": 1121.5625,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "fotos/S1-capa-320-text200-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 320,
+            "scrollWidth": 305,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 995.5625,
+                  "width": 100.5,
+                  "height": 126,
+                  "top": 995.5625,
+                  "right": 152.5,
+                  "bottom": 1121.5625,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 152.5,
+                  "y": 995.5625,
+                  "width": 100.5,
+                  "height": 126,
+                  "top": 995.5625,
+                  "right": 253,
+                  "bottom": 1121.5625,
+                  "left": 152.5
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 995.5625,
+              "width": 100.5,
+              "height": 126,
+              "top": 995.5625,
+              "right": 152.5,
+              "bottom": 1121.5625,
+              "left": 52
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 561,
+          "width": 305,
+          "height": 283,
+          "top": 561,
+          "right": 305,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<span>Cupons</span>",
+        "scrollY": 0
+      }
+    }
+  ],
+  "cleanupErrors": []
+}

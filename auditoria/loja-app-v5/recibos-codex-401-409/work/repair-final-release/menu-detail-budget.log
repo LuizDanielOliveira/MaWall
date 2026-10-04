@@ -1,0 +1,29 @@
+TAP version 13
+# Subtest: bundle publico respeita budgets de JS, CSS e fontes
+ok 1 - bundle publico respeita budgets de JS, CSS e fontes
+  ---
+  duration_ms: 2251.2147
+  type: 'test'
+  ...
+# Brotli Q11: entrada 91863 B; entrada + preloads 116817 B; JS total 240215 B
+# Subtest: as telas de depois da escolha nao viajam no chunk de entrada
+ok 2 - as telas de depois da escolha nao viajam no chunk de entrada
+  ---
+  duration_ms: 3.5199
+  type: 'test'
+  ...
+# Subtest: toda folha emitida tem quem a carregue
+ok 3 - toda folha emitida tem quem a carregue
+  ---
+  duration_ms: 39.3356
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2428.0629

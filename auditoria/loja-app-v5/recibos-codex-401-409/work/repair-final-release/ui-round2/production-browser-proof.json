@@ -1,0 +1,72 @@
+{
+  "commit": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "url": "https://pedir.mawall.com.br/pedir/design",
+  "home": {
+    "width": 320,
+    "client": 305,
+    "scroll": 305,
+    "noteHeight": 21,
+    "noteLineHeight": 21,
+    "whiteSpace": "nowrap",
+    "ellipsis": true,
+    "topAccountCount": 0,
+    "closedColor": "rgb(163, 35, 31)",
+    "artTransform": "none",
+    "fullAddressConfirmedInInfo": true
+  },
+  "coupons": {
+    "client": 305,
+    "scroll": 305,
+    "compactTicket": true,
+    "conditionsExpand": true
+  },
+  "account": {
+    "guestClubInvitation": true,
+    "noInventedBalance": true,
+    "phonePasswordLoginVisible": true
+  },
+  "existingCart": "preserved without modifications",
+  "paymentOrders": "none submitted in production",
+  "screenshots": [
+    "production-home-320-verified.png",
+    "production-coupons-320.png",
+    "production-account-320.png",
+    "production-login-320.png",
+    "production-story-paused.png",
+    "production-cart-coupon-390.png",
+    "production-checkout-step1-390.png"
+  ],
+  "watchdog": {
+    "retagStartedAt": "2026-10-01T05:07:29.662Z",
+    "versionId": "68c0d5fb-0111-4700-a0e6-b7b3ed4cce80",
+    "postRetagProbeGate": "PASS_CURRENT_RELEASE_PROBES_OBSERVED",
+    "gateReceipt": "watchdog-final-normal-window-2026-10-01T05-47-09-997Z.json"
+  },
+  "limits": [
+    "No physical-device GPU certification",
+    "No real PSP/bank/3DS payment performed",
+    "Authenticated customer-account lifecycle not repeated in production this round",
+    "SMS remains disabled"
+  ],
+  "stories": {
+    "automaticAdvanceObserved": true,
+    "manualPauseObserved": true,
+    "manualAdvancePreservesPause": true,
+    "closedBackToHome": true
+  },
+  "cart": {
+    "existingQuantity": 1,
+    "existingItem": "Caldinho de peixe",
+    "total": 12,
+    "itemsChanged": false,
+    "upsellPriceBaselinesAligned": true,
+    "couponBrowseSeparateRow": true
+  },
+  "checkout": {
+    "productionLayout": "STEPS",
+    "visibleStep": "Etapa 1 de 3",
+    "paymentAndReviewDisabledBeforeContinue": true,
+    "closedStoreOffersScheduling": true,
+    "orderSubmitted": false
+  }
+}

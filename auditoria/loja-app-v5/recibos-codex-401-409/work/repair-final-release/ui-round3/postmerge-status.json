@@ -1,0 +1,1 @@
+{"operation":"read-status","target":"faa96e7b6be95e2564a6faa5773dfeb48b75cae5","startedAt":"2026-10-01T06:49:25.905Z","mutations":0,"secretsEmitted":false,"actions":[],"status":"STOPPED","errorClass":"SERVICE_MANIFEST_MISMATCH","finishedAt":"2026-10-01T06:49:30.980Z"}

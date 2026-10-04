@@ -1,0 +1,25 @@
+{
+  "at": "2026-10-01T05:15:04.319Z",
+  "mutations": 0,
+  "secretsRead": false,
+  "observations": [
+    {
+      "key": "check:production:api-version",
+      "phase": "failing",
+      "code": "HTTP_TIMEOUT",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "definition": "6783e20d",
+      "lastObservedAt": "2026-10-01T05:11:09.597Z",
+      "consecutiveFailures": 1
+    },
+    {
+      "key": "check:production:api-fleet",
+      "phase": "failing",
+      "code": "HTTP_TIMEOUT",
+      "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "definition": "13d439bd",
+      "lastObservedAt": "2026-10-01T05:11:09.597Z",
+      "consecutiveFailures": 1
+    }
+  ]
+}

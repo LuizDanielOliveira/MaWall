@@ -1,0 +1,40 @@
+{
+  "status": "SOURCE_AUDIT_ONLY",
+  "atUtc": "2026-10-01T11:43:50.7685743Z",
+  "sources": [
+    {
+      "path": "apps/menu/src/App.tsx",
+      "sha256": "0141c6aec094412980cb912b56a77ef61e72e4b53fbd49c87c176656e0f5c430"
+    },
+    {
+      "path": "apps/menu/src/state/cart.ts",
+      "sha256": "19e6d0a68b7f2a6bcbedaad9896f05ef9665701b60a641de68fc63338cdcb740"
+    },
+    {
+      "path": "apps/menu/src/state/table-tab-proof.ts",
+      "sha256": "ba0ffb8509a67556654e69cd765fc59f17f7e5c1c69c3faeddc35c2d5de7b59b"
+    },
+    {
+      "path": "apps/menu/src/api-order-context.ts",
+      "sha256": "c37c8a7a3e63a13c524fc366bf75c2da742166261354baf364d322571ecb0a78"
+    },
+    {
+      "path": "services/api/src/public-store/public-catalog.controller.ts",
+      "sha256": "818a5a684a8e553bf8ae84a2e549ad505a6bc6f137cb6d33d4651b17080c184b"
+    },
+    {
+      "path": "services/api/src/public-store/public-branches.service.ts",
+      "sha256": "ba278a030268430bc480192eb6b0f4391313c56517748b6f22a9febdd1f41aad"
+    }
+  ],
+  "sharedCart": "useCart reads shop:cart:v1:<slug> from localStorage and writes a new savedAt/expiresAt envelope on mount and each lines change. Another same-origin tab uses the same key.",
+  "reconciliation": "App menu-load effect calls cart.reconcile; unavailable, removed, invalid or repriced lines may be changed in persisted localStorage.",
+  "tableFragment": "QR capture sets tableSelected in per-tab React/history state and writes a 4h capsule only to sessionStorage. No direct table token write to shared localStorage, but mounting App still mounts cart.",
+  "readOnlyEndpoint": "GET <API_ROOT>/public/v1/s/design/table/<token> reads settings, QR, table and open sessions only. v5 header adds contextRef; no header returns label/sessionOpen.",
+  "tokenRisk": "Direct endpoint navigation places QR token in URL/browser history. Do not present this as RAM-only.",
+  "safeUiPlan": "Root selected the separately verified official secondary Railway storefront origin for read-only App inspection. Browser localStorage/sessionStorage origins are distinct from pedir.mawall.com.br, preserving the user primary cart. Server tenant/branch/QR scope remains canonical by slug/token.",
+  "remoteRequests": 0,
+  "userStorageInspected": false,
+  "rootSelectedMirror": "https://storefront-production-aa20.up.railway.app",
+  "mirrorProofLimits": "Public mirror reads only; no primary account/order admission certification, no paid order or table session mutation. User primary cart not read/extracted by this audit."
+}

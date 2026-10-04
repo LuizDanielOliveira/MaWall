@@ -1,0 +1,39 @@
+{
+  "checkedAt": "2026-10-01T12:02:08.932Z",
+  "origin": "https://storefront-production-aa20.up.railway.app",
+  "stories": {
+    "opened": true,
+    "automaticAdvanceObserved": true,
+    "nextWorked": true,
+    "closed": true,
+    "frameTransform": [
+      {
+        "animation": "none",
+        "className": "shop-story-viewer__frames is-playing",
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "transition": "transform 0.22s cubic-bezier(0.22, 0.68, 0, 1)"
+      }
+    ]
+  },
+  "banner": {
+    "visiblePauseButtonCount": 0,
+    "screenReaderOnlyInstruction": {
+      "clipPath": "none",
+      "cls": "shop-sr",
+      "overflow": "hidden",
+      "position": "absolute",
+      "rect": {
+        "bottom": 690.296875,
+        "height": 1,
+        "left": -1,
+        "right": 0,
+        "top": 689.296875,
+        "width": 1,
+        "x": -1,
+        "y": 689.296875
+      },
+      "tag": "SPAN"
+    }
+  },
+  "limitation": "No FPS, Core Web Vitals or physical-device certification"
+}

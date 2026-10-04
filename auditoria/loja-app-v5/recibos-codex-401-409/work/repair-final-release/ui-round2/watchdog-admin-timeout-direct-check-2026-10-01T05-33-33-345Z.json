@@ -1,0 +1,27 @@
+{
+  "startedAt": "2026-10-01T05:33:33.345Z",
+  "mutations": 0,
+  "secretsRead": false,
+  "secretsEmitted": false,
+  "endpoint": "https://restaurant-os.up.railway.app/version.json",
+  "workerTimeoutMsUnchanged": 4000,
+  "directTimeoutMs": 12000,
+  "direct": {
+    "httpStatus": 200,
+    "latencyMs": 400,
+    "service": "restaurant-os-web",
+    "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "expectedCommit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "passed": true
+  },
+  "watchdog": {
+    "key": "check:production:admin-version",
+    "phase": "failing",
+    "code": "HTTP_TIMEOUT",
+    "lastObservedAt": "2026-10-01T05:30:57.756Z",
+    "releaseSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "consecutiveFailures": 1
+  },
+  "finishedAt": "2026-10-01T05:33:35.190Z",
+  "status": "DIRECT_WEB_HEALTHY_WATCHDOG_RECOVERY_PENDING"
+}

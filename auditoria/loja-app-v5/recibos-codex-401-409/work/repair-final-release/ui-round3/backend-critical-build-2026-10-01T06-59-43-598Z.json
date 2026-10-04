@@ -1,0 +1,67 @@
+{
+  "capturedAt": "2026-10-01T06:59:43.598Z",
+  "deploymentId": "08c3b328-de4f-47dc-8b6a-8e2937962630",
+  "mutations": 0,
+  "rawLogsSaved": false,
+  "rawLogsPrinted": false,
+  "parsedLines": 120,
+  "events": [
+    {
+      "stage": "INSTALL_DEPENDENCIES",
+      "timestamp": "2026-10-01T06:54:52.366Z"
+    },
+    {
+      "stage": "INSTALL_DEPENDENCIES",
+      "timestamp": "2026-10-01T06:55:18.585Z"
+    },
+    {
+      "stage": "INSTALL_DEPENDENCIES",
+      "timestamp": "2026-10-01T06:55:22.374Z"
+    },
+    {
+      "stage": "PRISMA_GENERATE",
+      "timestamp": "2026-10-01T06:55:22.374Z"
+    },
+    {
+      "stage": "PRISMA_GENERATE",
+      "timestamp": "2026-10-01T06:55:28.129Z"
+    },
+    {
+      "stage": "TYPESCRIPT_BUILD",
+      "timestamp": "2026-10-01T06:55:28.866Z"
+    },
+    {
+      "stage": "TYPESCRIPT_BUILD",
+      "timestamp": "2026-10-01T06:55:29.440Z"
+    },
+    {
+      "stage": "TYPESCRIPT_BUILD",
+      "timestamp": "2026-10-01T06:55:30.980Z"
+    },
+    {
+      "stage": "TYPESCRIPT_BUILD",
+      "timestamp": "2026-10-01T06:55:32.143Z"
+    },
+    {
+      "stage": "TYPESCRIPT_BUILD",
+      "timestamp": "2026-10-01T06:55:33.292Z"
+    },
+    {
+      "stage": "INSTALL_DEPENDENCIES",
+      "timestamp": "2026-10-01T06:56:08.630Z"
+    },
+    {
+      "stage": "PRISMA_GENERATE",
+      "timestamp": "2026-10-01T06:56:08.630Z"
+    },
+    {
+      "stage": "IMAGE_EXPORT",
+      "timestamp": "2026-10-01T06:57:58.971Z"
+    },
+    {
+      "stage": "IMAGE_EXPORT",
+      "timestamp": "2026-10-01T06:59:25.058Z"
+    }
+  ],
+  "errorCodes": []
+}

@@ -1,0 +1,136 @@
+TAP version 13
+# Subtest: campaign publication waits for the uploader confirmation while cancellation remains available
+ok 1 - campaign publication waits for the uploader confirmation while cancellation remains available
+  ---
+  duration_ms: 665.2772
+  type: 'test'
+  ...
+# Subtest: public welcome coupon metadata preserves the original percentage and cent parsers
+ok 2 - public welcome coupon metadata preserves the original percentage and cent parsers
+  ---
+  duration_ms: 617.8995
+  type: 'test'
+  ...
+# Subtest: product tags and builder metadata keep the existing price and cost unchanged
+ok 3 - product tags and builder metadata keep the existing price and cost unchanged
+  ---
+  duration_ms: 268.8292
+  type: 'test'
+  ...
+# Subtest: modifier image removal is an explicit null while its existing price stays unchanged
+ok 4 - modifier image removal is an explicit null while its existing price stays unchanged
+  ---
+  duration_ms: 123.2287
+  type: 'test'
+  ...
+# Subtest: campaign saves compound art/destination/dates and retries an uncertain create with the same UUID
+ok 5 - campaign saves compound art/destination/dates and retries an uncertain create with the same UUID
+  ---
+  duration_ms: 222.3539
+  type: 'test'
+  ...
+# Subtest: campaign reordering sends the entire branch list including inactive items
+ok 6 - campaign reordering sends the entire branch list including inactive items
+  ---
+  duration_ms: 170.7887
+  type: 'test'
+  ...
+# Subtest: loyalty denies network reads to branch-only operators and blocks activation without verified login
+ok 7 - loyalty denies network reads to branch-only operators and blocks activation without verified login
+  ---
+  duration_ms: 454.3331
+  type: 'test'
+  ...
+# Subtest: reward edit sends only writable DTO keys, keeping price and product association
+ok 8 - reward edit sends only writable DTO keys, keeping price and product association
+  ---
+  duration_ms: 217.553
+  type: 'test'
+  ...
+# Subtest: QR timeout requires an explicit second confirmation and never silently rotates on refresh
+ok 9 - QR timeout requires an explicit second confirmation and never silently rotates on refresh
+  ---
+  duration_ms: 174.2227
+  type: 'test'
+  ...
+# Subtest: QR secret is absent from query cache and forgotten after print
+ok 10 - QR secret is absent from query cache and forgotten after print
+  ---
+  duration_ms: 439.2354
+  type: 'test'
+  ...
+# Subtest: account search/export are uncached and erasure requires explicit confirmation/reason
+ok 11 - account search/export are uncached and erasure requires explicit confirmation/reason
+  ---
+  duration_ms: 257.4184
+  type: 'test'
+  ...
+# Subtest: StorefrontAccountsBlock dates follow the branch locale and time zone across a UTC day boundary
+ok 12 - StorefrontAccountsBlock dates follow the branch locale and time zone across a UTC day boundary
+  ---
+  duration_ms: 173.1883
+  type: 'test'
+  ...
+# Subtest: StorefrontReviewsBlock dates follow the branch locale and time zone across a UTC day boundary
+ok 13 - StorefrontReviewsBlock dates follow the branch locale and time zone across a UTC day boundary
+  ---
+  duration_ms: 176.4596
+  type: 'test'
+  ...
+# Subtest: StorefrontTablesQrBlock dates follow the branch locale and time zone across a UTC day boundary
+ok 14 - StorefrontTablesQrBlock dates follow the branch locale and time zone across a UTC day boundary
+  ---
+  duration_ms: 217.9838
+  type: 'test'
+  ...
+# Subtest: authentication transition aborts a pending command and blocks sends until the confirmed React identity matches
+ok 15 - authentication transition aborts a pending command and blocks sends until the confirmed React identity matches
+  ---
+  duration_ms: 237.5461
+  type: 'test'
+  ...
+# Subtest: a /me during cookie replacement cannot release the transition, and stale generations cannot release a later transition
+ok 16 - a /me during cookie replacement cannot release the transition, and stale generations cannot release a later transition
+  ---
+  duration_ms: 12.4428
+  type: 'test'
+  ...
+# Subtest: category public note and featured flag reach the original compound save
+ok 17 - category public note and featured flag reach the original compound save
+  ---
+  duration_ms: 95.7174
+  type: 'test'
+  ...
+# Subtest: MAX pricing cannot save with only one selectable option
+ok 18 - MAX pricing cannot save with only one selectable option
+  ---
+  duration_ms: 108.5772
+  type: 'test'
+  ...
+# Subtest: the real catalog boundary clears A3 drafts across cookie replacement and same-branch authorization changes
+ok 19 - the real catalog boundary clears A3 drafts across cookie replacement and same-branch authorization changes
+  ---
+  duration_ms: 185.2206
+  type: 'test'
+  ...
+# Subtest: the A3 form rejects submission synchronously while cookie-changing HTTP is pending
+ok 20 - the A3 form rejects submission synchronously while cookie-changing HTTP is pending
+  ---
+  duration_ms: 92.5149
+  type: 'test'
+  ...
+# Subtest: catalog form HTTP preserves payloads and aborts its captured signal before cookie replacement, including StrictMode
+ok 21 - catalog form HTTP preserves payloads and aborts its captured signal before cookie replacement, including StrictMode
+  ---
+  duration_ms: 34.0005
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8421.7552

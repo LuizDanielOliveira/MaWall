@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "round": 7,
+  "preparedAt": "2026-10-01T13:53:55.007Z",
+  "network": 0,
+  "productionMutations": 0,
+  "sourceBase": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "candidateCommit": null,
+  "candidateState": "ROOT RECORDS REVIEWED MERGED SHA",
+  "sourceFreeze": {
+    "status": "PENDING_FINAL_SOURCE_FREEZE",
+    "count": null,
+    "allSevenMatched": false
+  },
+  "expectedPaths": [
+    "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+    "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+    "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+    "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+    "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+    "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+    "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+  ],
+  "explicitNewFiles": [],
+  "sourceSchema": {
+    "migrationHead": "20261001010000_loyalty_teaser_presentation",
+    "schemaFingerprint": "sha256:d15736d98c1dd728",
+    "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+    "migrationCount": 293
+  },
+  "headChecksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e",
+  "migrationContract": [
+    {
+      "name": "20260930230000_customer_verify_provider",
+      "checksum": "6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f"
+    },
+    {
+      "name": "20261001000500_customer_password_auth",
+      "checksum": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+    },
+    {
+      "name": "20261001002000_builder_size_pricing",
+      "checksum": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+    },
+    {
+      "name": "20261001003000_loyalty_reward_product",
+      "checksum": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+    },
+    {
+      "name": "20261001004000_customer_payment_profile",
+      "checksum": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+    },
+    {
+      "name": "20261001005000_customer_persistent_identity",
+      "checksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80"
+    },
+    {
+      "name": "20261001010000_loyalty_teaser_presentation",
+      "checksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+    }
+  ],
+  "serviceRoster": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "manifest": "api"
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "manifest": "worker"
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "manifest": "worker-outbound"
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "manifest": "worker-analytics"
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "manifest": "kafka-consumer"
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "manifest": "menu"
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "manifest": "web"
+    }
+  ],
+  "flags": {
+    "mode": "VERIFY_EXISTING_ONLY",
+    "PUBLIC_TABLE": true,
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": true,
+    "CUSTOMER_SAVED_CARDS_ENABLED": true,
+    "PUBLIC_CUSTOMER_LOGIN": false,
+    "CUSTOMER_OTP_CHANNEL": "must not enable sms/whatsapp"
+  },
+  "sourceScope": "Customer passwords accept a minimum of five characters in the existing customer frontend and backend flows. Root supplies the final explicit source list after owner reviews and tests. No password normalization, staff policy, hashing, rate limits, recovery semantics, schema or flag changes are inferred.",
+  "rollout": [
+    "Root completes frontend/backend password boundary tests, real disposable PostgreSQL checks, builds and independent review. Offline security must cover the final explicit root source scope and exact current bytes.",
+    "Root writes round7-new-source-scope.json with baseSha93, expectedPaths and explicit newFiles; the owner proposal is not approved scope. Freeze creation rejects any tracked or explicitly new path outside that final list before writing. Preserve historical untracked files and immutable ui-round4/ui-round5/ui-round6 evidence.",
+    "Root emits the new exclusive source freeze, then builds this blueprint and dry-plan. Fresh readonly premerge observation requires base93 locally/remotely, seven predecessor SUCCESS93, fresh fleet293 and original autodeploy true2. Root authorizes pause into a NEW round7 baseline only after those gates.",
+    "Root commits only final frozen paths, creates and merges the reviewed PR, and supplies SHA40. Verify origin/main and target Git blobs against every frozen source/deployment input. No manually dispatched or rerun workflows; automatic deployment_status events are separate evidence.",
+    "Observe five automatic backend builds activated by RELEASE_TRIGGER. Fallback exact-SHA deployment only for missing/SKIPPED. Do not redeploy target SUCCESS or an in-progress build; failed or unknown write outcomes stop without retry.",
+    "Require strict293 on the five exact current deployment IDs: seven reviewed migration checksums, strict Onda2/Onda3 logs and fresh fleet. API remains the only migrator; workers stay strict.",
+    "Promote menu/web centrally only with strict293, fresh fleet, unchanged flags, canonical public origin and the new paused baseline. All successful runtime identities must match the final SHA.",
+    "Verify seven target SUCCESS and public versions, restore exactly the two original autodeploy values, then retag watchdog once with the complete three-surface roster and keep_vars preserved. Never retry an unknown mutation.",
+    "Observe the target roster and four healthy post-retag states through normal cron/KV; no forced cron, selftest, refresh, metrics or alerts. Root verifies the customer password UX separately from deployment proof."
+  ],
+  "limits": [
+    "Preparation alone proves no freeze, baseline, deployment or production customer signup.",
+    "No flag rewrite, billing reactivation, secret rotation or financial order mutation.",
+    "Schema contract293 does not claim a directly queried total database migration count."
+  ]
+}

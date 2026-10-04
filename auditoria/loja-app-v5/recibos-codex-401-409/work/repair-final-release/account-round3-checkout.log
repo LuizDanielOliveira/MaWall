@@ -1,0 +1,93 @@
+TAP version 13
+# Subtest: conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+ok 1 - conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+  ---
+  duration_ms: 239.4063
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 2 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 107.7665
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco, observação e agendamento em memória
+ok 3 - voltar do endereço preserva forma, troco, observação e agendamento em memória
+  ---
+  duration_ms: 314.8528
+  type: 'test'
+  ...
+# Subtest: entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+ok 4 - entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido
+  ---
+  duration_ms: 124.5592
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 5 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 477.6438
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 6 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 96.8222
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early and records presentation of the notice without inventing consent
+ok 7 - STEPS never submits early and records presentation of the notice without inventing consent
+  ---
+  duration_ms: 266.4962
+  type: 'test'
+  ...
+# Subtest: required account gates step changes and synthetic submits before any card preparation or order command
+ok 8 - required account gates step changes and synthetic submits before any card preparation or order command
+  ---
+  duration_ms: 143.2062
+  type: 'test'
+  ...
+# <--- Last few GCs --->
+# [2996:000001E4253BA000]    51341 ms: Mark-Compact 331.5 (334.9) -> 331.5 (334.9) MB, pooled: 1 MB, 34.07 / 0.00 ms  (average mu = 0.185, current mu = 0.001) external memory pressure; GC in old space requested
+# [2996:000001E4253BA000]    51374 ms: Mark-Compact (reduce) 331.5 (334.9) -> 331.5 (334.4) MB, pooled: 0 MB, 33.40 / 0.00 ms  (average mu = 0.103, current mu = 0.002) external memory pressure; GC in old space requested
+# <--- JS stacktrace --->
+# FATAL ERROR: Committing semi space failed. Allocation failed - JavaScript heap out of memory
+# ----- Native stack trace -----
+#  1: 00007FF6A7E659D7 
+#  2: 00007FF6A7DC52AB 
+#  3: 00007FF6A89D4681 
+#  4: 00007FF6A89C1136 
+#  5: 00007FF6A881D760 
+#  6: 00007FF6A87D54CD 
+#  7: 00007FF6A8826963 
+#  8: 00007FF6A881682D 
+#  9: 00007FF6A88123C5 
+# 10: 00007FF6A81996FD 
+# 11: 7FF8000000000000 
+# Subtest: apps\\menu\\src\\checkout-experience.behavior.test.ts
+not ok 2 - apps\\menu\\src\\checkout-experience.behavior.test.ts
+  ---
+  duration_ms: 52351.634
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\src\\checkout-experience.behavior.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 134
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: erro inesperado ao preparar cartão libera checkout sem enviar pedido
+ok 10 - erro inesperado ao preparar cartão libera checkout sem enviar pedido
+  ---
+  duration_ms: 219.1451
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 9
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 52377.9284

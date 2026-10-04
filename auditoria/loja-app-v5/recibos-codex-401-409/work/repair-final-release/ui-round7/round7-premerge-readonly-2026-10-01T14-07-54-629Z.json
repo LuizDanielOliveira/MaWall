@@ -1,0 +1,24 @@
+{
+  "operation": "premerge-readonly",
+  "startedAt": "2026-10-01T14:07:54.629Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "sourceFreeze": {
+    "count": 9,
+    "snapshotDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    }
+  },
+  "sourceBase": {
+    "head": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+    "localMain": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+    "remoteMain": "93a5a9d9cc9546ce701c4a2286290c59fffc3968"
+  },
+  "status": "STOPPED",
+  "errorClass": "COMMAND_OUTCOME_REQUIRES_OBSERVATION",
+  "finishedAt": "2026-10-01T14:08:37.339Z"
+}

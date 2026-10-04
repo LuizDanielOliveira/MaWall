@@ -1,0 +1,36 @@
+{
+  "recordedAt": "2026-10-01T06:43:13.1728508Z",
+  "environment": "Local fictional fixture at 127.0.0.1:3087",
+  "productionProof": false,
+  "actualPayments": false,
+  "actualProvider": false,
+  "checks": [
+    "plain info and branch controls; full-width closed-store notice",
+    "phone/password login; signup contains only these two required fields",
+    "persistent login restored on reload; logout not restored",
+    "canonical account telephone replaces historical device telephone",
+    "delivery prepared before login; payment resumes step2 with R17 total",
+    "prepared delivery address112 listed and selected after login",
+    "authenticated orders share guest card actions",
+    "Club original 3D artwork and reward cards",
+    "fictional saved Visa wallet list; front brand and CVV flip",
+    "privacy notice compact and presented separately from old consent"
+  ],
+  "screenshots": [
+    "home-closed-390.png",
+    "login-gate-390.png",
+    "card-front-390.png",
+    "card-back-390.png",
+    "review-account-390.png",
+    "orders-account-390.png",
+    "club-account-390.png",
+    "wallet-account-390.png",
+    "delivery-account-saved-390.png"
+  ],
+  "limits": [
+    "provider SDK and CAPTCHA are local simulations",
+    "not real card/3DS certification or physical keyboard proof",
+    "cold guest reload did not retain unsaved personal delivery draft",
+    "no Chrome DevTools performance trace available"
+  ]
+}

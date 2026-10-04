@@ -1,0 +1,15 @@
+{
+  "modified": [
+    "restaurant-os/apps/web/src/components/settings/SettingsCenter.tsx",
+    "restaurant-os/apps/web/src/components/settings/SettingsSectionNavigation.tsx",
+    "restaurant-os/apps/web/src/components/settings/StorefrontPanel.tsx",
+    "restaurant-os/apps/web/src/lib/storefront-setup.ts",
+    "restaurant-os/apps/web/src/lib/storefront-v5.behavior.test.mjs"
+  ],
+  "newFiles": [
+    "restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx",
+    "restaurant-os/apps/web/src/components/settings/storefront-workspace-layout.ts",
+    "restaurant-os/apps/web/src/components/settings/storefront-workspace.css",
+    "restaurant-os/apps/web/src/lib/storefront-workspace.behavior.test.mjs"
+  ]
+}

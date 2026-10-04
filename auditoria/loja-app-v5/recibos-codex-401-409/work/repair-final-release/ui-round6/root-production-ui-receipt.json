@@ -1,0 +1,27 @@
+{
+  "observedAt": "2026-10-01T13:47:48.857Z",
+  "releaseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "scope": "real browser QA",
+  "cart": {
+    "origin": "isolated secondary production storefront",
+    "route": "/pedir/design/sacola",
+    "removeTestItem": "Refrigerante 2L",
+    "removedImmediately": true,
+    "observationElapsedMs": 311,
+    "undoButtons": 0,
+    "emptyAfterReload": true,
+    "primaryCustomerCartTouched": false,
+    "screenshot": "cart-removal-no-undo-production.png"
+  },
+  "admin": {
+    "fullReloadCatalogMs": 1965,
+    "configureEnabled": true,
+    "selectionToEnabledMs": 1508,
+    "identityWaitingCount": 0,
+    "writePerformed": false,
+    "screenshot": "admin-restored-configure-production.png"
+  },
+  "ordersSubmitted": 0,
+  "paymentsInitiated": 0,
+  "credentialsCreated": 0
+}

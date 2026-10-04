@@ -1,0 +1,557 @@
+{
+  "started": "2026-10-04T02:30:12.602Z",
+  "ended": "2026-10-04T02:30:20.886Z",
+  "browser": "Chrome/154.0.8037.95",
+  "artifact": {
+    "service": "restaurant-os-menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "builtAt": "2026-10-04T01:26:12.731Z",
+    "configFingerprint": "sha256:6fea9be716ff3195"
+  },
+  "results": [
+    {
+      "label": "cupons-codigo-360-claro",
+      "state": "cupons-codigo",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 8,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 114,
+                  "right": 206,
+                  "top": 206,
+                  "width": 92,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 8,
+                  "right": 8,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1.11,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 260,
+                  "right": 330,
+                  "top": 206,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 17.49,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "cupons-codigo-360-claro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "cupons-codigo-360-escuro",
+      "state": "cupons-codigo",
+      "width": 360,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 8,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 114,
+                  "right": 206,
+                  "top": 206,
+                  "width": 92,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 8,
+                  "right": 8,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1.1,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 260,
+                  "right": 330,
+                  "top": 206,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 13.76,
+                "boxVsPage": 12.88,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "cupons-codigo-360-escuro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "cupons-codigo-390-claro",
+      "state": "cupons-codigo",
+      "width": 390,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 8,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 122,
+                  "right": 214,
+                  "top": 207,
+                  "width": 92,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 8,
+                  "right": 8,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1.11,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 290,
+                  "right": 360,
+                  "top": 207,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 17.49,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "cupons-codigo-390-claro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "cupons-codigo-390-escuro",
+      "state": "cupons-codigo",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 8,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 122,
+                  "right": 214,
+                  "top": 207,
+                  "width": 92,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 8,
+                  "right": 8,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1.1,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 290,
+                  "right": 360,
+                  "top": 207,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 13.76,
+                "boxVsPage": 12.88,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "cupons-codigo-390-escuro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "cupons-codigo-360-claro-200",
+      "state": "cupons-codigo",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "cupom": {
+          "scrollWidth": 370,
+          "clientWidth": 345,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 206,
+                  "right": 294,
+                  "top": 443,
+                  "width": 88,
+                  "height": 332
+                },
+                "textInset": {
+                  "left": 16,
+                  "right": 16,
+                  "top": 19,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1.11,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 310,
+                  "right": 450,
+                  "top": 565,
+                  "width": 140,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 24,
+                  "right": 24,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 15.82,
+                "boxVsPage": 17.49,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ]
+          },
+          "offenders": [
+            "<main.shop.shop-coupons> \"CuponsCantina da EsquinaCódigo\" [0, 370] ws=normal ow=normal",
+            "<button.> \"Aplicar\" [310, 450] ws=normal ow=anywhere"
+          ]
+        }
+      },
+      "shots": [
+        "cupons-codigo-360-claro-200.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "cupons-codigo-390-escuro-200",
+      "state": "cupons-codigo",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "cupom": {
+          "scrollWidth": 375,
+          "clientWidth": 375,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 206,
+                  "right": 294,
+                  "top": 443,
+                  "width": 88,
+                  "height": 332
+                },
+                "textInset": {
+                  "left": 16,
+                  "right": 16,
+                  "top": 19,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1.1,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 310,
+                  "right": 450,
+                  "top": 565,
+                  "width": 140,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 24,
+                  "right": 24,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 13.76,
+                "boxVsPage": 12.88,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "cupons-codigo-390-escuro-200.png"
+      ],
+      "errors": []
+    }
+  ]
+}

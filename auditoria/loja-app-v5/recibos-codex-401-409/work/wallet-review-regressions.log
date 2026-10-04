@@ -1,0 +1,19 @@
+$ jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/public-store/public-order-wallet.spec.ts" "src/public-store/public-store.controller.contract.spec.ts" "src/public-store/public-store-vitrine.service.spec.ts" "src/auth/route-authentication-contract.spec.ts" "src/tenants/tenant-lifecycle.service.spec.ts" "src/payments/card-charge-lifecycle.spec.ts" "src/customers/data-subject.service.spec.ts"
+[Nest] 28232  - 30/09/2026, 21:01:45    WARN [PaymentChargesService] {"event":"card_charge_unknown_outcome","chargeRef":"a6b719f0eb094225fc5065dc","errorType":"Error","errorFingerprint":"0048910e3da279a28a84dbe6eecff4a19e7bd7a1cc6c4ac9a26ffc59a5e34154","consequencia":"a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta"}
+[Nest] 28232  - 30/09/2026, 21:01:45    WARN [PaymentChargesService] {"event":"card_charge_declined","chargeRef":"a6b719f0eb094225fc5065dc","reason":"CARD_DECLINED:INSUFFICIENT_FUNDS:cc_rejected_insufficient_amount"}
+[Nest] 28232  - 30/09/2026, 21:01:45    WARN [PaymentChargesService] {"event":"card_charge_unknown_outcome","chargeRef":"a6b719f0eb094225fc5065dc","errorType":"Error","errorFingerprint":"3acea88db731fe78fe988b46eba7d2dbfa4f32f3b49a9c3f9cb62aa122df2118","consequencia":"a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta"}
+[Nest] 28232  - 30/09/2026, 21:01:45    WARN [PaymentChargesService] {"event":"card_charge_amount_mismatch","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":10}
+[Nest] 28232  - 30/09/2026, 21:01:45    WARN [PaymentChargesService] {"event":"card_charge_amount_unreadable","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":null}
+[Nest] 28232  - 30/09/2026, 21:01:45    WARN [PaymentChargesService] {"event":"pix_charge_amount_mismatch","chargeRef":"a6b719f0eb094225fc5065dc","expectedCents":4500,"paidCents":10}
+[Nest] 28232  - 30/09/2026, 21:01:58    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-09-30.v16"}
+[Nest] 28232  - 30/09/2026, 21:01:58    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-09-30.v16"}
+[Nest] 28232  - 30/09/2026, 21:01:58    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-09-30.v16"}
+[Nest] 28232  - 30/09/2026, 21:01:58    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-09-30.v16"}
+[Nest] 28232  - 30/09/2026, 21:01:58    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-09-30.v16"}
+[Nest] 28232  - 30/09/2026, 21:01:58    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-09-30.v16"}
+
+Test Suites: 7 passed, 7 total
+Tests:       151 passed, 151 total
+Snapshots:   0 total
+Time:        19.4 s
+Ran all test suites within paths "src/public-store/public-order-wallet.spec.ts", "src/public-store/public-store.controller.contract.spec.ts", "src/public-store/public-store-vitrine.service.spec.ts", "src/auth/route-authentication-contract.spec.ts", "src/tenants/tenant-lifecycle.service.spec.ts", "src/payments/card-charge-lifecycle.spec.ts", "src/customers/data-subject.service.spec.ts".

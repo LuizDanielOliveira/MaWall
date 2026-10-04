@@ -1,0 +1,47 @@
+{
+  "at": "2026-10-01T06:21:19.769Z",
+  "fixture": "[FIXTURELOCAL]",
+  "origin": "http://127.0.0.1:3087",
+  "localOnly": true,
+  "sourceFiles": {
+    "coupons.json": {
+      "bytes": 500,
+      "sha256": "670af36e1069980ef332341b076f271055fe14027a26373fe17f28095db2b946"
+    },
+    "menu.json": {
+      "bytes": 6635,
+      "sha256": "34c8fdf892951ab8716c6844fca89f28f70aa9bbf1d2f3a53d0d2c0e8025c009"
+    },
+    "server.mjs": {
+      "bytes": 28375,
+      "sha256": "685eed690c875c12773ad068e2fcc0bf6b412f839e2bf4e6ef9c26fd7ec62b82"
+    },
+    "store.json": {
+      "bytes": 6380,
+      "sha256": "eb7d5e7b2b716d530a88a6401199020578b7633901ae0ffc3248cf3a22b0afa0"
+    }
+  },
+  "distVersion": {
+    "service": "restaurant-os-menu",
+    "commit": null,
+    "builtAt": "2026-10-01T04:59:50.822Z",
+    "configFingerprint": "sha256:6fea9be716ff3195"
+  },
+  "assertions": [
+    "store real parser; required account; 22-char cookie scope; SMS OFF; sandbox; external connections blocked",
+    "private profile rejects missing access proof",
+    "synthetic seed login and canonical phone;600 explicitly seeded points;Caldinho500 reward bound to menu;wallet eligibility simulated",
+    "cookie refresh requires matching CSRF and issues a new access proof",
+    "phone/password signup has null name/email,0 points,distinct account; no phone-based history import",
+    "fixture order requires account; local Pix token/receipt; same-command replay; authenticated history scoped to its own account; tracking parser",
+    "logout revokes persistent cookie session and all related access proofs"
+  ],
+  "limits": [
+    "HTTP contract checks only, no browser evidence.",
+    "No build was run; static files use current menu/dist and change when root builds.",
+    "No real PSP, database, SMS, email or production API.",
+    "Only remote public images are allowed by fixture CSP.",
+    "Local smoke added a separate synthetic account/order; default seed remains600p and has no orders.",
+    "Port3086 and old files were not edited or stopped."
+  ]
+}

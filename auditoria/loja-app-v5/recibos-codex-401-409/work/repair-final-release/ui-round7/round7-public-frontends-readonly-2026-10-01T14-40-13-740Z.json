@@ -1,0 +1,36 @@
+{
+  "status": "PUBLIC_VERSION_READ_ONLY",
+  "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "observedAt": "2026-10-01T14:40:13.740Z",
+  "services": [
+    {
+      "name": "primary-menu",
+      "url": "https://pedir.mawall.com.br/version.json",
+      "checkedAt": "2026-10-01T14:40:13.405Z",
+      "status": 200,
+      "service": "restaurant-os-menu",
+      "commit": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "target": false
+    },
+    {
+      "name": "secondary-menu",
+      "url": "https://storefront-production-aa20.up.railway.app/version.json",
+      "checkedAt": "2026-10-01T14:40:13.458Z",
+      "status": 200,
+      "service": "restaurant-os-menu",
+      "commit": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "target": false
+    },
+    {
+      "name": "web",
+      "url": "https://restaurant-os.up.railway.app/version.json",
+      "checkedAt": "2026-10-01T14:40:13.460Z",
+      "status": 200,
+      "service": "restaurant-os-web",
+      "commit": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "target": false
+    }
+  ],
+  "mutations": 0,
+  "secretsEmitted": false
+}

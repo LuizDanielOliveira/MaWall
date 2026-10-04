@@ -1,0 +1,35 @@
+{
+  "checkedAt": "2026-10-01T11:50:07.312Z",
+  "snapshot": "fa8731b9036872186ab0e0c2aca8e3f9ec2353676ebdb446e115769a5c120b76",
+  "changed": [],
+  "snapshotStable": true,
+  "indexUnchanged": true,
+  "pathSetStable": true,
+  "rulesUnchanged": true,
+  "workflowUnchanged": true,
+  "headUnchanged": true,
+  "scannerUnchanged": true,
+  "semgrepCoverage": {
+    "expected": 0,
+    "covered": 0,
+    "missing": [],
+    "notSemgrepLanguages": [
+      {
+        "path": "restaurant-os/apps/web/src/components/menu/menu-workspace.css",
+        "bytes": 37387
+      },
+      {
+        "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+        "bytes": 15003
+      }
+    ]
+  },
+  "secretsScope": {
+    "inputFiles": 2,
+    "inputBytes": 52390,
+    "scope": "Entire isolated snapshot directory; TruffleHog content support applies. Binary artwork is byte-hashed, not OCR-certified; no Git history or dependency audit."
+  },
+  "allSemgrepCasesPass": true,
+  "allSecretCasesPass": true,
+  "passed": true
+}

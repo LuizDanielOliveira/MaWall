@@ -1,0 +1,242 @@
+{
+  "artifactKind": "built-dist",
+  "htmlSha256": "ed273bba27874e3d676114945977c7ba36f63a9ba1bcf4a472544380c9a8f50e",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "sourceHash": "544cc57bd761afabc69de239300e8fccdcc4ae6521a1bd14fa975dba8e12981e",
+    "artifactHash": "f8e83c198ab9ec9e98b7705b12bf969969a824893ecea3193d4f5b0f4570b2db"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.53",
+    "revision": "@5af6e80f702cffe10645c6d6433668f011b739be",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.7"
+  },
+  "fixture": "declared local store + account double (no production, no real login)",
+  "results": [
+    {
+      "id": "1u-entrada-senha",
+      "status": "passed",
+      "checks": [
+        "entry asks phone and password",
+        "entry offers no SMS/OTP code",
+        "no runtime errors",
+        "no login/register command was sent"
+      ],
+      "screen": {
+        "title": "Entre na sua conta",
+        "phone": true,
+        "password": true,
+        "text": "Pular para o conteúdo\nCD\nEntre na sua conta\n\nCantina da Esquina · Matriz\n\nEntre com seu telefone e sua senha.\n\nCELULAR COM DDD\nSENHA\nMínimo de 5 caracteres.\nEntrarCriar uma contaEsqueci minha senhaContinuar como visitanteSeus dados e privacidade\nCardápio\nPedidos\nCupons\nConta"
+      },
+      "photographs": [
+        {
+          "screenshot": "fotos/S5-password-entry-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S5-password-entry-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [],
+            "violations": []
+          }
+        }
+      ],
+      "screenshot": "fotos/S5-password-entry-390.png",
+      "runtimeErrors": []
+    },
+    {
+      "id": "1t-conta",
+      "status": "passed",
+      "checks": [
+        "signed-in account screen renders the declared /me profile",
+        "club card renders the declared catalog, no error",
+        "account screen offers no SMS/OTP entry",
+        "no runtime errors",
+        "no login/register command was sent"
+      ],
+      "screen": {
+        "title": "Luiz Teste",
+        "rows": [
+          "Meus endereços",
+          "Formas de pagamento",
+          "Notificações",
+          "Meus pedidos",
+          "Editar meu nome",
+          "Acesso e recuperação",
+          "Ajuda e contato",
+          "Privacidade"
+        ],
+        "me": 1
+      },
+      "photographs": [
+        {
+          "screenshot": "fotos/S5-account-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/S5-account-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [],
+            "violations": []
+          }
+        }
+      ],
+      "screenshot": "fotos/S5-account-390.png",
+      "runtimeErrors": []
+    },
+    {
+      "id": "extra-conta-clube-falhou",
+      "status": "passed",
+      "checks": [
+        "signed-in account screen renders the declared /me profile",
+        "account screen offers no SMS/OTP entry",
+        "no runtime errors",
+        "no login/register command was sent"
+      ],
+      "screen": {
+        "title": "Luiz Teste",
+        "rows": [
+          "Meus endereços",
+          "Formas de pagamento",
+          "Notificações",
+          "Meus pedidos",
+          "Editar meu nome",
+          "Acesso e recuperação",
+          "Ajuda e contato",
+          "Privacidade"
+        ],
+        "me": 1
+      },
+      "retryButton": {
+        "text": "Tentar novamente",
+        "className": "shop-club__retry",
+        "color": "rgb(28, 25, 23)",
+        "background": "rgb(255, 255, 255)",
+        "appearance": "auto"
+      },
+      "photographs": [
+        {
+          "screenshot": "fotos/extra-account-club-failed-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p> \"Não foi possível consultar seu Clube. Tente novamente.\"",
+                "lines": 2
+              }
+            ],
+            "violations": []
+          }
+        },
+        {
+          "screenshot": "fotos/extra-account-club-failed-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "messageLines": {
+            "rule": "no maximo 2 linhas por mensagem (messageLinesProbe do gate)",
+            "measured": [
+              {
+                "element": "<p> \"Não foi possível consultar seu Clube. Tente novamente.\"",
+                "lines": 2
+              }
+            ],
+            "violations": []
+          }
+        }
+      ],
+      "screenshot": "fotos/extra-account-club-failed-390.png",
+      "runtimeErrors": []
+    }
+  ],
+  "cleanupErrors": []
+}

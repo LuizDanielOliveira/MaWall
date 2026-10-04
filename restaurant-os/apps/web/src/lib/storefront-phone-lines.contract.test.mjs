@@ -251,11 +251,21 @@ test("the storefront CSS at the measured places is the one the table was measure
   const fingerprint = storefrontFingerprint();
   assert.deepEqual(
     fingerprint,
-    // Medido em 03/10/2026 sobre 93533cfd + R4, depois das correcoes da R4 (o
-    // rodape do Clube quebra a linha e nao o rotulo; `clubButton` mede 240 px):
-    // 1.424 frases, 0 divergencia entre a loja e o painel
-    // (`r4-final-phone-lines.json`). Antes: 69009a87…, 1.414 frases (r4-admin).
-    { count: 143, sha256: "357854a4cd318a1a821d2c3e471d901e3122123ec73460a5e50c6887382e51ae" },
+    // Medido em 03/10/2026 sobre c5dbbc63 + R5: a R5 mexeu num lugar medido
+    // (o botao do codigo do cupom, `.shop-coupons__details-toggle`, foi de 4
+    // para 8 px de folga — achado A4). A medida refeita na loja construida deu
+    // 1.424 frases, 0 divergencia entre a loja e o painel, 0 falha
+    // (`r5-gate-phone-lines.json`): a tabela `PHONE_SURFACES` nao muda, so o
+    // pino. Antes: 357854a4… (R4, `r4-final-phone-lines.json`), 69009a87…
+    // (r4-admin, 1.414 frases).
+    // Medido de novo em 04/10/2026 (fixer da R5, revisao de UX M1): o cupom
+    // empilha com o texto ampliado (`@container shop-coupons`, so abaixo de
+    // 14em — a 360 px e 100% a lista mede 20,5em, entao nada muda ali) e o
+    // botao do codigo deixou de encolher (`flex: none`). 148 linhas na
+    // impressao (eram 143: as 5 regras do @container). Medida na loja
+    // construida com essas folhas: 1.424 frases, 0 divergencia, 0 falha
+    // (`r5-final-phone-lines.json`). Antes desta: 1d3e3dee… (R5, integrador).
+    { count: 148, sha256: "f6ba2814b4866c6de088d224060dba2b048b22a48f26e7af95b3570b1da592d7" },
     `A loja mudou uma regra dos lugares medidos (impressao ${JSON.stringify(fingerprint)}). ` +
       "Rode `node apps/web/scripts/measure-storefront-phone-lines.mjs` (PowerShell, com o semaforo do navegador): " +
       "se passar, troque o pino por esta impressao; se reprovar, atualize PHONE_SURFACES com `--print-table`.",

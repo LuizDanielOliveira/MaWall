@@ -1,0 +1,16 @@
+{
+  "baseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+  "newFiles": [
+    "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs"
+  ],
+  "expectedPaths": [
+    "restaurant-os/apps/menu/src/App.tsx",
+    "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+    "restaurant-os/apps/menu/src/components/CartLines.tsx",
+    "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+    "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+    "restaurant-os/apps/web/src/auth/auth-context.tsx",
+    "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+    "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+  ]
+}

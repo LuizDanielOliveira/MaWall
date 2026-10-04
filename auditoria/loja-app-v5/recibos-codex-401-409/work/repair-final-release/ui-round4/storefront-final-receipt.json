@@ -1,0 +1,255 @@
+{
+  "kind": "storefront-motion-checkout-and-branch-club-round4",
+  "recordedAt": "2026-10-01T10:32:13.922Z",
+  "baseCommit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "status": "PASS_LOCAL_RELEASE_SOURCE_FREEZE_AND_BROWSER_PROOF_PENDING",
+  "tests": {
+    "storefrontMotionCheckout": 69,
+    "schedulingDisabledReviewFinal": 35,
+    "loyaltyMenuFinal": 4,
+    "apiUnit": 89,
+    "postgres": 51,
+    "releaseGuards": 82,
+    "remoteInventoryGuards": 4,
+    "apiBuild": "PASS",
+    "menuFinalBuild": "PASS",
+    "webFinalBuild": "PASS",
+    "menuFinalTypecheck": "PASS",
+    "webFinalTypecheck": "PASS",
+    "apiLintBudget": {
+      "status": "PASS",
+      "debt": 880
+    },
+    "targetedEslint": "PASS",
+    "prismaGenerate": "PASS",
+    "publicStoreIsolation": "PASS",
+    "tenantIsolation": "PASS",
+    "integrationRegistration": "PASS",
+    "diffWhitespace": "PASS"
+  },
+  "schema": {
+    "migrationHead": "20261001010000_loyalty_teaser_presentation",
+    "schemaFingerprint": "sha256:d15736d98c1dd728",
+    "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+    "migrationCount": 293
+  },
+  "behavior": {
+    "payment": "620ms check draw/settle; no confetti. Real PSP/order PAID remains authoritative; reduced motion and once-only continuation preserved.",
+    "banners": "No visible pause button; automatic back/forth with pointer/focus/hover/hidden/reduced-motion pauses.",
+    "stories": "360ms directional transition, hold/swipe feedback, continuous paused progress, protected cancelled/superseded gestures.",
+    "privacy": "Compact informative notice; details stay legible and accessible; no fictitious consent checkbox or submission rail changes.",
+    "schedule": "Explicit schedule.enabled=false removes schedule CTA and selector; real reopening time retained.",
+    "club": "13 branch-scoped presentation fields; nested validation, allowlisted media, whole-gradient contrast>=4.5, safe backward-compatible public defaults. No earning/balance/reward calculation changes."
+  },
+  "sources": [
+    {
+      "path": "restaurant-os/apps/menu/src/bank-confirmation.behavior.test.ts",
+      "bytes": 4174,
+      "sha256": "469f1cb3cc81dae498dd036fc5fd860f734218732a0bb88d83561b2ed459abd1"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/banner-carousel.behavior.test.ts",
+      "bytes": 3935,
+      "sha256": "601b36378753673d4c4d91477c773db73a47b71820f3a4b0fec2619499e6488f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/checkout-experience.behavior.test.ts",
+      "bytes": 24551,
+      "sha256": "70bf9e196037ff450e85bd34b29a51da43e32bae0832348ba9eaeb7cc8b210e0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/BannerCarousel.tsx",
+      "bytes": 5285,
+      "sha256": "6b7680f8bb1628f51ad4e7965fee9bde4031c31cc66ed2c3c454cfb2b6c0a71e"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CheckoutPrivacyNotice.tsx",
+      "bytes": 675,
+      "sha256": "c777b79f8f7aacbb826fe1e7f48cecf4425845c5c289b001ae43225e8371eb28"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CheckoutReview.tsx",
+      "bytes": 1075,
+      "sha256": "44b54d92100a52c8a00378a171cf246f7c97540af086350f3e40b36a3a0d4489"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/HomeContent.tsx",
+      "bytes": 2968,
+      "sha256": "3a0faff0c2898c7a8751ac298d5efa8025c12f3ff510acdcab506b79b28ae36f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/PaymentApproved.tsx",
+      "bytes": 2560,
+      "sha256": "19c9d1450d44b06c62a74081673d1d642803b4ae1544edce61d80ca41c8896e8"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/StoryViewer.tsx",
+      "bytes": 11371,
+      "sha256": "149ea5c4a23d4601cd611a8379ad572ca17a4ddf6ce7cfe30f93ca6ea0c7dda1"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/home-presentation.behavior.test.ts",
+      "bytes": 7213,
+      "sha256": "aab7810c2693bdb0452957a04d79b02bf62455fd48edfb148fb9659730ef55c0"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+      "bytes": 93336,
+      "sha256": "e12694809840b22d276f6a7e48ae1a01181cb3c77299f722570feb0595c5ba25"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-approval-motion.css",
+      "bytes": 901,
+      "sha256": "264fdddf29589636f749a24a5c31f83ffe7a29c24dce7ca10091ecf0fbe99224"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-checkout-privacy.css",
+      "bytes": 978,
+      "sha256": "0524864ac5ee8f658fb490a9c11dcd55dc265db85cd5ec594a1eca68209815f6"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-stories.css",
+      "bytes": 6806,
+      "sha256": "0d343d6334a48da6a080de11f4b6e73c358b4c46d6edd21c98c1c3465af8d8d7"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/stories.behavior.test.ts",
+      "bytes": 10004,
+      "sha256": "126f5660db9bca37a54700c597197c5449c3373b6dfe2598c3fd1ab6fe2bcf17"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/migrations/20261001010000_loyalty_teaser_presentation/migration.sql",
+      "bytes": 438,
+      "sha256": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/schema.prisma",
+      "bytes": 385069,
+      "sha256": "7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb"
+    },
+    {
+      "path": "restaurant-os/services/api/src/database/onda3-schema-preflight.spec.ts",
+      "bytes": 26703,
+      "sha256": "10e26c59eea99f472a0fba41bcb6b23511379bc52e3dd9e51456465e15a86b7a"
+    },
+    {
+      "path": "restaurant-os/services/api/src/database/onda3-schema-preflight.ts",
+      "bytes": 83232,
+      "sha256": "76a1778c6617996099d6e87471a21eca6e3a5e8d9e610c5b5406f4cbc1c972ad"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/dto/loyalty-teaser.dto.ts",
+      "bytes": 1172,
+      "sha256": "25df31496e1a168004c249216cb05ae28bf0a072b3436d8b759a78ca6ff8ffdb"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/dto/update-storefront.dto.ts",
+      "bytes": 21315,
+      "sha256": "dc9f845d84b4cdaec01505bd568a2279e68f58ae1aa01faee985a6c2b6abb140"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store-vitrine.service.spec.ts",
+      "bytes": 11642,
+      "sha256": "1ef98db9ef9e1c356695b31f8be0732da6983968d0e18c43870f00e6b3110721"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store-vitrine.service.ts",
+      "bytes": 15308,
+      "sha256": "c5e638319c12eb76d66d0f9615a688d3cfda212fac60a0b2a052228f8b70490a"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.controller.ts",
+      "bytes": 84145,
+      "sha256": "3175ea78f618a9cfb77d400e7e1b83c3a51169083190bc2270bb3f5737fcd37b"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.integration.spec.ts",
+      "bytes": 89207,
+      "sha256": "1b72625dfc127824ba7fd9f9189a19ea6fc3f76479c9c5b8c0cb49b2a1031fdc"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/storefront-admin-v5.spec.ts",
+      "bytes": 18995,
+      "sha256": "9ff53f85d56084f8442ceff1306533456d343a8bc442ff29d1699eec2bdaa9d1"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/storefront-admin.service.ts",
+      "bytes": 64985,
+      "sha256": "b7d90907d1b9f26b20e55b41d8d4ea0042769b08806cb42af58d862e967ae176"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.spec.ts",
+      "bytes": 6215,
+      "sha256": "4fc4c27080fea7085fc0e738504c96bcfe8216a82eba1087170429057c8c3985"
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.ts",
+      "bytes": 7010,
+      "sha256": "51463e8daf1eb0f71f37e660a82989a8ee173edd224c3f27575821e21b202905"
+    }
+  ],
+  "newFiles": [
+    "restaurant-os/apps/menu/src/components/CheckoutPrivacyNotice.tsx",
+    "restaurant-os/apps/menu/src/banner-carousel.behavior.test.ts",
+    "restaurant-os/apps/menu/src/shop-approval-motion.css",
+    "restaurant-os/apps/menu/src/shop-checkout-privacy.css",
+    "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.ts",
+    "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.spec.ts",
+    "restaurant-os/services/api/src/public-store/dto/loyalty-teaser.dto.ts",
+    "restaurant-os/services/api/prisma/migrations/20261001010000_loyalty_teaser_presentation/migration.sql"
+  ],
+  "releaseHelpers": [
+    {
+      "file": "round4-release-executor.cjs",
+      "bytes": 17195,
+      "sha256": "af6bdc6e4499a894ff742d39e077126c4617c8cffa8b134a576699b5d4dcfb03"
+    },
+    {
+      "file": "round4-frontend-rollout.cjs",
+      "bytes": 11745,
+      "sha256": "d82cffd2d70d6bbd1f92bfada20cb6d5dbba7fc97f89101ae8f3fa6542f58d48"
+    },
+    {
+      "file": "round4-schema-postdeploy-readonly.cjs",
+      "bytes": 17753,
+      "sha256": "c22fea55e0a3db0c3cb6c8dfe3f359917ef073f37f0ad9c5115d7c646fbe038c"
+    },
+    {
+      "file": "round4-schema-contract.json",
+      "bytes": 1224,
+      "sha256": "ec80edc460522f2a65c3c550d14f3dd634d3d8b0b3d2f1bf764c3b51c27ad19b"
+    },
+    {
+      "file": "round4-watchdog-readonly.cjs",
+      "bytes": 3385,
+      "sha256": "3461401eb25ad7e347638b1f0565af502e6b9fa9e59040fb9c90c61747c2c6a2"
+    },
+    {
+      "file": "round4-source-freeze.cjs",
+      "bytes": 9319,
+      "sha256": "9bbb3af0a58441ecaf2b541c5580aa8a5718f1d7275ff9ac844a2ee3fe6b1f3a"
+    },
+    {
+      "file": "round4-table-flag-transition.cjs",
+      "bytes": 5604,
+      "sha256": "ded7863ec30879c0435d4609c948d2eff396c6237657b5b003445a6652ea70aa"
+    },
+    {
+      "file": "read-release-round4.cjs",
+      "bytes": 6739,
+      "sha256": "0e300a48c05aa54e152898beae3a26b420d4ffb3c171a599a5f2015c95b5ef2a"
+    }
+  ],
+  "productionWrites": false,
+  "networkOperations": {
+    "implementation": false,
+    "laterInventory": "Read-only gh/Railway projection; no writes, separate dated receipt"
+  },
+  "gitMutations": false,
+  "remaining": [
+    "Root builds final explicit manifest combining agents and UI/assets, performs browser QA, then freezes reviewed source before commit/merge.",
+    "Release SHA not recorded; seven-service strict293/runtime/watchdog proof must be collected by root using new round4 helpers.",
+    "Actual PSP transaction/3DS, physical QR scan and authenticated salon/waiter notifications are separate production acceptance work.",
+    "Design billing reactivation remains deferred by user."
+  ]
+}

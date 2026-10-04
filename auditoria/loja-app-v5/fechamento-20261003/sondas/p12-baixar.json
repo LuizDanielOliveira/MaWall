@@ -1,0 +1,44 @@
+{
+  "schema": 2,
+  "windows": {
+    "platform": "windows-x64",
+    "channel": "piloto",
+    "version": "0.1.0-beta.3",
+    "publishedAt": "2026-09-25T11:17:53.000Z",
+    "signed": false,
+    "file": {
+      "name": "MaWall-0.1.0-beta.3-windows-x64-setup.exe",
+      "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/MaWall-0.1.0-beta.3-windows-x64-setup.exe",
+      "bytes": 120356773,
+      "sha256": "8582f4bf94456cbd485681ddef60659dfb2b73ca17bc533d1100c3043dee6c41"
+    }
+  },
+  "macos": {
+    "arm64": {
+      "platform": "macos-arm64",
+      "channel": "piloto",
+      "version": "0.1.0-beta.4",
+      "publishedAt": "2026-10-03T18:39:12.402Z",
+      "signed": false,
+      "file": {
+        "name": "MaWall-0.1.0-beta.4-macos-arm64.zip",
+        "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.4/MaWall-0.1.0-beta.4-macos-arm64.zip",
+        "bytes": 130100374,
+        "sha256": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f"
+      }
+    },
+    "x64": {
+      "platform": "macos-x64",
+      "channel": "piloto",
+      "version": "0.1.0-beta.4",
+      "publishedAt": "2026-10-03T18:39:12.402Z",
+      "signed": false,
+      "file": {
+        "name": "MaWall-0.1.0-beta.4-macos-x64.zip",
+        "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.4/MaWall-0.1.0-beta.4-macos-x64.zip",
+        "bytes": 135709801,
+        "sha256": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6"
+      }
+    }
+  }
+}

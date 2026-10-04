@@ -1,0 +1,345 @@
+{
+  "operation": "read-status",
+  "targetCommit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "startedAt": "2026-10-01T07:03:14.701Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "component": "api",
+      "role": "api",
+      "profile": "api",
+      "serviceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "7b5bf25b-b36c-48cb-991f-a487bba9c779",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.640Z",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:52:40.581Z"
+        },
+        {
+          "kind": "migration-directories",
+          "count": 292,
+          "timestamp": "2026-10-01T06:52:42.596Z"
+        },
+        {
+          "kind": "migrate-all-success",
+          "timestamp": "2026-10-01T06:52:42.974Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:52:43.966Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:52:44.707Z"
+        },
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:53:04.923Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:53:05.309Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:53:05.987Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-worker",
+      "component": "worker-critical",
+      "role": "critical",
+      "profile": "worker",
+      "serviceId": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "deploymentId": "08c3b328-de4f-47dc-8b6a-8e2937962630",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.964Z",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T07:00:01.637Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T07:00:02.284Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T07:00:02.979Z"
+        },
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T07:00:38.649Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T07:00:40.602Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T07:00:41.746Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "component": "worker-outbound",
+      "role": "outbound",
+      "profile": "worker",
+      "serviceId": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "deploymentId": "2d32bb46-c931-4311-bb89-ef89f0d3f3e4",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.641Z",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:55:57.965Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:55:58.477Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:55:59.240Z"
+        },
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:56:16.857Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:56:17.918Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:56:18.380Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "component": "worker-analytics",
+      "role": "analytics",
+      "profile": "worker",
+      "serviceId": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "deploymentId": "bb2dd30c-eb1e-4e0b-9dec-a513e351f9a9",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.641Z",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:52:10.469Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:52:13.379Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:52:44.592Z"
+        },
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:53:00.820Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:53:00.820Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:53:01.435Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "component": "kafka-consumer",
+      "role": "kafka",
+      "profile": "consumer",
+      "serviceId": "71ea93b4-738c-4037-8254-935104163259",
+      "deploymentId": "aa0e2c10-220f-4975-a1ca-d33c15db1470",
+      "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T06:49:13.641Z",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:53:51.540Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:53:52.563Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:53:53.204Z"
+        },
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-10-01T06:54:13.174Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "phase": "strict",
+          "timestamp": "2026-10-01T06:54:14.199Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-10-01T06:54:14.806Z"
+        }
+      ]
+    }
+  ],
+  "databaseTotalMigrationCount": null,
+  "repositorySchema": {
+    "migrationDirectoryCount": 292,
+    "migrationHead": "20261001005000_customer_persistent_identity",
+    "schemaFingerprint": "sha256:17582674d935604f"
+  },
+  "version": {
+    "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+    "migrationHead": "20261001005000_customer_persistent_identity",
+    "schemaFingerprint": "sha256:17582674d935604f"
+  },
+  "fleet": {
+    "ok": true,
+    "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+    "expected": [
+      "api",
+      "worker-critical",
+      "worker-outbound",
+      "worker-analytics",
+      "kafka-consumer"
+    ],
+    "members": [
+      {
+        "component": "api",
+        "role": "api",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "migrationHead": "20261001005000_customer_persistent_identity",
+        "schemaFingerprint": "sha256:17582674d935604f",
+        "startedAt": "2026-10-01T06:53:07.767Z",
+        "seenAt": "2026-10-01T07:03:08.069Z"
+      },
+      {
+        "component": "kafka-consumer",
+        "role": "kafka",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "migrationHead": "20261001005000_customer_persistent_identity",
+        "schemaFingerprint": "sha256:17582674d935604f",
+        "startedAt": "2026-10-01T06:54:16.666Z",
+        "seenAt": "2026-10-01T07:03:16.910Z"
+      },
+      {
+        "component": "worker-analytics",
+        "role": "analytics",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "migrationHead": "20261001005000_customer_persistent_identity",
+        "schemaFingerprint": "sha256:17582674d935604f",
+        "startedAt": "2026-10-01T06:53:03.091Z",
+        "seenAt": "2026-10-01T07:03:03.341Z"
+      },
+      {
+        "component": "worker-critical",
+        "role": "critical",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "migrationHead": "20261001005000_customer_persistent_identity",
+        "schemaFingerprint": "sha256:17582674d935604f",
+        "startedAt": "2026-10-01T07:00:44.011Z",
+        "seenAt": "2026-10-01T07:03:14.357Z"
+      },
+      {
+        "component": "worker-outbound",
+        "role": "outbound",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "migrationHead": "20261001005000_customer_persistent_identity",
+        "schemaFingerprint": "sha256:17582674d935604f",
+        "startedAt": "2026-10-01T06:56:20.190Z",
+        "seenAt": "2026-10-01T07:03:20.448Z"
+      }
+    ],
+    "capturedAt": "2026-10-01T07:03:20.380Z"
+  },
+  "requiredSchemaMigrations": {
+    "migrations": [
+      {
+        "name": "20260930230000_customer_verify_provider",
+        "checksum": "6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f"
+      },
+      {
+        "name": "20261001000500_customer_password_auth",
+        "checksum": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+      },
+      {
+        "name": "20261001002000_builder_size_pricing",
+        "checksum": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+      },
+      {
+        "name": "20261001003000_loyalty_reward_product",
+        "checksum": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+      },
+      {
+        "name": "20261001004000_customer_payment_profile",
+        "checksum": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+      },
+      {
+        "name": "20261001005000_customer_persistent_identity",
+        "checksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80"
+      }
+    ],
+    "confirmed": true,
+    "proof": "target-source strict migration ledger, checksums and schema requirements passed in all five processes"
+  },
+  "status": "PASS",
+  "finishedAt": "2026-10-01T07:03:32.245Z"
+}

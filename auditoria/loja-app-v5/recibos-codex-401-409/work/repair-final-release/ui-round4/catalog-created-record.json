@@ -1,0 +1,266 @@
+{
+  "recordedAt": "2026-10-01T09:43:59.902Z",
+  "source": "Authenticated Restaurant OS UI, Design",
+  "before": 9,
+  "after": 43,
+  "newCommonProducts": [
+    "Filé de tilápia grelhado",
+    "Salmão ao molho de maracujá",
+    "Moqueca de peixe individual",
+    "Camarão ao alho e óleo",
+    "Bolinho de peixe",
+    "Batata rústica com ervas",
+    "Anéis de cebola",
+    "Peixe à parmegiana",
+    "Peixe do dia com legumes",
+    "Arroz de frutos do mar",
+    "Caldo de camarão",
+    "Salada tropical",
+    "Suco de laranja 500ml",
+    "Suco de limão 500ml",
+    "Água mineral sem gás 500ml",
+    "Água mineral com gás 500ml",
+    "Refrigerante lata 350ml",
+    "Chá gelado de pêssego 500ml",
+    "Limonada suíça 500ml",
+    "Mousse de chocolate",
+    "Brownie com sorvete",
+    "Torta de limão",
+    "Banana caramelizada",
+    "Arroz branco extra",
+    "Pirão da casa",
+    "Farofa crocante"
+  ],
+  "builders": [
+    {
+      "name": "Travessa de peixe meio a meio",
+      "sku": "DESIGN-TEST-027",
+      "group": "Design · Sabores de peixe",
+      "basePrice": 32,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    },
+    {
+      "name": "Travessa premium de peixe",
+      "sku": "DESIGN-TEST-028",
+      "group": "Design · Sabores de peixe",
+      "basePrice": 44,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    },
+    {
+      "name": "Dueto de petiscos",
+      "sku": "DESIGN-TEST-029",
+      "group": "Design · Sabores de petiscos",
+      "basePrice": 30,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    },
+    {
+      "name": "Festival de petiscos meio a meio",
+      "sku": "DESIGN-TEST-030",
+      "group": "Design · Sabores de petiscos",
+      "basePrice": 40,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    },
+    {
+      "name": "Moqueca meio a meio",
+      "sku": "DESIGN-TEST-031",
+      "group": "Design · Sabores de moqueca",
+      "basePrice": 42,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    },
+    {
+      "name": "Moqueca especial do mar",
+      "sku": "DESIGN-TEST-032",
+      "group": "Design · Sabores de moqueca",
+      "basePrice": 54,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    },
+    {
+      "name": "Pizza meio a meio da casa",
+      "sku": "DESIGN-TEST-033",
+      "group": "Design · Sabores de pizza",
+      "basePrice": 48,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    },
+    {
+      "name": "Pizza especial meio a meio",
+      "sku": "DESIGN-TEST-034",
+      "group": "Design · Sabores de pizza",
+      "basePrice": 60,
+      "available": false,
+      "pending": "Link groups through new official inspector panel, then enable"
+    }
+  ],
+  "halvesGroups": [
+    {
+      "name": "Design · Sabores de peixe",
+      "options": [
+        [
+          "Tilápia grelhada",
+          0,
+          "Filé grelhado com ervas."
+        ],
+        [
+          "Tilápia empanada",
+          4,
+          "Empanado crocante com limão."
+        ],
+        [
+          "Salmão grelhado",
+          18,
+          "Salmão com ervas e limão."
+        ],
+        [
+          "Peixe ao molho de camarão",
+          16,
+          "Molho cremoso de camarões."
+        ],
+        [
+          "Peixe à parmegiana",
+          8,
+          "Molho de tomate e queijo gratinado."
+        ],
+        [
+          "Peixe com alho e manteiga",
+          6,
+          "Molho de alho e manteiga."
+        ]
+      ]
+    },
+    {
+      "name": "Design · Sabores de petiscos",
+      "options": [
+        [
+          "Iscas de tilápia",
+          0,
+          "Iscas empanadas crocantes."
+        ],
+        [
+          "Bolinho de peixe",
+          2,
+          "Bolinhos de peixe da casa."
+        ],
+        [
+          "Camarão crocante",
+          18,
+          "Camarões empanados."
+        ],
+        [
+          "Mandioca com ervas",
+          0,
+          "Mandioca dourada com ervas."
+        ],
+        [
+          "Batata rústica",
+          0,
+          "Batatas rústicas crocantes."
+        ],
+        [
+          "Anéis de cebola",
+          3,
+          "Anéis de cebola empanados."
+        ]
+      ]
+    },
+    {
+      "name": "Design · Sabores de moqueca",
+      "options": [
+        [
+          "Moqueca de tilápia",
+          0,
+          "Tilápia, leite de coco e pimentões."
+        ],
+        [
+          "Moqueca de camarão",
+          20,
+          "Camarões ao molho de coco."
+        ],
+        [
+          "Moqueca de peixe e banana",
+          6,
+          "Peixe com banana-da-terra."
+        ],
+        [
+          "Moqueca de salmão",
+          18,
+          "Salmão com molho de coco."
+        ],
+        [
+          "Moqueca de legumes",
+          0,
+          "Legumes com leite de coco."
+        ],
+        [
+          "Moqueca da casa",
+          12,
+          "Peixe e camarão no molho da casa."
+        ]
+      ]
+    },
+    {
+      "name": "Design · Sabores de pizza",
+      "options": [
+        [
+          "Muçarela",
+          0,
+          "Muçarela, tomate e orégano."
+        ],
+        [
+          "Calabresa",
+          4,
+          "Calabresa com cebola."
+        ],
+        [
+          "Frango com requeijão",
+          8,
+          "Frango desfiado e requeijão."
+        ],
+        [
+          "Quatro queijos",
+          10,
+          "Seleção de quatro queijos."
+        ],
+        [
+          "Camarão com alho",
+          24,
+          "Camarões com alho e muçarela."
+        ],
+        [
+          "Vegetariana",
+          6,
+          "Legumes, muçarela e ervas."
+        ]
+      ]
+    }
+  ],
+  "sizeGroup": {
+    "name": "Design · Tamanho da montagem",
+    "options": [
+      [
+        "Individual",
+        0,
+        "1",
+        "Uma pessoa."
+      ],
+      [
+        "Para compartilhar",
+        24,
+        "1.5",
+        "Porção para duas pessoas."
+      ],
+      [
+        "Família",
+        48,
+        "2",
+        "Porção para três ou quatro pessoas."
+      ]
+    ]
+  },
+  "scheduleEnabled": false
+}

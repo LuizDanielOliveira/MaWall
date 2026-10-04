@@ -1,0 +1,15 @@
+{
+  "baseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "newFiles": [],
+  "expectedPaths": [
+    "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+    "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+    "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+    "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+    "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+    "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+    "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+    "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts"
+  ]
+}

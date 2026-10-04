@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: password login requires credentials and server success; CAPTCHA uses the customer action
+ok 1 - password login requires credentials and server success; CAPTCHA uses the customer action
+  ---
+  duration_ms: 332.8304
+  type: 'test'
+  ...
+# Subtest: phone/password signup records a presented notice without inventing consent or inheriting device identity
+ok 2 - phone/password signup records a presented notice without inventing consent or inheriting device identity
+  ---
+  duration_ms: 156.9217
+  type: 'test'
+  ...
+# Subtest: the checkout return callback only receives a server-authenticated session and owns navigation
+ok 3 - the checkout return callback only receives a server-authenticated session and owns navigation
+  ---
+  duration_ms: 128.6778
+  type: 'test'
+  ...
+# Subtest: login or registration with a failed profile read retries only the profile and preserves persistent authority before payment
+ok 4 - login or registration with a failed profile read retries only the profile and preserves persistent authority before payment
+  ---
+  duration_ms: 286.0236
+  type: 'test'
+  ...
+# Subtest: a missing canonical phone or mismatched account in the profile cannot complete password login
+ok 5 - a missing canonical phone or mismatched account in the profile cannot complete password login
+  ---
+  duration_ms: 329.4188
+  type: 'test'
+  ...
+# Subtest: expired profile proof returns to login and a late retried profile cannot adopt an account after leaving
+ok 6 - expired profile proof returns to login and a late retried profile cannot adopt an account after leaving
+  ---
+  duration_ms: 175.5479
+  type: 'test'
+  ...
+# Subtest: unavailable required login does not offer a guest escape or claim the account is authenticated
+ok 7 - unavailable required login does not offer a guest escape or claim the account is authenticated
+  ---
+  duration_ms: 110.2052
+  type: 'test'
+  ...
+# Subtest: mail proof is removed from the URL and cannot become a table proof or persisted navigation state
+ok 8 - mail proof is removed from the URL and cannot become a table proof or persisted navigation state
+  ---
+  duration_ms: 0.6158
+  type: 'test'
+  ...
+# Subtest: unavailable recovery never claims mail was sent and never adopts an account
+ok 9 - unavailable recovery never claims mail was sent and never adopts an account
+  ---
+  duration_ms: 94.3451
+  type: 'test'
+  ...
+# Subtest: reset uses only the mail proof, clears the password, and requires a new credential login
+ok 10 - reset uses only the mail proof, clears the password, and requires a new credential login
+  ---
+  duration_ms: 110.5196
+  type: 'test'
+  ...
+# Subtest: an old credential response cannot replace the next account after leaving the screen
+ok 11 - an old credential response cannot replace the next account after leaving the screen
+  ---
+  duration_ms: 97.4391
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3444.9031

@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-10-01T04:53:18.800Z",
+  "snapshot": "c5c1646aba255899b6d9ec6282e8165beeeaf658bf5175405e62315dd08c4e19",
+  "changed": [],
+  "snapshotStable": true,
+  "indexUnchanged": true,
+  "pathSetStable": true,
+  "rulesUnchanged": true,
+  "semgrepCoverage": {
+    "expected": 27,
+    "covered": 27,
+    "missing": [],
+    "cssFilesNotSemgrepLanguage": 9
+  },
+  "allSemgrepCasesPass": true,
+  "allSecretCasesPass": true,
+  "passed": true
+}

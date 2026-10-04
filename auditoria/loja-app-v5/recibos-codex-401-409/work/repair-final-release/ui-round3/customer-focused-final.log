@@ -1,0 +1,20 @@
+$ jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/public-store/customer/customer-persistent-contract.spec.ts" "src/public-store/customer/store-customer.guard.spec.ts" "src/public-store/customer/store-customer-account.service.spec.ts" "src/public-store/customer/store-customer-orders.service.spec.ts" "src/public-store/customer/store-customer-anonymize.monitor.spec.ts" "src/public-store/public-store.controller.contract.spec.ts" "src/data-retention/retention-policy.spec.ts" "src/database/onda3-schema-preflight.spec.ts" "src/public-store/storefront-admin-v5.spec.ts" "src/customers/data-subject.service.spec.ts" "src/customers/data-subject.store-account-export.spec.ts" "src/data-retention/tenant-offboarding-plan.spec.ts" "src/tenants/tenant-lifecycle.service.spec.ts"
+[Nest] 34072  - 01/10/2026, 03:36:07     LOG [StoreCustomerAnonymizeMonitor] {"event":"store_customer_anonymize_sweep","tenants":2,"scanned":203,"anonymized":203,"failures":0}
+[Nest] 34072  - 01/10/2026, 03:36:07    WARN [StoreCustomerAnonymizeMonitor] {"event":"store_customer_anonymize_tenant_failed","errorType":"Error","errorFingerprint":"8908e144dd07dd2cdcc68dc4063e4d794c0712d25bb70bf707719e871b936f98"}
+[Nest] 34072  - 01/10/2026, 03:36:07     LOG [StoreCustomerAnonymizeMonitor] {"event":"store_customer_anonymize_sweep","tenants":2,"scanned":1,"anonymized":1,"failures":1}
+[Nest] 34072  - 01/10/2026, 03:36:07     LOG [StoreCustomerAnonymizeMonitor] Relogio store-customer.anonymize desabilitado (flag)
+[Nest] 34072  - 01/10/2026, 03:36:11    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-10-01.v17"}
+[Nest] 34072  - 01/10/2026, 03:36:11    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-10-01.v17"}
+[Nest] 34072  - 01/10/2026, 03:36:11    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-10-01.v17"}
+[Nest] 34072  - 01/10/2026, 03:36:11    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-10-01.v17"}
+[Nest] 34072  - 01/10/2026, 03:36:11    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-10-01.v17"}
+[Nest] 34072  - 01/10/2026, 03:36:11    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-10-01.v17"}
+[Nest] 34072  - 01/10/2026, 03:36:11    WARN [TenantLifecycleService] {"event":"tenant_anonymized","tenantId":"a1b2c3d4-0000-4000-8000-000000000001","policyVersion":"2026-10-01.v17"}
+[Nest] 34072  - 01/10/2026, 03:36:12    WARN [StoreCustomerAccountService] {"event":"store_customer_loyalty_summary_failed","detail":"Error"}
+[Nest] 34072  - 01/10/2026, 03:36:12    WARN [StoreCustomerAccountService] {"event":"store_customer_anonymize_failed","detail":"Error"}
+
+Test Suites: 13 passed, 13 total
+Tests:       282 passed, 282 total
+Snapshots:   0 total
+Time:        9.602 s
+Ran all test suites within paths "src/public-store/customer/customer-persistent-contract.spec.ts", "src/public-store/customer/store-customer.guard.spec.ts", "src/public-store/customer/store-customer-account.service.spec.ts", "src/public-store/customer/store-customer-orders.service.spec.ts", "src/public-store/customer/store-customer-anonymize.monitor.spec.ts", "src/public-store/public-store.controller.contract.spec.ts", "src/data-retention/retention-policy.spec.ts", "src/database/onda3-schema-preflight.spec.ts", "src/public-store/storefront-admin-v5.spec.ts", "src/customers/data-subject.service.spec.ts", "src/customers/data-subject.store-account-export.spec.ts", "src/data-retention/tenant-offboarding-plan.spec.ts", "src/tenants/tenant-lifecycle.service.spec.ts".

@@ -1,0 +1,2062 @@
+{
+  "at": "2026-10-01T06:44:21.246Z",
+  "head": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "branch": "feat/loja-app-v5",
+  "snapshot": "57f2c619322571d410c0153c8881eeef9a8d7a739be9cf555c7b899ba32cc39f",
+  "count": 106,
+  "indexEmpty": true,
+  "repositoryMutation": false,
+  "pathspecSha256": "ced262e9c86f5249baa598f04a052cae648bd8b136484493c60506a86ba6ea1d",
+  "untrackedCount": 372,
+  "excludedUntracked": [
+    "auditoria/loja-app-v5/ondas/evidence/1p-tracking-390-light.png",
+    "auditoria/loja-app-v5/ondas/evidence/1r-thanks-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/1r-thanks-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/1s-orders-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/1s-orders-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/1t-coupons-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/1t-coupons-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/CAP-CARD-isolated-recovered-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/CAP-CARD-isolated-recovered.png",
+    "auditoria/loja-app-v5/ondas/evidence/CAP-CARD-recovered.png",
+    "auditoria/loja-app-v5/ondas/evidence/CAP-PIX-recovered.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-promo-390-text200-eaf-negative.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount-forced-colors.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-amount.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-forced-colors.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain-forced-colors.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-plain.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-320-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount-forced-colors.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-amount.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain-forced-colors.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-plain.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-cart-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-cart-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-account-address-focus-local-profile.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-builder-min-two-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-builder-one-or-two.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-builder-with-product-sheet.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-cart-undo-coupon-address.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-desktop-sheet.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-page-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-page.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-failure-product-sheet.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-product-page-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-product-page-390-desktop-1280.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-product-page-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-product-sheet-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S2-product-sheet-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-bank-issuer-double-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-bank-issuer-double-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-payment-confirmed-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-payment-confirmed.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-receive-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-receive.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-normal-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-receive-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-receive.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text100-reduce-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-normal-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-320-text200-reduce-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-payment-confirmed-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-payment-confirmed.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-receive-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-receive.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-normal-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-receive-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-receive.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text100-reduce-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-normal-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-built-dist-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-built-dist-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-source-dev-filled-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-card-reflow-390-text200-reduce-source-dev-initial-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-payment-confirmed.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-receive-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-receive.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-buttons-directed-review-awaiting-consent.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x650-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-320x844-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x650-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-390x844-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-checkout.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x650-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-320x844-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x650-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-checkout-top-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-checkout-top.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-consent-selected-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-390x844-text200-consent-selected.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-checkout.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-payment-confirmed-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-payment-confirmed.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-receive-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-receive.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-review-awaiting-consent-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-dark-review-awaiting-consent.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-checkout.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-payment-confirmed-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-payment-confirmed.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-receive-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-receive.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-review-awaiting-consent-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-desktop-review-awaiting-consent.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-back.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front-clean-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front-clean.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-card-front.png",
+    "auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-checkout.png",
+    "auditoria/loja-app-v5/ondas/evidence/S5-local-address-focus-use-erase-active-390-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/S5-local-address-focus-use-erase-active-390.png",
+    "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-dark-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-dark-light.png",
+    "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-light-dark.png",
+    "auditoria/loja-app-v5/ondas/evidence/admin-preview-negative-light-light.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-counterfactual-after-wheel.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-counterfactual-initial.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-original-blank-area.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollbar-c66-original-initial.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-capture-narrow-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-narrow-text200-total.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-narrow-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-normal.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline-middle-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline-short-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-offline.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-short-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/cart-scrollport-source-text200.png",
+    "auditoria/loja-app-v5/ondas/evidence/sheet-zorder-source-normal.png",
+    "auditoria/loja-app-v5/ondas/evidence/sheet-zorder-source-text200.png",
+    "auditoria/loja-app-v5/ondas/wave2-S1-size.json",
+    "auditoria/loja-app-v5/ondas/wave2-S1-source-probe.json",
+    "auditoria/loja-app-v5/ondas/wave2-S2-source-probe.json",
+    "auditoria/loja-app-v5/ondas/wave2-S3a-controller-proof.json",
+    "auditoria/loja-app-v5/ondas/wave2-S3a-controller-proof.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-S3a-payment-recovery.json",
+    "auditoria/loja-app-v5/ondas/wave2-S3a-source-probe.json",
+    "auditoria/loja-app-v5/ondas/wave2-S3b-browser-proof.json",
+    "auditoria/loja-app-v5/ondas/wave2-S3b-handoff.md",
+    "auditoria/loja-app-v5/ondas/wave2-S5-focus-source-before.json",
+    "auditoria/loja-app-v5/ondas/wave2-S5-focus-source-probe.json",
+    "auditoria/loja-app-v5/ondas/wave2-S5-focus-source-probe.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-S5-source-probe.json",
+    "auditoria/loja-app-v5/ondas/wave2-captcha-App-browser-probe.json",
+    "auditoria/loja-app-v5/ondas/wave2-captcha-final-controller-review.json",
+    "auditoria/loja-app-v5/ondas/wave2-captcha-final-controller-review.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-captcha-request-review.json",
+    "auditoria/loja-app-v5/ondas/wave2-captcha-request-review.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-entry-map-analyze.json",
+    "auditoria/loja-app-v5/ondas/wave2-entry-map-analyze.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-entry-map-build.json",
+    "auditoria/loja-app-v5/ondas/wave2-entry-map-build.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-entry-source-audit.json",
+    "auditoria/loja-app-v5/ondas/wave2-entry-source-audit.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-entry-standard-build.json",
+    "auditoria/loja-app-v5/ondas/wave2-entry-standard-size.json",
+    "auditoria/loja-app-v5/ondas/wave2-table-controller-independent-proof.json",
+    "auditoria/loja-app-v5/ondas/wave2-table-controller-independent-proof.mjs",
+    "auditoria/loja-app-v5/ondas/wave2-table-independent-review.md",
+    "auditoria/loja-app-v5/ondas/wave3-S4-browser-proof.json",
+    "auditoria/loja-app-v5/ondas/wave3-S4-handoff.md",
+    "auditoria/loja-app-v5/ondas/wave3-S4-probe.mjs",
+    "auditoria/loja-app-v5/ondas/wave3-table-App-blocks.json",
+    "auditoria/loja-app-v5/ondas/wave3-table-App-review.mjs",
+    "auditoria/loja-app-v5/ondas/wave3-table-client-handoff.md",
+    "auditoria/loja-app-v5/ondas/wave3-table-client-probe.mjs",
+    "auditoria/loja-app-v5/ondas/wave3-table-client-proof.json",
+    "auditoria/loja-app-v5/ondas/wave3-table-client-proposal.md",
+    "auditoria/loja-app-v5/ondas/wave3-table-confirmed.test.mjs",
+    "auditoria/loja-app-v5/ondas/wave5-S3a-direct-focus-failure.json",
+    "auditoria/loja-app-v5/ondas/wave5-S3a-focus-source-normal.json",
+    "auditoria/loja-app-v5/ondas/wave5-S3a-focus-source-reduced.json",
+    "auditoria/loja-app-v5/ondas/wave5-S3a-text200-frame-diagnostic-eaf.json",
+    "auditoria/loja-app-v5/ondas/wave5-S3a-text200-frame-failure-eaf.json",
+    "auditoria/loja-app-v5/ondas/wave5-admin-preview-contrast-attempt-1.json",
+    "auditoria/loja-app-v5/ondas/wave5-admin-preview-contrast-negative.json",
+    "auditoria/loja-app-v5/ondas/wave5-admin-pricing-320-admission-control.json",
+    "auditoria/loja-app-v5/ondas/wave5-canonical-linux-fixes.md",
+    "auditoria/loja-app-v5/ondas/wave5-card-reflow-source-final.json",
+    "auditoria/loja-app-v5/ondas/wave5-card-reflow-source-probe.json",
+    "auditoria/loja-app-v5/ondas/wave5-cart-scrollbar-diagnostic.json",
+    "auditoria/loja-app-v5/ondas/wave5-cart-scrollbar-diagnostic.mjs",
+    "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-diagnostic.json",
+    "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-probe.mjs",
+    "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-source-narrow-text200.json",
+    "auditoria/loja-app-v5/ondas/wave5-cart-scrollport-source.json",
+    "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-320-layout-negative.json",
+    "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-after.json",
+    "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-before.json",
+    "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-final.json",
+    "auditoria/loja-app-v5/ondas/wave5-checkout-reflow-source-probe.json",
+    "auditoria/loja-app-v5/ondas/wave5-ip-salt-readonly.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-6bd8-after.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-6bd8-before.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-7d60349c-after.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-7d60349c-before.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-be8-after.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-be8-before.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-c66eca10-after.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-c66eca10-before.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-eaf0e0de-after.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-eaf0e0de-before.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-artifact-eaf0e0de-snapshot.json",
+    "auditoria/loja-app-v5/ondas/wave5-linux-browser-environment.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-canonical.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-6bd8-conditional.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-6bd8-default.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-6bd8-run.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-7d60349c-conditional.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-7d60349c-default.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-7d60349c-run.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-be8-conditional.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-be8-default.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-be8-run.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-c66eca10-conditional.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-c66eca10-default.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-c66eca10-run.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-eaf0e0de-conditional.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-eaf0e0de-default.json",
+    "auditoria/loja-app-v5/ondas/wave5-menu-browser-linux-eaf0e0de-run.json",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-before-6bd8.json",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-probe.mjs",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-review.md",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-source-card-bridge-diagnostic.json",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-source-card-diagnostic.json",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-source-corrected.json",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-source-final.json",
+    "auditoria/loja-app-v5/ondas/wave5-order-footer-source-tab320-diagnostic.json",
+    "auditoria/loja-app-v5/ondas/wave5-pg-ca-readonly.json",
+    "auditoria/loja-app-v5/ondas/wave5-pg-ssh-ca-readonly.json",
+    "auditoria/loja-app-v5/ondas/wave5-preflight-typecheck.json",
+    "auditoria/loja-app-v5/ondas/wave5-promo-header-probe.mjs",
+    "auditoria/loja-app-v5/ondas/wave5-promo-header-source.json",
+    "auditoria/loja-app-v5/ondas/wave5-public-design-readonly.json",
+    "auditoria/loja-app-v5/ondas/wave5-railway-readonly.json",
+    "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-before.json",
+    "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-handoff.md",
+    "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-probe.mjs",
+    "auditoria/loja-app-v5/ondas/wave5-sheet-zorder-source.json",
+    "auditoria/loja-app-v5/ondas/wave5-storefront-domains-readonly.json",
+    "auditoria/loja-app-v5/ondas/wave5-table-production-readonly.json",
+    "auditoria/loja-app-v5/ondas/wave5-windows-browser-artifact.json",
+    "pnpm-lock.yaml"
+  ],
+  "excludedPathSetSha256": "d0ee14ffb9ba0e1cc86438114737de49897bb76e80dc0116f163a86d7e2c5434",
+  "helperSha256": "412ca190b0bb41b1746e55028f25702248b3ecb5e871d37fb76dcb4f24e03f82",
+  "entries": [
+    {
+      "path": "auditoria/loja-app-v5/ondas/repair-20261001-persistent-review.md",
+      "sourceSha256": "8973439189fa10341cf2b1fa778dde298454f31da4bc198592f84fe41163f8ae",
+      "expectedBlobOid": "1fb07a631b86ac0ad2e1dd75cfa0709db11e71f2",
+      "expectedBlobSha256": "8973439189fa10341cf2b1fa778dde298454f31da4bc198592f84fe41163f8ae",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/checkout-account-gate.adversarial.test.mjs",
+      "sourceSha256": "f52a5a6b3b0370f996e61a93cbe243a50c0b58f9dacbd7bbf574de2114b86bca",
+      "expectedBlobOid": "ea904af5ead8eea676da35ae2e9760041bc6b2a1",
+      "expectedBlobSha256": "f52a5a6b3b0370f996e61a93cbe243a50c0b58f9dacbd7bbf574de2114b86bca",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/css-cascade.test.mjs",
+      "sourceSha256": "778c928273b2186fc92093cc0df21b25e16dc40b628ffe06dfe6a820c3a7a95c",
+      "expectedBlobOid": "a4cc71604655db71a79c1cc1ec220ac067b8e3b0",
+      "expectedBlobSha256": "778c928273b2186fc92093cc0df21b25e16dc40b628ffe06dfe6a820c3a7a95c",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/customer-session-proxy.mjs",
+      "sourceSha256": "1d615da388f25f76c66a16999a56ef69c16a37e8e802ccd2b429ec9378bcb208",
+      "expectedBlobOid": "dab6ea7d1d0594fbba1e6426db203e8a401326f4",
+      "expectedBlobSha256": "1d615da388f25f76c66a16999a56ef69c16a37e8e802ccd2b429ec9378bcb208",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/customer-session-proxy.test.mjs",
+      "sourceSha256": "74452c524a2bd127a04349b30c0f7538b6c4b64c8a5cdfbfd7bcf340cd768fac",
+      "expectedBlobOid": "3a166d746059e63a2d9a234204237d3d591c1885",
+      "expectedBlobSha256": "74452c524a2bd127a04349b30c0f7538b6c4b64c8a5cdfbfd7bcf340cd768fac",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/payment-rail-freeze.test.mjs",
+      "sourceSha256": "2daeaf2a56c04c95bc656d3ea6390f8c8386eab2e267360052927aaf0ba6c3b2",
+      "expectedBlobOid": "f87146b21773d9b36895bfd67ccc92d1906cec4a",
+      "expectedBlobSha256": "2daeaf2a56c04c95bc656d3ea6390f8c8386eab2e267360052927aaf0ba6c3b2",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/public/assets/club-rewards-v1.webp",
+      "sourceSha256": "f7f9c6b6f0f5d6f5f1bd404349db20ce4e5d1b09421fea3f17fce2b613a4d679",
+      "expectedBlobOid": "49b437c76c3150d8c65a1441257b915ead2f8203",
+      "expectedBlobSha256": "f7f9c6b6f0f5d6f5f1bd404349db20ce4e5d1b09421fea3f17fce2b613a4d679",
+      "mode": "100644",
+      "binary": true,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/serve.mjs",
+      "sourceSha256": "0bc6cb585d01353582e92fc67615702e47b617fd2e3156234fbbeaa1bec41d35",
+      "expectedBlobOid": "b3e9f74cfb5845e07d1b06c68bbcbb9c05a5d78a",
+      "expectedBlobSha256": "0bc6cb585d01353582e92fc67615702e47b617fd2e3156234fbbeaa1bec41d35",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "sourceSha256": "244cf4b38c139ff3c3cc5fea8a6e29155d95df76a93b4edf08119ee7167f7cf9",
+      "expectedBlobOid": "de35ab27339d81c68784369a25d1a5c01d71ca2d",
+      "expectedBlobSha256": "244cf4b38c139ff3c3cc5fea8a6e29155d95df76a93b4edf08119ee7167f7cf9",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/account-local.behavior.test.ts",
+      "sourceSha256": "3b270b9a7f6124368c9ee67da6a794a81e997ff99a8be2b48cb3aa73941e11b7",
+      "expectedBlobOid": "42f6e326f611bfa5044d9b4fc512c90a3d1c55e7",
+      "expectedBlobSha256": "3b270b9a7f6124368c9ee67da6a794a81e997ff99a8be2b48cb3aa73941e11b7",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api-customer.ts",
+      "sourceSha256": "42aa60afe532609c7678f5c008ef8c799447727f03fd37d7bd2a1b7aacb5b0f6",
+      "expectedBlobOid": "eb06cb18d8d88e7d426de7fa28462b1e53c4b9af",
+      "expectedBlobSha256": "42aa60afe532609c7678f5c008ef8c799447727f03fd37d7bd2a1b7aacb5b0f6",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api-wallet.ts",
+      "sourceSha256": "b2c672d78458ce4e417b0e2a9e34e55a7a596b69205308c7baa45b8f1e725b90",
+      "expectedBlobOid": "97ac3e2e9b741470e31631737bb1f02173e4dc3d",
+      "expectedBlobSha256": "b2c672d78458ce4e417b0e2a9e34e55a7a596b69205308c7baa45b8f1e725b90",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/api.ts",
+      "sourceSha256": "6c75bdd503909d4c33aafd127fea285b083d43dfc761457f2f839aeff8fd78b9",
+      "expectedBlobOid": "67ce65ca9f779ab1b519060e544abba347fb968b",
+      "expectedBlobSha256": "6c75bdd503909d4c33aafd127fea285b083d43dfc761457f2f839aeff8fd78b9",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/card-payment-form.behavior.test.ts",
+      "sourceSha256": "1b0c0ae708ad457ed775ddafdb6879cc87c1835ec8f81c1cc7234e8da7a5615a",
+      "expectedBlobOid": "72115ff902afefdc5ee4d420223dc6b3df83df35",
+      "expectedBlobSha256": "1b0c0ae708ad457ed775ddafdb6879cc87c1835ec8f81c1cc7234e8da7a5615a",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/checkout-continuity.behavior.test.ts",
+      "sourceSha256": "9cc653fdef7c39700f684843c920c77737818a2c0ce236b48db86a0f98a4a591",
+      "expectedBlobOid": "d9a4aab6a44e8e500965a09dd02a7e369ec03458",
+      "expectedBlobSha256": "9cc653fdef7c39700f684843c920c77737818a2c0ce236b48db86a0f98a4a591",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/checkout-experience.behavior.test.ts",
+      "sourceSha256": "d4b9d21c2d575bc04828526d4507217e742747298d2fc79c093e6d447929f859",
+      "expectedBlobOid": "996a2e5363a1040c7936edc67e0bbcaa7bb911da",
+      "expectedBlobSha256": "d4b9d21c2d575bc04828526d4507217e742747298d2fc79c093e6d447929f859",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/checkout-preparation.behavior.test.ts",
+      "sourceSha256": "38a4349befe8c1433b2f41ece7ff3e6c5c1b0f859b5e389220dcf019adbae826",
+      "expectedBlobOid": "989db48284f063622ed0e77dd89b74f0b35a85b2",
+      "expectedBlobSha256": "38a4349befe8c1433b2f41ece7ff3e6c5c1b0f859b5e389220dcf019adbae826",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountClubInvitation.tsx",
+      "sourceSha256": "41d3d5d81ff24bf624281cbe721b4df9f58872b76020b562d963742da6619fa5",
+      "expectedBlobOid": "bf60fc12ff7ac55f9c097f52d26098ae210909ed",
+      "expectedBlobSha256": "41d3d5d81ff24bf624281cbe721b4df9f58872b76020b562d963742da6619fa5",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountLoyalty.tsx",
+      "sourceSha256": "dddaf97120ffe1cd7df51643b306b9a6c61ec317ae8a4bab3854941d2de1b6b4",
+      "expectedBlobOid": "2ebdc486b34a2f57c3745f5a386d9c79cb24c6b9",
+      "expectedBlobSha256": "dddaf97120ffe1cd7df51643b306b9a6c61ec317ae8a4bab3854941d2de1b6b4",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/AccountWallet.tsx",
+      "sourceSha256": "ad075dd38725917aae0708744fe588497d867c941ee1adef0923d4be04a3c453",
+      "expectedBlobOid": "b56f0d87ab4615c1ce3cb4588887abf49dd3751d",
+      "expectedBlobSha256": "ad075dd38725917aae0708744fe588497d867c941ee1adef0923d4be04a3c453",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/Card3D.tsx",
+      "sourceSha256": "ad955df7f75969fd508ecbbab4de0d40b102bc09297748f38156d338aec4b8e4",
+      "expectedBlobOid": "9b168c096867c4685dfbbe17bb174fce7e522dbf",
+      "expectedBlobSha256": "ad955df7f75969fd508ecbbab4de0d40b102bc09297748f38156d338aec4b8e4",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CardPaymentForm.tsx",
+      "sourceSha256": "705c6e8a1b648e8fc6059f38cf7b102af6d5d55443fa89ff42b004656334cc21",
+      "expectedBlobOid": "bb57ea08255651dee52499bcb619746bece398da",
+      "expectedBlobSha256": "705c6e8a1b648e8fc6059f38cf7b102af6d5d55443fa89ff42b004656334cc21",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/ClubArtwork.tsx",
+      "sourceSha256": "947b022f1149564d5d425db488bfc95af6c2a7215b7c9e9fcf2be80d49252bc1",
+      "expectedBlobOid": "3f58d70e7bb85300ca3276630a258743a21030d6",
+      "expectedBlobSha256": "947b022f1149564d5d425db488bfc95af6c2a7215b7c9e9fcf2be80d49252bc1",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/HomeContent.tsx",
+      "sourceSha256": "80bda21a264e9cfbab1b50675731fd6b07b566605dccd804077ecd4243d983ae",
+      "expectedBlobOid": "145c45d734ed2b3dad7d3cb4ab9b469a9cb1c999",
+      "expectedBlobSha256": "80bda21a264e9cfbab1b50675731fd6b07b566605dccd804077ecd4243d983ae",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/PaymentBrand.tsx",
+      "sourceSha256": "8ca0a29f67314b447d2171b8a52839e70edf59c9b3c6c321c6dbcaf6b99d7591",
+      "expectedBlobOid": "04f227864298f2c3965b11571135800ddf876dd1",
+      "expectedBlobSha256": "8ca0a29f67314b447d2171b8a52839e70edf59c9b3c6c321c6dbcaf6b99d7591",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/SavedCardPaymentForm.tsx",
+      "sourceSha256": "b81022cf068c0bca810e0c53bc492ec646a6ca1b71350e96fa65e46f5088cccc",
+      "expectedBlobOid": "2738cb4e2d91a56bd73752a8f45dba94360b2191",
+      "expectedBlobSha256": "b81022cf068c0bca810e0c53bc492ec646a6ca1b71350e96fa65e46f5088cccc",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+      "sourceSha256": "db0dfa16ead01a1f4d8d7231f78c28f62e9dc234b06bb18a89a234ad165e567c",
+      "expectedBlobOid": "b46a5a9fdab399dc82f505ff370a0fcd52093aa1",
+      "expectedBlobSha256": "db0dfa16ead01a1f4d8d7231f78c28f62e9dc234b06bb18a89a234ad165e567c",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-api.test.ts",
+      "sourceSha256": "8042f74da95e7bf534169836fbdcd2a47fcea9282e8e52c2a6d505b1b1b7d117",
+      "expectedBlobOid": "b1095acf3e548e706344681790fdd00e8fa4ea52",
+      "expectedBlobSha256": "8042f74da95e7bf534169836fbdcd2a47fcea9282e8e52c2a6d505b1b1b7d117",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-orders.behavior.test.ts",
+      "sourceSha256": "2c9e8784306a9b278b748b3ff99147d272fc8ebd67444f195d6ed94e061ab780",
+      "expectedBlobOid": "e129d91c8b16fa32127009303e7a5dd8a3060769",
+      "expectedBlobSha256": "2c9e8784306a9b278b748b3ff99147d272fc8ebd67444f195d6ed94e061ab780",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+      "sourceSha256": "0c6a47bfb15a5c4bcdde7391a65902ace79239ce8b1c5ea97be4a1f76ba454f0",
+      "expectedBlobOid": "6b9cfac981dffabbb462348a7f47379b53c8e35a",
+      "expectedBlobSha256": "0c6a47bfb15a5c4bcdde7391a65902ace79239ce8b1c5ea97be4a1f76ba454f0",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-session-request.ts",
+      "sourceSha256": "fca6533ea711dd7f7f06fcf1ac1fdc54188ecd9fbac7165446e208d75f0a7572",
+      "expectedBlobOid": "96b998036eec94d855517fdfe50603d9b34fd309",
+      "expectedBlobSha256": "fca6533ea711dd7f7f06fcf1ac1fdc54188ecd9fbac7165446e208d75f0a7572",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-session.adversarial.test.ts",
+      "sourceSha256": "7b6feb321f7fa4257c0478e32c4555028b0053b8e619014c8f9298e85c8bd184",
+      "expectedBlobOid": "d0d4bf801a6892e0ae474a6289d3f5899c585db7",
+      "expectedBlobSha256": "7b6feb321f7fa4257c0478e32c4555028b0053b8e619014c8f9298e85c8bd184",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-session.behavior.test.ts",
+      "sourceSha256": "7494b6da2e869ae7af3eca012a46e3d0890181fa576723a49514b7db15fce598",
+      "expectedBlobOid": "01dcb117f8cdcac904267649dd2e439c4067f211",
+      "expectedBlobSha256": "7494b6da2e869ae7af3eca012a46e3d0890181fa576723a49514b7db15fce598",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/public-response-schemas.ts",
+      "sourceSha256": "f4cef8c0a88a78c474e326b0ca22ecef020977f0916515e028a3d49c9cf45965",
+      "expectedBlobOid": "727dc19bc1c7bae45189963d998ef93e71d6f578",
+      "expectedBlobSha256": "f4cef8c0a88a78c474e326b0ca22ecef020977f0916515e028a3d49c9cf45965",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/AccountScreen.tsx",
+      "sourceSha256": "67b859c5193835112b7f1f63634176f64efbdb9a6d45f41e288ff3ad7ce466f0",
+      "expectedBlobOid": "9c894e1648c0e2ced108f9ea2c446b01623f7300",
+      "expectedBlobSha256": "67b859c5193835112b7f1f63634176f64efbdb9a6d45f41e288ff3ad7ce466f0",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx",
+      "sourceSha256": "91d39241359957b11c1c69c31b54258a249144d195eebd89c5085b30666e30ec",
+      "expectedBlobOid": "04445252ed02afa7e3451e2e50d8600693181d5f",
+      "expectedBlobSha256": "91d39241359957b11c1c69c31b54258a249144d195eebd89c5085b30666e30ec",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/LoginScreen.tsx",
+      "sourceSha256": "7fa8c81e550473239987f41f02ef3dcd6f925e6be2cd614df280df0fb9a2116c",
+      "expectedBlobOid": "4a57c61c97f079956376699c8f44e5c2fc434e39",
+      "expectedBlobSha256": "7fa8c81e550473239987f41f02ef3dcd6f925e6be2cd614df280df0fb9a2116c",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/OrdersScreen.tsx",
+      "sourceSha256": "23dca4cad72edccb97a85bc0059ba00d7d40fe0a2f85eee23b265765e512d96e",
+      "expectedBlobOid": "1c448bbc852443be5125466358752e3b647f546a",
+      "expectedBlobSha256": "23dca4cad72edccb97a85bc0059ba00d7d40fe0a2f85eee23b265765e512d96e",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+      "sourceSha256": "792c20dbd34fc678cdec420b5d1dac56b6d5e7804d5e70a2dafa5a7b1b91e6ab",
+      "expectedBlobOid": "4a318861cd8d382a233c697801017ca3f5f40305",
+      "expectedBlobSha256": "792c20dbd34fc678cdec420b5d1dac56b6d5e7804d5e70a2dafa5a7b1b91e6ab",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "sourceSha256": "3d3d2074a5ed45d75815ddbb309b491dff17e80843de4ea78abb2a26cd3557e0",
+      "expectedBlobOid": "633572d58727a1ed8ca27d30ef62e23b4e16a00a",
+      "expectedBlobSha256": "3d3d2074a5ed45d75815ddbb309b491dff17e80843de4ea78abb2a26cd3557e0",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-app.css",
+      "sourceSha256": "b86ecf7aed955f79cfd9f3e351047b4e0ca4ec61abbaffaecd72eab06ffd8c4a",
+      "expectedBlobOid": "1c375c1eb300f41a62bb506ae9d0025a810eea0b",
+      "expectedBlobSha256": "b86ecf7aed955f79cfd9f3e351047b4e0ca4ec61abbaffaecd72eab06ffd8c4a",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-checkout-v5.css",
+      "sourceSha256": "2a6f66d00cb1b8c7d1bab1e96cc8bc849f8ec2ac414d5a8873d61a9e16776714",
+      "expectedBlobOid": "3687a7e456941262dd1b27b004f9a7b0785df0ca",
+      "expectedBlobSha256": "2a6f66d00cb1b8c7d1bab1e96cc8bc849f8ec2ac414d5a8873d61a9e16776714",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-club-visual.css",
+      "sourceSha256": "3627ea8f319b607cba4c32e51ec16cf47393417f7417b1979e57a475ec5ae66a",
+      "expectedBlobOid": "0fdb4920c6fcdf020eae5327897fec52b48f400d",
+      "expectedBlobSha256": "3627ea8f319b607cba4c32e51ec16cf47393417f7417b1979e57a475ec5ae66a",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-orders.css",
+      "sourceSha256": "4858631688c3a9eaae0076618337bb4cd3db380deb954a409ae75da4d9139a96",
+      "expectedBlobOid": "c988dc18f13c06d6ad2749a1e636a0e14372eba0",
+      "expectedBlobSha256": "4858631688c3a9eaae0076618337bb4cd3db380deb954a409ae75da4d9139a96",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/shop-payment-card.css",
+      "sourceSha256": "1b9a244982d37e30ae40a3e6449e8b1d34c5c4955848be8bf255ff3db1feb253",
+      "expectedBlobOid": "eafe4aeee4947907a8c7145a3478f16fd836b11d",
+      "expectedBlobSha256": "1b9a244982d37e30ae40a3e6449e8b1d34c5c4955848be8bf255ff3db1feb253",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/card-tokenization.test.ts",
+      "sourceSha256": "d69113819e1686e32f75c19530247f92c384aaa6e859ff5ff62c9fba5be8498b",
+      "expectedBlobOid": "902251282cbb68327f75a075dad384e16db60a56",
+      "expectedBlobSha256": "d69113819e1686e32f75c19530247f92c384aaa6e859ff5ff62c9fba5be8498b",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/customer-session.ts",
+      "sourceSha256": "22d48a6e6ab035bf5c664107ca02d0952294984a219d7ea5437f597c39001498",
+      "expectedBlobOid": "e7a8508942e04f24aa758984f5095d477e98b8fc",
+      "expectedBlobSha256": "22d48a6e6ab035bf5c664107ca02d0952294984a219d7ea5437f597c39001498",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/lazy-screens.ts",
+      "sourceSha256": "b9bbc9492c07ff45bf735b31e2bb0735ae1a0b425861e267984fc36358d29463",
+      "expectedBlobOid": "43d665b23aa7d72182e6728c8f4ce4888381c31d",
+      "expectedBlobSha256": "b9bbc9492c07ff45bf735b31e2bb0735ae1a0b425861e267984fc36358d29463",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/order-history.test.ts",
+      "sourceSha256": "107b9a11d8d4b89502ba8a3cd672fba38cf9809237ec8bec55be7e2a18706b7c",
+      "expectedBlobOid": "b593fa12be8e2efc2749d52d88508e0f013e5a95",
+      "expectedBlobSha256": "107b9a11d8d4b89502ba8a3cd672fba38cf9809237ec8bec55be7e2a18706b7c",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/order-history.ts",
+      "sourceSha256": "54d5a72a6df178b286a8f8a60e78796f7ffe4c8ce6a685574fab9d84e5994173",
+      "expectedBlobOid": "2f767bb364da592b2b6fc57f1df33ac747ffed8b",
+      "expectedBlobSha256": "54d5a72a6df178b286a8f8a60e78796f7ffe4c8ce6a685574fab9d84e5994173",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/table-order.ts",
+      "sourceSha256": "c0bad2b24bf1ac26126595e41d140619418a1010438b67ad768bdfd7c5315378",
+      "expectedBlobOid": "f3284a454d017e8463876869a466b8d0b05df545",
+      "expectedBlobSha256": "c0bad2b24bf1ac26126595e41d140619418a1010438b67ad768bdfd7c5315378",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/welcome-loader.test.ts",
+      "sourceSha256": "666a3c4d62443d387269ccb2749ab28324573212691a37848291df38143b00d6",
+      "expectedBlobOid": "b9c3a157a723ad3bc904a59a122b0fda6a48d0b3",
+      "expectedBlobSha256": "666a3c4d62443d387269ccb2749ab28324573212691a37848291df38143b00d6",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/welcome-loader.ts",
+      "sourceSha256": "e098925b9a1d7a6eeddc1b0cc699174ad3de020d755336f5995db72581695305",
+      "expectedBlobOid": "8992920f35a0ffa18681c3cd7854616b773dfcaa",
+      "expectedBlobSha256": "e098925b9a1d7a6eeddc1b0cc699174ad3de020d755336f5995db72581695305",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/welcome-visit.test.ts",
+      "sourceSha256": "0740acbe229291cb4b1c08fc6606e0521c39b51ec89d38e2370b8b17a4bce0ea",
+      "expectedBlobOid": "b2c1f821d3400305a2b5277d75ac10665e63cf99",
+      "expectedBlobSha256": "0740acbe229291cb4b1c08fc6606e0521c39b51ec89d38e2370b8b17a4bce0ea",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/welcome-visit.ts",
+      "sourceSha256": "360c298949fed0cd3d4c0fc0d9b41c2de6ef5e6eb647ad9f0ae2d99bfc3cc680",
+      "expectedBlobOid": "570c3a6a13ce39f863e5c597e1dac1b6d3bf79e8",
+      "expectedBlobSha256": "360c298949fed0cd3d4c0fc0d9b41c2de6ef5e6eb647ad9f0ae2d99bfc3cc680",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/wallet.behavior.test.ts",
+      "sourceSha256": "ed6069187c58e9f523f8bd997ab9700b386d309acd591bd6eefcecb46772da44",
+      "expectedBlobOid": "33ca46c95e81cc23aa842dac5caae635a24b3ffd",
+      "expectedBlobSha256": "ed6069187c58e9f523f8bd997ab9700b386d309acd591bd6eefcecb46772da44",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/welcome-prefetch.behavior.test.ts",
+      "sourceSha256": "136f267fa0d28396cce0c4b30ba88323bb415adeee5d41ea312682401d24f56c",
+      "expectedBlobOid": "491ccd4fee84cdaad76010d59b2c8f9ddb024c4d",
+      "expectedBlobSha256": "136f267fa0d28396cce0c4b30ba88323bb415adeee5d41ea312682401d24f56c",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/web/src/components/settings/StorefrontPanel.tsx",
+      "sourceSha256": "553279b1a34457c60be2b96968a7d752d8ee040749d92a387718f1ddf59d6954",
+      "expectedBlobOid": "4dbe2639567b4069270da8e56797775777deae5e",
+      "expectedBlobSha256": "553279b1a34457c60be2b96968a7d752d8ee040749d92a387718f1ddf59d6954",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/web/src/i18n/locales/parts/en-US.storefrontV5.ts",
+      "sourceSha256": "d6a6128201222adf36c7e760cd36e4b0b0cbf43f0b04c2a6c2c2335affe030d2",
+      "expectedBlobOid": "f91342f489c8ef1f0a63073f838d3bcfa086774c",
+      "expectedBlobSha256": "d6a6128201222adf36c7e760cd36e4b0b0cbf43f0b04c2a6c2c2335affe030d2",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.storefrontV5.ts",
+      "sourceSha256": "26f77906372812fe3322848de666aa1c9f95619e4f7ae8d857cc0a177b72a032",
+      "expectedBlobOid": "bfc9477a700d80e5471796aad17a7f50df9267cd",
+      "expectedBlobSha256": "26f77906372812fe3322848de666aa1c9f95619e4f7ae8d857cc0a177b72a032",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/api.ts",
+      "sourceSha256": "aa7d72dd17d56a97d6ac6223802ae439d83e28e3bf553ed675d44ad0ba307bcb",
+      "expectedBlobOid": "22585e5c647ce6303088d15128c15222dc3ef4cc",
+      "expectedBlobSha256": "aa7d72dd17d56a97d6ac6223802ae439d83e28e3bf553ed675d44ad0ba307bcb",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/storefront-v5.behavior.test.mjs",
+      "sourceSha256": "007d064502b592fc3f5678a4d790ea55f1301a2dc788a20547530179705b07fe",
+      "expectedBlobOid": "346ebf017113c84996264413f779e2a06ed3f7fe",
+      "expectedBlobSha256": "007d064502b592fc3f5678a4d790ea55f1301a2dc788a20547530179705b07fe",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/docs/lgpd-inventario-dados-pessoais.md",
+      "sourceSha256": "46f461ae07e014fcb7271c8cadbef8961e97e0782820a40aabee1408a7ed5dc4",
+      "expectedBlobOid": "0eb3e55d58d311a6bbe51a00b88c5fc06527fc1f",
+      "expectedBlobSha256": "46f461ae07e014fcb7271c8cadbef8961e97e0782820a40aabee1408a7ed5dc4",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/scripts/check-public-store-isolation.mjs",
+      "sourceSha256": "d1118f2a41cda2ddaa63c42947a5df4b17269997b6209e3599c75628f4f3abff",
+      "expectedBlobOid": "95612351d4f86734fffc6bde405241d082b12aa7",
+      "expectedBlobSha256": "d1118f2a41cda2ddaa63c42947a5df4b17269997b6209e3599c75628f4f3abff",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/migrations/20261001005000_customer_persistent_identity/migration.sql",
+      "sourceSha256": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+      "expectedBlobOid": "11ebdc29c884c97f0311fa1cd1f3add6cf7b23b2",
+      "expectedBlobSha256": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/schema.prisma",
+      "sourceSha256": "ef4d4a013bd1c83f192af5333c1f63453b41a95b967dc463fbcd119ac2fbbe51",
+      "expectedBlobOid": "70f69f39d7659847d18b1ed294d33d690ff6d62e",
+      "expectedBlobSha256": "ef4d4a013bd1c83f192af5333c1f63453b41a95b967dc463fbcd119ac2fbbe51",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/prisma/tenant-isolation.contract.json",
+      "sourceSha256": "29ca3648aac69813b38ffcfa3b120b12c0dacdfac51406a432b6490ab53b239d",
+      "expectedBlobOid": "6c6b4a4282c6cb055d6360cd6a48f2ce67424d81",
+      "expectedBlobSha256": "29ca3648aac69813b38ffcfa3b120b12c0dacdfac51406a432b6490ab53b239d",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/customers/customers.service.ts",
+      "sourceSha256": "1fc2b3ad33cab29029f764ac8af1247b7460c33e9869409c41d033970b656eea",
+      "expectedBlobOid": "4a41f3abb7822210bc9cc4f653cb9d35384e4d9f",
+      "expectedBlobSha256": "1fc2b3ad33cab29029f764ac8af1247b7460c33e9869409c41d033970b656eea",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/customers/data-subject.service.ts",
+      "sourceSha256": "1b129a8326bd2ef363da9e7a1d1845075b86ad4bf458a75af5b512a05ff18d10",
+      "expectedBlobOid": "f9617042d550d20b9652fc17be43956c1a77f589",
+      "expectedBlobSha256": "1b129a8326bd2ef363da9e7a1d1845075b86ad4bf458a75af5b512a05ff18d10",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/customers/data-subject.store-account-export.spec.ts",
+      "sourceSha256": "abd3b0649ed7a064671d0cb049b3c6533fe4b1f26232c5dd7c9eadc56f9dbf3d",
+      "expectedBlobOid": "32ec59141dedd04ebfbc78843690b00f2b7c6fb8",
+      "expectedBlobSha256": "abd3b0649ed7a064671d0cb049b3c6533fe4b1f26232c5dd7c9eadc56f9dbf3d",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/retention-policy.spec.ts",
+      "sourceSha256": "996f4634baaad0dc346840fca0ba55e1ad3065d839421d831373616e1de50c46",
+      "expectedBlobOid": "c32ab10c1f592c0085ed15391cec865d2f664961",
+      "expectedBlobSha256": "996f4634baaad0dc346840fca0ba55e1ad3065d839421d831373616e1de50c46",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/retention-policy.ts",
+      "sourceSha256": "b2ca6eadd1c39c6ff985151705f2b2b29c9dcf67c5c34198fcaef22c42d3d696",
+      "expectedBlobOid": "e6495ffda1da61e5cf2ad09c5ee23d4bb564cd81",
+      "expectedBlobSha256": "b2ca6eadd1c39c6ff985151705f2b2b29c9dcf67c5c34198fcaef22c42d3d696",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/tenant-offboarding-plan.spec.ts",
+      "sourceSha256": "af4ce9c968c169c24755738b377107573e23d5712385f30546ad114dd90a04b1",
+      "expectedBlobOid": "9eb046c326acc3b505367077a69878ba9bad16a7",
+      "expectedBlobSha256": "af4ce9c968c169c24755738b377107573e23d5712385f30546ad114dd90a04b1",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/data-retention/tenant-offboarding-plan.ts",
+      "sourceSha256": "aa56147b56034b049d347ef44d39498df01a8f58682c3d453165247498fed60c",
+      "expectedBlobOid": "f781da6a8f5b02cf21a5810c9ea48c08333c9160",
+      "expectedBlobSha256": "aa56147b56034b049d347ef44d39498df01a8f58682c3d453165247498fed60c",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/database/onda3-schema-preflight.spec.ts",
+      "sourceSha256": "2177d96215b0484f89293799a29f86d56aee2c6cfac7ed6df27ff01490245a17",
+      "expectedBlobOid": "00b4d6a80295e4888c6dfa85a46d8c6688d9b5e6",
+      "expectedBlobSha256": "2177d96215b0484f89293799a29f86d56aee2c6cfac7ed6df27ff01490245a17",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/database/onda3-schema-preflight.ts",
+      "sourceSha256": "0929006fe35604e0157eb6dfd503dcd840083a6b5e5dc2a2ae3f9ced1c6788e7",
+      "expectedBlobOid": "d1327c49ab25ce586ae682670bc94d5a47d78aed",
+      "expectedBlobSha256": "0929006fe35604e0157eb6dfd503dcd840083a6b5e5dc2a2ae3f9ced1c6788e7",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/mercadopago-wallet.client.spec.ts",
+      "sourceSha256": "1b0496f7ebc135d0c915d94e2eed1ce8c412ae75cbe3c6063c113ab8b063a958",
+      "expectedBlobOid": "e655c581ae247dc3655127f04d87c6c598051b47",
+      "expectedBlobSha256": "1b0496f7ebc135d0c915d94e2eed1ce8c412ae75cbe3c6063c113ab8b063a958",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/mercadopago-wallet.client.ts",
+      "sourceSha256": "92dff94f92a37b6d048e0da7f1a93e031b12541040e142c4af9be917102ba59d",
+      "expectedBlobOid": "522267efa84d03a2b5b9bcbe0bc992923a9f5900",
+      "expectedBlobSha256": "92dff94f92a37b6d048e0da7f1a93e031b12541040e142c4af9be917102ba59d",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/payments/payment-profile-recovery.ts",
+      "sourceSha256": "85680de75cb79d58ad4979ea3348e2012f11080a4d16f1f68c030dcf1a688bd9",
+      "expectedBlobOid": "d993f41b25232fa85a5837a61dbd75664fa1b53c",
+      "expectedBlobSha256": "85680de75cb79d58ad4979ea3348e2012f11080a4d16f1f68c030dcf1a688bd9",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+      "sourceSha256": "b8602b44a2d6920e1869f50567fa260ba4bb9b93669b481b77f04e82aea4863d",
+      "expectedBlobOid": "1c91176ac37cf4484d1e7c013f68c9943f416f2a",
+      "expectedBlobSha256": "b8602b44a2d6920e1869f50567fa260ba4bb9b93669b481b77f04e82aea4863d",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+      "sourceSha256": "013c3ec07e9821923775164edec1d584e667f3b74d0c27e03cfb591ee9796885",
+      "expectedBlobOid": "61cf575990604032ce709cf68fb5c125ac4a68a8",
+      "expectedBlobSha256": "013c3ec07e9821923775164edec1d584e667f3b74d0c27e03cfb591ee9796885",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/public-customer-password.controller.ts",
+      "sourceSha256": "9a2f7d20b3e5c6867c8b74f56d1aa07b7d34bceaf958a703b97dfa96839c9da4",
+      "expectedBlobOid": "8962342cb6c2638c4bf57217a0b55445ae65d7dc",
+      "expectedBlobSha256": "9a2f7d20b3e5c6867c8b74f56d1aa07b7d34bceaf958a703b97dfa96839c9da4",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-account.service.spec.ts",
+      "sourceSha256": "65bd219a716f92268ed1752719f1df12bfa9331f979dcdac2fbf8423d3b67690",
+      "expectedBlobOid": "c7578fface35e17e031463d0f2639a9a1bde0919",
+      "expectedBlobSha256": "65bd219a716f92268ed1752719f1df12bfa9331f979dcdac2fbf8423d3b67690",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-account.service.ts",
+      "sourceSha256": "0e790050b6b8ded3241ff631f6b66b8b7d9e3f4d881461f4ba87ec35a15f9ede",
+      "expectedBlobOid": "f2e0b38f452178c6ec8254ddce4920628e7a378e",
+      "expectedBlobSha256": "0e790050b6b8ded3241ff631f6b66b8b7d9e3f4d881461f4ba87ec35a15f9ede",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-anonymize.monitor.spec.ts",
+      "sourceSha256": "5e7a074197f763d8f699b534d0cacc2602f1a3329e8027f6955cd4cf0db7c56a",
+      "expectedBlobOid": "b5968de9337b37c3c2ce34d35d04dc4473e46424",
+      "expectedBlobSha256": "5e7a074197f763d8f699b534d0cacc2602f1a3329e8027f6955cd4cf0db7c56a",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-anonymize.monitor.ts",
+      "sourceSha256": "ee2af30d7a93188b4cec58f49450af1dca47e5ac6ece8f62e739163f02694ea4",
+      "expectedBlobOid": "4371fce7ec9ddbc3a5ec0c2d34f808b52d52bcd9",
+      "expectedBlobSha256": "ee2af30d7a93188b4cec58f49450af1dca47e5ac6ece8f62e739163f02694ea4",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-crm.ts",
+      "sourceSha256": "8deaabbddefe7cab932422de38e2fc4958e7fa9bc913247566ae31d762400be6",
+      "expectedBlobOid": "3e2f40310f53df35014b87bb488b1de88f343f37",
+      "expectedBlobSha256": "8deaabbddefe7cab932422de38e2fc4958e7fa9bc913247566ae31d762400be6",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-device-session.service.ts",
+      "sourceSha256": "7ee48ca3b7bd1e52d5df9491698c487e28c38f68e331918b0e28100e4d54f4d3",
+      "expectedBlobOid": "3396045c95b194f0e216b4d48ee9b216ffff5a1c",
+      "expectedBlobSha256": "7ee48ca3b7bd1e52d5df9491698c487e28c38f68e331918b0e28100e4d54f4d3",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-orders.service.spec.ts",
+      "sourceSha256": "06032beb8ec3fa873f4c4e0e1ecaaf993213d9f35f564d3b568cc95a89277ce7",
+      "expectedBlobOid": "55ac4f00495cca48ce7105a9b5fcea787bd0b9df",
+      "expectedBlobSha256": "06032beb8ec3fa873f4c4e0e1ecaaf993213d9f35f564d3b568cc95a89277ce7",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-orders.service.ts",
+      "sourceSha256": "4ae90f57895c175f63093cbeb70bfdd82cab9ed627ea794a144637220bd5ea29",
+      "expectedBlobOid": "5e7d3a4f653c65fc9ac42d245e814c2e008f185d",
+      "expectedBlobSha256": "4ae90f57895c175f63093cbeb70bfdd82cab9ed627ea794a144637220bd5ea29",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+      "sourceSha256": "d393891b70677b4accd88b8ab63dff4d0c1f0881c078c67cfbb848f9de323f4e",
+      "expectedBlobOid": "d23b9227c5504d45a2e92bae6af8be7e889ffd8d",
+      "expectedBlobSha256": "d393891b70677b4accd88b8ab63dff4d0c1f0881c078c67cfbb848f9de323f4e",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-wallet.integration.spec.ts",
+      "sourceSha256": "92652c39fee1cd2d4494eddf26fff80573307b7a3e60cf53f290819c9f97c6fd",
+      "expectedBlobOid": "4566ac011d99e8063ddd60eb1107efce7a9ef7dc",
+      "expectedBlobSha256": "92652c39fee1cd2d4494eddf26fff80573307b7a3e60cf53f290819c9f97c6fd",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-wallet.service.ts",
+      "sourceSha256": "dc3fbcd0cef13d77033b0211136be579c1ae55b9698a114aec9dc8da18c13015",
+      "expectedBlobOid": "e230fd3c6bd2859aff8a38f29da0714905756e3e",
+      "expectedBlobSha256": "dc3fbcd0cef13d77033b0211136be579c1ae55b9698a114aec9dc8da18c13015",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer.guard.ts",
+      "sourceSha256": "c882454dc4559b5d9efd729117b979d1a5148c2fcd26f17c3d97bb90ba301f89",
+      "expectedBlobOid": "8a25b3f9d0bfce9d28b7c02b2fc90d634662263b",
+      "expectedBlobSha256": "c882454dc4559b5d9efd729117b979d1a5148c2fcd26f17c3d97bb90ba301f89",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts",
+      "sourceSha256": "afc35139eec7ed884b8e182b7ea8ce69d7ea248e55984de26723a5256ab77e1c",
+      "expectedBlobOid": "a3d4eae286b72223bc359de3c5e962ffc6263cbd",
+      "expectedBlobSha256": "afc35139eec7ed884b8e182b7ea8ce69d7ea248e55984de26723a5256ab77e1c",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/dto/create-public-order.dto.ts",
+      "sourceSha256": "58186262e2fae3333fd8eb1c9062ac2b3877796a3dbad9d67d05ffead4f9c2b5",
+      "expectedBlobOid": "2a15f367f4837e238c60417371ec70c3392873db",
+      "expectedBlobSha256": "58186262e2fae3333fd8eb1c9062ac2b3877796a3dbad9d67d05ffead4f9c2b5",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/dto/update-storefront.dto.ts",
+      "sourceSha256": "f009c487bc13e2b22f5a7d8ce669180e42d34c5ce3943517bf24b169efe9b919",
+      "expectedBlobOid": "8c1f13dd91bbbe0dea52650f19240dc2bdc3cba6",
+      "expectedBlobSha256": "f009c487bc13e2b22f5a7d8ce669180e42d34c5ce3943517bf24b169efe9b919",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-order.service.ts",
+      "sourceSha256": "8f7fc88aca49cb0e194535fefc92bfe6ee965d73dc0a44e9aa8b5eb7f807c868",
+      "expectedBlobOid": "e30cadf215b2b86241405747e596db78eeb51e1c",
+      "expectedBlobSha256": "8f7fc88aca49cb0e194535fefc92bfe6ee965d73dc0a44e9aa8b5eb7f807c868",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.controller.contract.spec.ts",
+      "sourceSha256": "42e8e6c05911e067600893f667871c525831cad28c9e21e73a6557f825a25e9b",
+      "expectedBlobOid": "3ed706f31fac8da7d908a8f1b878b018db347dc1",
+      "expectedBlobSha256": "42e8e6c05911e067600893f667871c525831cad28c9e21e73a6557f825a25e9b",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.controller.ts",
+      "sourceSha256": "66c84dbc8219024b361a2af6da625daa16cd457e148a3aceec82043657dcd652",
+      "expectedBlobOid": "b5a6aff3d1a6dd72aafc9fa5e63f1280a34a19dd",
+      "expectedBlobSha256": "66c84dbc8219024b361a2af6da625daa16cd457e148a3aceec82043657dcd652",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "set",
+        "eol": "lf"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/public-store.module.ts",
+      "sourceSha256": "b1a0ef5812dbb65e28b47f56d61d73ac7fc2f04810199cd56441c7baac725173",
+      "expectedBlobOid": "9051f989a1b67ebef7e06acd51a4040c457d3b03",
+      "expectedBlobSha256": "b1a0ef5812dbb65e28b47f56d61d73ac7fc2f04810199cd56441c7baac725173",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/storefront-admin.service.ts",
+      "sourceSha256": "593825472476196d560a1a7d7899d2812b4ef4cc42168f8d1cf385245f6c2b19",
+      "expectedBlobOid": "bec9483ef42dcc501e00220236b12de3bb9b6129",
+      "expectedBlobSha256": "593825472476196d560a1a7d7899d2812b4ef4cc42168f8d1cf385245f6c2b19",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/secrets/secret-rewrap.service.ts",
+      "sourceSha256": "460590632aa1117641fcf74928eca5bdaafd6d25abe05421f7a5d2a58704d9d1",
+      "expectedBlobOid": "8dbca0c92bbaf26b358534b31f5d738e84dfc037",
+      "expectedBlobSha256": "460590632aa1117641fcf74928eca5bdaafd6d25abe05421f7a5d2a58704d9d1",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/secrets/secret-vault-rotation.integration.spec.ts",
+      "sourceSha256": "90a84365e944091ec581e9da5e2b0bf5123cab31115409f16770a64aeae1c854",
+      "expectedBlobOid": "986d3fe0cd1bb3c478dacca6e0539fc5f210f4be",
+      "expectedBlobSha256": "90a84365e944091ec581e9da5e2b0bf5123cab31115409f16770a64aeae1c854",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/tenants/tenant-lifecycle.service.spec.ts",
+      "sourceSha256": "a645fb85c7484c1f040b78057df60e204ef5a3ae1b490f252eeeb5b2569c299e",
+      "expectedBlobOid": "864e8df13c79255408b7c7792d26bb30b28f461e",
+      "expectedBlobSha256": "a645fb85c7484c1f040b78057df60e204ef5a3ae1b490f252eeeb5b2569c299e",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    },
+    {
+      "path": "restaurant-os/services/api/src/tenants/tenant-lifecycle.service.ts",
+      "sourceSha256": "39c281078931f160b9840fb6e6f3ffa8ef931ff7d6dadf3541dd4bde6d9f3d59",
+      "expectedBlobOid": "d678afa40eb57bb395a30470be153f250244a268",
+      "expectedBlobSha256": "39c281078931f160b9840fb6e6f3ffa8ef931ff7d6dadf3541dd4bde6d9f3d59",
+      "mode": "100644",
+      "binary": false,
+      "normalization": "exact",
+      "attributes": {
+        "filter": "unspecified",
+        "working-tree-encoding": "unspecified",
+        "ident": "unspecified",
+        "text": "auto",
+        "eol": "unspecified"
+      }
+    }
+  ]
+}

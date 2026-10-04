@@ -1,0 +1,32 @@
+$ jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/public-store/customer/customer-persistent-contract.spec.ts" "src/public-store/customer/store-customer.guard.spec.ts" "src/public-store/customer/store-customer-account.service.spec.ts" "src/public-store/customer/store-customer-orders.service.spec.ts" "src/public-store/customer/store-customer-anonymize.monitor.spec.ts" "src/public-store/public-store.controller.contract.spec.ts" "src/data-retention/retention-policy.spec.ts" "src/database/onda3-schema-preflight.spec.ts"
+[Nest] 17428  - 01/10/2026, 03:12:39    WARN [StoreCustomerAccountService] {"event":"store_customer_loyalty_summary_failed","detail":"Error"}
+[Nest] 17428  - 01/10/2026, 03:12:39    WARN [StoreCustomerAccountService] {"event":"store_customer_anonymize_failed","detail":"Error"}
+[Nest] 17428  - 01/10/2026, 03:12:40     LOG [StoreCustomerAnonymizeMonitor] {"event":"store_customer_anonymize_sweep","tenants":2,"scanned":203,"anonymized":203,"failures":0}
+[Nest] 17428  - 01/10/2026, 03:12:40    WARN [StoreCustomerAnonymizeMonitor] {"event":"store_customer_anonymize_tenant_failed","errorType":"Error","errorFingerprint":"8908e144dd07dd2cdcc68dc4063e4d794c0712d25bb70bf707719e871b936f98"}
+[Nest] 17428  - 01/10/2026, 03:12:40     LOG [StoreCustomerAnonymizeMonitor] {"event":"store_customer_anonymize_sweep","tenants":2,"scanned":1,"anonymized":1,"failures":1}
+[Nest] 17428  - 01/10/2026, 03:12:40     LOG [StoreCustomerAnonymizeMonitor] Relogio store-customer.anonymize desabilitado (flag)
+FAIL src/public-store/customer/store-customer-anonymize.monitor.spec.ts (5.376 s)
+  ● StoreCustomerAnonymizeMonitor (job store-customer.anonymize) › reentrancia: um tick que ainda roda nao ganha outro em cima
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+
+      at _getError (../../../node_modules/.pnpm/jest-circus@30.5.1_supports-color@10.2.2/node_modules/jest-circus/build/jestAdapterInit.js:1985:12)
+          at Array.map (<anonymous>)
+
+    Cause:
+        thrown: "Exceeded timeout of 5000 ms for a test.
+        Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+
+          at public-store/customer/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/customer/store-customer-anonymize.monitor.spec.ts:122:3
+          at Object.<anonymous> (public-store/customer/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/customer/store-customer-anonymize.monitor.spec.ts:61:1)
+
+
+Test Suites: 1 failed, 7 passed, 8 total
+Tests:       1 failed, 187 passed, 188 total
+Snapshots:   0 total
+Time:        12.739 s, estimated 15 s
+Ran all test suites within paths "src/public-store/customer/customer-persistent-contract.spec.ts", "src/public-store/customer/store-customer.guard.spec.ts", "src/public-store/customer/store-customer-account.service.spec.ts", "src/public-store/customer/store-customer-orders.service.spec.ts", "src/public-store/customer/store-customer-anonymize.monitor.spec.ts", "src/public-store/public-store.controller.contract.spec.ts", "src/data-retention/retention-policy.spec.ts", "src/database/onda3-schema-preflight.spec.ts".
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] api@0.0.1 test: `jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/public-store/customer/customer-persistent-contract.spec.ts" "src/public-store/customer/store-customer.guard.spec.ts" "src/public-store/customer/store-customer-account.service.spec.ts" "src/public-store/customer/store-customer-orders.service.spec.ts" "src/public-store/customer/store-customer-anonymize.monitor.spec.ts" "src/public-store/public-store.controller.contract.spec.ts" "src/data-retention/retention-policy.spec.ts" "src/database/onda3-schema-preflight.spec.ts"`
+Exit status 1

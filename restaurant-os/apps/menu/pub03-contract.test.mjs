@@ -478,16 +478,19 @@ test("catraca registra somente os passos explicitamente aprovados", () => {
   assert.match(privacy?.rationale ?? "", /requisito explicito do checkout/);
   assert.equal(privacy?.retiredAt, "2026-10-03");
   assert.match(privacy?.retiredReason ?? "", /aviso de privacidade 2026-10-02/);
-  // A unica pendencia e o ajuste do pino: ele so mede num artefato com o token
-  // do Mapbox, e a lista so pode encolher (a proxima rodada com o token tira
-  // as duas entradas daqui e o toque delas).
-  assert.deepEqual(privacy?.pendingRemeasure, [
-    "desktop:delivery-pin-adjust",
-    "mobile:delivery-pin-adjust",
-  ]);
-  assert.match(privacy?.pendingReason ?? "", /VITE_MAPBOX_PUBLIC_TOKEN/);
+  // A ULTIMA PENDENCIA CAIU NA ONDA R5 (03/10/2026): o ajuste do pino foi
+  // re-medido num artefato com o token do Mapbox, e a lista saiu do arquivo.
+  // Ela nao volta: TODA entrada fica sem o toque de aceite, sem excecao.
+  assert.equal(privacy?.pendingRemeasure, undefined, "a pendencia do pino ja foi re-medida");
+  assert.equal(privacy?.remeasuredAt, "2026-10-03");
+  assert.match(privacy?.remeasureNote ?? "", /VITE_MAPBOX_PUBLIC_TOKEN/);
+  for (const key of ["desktop:delivery-pin-adjust", "mobile:delivery-pin-adjust"]) {
+    assert.ok(
+      baseline.entries[key].evidence.interactions.includes("tap: Conferi a rua e o numero (posicao aproximada)"),
+      `${key} re-medido com o aceite da posicao aproximada`,
+    );
+  }
   for (const [key, entry] of Object.entries(baseline.entries)) {
-    if (privacy.pendingRemeasure.includes(key)) continue;
     assert.ok(
       !entry.evidence.interactions.includes(privacy.interaction),
       `${key} voltou a pagar o toque do aceite sem decisao nova`,
@@ -548,6 +551,38 @@ test("gate mede a regra das duas linhas a 360 e 390 px, nos percursos e nos esta
     'id: "vitrine-banner"',
     'id: "clube-padrao"',
     "a regra das duas linhas nao mediu",
+    // Onda R5 (achados A1-A5 da galeria final): o aviso do topo em cada etapa
+    // do pedido (o dublê do acompanhamento ANDA: `sequence`), a Conta com o
+    // Clube fora do ar, o codigo do cupom, o checkout a 200% com o cartao
+    // online sem rolagem lateral, e a linha de lista medida contra o cartao.
+    "id: `aviso-${id}`",
+    '["saiu-para-entrega"',
+    "sequence[gate.trackingAdvanced ? sequence.length - 1 : 0]",
+    "advanceTracking: true",
+    "id: `acompanhamento-${id}`",
+    "...TRACKING_FRESHNESS_STATES,",
+    'id: "conta-clube-fora"',
+    'id: "cupons-codigo"',
+    'id: "checkout-200-cartao"',
+    "noHorizontalScroll: true",
+    "a pagina rola para o lado",
+    "a regra dos botoes nao mediu",
+    "const listRowCard = (button, rect) =>",
+    // Revisao de UX da R5: os Cupons a 200% (a pagina rolava e o "Aplicar"
+    // saia cortado; o codigo saia uma letra por linha), a linha "Cartao
+    // pronto" a 100% (3 linhas a 360 px) e o dinheiro e o selo de pago sem
+    // palavra partida a 200%.
+    'id: "cupons-codigo-200"',
+    'wholeControls: [".shop-coupons__actions button"]',
+    'unbrokenText: [".shop-coupons__details-toggle code"]',
+    'id: "checkout-100-cartao"',
+    'expectMeasured: [".shop-cardpay__confirmed"]',
+    'id: "selo-pago-200"',
+    'wholeWords: [".shop-order__paid"]',
+    "function textIntegrityProbe({ whole, unbroken, words })",
+    "o controle esta cortado em",
+    "o texto partiu no meio",
+    "partiu no meio:",
   ]) {
     assert.ok(gate.includes(proof), `gate perdeu: ${proof}`);
   }

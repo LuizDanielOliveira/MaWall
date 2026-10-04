@@ -1,0 +1,226 @@
+TAP version 13
+# Subtest: toda folha da loja tem camada declarada no mapa deste teste
+ok 1 - toda folha da loja tem camada declarada no mapa deste teste
+  ---
+  duration_ms: 1.6771
+  type: 'test'
+  ...
+# Subtest: a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+ok 2 - a ordem das camadas e declarada uma vez, no topo de shop-tokens.css
+  ---
+  duration_ms: 23.8569
+  type: 'test'
+  ...
+# Subtest: cada folha esta INTEIRA dentro da sua camada
+ok 3 - cada folha esta INTEIRA dentro da sua camada
+  ---
+  duration_ms: 37.4216
+  type: 'test'
+  ...
+# Subtest: main.tsx importa shop-tokens.css antes de qualquer outra folha
+ok 4 - main.tsx importa shop-tokens.css antes de qualquer outra folha
+  ---
+  duration_ms: 6.4161
+  type: 'test'
+  ...
+# Subtest: nenhum font-size literal fora de shop-tokens.css
+ok 5 - nenhum font-size literal fora de shop-tokens.css
+  ---
+  duration_ms: 20.5177
+  type: 'test'
+  ...
+# Subtest: o orcamento de !important por folha esta congelado
+ok 6 - o orcamento de !important por folha esta congelado
+  ---
+  duration_ms: 18.7005
+  type: 'test'
+  ...
+# Subtest: a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+ok 7 - a escala tem cinco degraus e mede 32/24/18/16/15 em 390px
+  ---
+  duration_ms: 5.3817
+  type: 'test'
+  ...
+# Subtest: texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+ok 8 - texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5
+  ---
+  duration_ms: 2.871
+  type: 'test'
+  ...
+# Subtest: cursor de acao so em elemento que o TSX renderiza como controle
+ok 9 - cursor de acao so em elemento que o TSX renderiza como controle
+  ---
+  duration_ms: 49.8087
+  type: 'test'
+  ...
+# Subtest: todo piso de alvo da camada a11y le o pedido do componente
+ok 10 - todo piso de alvo da camada a11y le o pedido do componente
+  ---
+  duration_ms: 1.5516
+  type: 'test'
+  ...
+# Subtest: pedido de alvo maior que o piso viaja em --store-target-block
+ok 11 - pedido de alvo maior que o piso viaja em --store-target-block
+  ---
+  duration_ms: 47.3064
+  type: 'test'
+  ...
+# Subtest: sheet modal isola fundo, contem foco e restaura o acionador
+ok 12 - sheet modal isola fundo, contem foco e restaura o acionador
+  ---
+  duration_ms: 2.7881
+  type: 'test'
+  ...
+# Subtest: escolhas importantes usam fieldset, legend e radios nativos
+ok 13 - escolhas importantes usam fieldset, legend e radios nativos
+  ---
+  duration_ms: 1.3116
+  type: 'test'
+  ...
+# Subtest: movimento reduzido governa CSS e chamadas JS
+ok 14 - movimento reduzido governa CSS e chamadas JS
+  ---
+  duration_ms: 2.9432
+  type: 'test'
+  ...
+# Subtest: alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes
+ok 15 - alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes
+  ---
+  duration_ms: 0.9622
+  type: 'test'
+  ...
+# Subtest: o piso de 16px dos campos alcanca radio e checkbox tambem
+ok 16 - o piso de 16px dos campos alcanca radio e checkbox tambem
+  ---
+  duration_ms: 2.3396
+  type: 'test'
+  ...
+# Subtest: identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall
+ok 17 - identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall
+  ---
+  duration_ms: 2.1526
+  type: 'test'
+  ...
+# Subtest: como o pedido chega e escolhido ANTES do cardapio, nao no fechamento
+ok 18 - como o pedido chega e escolhido ANTES do cardapio, nao no fechamento
+  ---
+  duration_ms: 2.0754
+  type: 'test'
+  ...
+# Subtest: o historico do aparelho nao ocupa o lugar do cardapio
+ok 19 - o historico do aparelho nao ocupa o lugar do cardapio
+  ---
+  duration_ms: 2.2421
+  type: 'test'
+  ...
+# Subtest: rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido
+ok 20 - rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido
+  ---
+  duration_ms: 2.6566
+  type: 'test'
+  ...
+# Subtest: endereco oferece sem numero e pino tem alternativa textual, setas e reset
+ok 21 - endereco oferece sem numero e pino tem alternativa textual, setas e reset
+  ---
+  duration_ms: 1.1823
+  type: 'test'
+  ...
+# Subtest: total visual e anunciado nasce da mesma string autoritativa
+ok 22 - total visual e anunciado nasce da mesma string autoritativa
+  ---
+  duration_ms: 1.0829
+  type: 'test'
+  ...
+# Subtest: tracking pausa oculto/offline, aplica backoff, nao regride e anuncia marcos reais
+ok 23 - tracking pausa oculto/offline, aplica backoff, nao regride e anuncia marcos reais
+  ---
+  duration_ms: 1.3377
+  type: 'test'
+  ...
+# Subtest: clipboard e compartilhamento nunca falham em silencio
+ok 24 - clipboard e compartilhamento nunca falham em silencio
+  ---
+  duration_ms: 1.2069
+  type: 'test'
+  ...
+# Subtest: midia remota tem dimensoes, decode e politica de referenciador
+ok 25 - midia remota tem dimensoes, decode e politica de referenciador
+  ---
+  duration_ms: 2.243
+  type: 'test'
+  ...
+# Subtest: copy financeira nao promete estorno pendente nem pagamento na entrega
+ok 26 - copy financeira nao promete estorno pendente nem pagamento na entrega
+  ---
+  duration_ms: 0.8616
+  type: 'test'
+  ...
+# Subtest: gate real certifica matriz PUB-03 sem promover capacidades hard-off
+ok 27 - gate real certifica matriz PUB-03 sem promover capacidades hard-off
+  ---
+  duration_ms: 10.5357
+  type: 'test'
+  ...
+# Subtest: midia arbitraria nao recebe srcset fabricado sem contrato de variantes
+ok 28 - midia arbitraria nao recebe srcset fabricado sem contrato de variantes
+  ---
+  duration_ms: 3.1542
+  type: 'test'
+  ...
+# Subtest: catraca registra somente os passos explicitamente aprovados
+ok 29 - catraca registra somente os passos explicitamente aprovados
+  ---
+  duration_ms: 6.2345
+  type: 'test'
+  ...
+# Subtest: bag hides for text typing but returns on a radio or button focus
+ok 30 - bag hides for text typing but returns on a radio or button focus
+  ---
+  duration_ms: 116.9029
+  type: 'test'
+  ...
+# Subtest: cart back labelled cardapio goes to menu even after editing creates repeated history
+ok 31 - cart back labelled cardapio goes to menu even after editing creates repeated history
+  ---
+  duration_ms: 312.2368
+  type: 'test'
+  ...
+# Subtest: o corpo inteiro do card mora DENTRO do botao, e nao ao lado dele
+ok 32 - o corpo inteiro do card mora DENTRO do botao, e nao ao lado dele
+  ---
+  duration_ms: 56.8465
+  type: 'test'
+  ...
+# Subtest: o "+" e um botao IRMAO, com nome proprio, e a unica saida que nao abre o produto
+ok 33 - o "+" e um botao IRMAO, com nome proprio, e a unica saida que nao abre o produto
+  ---
+  duration_ms: 4.018
+  type: 'test'
+  ...
+# Subtest: esgotado: o botao do card fica desabilitado e o + nem existe
+ok 34 - esgotado: o botao do card fica desabilitado e o + nem existe
+  ---
+  duration_ms: 2.5729
+  type: 'test'
+  ...
+# Subtest: o mesmo produto em destaques e categoria tem rotulos independentes
+ok 35 - o mesmo produto em destaques e categoria tem rotulos independentes
+  ---
+  duration_ms: 5.0323
+  type: 'test'
+  ...
+# Subtest: favoritar nao aninha botoes e nao remove o caminho para adicionar
+ok 36 - favoritar nao aninha botoes e nao remove o caminho para adicionar
+  ---
+  duration_ms: 3.6916
+  type: 'test'
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7996.0251

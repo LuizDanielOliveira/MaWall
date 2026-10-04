@@ -1,0 +1,21 @@
+$ jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/public-store/customer/customer-persistent-contract.spec.ts" "src/public-store/customer/store-customer.guard.spec.ts" "src/public-store/customer/store-customer-account.service.spec.ts" "src/public-store/customer/store-customer-orders.service.spec.ts" "src/public-store/customer/store-customer-anonymize.monitor.spec.ts" "src/public-store/public-store.controller.contract.spec.ts" "src/data-retention/retention-policy.spec.ts" "src/database/onda3-schema-preflight.spec.ts"
+FAIL src/public-store/public-store.controller.contract.spec.ts (18.332 s)
+  ● PublicStoreController PUB-01 contracts › projeta cupom e vale em production com flag true e filial ligada, sem provider online
+
+    PUBLIC_STORE_TOKEN_SECRET_REQUIRED
+
+      at publicStoreTokenKeyring (public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-store-token-keyring.ts:34:27)
+      at PublicStoreController.store (public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-store.controller.ts:793:57)
+      at public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-store.controller.contract.spec.ts:976:23
+
+  ● PublicStoreController PUB-01 contracts › projeta cupom e vale em production com flag false e filial ligada, sem provider online
+
+    PUBLIC_STORE_TOKEN_SECRET_REQUIRED
+
+      at publicStoreTokenKeyring (public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-store-token-keyring.ts:34:27)
+      at PublicStoreController.store (public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-store.controller.ts:793:57)
+      at public-store/C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/public-store/public-store.controller.contract.spec.ts:976:23
+
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] api@0.0.1 test: `jest --config ./test/jest-unit.json --runInBand "--runTestsByPath" "src/public-store/customer/customer-persistent-contract.spec.ts" "src/public-store/customer/store-customer.guard.spec.ts" "src/public-store/customer/store-customer-account.service.spec.ts" "src/public-store/customer/store-customer-orders.service.spec.ts" "src/public-store/customer/store-customer-anonymize.monitor.spec.ts" "src/public-store/public-store.controller.contract.spec.ts" "src/data-retention/retention-policy.spec.ts" "src/database/onda3-schema-preflight.spec.ts"`
+Exit status 3221226505

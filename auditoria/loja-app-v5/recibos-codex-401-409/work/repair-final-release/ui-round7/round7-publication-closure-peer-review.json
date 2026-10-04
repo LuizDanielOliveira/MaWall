@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "round": 7,
+  "status": "PUBLICATION_CLOSURE_PEER_REVIEW_PASS",
+  "checkedAt": "2026-10-01T15:06:01.863Z",
+  "reviewer": "settings_round4",
+  "scope": "customer-password minimum five and publication; independent local read-only review",
+  "targetSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "finalReceipt": {
+    "path": "round7-publication-closure-receipt.json",
+    "sha256": "7b6dc6068f441e82ff52baee1ca5bde26d876587adf5101d39bed2b8a49748f6"
+  },
+  "sourceFreezeDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1",
+  "findings": [],
+  "localTests": {
+    "runner": "Node22.23.3 node:test",
+    "passed": 12,
+    "failed": 0,
+    "suites": [
+      "round7-monitor-semantics.test.cjs",
+      "round7-watchdog-readonly.test.cjs"
+    ],
+    "network": 0
+  },
+  "checks": {
+    "sevenTargetDeploymentsSameIds": true,
+    "strict293AndFreezeBinding": true,
+    "frontendTwoAttemptsTimeoutReadbackAndAck": true,
+    "autodeployRestoredTrueCount": 2,
+    "uniqueRetagAcknowledged": true,
+    "publicationInventoryTime": "2026-10-01T14:44:46.754Z",
+    "fourNaturalProbesAfterPublication": true,
+    "stickyFirstSeenNotRelabeledPostRetag": true,
+    "publishedPasswordHelperScreenshotInspected": true,
+    "domRequiredWithoutCompositionOrUtf16Caps": true,
+    "rootUiThreeArtifactHashesAndBytesVerified": true,
+    "githubAutomatic13StartupFailuresNotSuccessfulCi": true,
+    "manualBackendFallbacks": 0,
+    "postMergeOperationalWrites": 5,
+    "manualActions": 0,
+    "finalAssemblerGuardsBeforeExclusiveWriter": true
+  },
+  "postRetag": {
+    "certified": false,
+    "status": "INCOMPLETE_PERSISTED_OBSERVATIONS_PENDING",
+    "pendingChecks": [
+      {
+        "key": "check:production:api-version",
+        "lastObservedAt": "2026-10-01T14:50:27.908Z",
+        "afterRetag": false
+      },
+      {
+        "key": "check:production:api-fleet",
+        "lastObservedAt": "2026-10-01T14:50:27.908Z",
+        "afterRetag": false
+      }
+    ]
+  },
+  "reviewedHashes": {
+    "round7-monitor-semantics.cjs": "0222edcf006e4bec921b7de5a68019a677d23d4d205c640a22ef46ed51c98d01",
+    "round7-monitor-semantics.test.cjs": "bf8ff39f743cbdf271082a69cbb5ee3b6a80ba103d8ae647d2fbcde915c86fb1",
+    "round7-watchdog-readonly.cjs": "db6b3b440fec81ccd055b2bb5da63cb8a76066484c5b7b89df29dad3fbfec045",
+    "round7-watchdog-readonly.test.cjs": "8f434dc35ff6acb6e08339a6a5433192c4cdde1472036083a0e087ad600c3fd6",
+    "prepare-publication-closure.cjs": "b05d0ca96809362dcdaa0c2df20565079a3537f4b64bfa1a4a5d5b251cec73b5",
+    "assemble-publication-closure-receipt.cjs": "e5b971a639be40e48431b6ab8bf5f4766af77cbcc9f207c4c394d043196be702",
+    "round7-watchdog-readonly-2026-10-01T15-02-34-882Z.json": "84db2359501d6108d214f94e2689d8bd10440b5931cd7de672b0360b056d496b",
+    "round7-watchdog-publication-readonly-2026-10-01T15-03-18-116Z.json": "d2124bfbbf5ec946a53fe18333ae251af934e5737bbb0cce067b1edf0d71a7e5"
+  },
+  "limitations": [
+    "This certifies the narrow publication closure, not DEPLOYED_AND_MONITORED after final retag.",
+    "The production signup form/copy was read without entering credentials, creating an account or submitting an order; functional four/five boundaries are supported by prior local React and PostgreSQL contracts."
+  ],
+  "reviewActions": {
+    "productSourceChanges": 0,
+    "helperChanges": 0,
+    "gitMutations": 0,
+    "configMutations": 0,
+    "remoteReads": 0,
+    "productionWrites": 0,
+    "newScans": 0,
+    "onlyOutput": "this new external review receipt"
+  }
+}

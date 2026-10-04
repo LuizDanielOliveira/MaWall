@@ -1,0 +1,574 @@
+TAP version 13
+# Subtest: a late 401 for an older authenticated attempt cannot clear a newer verified session
+ok 1 - a late 401 for an older authenticated attempt cannot clear a newer verified session
+  ---
+  duration_ms: 20.7744
+  type: 'test'
+  ...
+# Subtest: changing identity during CAPTCHA cannot dispatch or clear the newly signed-in account
+ok 2 - changing identity during CAPTCHA cannot dispatch or clear the newly signed-in account
+  ---
+  duration_ms: 8.6629
+  type: 'test'
+  ...
+# Subtest: production submit blocks unresolved account restoration before any new order command
+ok 3 - production submit blocks unresolved account restoration before any new order command
+  ---
+  duration_ms: 67.4216
+  type: 'test'
+  ...
+# Subtest: PICKUP: proof precedes durable attempt, remains transient and preserves original UUID/body
+ok 4 - PICKUP: proof precedes durable attempt, remains transient and preserves original UUID/body
+  ---
+  duration_ms: 5.7586
+  type: 'test'
+  ...
+# Subtest: PICKUP: cancellation before first dispatch never sends or creates a attempted command
+ok 5 - PICKUP: cancellation before first dispatch never sends or creates a attempted command
+  ---
+  duration_ms: 3.1447
+  type: 'test'
+  ...
+# Subtest: PICKUP: cancellation of a recovery keeps the original unknown command and its UUID
+ok 6 - PICKUP: cancellation of a recovery keeps the original unknown command and its UUID
+  ---
+  duration_ms: 2.7624
+  type: 'test'
+  ...
+# Subtest: PICKUP: a lost response retries the same canonical command with a new single-use proof
+ok 7 - PICKUP: a lost response retries the same canonical command with a new single-use proof
+  ---
+  duration_ms: 2.6306
+  type: 'test'
+  ...
+# Subtest: PICKUP: prior unknown survives admission refusal 400 without another UUID
+ok 8 - PICKUP: prior unknown survives admission refusal 400 without another UUID
+  ---
+  duration_ms: 2.6667
+  type: 'test'
+  ...
+# Subtest: PICKUP: prior unknown survives admission refusal 403 without another UUID
+ok 9 - PICKUP: prior unknown survives admission refusal 403 without another UUID
+  ---
+  duration_ms: 3.0705
+  type: 'test'
+  ...
+# Subtest: PICKUP: prior unknown survives admission refusal 409 without another UUID
+ok 10 - PICKUP: prior unknown survives admission refusal 409 without another UUID
+  ---
+  duration_ms: 3.3499
+  type: 'test'
+  ...
+# Subtest: PICKUP: prior unknown survives admission refusal 429 without another UUID
+ok 11 - PICKUP: prior unknown survives admission refusal 429 without another UUID
+  ---
+  duration_ms: 2.9995
+  type: 'test'
+  ...
+# Subtest: PICKUP: prior unknown survives admission refusal 503 without another UUID
+ok 12 - PICKUP: prior unknown survives admission refusal 503 without another UUID
+  ---
+  duration_ms: 2.4391
+  type: 'test'
+  ...
+# Subtest: PICKUP: opaque zero response cannot erase an earlier unknown command
+ok 13 - PICKUP: opaque zero response cannot erase an earlier unknown command
+  ---
+  duration_ms: 2.5504
+  type: 'test'
+  ...
+# Subtest: PICKUP: confirmed response survives presentation failure
+ok 14 - PICKUP: confirmed response survives presentation failure
+  ---
+  duration_ms: 2.6416
+  type: 'test'
+  ...
+# Subtest: PICKUP: failed durable write sends no command even after a valid proof
+ok 15 - PICKUP: failed durable write sends no command even after a valid proof
+  ---
+  duration_ms: 2.4796
+  type: 'test'
+  ...
+# Subtest: TABLE: proof precedes durable attempt, remains transient and preserves original UUID/body
+ok 16 - TABLE: proof precedes durable attempt, remains transient and preserves original UUID/body
+  ---
+  duration_ms: 4.2012
+  type: 'test'
+  ...
+# Subtest: TABLE: cancellation before first dispatch never sends or creates a attempted command
+ok 17 - TABLE: cancellation before first dispatch never sends or creates a attempted command
+  ---
+  duration_ms: 2.5619
+  type: 'test'
+  ...
+# Subtest: TABLE: cancellation of a recovery keeps the original unknown command and its UUID
+ok 18 - TABLE: cancellation of a recovery keeps the original unknown command and its UUID
+  ---
+  duration_ms: 2.1425
+  type: 'test'
+  ...
+# Subtest: TABLE: a lost response retries the same canonical command with a new single-use proof
+ok 19 - TABLE: a lost response retries the same canonical command with a new single-use proof
+  ---
+  duration_ms: 3.4581
+  type: 'test'
+  ...
+# Subtest: TABLE: prior unknown survives admission refusal 400 without another UUID
+ok 20 - TABLE: prior unknown survives admission refusal 400 without another UUID
+  ---
+  duration_ms: 2.705
+  type: 'test'
+  ...
+# Subtest: TABLE: prior unknown survives admission refusal 403 without another UUID
+ok 21 - TABLE: prior unknown survives admission refusal 403 without another UUID
+  ---
+  duration_ms: 2.3395
+  type: 'test'
+  ...
+# Subtest: TABLE: prior unknown survives admission refusal 409 without another UUID
+ok 22 - TABLE: prior unknown survives admission refusal 409 without another UUID
+  ---
+  duration_ms: 3.0073
+  type: 'test'
+  ...
+# Subtest: TABLE: prior unknown survives admission refusal 429 without another UUID
+ok 23 - TABLE: prior unknown survives admission refusal 429 without another UUID
+  ---
+  duration_ms: 2.4615
+  type: 'test'
+  ...
+# Subtest: TABLE: prior unknown survives admission refusal 503 without another UUID
+ok 24 - TABLE: prior unknown survives admission refusal 503 without another UUID
+  ---
+  duration_ms: 2.7528
+  type: 'test'
+  ...
+# Subtest: TABLE: opaque zero response cannot erase an earlier unknown command
+ok 25 - TABLE: opaque zero response cannot erase an earlier unknown command
+  ---
+  duration_ms: 2.6105
+  type: 'test'
+  ...
+# Subtest: TABLE: confirmed response survives presentation failure
+ok 26 - TABLE: confirmed response survives presentation failure
+  ---
+  duration_ms: 2.4019
+  type: 'test'
+  ...
+# Subtest: TABLE: failed durable write sends no command even after a valid proof
+ok 27 - TABLE: failed durable write sends no command even after a valid proof
+  ---
+  duration_ms: 2.0734
+  type: 'test'
+  ...
+# Subtest: o marco duravel de tentativa bloqueia qualquer byte de rede
+ok 28 - o marco duravel de tentativa bloqueia qualquer byte de rede
+  ---
+  duration_ms: 1.5046
+  type: 'test'
+  ...
+# Subtest: os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+ok 29 - os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+  ---
+  duration_ms: 7.6093
+  type: 'test'
+  ...
+# Subtest: os dez arquivos congelados do trilho tem exatamente o hash aprovado
+ok 30 - os dez arquivos congelados do trilho tem exatamente o hash aprovado
+  ---
+  duration_ms: 12.499
+  type: 'test'
+  ...
+# Subtest: App.tsx importa cada simbolo congelado da origem congelada, e so dela
+ok 31 - App.tsx importa cada simbolo congelado da origem congelada, e so dela
+  ---
+  duration_ms: 34.3088
+  type: 'test'
+  ...
+# Subtest: os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+ok 32 - os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+  ---
+  duration_ms: 13.5723
+  type: 'test'
+  ...
+# Subtest: nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+ok 33 - nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+  ---
+  duration_ms: 9.9135
+  type: 'test'
+  ...
+# Subtest: a extracao por marcadores nao depende do fim de linha do clone
+ok 34 - a extracao por marcadores nao depende do fim de linha do clone
+  ---
+  duration_ms: 3.3078
+  type: 'test'
+  ...
+# Subtest: o QR do servidor sobrescreve a memoria da aba
+ok 35 - o QR do servidor sobrescreve a memoria da aba
+  ---
+  duration_ms: 2.457
+  type: 'test'
+  ...
+# Subtest: `undefined` e `null` mandam fazer coisas OPOSTAS
+ok 36 - `undefined` e `null` mandam fazer coisas OPOSTAS
+  ---
+  duration_ms: 0.4374
+  type: 'test'
+  ...
+# Subtest: o campo esta na allow-list do parser, ou a resposta inteira e recusada
+ok 37 - o campo esta na allow-list do parser, ou a resposta inteira e recusada
+  ---
+  duration_ms: 0.546
+  type: 'test'
+  ...
+# Subtest: guest Club invitation shows no inferred balance and only opens real account login when enabled
+ok 38 - guest Club invitation shows no inferred balance and only opens real account login when enabled
+  ---
+  duration_ms: 166.3622
+  type: 'test'
+  ...
+# Subtest: cancel/save address editor returns focus to still-open Sheet and keeps address identity
+ok 39 - cancel/save address editor returns focus to still-open Sheet and keeps address identity
+  ---
+  duration_ms: 178.9345
+  type: 'test'
+  ...
+# Subtest: same previously formatted phone enters locally without replacement confirmation or data loss
+ok 40 - same previously formatted phone enters locally without replacement confirmation or data loss
+  ---
+  duration_ms: 51.1049
+  type: 'test'
+  ...
+# Subtest: different phone requires explicit confirmation before clearing previous local identity
+ok 41 - different phone requires explicit confirmation before clearing previous local identity
+  ---
+  duration_ms: 75.0816
+  type: 'test'
+  ...
+# Subtest: invalid phone does not update local profile or navigate
+ok 42 - invalid phone does not update local profile or navigate
+  ---
+  duration_ms: 47.3757
+  type: 'test'
+  ...
+# Subtest: bank challenge exists only while pending and queries never approve a payment
+ok 43 - bank challenge exists only while pending and queries never approve a payment
+  ---
+  duration_ms: 141.9619
+  type: 'test'
+  ...
+# Subtest: approved animation advances once, supports pause for reading and clears its timer
+ok 44 - approved animation advances once, supports pause for reading and clears its timer
+  ---
+  duration_ms: 198.1771
+  type: 'test'
+  ...
+# Subtest: approval keyboard stays in the overlay and Escape only opens tracking
+ok 45 - approval keyboard stays in the overlay and Escape only opens tracking
+  ---
+  duration_ms: 25.6157
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early, validates receive/payment and requires affirmative consent on review
+ok 46 - STEPS never submits early, validates receive/payment and requires affirmative consent on review
+  ---
+  duration_ms: 400.3117
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 47 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 556.8661
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 48 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 92.5284
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 49 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 59.8313
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 50 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 127.8803
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 51 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 30.015
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 52 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 487.6506
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 53 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 94.694
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 54 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 142.7155
+  type: 'test'
+  ...
+# Subtest: native Continuar click cannot reuse the node to submit review or retain an old scroll position
+ok 55 - native Continuar click cannot reuse the node to submit review or retain an old scroll position
+  ---
+  duration_ms: 93.3074
+  type: 'test'
+  ...
+# Subtest: SMS disabled offers visitor details explicitly, never an account or private network request
+ok 56 - SMS disabled offers visitor details explicitly, never an account or private network request
+  ---
+  duration_ms: 672.5991
+  type: 'test'
+  ...
+# Subtest: challenge acceptance and invalid OTP cannot become login; verification uses customer-login CAPTCHA
+ok 57 - challenge acceptance and invalid OTP cannot become login; verification uses customer-login CAPTCHA
+  ---
+  duration_ms: 335.0427
+  type: 'test'
+  ...
+# Subtest: an address can be added without products; retry after an unknown response keeps the command key
+ok 58 - an address can be added without products; retry after an unknown response keeps the command key
+  ---
+  duration_ms: 209.2332
+  type: 'test'
+  ...
+# Subtest: a late private refresh from an unmounted Account screen cannot overwrite the next account
+ok 59 - a late private refresh from an unmounted Account screen cannot overwrite the next account
+  ---
+  duration_ms: 236.8899
+  type: 'test'
+  ...
+# Subtest: disabled account performs no private request and a phone profile never becomes authenticated
+ok 60 - disabled account performs no private request and a phone profile never becomes authenticated
+  ---
+  duration_ms: 199.924
+  type: 'test'
+  ...
+# Subtest: reload validates the opaque proof with me; a revoked session is cleared instead of locally accepted
+ok 61 - reload validates the opaque proof with me; a revoked session is cleared instead of locally accepted
+  ---
+  duration_ms: 119.3904
+  type: 'test'
+  ...
+# Subtest: late restore cannot overwrite a fresh login or resurrect a cleared session
+ok 62 - late restore cannot overwrite a fresh login or resurrect a cleared session
+  ---
+  duration_ms: 95.3064
+  type: 'test'
+  ...
+# Subtest: logout revokes before clearing local proof and cannot clear a newer login
+ok 63 - logout revokes before clearing local proof and cannot clear a newer login
+  ---
+  duration_ms: 36.0461
+  type: 'test'
+  ...
+# Subtest: changing tenant cannot render the previous private account while restoring the next scope
+ok 64 - changing tenant cannot render the previous private account while restoring the next scope
+  ---
+  duration_ms: 70.0999
+  type: 'test'
+  ...
+# Subtest: logout clears an already revoked proof but a network failure keeps the recoverable session
+ok 65 - logout clears an already revoked proof but a network failure keeps the recoverable session
+  ---
+  duration_ms: 61.9018
+  type: 'test'
+  ...
+# Subtest: failed restoration stays blocked until retry succeeds or visitor is explicitly chosen
+ok 66 - failed restoration stays blocked until retry succeeds or visitor is explicitly chosen
+  ---
+  duration_ms: 52.3891
+  type: 'test'
+  ...
+# Subtest: an expired order session keeps its explicit decision after reload without storing private data
+ok 67 - an expired order session keeps its explicit decision after reload without storing private data
+  ---
+  duration_ms: 58.182
+  type: 'test'
+  ...
+# Subtest: reward command survives reload, is scoped by account/branch and cannot switch reward while unknown
+ok 68 - reward command survives reload, is scoped by account/branch and cannot switch reward while unknown
+  ---
+  duration_ms: 5.5634
+  type: 'test'
+  ...
+# Subtest: storage unavailable, invalid or silently discarding a command fails before redemption
+ok 69 - storage unavailable, invalid or silently discarding a command fails before redemption
+  ---
+  duration_ms: 0.8404
+  type: 'test'
+  ...
+# Subtest: catalog and receipt reject malformed money, identity and availability instead of claiming rewards
+ok 70 - catalog and receipt reject malformed money, identity and availability instead of claiming rewards
+  ---
+  duration_ms: 2.4141
+  type: 'test'
+  ...
+# Subtest: private catalog has no cookies/cache and redemption sends one POST with a stable key, even on 503
+ok 71 - private catalog has no cookies/cache and redemption sends one POST with a stable key, even on 503
+  ---
+  duration_ms: 30.5825
+  type: 'test'
+  ...
+# Subtest: redeem requires explicit confirmation; lost response and remount retry the original debit key
+ok 72 - redeem requires explicit confirmation; lost response and remount retry the original debit key
+  ---
+  duration_ms: 771.5509
+  type: 'test'
+  ...
+# Subtest: late redemption cannot set the next account or start a new command after unmount
+ok 73 - late redemption cannot set the next account or start a new command after unmount
+  ---
+  duration_ms: 201.3671
+  type: 'test'
+  ...
+# Subtest: using recovered reward adds its actual catalog product and keeps coupon for authoritative cart quote
+ok 74 - using recovered reward adds its actual catalog product and keeps coupon for authoritative cart quote
+  ---
+  duration_ms: 140.8475
+  type: 'test'
+  ...
+# Subtest: closed coupon capability preserves points and saved coupons without allowing new redemption or use
+ok 75 - closed coupon capability preserves points and saved coupons without allowing new redemption or use
+  ---
+  duration_ms: 141.2268
+  type: 'test'
+  ...
+# Subtest: closing confirmation during a slow redemption releases the sheet and keeps the original pending command
+ok 76 - closing confirmation during a slow redemption releases the sheet and keeps the original pending command
+  ---
+  duration_ms: 169.0191
+  type: 'test'
+  ...
+# Subtest: definitive unavailable/disabled refusals clear a command; ambiguous failures preserve it
+ok 77 - definitive unavailable/disabled refusals clear a command; ambiguous failures preserve it
+  ---
+  duration_ms: 336.1373
+  type: 'test'
+  ...
+# Subtest: expired uncertain command needs explicit review, preserves a reference and never replays the debit
+ok 78 - expired uncertain command needs explicit review, preserves a reference and never replays the debit
+  ---
+  duration_ms: 95.1364
+  type: 'test'
+  ...
+# Subtest: failed archive cannot drop the pending reference; recent and wrong-key commands cannot be acknowledged
+ok 79 - failed archive cannot drop the pending reference; recent and wrong-key commands cannot be acknowledged
+  ---
+  duration_ms: 0.5938
+  type: 'test'
+  ...
+# Subtest: pending recovery remains reachable when the program is disabled or its catalog fails
+ok 80 - pending recovery remains reachable when the program is disabled or its catalog fails
+  ---
+  duration_ms: 158.9901
+  type: 'test'
+  ...
+# Subtest: previous benefits survive reload with Club and coupon gates off, remain copyable, and never expose a new redemption
+ok 81 - previous benefits survive reload with Club and coupon gates off, remain copyable, and never expose a new redemption
+  ---
+  duration_ms: 109.2044
+  type: 'test'
+  ...
+# Subtest: CONTRATO: a vitrine aceita todo estado de pagamento que o servidor emite
+ok 82 - CONTRATO: a vitrine aceita todo estado de pagamento que o servidor emite
+  ---
+  duration_ms: 20.4791
+  type: 'test'
+  ...
+# Subtest: CONTRATO: a vitrine nao aceita estado que o servidor nao emite
+ok 83 - CONTRATO: a vitrine nao aceita estado que o servidor nao emite
+  ---
+  duration_ms: 7.2214
+  type: 'test'
+  ...
+# Subtest: CONTRATO: os estados devolvidos por publicPaymentStatus cabem no union
+ok 84 - CONTRATO: os estados devolvidos por publicPaymentStatus cabem no union
+  ---
+  duration_ms: 2.673
+  type: 'test'
+  ...
+# Subtest: wallet parser preserves only provider display fields and rejects malformed or unavailable cards
+ok 85 - wallet parser preserves only provider display fields and rejects malformed or unavailable cards
+  ---
+  duration_ms: 3.1442
+  type: 'test'
+  ...
+# Subtest: wallet commands send verified Bearer and the same explicit command key; never raw card fields
+ok 86 - wallet commands send verified Bearer and the same explicit command key; never raw card fields
+  ---
+  duration_ms: 31.2276
+  type: 'test'
+  ...
+# Subtest: saved-card confirmation requires provider validity and does not tokenize; each submission obtains a fresh CVV token
+ok 87 - saved-card confirmation requires provider validity and does not tokenize; each submission obtains a fresh CVV token
+  ---
+  duration_ms: 685.6145
+  type: 'test'
+  ...
+# Subtest: a deferred SDK for merchant A cannot mount after the policy changes to merchant B
+ok 88 - a deferred SDK for merchant A cannot mount after the policy changes to merchant B
+  ---
+  duration_ms: 129.898
+  type: 'test'
+  ...
+# Subtest: a token response after card or merchant replacement is discarded
+ok 89 - a token response after card or merchant replacement is discarded
+  ---
+  duration_ms: 157.5426
+  type: 'test'
+  ...
+# Subtest: saving the filled card is opt-in, preserves fields, and never reuses its token for payment
+ok 90 - saving the filled card is opt-in, preserves fields, and never reuses its token for payment
+  ---
+  duration_ms: 66.894
+  type: 'test'
+  ...
+# Subtest: unknown vault response stops payment and retries exactly the same save before a fresh charge token
+ok 91 - unknown vault response stops payment and retries exactly the same save before a fresh charge token
+  ---
+  duration_ms: 60.7237
+  type: 'test'
+  ...
+# Subtest: an account switch during vault save cannot issue a charge token or overwrite the new wallet
+ok 92 - an account switch during vault save cannot issue a charge token or overwrite the new wallet
+  ---
+  duration_ms: 59.2688
+  type: 'test'
+  ...
+# Subtest: a definitive pre-save rejection unlocks editing and clears consent without charging
+ok 93 - a definitive pre-save rejection unlocks editing and clears consent without charging
+  ---
+  duration_ms: 66.3591
+  type: 'test'
+  ...
+# Subtest: only explicit pre-save 400 verdicts release a vault command; provider 503 stays uncertain
+ok 94 - only explicit pre-save 400 verdicts release a vault command; provider 503 stays uncertain
+  ---
+  duration_ms: 1.1405
+  type: 'test'
+  ...
+1..94
+# tests 94
+# suites 0
+# pass 94
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8113.556

@@ -1,0 +1,154 @@
+TAP version 13
+# Subtest: dry plan has no network, secret read, or write
+ok 1 - dry plan has no network, secret read, or write
+  ---
+  duration_ms: 2.469
+  type: 'test'
+  ...
+# Subtest: read-status proves mixed mapping without reading metrics credentials
+ok 2 - read-status proves mixed mapping without reading metrics credentials
+  ---
+  duration_ms: 1.7508
+  type: 'test'
+  ...
+# Subtest: retag uses a single write and leaves probe acceptance pending
+ok 3 - retag uses a single write and leaves probe acceptance pending
+  ---
+  duration_ms: 3.0277
+  type: 'test'
+  ...
+# Subtest: wrong project stops before credentials/write
+ok 4 - wrong project stops before credentials/write
+  ---
+  duration_ms: 0.7283
+  type: 'test'
+  ...
+# Subtest: wrong service repository stops before credentials/write
+ok 5 - wrong service repository stops before credentials/write
+  ---
+  duration_ms: 1.2335
+  type: 'test'
+  ...
+# Subtest: wrong config path stops before credentials/write
+ok 6 - wrong config path stops before credentials/write
+  ---
+  duration_ms: 0.3147
+  type: 'test'
+  ...
+# Subtest: menu not deployed stops before credentials/write
+ok 7 - menu not deployed stops before credentials/write
+  ---
+  duration_ms: 0.565
+  type: 'test'
+  ...
+# Subtest: worker failed stops before credentials/write
+ok 8 - worker failed stops before credentials/write
+  ---
+  duration_ms: 0.3923
+  type: 'test'
+  ...
+# Subtest: backend unexpected redeploy needs strict stops before credentials/write
+ok 9 - backend unexpected redeploy needs strict stops before credentials/write
+  ---
+  duration_ms: 1.2005
+  type: 'test'
+  ...
+# Subtest: failed baseline strict stops before credentials/write
+ok 10 - failed baseline strict stops before credentials/write
+  ---
+  duration_ms: 1.1433
+  type: 'test'
+  ...
+# Subtest: migration checksum mismatch stops before credentials/write
+ok 11 - migration checksum mismatch stops before credentials/write
+  ---
+  duration_ms: 0.4325
+  type: 'test'
+  ...
+# Subtest: roster cannot absolve newer API stops before credentials/write
+ok 12 - roster cannot absolve newer API stops before credentials/write
+  ---
+  duration_ms: 0.2449
+  type: 'test'
+  ...
+# Subtest: stale fleet blocks write
+ok 13 - stale fleet blocks write
+  ---
+  duration_ms: 0.4495
+  type: 'test'
+  ...
+# Subtest: runtime mismatch blocks write
+ok 14 - runtime mismatch blocks write
+  ---
+  duration_ms: 0.5557
+  type: 'test'
+  ...
+# Subtest: deployment changes during preflight blocks write
+ok 15 - deployment changes during preflight blocks write
+  ---
+  duration_ms: 0.5612
+  type: 'test'
+  ...
+# Subtest: heartbeat fresh initially but stale after final rechecks blocks all writes
+ok 16 - heartbeat fresh initially but stale after final rechecks blocks all writes
+  ---
+  duration_ms: 0.6898
+  type: 'test'
+  ...
+# Subtest: heartbeat at the 90-second boundary remains eligible and records write-time proof
+ok 17 - heartbeat at the 90-second boundary remains eligible and records write-time proof
+  ---
+  duration_ms: 2.4115
+  type: 'test'
+  ...
+# Subtest: ambiguous mutation is not retried and secret-bearing exception is suppressed
+ok 18 - ambiguous mutation is not retried and secret-bearing exception is suppressed
+  ---
+  duration_ms: 0.8076
+  type: 'test'
+  ...
+# Subtest: missing acknowledgement is not promoted to success
+ok 19 - missing acknowledgement is not promoted to success
+  ---
+  duration_ms: 0.5749
+  type: 'test'
+  ...
+# Subtest: roster matches repository encoder and Worker parser, including cross-tag rejection
+ok 20 - roster matches repository encoder and Worker parser, including cross-tag rejection
+  ---
+  duration_ms: 792.5605
+  type: 'test'
+  ...
+# Subtest: HTTP reader accepts segmented UTF-8 JSON without reading response.text
+ok 21 - HTTP reader accepts segmented UTF-8 JSON without reading response.text
+  ---
+  duration_ms: 1.1502
+  type: 'test'
+  ...
+# Subtest: HTTP reader accepts exactly 1 MiB and stops/cancels on the first oversized chunk
+ok 22 - HTTP reader accepts exactly 1 MiB and stops/cancels on the first oversized chunk
+  ---
+  duration_ms: 3.4922
+  type: 'test'
+  ...
+# Subtest: HTTP cap counts bytes, not UTF-16 characters
+ok 23 - HTTP cap counts bytes, not UTF-16 characters
+  ---
+  duration_ms: 5.8944
+  type: 'test'
+  ...
+# Subtest: malformed or interrupted HTTP responses keep raw content out of errors
+ok 24 - malformed or interrupted HTTP responses keep raw content out of errors
+  ---
+  duration_ms: 0.9498
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 964.6379

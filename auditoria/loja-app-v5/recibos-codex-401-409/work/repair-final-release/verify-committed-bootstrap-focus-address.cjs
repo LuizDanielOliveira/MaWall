@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
+const repo='C:/Users/Luiz/Documents/GitHub/MaWall';
+const source=JSON.parse(fs.readFileSync(path.join(__dirname,'security-staged-bootstrap-focus-address/snapshot.json'),'utf8'));
+const git=(...args)=>execFileSync('git',args,{cwd:repo,encoding:'utf8',maxBuffer:24*1024*1024});
+const names=git('diff','--name-only','-z',source.head,'HEAD').split('\0').filter(Boolean).sort();
+const expected=source.entries.map(e=>e.path).sort();
+if(JSON.stringify(names)!==JSON.stringify(expected))throw Error('COMMITTED_PATH_SET_CHANGED');
+const bad=source.entries.filter(e=>crypto.createHash('sha256').update(git('show','HEAD:'+e.path)).digest('hex')!==e.sha256).map(e=>e.path);
+const dirty=git('diff','--name-only','HEAD').trim();
+const result={checkedAt:new Date().toISOString(),commit:git('rev-parse','HEAD').trim(),base:source.head,files:names.length,snapshot:source.contentSetSha256,changed:bad,workingTreeClean:!dirty,status:!bad.length&&!dirty?'PASS':'FAIL'};
+fs.writeFileSync(path.join(__dirname,'committed-bootstrap-focus-address-snapshot.json'),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));if(result.status!=='PASS')process.exitCode=1;

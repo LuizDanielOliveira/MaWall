@@ -1,0 +1,83 @@
+{
+  "operation": "deploy-frontends",
+  "startedAt": "2026-10-01T02:10:14.264Z",
+  "mutations": 2,
+  "secretsEmitted": false,
+  "actions": [
+    {
+      "kind": "DEPLOY_EXACT_COMMIT",
+      "service": "storefront",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "attemptedAt": "2026-10-01T02:10:18.988Z",
+      "deploymentId": "23ae52f5-5ea4-4c6a-ac97-9357121f1647",
+      "acknowledgedAt": "2026-10-01T02:10:21.458Z"
+    },
+    {
+      "kind": "DEPLOY_EXACT_COMMIT",
+      "service": "MaWall",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "attemptedAt": "2026-10-01T02:10:21.458Z",
+      "deploymentId": "ea6d7783-2e94-46b3-bb26-55c3dac405f2",
+      "acknowledgedAt": "2026-10-01T02:10:23.202Z"
+    }
+  ],
+  "status": "DEPLOYMENTS_REQUESTED_NOT_YET_SUCCESS",
+  "before": {
+    "projectId": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "environment": "production",
+    "checkedAt": "2026-10-01T02:10:17.780Z",
+    "services": [
+      {
+        "name": "storefront",
+        "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+        "enabled": false,
+        "canEnable": true,
+        "triggers": [],
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/deploy/railway/menu/railway.json",
+        "latestDeployment": {
+          "id": "53cf24c3-a1cf-425b-94b3-41e3cd088ee2",
+          "status": "SUCCESS",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:18:49.885Z"
+        }
+      },
+      {
+        "name": "MaWall",
+        "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+        "enabled": false,
+        "canEnable": true,
+        "triggers": [],
+        "repository": "LuizDanielOliveira/MaWall",
+        "rootDirectory": "/restaurant-os",
+        "configFile": "/restaurant-os/railway.json",
+        "latestDeployment": {
+          "id": "1b0733af-c823-4f2f-8729-ff6784c1e905",
+          "status": "SUCCESS",
+          "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+          "createdAt": "2026-09-30T22:18:51.874Z"
+        }
+      }
+    ],
+    "api": {
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "89eedbac-6999-400e-9346-e1580dc9aab4",
+      "status": "SUCCESS",
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2"
+    }
+  },
+  "baselineCapturedAt": "2026-10-01T01:21:47.030Z",
+  "apiProof": {
+    "checkedAt": "2026-10-01T02:10:18.988Z",
+    "readyStatus": 200,
+    "versionStatus": 200,
+    "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+    "processRole": "api"
+  },
+  "targetCommit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "finishedAt": "2026-10-01T02:10:23.202Z"
+}

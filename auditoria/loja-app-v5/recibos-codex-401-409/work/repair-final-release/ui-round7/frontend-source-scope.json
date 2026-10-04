@@ -1,0 +1,28 @@
+{
+  "modified": [
+    "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+    "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+    "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+    "restaurant-os/apps/menu/src/customer-account.behavior.test.ts"
+  ],
+  "newFiles": [],
+  "files": [
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+      "sha256": "30d8bb53f9f285013a10afcb19b1b5a49cb4bfbb4232bee31c883583b2d1f357"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "sha256": "4942c048b65e3d104a0f84f70c785a7e8484cf9ac5aad08ddc2eec5ded606f05"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+      "sha256": "3d937034b98708e6de7ed133b65ca5ce11ed3a9d96dcec8d2dd544e880c207d1"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+      "sha256": "d198c1874163a87596087e4694dc20e53445113d94c91d47975e85d14edd789c"
+    }
+  ],
+  "artifactsOutsideRepository": true
+}

@@ -1,0 +1,262 @@
+{
+  "recordedAt": "2026-10-01T06:41:08.3068179Z",
+  "baseCommit": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "state": "PASS",
+  "node": "22.23.3",
+  "scope": "Local backend persistent identity, CRM, privacy, saved cards and retention",
+  "postgres": {
+    "passed": 63,
+    "suites": 3,
+    "strictFindings": [],
+    "runnerReceipt": "../../customer-persistent-round3-final2.json",
+    "migration05000Sha256": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+    "exit": 0,
+    "migrationCount": 292,
+    "strictReady": true,
+    "selectedSourceReceipt": "customer-postgres-final-selected-source.json"
+  },
+  "checks": [
+    {
+      "log": "customer-typecheck-final.log",
+      "exit": 0,
+      "command": "pnpm --filter api typecheck",
+      "name": "canonical API typecheck"
+    },
+    {
+      "log": "customer-api-build-final.log",
+      "exit": 0,
+      "command": "pnpm --filter api build",
+      "name": "canonical API build"
+    },
+    {
+      "command": "pnpm --filter api test --runTestsByPath (13 changed-contract suites)",
+      "log": "customer-focused-final.log",
+      "exit": 0,
+      "name": "final focused units",
+      "tests": 282,
+      "suites": 13
+    },
+    {
+      "command": "pnpm --filter api --fail-if-no-match lint",
+      "budgetsChanged": false,
+      "exit": 0,
+      "name": "canonical API lint",
+      "debt": 880,
+      "log": "customer-api-lint-final-after-repair.log"
+    },
+    {
+      "specs": 881,
+      "log": "customer-final-check-spec-emit.log",
+      "exit": 0,
+      "command": "node scripts/check-spec-emit.mjs",
+      "name": "spec emit"
+    },
+    {
+      "log": "customer-final-check-public-store-isolation.log",
+      "exit": 0,
+      "name": "public store isolation",
+      "files": 87,
+      "violations": 0,
+      "queries": 378
+    },
+    {
+      "newViolations": 0,
+      "log": "customer-final-check-tenant-query-scoping.log",
+      "queries": 2920,
+      "exit": 0,
+      "name": "tenant query scoping"
+    },
+    {
+      "specs": 870,
+      "log": "customer-final-check-integration-specs-registered.log",
+      "suites": 7,
+      "exit": 0,
+      "name": "integration registration"
+    },
+    {
+      "exit": 0,
+      "name": "git diff --check services/api"
+    }
+  ],
+  "afterBuildDelta": "Lint-only repair: removed unused import, formatted presented fields, typed test doubles and changed test-only async returns to Promise.resolve; no production control-flow change. Current focused units and full lint passed.",
+  "preservedFailures": [
+    "customer-api-lint-final.log: debt891 + formatting before scoped repair",
+    "../../customer-persistent-round3-final.json: prior guarded raw-SQL test failure"
+  ],
+  "sourceFiles": [
+    {
+      "sha256": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+      "path": "services/api/prisma/migrations/20261001005000_customer_persistent_identity/migration.sql"
+    },
+    {
+      "sha256": "ef4d4a013bd1c83f192af5333c1f63453b41a95b967dc463fbcd119ac2fbbe51",
+      "path": "services/api/prisma/schema.prisma"
+    },
+    {
+      "sha256": "29ca3648aac69813b38ffcfa3b120b12c0dacdfac51406a432b6490ab53b239d",
+      "path": "services/api/prisma/tenant-isolation.contract.json"
+    },
+    {
+      "sha256": "1fc2b3ad33cab29029f764ac8af1247b7460c33e9869409c41d033970b656eea",
+      "path": "services/api/src/customers/customers.service.ts"
+    },
+    {
+      "sha256": "1b129a8326bd2ef363da9e7a1d1845075b86ad4bf458a75af5b512a05ff18d10",
+      "path": "services/api/src/customers/data-subject.service.ts"
+    },
+    {
+      "sha256": "abd3b0649ed7a064671d0cb049b3c6533fe4b1f26232c5dd7c9eadc56f9dbf3d",
+      "path": "services/api/src/customers/data-subject.store-account-export.spec.ts"
+    },
+    {
+      "sha256": "996f4634baaad0dc346840fca0ba55e1ad3065d839421d831373616e1de50c46",
+      "path": "services/api/src/data-retention/retention-policy.spec.ts"
+    },
+    {
+      "sha256": "b2ca6eadd1c39c6ff985151705f2b2b29c9dcf67c5c34198fcaef22c42d3d696",
+      "path": "services/api/src/data-retention/retention-policy.ts"
+    },
+    {
+      "sha256": "af4ce9c968c169c24755738b377107573e23d5712385f30546ad114dd90a04b1",
+      "path": "services/api/src/data-retention/tenant-offboarding-plan.spec.ts"
+    },
+    {
+      "sha256": "aa56147b56034b049d347ef44d39498df01a8f58682c3d453165247498fed60c",
+      "path": "services/api/src/data-retention/tenant-offboarding-plan.ts"
+    },
+    {
+      "sha256": "2177d96215b0484f89293799a29f86d56aee2c6cfac7ed6df27ff01490245a17",
+      "path": "services/api/src/database/onda3-schema-preflight.spec.ts"
+    },
+    {
+      "sha256": "0929006fe35604e0157eb6dfd503dcd840083a6b5e5dc2a2ae3f9ced1c6788e7",
+      "path": "services/api/src/database/onda3-schema-preflight.ts"
+    },
+    {
+      "sha256": "1b0496f7ebc135d0c915d94e2eed1ce8c412ae75cbe3c6063c113ab8b063a958",
+      "path": "services/api/src/payments/mercadopago-wallet.client.spec.ts"
+    },
+    {
+      "sha256": "92dff94f92a37b6d048e0da7f1a93e031b12541040e142c4af9be917102ba59d",
+      "path": "services/api/src/payments/mercadopago-wallet.client.ts"
+    },
+    {
+      "sha256": "85680de75cb79d58ad4979ea3348e2012f11080a4d16f1f68c030dcf1a688bd9",
+      "path": "services/api/src/payments/payment-profile-recovery.ts"
+    },
+    {
+      "sha256": "b8602b44a2d6920e1869f50567fa260ba4bb9b93669b481b77f04e82aea4863d",
+      "path": "services/api/src/public-store/customer/customer-persistent-contract.spec.ts"
+    },
+    {
+      "sha256": "013c3ec07e9821923775164edec1d584e667f3b74d0c27e03cfb591ee9796885",
+      "path": "services/api/src/public-store/customer/dto/store-customer-password.dto.ts"
+    },
+    {
+      "sha256": "9a2f7d20b3e5c6867c8b74f56d1aa07b7d34bceaf958a703b97dfa96839c9da4",
+      "path": "services/api/src/public-store/customer/public-customer-password.controller.ts"
+    },
+    {
+      "sha256": "65bd219a716f92268ed1752719f1df12bfa9331f979dcdac2fbf8423d3b67690",
+      "path": "services/api/src/public-store/customer/store-customer-account.service.spec.ts"
+    },
+    {
+      "sha256": "0e790050b6b8ded3241ff631f6b66b8b7d9e3f4d881461f4ba87ec35a15f9ede",
+      "path": "services/api/src/public-store/customer/store-customer-account.service.ts"
+    },
+    {
+      "sha256": "5e7a074197f763d8f699b534d0cacc2602f1a3329e8027f6955cd4cf0db7c56a",
+      "path": "services/api/src/public-store/customer/store-customer-anonymize.monitor.spec.ts"
+    },
+    {
+      "sha256": "ee2af30d7a93188b4cec58f49450af1dca47e5ac6ece8f62e739163f02694ea4",
+      "path": "services/api/src/public-store/customer/store-customer-anonymize.monitor.ts"
+    },
+    {
+      "sha256": "8deaabbddefe7cab932422de38e2fc4958e7fa9bc913247566ae31d762400be6",
+      "path": "services/api/src/public-store/customer/store-customer-crm.ts"
+    },
+    {
+      "sha256": "7ee48ca3b7bd1e52d5df9491698c487e28c38f68e331918b0e28100e4d54f4d3",
+      "path": "services/api/src/public-store/customer/store-customer-device-session.service.ts"
+    },
+    {
+      "sha256": "06032beb8ec3fa873f4c4e0e1ecaaf993213d9f35f564d3b568cc95a89277ce7",
+      "path": "services/api/src/public-store/customer/store-customer-orders.service.spec.ts"
+    },
+    {
+      "sha256": "4ae90f57895c175f63093cbeb70bfdd82cab9ed627ea794a144637220bd5ea29",
+      "path": "services/api/src/public-store/customer/store-customer-orders.service.ts"
+    },
+    {
+      "sha256": "d393891b70677b4accd88b8ab63dff4d0c1f0881c078c67cfbb848f9de323f4e",
+      "path": "services/api/src/public-store/customer/store-customer-password.service.ts"
+    },
+    {
+      "sha256": "92652c39fee1cd2d4494eddf26fff80573307b7a3e60cf53f290819c9f97c6fd",
+      "path": "services/api/src/public-store/customer/store-customer-wallet.integration.spec.ts"
+    },
+    {
+      "sha256": "dc3fbcd0cef13d77033b0211136be579c1ae55b9698a114aec9dc8da18c13015",
+      "path": "services/api/src/public-store/customer/store-customer-wallet.service.ts"
+    },
+    {
+      "sha256": "c882454dc4559b5d9efd729117b979d1a5148c2fcd26f17c3d97bb90ba301f89",
+      "path": "services/api/src/public-store/customer/store-customer.guard.ts"
+    },
+    {
+      "sha256": "afc35139eec7ed884b8e182b7ea8ce69d7ea248e55984de26723a5256ab77e1c",
+      "path": "services/api/src/public-store/customer/store-customer.integration.spec.ts"
+    },
+    {
+      "sha256": "58186262e2fae3333fd8eb1c9062ac2b3877796a3dbad9d67d05ffead4f9c2b5",
+      "path": "services/api/src/public-store/dto/create-public-order.dto.ts"
+    },
+    {
+      "sha256": "f009c487bc13e2b22f5a7d8ce669180e42d34c5ce3943517bf24b169efe9b919",
+      "path": "services/api/src/public-store/dto/update-storefront.dto.ts"
+    },
+    {
+      "sha256": "8f7fc88aca49cb0e194535fefc92bfe6ee965d73dc0a44e9aa8b5eb7f807c868",
+      "path": "services/api/src/public-store/public-order.service.ts"
+    },
+    {
+      "sha256": "42e8e6c05911e067600893f667871c525831cad28c9e21e73a6557f825a25e9b",
+      "path": "services/api/src/public-store/public-store.controller.contract.spec.ts"
+    },
+    {
+      "sha256": "66c84dbc8219024b361a2af6da625daa16cd457e148a3aceec82043657dcd652",
+      "path": "services/api/src/public-store/public-store.controller.ts"
+    },
+    {
+      "sha256": "b1a0ef5812dbb65e28b47f56d61d73ac7fc2f04810199cd56441c7baac725173",
+      "path": "services/api/src/public-store/public-store.module.ts"
+    },
+    {
+      "sha256": "593825472476196d560a1a7d7899d2812b4ef4cc42168f8d1cf385245f6c2b19",
+      "path": "services/api/src/public-store/storefront-admin.service.ts"
+    },
+    {
+      "sha256": "460590632aa1117641fcf74928eca5bdaafd6d25abe05421f7a5d2a58704d9d1",
+      "path": "services/api/src/secrets/secret-rewrap.service.ts"
+    },
+    {
+      "sha256": "90a84365e944091ec581e9da5e2b0bf5123cab31115409f16770a64aeae1c854",
+      "path": "services/api/src/secrets/secret-vault-rotation.integration.spec.ts"
+    },
+    {
+      "sha256": "a645fb85c7484c1f040b78057df60e204ef5a3ae1b490f252eeeb5b2569c299e",
+      "path": "services/api/src/tenants/tenant-lifecycle.service.spec.ts"
+    },
+    {
+      "sha256": "39c281078931f160b9840fb6e6f3ffa8ef931ff7d6dadf3541dd4bde6d9f3d59",
+      "path": "services/api/src/tenants/tenant-lifecycle.service.ts"
+    }
+  ],
+  "limits": [
+    "No full API unit suite rerun in this round",
+    "No real e-mail, SMS or PSP payment performed",
+    "No production migration, deploy, branch activation, secrets or external state mutation",
+    "Current source hashes captured after local validation; older receipts preserved"
+  ]
+}

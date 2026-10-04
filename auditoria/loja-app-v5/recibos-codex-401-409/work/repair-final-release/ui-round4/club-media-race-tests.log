@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: an upload callback captured before title/color edits commits the newest complete banner draft
+ok 1 - an upload callback captured before title/color edits commits the newest complete banner draft
+  ---
+  duration_ms: 265.5149
+  type: 'test'
+  ...
+# Subtest: a delayed media draft callback also preserves intervening message edits before any save
+ok 2 - a delayed media draft callback also preserves intervening message edits before any save
+  ---
+  duration_ms: 91.9015
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1719.3571

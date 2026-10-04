@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: guest Club invitation shows no inferred balance and only opens real account login when enabled
+ok 1 - guest Club invitation shows no inferred balance and only opens real account login when enabled
+  ---
+  duration_ms: 87.5013
+  type: 'test'
+  ...
+# Subtest: cancel/save address editor returns focus to still-open Sheet and keeps address identity
+ok 2 - cancel/save address editor returns focus to still-open Sheet and keeps address identity
+  ---
+  duration_ms: 110.4651
+  type: 'test'
+  ...
+# Subtest: same previously formatted phone enters locally without replacement confirmation or data loss
+ok 3 - same previously formatted phone enters locally without replacement confirmation or data loss
+  ---
+  duration_ms: 31.2828
+  type: 'test'
+  ...
+# Subtest: different phone requires explicit confirmation before clearing previous local identity
+ok 4 - different phone requires explicit confirmation before clearing previous local identity
+  ---
+  duration_ms: 63.9401
+  type: 'test'
+  ...
+# Subtest: invalid phone does not update local profile or navigate
+ok 5 - invalid phone does not update local profile or navigate
+  ---
+  duration_ms: 47.2459
+  type: 'test'
+  ...
+# Subtest: password login requires credentials and server success; CAPTCHA uses the customer action
+ok 6 - password login requires credentials and server success; CAPTCHA uses the customer action
+  ---
+  duration_ms: 361.4101
+  type: 'test'
+  ...
+# Subtest: phone/password signup records a presented notice without inventing consent or inheriting device identity
+ok 7 - phone/password signup records a presented notice without inventing consent or inheriting device identity
+  ---
+  duration_ms: 177.6533
+  type: 'test'
+  ...
+# Subtest: the checkout return callback only receives a server-authenticated session and owns navigation
+ok 8 - the checkout return callback only receives a server-authenticated session and owns navigation
+  ---
+  duration_ms: 144.1978
+  type: 'test'
+  ...
+# Subtest: login or registration with a failed profile read retries only the profile and preserves persistent authority before payment
+ok 9 - login or registration with a failed profile read retries only the profile and preserves persistent authority before payment
+  ---
+  duration_ms: 315.9705
+  type: 'test'
+  ...
+# Subtest: a missing canonical phone or mismatched account in the profile cannot complete password login
+ok 10 - a missing canonical phone or mismatched account in the profile cannot complete password login
+  ---
+  duration_ms: 374.5471
+  type: 'test'
+  ...
+# Subtest: expired profile proof returns to login and a late retried profile cannot adopt an account after leaving
+ok 11 - expired profile proof returns to login and a late retried profile cannot adopt an account after leaving
+  ---
+  duration_ms: 189.4932
+  type: 'test'
+  ...
+# Subtest: unavailable required login does not offer a guest escape or claim the account is authenticated
+ok 12 - unavailable required login does not offer a guest escape or claim the account is authenticated
+  ---
+  duration_ms: 98.3311
+  type: 'test'
+  ...
+# Subtest: mail proof is removed from the URL and cannot become a table proof or persisted navigation state
+ok 13 - mail proof is removed from the URL and cannot become a table proof or persisted navigation state
+  ---
+  duration_ms: 0.6859
+  type: 'test'
+  ...
+# Subtest: unavailable recovery never claims mail was sent and never adopts an account
+ok 14 - unavailable recovery never claims mail was sent and never adopts an account
+  ---
+  duration_ms: 121.6915
+  type: 'test'
+  ...
+# Subtest: reset uses only the mail proof, clears the password, and requires a new credential login
+ok 15 - reset uses only the mail proof, clears the password, and requires a new credential login
+  ---
+  duration_ms: 109.8899
+  type: 'test'
+  ...
+# Subtest: an old credential response cannot replace the next account after leaving the screen
+ok 16 - an old credential response cannot replace the next account after leaving the screen
+  ---
+  duration_ms: 110.553
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6680.0928

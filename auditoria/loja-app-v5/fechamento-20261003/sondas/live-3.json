@@ -1,0 +1,790 @@
+{
+  "startedAt": "2026-10-03T22:44:57.369Z",
+  "cards": [
+    {
+      "width": 360,
+      "cards": [
+        {
+          "h": 159,
+          "name": "Dueto de petiscos",
+          "nameLines": 1,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Festival de petiscos meio a meio",
+          "nameLines": 2,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Moqueca especial do mar",
+          "nameLines": 2,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Moqueca meio a meio",
+          "nameLines": 1,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Pizza especial meio a meio",
+          "nameLines": 2,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Pizza meio a meio da casa",
+          "nameLines": 2,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Travessa de peixe meio a meio",
+          "nameLines": 2,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Travessa premium de peixe",
+          "nameLines": 2,
+          "descLines": 6,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Arroz de frutos do mar",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Filé de tilápia grelhado",
+          "nameLines": 1,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Moqueca de peixe individual",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Peixe à parmegiana",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Peixe do dia com legumes",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Salmão ao molho de maracujá",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Traíra na brasa",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Água mineral com gás 500ml",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Água mineral sem gás 500ml",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Cerveja lata 350ml",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Chá gelado de pêssego 500ml",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Limonada suíça 500ml",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 134,
+          "name": "Refrigerante 2L",
+          "nameLines": 1,
+          "descLines": 1,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:21,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Refrigerante lata 350ml",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Suco de laranja 500ml",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Suco de limão 500ml",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Anéis de cebola",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Arroz branco extra",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Batata rústica com ervas",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Bolinho de peixe",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Caldinho de peixe",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Caldo de camarão",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Camarão ao alho e óleo",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Farofa crocante",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 162,
+          "name": "Isca de tilápia empanada",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Pirão da casa",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 162,
+          "name": "Porção de mandioca frita",
+          "nameLines": 2,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Salada tropical",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Traíra frita",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Banana caramelizada",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Brownie com sorvete",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Mousse de chocolate",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Mousse de maracujá",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Pudim de leite",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Torta de limão",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "cards": [
+        {
+          "h": 159,
+          "name": "Dueto de petiscos",
+          "nameLines": 1,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Festival de petiscos meio a meio",
+          "nameLines": 2,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Moqueca especial do mar",
+          "nameLines": 1,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Moqueca meio a meio",
+          "nameLines": 1,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Pizza especial meio a meio",
+          "nameLines": 1,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Pizza meio a meio da casa",
+          "nameLines": 1,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Travessa de peixe meio a meio",
+          "nameLines": 2,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Travessa premium de peixe",
+          "nameLines": 2,
+          "descLines": 5,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Arroz de frutos do mar",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Filé de tilápia grelhado",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Moqueca de peixe individual",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Peixe à parmegiana",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Peixe do dia com legumes",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Salmão ao molho de maracujá",
+          "nameLines": 2,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Traíra na brasa",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Água mineral com gás 500ml",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Água mineral sem gás 500ml",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Cerveja lata 350ml",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 182,
+          "name": "Chá gelado de pêssego 500ml",
+          "nameLines": 2,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:45,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Limonada suíça 500ml",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 134,
+          "name": "Refrigerante 2L",
+          "nameLines": 1,
+          "descLines": 1,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:21,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Refrigerante lata 350ml",
+          "nameLines": 1,
+          "descLines": 4,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Suco de laranja 500ml",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Suco de limão 500ml",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Anéis de cebola",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Arroz branco extra",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Batata rústica com ervas",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Bolinho de peixe",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Caldinho de peixe",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Caldo de camarão",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Camarão ao alho e óleo",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Farofa crocante",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Isca de tilápia empanada",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Pirão da casa",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Porção de mandioca frita",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Salada tropical",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Traíra frita",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Banana caramelizada",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Brownie com sorvete",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Mousse de chocolate",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Mousse de maracujá",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 139,
+          "name": "Pudim de leite",
+          "nameLines": 1,
+          "descLines": 2,
+          "bodyTag": false,
+          "blocked": false,
+          "bodyChildren": "shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        },
+        {
+          "h": 159,
+          "name": "Torta de limão",
+          "nameLines": 1,
+          "descLines": 3,
+          "bodyTag": true,
+          "blocked": false,
+          "bodyChildren": "shop-card__tags:17,shop-card__name:23,shop-card__desc:42,shop-card__price:37"
+        }
+      ]
+    }
+  ],
+  "finishedAt": "2026-10-03T22:45:06.428Z"
+}

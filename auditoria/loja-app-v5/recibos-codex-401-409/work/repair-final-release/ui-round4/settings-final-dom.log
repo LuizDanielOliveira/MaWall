@@ -1,0 +1,370 @@
+TAP version 13
+# Subtest: the compact directory opens, keeps destinations usable and returns focus after selection
+ok 1 - the compact directory opens, keeps destinations usable and returns focus after selection
+  ---
+  duration_ms: 99.3115
+  type: 'test'
+  ...
+# Subtest: Escape closes the directory without navigation and route changes update its label
+ok 2 - Escape closes the directory without navigation and route changes update its label
+  ---
+  duration_ms: 42.6937
+  type: 'test'
+  ...
+# Subtest: campaign publication waits for the uploader confirmation while cancellation remains available
+ok 3 - campaign publication waits for the uploader confirmation while cancellation remains available
+  ---
+  duration_ms: 628.645
+  type: 'test'
+  ...
+# Subtest: public welcome coupon metadata preserves the original percentage and cent parsers
+ok 4 - public welcome coupon metadata preserves the original percentage and cent parsers
+  ---
+  duration_ms: 475.3387
+  type: 'test'
+  ...
+# Subtest: product tags and builder metadata keep the existing price and cost unchanged
+ok 5 - product tags and builder metadata keep the existing price and cost unchanged
+  ---
+  duration_ms: 205.9621
+  type: 'test'
+  ...
+# Subtest: modifier image removal is an explicit null while its existing price stays unchanged
+ok 6 - modifier image removal is an explicit null while its existing price stays unchanged
+  ---
+  duration_ms: 93.7663
+  type: 'test'
+  ...
+# Subtest: campaign saves compound art/destination/dates and retries an uncertain create with the same UUID
+ok 7 - campaign saves compound art/destination/dates and retries an uncertain create with the same UUID
+  ---
+  duration_ms: 173.1914
+  type: 'test'
+  ...
+# Subtest: campaign reordering sends the entire branch list including inactive items
+ok 8 - campaign reordering sends the entire branch list including inactive items
+  ---
+  duration_ms: 110.7631
+  type: 'test'
+  ...
+# Subtest: loyalty denies network reads to branch-only operators and blocks activation without verified login
+ok 9 - loyalty denies network reads to branch-only operators and blocks activation without verified login
+  ---
+  duration_ms: 239.7448
+  type: 'test'
+  ...
+# Subtest: reward edit sends only writable DTO keys, keeping price and product association
+ok 10 - reward edit sends only writable DTO keys, keeping price and product association
+  ---
+  duration_ms: 125.7542
+  type: 'test'
+  ...
+# Subtest: QR timeout requires an explicit second confirmation and never silently rotates on refresh
+ok 11 - QR timeout requires an explicit second confirmation and never silently rotates on refresh
+  ---
+  duration_ms: 129.0222
+  type: 'test'
+  ...
+# Subtest: QR secret is absent from query cache and forgotten after print
+ok 12 - QR secret is absent from query cache and forgotten after print
+  ---
+  duration_ms: 127.3465
+  type: 'test'
+  ...
+# Subtest: account search/export are uncached and erasure requires explicit confirmation/reason
+ok 13 - account search/export are uncached and erasure requires explicit confirmation/reason
+  ---
+  duration_ms: 139.1608
+  type: 'test'
+  ...
+# Subtest: StorefrontAccountsBlock dates follow the branch locale and time zone across a UTC day boundary
+ok 14 - StorefrontAccountsBlock dates follow the branch locale and time zone across a UTC day boundary
+  ---
+  duration_ms: 111.6407
+  type: 'test'
+  ...
+# Subtest: StorefrontReviewsBlock dates follow the branch locale and time zone across a UTC day boundary
+ok 15 - StorefrontReviewsBlock dates follow the branch locale and time zone across a UTC day boundary
+  ---
+  duration_ms: 95.7711
+  type: 'test'
+  ...
+# Subtest: StorefrontTablesQrBlock dates follow the branch locale and time zone across a UTC day boundary
+ok 16 - StorefrontTablesQrBlock dates follow the branch locale and time zone across a UTC day boundary
+  ---
+  duration_ms: 77.4991
+  type: 'test'
+  ...
+# Subtest: authentication transition aborts a pending command and blocks sends until the confirmed React identity matches
+ok 17 - authentication transition aborts a pending command and blocks sends until the confirmed React identity matches
+  ---
+  duration_ms: 175.38
+  type: 'test'
+  ...
+# Subtest: a /me during cookie replacement cannot release the transition, and stale generations cannot release a later transition
+ok 18 - a /me during cookie replacement cannot release the transition, and stale generations cannot release a later transition
+  ---
+  duration_ms: 7.1357
+  type: 'test'
+  ...
+# Subtest: category public note and featured flag reach the original compound save
+ok 19 - category public note and featured flag reach the original compound save
+  ---
+  duration_ms: 71.9963
+  type: 'test'
+  ...
+# Subtest: MAX pricing cannot save with only one selectable option
+ok 20 - MAX pricing cannot save with only one selectable option
+  ---
+  duration_ms: 94.9754
+  type: 'test'
+  ...
+# Subtest: the real catalog boundary clears A3 drafts across cookie replacement and same-branch authorization changes
+ok 21 - the real catalog boundary clears A3 drafts across cookie replacement and same-branch authorization changes
+  ---
+  duration_ms: 156.9947
+  type: 'test'
+  ...
+# Subtest: the A3 form rejects submission synchronously while cookie-changing HTTP is pending
+ok 22 - the A3 form rejects submission synchronously while cookie-changing HTTP is pending
+  ---
+  duration_ms: 62.9299
+  type: 'test'
+  ...
+# Subtest: catalog form HTTP preserves payloads and aborts its captured signal before cookie replacement, including StrictMode
+ok 23 - catalog form HTTP preserves payloads and aborts its captured signal before cookie replacement, including StrictMode
+  ---
+  duration_ms: 32.5341
+  type: 'test'
+  ...
+# Subtest: real AuthProvider stops support cookies only after synchronous command abort, and unlocks after actor confirmation
+ok 24 - real AuthProvider stops support cookies only after synchronous command abort, and unlocks after actor confirmation
+  ---
+  duration_ms: 414.8146
+  type: 'test'
+  ...
+# Subtest: failed cookie replacement requires a /me started after failure; an in-transition response cannot release admin commands
+ok 25 - failed cookie replacement requires a /me started after failure; an in-transition response cannot release admin commands
+  ---
+  duration_ms: 205.3928
+  type: 'test'
+  ...
+# Subtest: a rejected formatter chunk returns trusted local copy without leaking the remote error
+ok 26 - a rejected formatter chunk returns trusted local copy without leaking the remote error
+  ---
+  duration_ms: 5.1853
+  type: 'test'
+  ...
+# Subtest: a late formatter for login A cannot paint its error or clear loading after login B
+ok 27 - a late formatter for login A cannot paint its error or clear loading after login B
+  ---
+  duration_ms: 140.4637
+  type: 'test'
+  ...
+# Subtest: an MFA status error loaded after actor change is discarded and never retries step-up
+ok 28 - an MFA status error loaded after actor change is discarded and never retries step-up
+  ---
+  duration_ms: 141.469
+  type: 'test'
+  ...
+# Subtest: checklist treats missing reads as unknown and separates configured table from inactive QR
+ok 29 - checklist treats missing reads as unknown and separates configured table from inactive QR
+  ---
+  duration_ms: 2.7484
+  type: 'test'
+  ...
+# Subtest: network permission strips only networkName and a slow save preserves the newer draft
+ok 30 - network permission strips only networkName and a slow save preserves the newer draft
+  ---
+  duration_ms: 1.463
+  type: 'test'
+  ...
+# Subtest: both lazy catalogs have identical keys and every upload error has a readable translation
+ok 31 - both lazy catalogs have identical keys and every upload error has a readable translation
+  ---
+  duration_ms: 70.1173
+  type: 'test'
+  ...
+# Subtest: public availability lookup omits operator credentials and wires cancellation into the HTTP contract
+ok 32 - public availability lookup omits operator credentials and wires cancellation into the HTTP contract
+  ---
+  duration_ms: 513.6869
+  type: 'test'
+  ...
+# Subtest: campaign drafts reach the global phone preview without rewriting published cache and disappear on cancel or identity replacement
+ok 33 - campaign drafts reach the global phone preview without rewriting published cache and disappear on cancel or identity replacement
+  ---
+  duration_ms: 1305.1521
+  type: 'test'
+  ...
+# Subtest: real panel discards a campaign draft when branch identity changes instead of admitting it in another branch
+ok 34 - real panel discards a campaign draft when branch identity changes instead of admitting it in another branch
+  ---
+  duration_ms: 828.2174
+  type: 'test'
+  ...
+# Subtest: same-branch permission fingerprint fences campaign drafts even without a session or identity counter advance
+ok 35 - same-branch permission fingerprint fences campaign drafts even without a session or identity counter advance
+  ---
+  duration_ms: 438.3792
+  type: 'test'
+  ...
+# Subtest: topic selectors and checklist preserve all setup tasks and preview without writing config
+ok 36 - topic selectors and checklist preserve all setup tasks and preview without writing config
+  ---
+  duration_ms: 618.0779
+  type: 'test'
+  ...
+# Subtest: required setup progress keeps unknown catalog reads pending and leaves SMS and loyalty optional
+ok 37 - required setup progress keeps unknown catalog reads pending and leaves SMS and loyalty optional
+  ---
+  duration_ms: 46.2578
+  type: 'test'
+  ...
+# Subtest: switching setup steps preserves a campaign draft without publishing it
+ok 38 - switching setup steps preserves a campaign draft without publishing it
+  ---
+  duration_ms: 539.8093
+  type: 'test'
+  ...
+# Subtest: SMS setup remains unavailable after configuration alone and rejects a limit outside the server range
+ok 39 - SMS setup remains unavailable after configuration alone and rejects a limit outside the server range
+  ---
+  duration_ms: 539.5666
+  type: 'test'
+  ...
+# Subtest: account requirement saves its own setting and keeps unavailable access visible instead of promising guest checkout
+ok 40 - account requirement saves its own setting and keeps unavailable access visible instead of promising guest checkout
+  ---
+  duration_ms: 461.9924
+  type: 'test'
+  ...
+# Subtest: unpublishing or a failed lookup does not reuse cached feature availability
+ok 41 - unpublishing or a failed lookup does not reuse cached feature availability
+  ---
+  duration_ms: 44.3105
+  type: 'test'
+  ...
+# Subtest: typing updates the phone draft; blur saves and failed saves stay visibly unsaved
+ok 42 - typing updates the phone draft; blur saves and failed saves stay visibly unsaved
+  ---
+  duration_ms: 498.4858
+  type: 'test'
+  ...
+# Subtest: a completed slow save never labels a newer field draft as saved
+ok 43 - a completed slow save never labels a newer field draft as saved
+  ---
+  duration_ms: 362.5502
+  type: 'test'
+  ...
+# Subtest: turning a toggle back off while its first save is pending persists the final choice
+ok 44 - turning a toggle back off while its first save is pending persists the final choice
+  ---
+  duration_ms: 405.7328
+  type: 'test'
+  ...
+# Subtest: late saves stay in their origin branch and never acknowledge another branch draft
+ok 45 - late saves stay in their origin branch and never acknowledge another branch draft
+  ---
+  duration_ms: 538.7286
+  type: 'test'
+  ...
+# Subtest: hours checklist reads the new branch instead of the previous branch cache
+ok 46 - hours checklist reads the new branch instead of the previous branch cache
+  ---
+  duration_ms: 394.1544
+  type: 'test'
+  ...
+# Subtest: branch change aborts the in-flight write and drops queued writes before their HTTP request
+ok 47 - branch change aborts the in-flight write and drops queued writes before their HTTP request
+  ---
+  duration_ms: 540.2893
+  type: 'test'
+  ...
+# Subtest: real pause editor aborts on branch replacement and ignores a late completed response
+ok 48 - real pause editor aborts on branch replacement and ignores a late completed response
+  ---
+  duration_ms: 454.6885
+  type: 'test'
+  ...
+# Subtest: hours write cancellation survives StrictMode effect replay
+ok 49 - hours write cancellation survives StrictMode effect replay
+  ---
+  duration_ms: 451.267
+  type: 'test'
+  ...
+# Subtest: free delivery left empty is never activated by focus/blur
+ok 50 - free delivery left empty is never activated by focus/blur
+  ---
+  duration_ms: 77.5175
+  type: 'test'
+  ...
+# Subtest: media removal works without storage; draft URL commits even when preview already reflects it
+ok 51 - media removal works without storage; draft URL commits even when preview already reflects it
+  ---
+  duration_ms: 143.7918
+  type: 'test'
+  ...
+# Subtest: the bounded section picker preserves permissions, unsaved labels and the original navigation guard
+ok 52 - the bounded section picker preserves permissions, unsaved labels and the original navigation guard
+  ---
+  duration_ms: 62.0966
+  type: 'test'
+  ...
+# Subtest: height packing conserves every control and keeps fitting pages within viewport after resize
+ok 53 - height packing conserves every control and keeps fitting pages within viewport after resize
+  ---
+  duration_ms: 2.7941
+  type: 'test'
+  ...
+# Subtest: large zoom separates a preferred label pair if keeping it together would overflow
+ok 54 - large zoom separates a preferred label pair if keeping it together would overflow
+  ---
+  duration_ms: 0.3483
+  type: 'test'
+  ...
+# Subtest: one hundred oversized table rows are measured without interleaving layout mutations
+ok 55 - one hundred oversized table rows are measured without interleaving layout mutations
+  ---
+  duration_ms: 679.7054
+  type: 'test'
+  ...
+# Subtest: preview artwork keeps SVG icons inside measured blocks and media headings with their preview
+ok 56 - preview artwork keeps SVG icons inside measured blocks and media headings with their preview
+  ---
+  duration_ms: 16.1533
+  type: 'test'
+  ...
+# Subtest: large uploads and record lists split into reachable semantic controls with labels and errors together
+ok 57 - large uploads and record lists split into reachable semantic controls with labels and errors together
+  ---
+  duration_ms: 10.1058
+  type: 'test'
+  ...
+# Subtest: one hundred product choices in a fieldset paginate instead of becoming an oversized field
+ok 58 - one hundred product choices in a fieldset paginate instead of becoming an oversized field
+  ---
+  duration_ms: 74.2292
+  type: 'test'
+  ...
+# Subtest: a long field explanation moves to another page while its visible label stays with its input
+ok 59 - a long field explanation moves to another page while its visible label stays with its input
+  ---
+  duration_ms: 9.0423
+  type: 'test'
+  ...
+# Subtest: pager preserves mounted fields and drafts, visits hidden invalid field, and reveals dynamic error
+ok 60 - pager preserves mounted fields and drafts, visits hidden invalid field, and reveals dynamic error
+  ---
+  duration_ms: 227.6608
+  type: 'test'
+  ...
+1..60
+# tests 60
+# suites 0
+# pass 60
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12366.27

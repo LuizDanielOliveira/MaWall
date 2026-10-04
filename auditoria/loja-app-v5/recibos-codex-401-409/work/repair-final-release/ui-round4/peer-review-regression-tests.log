@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: an upload callback captured before title/color edits commits the newest complete banner draft
+ok 1 - an upload callback captured before title/color edits commits the newest complete banner draft
+  ---
+  duration_ms: 281.5727
+  type: 'test'
+  ...
+# Subtest: a delayed media draft callback also preserves intervening message edits before any save
+ok 2 - a delayed media draft callback also preserves intervening message edits before any save
+  ---
+  duration_ms: 106.9889
+  type: 'test'
+  ...
+# Subtest: the bounded section picker preserves permissions, unsaved labels and the original navigation guard
+ok 3 - the bounded section picker preserves permissions, unsaved labels and the original navigation guard
+  ---
+  duration_ms: 35.7087
+  type: 'test'
+  ...
+# Subtest: height packing conserves every control and keeps fitting pages within viewport after resize
+ok 4 - height packing conserves every control and keeps fitting pages within viewport after resize
+  ---
+  duration_ms: 1.4932
+  type: 'test'
+  ...
+# Subtest: large zoom separates a preferred label pair if keeping it together would overflow
+ok 5 - large zoom separates a preferred label pair if keeping it together would overflow
+  ---
+  duration_ms: 0.1976
+  type: 'test'
+  ...
+# Subtest: one hundred oversized table rows are measured without interleaving layout mutations
+ok 6 - one hundred oversized table rows are measured without interleaving layout mutations
+  ---
+  duration_ms: 363.9482
+  type: 'test'
+  ...
+# Subtest: preview artwork keeps SVG icons inside measured blocks and media headings with their preview
+ok 7 - preview artwork keeps SVG icons inside measured blocks and media headings with their preview
+  ---
+  duration_ms: 10.0064
+  type: 'test'
+  ...
+# Subtest: large uploads and record lists split into reachable semantic controls with labels and errors together
+ok 8 - large uploads and record lists split into reachable semantic controls with labels and errors together
+  ---
+  duration_ms: 6.5839
+  type: 'test'
+  ...
+# Subtest: one hundred product choices in a fieldset paginate instead of becoming an oversized field
+ok 9 - one hundred product choices in a fieldset paginate instead of becoming an oversized field
+  ---
+  duration_ms: 49.9755
+  type: 'test'
+  ...
+# Subtest: a long field explanation moves to another page while its visible label stays with its input
+ok 10 - a long field explanation moves to another page while its visible label stays with its input
+  ---
+  duration_ms: 5.5386
+  type: 'test'
+  ...
+# Subtest: pager preserves mounted fields and drafts, visits hidden invalid field, and reveals dynamic error
+ok 11 - pager preserves mounted fields and drafts, visits hidden invalid field, and reveals dynamic error
+  ---
+  duration_ms: 197.3306
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2447.832

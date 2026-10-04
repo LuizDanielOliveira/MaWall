@@ -1,0 +1,1255 @@
+{
+  "started": "2026-10-04T02:30:21.539Z",
+  "ended": "2026-10-04T02:31:42.403Z",
+  "browser": "Chrome/154.0.8037.95",
+  "artifact": {
+    "service": "restaurant-os-menu",
+    "commit": "c5dbbc63f348780bc12e708fc1491587e0cdc9cb",
+    "builtAt": "2026-10-03T21:55:37.442Z",
+    "configFingerprint": "sha256:6fea9be716ff3195"
+  },
+  "results": [
+    {
+      "label": "antes-conta-clube-fora-360-claro",
+      "state": "conta-clube-fora",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": null,
+      "facts": {},
+      "shots": [],
+      "errors": [
+        "MENU_TIMEOUT_WAITING:antes-conta-clube-fora-360-claro (depois): {\"url\":\"http://127.0.0.1:62314/pedir/quality-storefront/conta\",\"title\":\"Cantina da Esquina · Peça online\",\"body\":\"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente Meus endereços Adicione Casa, Trabalho ou outro endereço Formas de pagamento Consulte a disponibilidade de cartões salvos Notificações Avisos do pedido neste aparelho Meus pedidos\",\"alerts\":[\"Não foi possível consultar seu Clube. Tente novamente.\"],\"network\":{\"stor"
+      ]
+    },
+    {
+      "label": "antes-cupons-codigo-360-claro",
+      "state": "cupons-codigo",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [
+            "antes-cupons-codigo-360-claro:cupons: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"PUBLIC15\""
+          ],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 4,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 114,
+                  "right": 198,
+                  "top": 206,
+                  "width": 84,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 4,
+                  "right": 4,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1.11,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 260,
+                  "right": 330,
+                  "top": 206,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 17.49,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-cupons-codigo-360-claro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-conta-clube-fora-360-escuro",
+      "state": "conta-clube-fora",
+      "width": 360,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": null,
+      "facts": {},
+      "shots": [],
+      "errors": [
+        "MENU_TIMEOUT_WAITING:antes-conta-clube-fora-360-escuro (depois): {\"url\":\"http://127.0.0.1:62314/pedir/quality-storefront/conta\",\"title\":\"Cantina da Esquina · Peça online\",\"body\":\"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente Meus endereços Adicione Casa, Trabalho ou outro endereço Formas de pagamento Consulte a disponibilidade de cartões salvos Notificações Avisos do pedido neste aparelho Meus pedidos\",\"alerts\":[\"Não foi possível consultar seu Clube. Tente novamente.\"],\"network\":{\"stor"
+      ]
+    },
+    {
+      "label": "antes-cupons-codigo-360-escuro",
+      "state": "cupons-codigo",
+      "width": 360,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [
+            "antes-cupons-codigo-360-escuro:cupons: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"PUBLIC15\""
+          ],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 4,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 360,
+          "clientWidth": 360,
+          "innerHeight": 800,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 114,
+                  "right": 198,
+                  "top": 206,
+                  "width": 84,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 4,
+                  "right": 4,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1.1,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 260,
+                  "right": 330,
+                  "top": 206,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 13.76,
+                "boxVsPage": 12.88,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-cupons-codigo-360-escuro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-conta-clube-fora-390-claro",
+      "state": "conta-clube-fora",
+      "width": 390,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": null,
+      "facts": {},
+      "shots": [],
+      "errors": [
+        "MENU_TIMEOUT_WAITING:antes-conta-clube-fora-390-claro (depois): {\"url\":\"http://127.0.0.1:62314/pedir/quality-storefront/conta\",\"title\":\"Cantina da Esquina · Peça online\",\"body\":\"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente Meus endereços Adicione Casa, Trabalho ou outro endereço Formas de pagamento Consulte a disponibilidade de cartões salvos Notificações Avisos do pedido neste aparelho Meus pedidos\",\"alerts\":[\"Não foi possível consultar seu Clube. Tente novamente.\"],\"network\":{\"stor"
+      ]
+    },
+    {
+      "label": "antes-cupons-codigo-390-claro",
+      "state": "cupons-codigo",
+      "width": 390,
+      "colorScheme": "light",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [
+            "antes-cupons-codigo-390-claro:cupons: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"PUBLIC15\""
+          ],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 4,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 122,
+                  "right": 206,
+                  "top": 207,
+                  "width": 84,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 4,
+                  "right": 4,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1.11,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 290,
+                  "right": 360,
+                  "top": 207,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 17.49,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-cupons-codigo-390-claro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-conta-clube-fora-390-escuro",
+      "state": "conta-clube-fora",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": null,
+      "facts": {},
+      "shots": [],
+      "errors": [
+        "MENU_TIMEOUT_WAITING:antes-conta-clube-fora-390-escuro (depois): {\"url\":\"http://127.0.0.1:62314/pedir/quality-storefront/conta\",\"title\":\"Cantina da Esquina · Peça online\",\"body\":\"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente Meus endereços Adicione Casa, Trabalho ou outro endereço Formas de pagamento Consulte a disponibilidade de cartões salvos Notificações Avisos do pedido neste aparelho Meus pedidos\",\"alerts\":[\"Não foi possível consultar seu Clube. Tente novamente.\"],\"network\":{\"stor"
+      ]
+    },
+    {
+      "label": "antes-cupons-codigo-390-escuro",
+      "state": "cupons-codigo",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 1,
+      "probe": {
+        "cupons": {
+          "violations": [
+            "antes-cupons-codigo-390-escuro:cupons: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"PUBLIC15\""
+          ],
+          "measured": [
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 16,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button.shop-coupons__details-toggle> \"PUBLIC15\"",
+              "inset": 4,
+              "height": 44,
+              "against": "button"
+            },
+            {
+              "kind": "button",
+              "element": "<button> \"Aplicar\"",
+              "inset": 12,
+              "height": 44,
+              "against": "button"
+            }
+          ]
+        }
+      },
+      "facts": {
+        "cupom": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerHeight": 844,
+          "rootFontPx": 16,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 122,
+                  "right": 206,
+                  "top": 207,
+                  "width": 84,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 4,
+                  "right": 4,
+                  "top": 12,
+                  "bottom": 12
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1.1,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 290,
+                  "right": 360,
+                  "top": 207,
+                  "width": 70,
+                  "height": 44
+                },
+                "textInset": {
+                  "left": 12,
+                  "right": 12,
+                  "top": 13,
+                  "bottom": 14
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 13.76,
+                "boxVsPage": 12.88,
+                "borderVsPage": null,
+                "fontPx": 14
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-cupons-codigo-390-escuro.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-conta-clube-fora-360-claro-200",
+      "state": "conta-clube-fora",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 2,
+      "probe": null,
+      "facts": {},
+      "shots": [],
+      "errors": [
+        "MENU_TIMEOUT_WAITING:antes-conta-clube-fora-360-claro-200 (depois): {\"url\":\"http://127.0.0.1:62314/pedir/quality-storefront/conta\",\"title\":\"Cantina da Esquina · Peça online\",\"body\":\"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente Meus endereços Adicione Casa, Trabalho ou outro endereço Formas de pagamento Consulte a disponibilidade de cartões salvos Notificações Avisos do pedido neste aparelho Meus pedidos\",\"alerts\":[\"Não foi possível consultar seu Clube. Tente novamente.\"],\"network\":{\"stor"
+      ]
+    },
+    {
+      "label": "antes-cupons-codigo-360-claro-200",
+      "state": "cupons-codigo",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "cupom": {
+          "scrollWidth": 370,
+          "clientWidth": 345,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 206,
+                  "right": 294,
+                  "top": 443,
+                  "width": 88,
+                  "height": 206
+                },
+                "textInset": {
+                  "left": 8,
+                  "right": 8,
+                  "top": 19,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 15.82,
+                "boxVsPage": 1.11,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 310,
+                  "right": 450,
+                  "top": 502,
+                  "width": 140,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 24,
+                  "right": 24,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 15.82,
+                "boxVsPage": 17.49,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ]
+          },
+          "offenders": [
+            "<main.shop.shop-coupons> \"CuponsCantina da EsquinaCódigo\" [0, 370] ws=normal ow=normal",
+            "<button.> \"Aplicar\" [310, 450] ws=normal ow=anywhere"
+          ]
+        }
+      },
+      "shots": [
+        "antes-cupons-codigo-360-claro-200.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-conta-clube-fora-390-escuro-200",
+      "state": "conta-clube-fora",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 2,
+      "probe": null,
+      "facts": {},
+      "shots": [],
+      "errors": [
+        "MENU_TIMEOUT_WAITING:antes-conta-clube-fora-390-escuro-200 (depois): {\"url\":\"http://127.0.0.1:62314/pedir/quality-storefront/conta\",\"title\":\"Cantina da Esquina · Peça online\",\"body\":\"Pular para o conteúdo LT Luiz Teste (11) 9****-4321 · Cliente desde 2026 C CLUBE DA CASA Clube indisponível Não conseguimos consultar o Clube agora. Não foi possível consultar seu Clube. Tente novamente. Tentar novamente Meus endereços Adicione Casa, Trabalho ou outro endereço Formas de pagamento Consulte a disponibilidade de cartões salvos Notificações Avisos do pedido neste aparelho Meus pedidos\",\"alerts\":[\"Não foi possível consultar seu Clube. Tente novamente.\"],\"network\":{\"stor"
+      ]
+    },
+    {
+      "label": "antes-cupons-codigo-390-escuro-200",
+      "state": "cupons-codigo",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "cupom": {
+          "scrollWidth": 375,
+          "clientWidth": 375,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-coupons__details-toggle": [
+              {
+                "text": "PUBLIC15",
+                "rect": {
+                  "left": 206,
+                  "right": 294,
+                  "top": 443,
+                  "width": 88,
+                  "height": 206
+                },
+                "textInset": {
+                  "left": 8,
+                  "right": 8,
+                  "top": 19,
+                  "bottom": 19
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 16,
+                "boxVsPage": 1.1,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ],
+            ".shop-coupons__actions button:not(.shop-coupons__details-toggle)": [
+              {
+                "text": "Aplicar",
+                "rect": {
+                  "left": 310,
+                  "right": 450,
+                  "top": 502,
+                  "width": 140,
+                  "height": 88
+                },
+                "textInset": {
+                  "left": 24,
+                  "right": 24,
+                  "top": 26,
+                  "bottom": 26
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 13.76,
+                "boxVsPage": 12.88,
+                "borderVsPage": null,
+                "fontPx": 28
+              }
+            ]
+          }
+        }
+      },
+      "shots": [
+        "antes-cupons-codigo-390-escuro-200.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-checkout-200-cartao-360-claro-200",
+      "state": "checkout-200-cartao",
+      "width": 360,
+      "colorScheme": "light",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "resumo": {
+          "scrollWidth": 409,
+          "clientWidth": 345,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-checkout-receipt__line": [
+              {
+                "text": "1×Sanduiche SimplesR$ 32,00",
+                "rect": {
+                  "left": 68,
+                  "right": 409,
+                  "top": 3993,
+                  "width": 341,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line button": [
+              {
+                "text": "Sanduiche Simples",
+                "rect": {
+                  "left": 132,
+                  "right": 270,
+                  "top": 3993,
+                  "width": 138,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line strong": [
+              {
+                "text": "R$ 32,00",
+                "rect": {
+                  "left": 290,
+                  "right": 409,
+                  "top": 3993,
+                  "width": 119,
+                  "height": 45
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar dados",
+                "rect": {
+                  "left": 76,
+                  "right": 269,
+                  "top": 1347,
+                  "width": 193,
+                  "height": 641
+                },
+                "textInset": {
+                  "left": 25,
+                  "right": 25,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 4.77,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Alterar dados",
+                "rect": {
+                  "left": 101,
+                  "right": 244,
+                  "top": 1871,
+                  "width": 143,
+                  "height": 92
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 39,
+                  "top": 4,
+                  "bottom": 4
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ]
+          },
+          "offenders": [
+            "<div.shop-checkout-receipt__line> \"1×Sanduiche SimplesR$ 32,00\" [68, 409] ws=normal ow=normal",
+            "<strong.> \"R$ 32,00\" [290, 409] ws=nowrap ow=anywhere",
+            "<input.> \"\" [32, 410] ws=nowrap ow=normal"
+          ]
+        }
+      },
+      "shots": [
+        "antes-checkout-200-cartao-360-claro-200-resumo.png",
+        "antes-checkout-200-cartao-360-claro-200-cartao.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-checkout-200-cartao-360-escuro-200",
+      "state": "checkout-200-cartao",
+      "width": 360,
+      "colorScheme": "dark",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "resumo": {
+          "scrollWidth": 409,
+          "clientWidth": 345,
+          "innerHeight": 800,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-checkout-receipt__line": [
+              {
+                "text": "1×Sanduiche SimplesR$ 32,00",
+                "rect": {
+                  "left": 68,
+                  "right": 409,
+                  "top": 3993,
+                  "width": 341,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line button": [
+              {
+                "text": "Sanduiche Simples",
+                "rect": {
+                  "left": 132,
+                  "right": 270,
+                  "top": 3993,
+                  "width": 138,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line strong": [
+              {
+                "text": "R$ 32,00",
+                "rect": {
+                  "left": 290,
+                  "right": 409,
+                  "top": 3993,
+                  "width": 119,
+                  "height": 45
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar dados",
+                "rect": {
+                  "left": 76,
+                  "right": 269,
+                  "top": 1347,
+                  "width": 193,
+                  "height": 641
+                },
+                "textInset": {
+                  "left": 25,
+                  "right": 25,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 6.39,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Alterar dados",
+                "rect": {
+                  "left": 101,
+                  "right": 244,
+                  "top": 1871,
+                  "width": 143,
+                  "height": 92
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 39,
+                  "top": 4,
+                  "bottom": 4
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ]
+          },
+          "offenders": [
+            "<div.shop-checkout-receipt__line> \"1×Sanduiche SimplesR$ 32,00\" [68, 409] ws=normal ow=normal",
+            "<strong.> \"R$ 32,00\" [290, 409] ws=nowrap ow=anywhere",
+            "<input.> \"\" [32, 410] ws=nowrap ow=normal"
+          ]
+        }
+      },
+      "shots": [
+        "antes-checkout-200-cartao-360-escuro-200-resumo.png",
+        "antes-checkout-200-cartao-360-escuro-200-cartao.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-checkout-200-cartao-390-claro-200",
+      "state": "checkout-200-cartao",
+      "width": 390,
+      "colorScheme": "light",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "resumo": {
+          "scrollWidth": 409,
+          "clientWidth": 375,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-checkout-receipt__line": [
+              {
+                "text": "1×Sanduiche SimplesR$ 32,00",
+                "rect": {
+                  "left": 68,
+                  "right": 409,
+                  "top": 3810,
+                  "width": 341,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line button": [
+              {
+                "text": "Sanduiche Simples",
+                "rect": {
+                  "left": 132,
+                  "right": 270,
+                  "top": 3810,
+                  "width": 138,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line strong": [
+              {
+                "text": "R$ 32,00",
+                "rect": {
+                  "left": 290,
+                  "right": 409,
+                  "top": 3810,
+                  "width": 119,
+                  "height": 45
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 17.49,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar dados",
+                "rect": {
+                  "left": 76,
+                  "right": 299,
+                  "top": 1302,
+                  "width": 223,
+                  "height": 593
+                },
+                "textInset": {
+                  "left": 25,
+                  "right": 25,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 17.49,
+                "boxVsPage": 1.11,
+                "borderVsPage": 4.77,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Alterar dados",
+                "rect": {
+                  "left": 101,
+                  "right": 274,
+                  "top": 1778,
+                  "width": 173,
+                  "height": 92
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 69,
+                  "top": 4,
+                  "bottom": 4
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 6.73,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ]
+          },
+          "offenders": [
+            "<div.shop-checkout-receipt__line> \"1×Sanduiche SimplesR$ 32,00\" [68, 409] ws=normal ow=normal",
+            "<strong.> \"R$ 32,00\" [290, 409] ws=nowrap ow=anywhere",
+            "<input.> \"\" [32, 410] ws=nowrap ow=normal"
+          ]
+        }
+      },
+      "shots": [
+        "antes-checkout-200-cartao-390-claro-200-resumo.png",
+        "antes-checkout-200-cartao-390-claro-200-cartao.png"
+      ],
+      "errors": []
+    },
+    {
+      "label": "antes-checkout-200-cartao-390-escuro-200",
+      "state": "checkout-200-cartao",
+      "width": 390,
+      "colorScheme": "dark",
+      "textScale": 2,
+      "probe": null,
+      "facts": {
+        "resumo": {
+          "scrollWidth": 409,
+          "clientWidth": 375,
+          "innerHeight": 844,
+          "rootFontPx": 32,
+          "items": {
+            ".shop-checkout-receipt__line": [
+              {
+                "text": "1×Sanduiche SimplesR$ 32,00",
+                "rect": {
+                  "left": 68,
+                  "right": 409,
+                  "top": 3810,
+                  "width": 341,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 0,
+                  "bottom": 0
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line button": [
+              {
+                "text": "Sanduiche Simples",
+                "rect": {
+                  "left": 132,
+                  "right": 270,
+                  "top": 3810,
+                  "width": 138,
+                  "height": 90
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-checkout-receipt__line strong": [
+              {
+                "text": "R$ 32,00",
+                "rect": {
+                  "left": 290,
+                  "right": 409,
+                  "top": 3810,
+                  "width": 119,
+                  "height": 45
+                },
+                "textInset": {
+                  "left": 0,
+                  "right": 0,
+                  "top": 3,
+                  "bottom": 3
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": true,
+                "textContrast": 14.54,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ],
+            ".shop-cardpay__confirmed": [
+              {
+                "text": "Cartão pronto para confirmarCLIENTE QUALIDADE · 1xAlterar dados",
+                "rect": {
+                  "left": 76,
+                  "right": 299,
+                  "top": 1302,
+                  "width": 223,
+                  "height": 593
+                },
+                "textInset": {
+                  "left": 25,
+                  "right": 25,
+                  "top": 25,
+                  "bottom": 25
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 14.54,
+                "boxVsPage": 1.1,
+                "borderVsPage": 6.39,
+                "fontPx": 32
+              }
+            ],
+            ".shop-cardpay__confirmed button": [
+              {
+                "text": "Alterar dados",
+                "rect": {
+                  "left": 101,
+                  "right": 274,
+                  "top": 1778,
+                  "width": 173,
+                  "height": 92
+                },
+                "textInset": {
+                  "left": 6,
+                  "right": 69,
+                  "top": 4,
+                  "bottom": 4
+                },
+                "overflowX": 0,
+                "overflowY": 0,
+                "outsideViewport": false,
+                "textContrast": 7.1,
+                "boxVsPage": 1,
+                "borderVsPage": null,
+                "fontPx": 30
+              }
+            ]
+          },
+          "offenders": [
+            "<div.shop-checkout-receipt__line> \"1×Sanduiche SimplesR$ 32,00\" [68, 409] ws=normal ow=normal",
+            "<strong.> \"R$ 32,00\" [290, 409] ws=nowrap ow=anywhere",
+            "<input.> \"\" [32, 410] ws=nowrap ow=normal"
+          ]
+        }
+      },
+      "shots": [
+        "antes-checkout-200-cartao-390-escuro-200-resumo.png",
+        "antes-checkout-200-cartao-390-escuro-200-cartao.png"
+      ],
+      "errors": []
+    }
+  ]
+}

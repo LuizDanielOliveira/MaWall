@@ -1,0 +1,43 @@
+$ node --max-old-space-size=4096 ./scripts/lint-budget.mjs
+API lint gate (read-only)
+  @typescript-eslint/no-unsafe-argument: 112/112
+  @typescript-eslint/no-unsafe-member-access: 238/238
+  @typescript-eslint/require-await: 290/285
+  @typescript-eslint/no-unsafe-assignment: 156/155
+  @typescript-eslint/no-unsafe-call: 29/29
+  @typescript-eslint/no-unsafe-return: 42/38
+  @typescript-eslint/no-base-to-string: 21/21
+  @typescript-eslint/unbound-method: 0/0
+  @typescript-eslint/no-unused-vars: 2/1
+  @typescript-eslint/no-floating-promises: 0/0
+  @typescript-eslint/only-throw-error: 0/0
+  no-control-regex: 1/1
+  divida total: 891
+
+Diagnosticos bloqueantes (regra fora do orcamento):
+  src\public-store\customer\store-customer-account.service.spec.ts:617:22 prettier/prettier Replace `⏎········.fn()⏎········` with `.fn()`
+  src\public-store\customer\store-customer-account.service.spec.ts:620:9 prettier/prettier Delete `··`
+  src\public-store\customer\store-customer-account.service.spec.ts:621:1 prettier/prettier Delete `··`
+  src\public-store\customer\store-customer-account.service.spec.ts:622:15 prettier/prettier Delete `··`
+  src\public-store\customer\store-customer-account.service.spec.ts:623:1 prettier/prettier Delete `··`
+  src\public-store\customer\store-customer-account.service.spec.ts:624:15 prettier/prettier Delete `··`
+  src\public-store\customer\store-customer-account.service.spec.ts:625:13 prettier/prettier Delete `··`
+  src\public-store\customer\store-customer-account.service.spec.ts:626:1 prettier/prettier Delete `··`
+  src\public-store\customer\store-customer-account.service.spec.ts:627:1 prettier/prettier Delete `··`
+  src\public-store\public-order.service.ts:1526:39 prettier/prettier Insert `⏎·········`
+  src\public-store\public-order.service.ts:1527:68 prettier/prettier Replace `·?·agora` with `⏎··········?·agora⏎·········`
+  src\public-store\public-store.controller.contract.spec.ts:196:61 @typescript-eslint/no-unnecessary-type-assertion This assertion is unnecessary since the receiver accepts the original type of the expression.
+  src\public-store\public-store.controller.contract.spec.ts:230:61 @typescript-eslint/no-unnecessary-type-assertion This assertion is unnecessary since the receiver accepts the original type of the expression.
+
+Orcamento de divida de lint estourado:
+  @typescript-eslint/require-await: 290 > 285
+  @typescript-eslint/no-unsafe-assignment: 156 > 155
+  @typescript-eslint/no-unsafe-return: 42 > 38
+  @typescript-eslint/no-unused-vars: 2 > 1
+
+Se estes numeros apodreceram porque o portao nao rodava, re-ancore COM
+prova: node scripts/lint-budget.mjs --update-baseline --permitir-subida \
+  --motivo "por que o numero velho deixou de valer"
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] api@0.0.1 lint: `node --max-old-space-size=4096 ./scripts/lint-budget.mjs`
+Exit status 1

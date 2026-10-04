@@ -1,0 +1,54 @@
+{
+  "recordedAtUtc": "2026-10-01T12:44:54Z",
+  "scope": "admin AuthProvider bootstrap restore only",
+  "baseCommitRootConfirmed": "7078515e6621347068eb719ffef06ce1af563a75",
+  "classification": "P2: first authenticated bootstrap blocked strict catalog identity guard until a later successful /me",
+  "cause": "The initial successful /auth/me populated user and cookie sentinel without confirming the global authentication transition fingerprint.",
+  "changes": [
+    "Capture session epoch plus transition phase, confirmed fingerprint and generation before the restore /me.",
+    "Accept only a still-current read that did not start during cookie replacement; successful fresh /me confirms the restored identity.",
+    "Discard old success or failure after logout, expiry, login, MFA, account switch, transition drift or provider cleanup.",
+    "Finish bootstrap initialization without clearing a newer login or MFA loading indicator. Explicit anonymous logout can finish its boot."
+  ],
+  "sources": [
+    {
+      "path": "restaurant-os/apps/web/src/auth/auth-context.tsx",
+      "bytes": 21458,
+      "sha256": "347ef04882b9e48daf4afb2026df2ddce6a476e6bbc4c61af7de9061659b312c"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+      "bytes": 13988,
+      "sha256": "71ac1c6d934479efdc0da9edcb62c6f5f520cab279c1459540c9577f79226981"
+    }
+  ],
+  "localChecks": {
+    "runtime": "Node 22.23.3 / pnpm 11.26.0",
+    "newRealProviderBehaviorTests": { "pass": 19, "fail": 0, "skipped": 0 },
+    "compatibilityTests": {
+      "pass": 32,
+      "fail": 0,
+      "skipped": 0,
+      "files": [
+        "storefront-auth-transition.behavior.test.mjs",
+        "authorization-ui-contract.test.mjs",
+        "mobile-auth-session-contract.test.mjs",
+        "auth-error-message.test.mjs"
+      ]
+    },
+    "focusedEslintExitCode": 0,
+    "webTypeScriptAndViteBuildExitCode": 0,
+    "lastEditAfterChecks": "An explanatory comment in the finally block only; no executable code changed. Root final release build must bind its final freeze."
+  },
+  "testBoundary": {
+    "real": ["React", "AuthProvider source", "authorization-session source", "query cache isolation source", "QueryClient"],
+    "synthetic": ["HTTP/API boundary", "i18n labels", "error formatter"],
+    "productionIdentityOrTokensUsed": false
+  },
+  "limitations": [
+    "Local regression and build proof only; no production reload proof for this patch yet.",
+    "Independent peer review and fresh security/freeze gates are pending at the time of this receipt.",
+    "No changes to permissions, backend, financial rails, cookie storage, or MFA policy."
+  ],
+  "gitOrProductionMutationByThisAgent": false
+}

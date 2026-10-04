@@ -1,0 +1,45 @@
+{
+  "recordedAt": "2026-10-01T07:15:46Z",
+  "release": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "environment": "Published primary storefront",
+  "origin": "https://pedir.mawall.com.br",
+  "browser": "Codex In-app Browser",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "resetAfterProof": true
+  },
+  "verified": [
+    "Published home with plain branch and information controls",
+    "Closed-store card and full-width schedule control",
+    "Pickup address remains one line with ellipsis",
+    "Registration has only phone and password; marketing checkbox optional unchecked",
+    "Phone input type=tel/inputmode=tel/autocomplete=tel-national",
+    "New password input type=password/autocomplete=new-password",
+    "Existing 1-item R$12 cart preserved through account navigation",
+    "Published cart -> checkout step1of3 -> mandatory login before payment",
+    "Mandatory checkout login has no Continue as visitor action"
+  ],
+  "screenshots": [
+    "published-home-390.png",
+    "published-signup-390.png",
+    "published-checkout-step1-390.png",
+    "published-checkout-login-gate-390.png"
+  ],
+  "customerAccountCreated": false,
+  "customerCredentialsEntered": false,
+  "cardEntered": false,
+  "paymentCreated": false,
+  "existingCartItemsModified": false,
+  "limits": [
+    "No real authenticated cookie issuance/restore/logout proof on production origin; user login handoff remains",
+    "Address -> login -> account save/requote validated in local simulated fixture, not with a production customer",
+    "No real PSP/3DS or physical mobile keyboard proof",
+    "No production browser performance trace available"
+  ],
+  "handoff": {
+    "url": "https://pedir.mawall.com.br/pedir/design/entrar",
+    "stage": "Mandatory checkout login",
+    "keptOpen": true
+  }
+}

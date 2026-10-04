@@ -1,0 +1,7 @@
+[Nest] 27892  - 01/10/2026, 06:22:51     LOG [PublicOrderInboxService] {"event":"public_order_auto_accept_table_skipped","ticketRef":"ticket-mesa-1","consequencia":"pedido na mesa aguarda aceite humano, por regra"}
+
+Test Suites: 4 passed, 4 total
+Tests:       51 passed, 51 total
+Snapshots:   0 total
+Time:        3.556 s, estimated 9 s
+Ran all test suites within paths "src/public-store/tables/table-qr-admin.service.spec.ts", "src/public-store/public-order-mesa.spec.ts", "src/public-store/public-order-inbox-mesa.spec.ts", "src/public-store/public-order-context.spec.ts".

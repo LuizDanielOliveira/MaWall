@@ -1,0 +1,15 @@
+{
+  "recordedAt": "2026-10-01T07:09:43.428Z",
+  "status": 200,
+  "authenticated": false,
+  "privateDataIncluded": false,
+  "requireAccount": true,
+  "passwordLogin": true,
+  "otpLogin": false,
+  "loyaltyAvailable": true,
+  "checkoutVariant": "STEPS",
+  "loyaltyPointsPerReal": 1,
+  "cardProvider": "mercadopago",
+  "cardOffered": true,
+  "cardEnvironment": "production"
+}

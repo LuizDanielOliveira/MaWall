@@ -1,0 +1,50 @@
+{
+  "status": "READ_ONLY",
+  "target": "7078515e6621347068eb719ffef06ce1af563a75",
+  "mode": "backends",
+  "observedAt": "2026-10-01T12:10:10.392Z",
+  "secretsEmitted": false,
+  "mutations": 0,
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "status": "SUCCESS",
+      "deploymentId": "020e4beb-326f-4891-beb3-97325a04b18f",
+      "stage": "EXPORT_IMAGE",
+      "recognizedErrorCodes": [],
+      "buildFailureMarker": false
+    },
+    {
+      "name": "restaurant-os-worker",
+      "status": "SUCCESS",
+      "deploymentId": "41b8b662-31b5-4001-adfd-3a9c928cbfb5",
+      "stage": "EXPORT_IMAGE",
+      "recognizedErrorCodes": [],
+      "buildFailureMarker": false
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "status": "SUCCESS",
+      "deploymentId": "eb4dbb6d-0a8e-46fc-b283-ec2ce1297fb7",
+      "stage": "EXPORT_IMAGE",
+      "recognizedErrorCodes": [],
+      "buildFailureMarker": false
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "status": "SUCCESS",
+      "deploymentId": "bc64de9e-85db-442a-85a5-0b67fe4cf782",
+      "stage": "EXPORT_IMAGE",
+      "recognizedErrorCodes": [],
+      "buildFailureMarker": false
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "status": "SUCCESS",
+      "deploymentId": "f6b5d972-7962-4c82-89d2-a1199230bd62",
+      "stage": "EXPORT_IMAGE",
+      "recognizedErrorCodes": [],
+      "buildFailureMarker": false
+    }
+  ]
+}

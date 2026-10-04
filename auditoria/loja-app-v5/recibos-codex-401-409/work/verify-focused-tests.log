@@ -1,0 +1,69 @@
+[Nest] 26216  - 30/09/2026, 19:14:07     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"invalid_phone","branchRef":"d224856dec3fbd444d7f5b20"}
+[Nest] 26216  - 30/09/2026, 19:14:07    WARN [StoreCustomerOtpService] {"event":"customer_otp_delivery_failed","channel":"sms","branchRef":"d224856dec3fbd444d7f5b20","detail":"Error"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"captcha_skipped","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"captcha_skipped","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"captcha_failed","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"captcha_unavailable","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"829113","challengeId":"4a19a319-4e61-4384-9958-143fe7d36e59","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"invalid_phone","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"invalid_phone","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"invalid_phone","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"554106","challengeId":"ed6c07bf-c147-47d0-a3bc-4c8dde7fa011","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"698766","challengeId":"f01e438a-3f7d-4115-8946-87bdee2dd9bf","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"300917","challengeId":"4f903ae4-8f9f-4790-85c9-917f145f788d","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"phone_cap","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"293892","challengeId":"38be16a6-d1fb-41fa-b38c-d89978f8486d","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"328842","challengeId":"478d0a76-e0bb-408a-8675-7b3a7e7c22b1","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"008271","challengeId":"e2e09840-e84e-4b29-962d-e60a43b69608","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"883421","challengeId":"2fef5bd2-4980-4fca-9657-c45fcb8d14f7","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"913305","challengeId":"82d069fc-f884-4700-927b-936d60e2b5f7","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"917085","challengeId":"9e9be9f7-3842-4b2c-bde7-8b13dc900d79","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"044764","challengeId":"af5f0190-f3b8-4e5a-b38e-ad12988fd3b2","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"372097","challengeId":"e337c303-9198-474f-a9fc-a865ee4e8760","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"241314","challengeId":"8827b778-6a7c-4bf3-b95a-a3ad9e40108f","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"133276","challengeId":"d538e51b-e8c3-4a42-a3d8-021c9bd82712","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"923935","challengeId":"c0316207-d952-4d72-a59b-3e3d391d9c4a","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"425905","challengeId":"3dcf00f3-cd9c-408d-9047-301ee4f15d62","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"095690","challengeId":"c3fd7312-be1a-4a28-9b10-a7db9c6447c1","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"467742","challengeId":"f0f08054-06ae-4d9a-b35d-be12e3b32a99","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"944353","challengeId":"d1bc7a6c-54f9-4a3d-8b9e-7027da38ab2d","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"188272","challengeId":"74ae1874-4417-4ecb-b73a-754db18d4d24","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"628571","challengeId":"cc0b5f7d-31d9-4444-93ac-cf91faeaaf3b","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"100041","challengeId":"e99aeb38-cd6a-4205-9440-1796546036c8","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"817467","challengeId":"aad1061d-4708-4f46-bd59-d4f7ac22a3e2","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"620149","challengeId":"7f59b2d1-c928-456e-938d-cb957f0774df","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"798108","challengeId":"776bde42-a487-419c-af2a-167c06c6e388","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"350388","challengeId":"af4a8e0e-02da-4ad3-be82-7f8c21ea6805","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"ip_cap","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"129400","challengeId":"bc8ca60f-2e3c-44a9-a48f-e962e445ad17","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"156019","challengeId":"1fdc0eda-ba31-4a2e-82cb-ca8db450ef80","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"839878","challengeId":"3b84ff64-7829-4910-9f78-bed0a84cbd55","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"global_phone_cap","branchRef":"49089b6ef1e3f18bb0289671"}
+[Nest] 26216  - 29/09/2026, 09:00:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"383310","challengeId":"c398f647-049e-409d-a6b2-01b36143f077","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:00:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"902741","challengeId":"1b53fd25-84d5-4d05-a66c-d86e1f43a2a8","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:00:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"369494","challengeId":"867d6b6e-191f-42cc-aaf7-ca8b9b46c0bb","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:10:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"955088","challengeId":"0dcb2fdb-30b5-4d04-afec-a78364bee63f","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:10:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"022470","challengeId":"98e07332-5a20-4f7c-871c-b78008def612","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:10:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"834545","challengeId":"8ca01bdf-7abb-4d02-919b-ddfe2c6e3e23","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:20:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"391488","challengeId":"99f95a9e-9087-4baf-887f-df8f2a046ee6","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:20:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"014404","challengeId":"304757c0-bf10-4b76-8dbe-37a830502093","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:20:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"647657","challengeId":"a20b2dc1-c19d-4a64-993f-8e45c6e6bfba","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:30:00     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"411241","challengeId":"5ab98bed-3776-4007-a0c7-aa6339057284","networkName":"Rede Sabor"}
+[Nest] 26216  - 29/09/2026, 09:30:00     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"global_phone_cap","branchRef":"2ed77016e71fc7c11f5999b9"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"store_degraded","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"444379","challengeId":"bdf907ae-4bbf-4d07-b62f-a29ef088c33d","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"438389","challengeId":"a61085c5-fd4d-4e40-accd-001da79c90d5","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"tenant_budget","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"store_degraded","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"no_messenger","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19    WARN [StoreCustomerOtpService] {"event":"customer_otp_delivery_failed","channel":"fake","branchRef":"d49767ca0693bce4e3b69d28","detail":"Error"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"phone_locked","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [StoreCustomerOtpService] {"event":"customer_otp_not_sent","reason":"phone_locked","branchRef":"d49767ca0693bce4e3b69d28"}
+[Nest] 26216  - 30/09/2026, 19:14:19     LOG [FakeMessenger] {"event":"customer_otp_fake_delivery","code":"371235","challengeId":"728f67a7-a402-4d52-a37e-cf5eea28e525","networkName":"Rede Sabor"}
+[Nest] 26216  - 30/09/2026, 19:14:20    WARN [StoreCustomerAccountService] {"event":"store_customer_loyalty_summary_failed","detail":"Error"}
+[Nest] 26216  - 30/09/2026, 19:14:20    WARN [StoreCustomerAccountService] {"event":"store_customer_anonymize_failed","detail":"Error"}
+
+Test Suites: 11 passed, 11 total
+Tests:       365 passed, 365 total
+Snapshots:   0 total
+Time:        18.067 s

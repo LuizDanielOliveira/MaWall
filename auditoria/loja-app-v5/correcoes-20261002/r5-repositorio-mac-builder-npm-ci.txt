@@ -1,0 +1,96 @@
+# R5 repositório: lockfile das ferramentas do build do Mac (03/10/2026, ~23:29-23:33 UTC)
+# 1) Geração do lockfile, na imagem fixada do build, numa pasta de rascunho com o package.json de build/mac-builder:
+#    docker run --rm --mount type=bind,source=<rascunho>,target=/work --mount type=volume,source=mawall-desktop-mac-cache,target=/cache -w /work -e npm_config_cache=/cache/npm -e npm_config_update_notifier=false node:22-bookworm@sha256:363e1587494626837fa7f9a23bdb453d13b0ff3c67c705c2805cfc69c2d2fad7 sh -c 'node --version; npm --version; npm install --package-lock-only --prefer-offline --no-audit --no-fund --ignore-scripts'
+v22.23.3
+10.9.9
+
+up to date in 2s
+exit=0
+
+# 2) Prova do passo novo (npm ci do lockfile) contra o comando antigo (npm install sem lockfile), no mesmo contêiner;
+#    nada de .app nem zip. Script: verify-inside.sh (abaixo, depois da saída).
+#    docker run --rm --mount type=bind,source=apps/desktop,target=/src,readonly --mount type=bind,source=<rascunho>,target=/work,readonly --mount type=volume,source=mawall-desktop-mac-cache,target=/cache <mesma imagem> sh /work/verify-inside.sh
+#    Saída capturada pelo PowerShell; tirei só o embrulho "NativeCommandError" que ele põe no stderr (os avisos "deprecated" do npm), que levou junto a 1a linha do aviso do inflight@1.0.6.
+node v22.23.3 npm 10.9.9
+lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more 
+comprehensive and powerful.
+npm warn deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security 
+vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be 
+purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for 
+more info.
+
+added 283 packages in 3s
+electron instalado: 44.4.4
+electron-builder instalado: 26.16.1
+sem electron/dist (binario Linux nao baixado)
+electron-builder --version: 26.16.1
+npm ls --omit=dev no app: exit 0, 0 dependencias de producao
+@restaurant-os/desktop@0.1.0-beta.4 /build/app
++-- electron-builder@26.16.1
+`-- electron@44.4.4
+
+arvore npm ci: 283 package.json com nome e versao
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache 
+if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and 
+powerful.
+npm warn deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security 
+vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be 
+purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for 
+more info.
+
+added 283 packages in 3s
+arvore npm install antigo: 283
+ARVORES IDENTICAS (caminho, nome e versao de cada pacote)
+924c74563355a8612ed477a010418efbca3929d9f85733abd0bd8af02081e34a  /src/build/mac-builder/package-lock.json
+exit=0
+
+# --- verify-inside.sh ---
+#!/bin/sh
+# Prova do passo 1 do package-mac.mjs novo (npm ci do lockfile) contra o jeito antigo
+# (npm install --no-save sem lockfile), no mesmo contêiner fixado. Não monta .app nem zip.
+set -e
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm_config_cache=/cache/npm npm_config_update_notifier=false
+echo "node $(node --version) npm $(npm --version)"
+tree() { node /work/tree.cjs "$1"; }
+# Novo: igual ao inside() do package-mac.mjs.
+mkdir -p /build/app /build/tools
+cp -r /src/package.json /src/src /src/assets /build/app/
+cp /src/build/mac-builder/package.json /src/build/mac-builder/package-lock.json /build/tools/
+cd /build/tools && npm ci --include=dev --no-audit --no-fund
+mv /build/tools/node_modules /build/app/node_modules
+for n in electron electron-builder; do echo "$n instalado: $(node -p "require('/build/app/node_modules/$n/package.json').version")"; done
+test ! -e /build/app/node_modules/electron/dist && echo "sem electron/dist (binario Linux nao baixado)"
+echo "electron-builder --version: $(/build/app/node_modules/.bin/electron-builder --version)"
+cd /build/app && npm ls --all --omit=dev --json >/tmp/ls-prod.json && echo "npm ls --omit=dev no app: exit 0, $(node -p "Object.keys(require('/tmp/ls-prod.json').dependencies||{}).length") dependencias de producao"
+npm ls electron electron-builder
+tree /build/app > /tmp/tree-ci.txt
+echo "arvore npm ci: $(grep -c . /tmp/tree-ci.txt) package.json com nome e versao"
+# Antigo: o comando do beta.4, sem lockfile, com o cache do volume.
+mkdir -p /old/app && cp -r /src/package.json /src/src /src/assets /old/app/
+cd /old/app && npm install --no-save --no-audit --no-fund --prefer-offline electron-builder@26.16.1 electron@44.4.4
+tree /old/app > /tmp/tree-old.txt
+echo "arvore npm install antigo: $(grep -c . /tmp/tree-old.txt)"
+if diff /tmp/tree-old.txt /tmp/tree-ci.txt >/tmp/tree.diff; then echo "ARVORES IDENTICAS (caminho, nome e versao de cada pacote)"; else echo "ARVORES DIFERENTES:"; head -40 /tmp/tree.diff; fi
+sha256sum /src/build/mac-builder/package-lock.json
+# --- tree.cjs ---
+// Lista "caminho nome@versao" de cada pacote instalado (pastas de pacote em node_modules).
+const fs = require('fs'); const path = require('path');
+const root = path.join(process.argv[2], 'node_modules'); const out = [];
+function pkgDirs(dir, rel) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!e.isDirectory() || e.name === '.bin' || e.name.startsWith('.')) continue;
+    if (e.name.startsWith('@')) { for (const s of fs.readdirSync(path.join(dir, e.name), { withFileTypes: true })) if (s.isDirectory()) visit(path.join(dir, e.name, s.name), `${rel}${e.name}/${s.name}`); }
+    else visit(path.join(dir, e.name), rel + e.name);
+  }
+}
+function visit(dir, rel) {
+  const p = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  out.push(`${rel} ${p.name}@${p.version}`);
+  if (fs.existsSync(path.join(dir, 'node_modules'))) pkgDirs(path.join(dir, 'node_modules'), `${rel}/node_modules/`);
+}
+pkgDirs(root, '');
+console.log(out.sort().join('\n'));

@@ -1,0 +1,328 @@
+TAP version 13
+# Subtest: default dry plan performs no CLI/network/secret read
+ok 1 - default dry plan performs no CLI/network/secret read
+  ---
+  duration_ms: 4.7657
+  type: 'test'
+  ...
+# Subtest: SHA mismatch or frontend unpaused refuses before capturing secret
+ok 2 - SHA mismatch or frontend unpaused refuses before capturing secret
+  ---
+  duration_ms: 0.8365
+  type: 'test'
+  ...
+# Subtest: API old SHA or missing token refuses deployment
+ok 3 - API old SHA or missing token refuses deployment
+  ---
+  duration_ms: 1.7171
+  type: 'test'
+  ...
+# Subtest: explicit delegation passes token only in RAM and emits no variable map
+ok 4 - explicit delegation passes token only in RAM and emits no variable map
+  ---
+  duration_ms: 0.6334
+  type: 'test'
+  ...
+# Subtest: accidental child secret output is entirely blocked with unknown outcome
+ok 5 - accidental child secret output is entirely blocked with unknown outcome
+  ---
+  duration_ms: 0.3338
+  type: 'test'
+  ...
+# Subtest: secret-bearing exception does not leak message or raw logs
+ok 6 - secret-bearing exception does not leak message or raw logs
+  ---
+  duration_ms: 0.3477
+  type: 'test'
+  ...
+# Subtest: all-uppercase secret-looking errors are never forwarded as error classes
+ok 7 - all-uppercase secret-looking errors are never forwarded as error classes
+  ---
+  duration_ms: 0.4751
+  type: 'test'
+  ...
+# Subtest: default read-status never mutates or writes a baseline
+ok 8 - default read-status never mutates or writes a baseline
+  ---
+  duration_ms: 6.4037
+  type: 'test'
+  ...
+# Subtest: pause stores originals, readbacks false, and restore respects originally false
+ok 9 - pause stores originals, readbacks false, and restore respects originally false
+  ---
+  duration_ms: 4.0613
+  type: 'test'
+  ...
+# Subtest: partial pause timeout stops and readbacks actual state; never retries/auto-restores
+ok 10 - partial pause timeout stops and readbacks actual state; never retries/auto-restores
+  ---
+  duration_ms: 1.0941
+  type: 'test'
+  ...
+# Subtest: wrong project and unsupported operation refuse before mutations
+ok 11 - wrong project and unsupported operation refuse before mutations
+  ---
+  duration_ms: 0.4258
+  type: 'test'
+  ...
+# Subtest: existing baseline cannot be overwritten by repeated pause
+ok 12 - existing baseline cannot be overwritten by repeated pause
+  ---
+  duration_ms: 1.4188
+  type: 'test'
+  ...
+# Subtest: old API or local origin/main mismatch forbids promotion
+ok 13 - old API or local origin/main mismatch forbids promotion
+  ---
+  duration_ms: 1.9861
+  type: 'test'
+  ...
+# Subtest: missing RAM token, unhealthy API or wrong runtime commit forbids promotion
+ok 14 - missing RAM token, unhealthy API or wrong runtime commit forbids promotion
+  ---
+  duration_ms: 2.5985
+  type: 'test'
+  ...
+# Subtest: exact SHA promotion returns two sanitized IDs but never claims SUCCESS
+ok 15 - exact SHA promotion returns two sanitized IDs but never claims SUCCESS
+  ---
+  duration_ms: 1.2914
+  type: 'test'
+  ...
+# Subtest: read-status accepts legitimate disabled/zero-trigger without a baseline
+ok 16 - read-status accepts legitimate disabled/zero-trigger without a baseline
+  ---
+  duration_ms: 1.0557
+  type: 'test'
+  ...
+# Subtest: zero trigger after pause permits promotion/restore only from original verified baseline
+ok 17 - zero trigger after pause permits promotion/restore only from original verified baseline
+  ---
+  duration_ms: 2.1006
+  type: 'test'
+  ...
+# Subtest: missing original trigger cannot authorize mutation from an initially disabled service
+ok 18 - missing original trigger cannot authorize mutation from an initially disabled service
+  ---
+  duration_ms: 0.6397
+  type: 'test'
+  ...
+# Subtest: paused state and verified baseline never excuse a returned foreign trigger
+ok 19 - paused state and verified baseline never excuse a returned foreign trigger
+  ---
+  duration_ms: 1.0681
+  type: 'test'
+  ...
+# Subtest: reviewed SQL bytes must match every pinned migration, including canonical CRLF handling
+ok 20 - reviewed SQL bytes must match every pinned migration, including canonical CRLF handling
+  ---
+  duration_ms: 11.2455
+  type: 'test'
+  ...
+# Subtest: presence of unrelated names or hashes cannot satisfy the strict name-checksum pair
+ok 21 - presence of unrelated names or hashes cannot satisfy the strict name-checksum pair
+  ---
+  duration_ms: 1.4483
+  type: 'test'
+  ...
+# Subtest: release proves every reviewed migration, never a recycled prior receipt
+ok 22 - release proves every reviewed migration, never a recycled prior receipt
+  ---
+  duration_ms: 7.3689
+  type: 'test'
+  ...
+# Subtest: old TABLE head is not relabeled as the current schema from source, version or fleet
+ok 23 - old TABLE head is not relabeled as the current schema from source, version or fleet
+  ---
+  duration_ms: 1.8722
+  type: 'test'
+  ...
+# Subtest: Prisma directory text is not a SQL migration count or proof of strict readiness
+ok 24 - Prisma directory text is not a SQL migration count or proof of strict readiness
+  ---
+  duration_ms: 1.4926
+  type: 'test'
+  ...
+# Subtest: default dry-plan invokes no source, CLI or HTTP and writes only a plan
+ok 25 - default dry-plan invokes no source, CLI or HTTP and writes only a plan
+  ---
+  duration_ms: 0.4649
+  type: 'test'
+  ...
+# Subtest: all five verified deployments plus strict SQL evidence and fresh fleet can PASS without emitting raw data
+ok 26 - all five verified deployments plus strict SQL evidence and fresh fleet can PASS without emitting raw data
+  ---
+  duration_ms: 1.7169
+  type: 'test'
+  ...
+# Subtest: a logincompleto message and the build migrationHead alone never prove SQL applied
+ok 27 - a logincompleto message and the build migrationHead alone never prove SQL applied
+  ---
+  duration_ms: 1.5295
+  type: 'test'
+  ...
+# Subtest: wrong log deployment UUID is rejected even when message claims readiness
+ok 28 - wrong log deployment UUID is rejected even when message claims readiness
+  ---
+  duration_ms: 1.1381
+  type: 'test'
+  ...
+# Subtest: wrong deployment commit refuses before token capture or logs
+ok 29 - wrong deployment commit refuses before token capture or logs
+  ---
+  duration_ms: 0.9326
+  type: 'test'
+  ...
+# Subtest: wrong project or environment identity cannot reuse successful logs
+ok 30 - wrong project or environment identity cannot reuse successful logs
+  ---
+  duration_ms: 0.6837
+  type: 'test'
+  ...
+# Subtest: wrong repository and startup manifest are rejected before token capture
+ok 31 - wrong repository and startup manifest are rejected before token capture
+  ---
+  duration_ms: 0.4957
+  type: 'test'
+  ...
+# Subtest: duplicate named service fails closed instead of selecting an arbitrary UUID
+ok 32 - duplicate named service fails closed instead of selecting an arbitrary UUID
+  ---
+  duration_ms: 0.3805
+  type: 'test'
+  ...
+# Subtest: local target migration identity mismatch rejects before any external operation
+ok 33 - local target migration identity mismatch rejects before any external operation
+  ---
+  duration_ms: 0.4919
+  type: 'test'
+  ...
+# Subtest: generic source/network errors are sanitized rather than persisted
+ok 34 - generic source/network errors are sanitized rather than persisted
+  ---
+  duration_ms: 0.4448
+  type: 'test'
+  ...
+# Subtest: wrong API version identity or fingerprint cannot PASS
+ok 35 - wrong API version identity or fingerprint cannot PASS
+  ---
+  duration_ms: 0.7692
+  type: 'test'
+  ...
+# Subtest: fleet wrong role, absent component, old SHA and stale timestamp each block SQL conclusion
+ok 36 - fleet wrong role, absent component, old SHA and stale timestamp each block SQL conclusion
+  ---
+  duration_ms: 1.6063
+  type: 'test'
+  ...
+# Subtest: member from a previous deployment startup cannot prove target rollout
+ok 37 - member from a previous deployment startup cannot prove target rollout
+  ---
+  duration_ms: 0.5431
+  type: 'test'
+  ...
+# Subtest: additional current replicas are allowed only with all five roles and exact target schema
+ok 38 - additional current replicas are allowed only with all five roles and exact target schema
+  ---
+  duration_ms: 0.9624
+  type: 'test'
+  ...
+# Subtest: a later strict schema failure dominates earlier ready message without emitting findings/errorType
+ok 39 - a later strict schema failure dominates earlier ready message without emitting findings/errorType
+  ---
+  duration_ms: 1.3693
+  type: 'test'
+  ...
+# Subtest: schema ready message with findings, timedOut or expanded shape does not override a failed check
+ok 40 - schema ready message with findings, timedOut or expanded shape does not override a failed check
+  ---
+  duration_ms: 2.732
+  type: 'test'
+  ...
+# Subtest: pre-deployment and future timestamp evidence is ignored instead of attributed to target
+ok 41 - pre-deployment and future timestamp evidence is ignored instead of attributed to target
+  ---
+  duration_ms: 1.4175
+  type: 'test'
+  ...
+# Subtest: 1001 captured lines exceed bound and fail closed instead of silently proving readiness
+ok 42 - 1001 captured lines exceed bound and fail closed instead of silently proving readiness
+  ---
+  duration_ms: 0.9998
+  type: 'test'
+  ...
+# Subtest: wrong config profile in target logs rejects rather than accepting an older correct profile
+ok 43 - wrong config profile in target logs rejects rather than accepting an older correct profile
+  ---
+  duration_ms: 0.5975
+  type: 'test'
+  ...
+# Subtest: invalid operation or non-SHA argument is closed and never echoed verbatim
+ok 44 - invalid operation or non-SHA argument is closed and never echoed verbatim
+  ---
+  duration_ms: 0.4559
+  type: 'test'
+  ...
+# Subtest: direct whitelist projection omits foreign lines and private payload additions
+ok 45 - direct whitelist projection omits foreign lines and private payload additions
+  ---
+  duration_ms: 0.3149
+  type: 'test'
+  ...
+# Subtest: observed Railway promoted envelopes with empty message and RFC3339 nanos can prove strict for all five services
+ok 46 - observed Railway promoted envelopes with empty message and RFC3339 nanos can prove strict for all five services
+  ---
+  duration_ms: 1.3797
+  type: 'test'
+  ...
+# Subtest: CLI combines verified attribute filter with nested-log and Prisma text support
+ok 47 - CLI combines verified attribute filter with nested-log and Prisma text support
+  ---
+  duration_ms: 1.0806
+  type: 'test'
+  ...
+# Subtest: promoted payload with extra business fields cannot bypass exact shape or emit their values
+ok 48 - promoted payload with extra business fields cannot bypass exact shape or emit their values
+  ---
+  duration_ms: 2.8734
+  type: 'test'
+  ...
+# Subtest: promoted metadata is closed: conflicting message or unverified severity fails instead of proving ready
+ok 49 - promoted metadata is closed: conflicting message or unverified severity fails instead of proving ready
+  ---
+  duration_ms: 1.2314
+  type: 'test'
+  ...
+# Subtest: promoted foreign deployment and config profile cannot be attributed to target
+ok 50 - promoted foreign deployment and config profile cannot be attributed to target
+  ---
+  duration_ms: 1.0486
+  type: 'test'
+  ...
+# Subtest: pre-migration observation cannot prove strict, and is separate from an already proven strict phase
+ok 51 - pre-migration observation cannot prove strict, and is separate from an already proven strict phase
+  ---
+  duration_ms: 3.4225
+  type: 'test'
+  ...
+# Subtest: promoted later failures dominate strict success and never copy findings/errorType
+ok 52 - promoted later failures dominate strict success and never copy findings/errorType
+  ---
+  duration_ms: 5.8732
+  type: 'test'
+  ...
+# Subtest: nanosecond timestamps within one millisecond cannot hide a failure behind rounded ready evidence
+ok 53 - nanosecond timestamps within one millisecond cannot hide a failure behind rounded ready evidence
+  ---
+  duration_ms: 1.3744
+  type: 'test'
+  ...
+1..53
+# tests 53
+# suites 0
+# pass 53
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 297.2413

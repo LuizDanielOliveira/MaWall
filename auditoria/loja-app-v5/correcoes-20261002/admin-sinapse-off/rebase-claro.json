@@ -1,0 +1,1522 @@
+{
+  "theme": "light",
+  "changed": 131,
+  "report": [
+    {
+      "key": "compact:/app/alerts",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 960 -> 928 (windows 960 -> 928; texto 966 -> 947)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/bar",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 705 -> 686)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/billing",
+      "notes": [
+        "visibleInteractiveCount: 37 -> 36 (windows 37 -> 36)",
+        "stableVisibleTextLengthBand: 1472 -> 1440 (windows 1472 -> 1440; texto 1480 -> 1461)"
+      ]
+    },
+    {
+      "key": "compact:/app/cash",
+      "notes": [
+        "visibleInteractiveCount: 22 -> 21 (windows 22 -> 21)",
+        "ancora removida L[30] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/customers",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "stableVisibleTextLengthBand: 768 -> 736 (windows 768 -> 736; texto 782 -> 763)",
+        "ancora removida L[26] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/delivery",
+      "notes": [
+        "visibleInteractiveCount: 49 -> 48 (windows 48 -> 47)",
+        "L[10] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[11] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] select sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[45] rd-row sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[46] rd-btn.rd-btn-more sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[47] is-arrived.rd-row sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "compact:/app/floor",
+      "notes": [
+        "visibleInteractiveCount: 28 -> 27 (windows 28 -> 27)",
+        "stableVisibleTextLengthBand: 960 -> 928 (windows 960 -> 928; texto 961 -> 942)",
+        "ancora removida L[33] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/help",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/integrations",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "ancora removida L[25] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/inventory",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1184 -> 1152 (windows 1184 -> 1152; texto 1197 -> 1178)",
+        "ancora removida L[40] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/kitchen",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 721 -> 702)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/menu",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1248 -> 1216 (windows 1248 -> 1216; texto 1257 -> 1238)"
+      ]
+    },
+    {
+      "key": "compact:/app/onboarding",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1536 -> 1504 (windows 1536 -> 1504; texto 1545 -> 1526)",
+        "ancora removida L[44] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/orders",
+      "notes": [
+        "visibleInteractiveCount: 35 -> 34 (windows 35 -> 34)",
+        "stableVisibleTextLengthBand: 800 -> 768 (windows 800 -> 768; texto 812 -> 793)",
+        "ancora removida L[43] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/overview",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)"
+      ]
+    },
+    {
+      "key": "compact:/app/reports/impact",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1696 -> 1664 (windows 1696 -> 1664; texto 1696 -> 1677)"
+      ]
+    },
+    {
+      "key": "compact:/app/reservations",
+      "notes": [
+        "visibleInteractiveCount: 29 -> 28 (windows 29 -> 28)",
+        "stableVisibleTextLengthBand: 1152 -> 1120 (windows 1152 -> 1120; texto 1162 -> 1143)",
+        "ancora removida L[42] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/sell",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "compact:/app/settings",
+      "notes": [
+        "visibleInteractiveCount: 53 -> 52 (windows 54 -> 53)",
+        "stableVisibleTextLengthBand: 1792 -> 1760 (windows 1824 -> 1792; texto 1827 -> 1808)",
+        "L[47] input sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "compact:/app/settings/subscription",
+      "notes": [
+        "visibleInteractiveCount: 39 -> 38 (windows 40 -> 39)",
+        "stableVisibleTextLengthBand: 1312 -> 1280 (windows 1344 -> 1312; texto 1358 -> 1339)"
+      ]
+    },
+    {
+      "key": "compact:/app/tables",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 1120 -> 1088 (windows 1120 -> 1088; texto 1131 -> 1112)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/alerts",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 960 -> 928 (windows 960 -> 928; texto 966 -> 947)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/bar",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 705 -> 686)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/billing",
+      "notes": [
+        "visibleInteractiveCount: 37 -> 36 (windows 37 -> 36)",
+        "stableVisibleTextLengthBand: 1472 -> 1440 (windows 1472 -> 1440; texto 1480 -> 1461)"
+      ]
+    },
+    {
+      "key": "desktop:/app/cash",
+      "notes": [
+        "visibleInteractiveCount: 22 -> 21 (windows 22 -> 21)",
+        "ancora removida L[30] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/customers",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "stableVisibleTextLengthBand: 768 -> 736 (windows 768 -> 736; texto 782 -> 763)",
+        "ancora removida L[26] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/delivery",
+      "notes": [
+        "visibleInteractiveCount: 49 -> 48 (windows 48 -> 47)",
+        "L[10] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[11] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] select sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[45] rd-row sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[46] rd-btn.rd-btn-more sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[47] is-arrived.rd-row sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "desktop:/app/floor",
+      "notes": [
+        "visibleInteractiveCount: 28 -> 27 (windows 28 -> 27)",
+        "stableVisibleTextLengthBand: 1056 -> 1024 (windows 1056 -> 1024; texto 1056 -> 1037)",
+        "ancora removida L[33] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/help",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/integrations",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "ancora removida L[25] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/inventory",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1184 -> 1152 (windows 1184 -> 1152; texto 1197 -> 1178)",
+        "ancora removida L[40] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/kitchen",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 721 -> 702)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/menu",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1312 -> 1280 (windows 1312 -> 1280; texto 1319 -> 1300)"
+      ]
+    },
+    {
+      "key": "desktop:/app/onboarding",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1536 -> 1504 (windows 1536 -> 1504; texto 1545 -> 1526)",
+        "ancora removida L[44] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/orders",
+      "notes": [
+        "visibleInteractiveCount: 35 -> 34 (windows 35 -> 34)",
+        "stableVisibleTextLengthBand: 800 -> 768 (windows 800 -> 768; texto 812 -> 793)",
+        "ancora removida L[43] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/overview",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)"
+      ]
+    },
+    {
+      "key": "desktop:/app/reports/impact",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1696 -> 1664 (windows 1696 -> 1664; texto 1696 -> 1677)"
+      ]
+    },
+    {
+      "key": "desktop:/app/reservations",
+      "notes": [
+        "visibleInteractiveCount: 29 -> 28 (windows 29 -> 28)",
+        "stableVisibleTextLengthBand: 1152 -> 1120 (windows 1152 -> 1120; texto 1162 -> 1143)",
+        "ancora removida L[42] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/sell",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings",
+      "notes": [
+        "visibleInteractiveCount: 53 -> 52 (windows 54 -> 53)",
+        "stableVisibleTextLengthBand: 1792 -> 1760 (windows 1824 -> 1792; texto 1827 -> 1808)",
+        "L[47] input sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings/subscription",
+      "notes": [
+        "visibleInteractiveCount: 39 -> 38 (windows 40 -> 39)",
+        "stableVisibleTextLengthBand: 1312 -> 1280 (windows 1344 -> 1312; texto 1358 -> 1339)"
+      ]
+    },
+    {
+      "key": "desktop:/app/tables",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 1120 -> 1088 (windows 1120 -> 1088; texto 1131 -> 1112)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "mobile:/app/customers",
+      "notes": [
+        "visibleInteractiveCount: 12 -> 11 (windows 12 -> 11)",
+        "ancora removida L[13] sinapse-fab"
+      ]
+    },
+    {
+      "key": "mobile:/app/reports/impact",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "ancora removida L[28] sinapse-fab"
+      ]
+    },
+    {
+      "key": "mobile:/app/sell",
+      "notes": [
+        "visibleInteractiveCount: 17 -> 16 (windows 17 -> 16)",
+        "ancora removida L[19] sinapse-fab"
+      ]
+    },
+    {
+      "key": "mobile:/app/settings",
+      "notes": [
+        "visibleInteractiveCount: 46 -> 45 (windows 29 -> 28)",
+        "L[11] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[12] is-active sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[13] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[14] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[15] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[16] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[17] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[18] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[19] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[20] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[21] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[22] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[23] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[24] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[25] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[26] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[27] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[28] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "ancora removida L[47] sinapse-fab"
+      ]
+    },
+    {
+      "key": "mobile:/app/settings/subscription",
+      "notes": [
+        "visibleInteractiveCount: 32 -> 31 (windows 15 -> 14)",
+        "L[21] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[22] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[23] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[24] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[25] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[26] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[27] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[28] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[29] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[30] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[31] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[32] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[33] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[34] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[35] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[36] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[37] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[38] is-active sem par em B (regressao antiga, mantida) (REVISAR)",
+        "ancora removida L[43] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/alerts",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 960 -> 928 (windows 960 -> 928; texto 966 -> 947)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/bar",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 705 -> 686)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/billing",
+      "notes": [
+        "visibleInteractiveCount: 37 -> 36 (windows 37 -> 36)",
+        "stableVisibleTextLengthBand: 1472 -> 1440 (windows 1472 -> 1440; texto 1480 -> 1461)"
+      ]
+    },
+    {
+      "key": "short:/app/cash",
+      "notes": [
+        "visibleInteractiveCount: 22 -> 21 (windows 22 -> 21)",
+        "ancora removida L[30] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/customers",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "stableVisibleTextLengthBand: 768 -> 736 (windows 768 -> 736; texto 782 -> 763)",
+        "ancora removida L[26] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/delivery",
+      "notes": [
+        "visibleInteractiveCount: 49 -> 48 (windows 48 -> 47)",
+        "L[10] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[11] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] select sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[45] rd-row sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[46] rd-btn.rd-btn-more sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[47] is-arrived.rd-row sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "short:/app/floor",
+      "notes": [
+        "visibleInteractiveCount: 28 -> 27 (windows 28 -> 27)",
+        "stableVisibleTextLengthBand: 960 -> 928 (windows 960 -> 928; texto 961 -> 942)",
+        "ancora removida L[33] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/help",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/integrations",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "ancora removida L[25] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/inventory",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1184 -> 1152 (windows 1184 -> 1152; texto 1197 -> 1178)",
+        "ancora removida L[40] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/kitchen",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 721 -> 702)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/menu",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1248 -> 1216 (windows 1248 -> 1216; texto 1257 -> 1238)"
+      ]
+    },
+    {
+      "key": "short:/app/onboarding",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1536 -> 1504 (windows 1536 -> 1504; texto 1545 -> 1526)",
+        "ancora removida L[44] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/orders",
+      "notes": [
+        "visibleInteractiveCount: 35 -> 34 (windows 35 -> 34)",
+        "stableVisibleTextLengthBand: 800 -> 768 (windows 800 -> 768; texto 812 -> 793)",
+        "ancora removida L[43] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/overview",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)"
+      ]
+    },
+    {
+      "key": "short:/app/reports/impact",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1696 -> 1664 (windows 1696 -> 1664; texto 1696 -> 1677)"
+      ]
+    },
+    {
+      "key": "short:/app/reservations",
+      "notes": [
+        "visibleInteractiveCount: 29 -> 28 (windows 29 -> 28)",
+        "stableVisibleTextLengthBand: 1152 -> 1120 (windows 1152 -> 1120; texto 1162 -> 1143)",
+        "ancora removida L[42] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/sell",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "short:/app/settings",
+      "notes": [
+        "visibleInteractiveCount: 53 -> 52 (windows 54 -> 53)",
+        "stableVisibleTextLengthBand: 1792 -> 1760 (windows 1824 -> 1792; texto 1827 -> 1808)",
+        "L[47] input sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "short:/app/settings/subscription",
+      "notes": [
+        "visibleInteractiveCount: 39 -> 38 (windows 40 -> 39)",
+        "stableVisibleTextLengthBand: 1312 -> 1280 (windows 1344 -> 1312; texto 1358 -> 1339)"
+      ]
+    },
+    {
+      "key": "short:/app/tables",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 1120 -> 1088 (windows 1120 -> 1088; texto 1131 -> 1112)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/alerts",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 864 -> 832 (windows 864 -> 832; texto 881 -> 862)",
+        "ancora removida L[37] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/bar",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 672 -> 640 (windows 672 -> 640; texto 686 -> 667)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/billing",
+      "notes": [
+        "visibleInteractiveCount: 37 -> 36 (windows 37 -> 36)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/cash",
+      "notes": [
+        "visibleInteractiveCount: 22 -> 21 (windows 22 -> 21)",
+        "stableVisibleTextLengthBand: 832 -> 800 (windows 832 -> 800; texto 834 -> 815)",
+        "ancora removida L[30] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/customers",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "ancora removida L[26] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/delivery",
+      "notes": [
+        "visibleInteractiveCount: 49 -> 48 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1120 -> 1088 (windows 800 -> 768; texto 809 -> 790)",
+        "L[10] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[11] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] select sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[45] rd-row sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[46] rd-btn.rd-btn-more sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[47] is-arrived.rd-row sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/floor",
+      "notes": [
+        "visibleInteractiveCount: 28 -> 27 (windows 28 -> 27)",
+        "stableVisibleTextLengthBand: 928 -> 896 (windows 928 -> 896; texto 942 -> 923)",
+        "ancora removida L[33] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/help",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "stableVisibleTextLengthBand: 800 -> 768 (windows 800 -> 768; texto 804 -> 785)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/integrations",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "stableVisibleTextLengthBand: 768 -> 736 (windows 768 -> 736; texto 777 -> 758)",
+        "ancora removida L[25] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/inventory",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "ancora removida L[40] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/kitchen",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/menu",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/onboarding",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "ancora removida L[44] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/orders",
+      "notes": [
+        "visibleInteractiveCount: 35 -> 34 (windows 35 -> 34)",
+        "ancora removida L[43] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/overview",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 3456 -> 3424 (windows 3456 -> 3424; texto 3462 -> 3443)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/reports/impact",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1664 -> 1632 (windows 1664 -> 1632; texto 1677 -> 1658)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/reservations",
+      "notes": [
+        "visibleInteractiveCount: 29 -> 28 (windows 29 -> 28)",
+        "ancora removida L[42] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/sell",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "stableVisibleTextLengthBand: 800 -> 768 (windows 800 -> 768; texto 811 -> 792)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings",
+      "notes": [
+        "visibleInteractiveCount: 53 -> 52 (windows 54 -> 53)",
+        "stableVisibleTextLengthBand: 1760 -> 1728 (windows 1792 -> 1760; texto 1808 -> 1789)",
+        "L[47] input sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings/subscription",
+      "notes": [
+        "visibleInteractiveCount: 39 -> 38 (windows 40 -> 39)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/tables",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/alerts",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 832 -> 800 (windows 832 -> 800; texto 846 -> 827)",
+        "ancora removida L[37] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/bar",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 640 -> 608 (windows 640 -> 608; texto 651 -> 632)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/billing",
+      "notes": [
+        "visibleInteractiveCount: 37 -> 36 (windows 37 -> 36)",
+        "stableVisibleTextLengthBand: 1408 -> 1376 (windows 1408 -> 1376; texto 1426 -> 1407)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/cash",
+      "notes": [
+        "visibleInteractiveCount: 22 -> 21 (windows 22 -> 21)",
+        "ancora removida L[30] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/customers",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "ancora removida L[26] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/delivery",
+      "notes": [
+        "visibleInteractiveCount: 49 -> 48 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1088 -> 1056 (windows 768 -> 736; texto 771 -> 752)",
+        "L[10] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[11] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] select sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[45] rd-row sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[46] rd-btn.rd-btn-more sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[47] is-arrived.rd-row sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/floor",
+      "notes": [
+        "visibleInteractiveCount: 28 -> 27 (windows 28 -> 27)",
+        "stableVisibleTextLengthBand: 896 -> 864 (windows 896 -> 864; texto 907 -> 888)",
+        "ancora removida L[33] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/help",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/integrations",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "stableVisibleTextLengthBand: 736 -> 704 (windows 736 -> 704; texto 739 -> 720)",
+        "ancora removida L[25] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/inventory",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "ancora removida L[40] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/kitchen",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/menu",
+      "notes": [
+        "visibleInteractiveCount: 44 -> 43 (windows 44 -> 43)",
+        "stableVisibleTextLengthBand: 1088 -> 1056 (windows 1088 -> 1056; texto 1106 -> 1087)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/onboarding",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "ancora removida L[44] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/orders",
+      "notes": [
+        "visibleInteractiveCount: 35 -> 34 (windows 35 -> 34)",
+        "ancora removida L[43] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/overview",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 3424 -> 3392 (windows 3424 -> 3392; texto 3428 -> 3409)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/reports/impact",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1632 -> 1600 (windows 1632 -> 1600; texto 1642 -> 1623)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/reservations",
+      "notes": [
+        "visibleInteractiveCount: 29 -> 28 (windows 29 -> 28)",
+        "ancora removida L[42] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/sell",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "stableVisibleTextLengthBand: 768 -> 736 (windows 768 -> 736; texto 776 -> 757)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings",
+      "notes": [
+        "visibleInteractiveCount: 53 -> 52 (windows 36 -> 35)",
+        "L[24] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[25] is-active sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[26] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[27] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[28] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[29] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[30] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[31] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[32] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[33] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[34] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[35] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[36] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[37] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[38] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[39] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[40] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "ancora removida B[43] sinapse-fab sem par em L (REVISAR)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings/subscription",
+      "notes": [
+        "visibleInteractiveCount: 39 -> 38 (windows 22 -> 21)",
+        "stableVisibleTextLengthBand: 1280 -> 1248 (windows 1088 -> 1056; texto 1101 -> 1082)",
+        "L[34] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[35] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[36] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[37] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[38] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[39] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[40] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[42] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[43] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[44] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[45] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[46] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[47] button sem par em B (regressao antiga, mantida) (REVISAR)",
+        "ancora removida B[39] sinapse-fab sem par em L (REVISAR)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/tables",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/alerts",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 960 -> 928 (windows 960 -> 928; texto 966 -> 947)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/bar",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 705 -> 686)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/billing",
+      "notes": [
+        "visibleInteractiveCount: 37 -> 36 (windows 37 -> 36)",
+        "stableVisibleTextLengthBand: 1472 -> 1440 (windows 1472 -> 1440; texto 1480 -> 1461)"
+      ]
+    },
+    {
+      "key": "wide:/app/cash",
+      "notes": [
+        "visibleInteractiveCount: 22 -> 21 (windows 22 -> 21)",
+        "ancora removida L[30] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/customers",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "stableVisibleTextLengthBand: 768 -> 736 (windows 768 -> 736; texto 782 -> 763)",
+        "ancora removida L[26] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/delivery",
+      "notes": [
+        "visibleInteractiveCount: 49 -> 48 (windows 48 -> 47)",
+        "L[10] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[11] rd-list.ros-cascade sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[41] select sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[45] rd-row sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[46] rd-btn.rd-btn-more sem par em B (regressao antiga, mantida) (REVISAR)",
+        "L[47] is-arrived.rd-row sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "wide:/app/floor",
+      "notes": [
+        "visibleInteractiveCount: 28 -> 27 (windows 28 -> 27)",
+        "stableVisibleTextLengthBand: 1056 -> 1024 (windows 1056 -> 1024; texto 1056 -> 1037)",
+        "ancora removida L[33] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/help",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/integrations",
+      "notes": [
+        "visibleInteractiveCount: 19 -> 18 (windows 19 -> 18)",
+        "ancora removida L[25] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/inventory",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1184 -> 1152 (windows 1184 -> 1152; texto 1197 -> 1178)",
+        "ancora removida L[40] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/kitchen",
+      "notes": [
+        "visibleInteractiveCount: 36 -> 35 (windows 36 -> 35)",
+        "stableVisibleTextLengthBand: 704 -> 672 (windows 704 -> 672; texto 721 -> 702)",
+        "ancora removida L[41] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/menu",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1312 -> 1280 (windows 1312 -> 1280; texto 1319 -> 1300)"
+      ]
+    },
+    {
+      "key": "wide:/app/onboarding",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)",
+        "stableVisibleTextLengthBand: 1536 -> 1504 (windows 1536 -> 1504; texto 1545 -> 1526)",
+        "ancora removida L[44] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/orders",
+      "notes": [
+        "visibleInteractiveCount: 35 -> 34 (windows 35 -> 34)",
+        "stableVisibleTextLengthBand: 800 -> 768 (windows 800 -> 768; texto 812 -> 793)",
+        "ancora removida L[43] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/overview",
+      "notes": [
+        "visibleInteractiveCount: 31 -> 30 (windows 31 -> 30)"
+      ]
+    },
+    {
+      "key": "wide:/app/reports/impact",
+      "notes": [
+        "visibleInteractiveCount: 48 -> 47 (windows 48 -> 47)",
+        "stableVisibleTextLengthBand: 1696 -> 1664 (windows 1696 -> 1664; texto 1696 -> 1677)"
+      ]
+    },
+    {
+      "key": "wide:/app/reservations",
+      "notes": [
+        "visibleInteractiveCount: 29 -> 28 (windows 29 -> 28)",
+        "stableVisibleTextLengthBand: 1152 -> 1120 (windows 1152 -> 1120; texto 1162 -> 1143)",
+        "ancora removida L[42] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/sell",
+      "notes": [
+        "visibleInteractiveCount: 24 -> 23 (windows 24 -> 23)",
+        "ancora removida L[32] sinapse-fab"
+      ]
+    },
+    {
+      "key": "wide:/app/settings",
+      "notes": [
+        "visibleInteractiveCount: 53 -> 52 (windows 54 -> 53)",
+        "stableVisibleTextLengthBand: 1792 -> 1760 (windows 1824 -> 1792; texto 1827 -> 1808)",
+        "L[47] input sem par em B (regressao antiga, mantida) (REVISAR)"
+      ]
+    },
+    {
+      "key": "wide:/app/settings/subscription",
+      "notes": [
+        "visibleInteractiveCount: 39 -> 38 (windows 40 -> 39)",
+        "stableVisibleTextLengthBand: 1312 -> 1280 (windows 1344 -> 1312; texto 1358 -> 1339)"
+      ]
+    },
+    {
+      "key": "wide:/app/tables",
+      "notes": [
+        "visibleInteractiveCount: 30 -> 29 (windows 30 -> 29)",
+        "stableVisibleTextLengthBand: 1120 -> 1088 (windows 1120 -> 1088; texto 1131 -> 1112)",
+        "ancora removida L[38] sinapse-fab"
+      ]
+    }
+  ],
+  "preexisting": [
+    {
+      "key": "compact:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 49, received 48",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)",
+        "visualAnchors[10] identity/style expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-list\",\"ros-cascade\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-options-section\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"0px\"}"
+      ]
+    },
+    {
+      "key": "compact:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1792, received 1824",
+        "visibleInteractiveCount expected 53, received 54",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "compact:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1312, received 1344",
+        "visibleInteractiveCount expected 39, received 40",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "desktop:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 49, received 48",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[7].rect4.width expected 288, received 276 (tolerance 8px)",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1792, received 1824",
+        "visibleInteractiveCount expected 53, received 54",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1312, received 1344",
+        "visibleInteractiveCount expected 39, received 40",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "mobile:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1440, received 1248",
+        "visibleInteractiveCount expected 46, received 29",
+        "visualAnchors count expected 48, received 36"
+      ]
+    },
+    {
+      "key": "mobile:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 960, received 800",
+        "visibleInteractiveCount expected 32, received 15",
+        "visualAnchors count expected 48, received 32"
+      ]
+    },
+    {
+      "key": "short:/app/alerts",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/bar",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 49, received 48",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)"
+      ]
+    },
+    {
+      "key": "short:/app/floor",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/kitchen",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/overview",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1792, received 1824",
+        "visibleInteractiveCount expected 53, received 54",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "short:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1312, received 1344",
+        "visibleInteractiveCount expected 39, received 40",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 49, received 48",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[9].rect4.y expected 316, received 252 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 284, received 296 (tolerance 8px)",
+        "visualAnchors[10] identity/style expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-list\",\"ros-cascade\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-options-section\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"0px\"}"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1760, received 1792",
+        "visibleInteractiveCount expected 53, received 54",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings/subscription",
+      "differences": [
+        "visibleInteractiveCount expected 39, received 40",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1088, received 768",
+        "visibleInteractiveCount expected 49, received 48",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[9].rect4.y expected 312, received 248 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 284, received 296 (tolerance 8px)",
+        "visualAnchors[10] identity/style expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-list\",\"ros-cascade\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-options-section\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"0px\"}"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1728, received 1536",
+        "visibleInteractiveCount expected 53, received 36",
+        "visualAnchors count expected 48, received 44"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1280, received 1088",
+        "visibleInteractiveCount expected 39, received 22",
+        "visualAnchors count expected 48, received 40"
+      ]
+    },
+    {
+      "key": "wide:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 49, received 48",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[7].rect4.width expected 288, received 276 (tolerance 8px)",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)"
+      ]
+    },
+    {
+      "key": "wide:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1792, received 1824",
+        "visibleInteractiveCount expected 53, received 54",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "wide:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1312, received 1344",
+        "visibleInteractiveCount expected 39, received 40",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    }
+  ],
+  "postFailures": [
+    {
+      "key": "compact:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 48, received 47",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)",
+        "visualAnchors[10] identity/style expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-list\",\"ros-cascade\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-options-section\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"0px\"}"
+      ]
+    },
+    {
+      "key": "compact:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1760, received 1792",
+        "visibleInteractiveCount expected 52, received 53",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "compact:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1280, received 1312",
+        "visibleInteractiveCount expected 38, received 39",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "desktop:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 48, received 47",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[7].rect4.width expected 288, received 276 (tolerance 8px)",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1760, received 1792",
+        "visibleInteractiveCount expected 52, received 53",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "desktop:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1280, received 1312",
+        "visibleInteractiveCount expected 38, received 39",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "mobile:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1440, received 1248",
+        "visibleInteractiveCount expected 45, received 28",
+        "visualAnchors count expected 47, received 35"
+      ]
+    },
+    {
+      "key": "mobile:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 960, received 800",
+        "visibleInteractiveCount expected 31, received 14",
+        "visualAnchors count expected 47, received 31"
+      ]
+    },
+    {
+      "key": "short:/app/alerts",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/bar",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 48, received 47",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)"
+      ]
+    },
+    {
+      "key": "short:/app/floor",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/kitchen",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/overview",
+      "differences": [
+        "visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "short:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1760, received 1792",
+        "visibleInteractiveCount expected 52, received 53",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "short:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1280, received 1312",
+        "visibleInteractiveCount expected 38, received 39",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1088, received 768",
+        "visibleInteractiveCount expected 48, received 47",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[9].rect4.y expected 316, received 252 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 284, received 296 (tolerance 8px)",
+        "visualAnchors[10] identity/style expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-list\",\"ros-cascade\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-options-section\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"0px\"}"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1728, received 1760",
+        "visibleInteractiveCount expected 52, received 53",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "tablet-landscape:/app/settings/subscription",
+      "differences": [
+        "visibleInteractiveCount expected 38, received 39",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1056, received 736",
+        "visibleInteractiveCount expected 48, received 47",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[9].rect4.y expected 312, received 248 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 284, received 296 (tolerance 8px)",
+        "visualAnchors[10] identity/style expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-list\",\"ros-cascade\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"rd-options-section\"],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"0px\"}"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1728, received 1536",
+        "visibleInteractiveCount expected 52, received 35",
+        "visualAnchors count expected 48, received 43"
+      ]
+    },
+    {
+      "key": "tablet-portrait:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1248, received 1056",
+        "visibleInteractiveCount expected 38, received 21",
+        "visualAnchors count expected 48, received 39"
+      ]
+    },
+    {
+      "key": "wide:/app/delivery",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1120, received 800",
+        "visibleInteractiveCount expected 48, received 47",
+        "visibleSectionCount expected 7, received 6",
+        "visualAnchors[7].rect4.width expected 288, received 276 (tolerance 8px)",
+        "visualAnchors[9].rect4.y expected 320, received 256 (tolerance 24px)",
+        "visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px)"
+      ]
+    },
+    {
+      "key": "wide:/app/settings",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1760, received 1792",
+        "visibleInteractiveCount expected 52, received 53",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)",
+        "visualAnchors[42] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgba(32, 28, 24, 0.75)\",\"borderColor\":\"rgba(32, 28, 24, 0.75)\",\"borderRadius\":\"10px\"}",
+        "visualAnchors[43] identity/style expected {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}, received {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgb(250, 248, 243)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgba(40, 32, 24, 0.12)\",\"borderRadius\":\"9px\"}",
+        "visualAnchors[44] identity/style expected {\"tag\":\"input\",\"id\":null,\"classes\":[],\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"color\":\"rgb(32, 28, 24)\",\"borderColor\":\"rgb(32, 28, 24)\",\"borderRadius\":\"0px\"}, received {\"tag\":\"button\",\"id\":null,\"classes\":[\"dloc-save\"],\"backgroundColor\":\"rgb(198, 56, 23)\",\"color\":\"rgb(255, 255, 255)\",\"borderColor\":\"rgb(255, 255, 255)\",\"borderRadius\":\"9px\"}"
+      ]
+    },
+    {
+      "key": "wide:/app/settings/subscription",
+      "differences": [
+        "stableVisibleTextLengthBand expected 1280, received 1312",
+        "visibleInteractiveCount expected 38, received 39",
+        "visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px)"
+      ]
+    }
+  ]
+}

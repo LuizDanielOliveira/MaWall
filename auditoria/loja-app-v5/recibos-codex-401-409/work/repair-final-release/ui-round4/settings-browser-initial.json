@@ -1,0 +1,2002 @@
+[
+  {
+    "subject": "Sua loja",
+    "task": "Fotos e marca",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Fotos e marca",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Fotos e marca",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Fotos e marca",
+    "page": "3",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Fotos e marca",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Fotos e marca",
+    "page": "5",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Tema da loja",
+        "tag": "SELECT"
+      },
+      {
+        "label": "Abrir Personalização",
+        "tag": "A"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Endereço do link",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Prévia da sua loja",
+    "page": "0",
+    "bodyHeight": 830,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Prévia da sua loja",
+    "page": "1",
+    "bodyHeight": 845,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Prévia da sua loja",
+    "page": "2",
+    "bodyHeight": 848,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Prévia da sua loja",
+    "page": "3",
+    "bodyHeight": 843,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Sua loja",
+    "task": "Prévia da sua loja",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Abrir loja",
+        "tag": "A"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Cardápio",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Cardápio",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Detalhe do produto",
+        "tag": "SELECT"
+      },
+      {
+        "label": "Finalização do pedido",
+        "tag": "SELECT"
+      },
+      {
+        "label": "Mostrar nota da loja",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Quantidade mínima de avaliações para mostrar a nota",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Mostrar distância da filial",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Permitir trocar de filial",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Dias para marcar produto como novidade",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Buscar produtos",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 001",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 002",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 003",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 004",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 005",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 006",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 007",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 008",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 009",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 010",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 011",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 012",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 013",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 014",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 015",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 016",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 017",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 018",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 019",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 020",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 021",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 022",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 023",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 024",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 025",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 026",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 027",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 028",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 029",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 030",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 031",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 032",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 033",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 034",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 035",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 036",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 037",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 038",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 039",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 040",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 041",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 042",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 043",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 044",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 045",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 046",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 047",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 048",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 049",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 050",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 051",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 052",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 053",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 054",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 055",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 056",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 057",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 058",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 059",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 060",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 061",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 062",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 063",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 064",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 065",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 066",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 067",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 068",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 069",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 070",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 071",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 072",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 073",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 074",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 075",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 076",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 077",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 078",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 079",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 080",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 081",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 082",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 083",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 084",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 085",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 086",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 087",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 088",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 089",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 090",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 091",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 092",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 093",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 094",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 095",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 096",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 097",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 098",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 099",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Produto de teste 100",
+        "tag": "INPUT"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Banners",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Banners",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Stories",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Stories",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Prévia da sua loja",
+    "page": "0",
+    "bodyHeight": 830,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Prévia da sua loja",
+    "page": "1",
+    "bodyHeight": 845,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Prévia da sua loja",
+    "page": "2",
+    "bodyHeight": 848,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Prévia da sua loja",
+    "page": "3",
+    "bodyHeight": 843,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Vitrine",
+    "task": "Prévia da sua loja",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Abrir loja",
+        "tag": "A"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "3",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "5",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "6",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "7",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "8",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pedidos e horários",
+    "page": "9",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Antecedência mínima, em minutos",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Dias disponíveis para agendar",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Intervalo entre horários, em minutos",
+        "tag": "SELECT"
+      },
+      {
+        "label": "Máximo de pedidos por horário",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Frete grátis a partir de",
+        "tag": "INPUT"
+      },
+      {
+        "label": "Desativar frete grátis automático",
+        "tag": "BUTTON"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pagamento",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pagamento",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Pagamento",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "3",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "5",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "6",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "7",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "8",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "9",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "10",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "11",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "12",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "13",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "14",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "15",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "16",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "17",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "18",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "19",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "20",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "21",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "22",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "23",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "24",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Mesas e QR",
+    "page": "25",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Acompanhamento",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Acompanhamento",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Prévia da sua loja",
+    "page": "0",
+    "bodyHeight": 830,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Prévia da sua loja",
+    "page": "1",
+    "bodyHeight": 845,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Prévia da sua loja",
+    "page": "2",
+    "bodyHeight": 848,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Prévia da sua loja",
+    "page": "3",
+    "bodyHeight": 843,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Atendimento",
+    "task": "Prévia da sua loja",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Abrir loja",
+        "tag": "A"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Cupons",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Cupons",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Cupons",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Cupons",
+    "page": "3",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Cupons",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Cupons",
+    "page": "5",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Cupons",
+    "page": "6",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "3",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "5",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "6",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "7",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Avaliações",
+    "page": "8",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Clube de pontos",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Banner do Clube",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Banner do Clube",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Banner do Clube",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Banner do Clube",
+    "page": "3",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Banner do Clube",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Banner do Clube",
+    "page": "5",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Contas e privacidade",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Contas e privacidade",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Contas e privacidade",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Prévia da sua loja",
+    "page": "0",
+    "bodyHeight": 830,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Prévia da sua loja",
+    "page": "1",
+    "bodyHeight": 845,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Prévia da sua loja",
+    "page": "2",
+    "bodyHeight": 848,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Prévia da sua loja",
+    "page": "3",
+    "bodyHeight": 843,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Promoções e clientes",
+    "task": "Prévia da sua loja",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Abrir loja",
+        "tag": "A"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Link e conferência",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Link e conferência",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "0",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "1",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "2",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "3",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "5",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "6",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "7",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Diagnóstico e proteção",
+    "page": "8",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Prévia da sua loja",
+    "page": "0",
+    "bodyHeight": 830,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Prévia da sua loja",
+    "page": "1",
+    "bodyHeight": 845,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Prévia da sua loja",
+    "page": "2",
+    "bodyHeight": 848,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Prévia da sua loja",
+    "page": "3",
+    "bodyHeight": 843,
+    "documentOverflow": true,
+    "outside": [],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "subject": "Conferir e compartilhar",
+    "task": "Prévia da sua loja",
+    "page": "4",
+    "bodyHeight": 768,
+    "documentOverflow": false,
+    "outside": [
+      {
+        "label": "Abrir loja",
+        "tag": "A"
+      }
+    ],
+    "oversize": "0",
+    "viewport": [
+      1366,
+      768
+    ]
+  }
+]

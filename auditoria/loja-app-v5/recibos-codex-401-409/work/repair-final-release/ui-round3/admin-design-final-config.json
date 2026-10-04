@@ -1,0 +1,19 @@
+{
+  "recordedAt": "2026-10-01T07:09:43Z",
+  "surface": "Authenticated production admin /app/settings/storefront",
+  "branch": "Design",
+  "release": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "customerLoginEnabled": true,
+  "requireCustomerAccountBeforePayment": true,
+  "customerSavedCardsEnabled": true,
+  "writes": ["requireCustomerAccountBeforePayment=true", "customerSavedCardsEnabled=true"],
+  "savedAcknowledgementsObserved": true,
+  "persistedReadback": "Full page reload then Promoções e clientes → Contas e privacidade; all three controls checked",
+  "screenshot": "admin-account-wallet-persisted.png",
+  "cardCreated": false,
+  "paymentCreated": false,
+  "customerAccountCreated": false,
+  "realProviderProof": "PENDING_USER_HANDOFF",
+  "sms": "UNCHANGED_OFF",
+  "billingReactivation": "DEFERRED_BY_USER"
+}

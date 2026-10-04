@@ -1,0 +1,211 @@
+{
+  "preparedAt": "2026-10-01T06:49:54.014Z",
+  "inventoryCapturedAt": "2026-10-01T06:37:38.533Z",
+  "mutations": 0,
+  "candidateCommit": "UNCOMMITTED; ROOT MUST RECORD FINAL REVIEWED SHA",
+  "candidateSourceSchema": {
+    "migrationHead": "20261001005000_customer_persistent_identity",
+    "schemaFingerprint": "sha256:17582674d935604f",
+    "datamodelFingerprint": "sha256:ef4d4a013bd1c83f192af5333c1f63453b41a95b967dc463fbcd119ac2fbbe51",
+    "migrationCount": 292,
+    "sqlChecksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+    "expectedHeadMatches": true,
+    "expectedCountMatches": true,
+    "expectedChecksumMatches": true
+  },
+  "serviceRoster": [
+    {
+      "role": "api",
+      "service": "intelligent-charm",
+      "serviceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "priorDeploymentId": "89eedbac-6999-400e-9346-e1580dc9aab4",
+      "priorSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "configuredContractMatches": true
+    },
+    {
+      "role": "critical",
+      "service": "restaurant-os-worker",
+      "serviceId": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "priorDeploymentId": "f42148c8-9ca7-4e2d-9a11-6a446db1da4d",
+      "priorSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "configuredContractMatches": true
+    },
+    {
+      "role": "kafka-consumer",
+      "service": "restaurant-os-kafka-consumer",
+      "serviceId": "71ea93b4-738c-4037-8254-935104163259",
+      "priorDeploymentId": "82652522-974b-4fd2-87c1-9ac933fd0402",
+      "priorSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "configuredContractMatches": true
+    },
+    {
+      "role": "analytics",
+      "service": "restaurant-os-worker-analytics",
+      "serviceId": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "priorDeploymentId": "ff6de6d4-0f72-4fc8-a384-94b29e887aba",
+      "priorSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "configuredContractMatches": true
+    },
+    {
+      "role": "outbound",
+      "service": "restaurant-os-worker-outbound",
+      "serviceId": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "priorDeploymentId": "10b5c2ba-db78-48b4-b42b-655ef17e4ef9",
+      "priorSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "configuredContractMatches": true
+    },
+    {
+      "role": "web",
+      "service": "MaWall",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "priorDeploymentId": "ea6d7783-2e94-46b3-bb26-55c3dac405f2",
+      "priorSha": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+      "configuredContractMatches": true
+    },
+    {
+      "role": "menu",
+      "service": "storefront",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "priorDeploymentId": "87c7b697-44dc-431d-89d1-40089fb3e955",
+      "priorSha": "658d0955c869b44dd3bd756aebc893a416188da2",
+      "configuredContractMatches": true
+    }
+  ],
+  "currentBackendProof": {
+    "http": 200,
+    "value": {
+      "ok": true,
+      "registryConfigured": true,
+      "members": [
+        {
+          "role": "api",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "migrationHead": "20261001004000_customer_payment_profile",
+          "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+          "stale": null
+        },
+        {
+          "role": "kafka-consumer",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "migrationHead": "20261001004000_customer_payment_profile",
+          "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+          "stale": null
+        },
+        {
+          "role": "analytics",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "migrationHead": "20261001004000_customer_payment_profile",
+          "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+          "stale": null
+        },
+        {
+          "role": "critical",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "migrationHead": "20261001004000_customer_payment_profile",
+          "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+          "stale": null
+        },
+        {
+          "role": "outbound",
+          "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+          "migrationHead": "20261001004000_customer_payment_profile",
+          "schemaFingerprint": "sha256:c3bfe3ae74dc4c83",
+          "stale": null
+        }
+      ]
+    }
+  },
+  "currentPublicDesignCapabilities": {
+    "http": 200,
+    "value": {
+      "capabilities": {
+        "customerLogin": true,
+        "customerPasswordLogin": true,
+        "customerOtpLogin": false,
+        "reviews": true,
+        "loyalty": true,
+        "couponsList": true,
+        "table": false
+      },
+      "checkout": "STEPS",
+      "requireCustomerAccountBeforePayment": null,
+      "card": {
+        "mode": "offered",
+        "provider": "mercadopago",
+        "environment": "production",
+        "publicKeyPresent": true,
+        "threeDSecure": null
+      },
+      "captcha": {
+        "provider": "turnstile",
+        "siteKeyPresent": true
+      },
+      "loyaltyPresent": true,
+      "branchWalletGate": "NOT_EXPOSED_BY_PUBLIC_VITRINE; NO_AUTH_OR_DB_PROBE"
+    }
+  },
+  "configurationBeforeMenuRelease": {
+    "service": "storefront",
+    "key": "STOREFRONT_PUBLIC_ORIGIN",
+    "value": "https://pedir.mawall.com.br",
+    "reason": "Currently absent. The new first-party auth proxy returns 503 until an explicit public origin and upstream are configured.",
+    "upstreamShapeReady": true,
+    "apiAcceptsPrimaryOrigin": true,
+    "accountOriginAlreadyMatchesPrimary": true,
+    "keepRuntimeApiUpstream": "https://intelligent-charm-production-277c.up.railway.app/api",
+    "secondaryRailwayOriginSessionLimitation": "The auth proxy compares Origin with one explicit origin. Authenticate on the primary custom domain; POST session requests from the secondary Railway origin will be refused."
+  },
+  "flags": {
+    "passwordLoginAlreadyConfigured": true,
+    "preservePasswordLogin": true,
+    "preserveOtpLogin": false,
+    "smsCurrentEffective": false,
+    "walletCurrentDeclared": null,
+    "walletCurrentEffective": false,
+    "intendedWalletGlobal": true,
+    "walletBranchGate": "UNOBSERVED: not public and no customer auth or production DB access was performed",
+    "walletCurrentEligibleRegardlessBranch": false,
+    "futureWalletEligibility": [
+      "CUSTOMER_SAVED_CARDS_ENABLED=true authorized globally with skip-deploys",
+      "BranchSettings.publicCustomerSavedCardsEnabled=true only for eligible Design after the migration",
+      "Active account with verified recovery email",
+      "Eligible connected Mercado Pago merchant and matching credential environment",
+      "Real-provider transaction proof remains pending and is reported separately from configuration; no real charge in release tooling"
+    ],
+    "preserveTablePilot": false,
+    "authorizedGlobalWalletTransition": {
+      "key": "CUSTOMER_SAVED_CARDS_ENABLED",
+      "value": "true",
+      "skipDeploys": true,
+      "destinations": [
+        "intelligent-charm",
+        "restaurant-os-worker",
+        "restaurant-os-kafka-consumer",
+        "restaurant-os-worker-analytics",
+        "restaurant-os-worker-outbound"
+      ],
+      "reason": "User authorized enabled saved cards. The pinned migration defaults all branch gates to false; only the eligible Design branch will be enabled after admin verification. Real PSP proof is separate."
+    }
+  },
+  "rollout": [
+    "Finish final frozen local checks and source security snapshot; record the eventual merged release SHA. Every application service targets exactly that SHA.",
+    "Configure storefront STOREFRONT_PUBLIC_ORIGIN=https://pedir.mawall.com.br through the authorized release operation before replacing its runtime. Preserve upstream, CAPTCHA, current HMAC/master keys and their versions; do not rotate secrets in this rollout.",
+    "The frozen 106-file candidate intersects all seven watchPatterns; no RELEASE_TRIGGER marker is required or added. Pause only the two frontend auto-deploys before merge. Observe five automatic backend builds, using guarded exact-SHA deployment only for missing/SKIPPED targets. Do not redeploy exempt infrastructure/cron/homologation services.",
+    "API alone executes prisma migrate deploy. Verify the additive 05000 migration checksum and strict Onda3 ready=true; retain all 292 applied migrations. No manual production SQL is needed for this rollout.",
+    "Four workers use wait-strict Onda3 predeploy until API migration completes, then strict schema at start. Ensure all five backend processes converge on the release SHA, head05000 and schema sha256:17582674d935604f.",
+    "Web and storefront build from the same release SHA. Verify their static /healthz and /version.json manifests. Source inclusion of customer-session-proxy.mjs is covered by the menu Railpack workspace, not a separate Dockerfile copy.",
+    "After backend convergence, use authorized admin settings to verify Design customerLoginEnabled=true, requireCustomerAccountBeforePayment=true and checkout=STEPS. Enable customerSavedCardsEnabled for Design if its connected merchant is eligible; other branches retain false by migration default. This inventory did not read or write private branch settings or certify a real PSP charge.",
+    "Re-read the public Design vitrine: customerPasswordLogin=true, customerOtpLogin=false, requireCustomerAccountBeforePayment=true, checkout=STEPS, CAPTCHA present. Do not treat /health/version featureFlags passwordLogin alone as authoritative for effective login.",
+    "Browser proof on the primary custom domain must show first-party refresh/CSRF cookies marked Secure and HttpOnly, short access bearer refresh, persistent signed-in account on return, explicit logout revocation, mandatory phone/password account before payment and branch CRM linkage. This remains authenticated production acceptance work; this helper performed no signup/login.",
+    "Require the five backend fleet members and both frontend manifests to agree on the final SHA. Update the release watchdog roster for the whole release; the prior round2 partial roster must not certify this round.",
+    "Preserve SMS and table pilot unchanged. Wallet global activation is authorized and gated per branch; keep the real-card, 3DS, vault recovery and provider proof explicitly pending until performed with the user.",
+    "If frontend rollback is needed, keep the additive schema and privacy/session-safe backend compatible. Do not drop migration05000, erase credentials, revert to an old retention executor or rotate keys as a rollback shortcut."
+  ],
+  "knownObservationLimits": [
+    "CLI latest/active deployment metadata and live fleet/version proof establish deployed identity, not a direct production _prisma_migrations checksum query.",
+    "Live backend exposes head04000, not round3 head05000; local disposable PostgreSQL strict292/checksum proof is separate.",
+    "/health/version recomputes capabilities from CONFIG_FINGERPRINT_KEYS, which omit the CAPTCHA secret triplet. Its password-login false differs from configured true and public Design capability true; no source change was made here.",
+    "Branch wallet gate and account recovery state were not inspected via private endpoints. Global wallet is absent and therefore disabled, so wallet is not currently eligible.",
+    "No production DB, payment, signup, login, notification, credential rotation, deployment or configuration mutation was performed by the inventory helper."
+  ]
+}

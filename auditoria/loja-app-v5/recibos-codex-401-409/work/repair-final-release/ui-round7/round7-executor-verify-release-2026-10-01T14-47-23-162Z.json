@@ -1,0 +1,167 @@
+{
+  "operation": "verify-release",
+  "target": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "startedAt": "2026-10-01T14:47:23.162Z",
+  "mutations": 0,
+  "secretsEmitted": false,
+  "actions": [],
+  "status": "WHOLE_SEVEN_STRICT293_RUNTIME_PASS",
+  "sourceFreeze": {
+    "count": 9,
+    "snapshotDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1",
+    "schema": {
+      "migrationHead": "20261001010000_loyalty_teaser_presentation",
+      "schemaFingerprint": "sha256:d15736d98c1dd728",
+      "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+      "migrationCount": 293
+    }
+  },
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "id": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "manifest": "api",
+      "deploymentId": "de07c201-d4e0-4d5d-8527-47043685f1aa",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T14:14:53.255Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker",
+      "id": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "manifest": "worker",
+      "deploymentId": "d103a3cf-8f14-4594-8b95-756e5773aa67",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T14:14:53.606Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "id": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "manifest": "worker-outbound",
+      "deploymentId": "d2f9be62-aa3a-4632-a2f5-ace044cf9cd3",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T14:14:53.255Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "id": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "manifest": "worker-analytics",
+      "deploymentId": "a8a4644e-8f21-4b9c-bf84-00b78b3b6c74",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T14:14:53.256Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "id": "71ea93b4-738c-4037-8254-935104163259",
+      "manifest": "kafka-consumer",
+      "deploymentId": "fce11d38-cda0-4e03-903e-e42f171185fc",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T14:14:53.254Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "storefront",
+      "id": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "manifest": "menu",
+      "deploymentId": "7422d3ce-ddfe-4c41-be48-5016bee0f1f1",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T14:35:03.632Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    },
+    {
+      "name": "MaWall",
+      "id": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "manifest": "web",
+      "deploymentId": "d0969510-81d3-4dfd-ba36-4e66ef0f932b",
+      "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-01T14:41:55.432Z",
+      "metadataState": "FULLY_DECLARED",
+      "activePredecessorContractVerified": true,
+      "targetSuccess": true
+    }
+  ],
+  "fleet": {
+    "ok": true,
+    "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+    "expected": [
+      "api",
+      "worker-critical",
+      "worker-outbound",
+      "worker-analytics",
+      "kafka-consumer"
+    ],
+    "members": [
+      {
+        "component": "api",
+        "role": "api",
+        "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T14:19:31.029Z",
+        "seenAt": "2026-10-01T14:48:31.322Z"
+      },
+      {
+        "component": "kafka-consumer",
+        "role": "kafka",
+        "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T14:19:16.075Z",
+        "seenAt": "2026-10-01T14:48:46.355Z"
+      },
+      {
+        "component": "worker-analytics",
+        "role": "analytics",
+        "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T14:26:12.631Z",
+        "seenAt": "2026-10-01T14:48:42.940Z"
+      },
+      {
+        "component": "worker-critical",
+        "role": "critical",
+        "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T14:26:32.752Z",
+        "seenAt": "2026-10-01T14:48:32.993Z"
+      },
+      {
+        "component": "worker-outbound",
+        "role": "outbound",
+        "commit": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+        "migrationHead": "20261001010000_loyalty_teaser_presentation",
+        "schemaFingerprint": "sha256:d15736d98c1dd728",
+        "startedAt": "2026-10-01T14:24:32.411Z",
+        "seenAt": "2026-10-01T14:48:32.632Z"
+      }
+    ],
+    "capturedAt": "2026-10-01T14:48:49.687Z"
+  },
+  "wholeSevenVerifiedAt": "2026-10-01T14:48:50.138Z",
+  "finishedAt": "2026-10-01T14:48:50.138Z",
+  "closedTraceStage": "READ_PUBLIC_VERSION"
+}

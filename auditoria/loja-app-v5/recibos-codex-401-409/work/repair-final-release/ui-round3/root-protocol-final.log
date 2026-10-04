@@ -1,0 +1,226 @@
+TAP version 13
+# Subtest: only customer cookie families and bounded values cross the bridge
+ok 1 - only customer cookie families and bounded values cross the bridge
+  ---
+  duration_ms: 4.8007
+  type: 'test'
+  ...
+# Subtest: untrusted clients cannot choose quota identity through XFF or X-Real-IP
+ok 2 - untrusted clients cannot choose quota identity through XFF or X-Real-IP
+  ---
+  duration_ms: 5.5148
+  type: 'test'
+  ...
+# Subtest: route, origin, method, JSON, size and redirect boundaries precede upstream side effects
+ok 3 - route, origin, method, JSON, size and redirect boundaries precede upstream side effects
+  ---
+  duration_ms: 100.1983
+  type: 'test'
+  ...
+# Subtest: invalid upstream credentials/scheme fail before listening
+ok 4 - invalid upstream credentials/scheme fail before listening
+  ---
+  duration_ms: 0.8382
+  type: 'test'
+  ...
+# Subtest: upstream redirects, non-JSON and oversized declared responses are refused before cookies cross
+ok 5 - upstream redirects, non-JSON and oversized declared responses are refused before cookies cross
+  ---
+  duration_ms: 29.395
+  type: 'test'
+  ...
+# Subtest: chunked upstream response is cancelled at 64 KiB without collecting its remaining body
+ok 6 - chunked upstream response is cancelled at 64 KiB without collecting its remaining body
+  ---
+  duration_ms: 15.9408
+  type: 'test'
+  ...
+# Subtest: os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+ok 7 - os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+  ---
+  duration_ms: 8.1741
+  type: 'test'
+  ...
+# Subtest: os dez arquivos congelados do trilho tem exatamente o hash aprovado
+ok 8 - os dez arquivos congelados do trilho tem exatamente o hash aprovado
+  ---
+  duration_ms: 11.0212
+  type: 'test'
+  ...
+# Subtest: App.tsx importa cada simbolo congelado da origem congelada, e so dela
+ok 9 - App.tsx importa cada simbolo congelado da origem congelada, e so dela
+  ---
+  duration_ms: 26.9421
+  type: 'test'
+  ...
+# Subtest: os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+ok 10 - os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+  ---
+  duration_ms: 10.0745
+  type: 'test'
+  ...
+# Subtest: nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+ok 11 - nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+  ---
+  duration_ms: 5.0186
+  type: 'test'
+  ...
+# Subtest: a extracao por marcadores nao depende do fim de linha do clone
+ok 12 - a extracao por marcadores nao depende do fim de linha do clone
+  ---
+  duration_ms: 2.8746
+  type: 'test'
+  ...
+# Subtest: OTP requests never create a session; private reads use only the verified Bearer and no cache
+ok 13 - OTP requests never create a session; private reads use only the verified Bearer and no cache
+  ---
+  duration_ms: 35.6972
+  type: 'test'
+  ...
+# Subtest: account recovery keeps canonical bytes and rejects missing/different identity without guest fallback
+ok 14 - account recovery keeps canonical bytes and rejects missing/different identity without guest fallback
+  ---
+  duration_ms: 14.9332
+  type: 'test'
+  ...
+# Subtest: TABLE recovery requires both the original QR context and account; anonymous TABLE stays anonymous
+ok 15 - TABLE recovery requires both the original QR context and account; anonymous TABLE stays anonymous
+  ---
+  duration_ms: 6.7514
+  type: 'test'
+  ...
+# Subtest: malformed account data fails at the boundary instead of rendering an invalid identity/date
+ok 16 - malformed account data fails at the boundary instead of rendering an invalid identity/date
+  ---
+  duration_ms: 0.7111
+  type: 'test'
+  ...
+# Subtest: authenticated history accepts legacy read-only rows and projects only bounded repeatable item choices
+ok 17 - authenticated history accepts legacy read-only rows and projects only bounded repeatable item choices
+  ---
+  duration_ms: 0.8546
+  type: 'test'
+  ...
+# Subtest: persistent logout HTTP 401 never claims revocation of a surviving HttpOnly cookie
+ok 18 - persistent logout HTTP 401 never claims revocation of a surviving HttpOnly cookie
+  ---
+  duration_ms: 171.0779
+  type: 'test'
+  ...
+# Subtest: persistent logout HTTP 403 never claims revocation of a surviving HttpOnly cookie
+ok 19 - persistent logout HTTP 403 never claims revocation of a surviving HttpOnly cookie
+  ---
+  duration_ms: 69.9924
+  type: 'test'
+  ...
+# Subtest: a successful logout wins over an already pending persistent refresh
+ok 20 - a successful logout wins over an already pending persistent refresh
+  ---
+  duration_ms: 48.3427
+  type: 'test'
+  ...
+# Subtest: a reopened browser restores from scoped cookie without a stored access token or profile
+ok 21 - a reopened browser restores from scoped cookie without a stored access token or profile
+  ---
+  duration_ms: 199.0257
+  type: 'test'
+  ...
+# Subtest: key rotation restores only from public verification scopes and logout revokes cookie authority
+ok 22 - key rotation restores only from public verification scopes and logout revokes cookie authority
+  ---
+  duration_ms: 77.5144
+  type: 'test'
+  ...
+# Subtest: disabled account performs no private request and a phone profile never becomes authenticated
+ok 23 - disabled account performs no private request and a phone profile never becomes authenticated
+  ---
+  duration_ms: 45.8149
+  type: 'test'
+  ...
+# Subtest: reload validates the opaque proof with me; a revoked session is cleared instead of locally accepted
+ok 24 - reload validates the opaque proof with me; a revoked session is cleared instead of locally accepted
+  ---
+  duration_ms: 62.5798
+  type: 'test'
+  ...
+# Subtest: late restore cannot overwrite a fresh login or resurrect a cleared session
+ok 25 - late restore cannot overwrite a fresh login or resurrect a cleared session
+  ---
+  duration_ms: 32.5442
+  type: 'test'
+  ...
+# Subtest: logout revokes before clearing local proof and cannot clear a newer login
+ok 26 - logout revokes before clearing local proof and cannot clear a newer login
+  ---
+  duration_ms: 29.5768
+  type: 'test'
+  ...
+# Subtest: changing tenant cannot render the previous private account while restoring the next scope
+ok 27 - changing tenant cannot render the previous private account while restoring the next scope
+  ---
+  duration_ms: 46.8299
+  type: 'test'
+  ...
+# Subtest: logout clears an already revoked proof but a network failure keeps the recoverable session
+ok 28 - logout clears an already revoked proof but a network failure keeps the recoverable session
+  ---
+  duration_ms: 63.2418
+  type: 'test'
+  ...
+# Subtest: failed restoration stays blocked until retry succeeds or visitor is explicitly chosen
+ok 29 - failed restoration stays blocked until retry succeeds or visitor is explicitly chosen
+  ---
+  duration_ms: 47
+  type: 'test'
+  ...
+# Subtest: an expired order session keeps its explicit decision after reload without storing private data
+ok 30 - an expired order session keeps its explicit decision after reload without storing private data
+  ---
+  duration_ms: 45.9872
+  type: 'test'
+  ...
+# Subtest: a versao do aviso e uma data, no formato que o servidor aceita
+ok 31 - a versao do aviso e uma data, no formato que o servidor aceita
+  ---
+  duration_ms: 1.4653
+  type: 'test'
+  ...
+# Subtest: o controlador e o restaurante, com nome e endereco do perfil publico
+ok 32 - o controlador e o restaurante, com nome e endereco do perfil publico
+  ---
+  duration_ms: 1.2869
+  type: 'test'
+  ...
+# Subtest: perfil ainda carregando nao vira controlador inventado
+ok 33 - perfil ainda carregando nao vira controlador inventado
+  ---
+  duration_ms: 0.3459
+  type: 'test'
+  ...
+# Subtest: endereco e telefone ausentes nao viram string vazia no aviso
+ok 34 - endereco e telefone ausentes nao viram string vazia no aviso
+  ---
+  duration_ms: 0.2591
+  type: 'test'
+  ...
+# Subtest: o aviso responde as quatro perguntas e termina na versao
+ok 35 - o aviso responde as quatro perguntas e termina na versao
+  ---
+  duration_ms: 0.5011
+  type: 'test'
+  ...
+# Subtest: sem telefone publicado, o canal do titular ainda existe na frase
+ok 36 - sem telefone publicado, o canal do titular ainda existe na frase
+  ---
+  duration_ms: 0.5539
+  type: 'test'
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3717.5876

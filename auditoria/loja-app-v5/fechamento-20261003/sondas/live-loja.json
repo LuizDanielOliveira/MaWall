@@ -1,0 +1,1232 @@
+{
+  "startedAt": "2026-10-03T22:37:37.208Z",
+  "url": "https://pedir.mawall.com.br/pedir/design",
+  "runs": [
+    {
+      "width": 360,
+      "scheme": "light",
+      "blocked": [
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20"
+      ],
+      "consoleErrors": [
+        "[log:security] The Content-Security-Policy directive 'object-src' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon? https://pedir.mawall.com.br/pedir/design",
+        "[log:security] The Content-Security-Policy directive 'object-src' contains the keyword 'none' alongside with other source expressions. The keyword 'none' must be the only source expression in the directive value, otherwise it is ignored. https://pedir.mawall.com.br/pedir/design",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/abn.statInfo?tm=2026-10-03T22%3A37%3A39.018Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/abn.statInfo?tm=2026-10-03T22%3A37%3A39.038Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A44.171Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A44.173Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A46.123Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A46.124Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A47.633Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A47.635Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A49.910Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A49.912Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A52.227Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=2026-10-03T22%3A37%3A52.228Z&second=true"
+      ],
+      "exceptions": [],
+      "failedRequests": [
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/23C6886A-C7BD-44F9-84D3-E4C4D39D823D/to/wsm.onHashChange?tm=20"
+      ],
+      "http4xx5xx": [],
+      "requests": 70,
+      "mpSecurityOnHome": false,
+      "surfaces": [
+        {
+          "name": "home-boas-vindas",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": true,
+            "termsLines": 1,
+            "termsText": "mínimo R$ 20,00 · até 31/10",
+            "panelH": 446
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-home-boas-vindas-360-light.png"
+        },
+        {
+          "name": "home",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+              "lines": 2
+            }
+          ],
+          "shot": "live-home-360-light.png"
+        },
+        {
+          "name": "home-rolada-50",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-50-360-light.png"
+        },
+        {
+          "name": "home-rolada-100",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-100-360-light.png"
+        },
+        {
+          "name": "produto",
+          "facts": {
+            "url": "/pedir/design/produto/7664df2b-d43c-4fe1-a94a-8e9526590f18",
+            "h1": "Cerveja lata 350ml",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p> \"Foto 1 de 3\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-produto-360-light.png"
+        },
+        {
+          "name": "aba-pedidos",
+          "facts": {
+            "url": "/pedir/design/pedidos",
+            "h1": "Pedidos",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-aba-pedidos-360-light.png"
+        },
+        {
+          "name": "aba-cupons",
+          "facts": {
+            "url": "/pedir/design/cupons",
+            "h1": "Cupons",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-cupons@360/light: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"BEMVINDO10\"",
+            "aba-cupons@360/light: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"10DO10\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-cupons-360-light.png"
+        },
+        {
+          "name": "aba-conta",
+          "facts": {
+            "url": "/pedir/design/conta",
+            "h1": "Minha conta",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-conta@360/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus endereçosVocê ainda não salvou um endereço neste aparel\"",
+            "aba-conta@360/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Formas de pagamentoEscolha a cada pedido\"",
+            "aba-conta@360/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Avisos da lojaNeste navegador\"",
+            "aba-conta@360/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Ajuda e contatoFale com a loja\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-conta-360-light.png"
+        }
+      ],
+      "homeReady": true,
+      "welcomeAppeared": true,
+      "cspMetaInBrowser": "re.com; base-uri 'none'; form-action 'none'; object-src 'none' child-src https://me.kis.v2.scr.kaspersky-labs.com wss://me.kis.v2.scr.kaspersky-labs.com 'self';",
+      "tabs": [
+        "Cardápio",
+        "Pedidos",
+        "Cupons",
+        "Conta"
+      ],
+      "finishedAt": "2026-10-03T22:37:54.470Z"
+    },
+    {
+      "width": 360,
+      "scheme": "dark",
+      "blocked": [
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20"
+      ],
+      "consoleErrors": [
+        "[log:security] The Content-Security-Policy directive 'object-src' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon? https://pedir.mawall.com.br/pedir/design",
+        "[log:security] The Content-Security-Policy directive 'object-src' contains the keyword 'none' alongside with other source expressions. The keyword 'none' must be the only source expression in the directive value, otherwise it is ignored. https://pedir.mawall.com.br/pedir/design",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/abn.statInfo?tm=2026-10-03T22%3A37%3A57.880Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/abn.statInfo?tm=2026-10-03T22%3A37%3A57.914Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A02.811Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A02.813Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A04.774Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A04.776Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A06.288Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A06.290Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A08.555Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A08.557Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A10.861Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A10.862Z&second=true"
+      ],
+      "exceptions": [],
+      "failedRequests": [
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/55227B96-CE0D-4F7D-B286-11AAB239274D/to/wsm.onHashChange?tm=20"
+      ],
+      "http4xx5xx": [],
+      "requests": 70,
+      "mpSecurityOnHome": false,
+      "surfaces": [
+        {
+          "name": "home-boas-vindas",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": true,
+            "termsLines": 1,
+            "termsText": "mínimo R$ 20,00 · até 31/10",
+            "panelH": 446
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-home-boas-vindas-360-dark.png"
+        },
+        {
+          "name": "home",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+              "lines": 2
+            }
+          ],
+          "shot": "live-home-360-dark.png"
+        },
+        {
+          "name": "home-rolada-50",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-50-360-dark.png"
+        },
+        {
+          "name": "home-rolada-100",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-100-360-dark.png"
+        },
+        {
+          "name": "produto",
+          "facts": {
+            "url": "/pedir/design/produto/7664df2b-d43c-4fe1-a94a-8e9526590f18",
+            "h1": "Cerveja lata 350ml",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p> \"Foto 1 de 3\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-produto-360-dark.png"
+        },
+        {
+          "name": "aba-pedidos",
+          "facts": {
+            "url": "/pedir/design/pedidos",
+            "h1": "Pedidos",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-aba-pedidos-360-dark.png"
+        },
+        {
+          "name": "aba-cupons",
+          "facts": {
+            "url": "/pedir/design/cupons",
+            "h1": "Cupons",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-cupons@360/dark: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"BEMVINDO10\"",
+            "aba-cupons@360/dark: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"10DO10\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-cupons-360-dark.png"
+        },
+        {
+          "name": "aba-conta",
+          "facts": {
+            "url": "/pedir/design/conta",
+            "h1": "Minha conta",
+            "scrollWidth": 360,
+            "clientWidth": 360,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-conta@360/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus endereçosVocê ainda não salvou um endereço neste aparel\"",
+            "aba-conta@360/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Formas de pagamentoEscolha a cada pedido\"",
+            "aba-conta@360/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Avisos da lojaNeste navegador\"",
+            "aba-conta@360/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Ajuda e contatoFale com a loja\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-conta-360-dark.png"
+        }
+      ],
+      "homeReady": true,
+      "welcomeAppeared": true,
+      "cspMetaInBrowser": "re.com; base-uri 'none'; form-action 'none'; object-src 'none' child-src https://me.kis.v2.scr.kaspersky-labs.com wss://me.kis.v2.scr.kaspersky-labs.com 'self';",
+      "tabs": [
+        "Cardápio",
+        "Pedidos",
+        "Cupons",
+        "Conta"
+      ],
+      "finishedAt": "2026-10-03T22:38:13.091Z"
+    },
+    {
+      "width": 390,
+      "scheme": "light",
+      "blocked": [
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20"
+      ],
+      "consoleErrors": [
+        "[log:security] The Content-Security-Policy directive 'object-src' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon? https://pedir.mawall.com.br/pedir/design",
+        "[log:security] The Content-Security-Policy directive 'object-src' contains the keyword 'none' alongside with other source expressions. The keyword 'none' must be the only source expression in the directive value, otherwise it is ignored. https://pedir.mawall.com.br/pedir/design",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/abn.statInfo?tm=2026-10-03T22%3A38%3A16.498Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/abn.statInfo?tm=2026-10-03T22%3A38%3A16.530Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A21.528Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A21.530Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A23.491Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A23.492Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A25.006Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A25.007Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A27.272Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A27.274Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A29.583Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A29.585Z&second=true"
+      ],
+      "exceptions": [],
+      "failedRequests": [
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/3BC7FA01-BC55-4395-9999-015027300CD6/to/wsm.onHashChange?tm=20"
+      ],
+      "http4xx5xx": [],
+      "requests": 70,
+      "mpSecurityOnHome": false,
+      "surfaces": [
+        {
+          "name": "home-boas-vindas",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": true,
+            "termsLines": 1,
+            "termsText": "mínimo R$ 20,00 · até 31/10",
+            "panelH": 449
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-home-boas-vindas-390-light.png"
+        },
+        {
+          "name": "home",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+              "lines": 2
+            }
+          ],
+          "shot": "live-home-390-light.png"
+        },
+        {
+          "name": "home-rolada-50",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-50-390-light.png"
+        },
+        {
+          "name": "home-rolada-100",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-100-390-light.png"
+        },
+        {
+          "name": "produto",
+          "facts": {
+            "url": "/pedir/design/produto/7664df2b-d43c-4fe1-a94a-8e9526590f18",
+            "h1": "Cerveja lata 350ml",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p> \"Foto 1 de 3\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-produto-390-light.png"
+        },
+        {
+          "name": "aba-pedidos",
+          "facts": {
+            "url": "/pedir/design/pedidos",
+            "h1": "Pedidos",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-aba-pedidos-390-light.png"
+        },
+        {
+          "name": "aba-cupons",
+          "facts": {
+            "url": "/pedir/design/cupons",
+            "h1": "Cupons",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-cupons@390/light: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"BEMVINDO10\"",
+            "aba-cupons@390/light: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"10DO10\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-cupons-390-light.png"
+        },
+        {
+          "name": "aba-conta",
+          "facts": {
+            "url": "/pedir/design/conta",
+            "h1": "Minha conta",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-conta@390/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus endereçosVocê ainda não salvou um endereço neste aparel\"",
+            "aba-conta@390/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Formas de pagamentoEscolha a cada pedido\"",
+            "aba-conta@390/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Avisos da lojaNeste navegador\"",
+            "aba-conta@390/light: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Ajuda e contatoFale com a loja\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-conta-390-light.png"
+        }
+      ],
+      "homeReady": true,
+      "welcomeAppeared": true,
+      "cspMetaInBrowser": "re.com; base-uri 'none'; form-action 'none'; object-src 'none' child-src https://me.kis.v2.scr.kaspersky-labs.com wss://me.kis.v2.scr.kaspersky-labs.com 'self';",
+      "tabs": [
+        "Cardápio",
+        "Pedidos",
+        "Cupons",
+        "Conta"
+      ],
+      "finishedAt": "2026-10-03T22:38:31.824Z"
+    },
+    {
+      "width": 390,
+      "scheme": "dark",
+      "blocked": [
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/abn.statInfo?tm=2026-1",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "POST https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20"
+      ],
+      "consoleErrors": [
+        "[log:security] The Content-Security-Policy directive 'object-src' contains 'child-src' as a source expression. Did you want to add it as a directive and forget a semicolon? https://pedir.mawall.com.br/pedir/design",
+        "[log:security] The Content-Security-Policy directive 'object-src' contains the keyword 'none' alongside with other source expressions. The keyword 'none' must be the only source expression in the directive value, otherwise it is ignored. https://pedir.mawall.com.br/pedir/design",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/abn.statInfo?tm=2026-10-03T22%3A38%3A35.234Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/abn.statInfo?tm=2026-10-03T22%3A38%3A35.275Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A40.496Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A40.497Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A42.452Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A42.454Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A43.968Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A43.969Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A46.245Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A46.247Z&second=true",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A48.556Z",
+        "[log:network] Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=2026-10-03T22%3A38%3A48.558Z&second=true"
+      ],
+      "exceptions": [],
+      "failedRequests": [
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/abn.statInfo?tm=2026-1",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20",
+        "net::ERR_BLOCKED_BY_CLIENT.Inspector inspector https://me.kis.v2.scr.kaspersky-labs.com/5E9C9928-AC25-4648-AF72-CC6395E07F9B/E592FA2F-35CD-4486-A41E-98842E68BAE8/to/wsm.onHashChange?tm=20"
+      ],
+      "http4xx5xx": [],
+      "requests": 70,
+      "mpSecurityOnHome": false,
+      "surfaces": [
+        {
+          "name": "home-boas-vindas",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": true,
+            "termsLines": 1,
+            "termsText": "mínimo R$ 20,00 · até 31/10",
+            "panelH": 449
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-welcome__terms> \"mínimo R$ 20,00 · até 31/10\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-home-boas-vindas-390-dark.png"
+        },
+        {
+          "name": "home",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p.shop-field__hint.shop-fulfillment__note--compact> \"Rua Francisco Furlan 111, Sorocaba - São Paulo\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<div.shop-home-aviso> \"Clube: cada R$ 1 vira 1 ponto\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"CUPOM BEMVINDO10\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"30% OFF no primeiro pedido\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Use BEMVINDO10 em pedidos a partir de R$ 20\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<span.shop-banner__eyebrow> \"SABOR DA CASA\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<strong> \"Traíra na brasa\"",
+              "lines": 1
+            },
+            {
+              "kind": "message",
+              "element": "<span> \"Na grelha, com farofa de manteiga e vinagrete da casa\"",
+              "lines": 2
+            },
+            {
+              "kind": "message",
+              "element": "<p.shop-club-teaser__description> \"Peça e troque seus pontos por recompensas.\"",
+              "lines": 2
+            }
+          ],
+          "shot": "live-home-390-dark.png"
+        },
+        {
+          "name": "home-rolada-50",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-50-390-dark.png"
+        },
+        {
+          "name": "home-rolada-100",
+          "facts": {
+            "url": "/pedir/design",
+            "h1": "Design",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-home-rolada-100-390-dark.png"
+        },
+        {
+          "name": "produto",
+          "facts": {
+            "url": "/pedir/design/produto/7664df2b-d43c-4fe1-a94a-8e9526590f18",
+            "h1": "Cerveja lata 350ml",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [
+            {
+              "kind": "message",
+              "element": "<p> \"Foto 1 de 3\"",
+              "lines": 1
+            }
+          ],
+          "shot": "live-produto-390-dark.png"
+        },
+        {
+          "name": "aba-pedidos",
+          "facts": {
+            "url": "/pedir/design/pedidos",
+            "h1": "Pedidos",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [],
+          "measuredMessages": [],
+          "shot": "live-aba-pedidos-390-dark.png"
+        },
+        {
+          "name": "aba-cupons",
+          "facts": {
+            "url": "/pedir/design/cupons",
+            "h1": "Cupons",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-cupons@390/dark: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"BEMVINDO10\"",
+            "aba-cupons@390/dark: texto a 4 px da borda do botao (minimo 8): <button.shop-coupons__details-toggle> \"10DO10\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-cupons-390-dark.png"
+        },
+        {
+          "name": "aba-conta",
+          "facts": {
+            "url": "/pedir/design/conta",
+            "h1": "Minha conta",
+            "scrollWidth": 390,
+            "clientWidth": 390,
+            "naMesa": [],
+            "welcomeOpen": false,
+            "termsLines": null,
+            "termsText": null,
+            "panelH": null
+          },
+          "violations": [
+            "aba-conta@390/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Meus endereçosVocê ainda não salvou um endereço neste aparel\"",
+            "aba-conta@390/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Formas de pagamentoEscolha a cada pedido\"",
+            "aba-conta@390/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Avisos da lojaNeste navegador\"",
+            "aba-conta@390/dark: texto a 0 px da borda do botao (minimo 8): <button.shop-account__row> \"Ajuda e contatoFale com a loja\""
+          ],
+          "measuredMessages": [],
+          "shot": "live-aba-conta-390-dark.png"
+        }
+      ],
+      "homeReady": true,
+      "welcomeAppeared": true,
+      "cspMetaInBrowser": "re.com; base-uri 'none'; form-action 'none'; object-src 'none' child-src https://me.kis.v2.scr.kaspersky-labs.com wss://me.kis.v2.scr.kaspersky-labs.com 'self';",
+      "tabs": [
+        "Cardápio",
+        "Pedidos",
+        "Cupons",
+        "Conta"
+      ],
+      "finishedAt": "2026-10-03T22:38:50.819Z"
+    }
+  ],
+  "browser": "Edg/154.0.4258.53",
+  "finishedAt": "2026-10-03T22:38:52.588Z"
+}

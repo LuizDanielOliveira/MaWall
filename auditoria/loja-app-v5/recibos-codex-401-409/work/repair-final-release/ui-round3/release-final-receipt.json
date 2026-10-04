@@ -1,0 +1,154 @@
+{
+  "recordedAt": "2026-10-01T07:18:29.260Z",
+  "release": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "pullRequest": "https://github.com/LuizDanielOliveira/MaWall/pull/405",
+  "publication": "PASS",
+  "fullRealCustomerProviderAcceptance": "PENDING_USER_HANDOFF_AND_DEVICE_PROOF",
+  "origin": "https://pedir.mawall.com.br/pedir/design",
+  "checkout": {
+    "repo": "C:/Users/Luiz/Documents/GitHub/MaWall",
+    "branch": "feat/loja-app-v5",
+    "head": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+    "remoteMainVerified": true,
+    "trackedClean": true,
+    "unrelatedUntrackedPreservedAtSourceProof": 349
+  },
+  "production": {
+    "services": [
+      {
+        "name": "intelligent-charm",
+        "deploymentId": "7b5bf25b-b36c-48cb-991f-a487bba9c779",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "status": "SUCCESS"
+      },
+      {
+        "name": "restaurant-os-worker",
+        "deploymentId": "08c3b328-de4f-47dc-8b6a-8e2937962630",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "status": "SUCCESS"
+      },
+      {
+        "name": "restaurant-os-worker-outbound",
+        "deploymentId": "2d32bb46-c931-4311-bb89-ef89f0d3f3e4",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "status": "SUCCESS"
+      },
+      {
+        "name": "restaurant-os-worker-analytics",
+        "deploymentId": "bb2dd30c-eb1e-4e0b-9dec-a513e351f9a9",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "status": "SUCCESS"
+      },
+      {
+        "name": "restaurant-os-kafka-consumer",
+        "deploymentId": "aa0e2c10-220f-4975-a1ca-d33c15db1470",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "status": "SUCCESS"
+      },
+      {
+        "name": "storefront",
+        "deploymentId": "27f8d3d7-d38d-48c9-8167-f17f4e08f22e",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "status": "SUCCESS"
+      },
+      {
+        "name": "MaWall",
+        "deploymentId": "bf6a16c1-7064-4759-b712-e27a39fd0b5d",
+        "commit": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+        "status": "SUCCESS"
+      }
+    ],
+    "strictMigrationCount": 292,
+    "strictMigrationHead": "20261001005000_customer_persistent_identity",
+    "requiredChecksumsConfirmed": true,
+    "autodeployRestored": true,
+    "watchdog": "PASS_CURRENT_RELEASE_PROBES_OBSERVED",
+    "watchdogObservedAt": "2026-10-01T07:16:39.197Z",
+    "sessionGuards": "6/6 PASS"
+  },
+  "design": {
+    "customerLoginEnabled": true,
+    "requireAccountBeforePayment": true,
+    "signupFields": [
+      "phone",
+      "password"
+    ],
+    "emailRequiredForSignup": false,
+    "smsEnabled": false,
+    "savedCardsBranchEnabled": true,
+    "checkoutVariant": "STEPS",
+    "loyaltyPointsPerReal": 1,
+    "realCardSaved": false,
+    "realPaymentCreated": false
+  },
+  "implemented": [
+    "Persistent server-revocable account session; account phone used canonically in checkout; explicit branch CRM contact",
+    "Account address/history/documents protected from routine inactivity cleanup; explicit erasure and offboarding retained",
+    "Mandatory login between prepared fulfillment and payment; local proof of delivery address save/requote after login",
+    "Consistent orders cards/actions for account and guest; closed-store card/plain controls; original Club 3D artwork",
+    "Card brands, organized front/back/CVV display and input modes; compact non-binding privacy notice",
+    "Saved-card configuration, optional verified-email enrollment and PSP merchant/environment isolation"
+  ],
+  "local": {
+    "backendUnitTests": 282,
+    "postgresTests": 63,
+    "apiTypecheckBuildLint": "PASS",
+    "menuAndWebBuilds": "PASS",
+    "localBrowserJourney": "PASS_SIMULATED_FIXTURE",
+    "auditedFiles": 106,
+    "semgrepAndTrufflehog": "PASS_WITH_CONTROLS",
+    "remoteActionsDispatched": false
+  },
+  "publishedBrowser": {
+    "home": "PASS",
+    "twoFieldSignup": "PASS",
+    "checkoutStep1AndMandatoryAccountGate": "PASS",
+    "existingCartPreserved": true,
+    "authenticatedCustomerSession": "PENDING_USER_LOGIN",
+    "addressAccountSave": "LOCAL_SIMULATION_ONLY",
+    "screenshots": [
+      "published-home-390.png",
+      "published-signup-390.png",
+      "published-checkout-step1-390.png",
+      "published-checkout-login-gate-390.png"
+    ]
+  },
+  "pending": [
+    {
+      "item": "Production customer account creation/sign-in, cookie restore/logout and address save after login",
+      "reason": "No real customer credentials entered; user must complete credential entry; checkout login handoff tab kept open"
+    },
+    {
+      "item": "Real Mercado Pago saved-card enrollment/removal and real 3DS flows",
+      "reason": "Requires customer/card entry by user; no card or charge created"
+    },
+    {
+      "item": "Physical mobile keyboard and measured browser performance trace",
+      "reason": "Physical device not tested; chrome-devtools MCP unavailable"
+    },
+    {
+      "item": "Design billing reactivation",
+      "reason": "Explicitly deferred by user; no bypass performed"
+    }
+  ],
+  "performanceSkill": {
+    "path": "C:/Users/Luiz/.codex/skills/web-perf/SKILL.md",
+    "requiredInstruction": "If unavailable, STOP—the chrome-devtools MCP server isn't configured.",
+    "appliedLimit": "No Core Web Vitals or trace certification"
+  },
+  "evidence": {
+    "runtime": "round3-executor-verify-release-2026-10-01T07-11-32-492Z.json",
+    "schema": "round3-schema-PASS-2026-10-01T07-11-19-347Z.json",
+    "restore": "round3-executor-restore-frontends-2026-10-01T07-12-10-732Z.json",
+    "retag": "round3-executor-retag-watchdog-2026-10-01T07-12-43-528Z.json",
+    "watchdog": "round3-watchdog-readonly-2026-10-01T07-16-46-677Z.json",
+    "guards": "published-session-smoke-2026-10-01T07-12-04-030Z.json",
+    "admin": "admin-design-final-config.json",
+    "publicSettings": "published-design-projection-2026-10-01T07-09-43-428Z.json",
+    "browser": "published-browser-final.json",
+    "backendLocal": "customer-api-final-receipt.json",
+    "source": "security-final4/candidate-merge-final-proof.json",
+    "security": "security-final4/freshness-and-coverage.json",
+    "git": "release-final-git.json"
+  }
+}

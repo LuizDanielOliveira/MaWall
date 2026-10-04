@@ -1,0 +1,39 @@
+MaWall – gaps de handlers, inspeção local complementar
+Data: 2026-10-01
+Checkout: C:\Users\Luiz\Documents\GitHub\MaWall
+HEAD: f394796ffe875050ef45f6826f1adc2f8e7083e2
+Todos os paths abaixo são relativos a restaurant-os/ desse checkout.
+Sem alterações no repo/produção. Pixels e runtime ficam com parent.
+
+H-01 – P2 – Banner SCREEN/coupons perde ação.
+Admin disponibiliza opção coupons em apps/web/src/components/settings/StorefrontCampaignsBlock.tsx:264.
+API aceita SCREEN_TARGETS=['coupons','orders'] em services/api/src/public-store/storefront-vitrine.ts:53.
+Frontend aceita apenas ref==='home'||ref==='orders' em apps/menu/src/state/home-target.ts:15.
+BannerCarousel.tsx:37 resolve ação, :40 renderiza div se null.
+Demonstração da função real com Node v24.16.0 (não versão pinned22, não suite nem browser):
+resolveHomeTarget(shell,'SCREEN','coupons')===null.
+resolveHomeTarget(shell,'SCREEN','orders') retorna function e goTo recebe {step:'orders'}.
+Não se demonstrou que Design possui tal banner.
+
+H-02 – P2 candidato – Voltar do browser difere da seta em checkout STEPS.
+apps/menu/src/screens/CheckoutScreen.tsx:292–297: subpasso em React state e callback.
+:1185: seta da tela decrementa currentStep antes de onBack.
+apps/menu/src/App.tsx:2747–2748: callback somente setCheckoutDraft.
+App.tsx:924–941: browser popstate reconstitui rota e step geral, não stepIndex.
+apps/menu/src/state/checkout-draft.ts:3,19–20,35: memória somente; progresso inicial0.
+Logo navegador usa rota única checkout e não os3subpassos. F5 reinicia stepIndex0.
+Sem prova runtime neste executor; confirmar regra esperada com referência/produção.
+
+Configuração explica variantes:
+HomeContent.tsx:12,17,25: PROMO coloca banner grande antes das modalidades; CAPA usa stories+banner depois.
+ProductScreen.tsx:45: desktop sempre Sheet; mobile respeita PAGE/SHEET.
+CheckoutScreen.tsx:292: STEPS ou SINGLE depende payload.
+BuilderScreen.tsx:18 e state/catalog-draft.ts:19–40: HALF_AND_HALF e grupos válidos necessários; senão produto convencional.
+Não classificar ausência por configuração/capability como falta do componente sem conferir payload.
+
+Limites de executor:
+Host DESKTOP-CBI1TQV confirmado. Ferramentas browser/node_repl ausentes; não houve UI local.
+Library resolveu8refs mas helper oficial falhou Windows os.setxattr, sem pixels inspecionados aqui.
+Parent confirmou UI cloud nos URLs pedir.mawall.com.br/pedir/design e restaurant-os.up.railway.app/app/settings/storefront.
+Não são URLs verificadas por este executor.
+

@@ -1,0 +1,84 @@
+{
+  "round": 6,
+  "status": "LOCAL_FINAL2_VALIDATION_PASS_NOT_DEPLOYED",
+  "generatedAt": "2026-10-01T13:01:20.7825579Z",
+  "supersedes": "menu-removal-local-receipt.json remains historical before repeated-announcement fix",
+  "sourceBase": "7078515e6621347068eb719ffef06ce1af563a75",
+  "node": "22.23.3",
+  "sourceFiles": [
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "bytes": 153497,
+      "sha256": "199b0a7332f6c1146611d22c4753e07e6fb4d1ab8f4c06499f57378d473522ce",
+      "gitBlob": "281e37ca41a2456566827e3b91b27fe93eb3c390"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+      "bytes": 13883,
+      "sha256": "3e940679f1a6dd23539f13751f48a80c66e430e0bbdf0af9a3209441ff02b96c",
+      "gitBlob": "517fc0e607646f9fd89a03ae5bb4fd850969373c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CartLines.tsx",
+      "bytes": 3339,
+      "sha256": "18857a97675dbf6a62b064397b949c14f8d50d27ed7c01a2b8c9f2fa33ce46a3",
+      "gitBlob": "753218bf87f44208aa6c55574a0bccd172cc7d4f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+      "bytes": 8815,
+      "sha256": "8f8da13572b59709b49c0bfe7fec453c63b4ddc7add19bb4cd1c1d64a260818e",
+      "gitBlob": "1a5dccccbcfa971138197c0bd2f2beecb816e512"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+      "bytes": 3963,
+      "sha256": "5063b4bc5e81171d4c5bda60e58812c6816fdb41f9608de6f41ca5b100cc8bac",
+      "gitBlob": "8ccc07bfb05a2ff1e06080d6f49f60087d1fd0da"
+    }
+  ],
+  "scope": "Remove temporary undo surface and preserve a stable discreet live region with sequenced children for repeated names",
+  "tests": {
+    "count": 45,
+    "passed": 45,
+    "failed": 0,
+    "evidence": "menu-removal-tests-final2.log",
+    "contracts": [
+      "Real App handler removes two configurations of the same named product: count2-to1-to0 and persistent empty envelope",
+      "Stable polite/atomic live region keeps its identity while each repeated message receives a distinct child DOM mutation",
+      "Configured basket removals persist before leaving and cannot revive during the old undo window",
+      "Other lines, totals, empty state and another branch remain correct"
+    ]
+  },
+  "typecheck": {
+    "exitCode": 0,
+    "evidence": "menu-typecheck-final2.log"
+  },
+  "build": {
+    "exitCode": 0,
+    "evidence": "menu-build-final2.log",
+    "surfaces": [
+      "public menu",
+      "courier"
+    ]
+  },
+  "peerReview": {
+    "status": "PASS_NO_OPEN_FINDINGS",
+    "count": 41,
+    "passed": 41,
+    "evidence": "menu-r6-peer-review-final.json",
+    "scope": "35 cart/navigation/coupon tests plus6 frozen payment rails"
+  },
+  "audit": [
+    "removeAt has no delayed commit or undo timeout",
+    "OrderPanel calls onRemove synchronously; only its visual ghost animates independently",
+    "No payment submit/provider/recovery body changed"
+  ],
+  "productionMutations": 0,
+  "gitMutations": 0,
+  "manualActionsDispatched": 0,
+  "limits": [
+    "Browser acceptance is coordinated by root before freeze",
+    "No new production deployment or financial/provider acceptance claimed"
+  ]
+}

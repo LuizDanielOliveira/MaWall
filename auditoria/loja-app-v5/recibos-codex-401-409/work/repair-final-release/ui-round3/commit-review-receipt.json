@@ -1,0 +1,17 @@
+{
+  "recordedAt": "2026-10-01T06:47:17.2997176Z",
+  "repository": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall",
+  "branch": "feat/loja-app-v5",
+  "base": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "candidate": "69fca707826ac40f86b470197cf7a9405b623059",
+  "pullRequest": "https://github.com/LuizDanielOliveira/MaWall/pull/405",
+  "sourceSnapshot": "57f2c619322571d410c0153c8881eeef9a8d7a739be9cf555c7b899ba32cc39f",
+  "selectedFiles": 106,
+  "unrelatedUntrackedPreserved": 349,
+  "explicitPathspec": true,
+  "indexBlobProof": "security-final4/staged-blobs-proof.json",
+  "remoteChecks": "none; no Actions dispatched",
+  "frontendAutoDeploys": "paused, confirmed",
+  "canonicalStoreOrigin": "configured with skip-deploys",
+  "published": false
+}

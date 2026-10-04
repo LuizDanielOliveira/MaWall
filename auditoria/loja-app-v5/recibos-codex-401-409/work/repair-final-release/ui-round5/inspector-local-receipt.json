@@ -1,0 +1,57 @@
+{
+  "status": "LOCAL_BUILD_AND_ROOT_CUA_POINTER_PASS",
+  "atUtc": "2026-10-01T11:39:49.0461252Z",
+  "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\components\\menu\\menu-workspace.css",
+  "sourceSha256": "604ca2f7f58407ea29c68d72bfae96c01a8de5511087ccbf1cf8310a3e02b220",
+  "beforeSourceSha256": "44af35638d001703b551b66aed97299608d75646e1aa54a5ea177b9adf82bcaa",
+  "sourceBytes": 37387,
+  "scope": "CSS only: responsive inspector stays within usable canvas next to desktop rail and above mobile bottom navigation",
+  "build": {
+    "command": "pnpm --filter @restaurant-os/web build",
+    "exit": 0,
+    "log": "inspector-web-build.log",
+    "node": "22.23.3",
+    "pnpm": "11.26.0"
+  },
+  "eslint": {
+    "reason": "Current ESLint configuration applies only to ts/tsx; CSS ignored, no matching configuration supplied.",
+    "status": "NOT_APPLICABLE"
+  },
+  "fixture": {
+    "product": "Travessa de peixe meio a meio · LOCAL",
+    "url": "http://127.0.0.1:3093/",
+    "network": "loopback only CSP",
+    "entryHttp": 200,
+    "localSubstitutions": [
+      "api in RAM",
+      "synthetic owner identity",
+      "menu error utility",
+      "unrelated inventory recipe omitted"
+    ],
+    "target": "Configurar then Design · Tamanho da montagem checkbox",
+    "productionMutations": 0,
+    "shell": "Actual shell styles and markup classes; simplified navigation controls",
+    "sourceComponents": [
+      "ProductInspector",
+      "ProductModifierGroupsPanel",
+      "authorization-session",
+      "catalog-form-request"
+    ]
+  },
+  "browserQa": "ROOT CUA PASS: real component fixture3093; 811x884 SIZE+HALVES pointer, input x95 and inspector left72; 903x884 SIZE uncheck/check pointer; 375x600 last Complementos pointer, inspector bottom528 reserves72 footer. Evidence inspector-pointer-browser.json/811.png/375.png in ui-round5.",
+  "rails": "No changes to auth, payment, table admission or canonical financial pipeline",
+  "sourceFreeze": "No further source edits planned",
+  "qaLimits": "Loopback fixture with real ProductInspector/ProductModifierGroupsPanel and real guards/styles, synthetic owner/API; not a production mutation test.",
+  "frozenVerifiedSha256": "604ca2f7f58407ea29c68d72bfae96c01a8de5511087ccbf1cf8310a3e02b220",
+  "security": {
+    "semgrepCanonicalCanaries": "6 rules PASS",
+    "passed": true,
+    "receipt": "security/freshness-and-coverage.json",
+    "snapshot": "fa8731b9036872186ab0e0c2aca8e3f9ec2353676ebdb446e115769a5c120b76",
+    "semgrepApplicableFiles": 0,
+    "checkedAt": "2026-10-01T11:50:07.312Z",
+    "freshness": "source/path/index/HEAD/rules/workflow/scanner stable",
+    "secretFindings": 0,
+    "sourceScopeCount": 2
+  }
+}

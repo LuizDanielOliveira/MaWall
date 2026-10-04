@@ -1,0 +1,46 @@
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\config\env.schema.ts:2329
+        throw new Error(`Erro nas variáveis de ambiente:\n${JSON.stringify(parsed.error.format(), null, 2)}`);
+              ^
+
+Error: Erro nas variáveis de ambiente:
+{
+  "_errors": [],
+  "DATABASE_URL": {
+    "_errors": [
+      "Invalid input: expected string, received undefined"
+    ]
+  },
+  "JWT_ACCESS_SECRET": {
+    "_errors": [
+      "Invalid input: expected string, received undefined"
+    ]
+  },
+  "JWT_REFRESH_SECRET": {
+    "_errors": [
+      "Invalid input: expected string, received undefined"
+    ]
+  }
+}
+    at Object.validateEnv [as validate] (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\config\C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\config\env.schema.ts:2576:11)
+    at Function.forRoot (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\@nestjs+config@4.0.4_@nestj_f918377ba51ec0b700cd17832c593749\node_modules\@nestjs\config\dist\config.module.js:88:45)
+    at Object.<anonymous> (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\app.module.ts:77:18)
+    at ModuleExecutor.exec (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:3055:26)
+    at CjsLoader.loadModule (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:440:36)
+    at CjsLoader.requireModule (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:335:12)
+    at Runtime.requireModule (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:4981:27)
+    at Runtime.requireModuleOrMock (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:5122:19)
+    at RequireBuilder.requireDispatch (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:4832:51)
+    at moduleRequire (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:3972:138)
+    at Object.<anonymous> (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\auth\C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\auth\route-authority-inventory.spec.ts:2:1)
+    at ModuleExecutor.exec (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:3055:26)
+    at CjsLoader.loadModule (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:440:36)
+    at CjsLoader.requireModule (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:335:12)
+    at Runtime.requireModule (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runtime@30.5.1_supports-color@10.2.2\node_modules\jest-runtime\build\index.js:4981:27)
+    at jestAdapter (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-circus@30.5.1_supports-color@10.2.2\node_modules\jest-circus\build\runner.js:96:13)
+    at runTestInternal (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runner@30.5.1_supports-color@10.2.2\node_modules\jest-runner\build\index.js:247:16)
+    at runTest (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\node_modules\.pnpm\jest-runner@30.5.1_supports-color@10.2.2\node_modules\jest-runner\build\index.js:315:7)
+
+Node.js v22.23.3
+undefined
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api:
+[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command failed with exit code 1: jest --runInBand --runTestsByPath src/payments/mercadopago-wallet.client.spec.ts src/public-store/customer/store-customer-account.service.spec.ts src/auth/route-authority-inventory.spec.ts src/domain-events/http-idempotency-route-inventory.spec.ts src/data-retention/retention-policy.spec.ts src/data-retention/tenant-offboarding-plan.spec.ts src/database/onda3-schema-preflight.spec.ts

@@ -82,8 +82,10 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     observed.current.last = incoming;
     if (observed.current.seen.has(stage)) return;
     observed.current.seen.add(stage);
-    notify(title, view.body);
-  }, [tracked?.journeyStep, title, view.body, notify]);
+    // Desfecho ruim: o corpo inteiro ja esta no cartao do desfecho; o aviso
+    // diz o titulo e aponta para ele (no maximo 2 linhas, R5/A1).
+    notify(title, failed ? to.tracking.endedNotice : view.body);
+  }, [tracked?.journeyStep, title, view.body, notify, failed]);
   const eta = step ? orderEta(step, view.fulfillment, tracked, view.scheduledAt, view.serverNowMs, store, view.awaitingPayment) : null;
   const timeline = step && !refused ? orderTimeline(step, view.fulfillment, tracked, store, view.awaitingPayment) : null;
   const map = orderMap(tracked, step, store);
@@ -96,12 +98,16 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     setApprovalDismissed(true);
     requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.shop-order--tracking .shop-order__heading h1')?.focus({ preventScroll: true }));
   }
+  // SEM RAMO DE "CARREGANDO" AQUI (R5, bytes do A1-A3): o `DoneScreen` so chama
+  // `renderView` depois da primeira leitura — com a etapa nula ele desenha a
+  // propria tela de "Carregando seu pedido" e volta antes. O ramo `!step` desta
+  // tela nunca era alcancado e pagava bytes no JS de todo cliente.
   return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
     <div className="shop-order__content" inert={showingApproval} aria-hidden={showingApproval || undefined}>
     <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : to.common.sent} subtitle={store.name} onBack={view.onHome}
       badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
     <OrderFreshness view={view} />
-    {!step ? <section className="shop-order__ending" role="status"><h2>{view.trackError === 'gone' ? to.common.gone : to.common.loading}</h2><p>{view.body}</p></section> : failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason && !refused ? <p>{tracked.rejectReason}</p> : null}</section> : <section className="shop-order__eta" aria-label={eta?.kicker || title}>
+    {failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason && !refused ? <p>{tracked.rejectReason}</p> : null}</section> : <section className="shop-order__eta" aria-label={eta?.kicker || title}>
       {eta?.kicker ? <p className="shop-order__eyebrow">{eta.kicker}</p> : null}
       {eta?.hero ? <div className={`shop-order__eta-value${eta.clock ? ' is-clock' : ''}`}>{eta.hero}{eta.small ? <small>{eta.small}</small> : null}</div> : null}
       <p className="shop-order__eta-hint">{title}</p>{eta?.hint ? <p className="shop-order__eta-hint">{eta.hint}</p> : null}

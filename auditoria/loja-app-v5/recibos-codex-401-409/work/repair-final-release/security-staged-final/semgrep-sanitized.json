@@ -1,0 +1,105 @@
+{
+  "generatedAt": "2026-10-01T00:31:03.347Z",
+  "version": "1.162.0",
+  "network": "unshare user+net namespace; no network interface enabled",
+  "rules": "unchanged repository local rules",
+  "cases": [
+    {
+      "kind": "positive",
+      "exit": 1,
+      "error": null,
+      "files": 1,
+      "findings": [
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.javascript.no-dynamic-code-evaluation",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 4,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.javascript.no-dynamic-code-evaluation",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 5,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.web.no-untrusted-html-sinks",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 6,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.web.no-untrusted-html-sinks",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 7,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.react.no-dangerously-set-inner-html",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 8,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.node.no-disabled-tls-verification",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 11,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.node.no-disabled-tls-verification",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 12,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.node.no-child-process-exec",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 13,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.node.no-child-process-exec",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 14,
+          "severity": "ERROR"
+        },
+        {
+          "rule": "work.repair-final-release.security-staged-final.mawall.node.no-child-process-shell",
+          "file": "/mnt/c/Users/Luiz/Documents/Codex/2026-09-30/use-the-claude-design-mcp-https/work/repair-final-release/security-staged-final/fixtures/positive.tsx",
+          "line": 15,
+          "severity": "ERROR"
+        }
+      ],
+      "errors": [],
+      "matchedRuleCount": 6,
+      "passed": true,
+      "stderrBytes": 591,
+      "stderrSha256": "10ebc4b0a4054499058b64936b8e4af92988ba54953b02e6778b47ec74f8aecf"
+    },
+    {
+      "kind": "negative",
+      "exit": 0,
+      "error": null,
+      "files": 1,
+      "findings": [],
+      "errors": [],
+      "matchedRuleCount": 0,
+      "passed": true,
+      "stderrBytes": 588,
+      "stderrSha256": "872ac4fbe68b4edf953c10064e4ad884631a512435b3a11d891a596e702ddbf9"
+    },
+    {
+      "kind": "source",
+      "exit": 0,
+      "error": null,
+      "files": 173,
+      "findings": [],
+      "errors": [],
+      "matchedRuleCount": 0,
+      "passed": true,
+      "stderrBytes": 1492,
+      "stderrSha256": "4433e3fff03dd7309ba745b1ba2c33c5f5d80c0d73915f54d3e80e21f9d55caa"
+    }
+  ]
+}

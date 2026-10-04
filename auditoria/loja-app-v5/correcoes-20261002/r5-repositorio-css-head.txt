@@ -1,0 +1,27 @@
+# R5 repositório: prova de que a falha do pino de CSS da loja não vem desta parte.
+# O teste storefrontFingerprint() lê só restaurant-os/apps/menu/src/*.css. Copiei as 32 folhas do HEAD (c5dbbc63) para uma pasta de rascunho e rodei o mesmo teste, com o mesmo código e só a pasta trocada:
+#   git show HEAD:restaurant-os/apps/menu/src/<folha>.css > <rascunho>/menu-src/<folha>.css   (32 folhas)
+#   CSS_DIR=<rascunho>/menu-src node --test --test-name-pattern='storefront CSS at the measured places' <cópia do teste com a pasta trocada>
+TAP version 13
+# Subtest: the storefront CSS at the measured places is the one the table was measured from
+ok 1 - the storefront CSS at the measured places is the one the table was measured from
+  ---
+  duration_ms: 29.9684
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1457.7571
+exit=0
+# Folhas de apps/menu mudadas na árvore de trabalho (pelo agente da loja; esta parte não toca apps/menu):
+ M restaurant-os/apps/menu/src/shop-checkout-v5.css
+ M restaurant-os/apps/menu/src/shop-coupons.css
+ M restaurant-os/apps/menu/src/shop-loyalty-account.css
+ M restaurant-os/apps/menu/src/shop-order.css
+ M restaurant-os/apps/menu/src/shop-paridade.css

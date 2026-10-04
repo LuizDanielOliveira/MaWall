@@ -1,0 +1,154 @@
+{
+  "status": "READ_ONLY_SECURITY_PEER_REVIEW_PASS",
+  "reviewedAt": "2026-10-01T14:08:31.896Z",
+  "reviewer": "settings_round4",
+  "baseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "sourceFreezeDigest": "c4c9ca1014c892b70aec7e391103325d2b717def0873afae78278fd60578adc1",
+  "securityContentSetDigest": "91b9c2509f0b8da38a019691992024db6299e0dd03184dfa1092450694f9a994",
+  "inputs": [
+    {
+      "path": "round7-source-freeze.json",
+      "sha256": "8467d732d787f161b193f3cae7d79b56f9228dda14b75664fc9ded10c7d1b7c3"
+    },
+    {
+      "path": "round7-new-source-scope.json",
+      "sha256": "a5c787b3c7e82d8d33937d8a692c4dc6275dd5dd55bffc4096944b7bc0ab0895"
+    },
+    {
+      "path": "security/snapshot.json",
+      "sha256": "4cd6b10af88dcddbea8b0cf57c7690e310e10d6ece4453c8a30506aaaa9def3f"
+    },
+    {
+      "path": "security/semgrep-sanitized.json",
+      "sha256": "3eed205168760c74c085fdab7121603696cd3e743f14af418225d220e935a4b8"
+    },
+    {
+      "path": "security/secrets-sanitized.json",
+      "sha256": "940a52320f3d18332a0d859018c7739f6e6d24fdd88c6638ba174b99e8473cf3"
+    },
+    {
+      "path": "security/freshness-and-coverage.json",
+      "sha256": "1dd0a8cb11ff1c3f498a459050d6be45d7320e83ddb7cfb9800a2e06fa7bb6e6"
+    }
+  ],
+  "currentFiles": [
+    {
+      "path": "restaurant-os/apps/menu/src/customer-account.behavior.test.ts",
+      "bytes": 17421,
+      "sha256": "d198c1874163a87596087e4694dc20e53445113d94c91d47975e85d14edd789c",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/customer-password.behavior.test.ts",
+      "bytes": 21503,
+      "sha256": "3d937034b98708e6de7ed133b65ca5ce11ed3a9d96dcec8d2dd544e880c207d1",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/PasswordLogin.tsx",
+      "bytes": 13571,
+      "sha256": "30d8bb53f9f285013a10afcb19b1b5a49cb4bfbb4232bee31c883583b2d1f357",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/VerifiedAccountScreen.tsx",
+      "bytes": 13629,
+      "sha256": "4942c048b65e3d104a0f84f70c785a7e8484cf9ac5aad08ddc2eec5ded606f05",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "bytes": 15649,
+      "sha256": "0604fca5ec700256df2aaba9444aa0282e811ceec4f893ad3891123cef07e111",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/customer-persistent-contract.spec.ts",
+      "bytes": 6200,
+      "sha256": "55b891bff366b9125dd088d02e3a28f04966a69007a6be1bc25e5f7f34a75f92",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/dto/store-customer-password.dto.ts",
+      "bytes": 2227,
+      "sha256": "b8277e6f3292b5992d1a68a5b0cc2f057b551f66b37ed76cf4e3261c7d829a87",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer-password.service.ts",
+      "bytes": 20434,
+      "sha256": "af345e34434c8f246bed74d8b7180cb168198fae1e791d89ca022c17895813d6",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    },
+    {
+      "path": "restaurant-os/services/api/src/public-store/customer/store-customer.integration.spec.ts",
+      "bytes": 117170,
+      "sha256": "ff967763d87329ac83996462c81ab8be161b1e21248f624ad65d093555a2c689",
+      "workingCopyMatches": true,
+      "scannedCopyMatches": true
+    }
+  ],
+  "scope": {
+    "manifest": 9,
+    "snapshot": 9,
+    "sourceFreeze": 9,
+    "semgrepExecutableSources": 8,
+    "marker": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+    "secretScanEntireSnapshot": 9,
+    "unexpectedScannedFiles": 0,
+    "explicitNewFiles": []
+  },
+  "scanners": {
+    "semgrep": {
+      "versionFromReceipt": "1.162.0",
+      "sourceFindings": 0,
+      "positiveCanaryRuleCount": 6,
+      "positiveExit": 1,
+      "negativeExit": 0,
+      "sourceExit": 0
+    },
+    "trufflehog": {
+      "versionFromReceipt": "3.95.2",
+      "sourceFindings": 0,
+      "syntheticPositiveFindings": 1,
+      "positiveExit": 183,
+      "negativeExit": 0,
+      "sourceExit": 0
+    },
+    "canariesPass": true
+  },
+  "freshness": {
+    "originalCheckedAt": "2026-10-01T14:02:57.360Z",
+    "reviewedAfterFreeze": true,
+    "nineWorkingAndScannedCopyHashesEqual": true,
+    "freezeDigestRecomputed": true,
+    "contentSetDigestRecomputed": true,
+    "rulesWorkflowAndScannerHashesCurrent": true,
+    "indexHeadAndPathSetUnchangedFromCanonicalReceipt": true
+  },
+  "historicalArtifacts": {
+    "priorRoundHistoricalUntracked": 349,
+    "round7SnapshotExcludedUntracked": 352,
+    "explicitNewSourceFiles": 0,
+    "preservation": "Excluded entirely from the scanner input and scope; scanner writes only external snapshot/fixtures/receipts and uses read-only Git. No historical source/artifact/index mutations by this review.",
+    "byteAuditLimit": "No exhaustive per-file rehash of the 349 historical untracked artifacts was requested or performed."
+  },
+  "openFindings": [],
+  "newScansPerformed": 0,
+  "sourceEdits": 0,
+  "gitCommandsOrMutationsByReview": 0,
+  "networkCalls": 0,
+  "productionMutations": 0,
+  "limits": [
+    "This is an independent receipt/hash/coverage review of offline SAST and secret scans, not a new scan, dependency audit, Git-history scan or production certification.",
+    "Tool versions are read from existing sanitized receipts; this review did not rerun scanner binaries."
+  ]
+}

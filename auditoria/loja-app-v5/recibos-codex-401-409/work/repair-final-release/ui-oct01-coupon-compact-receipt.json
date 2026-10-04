@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-10-01T04:45:09.5419522Z",
+  "logs": [
+    "ui-oct01-coupon-compact-focused.log",
+    "ui-oct01-coupon-compact-typecheck.log"
+  ],
+  "files": [
+    {
+      "path": "apps/menu/src/screens/CouponsScreen.tsx",
+      "sha256": "d6207024f966193e264b6335d84b3560bbd489463d987a2bc6d0779998e10e56"
+    },
+    {
+      "path": "apps/menu/src/shop-coupons.css",
+      "sha256": "7666744f8c5562b098de84ff187b9cbae2ddd7ebeb07d8799d4bc6a82bf1219b"
+    },
+    {
+      "path": "apps/menu/src/strings-coupons.ts",
+      "sha256": "e765a322b531355c46490032670cbe53eda3f3bc79427a7d78c1f4e3a68a2017"
+    },
+    {
+      "path": "apps/menu/src/shop-account.css",
+      "sha256": "50a425aab9d90c20356ea7fd5b57713eae84598044892b2b01f5a5c628f982da"
+    }
+  ],
+  "limits": [
+    "No build or browser validation performed by this agent; root owns integrated build/CUA",
+    "No coupon eligibility, quote, authentication or monetary behavior changed"
+  ],
+  "tests": {
+    "diffCheck": "PASS",
+    "typecheck": "PASS",
+    "focused": "38/38 PASS: CSS cascade, dictionaries, public coupons, coupon state"
+  },
+  "scope": "coupon compact ticket and account min-content width repair"
+}

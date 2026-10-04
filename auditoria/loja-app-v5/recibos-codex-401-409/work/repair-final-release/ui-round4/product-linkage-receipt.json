@@ -1,0 +1,57 @@
+{
+  "status": "PASS_LOCAL_PRODUCTION_LINKAGE_PENDING_RELEASE",
+  "atUtc": "2026-10-01T09:49:56.403Z",
+  "checkout": "C:/Users/Luiz/Documents/GitHub/MaWall",
+  "head": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "ownPaths": [
+    "restaurant-os/apps/web/src/components/menu/ProductInspector.tsx",
+    "restaurant-os/apps/web/src/components/modifiers/ProductModifierGroupsPanel.tsx",
+    "restaurant-os/apps/web/src/components/modifiers/product-builder-groups.ts",
+    "restaurant-os/apps/web/src/components/modifiers/product-modifier-groups.css",
+    "restaurant-os/apps/web/src/lib/api.ts",
+    "restaurant-os/apps/web/src/i18n/locales/pt-BR.ts",
+    "restaurant-os/apps/web/src/i18n/locales/en-US.ts",
+    "restaurant-os/apps/web/src/lib/product-modifier-linkage.behavior.test.mjs"
+  ],
+  "sourceHashesAtReceipt": {
+    "restaurant-os/apps/web/src/components/menu/ProductInspector.tsx": "a1edff1aa47cc605c3f1d9c874d481caa9891e90a23b257eb60ac784787376fc",
+    "restaurant-os/apps/web/src/components/modifiers/ProductModifierGroupsPanel.tsx": "7538dbf6058159801850d44e4ec2590e4b8eb65287a3110fee2fc17ca12f9777",
+    "restaurant-os/apps/web/src/components/modifiers/product-builder-groups.ts": "815031ae693a74cf6dfb3c272641c42d0a1ff89319b95e33897926fe9ae467b0",
+    "restaurant-os/apps/web/src/components/modifiers/product-modifier-groups.css": "6bd9b367a71dc0887e02f2b2416867f368f08baaa812312b3a97c107838ead40",
+    "restaurant-os/apps/web/src/lib/api.ts": "4c82646be0322fee92b3d1e7d15d4d0ee9e4f9e570108c999da598805c9ffeb1",
+    "restaurant-os/apps/web/src/i18n/locales/pt-BR.ts": "c3a7df058cd369a887eccda524277aaf5be351c18a33e41ebb836088e9b0469b",
+    "restaurant-os/apps/web/src/i18n/locales/en-US.ts": "40e3a8c3644490f5c9c850c2925359cd319239d0951a76ca49ca7da601526623",
+    "restaurant-os/apps/web/src/lib/product-modifier-linkage.behavior.test.mjs": "65d51e32fe99cb9ea9254b9d3f2aed8cfb6574446c35d8c3933c39f3a01feae0"
+  },
+  "sharedPaths": [
+    "restaurant-os/apps/web/src/lib/api.ts"
+  ],
+  "tests": {
+    "selectedWebTests": {
+      "passed": 32,
+      "failed": 0,
+      "log": "product-linkage-tests.log"
+    },
+    "lint": {
+      "exitCode": 0,
+      "log": "product-linkage-lint.log"
+    },
+    "typecheck": {
+      "exitCode": 0,
+      "log": "product-linkage-typecheck.log"
+    }
+  },
+  "contracts": [
+    "Official existing GET/PUT product group routes; no new API endpoints.",
+    "product.view reads; product.manage writes; matching confirmed tenant/branch/identity.",
+    "Product and actor keys reset drafts; cookie transition and permission loss abort writes and discard late results.",
+    "Failed reads cannot replace links with an empty selection.",
+    "Exactly one HALVES required 1..2/MAX_OF_SELECTED; optional single SIZE required 1/ADDITIVE with valid multipliers and active choices.",
+    "Historical STANDARD builder associations remain visible, with explicit-role validation on configuration."
+  ],
+  "productionMutationsByThisAgent": false,
+  "deferred": [
+    "Deployed admin UI association of the eight paused builders, then public combination/price checks.",
+    "Global and branch TABLE enablement plus actual QR-to-salon/waiter smoke remain parent-owned."
+  ]
+}

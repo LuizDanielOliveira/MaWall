@@ -1,0 +1,17 @@
+$ pnpm --filter api --fail-if-no-match test:fresh-account:process
+$ pnpm --filter @restaurant-os/money-core build && node ./test/fresh-account-process-proof.mjs
+$ tsc -p tsconfig.json
+[fresh-account-gate] disposable database mawall_test_newacct_08171a6c79cb44608b50 created.
+[fresh-account-gate] production migrations applied.
+[fresh-account-gate] demo seed materialised as the reference kit.
+[fresh-account-gate] API process is live on http://127.0.0.1:52434/api.
+[fresh-account-gate] platform super-admin holds a recent second factor.
+[fresh-account-gate] tenant 6d02aa11-f01d-44af-86ca-389628071837 provisioned through the real route.
+[fresh-account-gate] starter kit matches the seeded reference.
+[fresh-account-gate] owner activated the invite and signed in.
+[fresh-account-gate] every read of the empty account is honest JSON.
+[fresh-account-gate] every principal mutation answered through HTTP.
+
+[fresh-account-gate] OK - 40 invariant(s) held over 40 HTTP call(s).
+[fresh-account-gate] tenant 6d02aa11-f01d-44af-86ca-389628071837 was born complete and operable.
+[fresh-account-gate] removed 17 namespaced Redis key(s).

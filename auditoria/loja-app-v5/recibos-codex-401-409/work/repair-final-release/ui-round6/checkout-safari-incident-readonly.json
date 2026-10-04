@@ -1,0 +1,71 @@
+{
+  "recordedAtUtc": "2026-10-01T13:35:43Z",
+  "status": "USER_REPORTED_RECOVERY_NO_SOURCE_CHANGE",
+  "classification": "P2 transient public cart failure across deployment",
+  "canonicalLocalCommit": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "hypothesis": "A Safari tab still running build707 tried to load the old lazy CartScreen asset after build93 replaced it. The old asset is unavailable; reopening or updating the app can load the new asset.",
+  "confidence": "High for stale-build/asset-missing mechanism; the actual Safari exception and request trace were not captured.",
+  "confirmedEvidence": {
+    "screenshotBuildReportedByRoot": "7078515e6621",
+    "userReportedCartWorkingAgain": true,
+    "assetReadbackReceipt": "round6-incident-asset-readonly-2026-10-01T13-33-24-081Z.json",
+    "assetReadbackFinishedAtUtc": "2026-10-01T13:33:39.640Z",
+    "previousCartAsset": {
+      "file": "CartScreen-C0tHVBju.js",
+      "sha": "7078515e6621347068eb719ffef06ce1af563a75",
+      "primaryStatus": 404,
+      "primaryRetryQueryStatus": 404,
+      "secondaryStatus": 404
+    },
+    "currentCartAsset": {
+      "file": "CartScreen-C68R1Bbn.js",
+      "sha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "primaryStatus": 200,
+      "secondaryStatus": 200,
+      "mime": "text/javascript; charset=utf-8",
+      "sha256": "cb461c95cd10d3d71d073931ab62963a00bebabf0dfe030c5a07d284bbf079c4"
+    },
+    "reference": {
+      "initialTranscription": "74601811",
+      "canonicalPublicCartTypeError707Fingerprint": "7d60181f",
+      "initialNoLogMatchesAreNotEvidenceOfAbsentIncident": true
+    }
+  },
+  "sourceReview": {
+    "boundary": "Retry replaces failed lazy instances and retains the parent App. There is no build-version check or app reload.",
+    "lazyRecovery": "Retry URL recognition accepts only the Chromium message containing the failed own same-origin hashed JS URL. Safari's URL-less import failure falls back to the original loader; query retry also cannot retrieve a deleted old asset.",
+    "cart": "Stored cart lines are sanitized and total validation fails closed. Reload preserves valid stored lines, but checkout draft and applied coupon contain memory-only state.",
+    "payment": "Prepared, unknown and recovering order transactions have canonical persisted state and submission locks. No reload or retry design may clear them or create a second order command."
+  },
+  "focusedLocalReproduction": {
+    "realSource": ["PublicErrorBoundary", "recoverableLazy", "React"],
+    "syntheticBoundary": "URL-less Safari TypeError returned by a cached rejected module loader",
+    "observations": [
+      {"explicitRetries": 0, "originalLoaderCalls": 1, "freshUrlImports": 0, "fallback": true},
+      {"explicitRetries": 1, "originalLoaderCalls": 2, "freshUrlImports": 0, "fallback": true},
+      {"explicitRetries": 2, "originalLoaderCalls": 3, "freshUrlImports": 0, "fallback": true}
+    ],
+    "appMounts": 1,
+    "inMemoryDraftPreserved": true,
+    "automaticRetryLoop": false,
+    "networkOrPaymentWrites": 0
+  },
+  "sources": [
+    {"path": "apps/menu/src/components/PublicErrorBoundary.tsx", "sha256": "60d2c8dc1fa59b10b8e3cf7389011cc34f3421f11c127c58974775fd0768eeae"},
+    {"path": "apps/menu/src/state/lazy-recovery.ts", "sha256": "d1acac8234c7a8e68468e56861ad59cd3fb7a60240945d73cf2c200531025101"},
+    {"path": "apps/menu/src/state/cart.ts", "sha256": "19e6d0a68b7f2a6bcbedaad9896f05ef9665701b60a641de68fc63338cdcb740"}
+  ],
+  "preventiveWorkDeferredByRoot": [
+    "Consider retaining previous hashed assets across releases, including their transitive JS/CSS dependencies.",
+    "Alternatively design a bounded version-mismatch recovery action, preserving cart, memory-only draft and order locks; do not auto-reload active or uncertain payments.",
+    "Proposed regressions should cover URL-less Safari failures, missing old assets, equal/different build versions, offline/version-read failure, repeated retries, preserved configured cart and blocked payment reload."
+  ],
+  "limitations": [
+    "No real Safari request trace, physical device automation or root-cause exception stack was obtained by this reviewer.",
+    "The local reproduction proves the recovery gap, not the exact exception on the user's device.",
+    "Preventive Safari/stale-chunk recovery is outside this publication; no new product code was written."
+  ],
+  "sourceEdits": false,
+  "gitMutations": false,
+  "productionMutations": false
+}

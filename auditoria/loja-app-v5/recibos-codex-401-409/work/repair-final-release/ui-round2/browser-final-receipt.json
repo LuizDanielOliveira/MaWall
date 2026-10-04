@@ -1,0 +1,39 @@
+{
+  "status": "PASS_LOCAL_TARGETED_UI",
+  "sourceBaseline": "f394796ffe875050ef45f6826f1adc2f8e7083e2",
+  "securitySnapshotSha256": "cf8a2bfb1a7fa44bc1d99e463ca0b08653648977be96930c74e0d88774e5c7dc",
+  "browser": "Codex in-app browser, isolated local fixture on 127.0.0.1:3086",
+  "widths": [
+    320,
+    390
+  ],
+  "observed": [
+    "Home pickup note remains one line at 320, with nowrap and ellipsis; document client and scroll widths both 305",
+    "Home artwork transform remains none while scroll position 647 moves artwork top to -647",
+    "Top account icon removed, bottom Account navigation retained",
+    "Closed/open presentation, stories navigation and pause, vertical product entry",
+    "Checkout Receber, Pagar and Revisar; order submission occurs only at final action",
+    "Local simulated PAID receipt overlay over inert tracking, green seal and real fixture total",
+    "Pix QR remains square at 248x248 in 320 viewport",
+    "Account 320 client and scroll widths both 305; real fixture balance/catalog rendered",
+    "Home selected Delivery reopens saved address flow without resetting form or quote",
+    "Coupons compact at 320 and full rules expand accessibly",
+    "Rating star/tag submission returns server fixture receipt",
+    "Remembered local final order shows separate full-width actions at 320; reorder restores one available item and 1 na sacola"
+  ],
+  "configurationInProduction": {
+    "designCheckout": "STEPS",
+    "designLoyalty": "enabled, 1 point/real, review 20, daily cap 500, expiry 12 months, Mare 0, Onda 500, Caldinho 500",
+    "evidence": [
+      "design-checkout-steps-config.png",
+      "design-club-rules-production.png"
+    ]
+  },
+  "limits": [
+    "No production payment or order placed",
+    "No real bank/card/3DS provider certification",
+    "SMS remains disabled",
+    "This round did not certify physical-device GPU performance or dark-mode browser coverage",
+    "Build, focused tests, SAST and secret scans are local evidence; remote deployment is still pending"
+  ]
+}

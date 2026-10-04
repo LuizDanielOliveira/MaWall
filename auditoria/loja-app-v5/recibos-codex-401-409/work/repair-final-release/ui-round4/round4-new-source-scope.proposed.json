@@ -1,0 +1,29 @@
+{
+  "baseSha": "faa96e7b6be95e2564a6faa5773dfeb48b75cae5",
+  "newFiles": [
+    "restaurant-os/apps/menu/src/banner-carousel.behavior.test.ts",
+    "restaurant-os/apps/menu/src/components/CheckoutPrivacyNotice.tsx",
+    "restaurant-os/apps/menu/src/loyalty-teaser.test.ts",
+    "restaurant-os/apps/menu/src/loyalty-teaser.ts",
+    "restaurant-os/apps/menu/src/shop-approval-motion.css",
+    "restaurant-os/apps/menu/src/shop-checkout-privacy.css",
+    "restaurant-os/apps/menu/src/shop-loyalty-teaser.css",
+    "restaurant-os/apps/menu/src/table-checkout.behavior.test.ts",
+    "restaurant-os/apps/web/public/assets/club-rewards-v1.webp",
+    "restaurant-os/apps/web/src/components/modifiers/product-builder-groups.ts",
+    "restaurant-os/apps/web/src/components/modifiers/product-modifier-groups.css",
+    "restaurant-os/apps/web/src/components/settings/storefront-club-teaser.css",
+    "restaurant-os/apps/web/src/components/settings/storefront-workspace-layout.ts",
+    "restaurant-os/apps/web/src/components/settings/storefront-workspace.css",
+    "restaurant-os/apps/web/src/components/settings/StorefrontClubTeaserEditor.tsx",
+    "restaurant-os/apps/web/src/components/settings/StorefrontWorkspace.tsx",
+    "restaurant-os/apps/web/src/lib/product-modifier-linkage.behavior.test.mjs",
+    "restaurant-os/apps/web/src/lib/storefront-club-teaser.behavior.test.mjs",
+    "restaurant-os/apps/web/src/lib/storefront-workspace.behavior.test.mjs",
+    "restaurant-os/services/api/prisma/migrations/20261001010000_loyalty_teaser_presentation/migration.sql",
+    "restaurant-os/services/api/src/public-store/dto/loyalty-teaser.dto.ts",
+    "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.spec.ts",
+    "restaurant-os/services/api/src/public-store/storefront-loyalty-teaser.ts"
+  ],
+  "scopeNote": "PROPOSED explicit authored app sources, tests, new migration and Club artwork. Root reviews additions/removals and optional final audit document before freeze. Historical auditoria/evidence untracked excluded."
+}

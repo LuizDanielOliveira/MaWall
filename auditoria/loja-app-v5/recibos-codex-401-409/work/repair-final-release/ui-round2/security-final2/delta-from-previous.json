@@ -1,0 +1,7 @@
+{
+  "previous": "f1ad4cc53924c9ffa9d9c5dc5a8b2cd3cae139bf74daa9e0abc4c2426d8482aa",
+  "current": "e6d4d32666deed17d715d7c34e6dcfc70dd831365b591d9293f03cd512781fb8",
+  "changed": [
+    "restaurant-os/apps/menu/src/screens/RateScreen.tsx"
+  ]
+}

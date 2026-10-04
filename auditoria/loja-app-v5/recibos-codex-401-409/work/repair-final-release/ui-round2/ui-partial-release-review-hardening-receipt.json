@@ -1,0 +1,38 @@
+{
+  "at": "2026-10-01T04:58:41.774Z",
+  "status": "LOCAL_TESTS_PASS_NOT_DEPLOYED",
+  "scope": "Outside-repository release helper only",
+  "mutations": 0,
+  "networkCalls": 0,
+  "secretsRead": false,
+  "secretsEmitted": false,
+  "previousReceiptPreserved": "ui-partial-release-preparation.json",
+  "previousHelperSha256": "2db15828785be0342244defb9712e4735df86eeaed6f09cf88055c86bb90f1d0",
+  "helper": {
+    "path": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\repair-final-release\\ui-round2\\ui-partial-release.cjs",
+    "sha256": "b75f50f62a7f5dc994a7acafce7104557fd45e36997c085a1ff65861e53cac3e"
+  },
+  "tests": {
+    "command": [
+      "C:/Users/Luiz/.mawall-toolchain/node-v22.23.3-win-x64/node.exe",
+      "--test",
+      "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\repair-final-release\\ui-round2\\ui-partial-release.test.cjs"
+    ],
+    "log": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\repair-final-release\\ui-round2\\ui-partial-release-review-hardening-tests.log",
+    "exitCode": 0,
+    "passed": 24,
+    "failed": 0
+  },
+  "changes": [
+    "Re-run canonical fleet validation after final git/deployment rechecks at the same timestamp used for retagStartedAt, with no await between validation and the external write.",
+    "Read HTTP bodies as streamed Uint8Array chunks with a 1MiB byte cap; abort consumption before adding the first oversized chunk and suppress malformed response contents."
+  ],
+  "regressions": [
+    "Initially fresh heartbeat becomes 90.001 seconds old during rechecks: STOPPED, no mutation, no retag timestamp.",
+    "Exactly 90 seconds passes and proof time equals retag timestamp.",
+    "Segmented UTF-8 JSON survives chunk boundaries without response.text().",
+    "Exactly 1MiB accepted; next byte causes cancellation and subsequent chunks remain unread.",
+    "Multibyte UTF-8 bytes count toward cap; malformed/interrupted body never appears in error."
+  ],
+  "remaining": "Await independent reviewer acknowledgement; no read-status or deploy-watchdog external execution in this change."
+}

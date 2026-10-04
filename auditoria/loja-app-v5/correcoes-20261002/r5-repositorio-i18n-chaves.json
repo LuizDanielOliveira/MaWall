@@ -1,0 +1,443 @@
+{
+  "schema": 1,
+  "geradoEm": "2026-10-03T23:56:43.961Z",
+  "metodo": "r5-repositorio-i18n-chaves.cjs (cópia do script) sobre o restaurant-os inteiro fora de node_modules/dist: literal completo, subárvore citada, prefixo dinâmico (template ou concatenação) por caractere, acesso por propriedade nos testes que carregam o dicionário, literal relativo, chaves da raiz (acesso storefrontV5.${estado}), e as palavras dos testes que leem o texto do dicionário",
+  "antes": {
+    "chaves": 2514,
+    "provaEstritaSemUso": 13
+  },
+  "depois": {
+    "chaves": 2489,
+    "semUso": 0,
+    "sombreadas": 0,
+    "ptIgualEn": true
+  },
+  "removidasPorIdioma": 25,
+  "removidas": {
+    "provaEstrita": [
+      {
+        "key": "storefrontV5.variantHints.PROMO",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Campanhas em destaque com cabeçalho compacto.",
+        "en": "Campaign-first home with a compact header.",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.hint",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Simulação visual da entrada. Não é um pedido real nem prova de disponibilidade. Campanhas e produtos vêm dos dados consultados.",
+        "en": "Visual simulation of the entrance. It is not a real order or availability proof. Campaigns and products come from loaded data.",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.follow",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Seguir configuração",
+        "en": "Follow configuration",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.freeDelivery",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Frete grátis a partir de {{amount}}",
+        "en": "Free delivery above {{amount}}",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.noBanner",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Nenhuma campanha publicada",
+        "en": "No published campaign",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.noProducts",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "O cardápio aparece aqui quando houver produtos disponíveis para consulta.",
+        "en": "The menu appears here when products can be loaded.",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.imageFallback",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Uma imagem não carregou. A loja usa a arte ou as iniciais como alternativa.",
+        "en": "An image did not load. The store uses artwork or initials as a fallback.",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.qr",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "QR do endereço público da loja",
+        "en": "Store public URL QR code",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.publicHint",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Este QR abre o link público da loja. Não é um QR de mesa.",
+        "en": "This QR opens the public storefront. It is not a table QR.",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.noSlug",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Crie o endereço público para abrir a loja e gerar este QR.",
+        "en": "Create the public address to open the store and generate its QR.",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.show",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Mostrar prévia",
+        "en": "Show preview",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.preview.hide",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Recolher prévia",
+        "en": "Collapse preview",
+        "arquivos": [
+          "pt-BR.storefrontV5.ts",
+          "en-US.storefrontV5.ts"
+        ]
+      },
+      {
+        "key": "storefrontV5.shell.loading",
+        "motivo": "nenhuma evidência (prova estrita)",
+        "pt": "Carregando a sua loja…",
+        "en": "Loading your store…",
+        "arquivos": [
+          "storefront-v5/shell.pt-BR.ts",
+          "storefront-v5/shell.en-US.ts"
+        ]
+      }
+    ],
+    "revisaoManual": [
+      {
+        "key": "storefrontV5.variantHints.CAPA",
+        "motivo": "revisão manual: a palavra CAPA só aparece nos testes como valor de homeVariant; o caminho variantHints não aparece em lugar nenhum (o t(`storefrontV5.variantHints.${variant}`) saiu no #411)"
+      },
+      {
+        "key": "storefrontV5.preview.title",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.saved",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.phone",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.status",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.minutes",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.pickup",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.delivery",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.table",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.menu",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.preview.open",
+        "motivo": "revisão manual: só a regra fraca (palavra comum num teste que lê o texto do dicionário) a segurava; o caminho e o valor não aparecem fora dos dicionários; a prévia antiga que a lia (StorefrontPreview.tsx) saiu no #411"
+      },
+      {
+        "key": "storefrontV5.shell.stage.back",
+        "motivo": "revisão manual: só a regra fraca (a palavra back no nome de um teste) a segurava; caminho e valor (\"Voltar para a Loja pública\") não aparecem fora dos dicionários"
+      }
+    ]
+  },
+  "mantidasSoPorDuvida": [
+    {
+      "key": "storefrontV5.sections.identity",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.sections.vitrine",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.sections.tracking",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.sectionHints.identity",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.sectionHints.vitrine",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.sectionHints.tracking",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.minOrderCents",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.acceptsOnlineCard",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.cardMaxInstallments",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.cardMinInstallmentCents",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.onlinePixMode",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.prepayAboveCents",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.coverFocal",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.prepMinutesMin",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.acceptsCashOnDelivery",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.acceptsCardOnDelivery",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.acceptsPixOnDelivery",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    },
+    {
+      "key": "storefrontV5.ops.labels.acceptsVoucher",
+      "why": [
+        "palavra-em-teste-que-le-o-texto"
+      ]
+    }
+  ],
+  "acessoDinamicoNaRaiz": [
+    "apps\\web\\src\\components\\settings\\storefront\\home\\NoticeStrip.tsx:59",
+    "apps\\web\\src\\components\\settings\\storefront-v5-fields.tsx:128"
+  ],
+  "testesQueLemOTexto": [
+    "apps\\menu\\pub03-contract.test.mjs",
+    "apps\\web\\src\\lib\\storefront-club-teaser.behavior.test.mjs",
+    "apps\\web\\src\\lib\\storefront-dto-contract.test.mjs",
+    "apps\\web\\src\\lib\\storefront-shell.behavior.test.mjs",
+    "apps\\web\\src\\lib\\storefront-v5.behavior.test.mjs",
+    "apps\\web\\src\\lib\\welcome-rules.test.mjs"
+  ],
+  "prefixosDinamicos": [
+    "storefrontV5.admin.",
+    "storefrontV5.admin.gradient$",
+    "storefrontV5.admin.reviewTag$",
+    "storefrontV5.admin.target$",
+    "storefrontV5.areas.",
+    "storefrontV5.cards.acompanhamento.",
+    "storefrontV5.cards.contacliente.",
+    "storefrontV5.cards.cor.",
+    "storefrontV5.cards.entrega.",
+    "storefrontV5.cards.jeito.checkout.",
+    "storefrontV5.cards.jeito.product.",
+    "storefrontV5.cards.recebe.offShort.",
+    "storefrontV5.cards.recebe.onShort.",
+    "storefrontV5.club.colors",
+    "storefrontV5.club.colors.",
+    "storefrontV5.club.defaults",
+    "storefrontV5.club.fields",
+    "storefrontV5.club.fields.",
+    "storefrontV5.fields",
+    "storefrontV5.fields.",
+    "storefrontV5.hints",
+    "storefrontV5.hints.",
+    "storefrontV5.home.alerts.",
+    "storefrontV5.home.alerts.accountDownCapped",
+    "storefrontV5.home.alerts.paymentBlocked",
+    "storefrontV5.home.hero.",
+    "storefrontV5.home.modes.",
+    "storefrontV5.home.modes.pickup",
+    "storefrontV5.home.modesOff.",
+    "storefrontV5.home.modesUnavailable.",
+    "storefrontV5.home.pause.preset.",
+    "storefrontV5.home.pause.presetUnit.",
+    "storefrontV5.home.pay.chips.",
+    "storefrontV5.home.ready.short.",
+    "storefrontV5.journey.pill.",
+    "storefrontV5.journey.steps.",
+    "storefrontV5.journey.text.",
+    "storefrontV5.journey.title.",
+    "storefrontV5.media.",
+    "storefrontV5.media.errors",
+    "storefrontV5.media.errors.",
+    "storefrontV5.media.stages.",
+    "storefrontV5.ops.account.blocked.",
+    "storefrontV5.ops.aviso.",
+    "storefrontV5.ops.campanhas.all.",
+    "storefrontV5.ops.campanhas.empty.",
+    "storefrontV5.ops.campanhas.emptyHint.",
+    "storefrontV5.ops.campanhas.listHint.",
+    "storefrontV5.ops.campanhas.mode.",
+    "storefrontV5.ops.campanhas.required.",
+    "storefrontV5.ops.campanhas.save.",
+    "storefrontV5.ops.campanhas.status.",
+    "storefrontV5.ops.contamp.state.",
+    "storefrontV5.ops.cor.presets.",
+    "storefrontV5.ops.cor.theme.",
+    "storefrontV5.ops.diagnostico.blocked.",
+    "storefrontV5.ops.entrada.",
+    "storefrontV5.ops.entrega.",
+    "storefrontV5.ops.horarios.initial.",
+    "storefrontV5.ops.horarios.short.",
+    "storefrontV5.ops.jeito.",
+    "storefrontV5.ops.meio.",
+    "storefrontV5.ops.paystat.short.",
+    "storefrontV5.ops.pix.mode.",
+    "storefrontV5.ops.protecao.groupHint.",
+    "storefrontV5.ops.recebe.confirmBody.",
+    "storefrontV5.ops.recebe.off.",
+    "storefrontV5.ops.recebe.offered.",
+    "storefrontV5.ops.recebe.unavailable.",
+    "storefrontV5.ops.tempos.",
+    "storefrontV5.options",
+    "storefrontV5.panels.",
+    "storefrontV5.panels.cupons.editor.rule.",
+    "storefrontV5.panels.cupons.filter.",
+    "storefrontV5.panels.privacidade.marketing.",
+    "storefrontV5.panels.privacidade.reset.ready",
+    "storefrontV5.panels.pronta.state.",
+    "storefrontV5.phoneLines.chip",
+    "storefrontV5.phoneLines.chipEdge",
+    "storefrontV5.phoneLines.fits",
+    "storefrontV5.phoneLines.fitsEdge",
+    "storefrontV5.phoneLines.over",
+    "storefrontV5.preview.ctl.profile.",
+    "storefrontV5.preview.ctl.profileShort.",
+    "storefrontV5.preview.ctl.simAria.",
+    "storefrontV5.preview.ctl.simOption.",
+    "storefrontV5.preview.hot.",
+    "storefrontV5.preview.screens.",
+    "storefrontV5.preview.store.mode.",
+    "storefrontV5.preview.store.modeHint.",
+    "storefrontV5.preview.store.pay.",
+    "storefrontV5.preview.store.step.",
+    "storefrontV5.preview.store.tab.",
+    "storefrontV5.preview.store.weekday.",
+    "storefrontV5.preview.welcome.",
+    "storefrontV5.sectionHints.schedule",
+    "storefrontV5.sections.schedule",
+    "storefrontV5.shell.confirm.",
+    "storefrontV5.shell.essentials.",
+    "storefrontV5.shell.index.items",
+    "storefrontV5.shell.index.items.",
+    "storefrontV5.shell.index.keywords",
+    "storefrontV5.shell.index.keywords.",
+    "storefrontV5.shell.mobile.pay.",
+    "storefrontV5.shell.mobile.preset.",
+    "storefrontV5.shell.mobile.sum.",
+    "storefrontV5.shell.save.",
+    "storefrontV5.shell.status.",
+    "storefrontV5.shell.values.",
+    "storefrontV5.shell.when.",
+    "storefrontV5.slotPreview",
+    "storefrontV5.unlimited",
+    "storefrontV5.welcome.checks.",
+    "storefrontV5.welcome.refusal.",
+    "storefrontV5.welcome.rule.account.",
+    "storefrontV5.welcome.test.steps.",
+    "storefrontV5.welcome.why.",
+    "storefrontV5.welcome.why.group.",
+    "storefrontV5.workspace"
+  ]
+}

@@ -1,4 +1,131 @@
-# Correções da Loja App v5 (02/10/2026): índice da pasta
+# Correções da Loja App v5 (02 e 03/10/2026): índice da pasta
+
+Esta pasta guarda os relatórios, os recibos, as revisões e o design da campanha de correções que nasceu
+da análise de 01/10. As ondas R0, R1+R2, R3 e R4 estão na `main` e em produção desde 03/10, e o app do
+Mac veio logo depois. A onda curta de fechamento, **R5, está em andamento** (seção "Fechamento e R5").
+
+- **Estado medido e o que falta:** topo de [../CONTINUAR-LOJA-APP-V5.md](../CONTINUAR-LOJA-APP-V5.md).
+- **Decisões do dono:** o topo do CONTINUAR e o fim de [../09-plan-v1.md](../09-plan-v1.md) (seção "Decisões supervenientes").
+- **Convenções:** todo texto em LF. Os recibos `.txt` são a saída crua do comando, quase sempre com `exit=`
+  e o horário de Brasília no fim. Os `.json` são o relatório da própria ferramenta.
+
+## Relatórios, em ordem (um por linha)
+
+### Ponto de partida: a análise de 01/10
+
+- [RELATORIO-ANALISE-MAIN-2026-10-01.md](../analise-20261001/RELATORIO-ANALISE-MAIN-2026-10-01.md): análise da `main` que o Codex mesclou (#399–#409). Achados X1–X24 e m1–m40, decisões Rel. D1–D12 e plano (§9).
+- Anexos da análise, na mesma pasta: [A](../analise-20261001/A-pagamento.md) pagamento, [B](../analise-20261001/B-backend-seguranca.md) backend e segurança, [C](../analise-20261001/C-fidelidade-loja.md) fidelidade da loja, [D](../analise-20261001/D-engenharia-loja.md) engenharia da loja, [E](../analise-20261001/E-aba-loja-publica.md) aba Loja pública, [F](../analise-20261001/F-origem-processo.md) origem e processo, [V loja](../analise-20261001/V-loja-admin.md) e [V pagamento](../analise-20261001/V-pagamento-backend-processo.md) (verificações adversariais).
+
+### R0: PR #410, `1e567491`, 02/10 07:05 UTC
+
+- [r0-gate.md](r0-gate.md): integrador, 1ª prova. Vermelho por dois itens que dependiam de decisão; nenhum defeito de código da onda.
+- [r0-review-security.md](r0-review-security.md): revisão de segurança. 2 major e 12 minor (IP real, ponte assinada, `TRUST_PROXY`, admissão do canário).
+- [r0-review-payment.md](r0-review-payment.md): revisão de pagamento. Aprovado, com F1–F5.
+- [r0-review-ux.md](r0-review-ux.md): revisão de UX do cupom. 4 major e 12 minor; sondas em `ux-probe/`.
+- [r0-final.md](r0-final.md): **relatório final da R0**. Cupom do cliente novo provado (8/8), correções das 3 revisões, teto do JS (D7) e ordem das variáveis na Railway.
+- [aviso-privacidade-v2026-10-02.md](aviso-privacidade-v2026-10-02.md): texto do aviso de privacidade versão `2026-10-02` (Rel. D2), redigido na R0 e implementado na R1.
+
+### R1+R2: PR #411, `8a4c7355`, 03/10 03:22 UTC
+
+- [design-aba/00-brief.md](design-aba/00-brief.md): brief de design da aba nova e inventário dos campos que não podem sumir (feito em paralelo à R0).
+- [design-aba/judge-craft.md](design-aba/judge-craft.md): juiz de acabamento dos 3 protótipos. Vencedor: P2 "Cockpit".
+- [design-aba/judge-owner.md](design-aba/judge-owner.md): juiz com a lente do dono. Vencedor: P3 "Monte sua loja".
+- [design-aba/final/SPEC.md](design-aba/final/SPEC.md): **lei da R2**. Esqueleto do P2, linguagem do P3 e prévia do P1.
+- [design-aba/final/index.html](design-aba/final/index.html): **lei visual da R2**, o protótipo final navegável (abre sem servidor).
+- [r2-A-handoff.md](r2-A-handoff.md): R2, onda 0, agente A. Fundação da aba (casca, 7 destinos, paginador apagado).
+- [r2-A2-handoff.md](r2-A2-handoff.md): R2, onda 1, agente A. Início, primeira vez, índice, celular e o caso `settings-storefront` do gate.
+- [r2-B-handoff.md](r2-B-handoff.md): R2, onda 1, agente B. Aparência, Cardápio, Pedidos e entrega, Pagamentos, Avançado.
+- [r2-C-handoff.md](r2-C-handoff.md): R2, onda 1, agente C. Clientes e promoções e a prévia de 15 telas.
+- [r1r2-gate.md](r1r2-gate.md): integrador da R1+R2. Vermelho só pelo teto do JS (793 B acima); bancada desenho × real com 32 estados.
+- [r1r2-review-security.md](r1r2-review-security.md): revisão de segurança. 1 bloqueador ("Excluir minha conta" alcançava pedidos de terceiros pelo telefone).
+- [r1r2-review-payment.md](r1r2-review-payment.md): revisão de pagamento. Aprovado, com 1 major de painel e 6 minor.
+- [r1r2-review-fidelity.md](r1r2-review-fidelity.md): fidelidade e UX da aba. 1 bloqueador (cartão do quadro só abria pelo título) e 5 major.
+- [r1r2-review-store-ux.md](r1r2-review-store-ux.md): UX da loja do cliente. Sem bloqueador, 7 major.
+- [r1r2-final.md](r1r2-final.md): **relatório final da R1+R2**. Correções das 4 revisões, gate 53/53, o que a Railway precisava e o que ficou com o dono (§6).
+
+### R3: PR #412, `93533cfd`, 03/10 10:39 UTC
+
+- [r3-plan.md](r3-plan.md): plano da R3 (02/10), com a matriz de cobertura dos achados (§5.2) e o adendo das decisões do dono e do P0 do cartão.
+- [r3-polish.md](r3-polish.md): "no máximo duas linhas, botão sem aperto", os 4 estados que o dono fotografou, antes e depois.
+- [admin-sinapse-off.md](admin-sinapse-off.md): painel. Botão flutuante "Pergunte à Sinapse" desligado e paginador da prévia centrado.
+- [r3-gate.md](r3-gate.md): integrador da R3. Gate 53/53, INP do checkout de 248–272 ms para 32–56 ms, bancada contra a lei.
+- [r3-review-payment.md](r3-review-payment.md): revisão de pagamento. Aprovado, 4 minor.
+- [r3-review-ux.md](r3-review-ux.md): revisão de desenho e UX. 1 bloqueador (recusa do emissor em 3–4 linhas).
+- [r3-review-engineering.md](r3-review-engineering.md): revisão de engenharia e segurança. Sem bloqueador.
+- [r3-final.md](r3-final.md): **relatório final da R3**. Correções das revisões, bytes, provas e o que ficou para a R4 e para o dono.
+- [r3-review-payment-final.md](r3-review-payment-final.md): revisão final de pagamento. Aprovado com 4 notas, nenhuma toca dinheiro.
+
+### R4: PR #413, `215a0044`, 03/10 21:47 UTC
+
+- [r4-review-ux.md](r4-review-ux.md): revisão de UX do código dos agentes. 4 major e 9 minor (Clube padrão em 3 linhas, rodapé do cartão recusado).
+- [r4-review-payment.md](r4-review-payment.md): revisão de pagamento dos agentes. Aprovado com 6 notas.
+- [r4-gate.md](r4-gate.md): integrador da R4. k2 de ponta a ponta, gate de operações no celular consertado, pinos para revisão.
+- [r4-final.md](r4-final.md): **relatório final da R4**. Correções, prova final (53/53), JS 246.220 B contra o teto de 246.246, migração do agendamento.
+- [r4-final-diff-checkout-e-cartao.diff](r4-final-diff-checkout-e-cartao.diff): o diff do checkout e do cartão entregue à revisão final de pagamento.
+- [r4-review-payment-final.md](r4-review-payment-final.md): revisão final de pagamento. Aprovado com 5 notas, 0 bloqueador.
+- [r4-admin-regressoes/index.html](r4-admin-regressoes/index.html): pacote "Para você decidir" com as 4 mudanças do painel. O dono respondeu "Aceito as 4".
+- [r4-baseline-painel.md](r4-baseline-painel.md): baseline estrutural do painel regravada no contêiner Linux. Gate do painel com 0 regressão nos dois temas.
+
+### App do Mac: PR #414, `c5dbbc63`, 03/10 21:51 UTC, e a /baixar (siteMaWall PR #2)
+
+- [port.md](../../desktop-mac-20261003/port.md): porte do app desktop para o Mac (menus, Dock, impressão pelo CUPS). 115/115 testes, 22/22 mutações.
+- [build.md](../../desktop-mac-20261003/build.md): build no Docker Linux, assinatura ad-hoc, publicação no R2 (links, bytes e SHA-256).
+- [site.md](../../desktop-mac-20261003/site.md): página /baixar para Windows e Mac no repositório `siteMaWall`.
+- [verify.md](../../desktop-mac-20261003/verify.md): verificação independente. Verde, com 3 correções de texto feitas antes do commit.
+
+### Fechamento e R5 (03/10, R5 em andamento)
+
+- [../FECHAMENTO-2026-10-03.md](../FECHAMENTO-2026-10-03.md): verificação final independente. Produção e downloads verdes, VERMELHO só pelos defeitos A1–A5 da galeria final.
+- [../galeria-final/RELATORIO.md](../galeria-final/RELATORIO.md): galeria DoD20, 70 fotos. Achou A1–A5 em `c5dbbc63`; refeita inteira na árvore da R5, com os achados fechados (fotos de antes em `../galeria-final/antes-r5/`).
+- [r5-repositorio.md](r5-repositorio.md): parte de repositório da R5. Recibos de #401–#409 versionados, lockfile do build do Mac, correções de documentação e chaves `storefrontV5` sem uso.
+- [r5-loja.md](r5-loja.md): parte da loja da R5. A1–A5, 1j e 1y com antes e depois, a borda do cartão salvo, a guarda das duas linhas nas telas novas e o `delivery-pin-adjust` medido com o token.
+- [r5-gate.md](r5-gate.md): integração da R5. Revisão de pagamento do diff do cartão salvo, repino da impressão da CSS medida, galeria DoD20 refeita na árvore da R5 e a prova única (`gate:local --required`, loja, painel no contêiner Linux, monitor sintético).
+- [r5-review-payment.md](r5-review-payment.md) e [r5-review-ux.md](r5-review-ux.md): revisões independentes da R5. Pagamento aprova com notas; UX aprova com correções (2 maiores: Cupons a 200% e a linha "Cartão pronto para confirmar" com 3 linhas a 360 px).
+- [r5-final.md](r5-final.md): fixer da R5. Os 2 maiores e os menores seguros da revisão de UX, o título neutro do expirado (N1 da revisão de pagamento), as guardas novas do gate, a galeria refeita e a prova final.
+
+## Recibos e pastas (uma linha por família)
+
+| Família | O que é |
+| --- | --- |
+| `r0-gate-*` | Rodada do integrador da R0 (02/10, ~00:00–02:00 de Brasília) |
+| `r0-final-*` | Prova final da R0 (02/10, ~03:00–04:00) |
+| `ux-probe/`, `r0-final-ux/` | Sonda de UX do cupom, antes e depois das correções da R0 |
+| `r1r2-gate-*` | Rodada do integrador da R1+R2 (02/10, ~12:30–15:15) |
+| `r1r2-final-*`, `r1r2-final-ux/` | Prova final da R1+R2 e a varredura de 390 estados da aba |
+| `r2-A2-*`, `r2-A2-shots/`, `r2-B-shots/`, `r2-harness*/` | Recibos e bancadas dos agentes A, B e C da R2 |
+| `r2-bench/` | Aba real nos mesmos estados das fotos do desenho (tabela do `r1r2-gate.md` §5) |
+| `r1-review-ux/`, `r2-review-ux/` | Sondas e capturas das revisões de UX da R1+R2 |
+| `design-aba/proto-1/`, `proto-2/`, `proto-3/` | Os 3 protótipos da aba, com capturas (não versionados até 03/10) |
+| `design-aba/final/shots/` | Capturas do desenho final, a lei visual (lista no histórico abaixo, §7.1) |
+| `r3-gate-*`, `r3-harness/`, `r3-B/`, `r3-bench/`, `r3-c-bench/` | Integração da R3 e bancadas dos agentes |
+| `r3-polish/` | Antes e depois dos 4 estados do dono, a 360 e 390 px |
+| `r3-review-ux/` | Capturas da revisão de UX da R3 |
+| `r3-final-*`, `r3-final-shots/` | Prova final da R3 |
+| `admin-sinapse-off/` | Provas e capturas do botão da Sinapse desligado |
+| `r4-loja-*`, `r4-loja-shots/`, `r4-loja-final-shots/` | Agente da loja na R4 |
+| `r4-admin/` | Agente do painel na R4 (contador de linhas, capturas) |
+| `r4-review-ux/` | Capturas da revisão de UX da R4 |
+| `r4-gate-*`, `r4-gate-shots/` | Integração da R4 |
+| `r4-final-*`, `r4-final-shots/`, `r4-final-pacote/` | Prova final da R4 e o topo do pacote para o dono |
+| `r4-n1/`, `r4-n1-*`, `r4-n1-shots/` | Prova do endurecimento N1 (causa malformada nunca vira FAILED) |
+| `r4-baseline-painel/` | Gravação e verificação da baseline do painel, e a comparação com o pacote |
+| `r4-merge-gate-local.txt`, `r4-merge-gate-local-etapas52-53.txt` | `gate:local` da árvore de merge da R4: etapas 1–51 numa rodada; 52 (integração 1.187/1.187) e 53 (conta nova) à parte, depois de queda de energia |
+| `r5-repositorio-*` | Provas da parte de repositório da R5: testes do desktop, `npm ci` no contêiner, testes do painel, i18n e checagem de links |
+| `r5-loja-*`, `r5-loja-shots/`, `r5-loja-antes-depois/` | Agente da loja na R5: antes (`c5dbbc63`) e depois de cada achado, as 100 capturas dos estados de mensagem e o `delivery-pin-adjust` |
+| `r5-gate-*`, `r5-gate-shots/`, `r5-gate-ferramentas/` | Integração da R5: a prova única, a medida das linhas no celular, as capturas dos estados de mensagem e os scripts da rodada |
+| `r5-review-ux/` | Revisão de UX da R5: 112 capturas, os JSON da sonda e `sonda-ux.mjs` |
+| `r5-final-*`, `r5-final-shots/`, `r5-final-ux/`, `r5-final-ferramentas/` | Fixer da R5: a prova final, o "antes" das guardas novas em `c5dbbc63`, a medida das linhas no celular, a sonda de UX no build final e os scripts da rodada |
+| `../galeria-final/antes-r5/` | Fotos da galeria em `c5dbbc63` das telas que a R5 mudou, e os manifestos daquela rodada |
+| `../recibos-codex-401-409/` | Recibos dos PRs #401–#409, trazidos do workspace do Codex na R5 (README com um PR por linha) |
+
+---
+
+## [HISTÓRICO — superado em 03/10] Índice de 02/10, ~17:25 UTC
+
+> **[OBSOLETO 03/10]** Retrato de 02/10, preservado como estava (só os títulos desceram um nível). A coluna
+> "Git" diz o que estava versionado naquele dia; depois, os PRs #411 a #413 versionaram muito mais. Continuam
+> úteis a descrição de cada recibo da R0 e da R1+R2 e a lista das capturas do desenho final (§7.1).
+> Título original: "Correções da Loja App v5 (02/10/2026): índice da pasta".
 
 Esta pasta guarda os recibos, as revisões e o design da campanha de correções aberta depois da
 análise de 01/10. A análise é o `RELATORIO-ANALISE-MAIN-2026-10-01.md`, que está no scratchpad da
@@ -24,7 +151,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 - **Recibos `.json`:** o relatório da própria ferramenta.
 - **Fim de linha:** todo texto em LF (`../.gitattributes`).
 
-## 1. Relatórios e documentos
+### 1. Relatórios e documentos
 
 | Arquivo | Git | O que é |
 | --- | --- | --- |
@@ -41,7 +168,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 | `r2-C-handoff.md` | — | R2, Onda 1, agente C: Clientes e promoções e a prévia de 15 telas |
 | `README.md` | — | Este índice (onda R4) |
 
-## 2. Recibos da R0: prova final (02/10, ~03:00–04:00 de Brasília)
+### 2. Recibos da R0: prova final (02/10, ~03:00–04:00 de Brasília)
 
 | Arquivo | Git | O que é |
 | --- | --- | --- |
@@ -58,7 +185,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 | `r0-final-coupon-journey.txt` / `.json` | #410 | Percurso do cupom do cliente novo: 8/8, inclusive `welcome-register-new-pix` |
 | `r0-final-synthetic-monitor.txt` | #410 | Testes do monitor sintético: 24/24 |
 
-## 3. Recibos da R0: rodada do integrador (02/10, ~00:00–02:00 de Brasília)
+### 3. Recibos da R0: rodada do integrador (02/10, ~00:00–02:00 de Brasília)
 
 | Arquivo | Git | O que é |
 | --- | --- | --- |
@@ -78,7 +205,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 | `r0-gate-menu-payment-recovery.txt` / `.json` | #410 | Recuperação de pagamento, rodada do integrador: PASS |
 | `r0-gate-synthetic-monitor.txt` | #410 | Monitor sintético, rodada do integrador: exit 0 |
 
-## 4. Recibos da R1+R2 (em prova; branch `fix/loja-v5-r1r2`, não commitada)
+### 4. Recibos da R1+R2 (em prova; branch `fix/loja-v5-r1r2`, não commitada)
 
 | Arquivo | Git | O que é |
 | --- | --- | --- |
@@ -104,7 +231,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 | `r1r2-gate-web-frontend-contracts.txt` | — | Contratos de front-end do painel: exit 0 |
 | `r1r2-gate-web-quality.txt` | — | `check-web-quality`: 7 gates verdes |
 
-## 5. Recibos da R2, passo do agente A (Onda 1)
+### 5. Recibos da R2, passo do agente A (Onda 1)
 
 | Arquivo | Git | O que é |
 | --- | --- | --- |
@@ -120,7 +247,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 | `r2-A2-gate-settings-light.txt` | — | Gate de navegador do painel, claro, com o caso novo: transbordo de gaveta no celular (corrigido depois pelo B) |
 | `r2-A2-gate-settings-dark.txt` | — | O mesmo, escuro |
 
-## 6. Pastas de sondas, bancadas e capturas
+### 6. Pastas de sondas, bancadas e capturas
 
 | Pasta / arquivo | Git | O que é |
 | --- | --- | --- |
@@ -140,7 +267,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 | `r2-A2-shots/` | — | 30 capturas do passo A2 (Início, índice, celular) + `report.json` |
 | `r2-bench/` | — | Bancada do integrador, base da tabela desenho × real do `r1r2-gate.md` §5. A aba real é capturada nos mesmos estados das fotos do desenho: 32 `real-NN-*.png` + `zoom-20-boasvindas-presente-1440.png`. Junto: `capture-real.mjs`, `capture-real.json`, `capture-real.txt` (ok por estado) e `probe-stack.mjs`, a sonda que achou a folha cheia atrás das barras no celular. O `real-23b` citado no relatório não estava na pasta às 17:25 UTC |
 
-## 7. Design da aba nova (`design-aba/`)
+### 7. Design da aba nova (`design-aba/`)
 
 | Arquivo / pasta | Git | O que é |
 | --- | --- | --- |
@@ -157,7 +284,7 @@ paralelo a este índice. Esta listagem é de 02/10, ~17:25 UTC; arquivos novos p
 | `design-aba/final/shots/bench.json` | — | Bancada do desenho final: 696 estados, 0 rolagem, 0 corte, 0 alvo pequeno, 0 erro |
 | `design-aba/final/shots/capture.json` | — | Registro das capturas abaixo |
 
-### 7.1 Capturas do desenho final (`design-aba/final/shots/`, a lei visual)
+#### 7.1 Capturas do desenho final (`design-aba/final/shots/`, a lei visual)
 
 | Arquivo | Estado |
 | --- | --- |

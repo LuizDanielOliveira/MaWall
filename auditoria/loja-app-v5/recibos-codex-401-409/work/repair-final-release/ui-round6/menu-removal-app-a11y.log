@@ -1,0 +1,50 @@
+TAP version 13
+# Subtest: bag hides for text typing but returns on a radio or button focus
+ok 1 - bag hides for text typing but returns on a radio or button focus
+  ---
+  duration_ms: 82.1262
+  type: 'test'
+  ...
+# Subtest: cart back labelled cardapio goes to menu even after editing creates repeated history
+ok 2 - cart back labelled cardapio goes to menu even after editing creates repeated history
+  ---
+  duration_ms: 263.9394
+  type: 'test'
+  ...
+# Subtest: removing a configured line commits the basket before leaving, without an undo action, and survives reopening
+ok 3 - removing a configured line commits the basket before leaving, without an undo action, and survives reopening
+  ---
+  duration_ms: 341.2677
+  type: 'test'
+  ...
+# Subtest: the real App announces consecutive removals of the same named product through a stable discreet live region
+not ok 4 - the real App announces consecutive removals of the same named product through a stable discreet live region
+  ---
+  duration_ms: 222.2792
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\src\\catalog-navigation.behavior.test.ts:94:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot use 'import.meta' outside a module"
+  code: 'ERR_TEST_FAILURE'
+  name: 'SyntaxError'
+  stack: |-
+    new Script (node:vm:117:7)
+    createScript (node:vm:269:10)
+    Object.runInThisContext (node:vm:317:10)
+    load (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/test-support/component-harness.mjs:82:20)
+    localRequire (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/test-support/component-harness.mjs:80:14)
+    C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\apps\menu\src\state\table-order.ts:14:18
+    load (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/test-support/component-harness.mjs:86:5)
+    localRequire (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/test-support/component-harness.mjs:80:14)
+    C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\apps\menu\src\App.tsx:45:23
+    load (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/test-support/component-harness.mjs:86:5)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2679.7686

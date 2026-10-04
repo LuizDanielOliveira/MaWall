@@ -1,0 +1,40 @@
+{"level":"info","observedAt":"2026-10-03T19:15:22.913Z","durationMs":1321,"status":"HEALTHY","message":"","timestamp":"2026-10-03T19:15:30.584650235Z","recovered":false,"event":"synthetic_monitor_completed"}
+{"timestamp":"2026-10-03T19:30:57.168603625Z","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","level":"info"}
+{"message":"Starting Container","level":"info","timestamp":"2026-10-03T19:30:58.195388183Z"}
+{"level":"info","status":"HEALTHY","recovered":false,"observedAt":"2026-10-03T19:30:57.843Z","event":"synthetic_monitor_completed","message":"","durationMs":1381,"timestamp":"2026-10-03T19:31:00.858065235Z"}
+{"level":"info","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","timestamp":"2026-10-03T19:47:27.243928497Z"}
+{"message":"Starting Container","timestamp":"2026-10-03T19:47:27.243948628Z","level":"info"}
+{"level":"info","event":"synthetic_monitor_completed","message":"","durationMs":1726,"recovered":false,"timestamp":"2026-10-03T19:47:30.476109042Z","status":"HEALTHY","observedAt":"2026-10-03T19:47:27.486Z"}
+{"message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","level":"info","timestamp":"2026-10-03T20:02:33.406145065Z"}
+{"message":"Starting Container","timestamp":"2026-10-03T20:02:35.346267522Z","level":"info"}
+{"event":"synthetic_monitor_completed","timestamp":"2026-10-03T20:02:40.418499838Z","level":"info","observedAt":"2026-10-03T20:02:34.744Z","recovered":false,"message":"","status":"HEALTHY","durationMs":1490}
+{"level":"info","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","timestamp":"2026-10-03T20:16:37.830457154Z"}
+{"message":"Starting Container","timestamp":"2026-10-03T20:16:40.054926371Z","level":"info"}
+{"durationMs":1108,"recovered":false,"status":"HEALTHY","timestamp":"2026-10-03T20:16:47.463698887Z","event":"synthetic_monitor_completed","message":"","level":"info","observedAt":"2026-10-03T20:16:39.976Z"}
+{"timestamp":"2026-10-03T20:32:00.348915115Z","level":"info","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo"}
+{"timestamp":"2026-10-03T20:32:01.352578081Z","level":"info","message":"Starting Container"}
+{"recovered":false,"level":"info","message":"","observedAt":"2026-10-03T20:32:01.080Z","timestamp":"2026-10-03T20:32:05.355049285Z","event":"synthetic_monitor_completed","durationMs":1318,"status":"HEALTHY"}
+{"level":"info","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","timestamp":"2026-10-03T20:46:05.378871998Z"}
+{"level":"info","timestamp":"2026-10-03T20:46:06.394006951Z","message":"Starting Container"}
+{"level":"info","observedAt":"2026-10-03T20:46:06.136Z","timestamp":"2026-10-03T20:46:15.258065309Z","recovered":false,"durationMs":1253,"message":"","event":"synthetic_monitor_completed","status":"HEALTHY"}
+{"timestamp":"2026-10-03T21:00:19.306537066Z","level":"info","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo"}
+{"message":"Starting Container","timestamp":"2026-10-03T21:00:21.190817159Z","level":"info"}
+{"recovered":false,"status":"HEALTHY","durationMs":1773,"level":"info","message":"","timestamp":"2026-10-03T21:00:24.449536295Z","event":"synthetic_monitor_completed","observedAt":"2026-10-03T21:00:16.741Z"}
+{"timestamp":"2026-10-03T21:17:59.387933783Z","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","level":"info"}
+{"timestamp":"2026-10-03T21:17:59.388064269Z","level":"info","message":"Starting Container"}
+{"status":"HEALTHY","level":"info","timestamp":"2026-10-03T21:18:07.328452025Z","recovered":false,"observedAt":"2026-10-03T21:17:59.735Z","message":"","durationMs":1221,"event":"synthetic_monitor_completed"}
+{"timestamp":"2026-10-03T21:30:45.581940233Z","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","level":"info"}
+{"message":"Starting Container","level":"info","timestamp":"2026-10-03T21:30:45.582135485Z"}
+{"status":"HEALTHY","event":"synthetic_monitor_completed","level":"info","durationMs":1426,"observedAt":"2026-10-03T21:30:46.272Z","message":"","recovered":false,"timestamp":"2026-10-03T21:30:54.675247457Z"}
+{"message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","timestamp":"2026-10-03T21:47:15.413586495Z","level":"info"}
+{"message":"Starting Container","timestamp":"2026-10-03T21:47:15.413615628Z","level":"info"}
+{"event":"synthetic_monitor_completed","level":"info","status":"HEALTHY","timestamp":"2026-10-03T21:47:25.984343164Z","observedAt":"2026-10-03T21:47:15.843Z","recovered":false,"durationMs":1642,"message":""}
+{"message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","timestamp":"2026-10-03T22:01:04.595911698Z","level":"info"}
+{"timestamp":"2026-10-03T22:01:04.596214493Z","level":"info","message":"Starting Container"}
+{"status":"HEALTHY","timestamp":"2026-10-03T22:01:14.416990739Z","recovered":false,"level":"info","durationMs":1704,"event":"synthetic_monitor_completed","message":"","observedAt":"2026-10-03T22:01:05.232Z"}
+{"level":"info","timestamp":"2026-10-03T22:15:49.632248642Z","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo"}
+{"message":"Starting Container","timestamp":"2026-10-03T22:15:49.632581211Z","level":"info"}
+{"timestamp":"2026-10-03T22:15:53.317176970Z","durationMs":1258,"status":"HEALTHY","observedAt":"2026-10-03T22:15:50.221Z","recovered":false,"level":"info","event":"synthetic_monitor_completed","message":""}
+{"timestamp":"2026-10-03T22:30:36.268650493Z","message":"Mounting volume on: /var/lib/containers/railwayapp/bind-mounts/506ba9b7-1308-4208-9d4f-c5a3bbe6a727/vol_bjbem5p23msjilmo","level":"info"}
+{"level":"info","message":"Starting Container","timestamp":"2026-10-03T22:30:37.308660505Z"}
+{"recovered":false,"event":"synthetic_monitor_completed","status":"HEALTHY","timestamp":"2026-10-03T22:30:40.264819863Z","observedAt":"2026-10-03T22:30:37.183Z","durationMs":1391,"level":"info","message":""}

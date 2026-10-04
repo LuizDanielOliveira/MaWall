@@ -1,0 +1,41 @@
+{
+  "observedAt": "2026-10-01T05:52:51.3606134Z",
+  "sourceHead": "658d0955c869b44dd3bd756aebc893a416188da2",
+  "mode": "READ_ONLY_ARCHITECTURE_PLAN_NO_PRODUCT_EDITS",
+  "deploymentGate": "watchdog-final-normal-window-2026-10-01T05-47-09-997Z.json",
+  "verifiedFacts": [
+    "Password signup requires name/email today; account schema allows nullable name/recoveryEmail.",
+    "Account identity is unique tenantId+phoneE164; orders belong by storeCustomerAccountId, never phone lookup.",
+    "Current session token is bearer in sessionStorage; no public-customer refresh route exists.",
+    "Menu publicRequest uses credentials omit and serve.mjs has no first-party API proxy.",
+    "Public-origin CORS is deliberately non-credentialed; staff cookie authority is separate.",
+    "Current privacyNoticeVersion sets privacyConsentAt; automatic submission would falsely label an acknowledgement.",
+    "Customer CRM mirror only synchronizes marketing; profile name is not mirrored.",
+    "CRM contact is branch scoped, while one account has only one explicit crmCustomerId.",
+    "Authenticated orders expose human itemsText, without canonical reorder lines.",
+    "Wallet requires CUSTOMER_SAVED_CARDS_ENABLED, verified recovery email, active correct merchant/environment and explicit save consent.",
+    "Wallet purge preserves unresolved provider-customer markers but cannot recover missing providerId after erasure removes email."
+  ],
+  "proposedContracts": {
+    "register": "phone,password,captchaToken,privacyNoticePresentedVersion,marketingOptIn optional; name/email legacy optional; no fake personal data",
+    "refresh": "POST /s/:storeSlug/auth/session/refresh via same-origin restricted proxy; HttpOnly persistent tenant-specific cookie; CSRF and exact-origin; short-lived bearer response only",
+    "ordersLines": "lines optional nullable; at most50 {productId<=64,name<=240,quantity1..20,note<=280|null,modifiers<=20[{modifierId<=64,quantity1..10}]}; no historical prices; invalid legacy snapshot gives null",
+    "privacy": "new presented-version/time columns separate from unchanged legacy consent fields; marketing remains explicit optional and revocable",
+    "crm": "only explicit authenticated account mapping; branch-specific projections if approved; never adopt existing private records by phone",
+    "wallet": "email optional after signup but required to save provider customer; authenticated endpoint to add/verify email; encrypted durable recovery marker before PSP creation; no activation before recovery/erasure proof"
+  },
+  "migrationAndApproval": "Plan awaits root architecture approval; no schema/source/deployment/credentials mutations performed.",
+  "requiredProof": [
+    "Two devices one account; duplicate signup atomic; missing email signup; preserve old recovery flows",
+    "Refresh rotation/concurrency/lost response/logout/password-reset/erasure/tenant boundaries in PostgreSQL",
+    "Real browser close/reopen and cookie persistence on first-party origin; no credentialed CORS to staff API",
+    "New-order admission requires account without breaking prior receipt/replay or creating another payment",
+    "CRM same-account branch isolation; name/preferences update and historical guest records not adopted",
+    "Wallet uncertain create/process restart/erasure recovery plus explicit PSP sandbox proof when authorized"
+  ],
+  "officialReferences": [
+    "https://www.mercadopago.com.br/developers/pt/reference/online-payments/checkout-api/customers/create-customer/post",
+    "https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-management/improve-payment-approval/saved-cards",
+    "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+  ]
+}

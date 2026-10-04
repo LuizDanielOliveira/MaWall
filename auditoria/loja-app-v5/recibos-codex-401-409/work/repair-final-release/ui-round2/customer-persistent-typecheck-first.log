@@ -1,0 +1,5 @@
+$ tsc --noEmit -p tsconfig.build.json
+src/secrets/secret-rewrap.service.ts(816,13): error TS7022: 'page' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] api@0.0.1 typecheck: `tsc --noEmit -p tsconfig.build.json`
+Exit status 2

@@ -1,0 +1,11 @@
+2026-09-30 19:39:11.846 -03 [2724] LOG:  starting PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit
+2026-09-30 19:39:11.848 -03 [2724] LOG:  listening on IPv4 address "127.0.0.1", port 55439
+2026-09-30 19:39:12.063 -03 [18732] LOG:  database system was shut down at 2026-09-30 19:39:07 -03
+2026-09-30 19:39:12.088 -03 [2724] LOG:  database system is ready to accept connections
+2026-09-30 19:39:21.020 -03 [2724] LOG:  received fast shutdown request
+2026-09-30 19:39:21.025 -03 [2724] LOG:  aborting any active transactions
+2026-09-30 19:39:21.034 -03 [2724] LOG:  background worker "logical replication launcher" (PID 18720) exited with exit code 1
+2026-09-30 19:39:21.035 -03 [27972] LOG:  shutting down
+2026-09-30 19:39:21.037 -03 [27972] LOG:  checkpoint starting: shutdown immediate
+2026-09-30 19:39:21.061 -03 [27972] LOG:  checkpoint complete: wrote 0 buffers (0.0%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.003 s, sync=0.004 s, total=0.027 s; sync files=2, longest=0.003 s, average=0.002 s; distance=0 kB, estimate=0 kB; lsn=0/17F3258, redo lsn=0/17F3258
+2026-09-30 19:39:21.098 -03 [2724] LOG:  database system is shut down

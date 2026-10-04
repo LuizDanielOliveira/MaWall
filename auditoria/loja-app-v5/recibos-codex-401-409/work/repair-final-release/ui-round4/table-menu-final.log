@@ -1,0 +1,190 @@
+TAP version 13
+# Subtest: QR is removed from URL before the four-hour tab capsule is written
+ok 1 - QR is removed from URL before the four-hour tab capsule is written
+  ---
+  duration_ms: 2.6574
+  type: 'test'
+  ...
+# Subtest: malformed, cross-branch and far-future capsules cannot resurrect a secret
+ok 2 - malformed, cross-branch and far-future capsules cannot resurrect a secret
+  ---
+  duration_ms: 0.4231
+  type: 'test'
+  ...
+# Subtest: private mode still removes the fragment and retains the valid token only in memory
+ok 3 - private mode still removes the fragment and retains the valid token only in memory
+  ---
+  duration_ms: 0.2746
+  type: 'test'
+  ...
+# Subtest: candidate QR is swappable only for the same open persisted session and never authorizes a second intent
+ok 4 - candidate QR is swappable only for the same open persisted session and never authorizes a second intent
+  ---
+  duration_ms: 19.8417
+  type: 'test'
+  ...
+# Subtest: closed/rotated original QR receipt does not depend on a successful table resolve and creates nothing
+ok 5 - closed/rotated original QR receipt does not depend on a successful table resolve and creates nothing
+  ---
+  duration_ms: 46.5428
+  type: 'test'
+  ...
+# Subtest: abortable preflight compares the resolved scope without mutating snapshots or storage
+ok 6 - abortable preflight compares the resolved scope without mutating snapshots or storage
+  ---
+  duration_ms: 4.8752
+  type: 'test'
+  ...
+# Subtest: address imposes guest delivery except when an unresolved original TABLE must recover
+ok 7 - address imposes guest delivery except when an unresolved original TABLE must recover
+  ---
+  duration_ms: 1.558
+  type: 'test'
+  ...
+# Subtest: history TABLE boolean requires current capability, live tab proof and resolved open session
+ok 8 - history TABLE boolean requires current capability, live tab proof and resolved open session
+  ---
+  duration_ms: 0.3609
+  type: 'test'
+  ...
+# Subtest: opt-in resolution requires the exact nonsecret context and coherent session state
+ok 9 - opt-in resolution requires the exact nonsecret context and coherent session state
+  ---
+  duration_ms: 8.3315
+  type: 'test'
+  ...
+# Subtest: TABLE filters the shared payment policy, including mandatory prepay and outage
+ok 10 - TABLE filters the shared payment policy, including mandatory prepay and outage
+  ---
+  duration_ms: 0.5538
+  type: 'test'
+  ...
+# Subtest: TABLE persists in the original active journal and never stores the structural QR/card extras
+ok 11 - TABLE persists in the original active journal and never stores the structural QR/card extras
+  ---
+  duration_ms: 18.7261
+  type: 'test'
+  ...
+# Subtest: TABLE carries the displayed privacy notice without inventing affirmative consent
+ok 12 - TABLE carries the displayed privacy notice without inventing affirmative consent
+  ---
+  duration_ms: 3.1391
+  type: 'test'
+  ...
+# Subtest: QR is appended only in-flight and leaves canonical content/hash/identity unchanged
+ok 13 - QR is appended only in-flight and leaves canonical content/hash/identity unchanged
+  ---
+  duration_ms: 6.0664
+  type: 'test'
+  ...
+# Subtest: unknown/previously attempted never becomes a definitive refusal, including explicit later denial
+ok 14 - unknown/previously attempted never becomes a definitive refusal, including explicit later denial
+  ---
+  duration_ms: 5.438
+  type: 'test'
+  ...
+# Subtest: unknown TABLE preserves the original QR and expiry while cleaning a newly scanned candidate
+ok 15 - unknown TABLE preserves the original QR and expiry while cleaning a newly scanned candidate
+  ---
+  duration_ms: 2.1906
+  type: 'test'
+  ...
+# Subtest: only explicit adoption writes a fresh matching candidate; expiry never survives four hours in memory/private mode
+ok 16 - only explicit adoption writes a fresh matching candidate; expiry never survives four hours in memory/private mode
+  ---
+  duration_ms: 0.5307
+  type: 'test'
+  ...
+# Subtest: expired/malformed/other-branch capsules never regain authority from a read or a malformed scan
+ok 17 - expired/malformed/other-branch capsules never regain authority from a read or a malformed scan
+  ---
+  duration_ms: 0.2943
+  type: 'test'
+  ...
+# Subtest: re-scanned original QR with an expired capsule is receipt-only, ephemeral and expires after four hours
+ok 18 - re-scanned original QR with an expired capsule is receipt-only, ephemeral and expires after four hours
+  ---
+  duration_ms: 0.2895
+  type: 'test'
+  ...
+# Subtest: receipt parser accepts only read presence or narrow confirmed data; no payment/provider payload
+ok 19 - receipt parser accepts only read presence or narrow confirmed data; no payment/provider payload
+  ---
+  duration_ms: 2.8379
+  type: 'test'
+  ...
+# Subtest: resolve/placement/receipt use explicit caller headers and a transient QR, never anonymous fallback
+ok 20 - resolve/placement/receipt use explicit caller headers and a transient QR, never anonymous fallback
+  ---
+  duration_ms: 45.9599
+  type: 'test'
+  ...
+# Subtest: unknown receipt ABSENT is an observation and HTTP refusal is returned without replay calls
+ok 21 - unknown receipt ABSENT is an observation and HTTP refusal is returned without replay calls
+  ---
+  duration_ms: 3.7895
+  type: 'test'
+  ...
+# Subtest: table checkout displays a compact informative notice and keeps the account phone read only
+ok 22 - table checkout displays a compact informative notice and keeps the account phone read only
+  ---
+  duration_ms: 120.0067
+  type: 'test'
+  ...
+# Subtest: an unavailable table cannot be submitted while the notice remains informative
+ok 23 - an unavailable table cannot be submitted while the notice remains informative
+  ---
+  duration_ms: 44.4478
+  type: 'test'
+  ...
+# Subtest: fresh TABLE DTO renders its real table and all four service journey groups
+ok 24 - fresh TABLE DTO renders its real table and all four service journey groups
+  ---
+  duration_ms: 153.2314
+  type: 'test'
+  ...
+# Subtest: TABLE suppresses unrelated delivery payload and does not invent a missing table label
+ok 25 - TABLE suppresses unrelated delivery payload and does not invent a missing table label
+  ---
+  duration_ms: 30.0907
+  type: 'test'
+  ...
+# Subtest: TABLE does not replace authoritative rejection or pending-payment title
+ok 26 - TABLE does not replace authoritative rejection or pending-payment title
+  ---
+  duration_ms: 31.0257
+  type: 'test'
+  ...
+# Subtest: notifications report only new authoritative stages, never initial/F5, regression or another token
+ok 27 - notifications report only new authoritative stages, never initial/F5, regression or another token
+  ---
+  duration_ms: 141.8923
+  type: 'test'
+  ...
+# Subtest: server total stays visible when the branch does not publish items
+ok 28 - server total stays visible when the branch does not publish items
+  ---
+  duration_ms: 17.036
+  type: 'test'
+  ...
+# Subtest: tracking displays the received payment method without claiming payment or inferring it after F5
+ok 29 - tracking displays the received payment method without claiming payment or inferring it after F5
+  ---
+  duration_ms: 46.327
+  type: 'test'
+  ...
+# Subtest: approval presentation appears only after authoritative PAID and dismissing it never mutates payment
+ok 30 - approval presentation appears only after authoritative PAID and dismissing it never mutates payment
+  ---
+  duration_ms: 39.6381
+  type: 'test'
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2900.4743

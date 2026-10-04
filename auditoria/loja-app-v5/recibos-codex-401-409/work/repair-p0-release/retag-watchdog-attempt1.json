@@ -1,0 +1,28 @@
+{
+  "target": "0afce5fb0b301ddf0a731dc534109e071f308241",
+  "startedAt": "2026-09-30T22:24:13.721Z",
+  "status": "STOPPED",
+  "mutations": 1,
+  "secretsEmitted": false,
+  "customerLoginEnabled": false,
+  "customerOtpChannel": "unset",
+  "api": {
+    "commit": "0afce5fb0b301ddf0a731dc534109e071f308241",
+    "service": "restaurant-os-api"
+  },
+  "frontends": [
+    {
+      "service": "restaurant-os-menu",
+      "commit": "0afce5fb0b301ddf0a731dc534109e071f308241"
+    },
+    {
+      "service": "restaurant-os-web",
+      "commit": "0afce5fb0b301ddf0a731dc534109e071f308241"
+    }
+  ],
+  "roster": "release=0afce5fb0b301ddf0a731dc534109e071f308241,restaurant-os-api=0afce5fb0b301ddf0a731dc534109e071f308241,restaurant-os-web=0afce5fb0b301ddf0a731dc534109e071f308241,restaurant-os-menu=0afce5fb0b301ddf0a731dc534109e071f308241",
+  "rosterBasis": "All seven exact target deployments SUCCESS and three runtime versions verified",
+  "retagStartedAt": "2026-09-30T22:24:16.934Z",
+  "error": "COMMAND_FAILED_INSPECT_BEFORE_RETRY",
+  "finishedAt": "2026-09-30T22:24:21.049Z"
+}

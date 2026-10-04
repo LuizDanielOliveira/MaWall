@@ -1,0 +1,53 @@
+{
+  "scope": "static hero; single-line home address; coupon code spacing",
+  "logs": [
+    "ui-oct01-home-singleline-focused.log",
+    "ui-oct01-home-singleline-typecheck.log"
+  ],
+  "tests": {
+    "diffCheck": "PASS",
+    "finalFocused": "18/18 PASS: home React behavior, formatter and CSS",
+    "typecheck": "PASS",
+    "priorCouponRegression": "36/36 PASS before adding optional noteCompact"
+  },
+  "limits": [
+    "Root owns final build/CUA and App wide integration",
+    "Full address for info/directions/checkout unchanged",
+    "StoreBar and useStickyHeader unchanged"
+  ],
+  "generatedAt": "2026-10-01T04:51:19.2809780Z",
+  "files": [
+    {
+      "sha256": "32dcd599a1960ea18eba7f64c1a4e352c2fc2af40e9b77763906c826ceac3066",
+      "path": "apps/menu/src/components/StoreIdentity.tsx"
+    },
+    {
+      "sha256": "aee49b60c64de344ac80be1a2b2395f437afada68373f8822d586e7f059f2492",
+      "path": "apps/menu/src/shop-app.css"
+    },
+    {
+      "sha256": "a484ebe50ff19c7ef2efbd69f722434f08f3043662efe9adc9421db1e697db3f",
+      "path": "apps/menu/src/home-presentation.behavior.test.ts"
+    },
+    {
+      "sha256": "2fc4ad586f7a0c71d1b417d34025352d852cc1463c922607b8869a397ba3f0de",
+      "path": "apps/menu/src/state/home-view.ts"
+    },
+    {
+      "sha256": "a2573e5e2bc70bcb336b62e77b62fd609712561d3a5ec16a0371a11daf7a8be9",
+      "path": "apps/menu/src/state/home-view.test.ts"
+    },
+    {
+      "sha256": "ed21942f5cc7ad511fce08886057bf790f5069ddacb4890c82f50e71c6547930",
+      "path": "apps/menu/src/screens/MenuScreen.tsx"
+    },
+    {
+      "sha256": "0a06edfafcc85ae111d9e666f68e6a656d6201b6df0b42b3a1d7e308dd8ccfd6",
+      "path": "apps/menu/src/screens/FulfillmentPicker.tsx"
+    },
+    {
+      "sha256": "7f81a08cf16cd953c4d1fccdbc7dc53b09ec4be5728dba28ece0ce44fcab17e4",
+      "path": "apps/menu/src/shop-coupons.css"
+    }
+  ]
+}

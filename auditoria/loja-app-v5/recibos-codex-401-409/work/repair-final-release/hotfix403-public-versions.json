@@ -1,0 +1,17 @@
+{
+  "capturedAt": "2026-10-01T02:14:34.986Z",
+  "secretsEmitted": false,
+  "mutations": 0,
+  "versions": [
+    {
+      "service": "storefront",
+      "status": 200,
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2"
+    },
+    {
+      "service": "admin",
+      "status": 200,
+      "commit": "f394796ffe875050ef45f6826f1adc2f8e7083e2"
+    }
+  ]
+}

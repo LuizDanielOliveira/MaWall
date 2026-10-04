@@ -1,0 +1,16 @@
+{
+  "id": "0c44a2ee-481f-4bf3-834d-ba7c189081f4",
+  "source": "wrangler",
+  "strategy": "percentage",
+  "author_email": "tisoudrop@gmail.com",
+  "annotations": {
+    "workers/triggered_by": "deployment"
+  },
+  "versions": [
+    {
+      "version_id": "bcda677c-26a2-4745-b018-468c41d031ae",
+      "percentage": 100
+    }
+  ],
+  "created_on": "2026-10-03T22:03:35.812221Z"
+}

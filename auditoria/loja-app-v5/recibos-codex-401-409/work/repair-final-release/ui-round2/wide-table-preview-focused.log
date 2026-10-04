@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: the home cover stays still inside its hero while the page scrolls
+ok 1 - the home cover stays still inside its hero while the page scrolls
+  ---
+  duration_ms: 120.1939
+  type: 'test'
+  ...
+# Subtest: compact home pickup hint keeps its full accessible text and leaves default checkout hints unchanged
+ok 2 - compact home pickup hint keeps its full accessible text and leaves default checkout hints unchanged
+  ---
+  duration_ms: 118.9247
+  type: 'test'
+  ...
+# Subtest: home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+ok 3 - home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating
+  ---
+  duration_ms: 63.1771
+  type: 'test'
+  ...
+# Subtest: closed home separates the real next opening from the heading and schedules only when permitted
+ok 4 - closed home separates the real next opening from the heading and schedules only when permitted
+  ---
+  duration_ms: 174.5467
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2983.9869

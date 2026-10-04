@@ -1,0 +1,312 @@
+{
+  "source": "Actual ProductInspector/GroupsPanel and web styles, local APIs RAM only",
+  "result": "PASS",
+  "checks": [
+    {
+      "viewport": {
+        "h": 884,
+        "w": 811
+      },
+      "controls": [
+        {
+          "checked": true,
+          "label": "Design · Tamanho da montagemTamanho da pizza ou travessa · Obrigatório",
+          "rect": {
+            "bottom": 471.59375,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 453.59375,
+            "width": 18,
+            "x": 95,
+            "y": 453.59375
+          }
+        },
+        {
+          "checked": true,
+          "label": "Design · Sabores de peixeSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 530.78125,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 512.78125,
+            "width": 18,
+            "x": 95,
+            "y": 512.78125
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de petiscosSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 589.96875,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 571.96875,
+            "width": 18,
+            "x": 95,
+            "y": 571.96875
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de moquecaSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 649.15625,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 631.15625,
+            "width": 18,
+            "x": 95,
+            "y": 631.15625
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de pizzaSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 708.34375,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 690.34375,
+            "width": 18,
+            "x": 95,
+            "y": 690.34375
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · ComplementosAdicionais e acompanhamentos · Opcional",
+          "rect": {
+            "bottom": 767.53125,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 749.53125,
+            "width": 18,
+            "x": 95,
+            "y": 749.53125
+          }
+        }
+      ],
+      "inspector": {
+        "bottom": 884,
+        "height": 724.875,
+        "left": 72,
+        "right": 799,
+        "top": 159.125,
+        "width": 727,
+        "x": 72,
+        "y": 159.125
+      }
+    },
+    {
+      "viewport": {
+        "h": 884,
+        "w": 903
+      },
+      "inspector": {
+        "bottom": 884,
+        "height": 724.875,
+        "left": 72,
+        "right": 891,
+        "top": 159.125,
+        "width": 819,
+        "x": 72,
+        "y": 159.125
+      },
+      "controls": [
+        {
+          "checked": true,
+          "label": "Design · Tamanho da montagemTamanho da pizza ou travessa · Obrigatório",
+          "rect": {
+            "bottom": 530.59375,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 512.59375,
+            "width": 18,
+            "x": 95,
+            "y": 512.59375
+          }
+        },
+        {
+          "checked": true,
+          "label": "Design · Sabores de peixeSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 589.78125,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 571.78125,
+            "width": 18,
+            "x": 95,
+            "y": 571.78125
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de petiscosSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 648.96875,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 630.96875,
+            "width": 18,
+            "x": 95,
+            "y": 630.96875
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de moquecaSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 708.15625,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 690.15625,
+            "width": 18,
+            "x": 95,
+            "y": 690.15625
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de pizzaSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 767.34375,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 749.34375,
+            "width": 18,
+            "x": 95,
+            "y": 749.34375
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · ComplementosAdicionais e acompanhamentos · Opcional",
+          "rect": {
+            "bottom": 826.53125,
+            "height": 18,
+            "left": 95,
+            "right": 113,
+            "top": 808.53125,
+            "width": 18,
+            "x": 95,
+            "y": 808.53125
+          }
+        }
+      ]
+    },
+    {
+      "viewport": {
+        "h": 600,
+        "w": 375
+      },
+      "inspector": {
+        "bottom": 528,
+        "height": 420,
+        "left": 0,
+        "right": 363,
+        "top": 108,
+        "width": 363,
+        "x": 0,
+        "y": 108
+      },
+      "controls": [
+        {
+          "checked": true,
+          "label": "Design · Tamanho da montagemTamanho da pizza ou travessa · Obrigatório",
+          "rect": {
+            "bottom": 22.046875,
+            "height": 18,
+            "left": 23,
+            "right": 41,
+            "top": 4.046875,
+            "width": 18,
+            "x": 23,
+            "y": 4.046875
+          }
+        },
+        {
+          "checked": true,
+          "label": "Design · Sabores de peixeSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 90.234375,
+            "height": 18,
+            "left": 23,
+            "right": 41,
+            "top": 72.234375,
+            "width": 18,
+            "x": 23,
+            "y": 72.234375
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de petiscosSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 149.421875,
+            "height": 18,
+            "left": 23,
+            "right": 41,
+            "top": 131.421875,
+            "width": 18,
+            "x": 23,
+            "y": 131.421875
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de moquecaSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 208.609375,
+            "height": 18,
+            "left": 23,
+            "right": 41,
+            "top": 190.609375,
+            "width": 18,
+            "x": 23,
+            "y": 190.609375
+          }
+        },
+        {
+          "checked": false,
+          "label": "Design · Sabores de pizzaSabores das metades · Obrigatório",
+          "rect": {
+            "bottom": 267.796875,
+            "height": 18,
+            "left": 23,
+            "right": 41,
+            "top": 249.796875,
+            "width": 18,
+            "x": 23,
+            "y": 249.796875
+          }
+        },
+        {
+          "checked": true,
+          "label": "Design · ComplementosAdicionais e acompanhamentos · Opcional",
+          "rect": {
+            "bottom": 335.984375,
+            "height": 18,
+            "left": 23,
+            "right": 41,
+            "top": 317.984375,
+            "width": 18,
+            "x": 23,
+            "y": 317.984375
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "generatedAt": "2026-10-01T13:42:35.950Z",
+  "worker": "mawall-external-watchdog",
+  "environment": "production",
+  "namespaceId": "71b844ca77a84ff59e50ea7ca49c4310",
+  "mutations": 0,
+  "docs": [
+    "https://developers.cloudflare.com/kv/reference/kv-commands/#kv-key-get",
+    "https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency"
+  ],
+  "status": "INCOMPLETE_INSPECT_FRESHNESS_AND_RELEASE",
+  "targetSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+  "retaggedAt": "2026-10-01T13:41:35.989Z",
+  "expectedServices": {
+    "restaurant-os-api": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+    "restaurant-os-web": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+    "restaurant-os-menu": "93a5a9d9cc9546ce701c4a2286290c59fffc3968"
+  },
+  "observations": [
+    {
+      "key": "release:production:first-seen",
+      "releaseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+      "firstSeenAt": "2026-10-01T12:26:03.812Z",
+      "services": {
+        "restaurant-os-api": "7078515e6621347068eb719ffef06ce1af563a75",
+        "restaurant-os-web": "7078515e6621347068eb719ffef06ce1af563a75",
+        "restaurant-os-menu": "7078515e6621347068eb719ffef06ce1af563a75"
+      },
+      "currentRoster": false,
+      "afterRetag": false,
+      "transitionWindowOpen": false,
+      "passed": false
+    },
+    {
+      "key": "check:production:api-version",
+      "phase": "alerting",
+      "lastObservedAt": "2026-10-01T13:20:27.848Z",
+      "releaseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "expectedSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "ageSeconds": 1328,
+      "afterRetag": false,
+      "currentIdentity": true,
+      "passed": false
+    },
+    {
+      "key": "check:production:api-fleet",
+      "phase": "alerting",
+      "lastObservedAt": "2026-10-01T13:20:27.848Z",
+      "releaseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "expectedSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "ageSeconds": 1328,
+      "afterRetag": false,
+      "currentIdentity": true,
+      "passed": false
+    },
+    {
+      "key": "check:production:admin-version",
+      "phase": "failing",
+      "lastObservedAt": "2026-10-01T13:30:28.024Z",
+      "releaseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "expectedSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "ageSeconds": 727,
+      "afterRetag": false,
+      "currentIdentity": true,
+      "passed": false
+    },
+    {
+      "key": "check:production:menu-version",
+      "phase": "failing",
+      "lastObservedAt": "2026-10-01T13:30:28.024Z",
+      "releaseSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "expectedSha": "93a5a9d9cc9546ce701c4a2286290c59fffc3968",
+      "ageSeconds": 727,
+      "afterRetag": false,
+      "currentIdentity": true,
+      "passed": false
+    }
+  ],
+  "errors": [],
+  "limits": [
+    "Only the four release-bearing probe states and first-seen roster.",
+    "KV propagation can lag; an incomplete snapshot is not a definitive outage verdict.",
+    "Healthy unchanged states refresh at most hourly; afterRetag is required here to prove a post-retag observation.",
+    "No /metrics, synthetic/backup reads, alert sends, secret lookup or remote writes."
+  ],
+  "wholeSevenDeploymentBasis": "Seven target deployments SUCCESS, five fresh backend members with strict293, and both frontend runtime manifests",
+  "watchdogVersionId": "8f26dbd4-2bc4-4113-96e7-2df1ca3facfa"
+}

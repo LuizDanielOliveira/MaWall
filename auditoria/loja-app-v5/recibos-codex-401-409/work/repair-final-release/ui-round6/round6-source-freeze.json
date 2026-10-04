@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "round": 6,
+  "createdAt": "2026-10-01T13:01:54.869Z",
+  "baseSha": "7078515e6621347068eb719ffef06ce1af563a75",
+  "count": 8,
+  "entries": [
+    {
+      "path": "restaurant-os/apps/menu/src/App.tsx",
+      "bytes": 153497,
+      "sha256": "199b0a7332f6c1146611d22c4753e07e6fb4d1ab8f4c06499f57378d473522ce",
+      "gitBlob": "281e37ca41a2456566827e3b91b27fe93eb3c390"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+      "bytes": 13883,
+      "sha256": "3e940679f1a6dd23539f13751f48a80c66e430e0bbdf0af9a3209441ff02b96c",
+      "gitBlob": "517fc0e607646f9fd89a03ae5bb4fd850969373c"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/components/CartLines.tsx",
+      "bytes": 3339,
+      "sha256": "18857a97675dbf6a62b064397b949c14f8d50d27ed7c01a2b8c9f2fa33ce46a3",
+      "gitBlob": "753218bf87f44208aa6c55574a0bccd172cc7d4f"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+      "bytes": 8815,
+      "sha256": "8f8da13572b59709b49c0bfe7fec453c63b4ddc7add19bb4cd1c1d64a260818e",
+      "gitBlob": "1a5dccccbcfa971138197c0bd2f2beecb816e512"
+    },
+    {
+      "path": "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+      "bytes": 3963,
+      "sha256": "5063b4bc5e81171d4c5bda60e58812c6816fdb41f9608de6f41ca5b100cc8bac",
+      "gitBlob": "8ccc07bfb05a2ff1e06080d6f49f60087d1fd0da"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/auth/auth-context.tsx",
+      "bytes": 21458,
+      "sha256": "347ef04882b9e48daf4afb2026df2ddce6a476e6bbc4c61af7de9061659b312c",
+      "gitBlob": "57f95cf59b53e86e006959317f043465e7dbc11f"
+    },
+    {
+      "path": "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+      "bytes": 13988,
+      "sha256": "71ac1c6d934479efdc0da9edcb62c6f5f520cab279c1459540c9577f79226981",
+      "gitBlob": "08ed969c6ea3d5509266d42bde2b491d65291bf3"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "bytes": 15361,
+      "sha256": "4b0a7b727cd0f91d8f58f3bf564d9c977f7ded56964eddb4ff08929fda709b36",
+      "gitBlob": "2ac2b0c67f01d2eedabe14399634e3fae2756707"
+    }
+  ],
+  "dependencyInputs": [
+    {
+      "path": "restaurant-os/deploy/railway/api/railway.json",
+      "bytes": 1700,
+      "sha256": "ee4845be3ebd3753776a53a703e6d603bdd6557c5f6b02a91d9ef0c13fc5afc3",
+      "gitBlob": "a3a75b38f64120eabf105949d6b7c5957cb8b316"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/kafka-consumer/railway.json",
+      "bytes": 1772,
+      "sha256": "34f51f06be45faa18077671c15976fbfe459ad911b7da531fbc86e5ef97026dc",
+      "gitBlob": "c1374d595020693e2cb797194fa11f53d82d76a8"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/menu/railway.json",
+      "bytes": 983,
+      "sha256": "0705480b3ad5ad667989fa5fa086fe3a61cba06fc8214e2cbbe4e94d38850959",
+      "gitBlob": "eddca52e3b6f55262ef9bb83721f975c24ff78b3"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/web/railway.json",
+      "bytes": 932,
+      "sha256": "f1821f908ffdfa2d641bbeb4d091e1bedaae6ba34b1f7755b79b98e0babeaaf7",
+      "gitBlob": "457adc4cd8bc091762cff199d03dcc9593d79797"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker-analytics/railway.json",
+      "bytes": 1821,
+      "sha256": "ccda64fb0aca7b89d942594adddb7404befeb907bbbec907a8f2aff9c1a4b777",
+      "gitBlob": "6499775e593bbb7e03c339c4c164b095adc2e8c8"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker-outbound/railway.json",
+      "bytes": 1815,
+      "sha256": "8b8137dc0b4f8b8f3471b53eb5d005c112e541d93f4b61b7dfa0c0728f7caa6f",
+      "gitBlob": "c5065aa80f2da1013975519639c42cbebab46641"
+    },
+    {
+      "path": "restaurant-os/deploy/railway/worker/railway.json",
+      "bytes": 1874,
+      "sha256": "1b529d1e866fc2d0dbbdf62b5a6afc743bc8b3a55865f85bb00e5ff0b9977f64",
+      "gitBlob": "d5b58d1ce907edf5d4ff3ac216903df50a8d685a"
+    },
+    {
+      "path": "restaurant-os/railway.json",
+      "bytes": 933,
+      "sha256": "20d472d219502c1300b6d716e90b15a48f9e0e4b58fb932ccdfd180a0dc708cd",
+      "gitBlob": "457adc4cd8bc091762cff199d03dcc9593d79797"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/scripts/release-roster.mjs",
+      "bytes": 6911,
+      "sha256": "fd0bb9d14f96841a4ea6f1756ba59d4a174bff3131203b60c51e670eb72104d6",
+      "gitBlob": "2ffab6b5f7f5afff02d420d44eb4efa1409a9d54"
+    },
+    {
+      "path": "restaurant-os/services/external-watchdog/wrangler.jsonc",
+      "bytes": 3985,
+      "sha256": "fa5e4de380a0df185ab2e9e4d20ac431c6eb8c6757f07a493dcef3d5166ddad2",
+      "gitBlob": "c2dd8f79ebd8139a8ed7a493714ac3036679a768"
+    }
+  ],
+  "schema": {
+    "migrationHead": "20261001010000_loyalty_teaser_presentation",
+    "schemaFingerprint": "sha256:d15736d98c1dd728",
+    "datamodelFingerprint": "sha256:7707123b463241a8589bc9860b4f08970fdc7035399ecfd6d41ef54b17ab60fb",
+    "migrationCount": 293
+  },
+  "watchPatterns": {
+    "markerAdded": true,
+    "services": [
+      {
+        "role": "api",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker-outbound",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "worker-analytics",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "kafka-consumer",
+        "matches": [
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 1,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "menu",
+        "matches": [
+          "restaurant-os/apps/menu/src/App.tsx",
+          "restaurant-os/apps/menu/src/catalog-navigation.behavior.test.ts",
+          "restaurant-os/apps/menu/src/components/CartLines.tsx",
+          "restaurant-os/apps/menu/src/screens/CartScreen.tsx",
+          "restaurant-os/apps/menu/src/state/shop-shell.tsx",
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 6,
+        "autoDeployExpectedFromChangedPaths": true
+      },
+      {
+        "role": "web",
+        "matches": [
+          "restaurant-os/apps/web/src/auth/auth-context.tsx",
+          "restaurant-os/apps/web/src/lib/auth-session-restore.behavior.test.mjs",
+          "restaurant-os/deploy/railway/RELEASE_TRIGGER.md"
+        ],
+        "matchedCount": 3,
+        "autoDeployExpectedFromChangedPaths": true
+      }
+    ]
+  },
+  "snapshotDigest": "607761346f151714c784e0d27b2b247bade206baee9ba1ae311c855710c38385"
+}

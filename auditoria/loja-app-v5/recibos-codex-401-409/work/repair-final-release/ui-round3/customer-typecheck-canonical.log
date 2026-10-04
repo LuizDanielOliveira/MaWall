@@ -1,0 +1,5 @@
+$ tsc --noEmit -p tsconfig.build.json
+src/customers/data-subject.service.ts(1472,67): error TS18047: 'account.lastLoginAt' is possibly 'null'.
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] api@0.0.1 typecheck: `tsc --noEmit -p tsconfig.build.json`
+Exit status 2

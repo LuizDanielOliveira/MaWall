@@ -1,0 +1,7 @@
+Frontend lint gate (read-only)
+  react-hooks/exhaustive-deps: 35/39
+  status: PASS
+
+real	0m33.841s
+user	0m0.015s
+sys	0m0.015s

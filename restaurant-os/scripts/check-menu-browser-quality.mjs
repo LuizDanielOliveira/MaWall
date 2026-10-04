@@ -1745,6 +1745,132 @@ const REFUSED_ORDER_HISTORY = `try { localStorage.setItem("shop:orders:v1", ${JS
   ]),
 )}); } catch {}`;
 
+/**
+ * O AVISO DO TOPO EM CADA ETAPA DO PEDIDO (onda R5, achado A1). O aviso
+ * (`NotificationBanner`) e titulo + uma linha, e so nasce quando uma leitura
+ * traz uma etapa nova com a tela de acompanhamento ja montada: o dublê responde
+ * o primeiro quadro de `sequence` e o harness avanca o pedido
+ * (`advanceTracking`). Cada estado reabre o link do pedido e espera o aviso;
+ * a sonda mede o
+ * `.shop-notification` inteiro (titulo + linha) contra as 2 linhas, a 360 e
+ * a 390 px. "Saiu para entrega" e o da foto do dono (1p): roda nos dois temas
+ * e nas duas larguras.
+ */
+const TRACKING_NOTICE_STATES = [
+  ["aceito", [{ journeyStep: "PENDING_REVIEW" }, { journeyStep: "ACEITO" }], /^Pedido aceito ?A loja confirmou\./],
+  ["em-preparo", [{ journeyStep: "PENDING_REVIEW" }, { journeyStep: "EM_PREPARO" }], /^Em preparo ?A cozinha já começou\./],
+  ["pronto", [{ journeyStep: "EM_PREPARO" }, { journeyStep: "PRONTO" }], /^Pedido pronto ?Já saiu da cozinha\./, { fulfillment: "DELIVERY" }],
+  ["pronto-retirar", [{ journeyStep: "EM_PREPARO" }, { journeyStep: "PRONTO_PARA_RETIRAR" }], /^Pronto para retirar ?Pode buscar no balcão\./],
+  ["saiu-para-entrega", [{ journeyStep: "PRONTO" }, { journeyStep: "SAIU_PARA_ENTREGA" }], /^Saiu para entrega ?A caminho do seu endereço\./, { fulfillment: "DELIVERY" }, true],
+  ["entregue", [{ journeyStep: "SAIU_PARA_ENTREGA" }, { journeyStep: "ENTREGUE" }], /^Pedido entregue ?Bom apetite!/, { fulfillment: "DELIVERY" }],
+  ["recusado", [{ journeyStep: "PENDING_REVIEW" }, { journeyStep: "RECUSADO" }], /^A loja não pôde aceitar ?Veja abaixo o que fazer\./],
+  ["cancelado", [{ journeyStep: "ACEITO" }, { journeyStep: "CANCELADO" }], /^O pedido foi cancelado ?Veja abaixo o que fazer\./],
+  // Titulo NEUTRO (revisao de pagamento da R5, N1): o ticket com Pix nao pago
+  // tambem expira, e a loja nunca o recebeu — "Sem resposta da loja" a culpava.
+  ["expirado", [{ journeyStep: "PENDING_REVIEW" }, { journeyStep: "EXPIRADO" }], /^O pedido expirou ?Veja abaixo o que fazer\./],
+  ["cartao-recusado", [{ journeyStep: "PENDING_REVIEW" }, { journeyStep: "RECUSADO", cardRefused: true }], /^Cartão recusado ?Veja abaixo o que fazer\./],
+  // A MESA: o titulo vem de `orderServiceTitle` ("Pronto para servir") e a
+  // linha e a mesma da cozinha — nenhuma fala de entrega na mesa.
+  ["mesa-pronto", [{ journeyStep: "EM_PREPARO" }, { journeyStep: "PRONTO" }], /^Pronto para servir ?Já saiu da cozinha\./, { serviceMode: "TABLE", tableLabel: "12" }],
+].map(([id, sequence, expect, extra = {}, owner = false]) => ({
+  id: `aviso-${id}`,
+  owner,
+  route: "/p/quality-tracking-token",
+  ...(id === "cartao-recusado"
+    ? { store: { onlinePayment: Object.freeze({ ...CARD_ONLINE_POLICY, pix: "offered" }) } }
+    : {}),
+  // `paymentStatus` e chave OBRIGATORIA do contrato do acompanhamento
+  // (`trackedOrderResponseV1`): sem ela a tela recusa a resposta e fica em
+  // "Carregando seu pedido".
+  tracking: { totalCents: 3_200, displayCode: "A12", paymentStatus: null, ...extra, sequence },
+  ready: "[data-screen='tracking'] .shop-order__header",
+  advanceTracking: true,
+  after: ".shop-notification",
+  expectIn: ".shop-notification",
+  expect,
+  forbid: /a caminho do endereço que você informou|O pedido expirou sem resposta|Sem resposta da loja|Se algo não chegou como você pediu/,
+  expectMeasured: [".shop-notification"],
+}));
+
+/**
+ * OS AVISOS DE ATUALIZACAO DO ACOMPANHAMENTO (R5, varredura do A1): sem
+ * conexao, leitura que falha tres vezes seguidas e link que deixou de existir.
+ * Mesma regra das 2 linhas, sobre a linha de status (`OrderFreshness`).
+ */
+const TRACKING_FRESHNESS_STATES = [
+  { id: "sem-conexao", goOffline: true, expect: /^Você está sem conexão/ },
+  { id: "desatualizado", sequence: [{ journeyStep: "EM_PREPARO" }, { status: 503 }], advanceTracking: 3, expect: /^Não conseguimos atualizar agora/ },
+  { id: "link-indisponivel", sequence: [{ journeyStep: "EM_PREPARO" }, { status: 404 }], advanceTracking: 1, expect: /^Este link de pedido não está disponível/ },
+].map(({ id, sequence, advanceTracking, goOffline, expect }) => ({
+  id: `acompanhamento-${id}`,
+  route: "/p/quality-tracking-token",
+  tracking: {
+    totalCents: 3_200,
+    displayCode: "A12",
+    paymentStatus: null,
+    journeyStep: "EM_PREPARO",
+    ...(sequence ? { sequence } : {}),
+  },
+  ready: "[data-screen='tracking'] .shop-order__header",
+  ...(advanceTracking ? { advanceTracking } : {}),
+  ...(goOffline ? { goOffline } : {}),
+  after: ".shop-order__freshness [role='status']",
+  expectIn: ".shop-order__freshness [role='status']",
+  expect,
+  expectMeasured: [".shop-order__freshness [role='status']"],
+}));
+
+/** A filial dos estados de conta e de cupons (R5): conta, Clube e lista. */
+const ACCOUNT_MESSAGE_STORE = Object.freeze({
+  fulfillment: { pickup: true, delivery: false },
+  capabilities: {
+    coupon: true,
+    addressMap: false,
+    couponsList: true,
+    customerLogin: true,
+    customerPasswordLogin: true,
+    customerOtpLogin: false,
+    loyalty: true,
+  },
+  loyalty: { name: "Clube da Casa", pointsPerReal: 1, levels: [] },
+});
+
+/**
+ * O CHECKOUT DE PAGINA UNICA COM O CARTAO NOVO PREENCHIDO E CONFIRMADO, base
+ * dos estados `checkout-*-cartao` (R5): o mesmo caminho da foto da galeria
+ * (1j), a 100% (a linha "Cartao pronto", M2 da revisao de UX) e a 200% (a
+ * rolagem lateral do A2 e os valores partidos do m4).
+ */
+const CARD_CONFIRMED_CHECKOUT = Object.freeze({
+  seededCart: 1,
+  cardDouble: true,
+  store: {
+    variants: { checkout: "SINGLE" },
+    capabilities: { coupon: false, addressMap: false },
+    onlinePayment: CARD_ONLINE_POLICY,
+    onDeliveryPayment: ONLY_CASH_AT_THE_DOOR,
+  },
+  ready: ".shop-orderbar__btn",
+  async drive(session) {
+    const scope = await openOrderSurface(session);
+    await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+    await session.waitFor(".shop-co");
+    await session.tapByText(".shop-pay__card", "Cartão de crédito", {
+      label: "Pagar com cartao agora",
+    });
+    await session.waitFor(".shop-cardpay");
+    await session.waitForCardForm();
+    await session.typeIntoSecureField(SECURE_FIELD_IDS.cardNumber, "5031433215406351", { label: "Numero do cartao" });
+    await session.typeIntoSecureField(SECURE_FIELD_IDS.expirationDate, "1130", { label: "Validade" });
+    await session.typeIntoSecureField(SECURE_FIELD_IDS.securityCode, "123", { label: "CVV" });
+    await session.fill(".shop-cardpay input[autocomplete='cc-name']", "CLIENTE QUALIDADE", { label: "Nome impresso no cartao" });
+    await session.fill(".shop-cardpay input[inputmode='numeric']", "11144477735", { label: "CPF do titular" });
+    await session.fill(".shop-cardpay input[type='email']", "cliente@exemplo.com", { label: "E-mail do pagador" });
+    await session.tap(".shop-cardpay__confirm", { label: "Confirmar dados do cartao" });
+  },
+  after: ".shop-cardpay__confirmed",
+});
+
 const MESSAGE_STATES = [
   {
     id: "fechada-hoje",
@@ -2053,7 +2179,185 @@ const MESSAGE_STATES = [
     expectCta: /^Pedir de novo$/,
     forbid: /Pix|prazo de pagamento terminou|A loja não pôde aceitar|R\$ 0,00|Copiar link do pedido|Compartilhar pedido|Guarde este link|Cancelar pedido/,
   },
+  /*
+   * AS TELAS QUE A GALERIA FINAL ACHOU SEM GUARDA (onda R5, achados A1-A5 de
+   * 03/10/2026). Nenhum percurso do gate passava por elas, e por isso o gate
+   * seguia verde com um aviso de 3 linhas no ar.
+   */
+  ...TRACKING_NOTICE_STATES,
+  ...TRACKING_FRESHNESS_STATES,
+  {
+    // A CONTA COM O CLUBE FORA DO AR (A3 e A5): o "Tentar novamente" era um
+    // `<button>` sem classe (caixa clara do navegador no tema escuro) e as
+    // linhas da conta mediam 0 px — elas sao linhas de lista, medidas contra
+    // o cartao que as veste (regra 3 da sonda).
+    id: "conta-clube-fora",
+    owner: true,
+    route: "/conta",
+    store: ACCOUNT_MESSAGE_STORE,
+    init: `(${messageAccountDouble.toString()})(${JSON.stringify({ signedIn: true, loyalty: "fail" })});`,
+    ready: ".shop-club [role='alert']",
+    after: ".shop-club__retry",
+    expectIn: ".shop-club [role='alert']",
+    expect: /^Não foi possível consultar seu Clube/,
+    expectMeasured: [".shop-club [role='alert']"],
+    // A ultima linha nao tem divisor (nem caixa nenhuma): a regra 3 so mede
+    // as que tem.
+    expectButtons: [".shop-club__retry", ".shop-account__row:not(:last-child)"],
+  },
+  {
+    // O CODIGO DO CUPOM NA TELA CUPONS (A4): o "PUBLIC15" com a seta ficava a
+    // 4 px da borda do botao; a regra pede 8.
+    id: "cupons-codigo",
+    owner: true,
+    route: "/cupons",
+    store: ACCOUNT_MESSAGE_STORE,
+    init: `(${messageAccountDouble.toString()})(${JSON.stringify({ signedIn: false, loyalty: "fail" })});`,
+    ready: ".shop-coupons__details-toggle",
+    expectIn: ".shop-coupons__details-toggle",
+    expect: /^PUBLIC15$/,
+    expectButtons: [".shop-coupons__details-toggle"],
+  },
+  {
+    // O MESMO CUPOM COM O TEXTO A 200% (revisao de UX da R5, M1): a 360 px a
+    // pagina rolava para o lado (370 px em 345) por causa do "Aplicar"; a 390
+    // o cartao cortava o "Aplicar" (so o "A" aparecia); e o "PUBLIC15" saia
+    // uma letra por linha. Tres provas: nada rola para o lado, nenhum botao do
+    // cupom fica cortado (`wholeControls`) e o codigo fica numa linha so
+    // (`unbrokenText`). Roda a 360 claro e 390 escuro: as duas falhas.
+    id: "cupons-codigo-200",
+    textScale: 2,
+    route: "/cupons",
+    store: ACCOUNT_MESSAGE_STORE,
+    init: `(${messageAccountDouble.toString()})(${JSON.stringify({ signedIn: false, loyalty: "fail" })});`,
+    ready: ".shop-coupons__details-toggle",
+    expectIn: ".shop-coupons__details-toggle",
+    expect: /^PUBLIC15$/,
+    noHorizontalScroll: true,
+    wholeControls: [".shop-coupons__actions button"],
+    unbrokenText: [".shop-coupons__details-toggle code"],
+  },
+  {
+    // O CARTAO NOVO CONFIRMADO A 100% (revisao de UX da R5, M2): a linha de
+    // status "Cartao pronto para confirmar" tinha 3 linhas a 360 px (titulo em
+    // 2 + o titular) — e estava no ar. Ninguem via: os percursos de cartao
+    // rodam a 390 e o estado abaixo roda a 200%, onde a regra nao vale.
+    id: "checkout-100-cartao",
+    ...CARD_CONFIRMED_CHECKOUT,
+    expectIn: ".shop-cardpay__confirmed",
+    expect: /Cartão pronto(?! para)/,
+    expectMeasured: [".shop-cardpay__confirmed"],
+  },
+  {
+    // O CHECKOUT DE PAGINA UNICA A 200% COM O CARTAO ONLINE (A2): a linha do
+    // item no resumo (preco sem quebra) empurrava a pagina para 409 px numa
+    // tela de 390 — rolagem para o lado. O "bloco do topo" do diagnostico da
+    // galeria e o campo-isca (`.shop-honeypot`): o pai o corta, ele aparece na
+    // lista de quem passa da borda, mas nunca rolou nada. A regra das
+    // duas linhas nao vale a 200% (quebrar mais e o certo), mas a pagina nao
+    // pode rolar para o lado nunca: `noHorizontalScroll`. O cartao e
+    // preenchido e confirmado, como na foto da galeria (1j, texto 200%).
+    // Desde a revisao de UX da R5 (m4) tambem os valores: "R$ 32,0/0",
+    // "R$ 0/,00" e "Tot/al" partiam no meio. Dinheiro numa linha so
+    // (`unbrokenText`, o total inclusive: digitos do ticker) e rotulo sem
+    // palavra partida (`wholeWords`).
+    id: "checkout-200-cartao",
+    textScale: 2,
+    ...CARD_CONFIRMED_CHECKOUT,
+    expectIn: ".shop-checkout-receipt",
+    expect: /Sanduiche Simples/,
+    noHorizontalScroll: true,
+    unbrokenText: [".shop-co__row > strong", ".shop-co__row.is-total output", ".shop-checkout-receipt__line strong"],
+    wholeWords: [".shop-co__row > span"],
+  },
+  {
+    // O SELO "PAGAMENTO APROVADO" A 200% (revisao de UX da R5, m3): na linha
+    // de baixo ele herdava o recuo do titulo e "Pagamento" partia no meio
+    // ("Pagame/nto aprovad/o"). Pode quebrar entre as palavras, nunca dentro.
+    id: "selo-pago-200",
+    textScale: 2,
+    route: "/p/quality-tracking-token",
+    tracking: { totalCents: 3_200, displayCode: "A12", paymentStatus: "PAID", journeyStep: "PENDING_REVIEW" },
+    ready: "[data-screen='tracking'] .shop-order__paid",
+    expectIn: "[data-screen='tracking'] .shop-order__paid",
+    expect: /^Pagamento aprovado/,
+    noHorizontalScroll: true,
+    wholeWords: [".shop-order__paid"],
+  },
 ];
+
+
+/**
+ * A CONTA DUBLADA DOS ESTADOS (R5), injetada DEPOIS do ambiente deterministico
+ * embrulhando o `fetch` que ele ja dublou — o mesmo desenho do servidor de
+ * contas de `check-menu-coupon-journey.mjs`, reduzido ao que a Conta e a tela
+ * Cupons leem: `GET /me`, `/me/orders`, `/me/loyalty` (fora do ar quando
+ * `loyalty: "fail"`) e a lista de cupons. Viaja por `toString()`: tudo vem de
+ * `spec`.
+ */
+function messageAccountDouble(spec) {
+  const inner = globalThis.fetch;
+  const token = "quality-account-session-token-000000000001";
+  const json = (body, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
+  if (spec.signedIn) {
+    try {
+      sessionStorage.setItem("shop:account-session:v1:quality-storefront", token);
+    } catch {
+      /* sem armazenamento a sessao nao restaura, e o estado reprova pelo `ready` */
+    }
+  }
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === "string" ? input : input.url, location.href);
+    if (!url.pathname.includes("/public/v1/")) return inner(input, init);
+    const method = String(init.method || "GET").toUpperCase();
+    const path = url.pathname.slice(url.pathname.indexOf("/public/v1/"));
+    if (method === "GET" && /\/me$/.test(path)) {
+      return json({
+        customerContextRef: "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+        name: "Luiz Teste",
+        phoneMasked: "(11) 9****-4321",
+        since: "2026-10-01T18:24:14.000Z",
+        preferredBranchSlug: null,
+        loyalty: null,
+        addresses: [],
+        phone: "+5511987654321",
+        hasPassword: true,
+        recoveryEmailVerified: true,
+        recoveryEmailMasked: "l***@exemplo.com",
+        marketingOptIn: false,
+      });
+    }
+    if (method === "GET" && /\/me\/orders$/.test(path)) return json({ orders: [] });
+    if (method === "GET" && /\/me\/loyalty$/.test(path)) {
+      return json({ code: "QUALITY_CLUB_DOWN", message: "Clube fora do ar (estado declarado)." }, 503);
+    }
+    if (method === "GET" && /\/coupons$/.test(path)) {
+      return json({
+        coupons: [
+          {
+            code: "PUBLIC15",
+            headline: "15% na loja",
+            description: "Vale em qualquer pedido pelo site.",
+            type: "PERCENT",
+            percentOff: 15,
+            amountOffCents: null,
+            minSubtotalCents: 0,
+            appliesToPickup: true,
+            appliesToDelivery: true,
+            endsAt: null,
+            isWelcome: false,
+            firstOrderOnly: false,
+          },
+        ],
+      });
+    }
+    return inner(input, init);
+  };
+}
 
 /**
  * Cada estado numa aba propria, com o mesmo ambiente determinista dos
@@ -2143,6 +2447,8 @@ async function auditMessageState({
         status: state.status ?? null,
         quote: QUOTE_FIXTURE,
         publicLink: false,
+        // O texto a 200% (R5, A2): o mesmo interruptor do PUB-03 `text-200`.
+        textScale: state.textScale ?? 1,
         ...(state.tracking ? { tracking: state.tracking } : {}),
       }),
     });
@@ -2199,6 +2505,32 @@ async function auditMessageState({
         return true;
       }, state.scrollToSelector);
     }
+    // O PEDIDO ANDA COM A TELA ABERTA (R5, A1): o dublê passa a responder a
+    // etapa seguinte e a tela le de novo — pelo mesmo caminho de quem volta a
+    // aba (`visibilitychange`), sem o ciclo de 25 s que o ambiente
+    // deterministico nao agenda. Escondida e mostrada em dois quadros, para o
+    // React assentar cada uma.
+    // `advanceTracking` e quantas vezes a aba volta (3 = tres leituras: o
+    // limite de falhas seguidas que vira "nao conseguimos atualizar agora").
+    for (let round = 0; round < Number(state.advanceTracking ?? 0); round += 1) {
+      await evaluate(cdp, () => {
+        globalThis.__menuGate.trackingAdvanced = true;
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        return true;
+      });
+      await settleFrames(cdp);
+      await evaluate(cdp, () => {
+        delete document.visibilityState;
+        document.dispatchEvent(new Event("visibilitychange"));
+        return document.visibilityState;
+      });
+      await waitForStableStructure(cdp, 2_000);
+    }
+    // A CONEXAO CAI COM A TELA ABERTA (R5): o mesmo evento do navegador.
+    if (state.goOffline) {
+      await evaluate(cdp, () => globalThis.dispatchEvent(new Event("offline")));
+    }
     if (state.tap) await tapElement(cdp, state.tap, 0);
     // Estado que so existe depois de um caminho curto (a sacola, o fechamento,
     // o cartao escolhido): o mesmo harness dos percursos, com teste de ponto.
@@ -2221,9 +2553,12 @@ async function auditMessageState({
     }
     await waitForStableStructure(cdp, 3_000);
     await settleFrames(cdp);
-    const probe = await evaluateWithArgument(cdp, messageLinesProbe, {
-      surface: label,
-    });
+    // A regra das duas linhas vale com o texto em 100% (`messageRuleApplies`);
+    // a 200% quebrar mais e o certo, e o estado mede outra coisa (a rolagem
+    // lateral, abaixo).
+    const probe = messageRuleApplies(viewport, state.textScale)
+      ? await evaluateWithArgument(cdp, messageLinesProbe, { surface: label })
+      : { violations: [], measured: [] };
     violations.push(...probe.violations);
     const facts = await evaluate(cdp, () => {
       const notice = document.querySelector(".shop-home-aviso");
@@ -2342,6 +2677,70 @@ async function auditMessageState({
       if (!entry) {
         violations.push(`${label}: a regra das duas linhas nao mediu ${selector} (${JSON.stringify(head)})`);
       }
+    }
+    // OS BOTOES QUE O ESTADO EXISTE PARA MEDIR FORAM MEDIDOS (R5): a regra 3
+    // (texto a >= 8 px da borda, alvo de 44 px) so vale para botao com caixa.
+    // Sem esta prova, um botao que perdesse a caixa (o "Tentar novamente" sem
+    // classe, A3) sairia da medicao e o estado seguiria verde.
+    for (const selector of state.expectButtons ?? []) {
+      const heads = await evaluate(
+        cdp,
+        (candidate) =>
+          [...document.querySelectorAll(candidate)]
+            .filter((element) => element.getBoundingClientRect().height > 0)
+            .map((element) => element.textContent?.replace(/\s+/g, " ").trim().slice(0, 24) ?? ""),
+        selector,
+      );
+      if (heads.length === 0) {
+        violations.push(`${label}: nenhum ${selector} na tela para a regra dos botoes`);
+      }
+      for (const head of heads) {
+        if (!probe.measured.some((item) => item.kind === "button" && item.element.includes(`"${head}`))) {
+          violations.push(`${label}: a regra dos botoes nao mediu ${selector} (${JSON.stringify(head)})`);
+        }
+      }
+    }
+    // SEM ROLAGEM PARA O LADO (R5, A2): a pagina inteira cabe na largura da
+    // tela, com os culpados nomeados quando nao cabe.
+    if (state.noHorizontalScroll) {
+      const reflow = await evaluate(cdp, () => {
+        const root = document.documentElement;
+        const offenders = [...document.querySelectorAll("body *")]
+          .map((element) => ({ element, rect: element.getBoundingClientRect() }))
+          .filter(({ rect }) => rect.width > 0 && rect.height > 0 && (rect.right > innerWidth + 1 || rect.left < -1))
+          .slice(0, 6)
+          // Diagnostico, nao veredito: quem passa da borda (com tipo, nome,
+          // pai e opacidade) — um controle invisivel cortado pelo pai nao rola
+          // a pagina, e o veredito acima e so a rolagem.
+          .map(({ element, rect }) => {
+            const style = getComputedStyle(element);
+            const name = element.getAttribute("type") ? ` type=${element.getAttribute("type")}` : "";
+            const parent = element.parentElement ? [...element.parentElement.classList].slice(0, 1).join(".") : "";
+            return `<${element.tagName.toLowerCase()}${name}.${[...element.classList].slice(0, 2).join(".")}> pai .${parent} opacidade ${style.opacity} [${Math.round(rect.left)}, ${Math.round(rect.right)}]`;
+          });
+        return { clientWidth: root.clientWidth, scrollWidth: root.scrollWidth, offenders };
+      });
+      facts.reflow = reflow;
+      if (reflow.scrollWidth - reflow.clientWidth > 1) {
+        violations.push(
+          `${label}: a pagina rola para o lado (${reflow.scrollWidth} px em ${reflow.clientWidth}): ${reflow.offenders.join("; ")}`,
+        );
+      }
+    }
+    // O TEXTO INTEIRO E O CONTROLE INTEIRO (revisao de UX da R5, M1, m3, m4):
+    // `wholeControls` (nenhum botao cortado pela caixa que o veste nem pela
+    // tela), `unbrokenText` (o codigo e o dinheiro numa linha so) e
+    // `wholeWords` (pode quebrar entre palavras, nunca dentro de uma). Valem a
+    // 200%, onde a regra das duas linhas nao vale e e exatamente ali que o
+    // texto se espremia.
+    if (state.wholeControls || state.unbrokenText || state.wholeWords) {
+      const integrity = await evaluateWithArgument(cdp, textIntegrityProbe, {
+        whole: state.wholeControls ?? [],
+        unbroken: state.unbrokenText ?? [],
+        words: state.wholeWords ?? [],
+      });
+      facts.integrity = integrity.measured;
+      for (const problem of integrity.problems) violations.push(`${label}: ${problem}`);
     }
     // A SAIDA E O CABECALHO DO ESTADO (correcoes da R4): o botao grande do
     // rodape diz o que faz ("Pedir de novo", com e sem Pix) e o cabecalho e o
@@ -5958,12 +6357,148 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
  *      texto e a borda dos dois lados e >= 44 px de alvo; dentro de um aviso,
  *      fica a >= 12 px das bordas do aviso. E o "apertado, encostado na borda"
  *      das capturas, em numero.
+ *      LINHA DE LISTA (regra esclarecida na onda R5, achado A5): a regra 3
+ *      protege BOTAO e CHIP. Uma linha de lista de largura inteira dentro de um
+ *      cartao com margem ("Meus enderecos", "Formas de pagamento" na Conta) nao
+ *      tem caixa propria — so o divisor de cima/baixo —, e o respiro dela e o
+ *      do CARTAO. Por isso a linha e medida contra o cartao: o texto tem de
+ *      ficar a >= 8 px da borda do cartao que a veste. Linha de lista aqui e o
+ *      botao cuja unica caixa e o divisor (sem fundo proprio, sem sombra, sem
+ *      borda dos lados) e que ocupa a largura inteira do conteudo do pai; o
+ *      alvo de 44 px continua medido na propria linha.
  *
  * O que NAO e mensagem: regiao `.shop-sr` (so leitor de tela, 1 px), texto
  * escondido, e o que mora dentro de um controle composto (ja coberto pela
  * regra 2). A regra vale a 360 e 390 px com texto em 100% — com o texto em
  * 200% (PUB-03 `text-200`) quebrar mais e o comportamento certo.
  */
+/**
+ * A INTEGRIDADE DO TEXTO E DOS CONTROLES (revisao de UX da R5). Roda na
+ * pagina. Para cada seletor:
+ *   - `whole`: o retangulo do controle cabe no retangulo PINTADO (a tela
+ *     cortada por todo ancestral com overflow hidden/clip) — o "Aplicar" que o
+ *     cartao do cupom cortava a 390 px reprova aqui;
+ *   - `unbroken`: o texto visivel ocupa UMA linha (o codigo do cupom, o
+ *     dinheiro; o total e um ticker de colunas `overflow: hidden`: os
+ *     digitos escondidos acima e abaixo da coluna nao contam, como na regra
+ *     das duas linhas);
+ *   - `words`: nenhuma palavra ocupa duas linhas.
+ * Um seletor sem nenhum elemento visivel tambem reprova: prova que nao achou o
+ * que medir nao e prova.
+ */
+function textIntegrityProbe({ whole, unbroken, words }) {
+  const problems = [];
+  const measured = [];
+  const visible = (element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1 && getComputedStyle(element).visibility !== "hidden";
+  };
+  // O retangulo em que o elemento ainda e PINTADO: a tela (na horizontal)
+  // cortada por todo ancestral com overflow hidden/clip, eixo a eixo.
+  const clipOf = (element) => {
+    let clip = { left: 0, top: -1e9, right: innerWidth, bottom: 1e9 };
+    for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const clipsX = /^(hidden|clip)$/.test(style.overflowX);
+      const clipsY = /^(hidden|clip)$/.test(style.overflowY);
+      if (!clipsX && !clipsY) continue;
+      const box = node.getBoundingClientRect();
+      if (clipsX) clip = { ...clip, left: Math.max(clip.left, box.left), right: Math.min(clip.right, box.right) };
+      if (clipsY) clip = { ...clip, top: Math.max(clip.top, box.top), bottom: Math.min(clip.bottom, box.bottom) };
+    }
+    return clip;
+  };
+  const describe = (element) =>
+    `<${element.tagName.toLowerCase()}${element.classList.length ? "." + [...element.classList].slice(0, 2).join(".") : ""}> "${(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40)}"`;
+  // As caixas PINTADAS (cada uma com o recorte do proprio texto), agrupadas
+  // em linhas pelo centro vertical. Caixa com menos da metade da altura
+  // visivel e o digito escondido do ticker, nao uma linha.
+  const linesOf = (pieces) => {
+    const boxes = [];
+    for (const { box, clip } of pieces) {
+      if (box.width < 1 || box.height < 1) continue;
+      const top = Math.max(box.top, clip.top);
+      const bottom = Math.min(box.bottom, clip.bottom);
+      const left = Math.max(box.left, clip.left);
+      const right = Math.min(box.right, clip.right);
+      if (right - left < 1 || bottom - top < (box.bottom - box.top) / 2) continue;
+      boxes.push({ top, bottom });
+    }
+    boxes.sort((a, b) => a.top + a.bottom - (b.top + b.bottom));
+    const lines = [];
+    for (const box of boxes) {
+      const center = (box.top + box.bottom) / 2;
+      const line = lines.find((candidate) => center > candidate.top && center < candidate.bottom);
+      if (line) {
+        line.top = Math.min(line.top, box.top);
+        line.bottom = Math.max(line.bottom, box.bottom);
+      } else {
+        lines.push({ ...box });
+      }
+    }
+    return lines.length;
+  };
+  // Os textos visiveis do elemento, fora a copia para leitor de tela.
+  const textNodes = (root) => {
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent?.trim() || !node.parentElement || node.parentElement.closest(".shop-sr")) continue;
+      nodes.push(node);
+    }
+    return nodes;
+  };
+  const each = (selector, kind, check) => {
+    const found = [...document.querySelectorAll(selector)].filter(visible);
+    if (found.length === 0) problems.push(`${kind}: nenhum ${selector} visivel para medir`);
+    for (const element of found) check(element);
+  };
+  const piecesOf = (node, start, end) => {
+    const range = document.createRange();
+    if (start === undefined) range.selectNodeContents(node);
+    else {
+      range.setStart(node, start);
+      range.setEnd(node, end);
+    }
+    // A partir do PAI do texto, inclusive (a coluna do ticker corta o digito).
+    const clip = clipOf(node);
+    return [...range.getClientRects()].map((box) => ({ box, clip }));
+  };
+  for (const selector of whole) {
+    each(selector, "controle inteiro", (element) => {
+      const rect = element.getBoundingClientRect();
+      const clip = clipOf(element);
+      const cut = Math.round(Math.max(0, clip.left - rect.left) + Math.max(0, rect.right - clip.right));
+      measured.push({ kind: "whole", element: describe(element), left: Math.round(rect.left), right: Math.round(rect.right), clipLeft: Math.round(clip.left), clipRight: Math.round(clip.right), cut });
+      if (cut > 1) problems.push(`o controle esta cortado em ${cut} px: ${describe(element)}`);
+    });
+  }
+  for (const selector of unbroken) {
+    each(selector, "texto numa linha", (element) => {
+      const lines = linesOf(textNodes(element).flatMap((node) => piecesOf(node)));
+      measured.push({ kind: "unbroken", element: describe(element), lines });
+      if (lines > 1) problems.push(`o texto partiu no meio (${lines} linhas): ${describe(element)}`);
+    });
+  }
+  for (const selector of words) {
+    each(selector, "palavras inteiras", (element) => {
+      let worst = 0;
+      let broken = null;
+      for (const node of textNodes(element)) {
+        for (const match of node.textContent.matchAll(/\S+/g)) {
+          const lines = linesOf(piecesOf(node, match.index, match.index + match[0].length));
+          if (lines > worst) worst = lines;
+          if (lines > 1 && !broken) broken = match[0];
+        }
+      }
+      measured.push({ kind: "words", element: describe(element), maxLinesPerWord: worst });
+      if (broken) problems.push(`a palavra "${broken}" partiu no meio: ${describe(element)}`);
+    });
+  }
+  return { problems, measured };
+}
+
 function messageLinesProbe({
   surface,
   maxLines = 2,
@@ -6166,6 +6701,40 @@ function messageLinesProbe({
     return null;
   };
 
+  /**
+   * O CARTAO DE UMA LINHA DE LISTA (regra 3, onda R5 — achado A5), ou `null`
+   * quando o botao nao e linha de lista. Linha de lista: a unica caixa dela e
+   * o DIVISOR (borda de cima/baixo) — sem fundo proprio, sem sombra, sem borda
+   * dos lados — e ela ocupa a largura inteira do conteudo do pai. O cartao e o
+   * primeiro ancestral com caixa (fundo, borda ou sombra).
+   */
+  const listRowCard = (button, rect) => {
+    const style = getComputedStyle(button);
+    const sideBorder = ["Left", "Right"].some(
+      (side) =>
+        Number.parseFloat(style[`border${side}Width`]) > 0 &&
+        !/rgba\([^)]*,\s*0\)$/.test(style[`border${side}Color`]),
+    );
+    const own = style.backgroundColor;
+    const fill =
+      own &&
+      own !== "transparent" &&
+      !/rgba\([^)]*,\s*0\)$/.test(own) &&
+      own !== backgroundOf(button.parentElement ?? document.body);
+    if (sideBorder || fill || style.boxShadow !== "none") return null;
+    const parent = button.parentElement;
+    if (!parent) return null;
+    const box = parent.getBoundingClientRect();
+    const outer = getComputedStyle(parent);
+    const contentLeft = box.left + Number.parseFloat(outer.borderLeftWidth) + Number.parseFloat(outer.paddingLeft);
+    const contentRight = box.right - Number.parseFloat(outer.borderRightWidth) - Number.parseFloat(outer.paddingRight);
+    if (Math.abs(rect.left - contentLeft) > 1 || Math.abs(rect.right - contentRight) > 1) return null;
+    for (let node = parent; node && node !== document.body; node = node.parentElement) {
+      if (getComputedStyle(node).display !== "contents" && hasBox(node)) return node.getBoundingClientRect();
+    }
+    return null;
+  };
+
   // ── 1. Mensagens ──────────────────────────────────────────────────────
   const candidates = [...document.querySelectorAll(MESSAGE)].filter(
     (element) =>
@@ -6298,13 +6867,16 @@ function messageLinesProbe({
     if (!hasBox(button)) continue;
     const text = linesOf(button, () => true);
     if (text.length === 0) continue;
-    const left = Math.min(...text.map((line) => line.left)) - rect.left;
-    const right = rect.right - Math.max(...text.map((line) => line.right));
+    // A LINHA DE LISTA e medida contra o cartao que a veste (regra 3, R5/A5).
+    const card = listRowCard(button, rect);
+    const frame = card ?? rect;
+    const left = Math.min(...text.map((line) => line.left)) - frame.left;
+    const right = frame.right - Math.max(...text.map((line) => line.right));
     const inset = Math.min(left, right);
-    measured.push({ kind: "button", element: describe(button), inset: Math.round(inset), height: Math.round(rect.height) });
+    measured.push({ kind: "button", element: describe(button), inset: Math.round(inset), height: Math.round(rect.height), against: card ? "card" : "button" });
     if (inset + 0.5 < minTextInsetPx) {
       violations.push(
-        `${surface}: texto a ${Math.round(inset)} px da borda do botao (minimo ${minTextInsetPx}): ${describe(button)}`,
+        `${surface}: texto a ${Math.round(inset)} px da borda do ${card ? "cartao da linha de lista" : "botao"} (minimo ${minTextInsetPx}): ${describe(button)}`,
       );
     }
     if (rect.height + 0.5 < minTargetPx) {
@@ -7145,7 +7717,28 @@ function deterministicEnvironment(config, rules) {
        * existe. Por isso o fixture completo e por percurso.
        */
       if (config.tracking) {
-        const { cardRefused, ...tracking } = config.tracking;
+        const { cardRefused: refusedAlways, sequence, ...tracking } = config.tracking;
+        /*
+         * O PEDIDO QUE ANDA (onda R5, achado A1). O aviso do topo
+         * (`NotificationBanner`) so nasce quando uma leitura traz uma etapa
+         * NOVA para a tela de acompanhamento JA MONTADA — a primeira leitura e
+         * a pagina, nunca um evento. `sequence` e [antes, depois]: o dublê
+         * responde o primeiro quadro ate o harness avancar o pedido
+         * (`advanceTracking` do estado liga `gate.trackingAdvanced` e faz a
+         * tela ler de novo), e o ultimo dai em diante. Contar leituras nao
+         * serve: a tela le duas vezes antes de o pedaco do acompanhamento
+         * terminar de carregar, e o aviso nunca nasceria.
+         */
+        const { cardRefused: refusedNow, ...frame } = Array.isArray(sequence)
+          ? sequence[gate.trackingAdvanced ? sequence.length - 1 : 0]
+          : {};
+        const cardRefused = refusedNow ?? refusedAlways;
+        // A LEITURA QUE FALHA (R5): `status` no quadro responde erro em vez do
+        // pedido — 404 e o link que deixou de existir, 503 a API fora do ar
+        // (tres seguidas viram "nao conseguimos atualizar agora").
+        if (frame.status) {
+          return json({ code: "QUALITY_TRACKING_DOWN", message: "Acompanhamento indisponivel (estado declarado)." }, frame.status);
+        }
         return json({
           journeyStep: "PENDING_REVIEW",
           fulfillment: "PICKUP",
@@ -7155,6 +7748,7 @@ function deterministicEnvironment(config, rules) {
           serverNow: new Date().toISOString(),
           rejectReason: null,
           ...tracking,
+          ...frame,
           // O CARTAO RECUSADO (onda R4, contrato k2), como a API decide: so
           // quem declara `paymentView=v2` le `CARD_REFUSED`; o pedido sem o
           // parametro (loja antiga) segue lendo o `EXPIRED` de sempre. O
@@ -7712,6 +8306,22 @@ function providerReplyFor(request, { fullDevice }) {
  * segundo `addEventListener("message")` no mesmo socket nao atrapalha o
  * primeiro — o dele so olha `Network.*` e respostas com `id`.
  */
+/**
+ * O MAPA ESTATICO DO MAPBOX, DUBLADO (onda R5, re-medida de
+ * `delivery-pin-adjust`). Num artefato construido com
+ * `VITE_MAPBOX_PUBLIC_TOKEN`, o `AddressStep` pede a imagem a
+ * `api.mapbox.com/styles/...` e so oferece "Ajustar ponto" depois que ela
+ * CARREGA (`mapLoaded`). Vinda de 127.0.0.1, a imagem real nao carrega (o token
+ * e restrito ao dominio da loja) e o percurso morria em MENU_PIN_UNAVAILABLE com
+ * o mapa na tela. O gate nao contorna a restricao: responde a imagem aqui, como
+ * responde o provedor de pagamento, e nada sai da maquina. O passo do pino mede
+ * gesto e cotacao, nunca o desenho do mapa. O recibo guarda so origem e
+ * caminho — a query leva o token, e o token nao entra em arquivo nenhum.
+ */
+const MAPBOX_STATIC_PATTERN = { urlPattern: "https://api.mapbox.com/styles/*", requestStage: "Request" };
+const MAPBOX_STATIC_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+
 async function installProviderDouble(
   cdp,
   { fullDevice, onlyDeviceProfile = false },
@@ -7728,6 +8338,22 @@ async function installProviderDouble(
     }
     if (message.method !== "Fetch.requestPaused") return;
     const { requestId, request } = message.params;
+    if (request.url.startsWith("https://api.mapbox.com/styles/")) {
+      const { origin, pathname } = new URL(request.url);
+      served.push(`${request.method} ${origin}${pathname}`);
+      cdp
+        .send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: "Content-Type", value: "image/png" },
+            { name: "Cache-Control", value: "no-store" },
+          ],
+          body: MAPBOX_STATIC_PNG,
+        })
+        .catch(() => {});
+      return;
+    }
     const reply = providerReplyFor(request, { fullDevice });
     const registry = reply.unmapped ? unmapped : served;
     registry.push(`${request.method} ${request.url}`);
@@ -7752,11 +8378,15 @@ async function installProviderDouble(
   // do provedor nem sao interceptadas — nos percursos sem pagamento online
   // elas nao deveriam ser chamadas, e se forem, a CSP e quem responde.
   await cdp.send("Fetch.enable", {
-    patterns: onlyDeviceProfile
-      ? PROVIDER_FETCH_PATTERNS.filter((pattern) =>
-          pattern.urlPattern.startsWith(PROVIDER_ORIGINS.device),
-        )
-      : PROVIDER_FETCH_PATTERNS,
+    patterns: [
+      ...(onlyDeviceProfile
+        ? PROVIDER_FETCH_PATTERNS.filter((pattern) =>
+            pattern.urlPattern.startsWith(PROVIDER_ORIGINS.device),
+          )
+        : PROVIDER_FETCH_PATTERNS),
+      // So acontece num artefato com o token do Mapbox (o beta nao tem mapa).
+      MAPBOX_STATIC_PATTERN,
+    ],
   });
   return { served, unmapped, onlyDeviceProfile };
 }
@@ -8812,6 +9442,7 @@ export {
   pub03PerformanceVerdict,
   storeFixtureForJourney,
   messageLinesProbe,
+  textIntegrityProbe,
   messageRuleApplies,
   surfaceProbe,
   waitForCondition,

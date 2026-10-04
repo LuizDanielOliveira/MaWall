@@ -1,0 +1,4 @@
+src/App.tsx(126,8): error TS6133: 'CartLine' is declared but its value is never read.
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\apps\menu:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @restaurant-os/menu@0.1.0 typecheck: `tsc --noEmit`
+Exit status 2
