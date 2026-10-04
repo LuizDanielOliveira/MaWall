@@ -1,36 +1,61 @@
 @layer ros-reset {
+  /* `[data-ui-version="2"] *` saiu (rodada 3, 04/10/2026): esta camada perde
+     para o `* { box-sizing: border-box }` sem camada de styles.css, que da o
+     MESMO valor a todo elemento — era uma regra a mais casada em todo
+     elemento a cada recalculo de estilo, sem efeito nenhum. */
   [data-ui-version="2"],
-  [data-ui-version="2"] *,
   [data-ui-version="2"] *::before,
   [data-ui-version="2"] *::after {
     box-sizing: border-box;
   }
 
-  [data-ui-version="2"] :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd) {
+  /* Rodada 3 (04/10/2026): seletores tag a tag, e nao `:where(lista)` — a
+     lista caia no balde universal do Blink (tentada em TODO elemento a cada
+     recalculo). Especificidade so conta dentro da camada; nenhuma regra desta
+     camada disputa estas propriedades nestes elementos. */
+  [data-ui-version="2"] h1,
+  [data-ui-version="2"] h2,
+  [data-ui-version="2"] h3,
+  [data-ui-version="2"] h4,
+  [data-ui-version="2"] h5,
+  [data-ui-version="2"] h6,
+  [data-ui-version="2"] p,
+  [data-ui-version="2"] figure,
+  [data-ui-version="2"] blockquote,
+  [data-ui-version="2"] dl,
+  [data-ui-version="2"] dd {
     margin: 0;
   }
 
-  [data-ui-version="2"] :where(ul, ol)[class] {
+  [data-ui-version="2"] ul[class],
+  [data-ui-version="2"] ol[class] {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  [data-ui-version="2"] :where(button, input, select, textarea) {
+  [data-ui-version="2"] button,
+  [data-ui-version="2"] input,
+  [data-ui-version="2"] select,
+  [data-ui-version="2"] textarea {
     margin: 0;
     font: inherit;
   }
 
-  [data-ui-version="2"] :where(button, [role="button"]):not(:disabled) {
+  [data-ui-version="2"] button:not(:disabled),
+  [data-ui-version="2"] [role="button"]:not(:disabled) {
     cursor: pointer;
   }
 
-  [data-ui-version="2"] :where(img, picture, svg, canvas) {
+  [data-ui-version="2"] img,
+  [data-ui-version="2"] picture,
+  [data-ui-version="2"] svg,
+  [data-ui-version="2"] canvas {
     display: block;
     max-inline-size: 100%;
   }
 
-  [data-ui-version="2"] :where(table) {
+  [data-ui-version="2"] table {
     border-collapse: collapse;
     border-spacing: 0;
   }
@@ -61,12 +86,25 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  [data-ui-version="2"] ::selection {
-    background: var(--ros-brand-soft);
+  /* So os FILHOS da raiz V2 casam (rodada 3, 04/10/2026): o destaque herda
+     pela arvore desde o Chrome 134, e casar com todo descendente fazia o
+     Blink resolver um estilo de destaque por elemento (theme-ember.css).
+     O `background` que morava aqui nunca valeu: a regra sem camada de
+     theme-ember.css sempre venceu esta camada. */
+  [data-ui-version="2"] > *::selection {
     color: var(--ros-color-graphite-950);
   }
 
-  [data-ui-version="2"] :where(h1, h2, h3, h4, h5, h6, [data-display-type]) {
+  /* Rodada 3: tag a tag (balde da tag, nao o universal). As regras h1-h4
+     abaixo vinham depois e com especificidade maior; agora empatam e
+     continuam vencendo pela ordem. */
+  [data-ui-version="2"] h1,
+  [data-ui-version="2"] h2,
+  [data-ui-version="2"] h3,
+  [data-ui-version="2"] h4,
+  [data-ui-version="2"] h5,
+  [data-ui-version="2"] h6,
+  :where([data-ui-version="2"]) [data-display-type] {
     color: var(--ros-text);
     font-family: var(--ros-font-display);
     font-weight: 720;
@@ -92,11 +130,13 @@
     font-size: var(--ros-text-xl);
   }
 
-  [data-ui-version="2"] :where(p, li, dd) {
+  [data-ui-version="2"] p,
+  [data-ui-version="2"] li,
+  [data-ui-version="2"] dd {
     max-inline-size: var(--ros-reading-max);
   }
 
-  [data-ui-version="2"] :where(a) {
+  [data-ui-version="2"] a {
     color: var(--ros-brand-strong);
     text-decoration-color: color-mix(in srgb, var(--ros-brand) 42%, transparent);
     text-decoration-thickness: 0.08em;
@@ -106,7 +146,7 @@
       text-decoration-color var(--ros-duration-fast) var(--ros-ease-standard);
   }
 
-  [data-ui-version="2"] :where(a):hover {
+  [data-ui-version="2"] a:hover {
     color: var(--ros-brand-action);
     text-decoration-color: currentColor;
   }
@@ -121,18 +161,23 @@
     opacity: 0.78;
   }
 
-  [data-ui-version="2"] :where(input, select, textarea):disabled,
-  [data-ui-version="2"] :where(button):disabled,
+  [data-ui-version="2"] input:disabled,
+  [data-ui-version="2"] select:disabled,
+  [data-ui-version="2"] textarea:disabled,
+  [data-ui-version="2"] button:disabled,
   [data-ui-version="2"] [aria-disabled="true"] {
     cursor: not-allowed;
     opacity: 0.56;
   }
 
-  [data-ui-version="2"] :where(code, kbd, samp, pre) {
+  [data-ui-version="2"] code,
+  [data-ui-version="2"] kbd,
+  [data-ui-version="2"] samp,
+  [data-ui-version="2"] pre {
     font-family: var(--ros-font-mono);
   }
 
-  [data-ui-version="2"] :where(hr) {
+  [data-ui-version="2"] hr {
     inline-size: 100%;
     margin: var(--ros-space-6) 0;
     border: 0;

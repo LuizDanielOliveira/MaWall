@@ -487,7 +487,13 @@
 
 /* Dentro da superfície da divisão os blocos internos sobem um degrau, senão
    ficariam do mesmo tom do fundo e o contorno sumiria. */
-.paypanel-splits :where(.paypanel-part, .paypanel-hint),
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+:where(.paypanel-splits) .paypanel-part,
+:where(.paypanel-splits) .paypanel-hint,
 .paypanel-splits .paypanel-byitem-items li,
 .paypanel-splits .paypanel-split-modes button {
   background: var(--pp-raised);
@@ -1416,7 +1422,13 @@
    pouco mais denso que os outros, que e exatamente o que ele e — tem um campo
    a mais para preencher.
 */
-.paypanel-register-card:has(.paypanel-cash),
+/* Rodada 3 (04/10/2026): uma regra por `:has()`. Em lista, o build (esbuild)
+   embrulhava as duas num `:is(...)`, que o Blink tenta em TODO elemento a
+   cada recalculo de estilo; sozinhas, cada uma fica no balde da classe. */
+.paypanel-register-card:has(.paypanel-cash) {
+  gap: 7px;
+}
+
 .paypanel-register-card:has(.paypanel-courtesy) {
   gap: 7px;
 }

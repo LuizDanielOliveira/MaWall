@@ -2064,7 +2064,7 @@ test("o acerto de contas e superficie plana por token, com o total em mono e o m
  * movimento reduzido, o cartao selecionado de 84px e a barra de progresso.
  */
 
-test("o vidro e um material: blur de 10px na folha e o token nos DOIS temas", () => {
+test("o vidro e um material: o tom translucido nos DOIS temas, sem desfoque desde 04/10/2026", () => {
   /*
    * O defeito blocking da rodada 1 foi o vidro sem blur (uma copia
    * `-webkit-` DEPOIS da padrao fazia o minificador descartar a padrao).
@@ -2075,18 +2075,25 @@ test("o vidro e um material: blur de 10px na folha e o token nos DOIS temas", ()
    * o mapa se mexe (`data-map-busy`, delivery-map-performance.test.mjs) e o
    * texto apagado precisa ler sobre o vidro sem blur. As tres verdades novas
    * ficam presas aqui; voltar a 16px ou aos tons antigos reprova.
+   *
+   * 04/10/2026 (MacBook Intel do dono): o desfoque saiu de vez. A GPU
+   * integrada foi a 93-95% com Entregas aberta — o compositor refazia o blur
+   * de cada vidro a cada quadro do mapa por baixo. O material agora e o TOM
+   * (os mesmos 0,84/0,80, que ja liam sem blur) e a borda; `none` explicito,
+   * porque a folha legada (styles.css) ainda borra `.rd-legend` e
+   * `.rd-map-tools`. Voltar a borrar, em qualquer raio, reprova.
    */
   const vidro = bloco(folha, '[data-ui-version="2"] .rd-glass {');
   assert.match(
     vidro,
-    /background: var\(--ros-glass\);[\s\S]*backdrop-filter: blur\(10px\);/,
+    /background: var\(--ros-glass\);[\s\S]*backdrop-filter: none;/,
   );
   assert.doesNotMatch(vidro, /-webkit-backdrop-filter/);
   assert.match(vidro, /border: 1px solid var\(--ros-border\);/);
   assert.doesNotMatch(
     folha,
-    /blur\(1[1-9]px\)|blur\([2-9]\d px\)|blur\(16px\)/,
-    "nenhum vidro desta folha volta a borrar acima de 10px",
+    /backdrop-filter:\s*blur\(/,
+    "nenhum vidro desta folha volta a borrar o mapa",
   );
   assert.equal(
     (tokens.match(/^\s*--ros-glass:/gm) ?? []).length,

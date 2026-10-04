@@ -103,7 +103,8 @@
 
 .bd-risk-card.is-warning strong { color: var(--ros-warning-strong); }
 
-.bd-risk-card.is-danger { border-color: color-mix(in srgb, var(--ros-danger) 30%, transparent); background: var(--ros-danger-soft); animation: bd-risk-pulse 2s ease-in-out infinite; }
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+.bd-risk-card.is-danger { border-color: color-mix(in srgb, var(--ros-danger) 30%, transparent); background: var(--ros-danger-soft); animation: bd-risk-pulse 2s ease-in-out 3; }
 
 .bd-risk-card.is-danger .bd-risk-icon { background: color-mix(in srgb, var(--ros-danger) 14%, transparent); color: var(--ros-danger); }
 
@@ -160,7 +161,7 @@
 /* Aurora: "requer atencao" — recall/nudges pendentes viram pill dourado com ponto pulsante. */
 .bd-btn-recall { position: relative; border-color: var(--ros-gold-line) !important; color: var(--ros-gold-ink) !important; background: var(--ros-gold-soft) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ros-gold) 16%, transparent); }
 
-.bd-btn-recall::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ros-gold); box-shadow: 0 0 0 2px var(--ros-surface); animation: bd-attention-dot 1.8s ease-in-out infinite; }
+.bd-btn-recall::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ros-gold); box-shadow: 0 0 0 2px var(--ros-surface); animation: bd-attention-dot 1.8s ease-in-out 3; }
 
 @keyframes bd-attention-dot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.68); opacity: 0.5; } }
 
@@ -381,7 +382,7 @@
   place-items: center;
   flex: 0 0 auto;
   box-shadow: var(--ros-shadow-brand);
-  animation: bd-brain-breathe 3.2s ease-in-out infinite;
+  animation: bd-brain-breathe 3.2s ease-in-out 3;
 }
 
 .bd-assistant-head > div { display: flex; flex-direction: column; }

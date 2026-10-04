@@ -11,6 +11,10 @@ export declare const EMPTY_KEPT_SECTIONS: KeptSections;
 
 export declare function isKeepAliveSection(section: string): boolean;
 
+export declare const SHELL_LAYER_SELECTOR: string;
+
+export declare function hasOpenSectionLayer(doc?: Document): boolean;
+
 export declare function visitKeptSection(
   state: KeptSections,
   next: string,

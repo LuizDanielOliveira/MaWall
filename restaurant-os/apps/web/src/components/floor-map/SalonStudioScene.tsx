@@ -43,6 +43,21 @@ async function createStudioPreviewRenderer(defaultProps: StudioRendererDefaults)
   const { createStudioRenderer } = await import('./studio-renderer');
   return createStudioRenderer(defaultProps);
 }
+/**
+ * O SALAO 3D NO MODO LEVE (04/10/2026, `html[data-ros-power="lite"]`, ligado
+ * por lib/power-mode.js no Mac com GPU fraca). A cena ja so desenha sob
+ * demanda; o que sobra e o custo de CADA quadro na GPU integrada com tela
+ * Retina. Dois cortes, lidos na montagem (o contexto WebGL nao troca depois):
+ *  - resolucao 1x em vez de ate 1,5x: 2,25x menos pixels por quadro;
+ *  - sem MSAA (`antialias`): na Intel o proprio Chromium marca "MSAA is
+ *    slow" (workaround `msaa_is_slow`, visto no brave://gpu do dono).
+ * Fora do modo leve nada muda. Lido do atributo e nao de
+ * design-system/v2/theme: o estudio tambem e empacotado sozinho
+ * (vite.studio.config.ts) e nao precisa arrastar o tema para isso.
+ */
+function studioLiteAtMount(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-ros-power') === 'lite';
+}
 
 export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
 /**
@@ -346,7 +361,12 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   const theme = useStudioTheme();
   const { onRendererUnavailable } = props;
   const markUnavailable = useCallback(() => setRendererFailed(true), []);
-  const rendererFactory = useMemo(() => guardStudioRendererFactory(props.requireWebGL ? createStudioWebGLRenderer : createStudioPreviewRenderer, markUnavailable), [props.requireWebGL, markUnavailable]);
+  const [lite] = useState(studioLiteAtMount);
+  const rendererFactory = useMemo(() => {
+    const base = props.requireWebGL ? createStudioWebGLRenderer : createStudioPreviewRenderer;
+    const factory = lite ? (defaults: StudioRendererDefaults) => base({ ...defaults, antialias: false }) : base;
+    return guardStudioRendererFactory(factory, markUnavailable);
+  }, [props.requireWebGL, markUnavailable, lite]);
   useEffect(() => { if (rendererFailed) onRendererUnavailable?.(); }, [rendererFailed, onRendererUnavailable]);
   const roomObjects = useMemo(() => props.document.objects.filter((o) => o.appearance.roomId === props.room.id), [props.document.objects, props.room.id]);
   // A camera request keeps its own immutable snapshot. Dragging or resizing the
@@ -407,7 +427,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   // deps, roda a cada render) reescreve de volta, ligando needsUpdate e
   // redesenhando o mapa de sombra inteiro. "percentage" e o mesmo
   // PCFShadowMap: os dois lados concordam e o StudioShadowCache passa a valer.
-  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows="percentage" dpr={[1, 1.5]} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
+  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows="percentage" dpr={lite ? 1 : [1, 1.5]} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
     <StudioSurfaceLibrary>
     {/* NITIDEZ NO REPOUSO, FLUIDEZ NO MOVIMENTO.
       Arrastar a camera obriga um quadro novo a cada evento de ponteiro, e o

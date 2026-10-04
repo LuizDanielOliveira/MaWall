@@ -574,6 +574,9 @@ export function PlatformAccountsPage() {
   const historyRef = useRef<number[]>([]); // req/s por segundo p/ o sparkline
   const secondRef = useRef(0); // contador do segundo atual
   const coreFlashRef = useRef(0);
+  // Acorda o laco da rede (ver "o laco anda por evento", abaixo). Quem tem
+  // noticia (evento do socket, tema novo) chama; sem laco montado, nada faz.
+  const canvasKickRef = useRef<() => void>(() => {});
   // buffer de eventos por tenant p/ o Universo 3D (nucleo → ilha correta)
   const pulseSeqRef = useRef(0);
   const pulseBufRef = useRef<
@@ -1082,6 +1085,8 @@ export function PlatformAccountsPage() {
     if (!isSuper) return;
     const refresh = () => {
       paletteRef.current = readCanvasPalette(shellRef.current);
+      // A rede parada guarda o ultimo quadro: com tema novo ela repinta.
+      canvasKickRef.current();
     };
     refresh();
     return observeThemeChanges(refresh);
@@ -1137,6 +1142,8 @@ export function PlatformAccountsPage() {
         pulseBufRef.current.splice(0, pulseBufRef.current.length - 240);
       }
       setFeed((prev) => [a, ...prev].slice(0, 40));
+      // O pacote novo precisa de quadros para viajar ate o cliente.
+      canvasKickRef.current();
     });
     return () => {
       socket.removeAllListeners();
@@ -1239,6 +1246,26 @@ export function PlatformAccountsPage() {
     let raf = 0;
     let running = true;
     let lastTs = performance.now();
+    /*
+     * O LACO ANDA POR EVENTO, NAO PARA SEMPRE (04/10/2026). Ele pedia um
+     * quadro a cada vsync enquanto a pagina existisse — com a rede parada,
+     * com o canvas fora da tela e, no app de mesa, com a janela escondida.
+     * No MacBook Intel do dono cada quadro tambem recompoe a tela inteira na
+     * GPU integrada. Agora ele anda:
+     *  - enquanto houver o que mostrar: pacote viajando, clarao de cliente
+     *    ou do nucleo apagando, atividade decaindo;
+     *  - e por `AMBIENT_MS` depois de cada noticia (montar, tamanho novo,
+     *    tema, voltar a tela, evento do socket) — a respiracao do nucleo e
+     *    dos nos continua ai;
+     *  - so com o canvas na tela e a pagina visivel.
+     * Fora disso o ultimo quadro fica pintado (o canvas guarda o desenho), e
+     * o proximo evento acorda o laco onde ele estava.
+     */
+    const AMBIENT_MS = 6_000;
+    let ambientUntil = 0;
+    let onScreen = true;
+    const canRun = () =>
+      running && onScreen && document.visibilityState !== "hidden";
 
     type Node = {
       x: number;
@@ -1487,13 +1514,52 @@ export function PlatformAccountsPage() {
       // suaviza o glow dos nos usados pelo flash do feed
       glowRef.current.forEach((v, k) => glowRef.current.set(k, v * 0.94));
 
+      // Ainda ha o que mostrar? (ver "o laco anda por evento", acima)
+      let settling =
+        particlesRef.current.length > 0 || coreFlashRef.current > 0.01;
+      nodes.forEach((n) => {
+        if (n.flash > 0.01 || n.act > 0.01) settling = true;
+      });
+      glowRef.current.forEach((v) => {
+        if (v > 0.01) settling = true;
+      });
+      if (canRun() && (settling || performance.now() < ambientUntil)) {
+        raf = requestAnimationFrame(draw);
+      } else raf = 0;
+    };
+    const kick = () => {
+      ambientUntil = performance.now() + AMBIENT_MS;
+      if (raf !== 0 || !canRun()) return;
+      // O tempo parado nao conta como quadro: sem isto o primeiro `dt`
+      // apagaria de uma vez os claroes da noticia que acordou o laco.
+      lastTs = performance.now();
       raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    canvasKickRef.current = kick;
+    const onVisibility = () => {
+      if (document.visibilityState !== "hidden") kick();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const resizeObserver =
+      typeof ResizeObserver === "function" ? new ResizeObserver(kick) : null;
+    resizeObserver?.observe(canvas);
+    const screenObserver =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((entries) => {
+            onScreen = entries.some((entry) => entry.isIntersecting);
+            if (onScreen) kick();
+          })
+        : null;
+    screenObserver?.observe(canvas);
+    kick();
 
     return () => {
       running = false;
       cancelAnimationFrame(raf);
+      canvasKickRef.current = () => {};
+      document.removeEventListener("visibilitychange", onVisibility);
+      resizeObserver?.disconnect();
+      screenObserver?.disconnect();
     };
   }, [isSuper, tenants]);
 

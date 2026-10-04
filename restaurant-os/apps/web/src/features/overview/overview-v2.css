@@ -35,7 +35,10 @@
   --ros-overview-text-soft: var(--ros-text-soft, #a4a2a6);
 }
 
-.ros-overview-root *,
+/* `.ros-overview-root *` saiu (rodada 3, 04/10/2026): o `* { box-sizing: border-box }`
+   global de styles.css ja da o mesmo valor a todo elemento, e cada reset
+   repetido era mais uma regra casada em TODO elemento a cada recalculo de
+   estilo. Ficam os pseudo-elementos, que o `*` global nao alcanca. */
 .ros-overview-root *::before,
 .ros-overview-root *::after {
   box-sizing: border-box;

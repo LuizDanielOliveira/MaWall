@@ -51,6 +51,7 @@ import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import { SectionSwap } from "../components/layout/SectionSwap";
 import {
   EMPTY_KEPT_SECTIONS,
+  hasOpenSectionLayer,
   renderedKeptSections,
   visitKeptSection,
   type KeptSections,
@@ -499,16 +500,21 @@ export function OperationalDashboard() {
   }));
   const visitSection = useCallback(
     (from: AppSection, next: AppSection, leavingTableService: boolean) => {
+      // A tela que sai NAO fica guardada quando:
+      // - a operacao de mesa estava aberta (conta, pagamento): dinheiro nunca
+      //   fica escondido, e a volta nasce limpa como sempre;
+      // - ha um dialogo, gaveta ou quiosque aberto no `<body>`: o portal nao
+      //   se esconde com a tela (lib/section-keep-alive.js). Lido AQUI, no
+      //   gesto, e nao no atualizador: o atualizador roda no render.
+      const dropLeaving =
+        from !== next && (leavingTableService || hasOpenSectionLayer());
       setKeptSections((current) => {
         const sameIdentity = current.identity === keepAliveIdentity;
         const base = sameIdentity
           ? current.sections
           : visitKeptSection(EMPTY_KEPT_SECTIONS, from);
-        // A operacao de mesa aberta (conta, pagamento) nunca fica escondida:
-        // sair dela tira o Salao/Mesas do conjunto, e a volta nasce limpa
-        // como sempre.
         const sections = visitKeptSection(base, next, {
-          drop: leavingTableService ? [from] : [],
+          drop: dropLeaving ? [from] : [],
         });
         return sameIdentity && sections === current.sections
           ? current

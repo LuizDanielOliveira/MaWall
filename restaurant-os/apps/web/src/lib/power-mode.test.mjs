@@ -65,6 +65,8 @@ const WINDOWS_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
 const LINUX_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
 
 const neverAsked = () => assert.fail("perguntou a arquitetura fora do Mac");
 
@@ -139,6 +141,11 @@ const TABLE = [
     },
     "full",
   ],
+  [
+    "iPhone (Safari, 'like Mac OS X' no user agent)",
+    { platform: "iPhone", userAgent: IPHONE_UA, maxTouchPoints: 5 },
+    "full",
+  ],
   ["Navegador sem nada (teste, SSR)", {}, "full"],
 ];
 
@@ -179,6 +186,8 @@ test("looksLikeMac: qualquer um dos tres sinais basta", () => {
   assert.equal(looksLikeMac({ userAgentData: { platform: "macOS" } }), true);
   assert.equal(looksLikeMac({ platform: "Win32", userAgent: WINDOWS_UA }), false);
   assert.equal(looksLikeMac({ platform: "Linux x86_64", userAgent: LINUX_UA }), false);
+  // O iPhone diz "like Mac OS X" no user agent e nao e Mac.
+  assert.equal(looksLikeMac({ platform: "iPhone", userAgent: IPHONE_UA }), false);
   assert.equal(looksLikeMac(null), false);
   assert.equal(looksLikeMac(undefined), false);
 });

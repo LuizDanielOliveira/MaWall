@@ -1883,6 +1883,24 @@ export const MapboxDeliveryMap = memo(
       }, [map, lite]);
 
       /*
+       * A PROJECAO SEGUE O MODO LEVE DEPOIS DO NASCIMENTO (04/10/2026). O Map
+       * nasce em `mercator` quando ja nasce leve; se o modo muda com o mapa
+       * aberto (o medidor, a escolha do operador, o modo do aparelho nas
+       * Configuracoes), a projecao acompanha sem recriar nada. Na escala da
+       * operacao (zoom 13) as duas projecoes desenham o mesmo mapa; o globo
+       * so se ve abaixo do zoom ~6 e custa mais por quadro.
+       */
+      useEffect(() => {
+        if (!map || !styleReady || liveMapRef.current !== map) return;
+        const wanted = lite ? "mercator" : "globe";
+        try {
+          if (map.getProjection?.()?.name !== wanted) map.setProjection?.(wanted);
+        } catch {
+          // Estilo em transicao: o proximo styleReady reaplica.
+        }
+      }, [map, styleReady, lite]);
+
+      /*
        * O MODO EFETIVO NA RAIZ. `data-map-quality` para a folha desligar a
        * decoracao (radar da origem, pulso de parado, rotulo secundario do
        * balao); a razao `quality` de `data-map-busy` para o vidro perder o

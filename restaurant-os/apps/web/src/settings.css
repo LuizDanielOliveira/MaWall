@@ -640,7 +640,9 @@
   accent-color: var(--ros-brand-action);
 }
 
-.pz-power-option:focus-within {
+/* So o foco de TECLADO desenha o anel: no clique o radio tambem recebe foco, e
+   `:focus-within` acenderia o anel a cada toque de mouse. */
+.pz-power-option:has(:focus-visible) {
   outline: 2px solid var(--ros-focus-color);
   outline-offset: 2px;
 }

@@ -45,30 +45,31 @@
   }
 }
 
-[data-ui-version="2"] :where(
-  .menu-center,
-  .inventory-center,
-  .cust-page,
-  .rsv-page,
-  .rep-page,
-  .set-page,
-  .adm-page
-) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+:where([data-ui-version="2"]) .menu-center,
+:where([data-ui-version="2"]) .inventory-center,
+:where([data-ui-version="2"]) .cust-page,
+:where([data-ui-version="2"]) .rsv-page,
+:where([data-ui-version="2"]) .rep-page,
+:where([data-ui-version="2"]) .set-page,
+:where([data-ui-version="2"]) .adm-page {
   min-inline-size: 0;
   background-color: transparent;
   background-image: none;
 }
 
 /* One title per route: the application topbar owns the H1. */
-[data-ui-version="2"] :where(
-  .menu-center-header,
-  .inventory-header,
-  .cust-head,
-  .rsv-head,
-  .rep-head,
-  .set-head,
-  .adm-head
-) {
+:where([data-ui-version="2"]) .menu-center-header,
+:where([data-ui-version="2"]) .inventory-header,
+:where([data-ui-version="2"]) .cust-head,
+:where([data-ui-version="2"]) .rsv-head,
+:where([data-ui-version="2"]) .rep-head,
+:where([data-ui-version="2"]) .set-head,
+:where([data-ui-version="2"]) .adm-head {
   min-block-size: 3.75rem;
   display: flex;
   align-items: center;
@@ -125,24 +126,23 @@
    "class with no rule" defect wearing a third face. The consequence was
    ergonomic: on a phone the DESTRUCTIVE button was the smallest target in
    the row (37px) while the ghost next to it kept the 44px guardrail. */
-[data-ui-version="2"] :where(
-  .cust-primary,
-  .cust-danger,
-  .cust-ghost,
-  .adm-ghost,
-  .set-ghost,
-  .rep-ghost,
-  .alr-ghost,
-  .menu-live,
-  .inventory-live,
-  .orders-live,
-  .cash-live
-) {
+:where([data-ui-version="2"]) .cust-primary,
+:where([data-ui-version="2"]) .cust-danger,
+:where([data-ui-version="2"]) .cust-ghost,
+:where([data-ui-version="2"]) .adm-ghost,
+:where([data-ui-version="2"]) .set-ghost,
+:where([data-ui-version="2"]) .rep-ghost,
+:where([data-ui-version="2"]) .alr-ghost,
+:where([data-ui-version="2"]) .menu-live,
+:where([data-ui-version="2"]) .inventory-live,
+:where([data-ui-version="2"]) .orders-live,
+:where([data-ui-version="2"]) .cash-live {
   min-block-size: var(--ros-control-md);
   border-radius: var(--ros-radius-sm);
 }
 
-[data-ui-version="2"] :where(.cust-primary, .doc-print-btn-primary) {
+:where([data-ui-version="2"]) .cust-primary,
+:where([data-ui-version="2"]) .doc-print-btn-primary {
   border-color: var(--ros-brand-action);
   background: var(--ros-brand-action);
   background-image: none;
@@ -150,15 +150,13 @@
   box-shadow: none;
 }
 
-[data-ui-version="2"] :where(
-  .cust-head-actions,
-  .rsv-head-actions,
-  .rep-toolbar-actions,
-  .adm-head-actions,
-  .set-head-actions,
-  .cash-header-actions,
-  .orders-head-actions
-) {
+:where([data-ui-version="2"]) .cust-head-actions,
+:where([data-ui-version="2"]) .rsv-head-actions,
+:where([data-ui-version="2"]) .rep-toolbar-actions,
+:where([data-ui-version="2"]) .adm-head-actions,
+:where([data-ui-version="2"]) .set-head-actions,
+:where([data-ui-version="2"]) .cash-header-actions,
+:where([data-ui-version="2"]) .orders-head-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -166,15 +164,13 @@
 }
 
 /* Shared modal language: white working surface, quiet backdrop, no glow. */
-[data-ui-version="2"] :where(
-  .cust-modal-backdrop,
-  .inventory-dialog-backdrop,
-  .salon-modal-backdrop,
-  .cash-dialog-backdrop,
-  .ndl-overlay,
-  .rd-modal-backdrop,
-  .doc-modal-backdrop
-) {
+:where([data-ui-version="2"]) .cust-modal-backdrop,
+:where([data-ui-version="2"]) .inventory-dialog-backdrop,
+:where([data-ui-version="2"]) .salon-modal-backdrop,
+:where([data-ui-version="2"]) .cash-dialog-backdrop,
+:where([data-ui-version="2"]) .ndl-overlay,
+:where([data-ui-version="2"]) .rd-modal-backdrop,
+:where([data-ui-version="2"]) .doc-modal-backdrop {
   /* Era `rgb(7 19 14 / 58%)` — verde, e nao so no salao: este seletor pinta 7
      modais do sistema. O verde nunca foi da mesa, era do substrato. */
   background: var(--ros-overlay);
@@ -182,15 +178,13 @@
   backdrop-filter: blur(4px);
 }
 
-[data-ui-version="2"] :where(
-  .cust-modal,
-  .inventory-dialog,
-  .salon-modal,
-  .cash-dialog,
-  .ndl-modal,
-  .rd-modal,
-  .doc-modal
-) {
+:where([data-ui-version="2"]) .cust-modal,
+:where([data-ui-version="2"]) .inventory-dialog,
+:where([data-ui-version="2"]) .salon-modal,
+:where([data-ui-version="2"]) .cash-dialog,
+:where([data-ui-version="2"]) .ndl-modal,
+:where([data-ui-version="2"]) .rd-modal,
+:where([data-ui-version="2"]) .doc-modal {
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
@@ -218,15 +212,13 @@
 }
 
 @media (max-width: 47.5rem) {
-  [data-ui-version="2"] :where(
-    .menu-center-header,
-    .inventory-header,
-    .cust-head,
-    .rsv-head,
-    .rep-head,
-    .set-head,
-    .adm-head
-  ) {
+  :where([data-ui-version="2"]) .menu-center-header,
+  :where([data-ui-version="2"]) .inventory-header,
+  :where([data-ui-version="2"]) .cust-head,
+  :where([data-ui-version="2"]) .rsv-head,
+  :where([data-ui-version="2"]) .rep-head,
+  :where([data-ui-version="2"]) .set-head,
+  :where([data-ui-version="2"]) .adm-head {
     align-items: flex-start;
     flex-direction: column;
   }

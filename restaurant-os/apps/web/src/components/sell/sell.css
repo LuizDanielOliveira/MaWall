@@ -779,7 +779,9 @@
   view-transition-class: sell-queue-tile;
 }
 
-::view-transition-group(.sell-queue-tile) {
+/* RODADA 3: html::view-transition-* — o pseudo-elemento nasce do <html>;
+   sem o `html` o Blink tentava a regra em TODO elemento a cada recalculo. */
+html::view-transition-group(.sell-queue-tile) {
   animation-duration: var(--ros-duration-base);
   animation-timing-function: var(--ros-ease-spring);
 }
@@ -942,9 +944,9 @@
   /* A troca de chip nao desliza: o estado final fica e a cor da categoria
      continua dizendo tudo. SellCenter.tsx ja checa a preferencia antes de
      abrir a transicao; esta e a segunda tranca. */
-  ::view-transition-group(.sell-queue-tile),
-  ::view-transition-old(.sell-queue-tile),
-  ::view-transition-new(.sell-queue-tile) {
+  html::view-transition-group(.sell-queue-tile),
+  html::view-transition-old(.sell-queue-tile),
+  html::view-transition-new(.sell-queue-tile) {
     animation: none;
   }
 }
@@ -1125,8 +1127,14 @@
   padding: 0.6rem 0.7rem;
 }
 
-.sell-receive
-  :where(.payment-form-warning, .payment-form-error, .payment-form-change) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+:where(.sell-receive) .payment-form-warning,
+:where(.sell-receive) .payment-form-error,
+:where(.sell-receive) .payment-form-change {
   padding: 0.6rem 0.7rem;
   border-radius: 0.6rem;
   font-size: 0.82rem;

@@ -178,10 +178,13 @@ test("trocar de tema nao recria o renderer nem a arvore da cena", () => {
   assert.ok(leitura > 0 && leitura < canvas, "o tema e lido antes do <Canvas>, nao dentro dele");
   assert.match(cena, /<StudioMaterialLighting theme=\{theme\} \/>/);
   assert.match(cena, /<StudioSceneLighting [^>]*theme=\{theme\}/);
-  // A fabrica do renderer nao pode passar a depender do tema.
+  // A fabrica do renderer nao pode passar a depender do tema. Desde
+  // 04/10/2026 ela depende do modo leve — lido UMA vez na montagem
+  // (`useState(studioLiteAtMount)`), entao nunca muda com a cena aberta.
   assert.match(
     cena,
-    /useMemo\(\(\) => guardStudioRendererFactory\([^)]*\), \[props\.requireWebGL, markUnavailable\]\)/,
+    /return guardStudioRendererFactory\(factory, markUnavailable\);\s*\}, \[props\.requireWebGL, markUnavailable, lite\]\)/,
     "se o tema entrar aqui, cada troca derruba o contexto WebGL",
   );
+  assert.match(cena, /const \[lite\] = useState\(studioLiteAtMount\);/);
 });

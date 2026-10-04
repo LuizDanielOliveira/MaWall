@@ -53,13 +53,18 @@
   text-rendering: optimizeLegibility;
 }
 
-.login-shell *,
+/* `.login-shell *` saiu (rodada 3, 04/10/2026): o `* { box-sizing: border-box }`
+   global de styles.css ja da o mesmo valor a todo elemento, e cada reset
+   repetido era mais uma regra casada em TODO elemento a cada recalculo de
+   estilo. Ficam os pseudo-elementos, que o `*` global nao alcanca. */
 .login-shell *::before,
 .login-shell *::after {
   box-sizing: border-box;
 }
 
-.login-shell ::selection {
+/* Filhos da tela de entrada; o resto herda (destaque herda desde o Chrome
+   134 — theme-ember.css explica o custo da regra solta). */
+.login-shell > *::selection {
   background: var(--login-signal);
   color: var(--login-ink);
 }

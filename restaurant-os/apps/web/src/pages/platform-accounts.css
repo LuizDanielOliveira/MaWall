@@ -253,12 +253,14 @@
   text-transform: uppercase;
   color: var(--ros-text-soft);
 }
+
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
 .pc-live-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--ros-success);
-  animation: pc-dot 1.8s ease-in-out infinite;
+  animation: pc-dot 1.8s ease-in-out 3;
 }
 @keyframes pc-dot {
   0%,
@@ -1367,7 +1369,7 @@
 .pu-live.on::before {
   background: var(--pu-live-dot);
   box-shadow: 0 0 8px var(--pu-live-halo);
-  animation: pu-blink 1.8s ease-in-out infinite;
+  animation: pu-blink 1.8s ease-in-out 3;
 }
 @keyframes pu-blink {
   50% {

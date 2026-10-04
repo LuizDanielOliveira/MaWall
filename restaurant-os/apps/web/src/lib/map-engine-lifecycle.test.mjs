@@ -790,8 +790,10 @@ test("H2.9 — 20 montagens e desmontagens: nada sobrevive (Map, listeners, marc
       }),
     );
     assert.ok(aliveMarkers().length >= 4, `ciclo ${cycle}: pinos, loja e motos na tela`);
+    // 125/250 ms com o tracejado escorrendo; depois da rajada (04/10/2026) o
+    // laco dorme o passo da POSICAO: 250 ms, ou 500 ms no modo leve.
     assert.ok(
-      pendingTimers().some((t) => t.delay === 125 || t.delay === 250),
+      pendingTimers().some((t) => t.delay === 125 || t.delay === 250 || t.delay === 500),
       `ciclo ${cycle}: o laco de rotas esta vivo (uma moto anda)`,
     );
     await app.unmount();

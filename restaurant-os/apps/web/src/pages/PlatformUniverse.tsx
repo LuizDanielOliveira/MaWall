@@ -438,6 +438,9 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
   const crystal = mode === "crystal";
   const shared = useRef<Shared>({ flash: new Map(), coreFlash: { v: 0 } }).current;
   const { dpr, shouldAnimate } = useImmersiveRenderPolicy();
+  const [liteAtMount] = useState(
+    () => document.documentElement.getAttribute("data-ros-power") === "lite",
+  );
 
   const orbits = useMemo(() => {
     const map = new Map<string, Orbit>();
@@ -462,7 +465,12 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
     >
       <div className="pu-vignette" />
       <Canvas
-        gl={{ antialias: true, alpha: false }}
+        /* Sem MSAA no modo leve (04/10/2026, `html[data-ros-power="lite"]`):
+           numa GPU Intel o proprio Chromium marca "MSAA is slow"
+           (`msaa_is_slow`, no brave://gpu do dono). Lido na criacao do
+           contexto, que nao troca depois; a resolucao 1x do modo leve vem de
+           lib/immersive-performance.ts. */
+        gl={{ antialias: !liteAtMount, alpha: false }}
         camera={{ position: [0, 14, 36], fov: 58, near: 0.1, far: 1000 }}
         dpr={dpr}
         frameloop={shouldAnimate ? "always" : "demand"}

@@ -628,74 +628,84 @@ test("o mapa ocupado desliga o vidro: data-map-busy nasce dos eventos certos, no
   );
   assert.match(leafletLoop, /busyFlag\.current\?\.set\("routes", false\);/);
 
-  // A folha: sob `[data-map-busy]` TODA superficie com blur perde o blur.
-  const busyBlock = cssBlock(
-    css,
-    '[data-ui-version="2"] .rd-page[data-map-busy] .rd-glass,',
-  );
-  assert.match(busyBlock, /backdrop-filter: none;/);
   /*
-   * OS COMENTARIOS SAEM ANTES (19/09/2026), e isto tornou o inventario mais
-   * severo, nao menos.
-   *
-   * `([^{}]+)\{` captura tudo desde a ultima chave — inclusive o comentario
-   * imediatamente acima da regra. Como o seletor e cortado pela ULTIMA
-   * virgula, uma virgula dentro desse comentario fazia o "seletor" virar um
-   * pedaco de prosa: reprovava um vidro que estava certo, e — pior — teria
-   * APROVADO um vidro errado cujo comentario terminasse com um texto que o
-   * bloco ocupado por acaso contem. Sem comentario nenhum, o que sobra e
-   * seletor.
+   * A FOLHA: NENHUM VIDRO BORRA O MAPA (04/10/2026). Ate aqui o blur saia
+   * so enquanto o mapa se mexia (`[data-map-busy]`) e voltava com ele parado.
+   * No MacBook Intel do dono (GPU integrada, Retina) a GPU foi a 93-95% so de
+   * ter Entregas aberta: o compositor refaz o desfoque de cada vidro a cada
+   * quadro do canvas por baixo, e o canvas do mapa repinta com moto andando.
+   * Agora o vidro e o tom translucido de sempre (`--ros-glass`, medido para
+   * ler SEM blur no teste seguinte) em qualquer aparelho — o mesmo visual que
+   * o operador ja via toda vez que arrastava o mapa. O `data-map-busy`
+   * continua: ele ainda pausa a decoracao (radar da origem) com a camera
+   * andando.
    */
   const cssSemComentarios = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const blurRules = [
-    ...cssSemComentarios.matchAll(
-      /([^{}]+)\{([^{}]*backdrop-filter:\s*blur\([^{}]*)\}/g,
-    ),
-  ].map(([, selector]) => selector.trim().split(",").pop().trim());
-  assert.ok(
-    blurRules.length >= 7,
-    `a folha tem ${blurRules.length} vidros com blur`,
+  assert.doesNotMatch(
+    cssSemComentarios,
+    /backdrop-filter:(?!\s*none\b)[^;]+;/,
+    "um vidro desta folha voltou a borrar o que esta por baixo",
   );
-  for (const selector of blurRules) {
-    const surface = selector.split(/\s+/).pop();
-    assert.ok(
-      busyBlock.includes(
-        `[data-map-busy] ${selector.replace(/^\[data-ui-version="2"\]\s*/, "").replace(/^\.rd-page\s+/, "")}`,
-      ) ||
-        busyBlock.includes(`[data-map-busy] ${surface}`) ||
-        busyBlock.includes(`[data-map-busy] .rd-map ${surface}`),
-      `vidro com blur fora do bloco ocupado: ${selector}`,
+  const declaracoes = [
+    ...cssSemComentarios.matchAll(/backdrop-filter:\s*([^;]+);/g),
+  ].map(([, value]) => value.trim());
+  assert.ok(
+    declaracoes.length >= 7,
+    `a folha declara ${declaracoes.length} vidros sem blur`,
+  );
+  // As superficies que a folha LEGADA (styles.css) ainda borra precisam do
+  // `none` explicito daqui: apagar a linha devolveria o blur de la.
+  const glass = cssBlock(css, '[data-ui-version="2"] .rd-glass {');
+  assert.match(glass, /backdrop-filter: none;/);
+  assert.doesNotMatch(glass, /transition: backdrop-filter/);
+  for (const legado of [".rd-legend", ".rd-map-tools", ".rd-route-planner"]) {
+    assert.match(
+      shellCss,
+      new RegExp(
+        legado.replace(".", "\\.") + "[^{]*\\{[^}]*backdrop-filter: blur",
+      ),
+      `${legado}: a folha legada mudou — reveja este contrato`,
     );
   }
-  // O vidro volta com transicao curta, e o movimento reduzido a zera.
-  const glass = cssBlock(css, '[data-ui-version="2"] .rd-glass {');
   assert.match(
-    glass,
-    /transition: backdrop-filter var\(--ros-duration-fast\) var\(--ros-ease-standard\);/,
+    cssBlock(css, '[data-ui-version="2"] .rd-route-planner {'),
+    /backdrop-filter: none;/,
   );
+  // O veu dos modais de Entregas cobre o mapa: sem blur tambem.
+  assert.match(
+    cssBlock(
+      css,
+      '[data-ui-version="2"] .rd-modal-backdrop,\n[data-ui-version="2"] .rd-new-delivery-backdrop {',
+    ),
+    /backdrop-filter: none;/,
+  );
+  // O movimento reduzido continua sem transicao no vidro.
   assert.match(
     reducedMotionBlocks(css),
     /\[data-ui-version="2"\] \.rd-glass,\s*\[data-ui-version="2"\] \.rd-vehicle-art \{\s*transition: none;/,
   );
-  /* Contencao e promocao so nos vidros que mudam de conteudo. Eram DOIS — a
-     doca e a faixa de contadores —, e a faixa saiu em 20/09/2026 por ser o
-     mesmo filtro das abas, duas vezes. Sobrou a doca, que continua sendo o
-     unico vidro desta tela cujo conteudo rola e re-renderiza. */
-  const contained = cssBlock(css, '[data-ui-version="2"] .rd-panel {');
-  assert.match(contained, /contain: paint;\s*will-change: backdrop-filter;/);
+  /* Contencao de pintura so no vidro cujo conteudo muda (a doca). A promocao
+     `will-change: backdrop-filter` saiu com o blur: sem filtro nao ha o que
+     preparar. Sobra `will-change` so no marcador em movimento (x2 motores). */
+  const contained = cssBlock(
+    cssSemComentarios,
+    '[data-ui-version="2"] .rd-panel {',
+  );
+  assert.match(contained, /contain: paint;/);
+  assert.doesNotMatch(contained, /will-change/);
   assert.equal(
-    (css.match(/will-change:/g) ?? []).length,
-    3,
-    "will-change so no vidro vivo e no marcador em movimento (x2 motores)",
+    (cssSemComentarios.match(/will-change:/g) ?? []).length,
+    2,
+    "will-change so no marcador em movimento (x2 motores)",
   );
 });
 
-test("o raio do vidro e 10px e o texto apagado le sobre o vidro sem blur nos dois temas", () => {
-  const radii = [...css.matchAll(/backdrop-filter:\s*blur\((\d+)px\)/g)].map(
-    ([, px]) => Number(px),
-  );
-  assert.ok(radii.length >= 7);
-  assert.deepEqual([...new Set(radii)], [10]);
+test("o vidro nao borra (04/10/2026) e o texto apagado le sobre ele sem blur nos dois temas", () => {
+  // Era "o raio do vidro e 10px": desde 04/10/2026 nao ha raio nenhum (ver o
+  // contrato anterior). O que continua valendo, e agora sempre, e a leitura
+  // do texto sobre o tom translucido SEM desfoque.
+  const radii = [...css.matchAll(/backdrop-filter:\s*blur\((\d+)px\)/g)];
+  assert.equal(radii.length, 0, "nenhum vidro desta folha borra");
   // Contraste calculado (WCAG): texto `soft` composto sobre o vidro composto
   // sobre o pior pixel do mapa (branco no escuro, preto no claro).
   const rgba = (text) => {
@@ -779,9 +789,20 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   assert.equal(MAP_POSITION_STEP_LITE_MS, 500);
   assert.ok(MAP_LOOP_STEP_LITE_MS >= MAP_LOOP_STEP_MS);
   assert.ok(MAP_POSITION_STEP_LITE_MS >= 2 * MAP_LOOP_STEP_LITE_MS);
+  /*
+   * 04/10/2026: o passo de 125 ms (250 no leve) so vale ENQUANTO o tracejado
+   * escorre (a rajada de `ROUTE_FLOW_BURST_CYCLES` voltas). Depois sobra a
+   * posicao, e o laco dorme o passo DELA (250 ms; 500 no leve): acordar 8
+   * vezes por segundo para nao escrever nada era trabalho sem quadro.
+   */
   assert.match(
     mapboxLoop,
-    /getDelayMs: \(\) =>\s*liteRef\.current \? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,/,
+    /getDelayMs: \(\) => \{\s*const lite = liteRef\.current;\s*scheduledDelayMs = wantsFlowStep\s*\? lite\s*\? MAP_LOOP_STEP_LITE_MS\s*: MAP_LOOP_STEP_MS\s*: lite\s*\? MAP_POSITION_STEP_LITE_MS\s*: MAP_POSITION_STEP_MS;\s*return scheduledDelayMs;\s*\},/,
+  );
+  // O medidor de qualidade recebe o passo que foi de fato agendado.
+  assert.match(
+    mapboxLoop,
+    /qualityMeter\.current\?\.recordStep\(performance\.now\(\), scheduledDelayMs\);/,
   );
   assert.doesNotMatch(mapboxLoop, /getDelayMs: \(\) =>[\s\S]{0,120}(?:\? 0|simSpeed)/);
   assert.doesNotMatch(mapboxSource, /ROUTE_FLOW_STEP_MS/);
@@ -875,9 +896,23 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   // e a condicao — o laco nao escreve nada sem alguem em rota na tela. E
   // desde 26/09 tambem nao escreve no MODO LEVE (`lite`): o tracejado e a
   // primeira decoracao que o aparelho fraco deixa de pagar.
+  // E desde 04/10/2026 ele escorre uma RAJADA e para (para todo aparelho):
+  // `ROUTE_FLOW_BURST_CYCLES` voltas por movimento NOVO (assinatura das
+  // rotas em andamento), cada fase escrita gasta um passo da rajada, e o laco
+  // que renasce pelo mesmo conjunto de rotas nao reacende. Um tracejado que
+  // escorria para sempre era um repaint do WebGL inteiro 8 vezes por segundo.
   assert.match(
     mapboxLoop,
-    /activeVisible &&\s*!reduceMotion &&\s*!lite &&\s*map\.getLayer\(ROUTES_FLOW\)/,
+    /activeVisible &&\s*!reduceMotion &&\s*!lite &&\s*burst\.stepsLeft > 0 &&\s*Boolean\(map\.getLayer\(ROUTES_FLOW\)\)/,
+  );
+  assert.match(mapboxLoop, /routeFlowStep\.current = step;\s*burst\.stepsLeft -= 1;/);
+  assert.match(
+    mapboxSource,
+    /if \(burst\.signature !== movingSignature\) \{\s*burst\.signature = movingSignature;\s*burst\.stepsLeft = ROUTE_FLOW_BURST_STEPS;\s*\}/,
+  );
+  assert.match(
+    mapboxSource,
+    /const ROUTE_FLOW_BURST_CYCLES = 3;\s*const ROUTE_FLOW_BURST_STEPS = ROUTE_FLOW_BURST_CYCLES \* ROUTE_FLOW_STEPS\.length;/,
   );
   assert.match(mapboxLoop, /const lite = liteRef\.current;/);
   // E o nucleo NAO pode voltar a ser tracejado: o defeito que o #297 fechou
@@ -1081,11 +1116,29 @@ test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcame
 
 test("a animacao sutil do mapa e CSS em marcador HTML, com dado real, e para sem movimento", () => {
   const reduced = reducedMotionBlocks(css);
-  // ORIGEM: radar de 4 s, so transform/opacity, pausado enquanto a camera anda.
+  /*
+   * NENHUM ENFEITE DO MAPA E INFINITO (04/10/2026), para todo aparelho: cada
+   * sinal toca TRES vezes (o radar da casa, de 4 s, DUAS: cabe nos 8 s em que
+   * a tela assenta) e para no proprio estado (a cor, o anel e o ponto
+   * continuam na tela). Um sinal infinito sobre o mapa mantinha o compositor
+   * desenhando sem parar — no MacBook Intel do dono, a GPU integrada a 93-95%
+   * com a tela parada. A animacao CSS recomeca quando o seletor volta a casar
+   * (pino novo, moto que para de novo): o sinal vira noticia, nao ruido. So o
+   * esqueleto de carregamento segue infinito: ele diz "trabalhando" e some
+   * sozinho com o dado.
+   */
+  const infinitos = [
+    ...css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .matchAll(/animation:\s*([\w-]+)[^;]*\binfinite\b/g),
+  ].map(([, name]) => name);
+  assert.deepEqual([...new Set(infinitos)], ["rd-skeleton-pulse"]);
+  // ORIGEM: radar de 4 s, duas vezes, so transform/opacity, pausado enquanto
+  // a camera anda.
   const radar = cssBlock(css, '[data-ui-version="2"] .rd-pin-origin::before {');
   assert.match(
     radar,
-    /animation: rd-origin-radar 4s var\(--ros-ease-standard\) infinite;/,
+    /animation: rd-origin-radar 4s var\(--ros-ease-standard\) 2;/,
   );
   const radarFrames = cssRule(css, "@keyframes rd-origin-radar {");
   assert.match(radarFrames, /opacity: 0\.18;\s*transform: scale\(1\);/);
@@ -1116,7 +1169,7 @@ test("a animacao sutil do mapa e CSS em marcador HTML, com dado real, e para sem
   );
   assert.match(
     parked,
-    /animation: rd-veh-parked 6s var\(--ros-ease-standard\) infinite;/,
+    /animation: rd-veh-parked 6s var\(--ros-ease-standard\) 3;/,
   );
   assert.match(
     parked,
@@ -1205,7 +1258,7 @@ test("a animacao sutil do mapa e CSS em marcador HTML, com dado real, e para sem
   );
   assert.match(parados, /animation: none;/);
   const stepped = flow.match(
-    /animation: rd-v2-route-flow ([\d.]+)s steps\((\d+)\) infinite;/,
+    /animation: rd-v2-route-flow ([\d.]+)s steps\((\d+)\) 3;/,
   );
   assert.ok(stepped, "o fluxo do tracejado precisa de steps()");
   assert.ok(

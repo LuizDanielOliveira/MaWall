@@ -232,8 +232,10 @@
   color: var(--agent, var(--ros-brand-strong));
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 .bchat-agent.state-alert {
-  animation: bchat-agent-pulse 1.6s ease-in-out infinite;
+  animation: bchat-agent-pulse 1.6s ease-in-out 3;
 }
 
 .bchat-agent.state-idle {
