@@ -1,0 +1,10 @@
+{
+ "css": "boot.css",
+ "byRole": {
+  "Browser": 1.4,
+  "GPU": 32.6,
+  "Utility": 0,
+  "abertura": 20.9
+ },
+ "framesPerSecond": 181
+}

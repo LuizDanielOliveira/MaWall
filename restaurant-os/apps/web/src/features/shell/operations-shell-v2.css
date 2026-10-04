@@ -2818,3 +2818,25 @@
 .ros-nav-v3 .app-topbar[data-condensed] {
   padding-block: 8px;
 }
+
+/*
+ * A TELA QUE ESTA SAINDO NAO RECEBE TOQUE — POR UM VEU, NAO POR HERANCA
+ * (04/10/2026). Em styles.css (substrato legado, que so encolhe) a moldura em
+ * troca leva `pointer-events: none`: propriedade HERDADA, entao acender a
+ * barra de "carregando" recalculava o estilo de cada elemento da tela que ia
+ * embora — 600-1450 elementos, 70-180 ms DENTRO do toque no trilho num Mac
+ * Intel emulado (CPU 4x, Retina; auditoria/desktop-mac-20261004-desempenho/
+ * lisura-painel.md). Aqui a heranca fica como estava (`auto`: nenhum filho
+ * muda) e um veu transparente por cima de toda a secao (contexto isolado, z
+ * maximo) segura o toque do mesmo jeito, criando so um pseudo-elemento.
+ */
+.ros-operations-shell .app-section-swap.is-pending {
+  pointer-events: auto;
+}
+
+.ros-operations-shell .app-section-swap.is-pending::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
+  content: "";
+}

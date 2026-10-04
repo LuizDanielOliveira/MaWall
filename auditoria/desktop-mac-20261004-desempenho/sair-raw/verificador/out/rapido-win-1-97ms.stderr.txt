@@ -1,0 +1,5 @@
+Error occurred in handler for 'mawall:chrome:state': Error: Origem da solicitação nativa não autorizada.
+    at authorizeSender (C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\apps\desktop\src\security.cjs:47:9)
+    at C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\apps\desktop\src\ipc.cjs:9:7
+    at Session.<anonymous> (node:electron/js2c/browser_init:1:118190)
+    at Session.emit (node:events:514:28)

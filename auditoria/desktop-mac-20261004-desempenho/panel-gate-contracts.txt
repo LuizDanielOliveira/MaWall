@@ -1,0 +1,75 @@
+=== check-frontend-contracts.mjs --app=web --build-only exit 0
+dist/assets/studio-three-gpu-PlatformUniverse-FloorStudioBridge-SalonStudio-studio-renderer-StudioImportedModel-B4iFeWDg.js   180.55 kB │ gzip: 51.21 kB
+dist/assets/studio-three-shaders-PlatformUniverse-FloorStudioBridge-SalonStudio-studio-renderer-StudioI-aaj64byq-C71U7wQu.js  185.59 kB │ gzip: 41.25 kB
+dist/assets/IntegrationManagementCenter-lQE54gyv.js                                                                           206.26 kB │ gzip: 42.73 kB
+
+✓ built in 1.92s
+
+PWA v1.3.0
+mode      generateSW
+precache  499 entries (7342.11 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-ab2f2766.js
+=== check-frontend-contracts.mjs --app=web --test-only exit 0
+  duration_ms: 2436.4759
+  type: 'test'
+  ...
+1..3944
+# tests 3956
+# suites 0
+# pass 3956
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 121385.4184
+=== check-salon-studio-bundle.mjs exit 0
+PASS salon studio lazy boundary: FloorSection-Donv58-5.js (63 static chunks, no 3D)
+PASS operation: FloorStudioBridge-BhpYX_TD.js (81 static chunks, no editor/GLTF/SVG)
+PASS editor, local imports and software preview stay lazy: SalonStudio-C762wvXZ.js
+PASS PWA: 439 precached JavaScript files, no heavy 3D
+=== check-i18n-adoption.mjs exit 0
+[i18n] 1411 caracteres acentuados hardcoded em 48 arquivos TSX.
+[i18n] 17 nós de texto JSX com duas palavras ou mais em 13 arquivos TSX.
+[i18n] 20 props de texto com literal cru em 5 arquivos TSX.
+[i18n] OK — nenhuma regressão de i18n.
+=== check-token-adoption.mjs exit 0
+legacy-css/mfa.css                   100%    119       0       0       0
+pages                                100%    158       0      24      24
+realtime                             100%      0       0       0       0
+legacy-css/reports.css               100%    336       0       0       8
+legacy-css/settings.css              100%     74       0       0       8
+legacy-css/studio-preview.css        100%      0       0       0      54
+ui                                   100%    226       0       0       5
+waiter                               100%     56       0       0      20
+
+GLOBAL: adoção 100% | refs v2 11857 | refs legadas 0 | hex TSX 38 | substrato 395.3 KiB | vocabulário legado 109 vars
+
+[token-adoption] OK — nenhuma regressão de adoção V2.
+=== check-web-design-contract.mjs exit 0
+PASS 19 design contracts; 30 flat CSS surfaces audited.
+=== check-web-accessibility-contract.mjs exit 0
+PASS 68 deterministic accessibility contracts.
+=== check-web-security-baseline.mjs exit 0
+PASS web security baseline (contrato do repo): CSP de script estrita, diretivas de navegacao, sem JS inline, sem source map e servidor endurecido declarado. Isto NAO prova o deploy — rode `pnpm check:prod:headers` para medir a origem publicada.
+=== check-frontend-secret-exposure.mjs exit 0
+PASS frontend secret exposure: storefront e admin sem token secreto, sem token temporario, sem access_token nao-publico e sem source map.
+=== check-public-store-isolation.mjs exit 0
+[public-store] autoteste do gate: 32 casos OK (inclui a leitura cross-tenant que a versao anterior aprovava).
+
+[public-store] 98 arquivos, 396 queries analisadas, 0 violacoes, 6 varredura(s) global(is) autorizada(s), 75 leitura(s) de tenant inteiro autorizada(s).
+[public-store] OK — baseline zero mantido.
+=== check-web-bundle-budget.mjs exit 0
+PASS delivery                 RunReceiptView-*
+PASS delivery                 RunHistoryList-*
+PASS delivery                 CashDeliveryRuns-*
+PASS settings                 SinapseOutcomeSection-*
+PASS settings                 pt-BR.sinapseOutcome-*
+PASS settings                 StorefrontPanel-*
+PASS settings                 pt-BR.storefrontV5-*
+PASS settings                 en-US.storefrontV5-*
+PASS settings                 StorefrontPreview-*
+PASS cash                     RunReceiptView-*
+PASS cash                     RunHistoryList-*
+PASS cash                     CashDeliveryRuns-*

@@ -1,0 +1,64 @@
+{
+  "mode": "shots",
+  "cpuRate": 4,
+  "view": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 2
+  },
+  "arms": [
+    {
+      "label": "antes",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-before",
+      "ua": "windows",
+      "base": "http://127.0.0.1:49294"
+    },
+    {
+      "label": "depois",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-after",
+      "ua": "windows",
+      "base": "http://127.0.0.1:57791"
+    }
+  ],
+  "startedAt": "2026-10-04T11:16:20.279Z",
+  "rows": [
+    {
+      "arm": "antes",
+      "screen": "inicio",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots2\\antes-inicio-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "inicio",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots2\\depois-inicio-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "mesas",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots2\\antes-mesas-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "mesas",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots2\\depois-mesas-light.png",
+      "rep": 0
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "finishedAt": "2026-10-04T11:16:54.690Z"
+}

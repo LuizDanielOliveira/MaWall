@@ -16,6 +16,27 @@ if (process.isMainFrame) {
     // aceitar o Mac, depois da validação física pela janela Dispositivos.
     const platform = process.platform === 'darwin' ? 'darwin' : 'win32';
     contextBridge.exposeInMainWorld('mawallDesktop', Object.freeze({ version: '1', platform, printing }));
+    // Mac: o processo principal só deixa o painel rodando com a janela escondida enquanto a
+    // impressão automática de Pedidos está ligada; sem ela, o Chromium pausa o painel oculto e
+    // o Mac não esquenta à toa. Ele pede o aviso por este argumento (Windows não pede: lá o
+    // painel nunca é pausado). Valores iguais aos de src/perf.cjs (um teste confere): o preload
+    // roda isolado e não pode carregar outros arquivos do app.
+    if (Array.isArray(process.argv) && process.argv.includes('--mawall-report=auto-print')) {
+      let reported = null;
+      const report = () => {
+        let enabled = false;
+        try { enabled = window.localStorage.getItem('mawall.orders.channel-auto-print') === '1'; } catch { enabled = false; }
+        if (enabled === reported) return;
+        reported = enabled;
+        // Recusado (página trocando de endereço): a próxima mudança avisa de novo.
+        ipcRenderer.invoke('mawall:panel:auto-print', enabled).catch(() => { if (reported === enabled) reported = null; });
+      };
+      // O interruptor grava o localStorage no próprio clique; o 'change' nativo chega logo depois.
+      // Só um booleano sai daqui, e só quando muda: ler a chave custa microssegundos.
+      window.addEventListener('change', () => { setTimeout(report, 0); }, true);
+      window.addEventListener('storage', report);
+      report();
+    }
   }
   if (window.location.href === 'mawall-local://desktop/settings.html') {
     contextBridge.exposeInMainWorld('mawallDevices', Object.freeze({

@@ -36,6 +36,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
@@ -544,6 +545,20 @@ export function AppShell({
     const opener = flyoutOpenerRef.current;
     setFlyoutOpen(false);
     restoreFocusAfterOverlayClose(opener);
+  }, []);
+
+  /*
+   * ABRIR "TODOS OS MODULOS" E UMA TRANSICAO (04/10/2026). Abrir torna o
+   * fundo `inert` (trilho e tela inteira), e o Chromium recalcula o estilo de
+   * toda essa arvore: no Mac Intel emulado (CPU 4x, Retina) o toque esperava
+   * 150-340 ms parado ate o proximo quadro. Agora o toque pinta (a brasa do
+   * botao) e a central chega na transicao seguinte, com o mesmo foco, o mesmo
+   * `inert` e o mesmo `aria-modal`. FECHAR continua sincrono de proposito: o
+   * foco volta ao botao no quadro seguinte, e um botao ainda `inert` nao
+   * recebe foco.
+   */
+  const openModules = useCallback(() => {
+    startTransition(() => setModulesOpen(true));
   }, []);
 
   const closeModules = useCallback(() => {
@@ -1444,7 +1459,7 @@ export function AppShell({
               onClick={(event) => {
                 cancelPendingPaletteLoad();
                 modulesOpenerRef.current = event.currentTarget;
-                setModulesOpen(true);
+                openModules();
               }}
               aria-label={t("shell.modules.open", "Todos os módulos")}
               aria-haspopup="dialog"
@@ -2204,7 +2219,7 @@ export function AppShell({
             onClick={(event) => {
               cancelPendingPaletteLoad();
               modulesOpenerRef.current = event.currentTarget;
-              setModulesOpen(true);
+              openModules();
             }}
             aria-haspopup="dialog"
             aria-expanded={modulesOpen}

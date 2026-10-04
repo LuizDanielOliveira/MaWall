@@ -1,0 +1,570 @@
+{
+  "antes-p1": {
+    "label": "antes-p1",
+    "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\perf-dist-before",
+    "when": "2026-10-04T15:00:33.774Z",
+    "platform": "mac-intel",
+    "cpuRate": 4,
+    "theme": "light",
+    "view": {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 2
+    },
+    "budgets": {
+      "idleMainPct": 1,
+      "idleFramesPerSec": 2,
+      "idleInfiniteAnimations": 0,
+      "idleRafPerSec": 1,
+      "scrollFpsP50": 55,
+      "scrollLongTaskMs": 50,
+      "clickInpP95": 100,
+      "switchInpP95": 100,
+      "switchFirstPaintP95": 200,
+      "coldOpenTbt": 300,
+      "memoryGrowthPct": 20
+    },
+    "screens": [
+      {
+        "id": "inicio",
+        "readyMs": 1380,
+        "power": null,
+        "idle": {
+          "windowMs": 17323,
+          "mainPct": 1.2,
+          "framesPerSec": 104.1,
+          "mainFramesPerSec": 4.3,
+          "rafPerSec": 0,
+          "styleRecalcs": 111,
+          "layouts": 4,
+          "infiniteAnimations": 1,
+          "infiniteNames": [
+            "ros-overview-pulse @ i"
+          ],
+          "mutations": [
+            "4x characterData dd.is-state",
+            "2x characterData strong",
+            "2x characterData small",
+            "2x attributes[aria-busy] div.ros-overview-root.ros-cascade",
+            "2x characterData b",
+            "1x attributes[class] li.ros-overview-source.is-loading",
+            "1x attributes[class] span.shell-signal.is-initial-loading",
+            "1x attributes[class] li.ros-overview-source.is-error"
+          ],
+          "infiniteAtEnd": 1,
+          "infiniteAtEndNames": [
+            "ros-overview-pulse @ i"
+          ]
+        }
+      },
+      {
+        "id": "salao",
+        "readyMs": 2056,
+        "power": null,
+        "idle": {
+          "windowMs": 21286,
+          "mainPct": 15.1,
+          "framesPerSec": 61.5,
+          "mainFramesPerSec": 84,
+          "rafPerSec": 0,
+          "styleRecalcs": 3759,
+          "layouts": 2827,
+          "infiniteAnimations": 2,
+          "infiniteNames": [
+            "salon-live-alert-halo @ rect.salon-live-table-halo"
+          ],
+          "mutations": [
+            "1x attributes[data-telemetry-version] div.salon-map-viewport.salon-live-viewport"
+          ],
+          "infiniteAtEnd": 2,
+          "infiniteAtEndNames": [
+            "salon-live-alert-halo @ rect.salon-live-table-halo"
+          ]
+        }
+      },
+      {
+        "id": "entregas",
+        "readyMs": 1799,
+        "power": null,
+        "idle": {
+          "windowMs": 16780,
+          "mainPct": 10,
+          "framesPerSec": 45.4,
+          "mainFramesPerSec": 106.1,
+          "rafPerSec": 0,
+          "styleRecalcs": 2982,
+          "layouts": 0,
+          "infiniteAnimations": 9,
+          "infiniteNames": [
+            "rd-v2-route-flow @ path.rd-live-route-flow",
+            "rd-origin-radar @ div.rd-pin.rd-pin-origin::before"
+          ],
+          "mutations": [
+            "4x attributes[name] input",
+            "2x attributes[type] input",
+            "2x attributes[disabled] button.rd-options-refresh.rd-btn"
+          ],
+          "infiniteAtEnd": 9,
+          "infiniteAtEndNames": [
+            "rd-v2-route-flow @ path.rd-live-route-flow",
+            "rd-origin-radar @ div.rd-pin.rd-pin-origin::before"
+          ]
+        }
+      }
+    ],
+    "checks": [
+      {
+        "where": "inicio",
+        "metric": "parado: thread principal %",
+        "value": 1.2,
+        "budget": "<= 1",
+        "ok": false
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: quadros/s",
+        "value": 104.1,
+        "budget": "<= 2",
+        "ok": false
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: animacoes infinitas",
+        "value": 1,
+        "budget": "= 0",
+        "ok": false
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: thread principal %",
+        "value": 15.1,
+        "budget": "<= 1",
+        "ok": false
+      },
+      {
+        "where": "salao",
+        "metric": "parado: quadros/s",
+        "value": 61.5,
+        "budget": "<= 2",
+        "ok": false
+      },
+      {
+        "where": "salao",
+        "metric": "parado: animacoes infinitas",
+        "value": 2,
+        "budget": "= 0",
+        "ok": false
+      },
+      {
+        "where": "salao",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: thread principal %",
+        "value": 10,
+        "budget": "<= 1",
+        "ok": false
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: quadros/s",
+        "value": 45.4,
+        "budget": "<= 2",
+        "ok": false
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: animacoes infinitas",
+        "value": 9,
+        "budget": "= 0",
+        "ok": false
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      }
+    ],
+    "browser": "Chrome/154.0.8037.95",
+    "misses": 9
+  },
+  "depois-p1": {
+    "label": "depois-p1",
+    "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\perf-dist-final",
+    "when": "2026-10-04T15:00:36.047Z",
+    "platform": "mac-intel",
+    "cpuRate": 4,
+    "theme": "light",
+    "view": {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 2
+    },
+    "budgets": {
+      "idleMainPct": 1,
+      "idleFramesPerSec": 2,
+      "idleInfiniteAnimations": 0,
+      "idleRafPerSec": 1,
+      "scrollFpsP50": 55,
+      "scrollLongTaskMs": 50,
+      "clickInpP95": 100,
+      "switchInpP95": 100,
+      "switchFirstPaintP95": 200,
+      "coldOpenTbt": 300,
+      "memoryGrowthPct": 20
+    },
+    "screens": [
+      {
+        "id": "inicio",
+        "readyMs": 1944,
+        "power": "lite",
+        "idle": {
+          "windowMs": 10042,
+          "mainPct": 0.1,
+          "framesPerSec": 0,
+          "mainFramesPerSec": 0,
+          "rafPerSec": 0,
+          "styleRecalcs": 0,
+          "layouts": 0,
+          "infiniteAnimations": 0,
+          "infiniteNames": [],
+          "mutations": [
+            "2x characterData dd.is-state",
+            "1x characterData strong",
+            "1x attributes[class] li.ros-overview-source.is-loading",
+            "1x characterData small",
+            "1x attributes[aria-busy] div.ros-overview-root.ros-cascade",
+            "1x characterData b",
+            "1x attributes[class] span.shell-signal.is-initial-loading"
+          ],
+          "infiniteAtEnd": 1,
+          "infiniteAtEndNames": [
+            "ros-overview-pulse @ i"
+          ]
+        }
+      },
+      {
+        "id": "salao",
+        "readyMs": 2092,
+        "power": "lite",
+        "idle": {
+          "windowMs": 10053,
+          "mainPct": 0.1,
+          "framesPerSec": 0,
+          "mainFramesPerSec": 0,
+          "rafPerSec": 0,
+          "styleRecalcs": 0,
+          "layouts": 0,
+          "infiniteAnimations": 0,
+          "infiniteNames": [],
+          "mutations": [],
+          "infiniteAtEnd": 0,
+          "infiniteAtEndNames": []
+        }
+      },
+      {
+        "id": "entregas",
+        "readyMs": 1810,
+        "power": "lite",
+        "idle": {
+          "windowMs": 10039,
+          "mainPct": 0.3,
+          "framesPerSec": 0,
+          "mainFramesPerSec": 0,
+          "rafPerSec": 0,
+          "styleRecalcs": 0,
+          "layouts": 0,
+          "infiniteAnimations": 0,
+          "infiniteNames": [],
+          "mutations": [],
+          "infiniteAtEnd": 0,
+          "infiniteAtEndNames": []
+        }
+      }
+    ],
+    "checks": [
+      {
+        "where": "inicio",
+        "metric": "parado: thread principal %",
+        "value": 0.1,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: quadros/s",
+        "value": 0,
+        "budget": "<= 2",
+        "ok": true
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: animacoes infinitas",
+        "value": 0,
+        "budget": "= 0",
+        "ok": true
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: thread principal %",
+        "value": 0.1,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: quadros/s",
+        "value": 0,
+        "budget": "<= 2",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: animacoes infinitas",
+        "value": 0,
+        "budget": "= 0",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: thread principal %",
+        "value": 0.3,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: quadros/s",
+        "value": 0,
+        "budget": "<= 2",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: animacoes infinitas",
+        "value": 0,
+        "budget": "= 0",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      }
+    ],
+    "browser": "Chrome/154.0.8037.95",
+    "misses": 0
+  },
+  "depois-p2": {
+    "label": "depois-p2",
+    "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\lisura\\dist-pass2",
+    "when": "2026-10-04T15:00:38.430Z",
+    "platform": "mac-intel",
+    "cpuRate": 4,
+    "theme": "light",
+    "view": {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 2
+    },
+    "budgets": {
+      "idleMainPct": 1,
+      "idleFramesPerSec": 2,
+      "idleInfiniteAnimations": 0,
+      "idleRafPerSec": 1,
+      "scrollFpsP50": 55,
+      "scrollLongTaskMs": 50,
+      "clickInpP95": 100,
+      "switchInpP95": 100,
+      "switchFirstPaintP95": 200,
+      "coldOpenTbt": 300,
+      "memoryGrowthPct": 20
+    },
+    "screens": [
+      {
+        "id": "inicio",
+        "readyMs": 1887,
+        "power": "lite",
+        "idle": {
+          "windowMs": 10045,
+          "mainPct": 0.1,
+          "framesPerSec": 0,
+          "mainFramesPerSec": 0,
+          "rafPerSec": 0,
+          "styleRecalcs": 0,
+          "layouts": 0,
+          "infiniteAnimations": 0,
+          "infiniteNames": [],
+          "mutations": [
+            "2x characterData dd.is-state",
+            "1x characterData strong",
+            "1x attributes[class] li.ros-overview-source.is-loading",
+            "1x characterData small",
+            "1x attributes[aria-busy] div.ros-overview-root.ros-cascade",
+            "1x characterData b",
+            "1x attributes[class] span.shell-signal.is-initial-loading"
+          ],
+          "infiniteAtEnd": 1,
+          "infiniteAtEndNames": [
+            "ros-overview-pulse @ i"
+          ]
+        }
+      },
+      {
+        "id": "salao",
+        "readyMs": 2031,
+        "power": "lite",
+        "idle": {
+          "windowMs": 10043,
+          "mainPct": 0.1,
+          "framesPerSec": 0,
+          "mainFramesPerSec": 0,
+          "rafPerSec": 0,
+          "styleRecalcs": 0,
+          "layouts": 0,
+          "infiniteAnimations": 0,
+          "infiniteNames": [],
+          "mutations": [],
+          "infiniteAtEnd": 0,
+          "infiniteAtEndNames": []
+        }
+      },
+      {
+        "id": "entregas",
+        "readyMs": 1846,
+        "power": "lite",
+        "idle": {
+          "windowMs": 10048,
+          "mainPct": 0.3,
+          "framesPerSec": 0,
+          "mainFramesPerSec": 0,
+          "rafPerSec": 0,
+          "styleRecalcs": 0,
+          "layouts": 0,
+          "infiniteAnimations": 0,
+          "infiniteNames": [],
+          "mutations": [],
+          "infiniteAtEnd": 0,
+          "infiniteAtEndNames": []
+        }
+      }
+    ],
+    "checks": [
+      {
+        "where": "inicio",
+        "metric": "parado: thread principal %",
+        "value": 0.1,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: quadros/s",
+        "value": 0,
+        "budget": "<= 2",
+        "ok": true
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: animacoes infinitas",
+        "value": 0,
+        "budget": "= 0",
+        "ok": true
+      },
+      {
+        "where": "inicio",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: thread principal %",
+        "value": 0.1,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: quadros/s",
+        "value": 0,
+        "budget": "<= 2",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: animacoes infinitas",
+        "value": 0,
+        "budget": "= 0",
+        "ok": true
+      },
+      {
+        "where": "salao",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: thread principal %",
+        "value": 0.3,
+        "budget": "<= 1",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: quadros/s",
+        "value": 0,
+        "budget": "<= 2",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: animacoes infinitas",
+        "value": 0,
+        "budget": "= 0",
+        "ok": true
+      },
+      {
+        "where": "entregas",
+        "metric": "parado: rAF/s (animacao em JS)",
+        "value": 0,
+        "budget": "<= 1",
+        "ok": true
+      }
+    ],
+    "browser": "Chrome/154.0.8037.95",
+    "misses": 0
+  }
+}

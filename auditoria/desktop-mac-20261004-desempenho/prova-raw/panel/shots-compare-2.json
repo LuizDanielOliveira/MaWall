@@ -1,0 +1,21 @@
+[
+  {
+    "key": "inicio-light",
+    "pixels": 5184000,
+    "diffPixels": 14088,
+    "maxDelta": 5,
+    "box": {
+      "x0": 237,
+      "y0": 54,
+      "x1": 2781,
+      "y1": 966
+    }
+  },
+  {
+    "key": "mesas-light",
+    "pixels": 5184000,
+    "diffPixels": 0,
+    "maxDelta": 0,
+    "box": null
+  }
+]

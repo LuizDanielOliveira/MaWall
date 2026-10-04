@@ -1,0 +1,194 @@
+
+$ npm ci --include=dev --no-audit --no-fund
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+
+added 283 packages in 4s
+
+$ convert /build/app/assets/icon-mac.png -filter Lanczos -resize 16x16 -strip -define png:exclude-chunks=date,time PNG32:/build/icon/16.png
+
+$ convert /build/app/assets/icon-mac.png -filter Lanczos -resize 32x32 -strip -define png:exclude-chunks=date,time PNG32:/build/icon/32.png
+
+$ convert /build/app/assets/icon-mac.png -filter Lanczos -resize 64x64 -strip -define png:exclude-chunks=date,time PNG32:/build/icon/64.png
+
+$ convert /build/app/assets/icon-mac.png -filter Lanczos -resize 128x128 -strip -define png:exclude-chunks=date,time PNG32:/build/icon/128.png
+
+$ convert /build/app/assets/icon-mac.png -filter Lanczos -resize 256x256 -strip -define png:exclude-chunks=date,time PNG32:/build/icon/256.png
+
+$ convert /build/app/assets/icon-mac.png -filter Lanczos -resize 512x512 -strip -define png:exclude-chunks=date,time PNG32:/build/icon/512.png
+
+$ electron-builder --mac dir --arm64 --x64 --publish never --config.npmRebuild=false --config.mac.icon=/build/icon/icon.icns
+  • electron-builder  version=26.16.1 os=6.6.114.1-microsoft-standard-WSL2
+  • loaded configuration  file=package.json ("build" field)
+  • packageManager not detected by file, falling back to environment detection  resolvedPackageManager=npm detected=/build/app
+  • skipped dependencies rebuild  reason=npmRebuild is set to false
+  • packaging       platform=darwin arch=x64 electron=44.4.4 appOutDir=dist/mac
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=/build/app/dist/mac
+  • searching for node modules  pm=npm searchDir=/build/app
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/build/app
+  • searching for node modules  pm=traversal searchDir=/build/app
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/build/app
+  • no node modules returned while searching directories  searchDirectories=[""]
+  • executing @electron/fuses  electronPath=dist/mac/MaWall.app
+  • skipped macOS application code signing  reason=supported only on macOS
+  • skipped dependencies rebuild  reason=npmRebuild is set to false
+  • packaging       platform=darwin arch=arm64 electron=44.4.4 appOutDir=dist/mac-arm64
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=/build/app/dist/mac-arm64
+  • searching for node modules  pm=npm searchDir=/build/app
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/build/app
+  • searching for node modules  pm=traversal searchDir=/build/app
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/build/app
+  • no node modules returned while searching directories  searchDirectories=[""]
+  • executing @electron/fuses  electronPath=dist/mac-arm64/MaWall.app
+  • skipped macOS application code signing  reason=supported only on macOS
+
+$ tar -xzf /cache/rcodesign/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz -C /tools
+
+$ /tools/apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign sign /build/app/dist/mac-arm64/MaWall.app
+signing /build/app/dist/mac-arm64/MaWall.app in place
+signing bundle at /build/app/dist/mac-arm64/MaWall.app
+signing 12 nested bundles in the following order:
+Contents/Frameworks/Electron Framework.framework/Versions/A
+Contents/Frameworks/ReactiveObjC.framework/Versions/A
+Contents/Frameworks/Squirrel.framework/Versions/A
+Contents/Frameworks/Electron Framework.framework
+Contents/Frameworks/MaWall Helper (Renderer).app
+Contents/Frameworks/Mantle.framework/Versions/A
+Contents/Frameworks/MaWall Helper (Plugin).app
+Contents/Frameworks/MaWall Helper (GPU).app
+Contents/Frameworks/ReactiveObjC.framework
+Contents/Frameworks/Squirrel.framework
+Contents/Frameworks/MaWall Helper.app
+Contents/Frameworks/Mantle.framework
+entering nested bundle Contents/Frameworks/Electron Framework.framework/Versions/A
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Electron Framework.framework/Versions/A into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Electron Framework.framework/Versions/A
+signing Mach-O file Helpers/chrome_crashpad_handler
+signing Mach-O file Libraries/libffmpeg.dylib
+signing Mach-O file Libraries/libvk_swiftshader.dylib
+signing main executable Electron Framework
+leaving nested bundle Contents/Frameworks/Electron Framework.framework/Versions/A
+entering nested bundle Contents/Frameworks/ReactiveObjC.framework/Versions/A
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/ReactiveObjC.framework/Versions/A into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/ReactiveObjC.framework/Versions/A
+signing main executable ReactiveObjC
+leaving nested bundle Contents/Frameworks/ReactiveObjC.framework/Versions/A
+entering nested bundle Contents/Frameworks/Squirrel.framework/Versions/A
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Squirrel.framework/Versions/A into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Squirrel.framework/Versions/A
+signing Mach-O file Resources/ShipIt
+signing main executable Squirrel
+leaving nested bundle Contents/Frameworks/Squirrel.framework/Versions/A
+entering nested bundle Contents/Frameworks/Electron Framework.framework
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Electron Framework.framework into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Electron Framework.framework
+leaving nested bundle Contents/Frameworks/Electron Framework.framework
+entering nested bundle Contents/Frameworks/MaWall Helper (Renderer).app
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper (Renderer).app into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper (Renderer).app
+signing main executable Contents/MacOS/MaWall Helper (Renderer)
+leaving nested bundle Contents/Frameworks/MaWall Helper (Renderer).app
+entering nested bundle Contents/Frameworks/Mantle.framework/Versions/A
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Mantle.framework/Versions/A into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Mantle.framework/Versions/A
+signing main executable Mantle
+leaving nested bundle Contents/Frameworks/Mantle.framework/Versions/A
+entering nested bundle Contents/Frameworks/MaWall Helper (Plugin).app
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper (Plugin).app into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper (Plugin).app
+signing main executable Contents/MacOS/MaWall Helper (Plugin)
+leaving nested bundle Contents/Frameworks/MaWall Helper (Plugin).app
+entering nested bundle Contents/Frameworks/MaWall Helper (GPU).app
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper (GPU).app into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper (GPU).app
+signing main executable Contents/MacOS/MaWall Helper (GPU)
+leaving nested bundle Contents/Frameworks/MaWall Helper (GPU).app
+entering nested bundle Contents/Frameworks/ReactiveObjC.framework
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/ReactiveObjC.framework into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/ReactiveObjC.framework
+leaving nested bundle Contents/Frameworks/ReactiveObjC.framework
+entering nested bundle Contents/Frameworks/Squirrel.framework
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Squirrel.framework into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Squirrel.framework
+leaving nested bundle Contents/Frameworks/Squirrel.framework
+entering nested bundle Contents/Frameworks/MaWall Helper.app
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper.app into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/MaWall Helper.app
+signing main executable Contents/MacOS/MaWall Helper
+leaving nested bundle Contents/Frameworks/MaWall Helper.app
+entering nested bundle Contents/Frameworks/Mantle.framework
+signing bundle at /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Mantle.framework into /build/app/dist/mac-arm64/MaWall.app/Contents/Frameworks/Mantle.framework
+leaving nested bundle Contents/Frameworks/Mantle.framework
+signing bundle at /build/app/dist/mac-arm64/MaWall.app into /build/app/dist/mac-arm64/MaWall.app
+signing main executable Contents/MacOS/MaWall
+
+$ python3 -c <ZIP_PY> /build/app/dist/mac-arm64/MaWall.app /build/zips/MaWall-0.1.0-beta.5-macos-arm64.zip
+
+$ unzip -q /build/zips/MaWall-0.1.0-beta.5-macos-arm64.zip -d /build/check/arm64
+
+MaWall-0.1.0-beta.5-macos-arm64.zip: 130114437 bytes, SHA-256 72e2d2805ac3fb2136ec69e4b79f66f0a90cfc210a203c76b92aaf0109744e5c
+  13 Mach-O arm64 ad-hoc válidos, 9 bundles, 248 recursos conferidos, 14 links
+
+$ /tools/apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign sign /build/app/dist/mac/MaWall.app
+signing /build/app/dist/mac/MaWall.app in place
+signing bundle at /build/app/dist/mac/MaWall.app
+signing 12 nested bundles in the following order:
+Contents/Frameworks/Electron Framework.framework/Versions/A
+Contents/Frameworks/ReactiveObjC.framework/Versions/A
+Contents/Frameworks/Squirrel.framework/Versions/A
+Contents/Frameworks/Electron Framework.framework
+Contents/Frameworks/MaWall Helper (Renderer).app
+Contents/Frameworks/Mantle.framework/Versions/A
+Contents/Frameworks/MaWall Helper (Plugin).app
+Contents/Frameworks/MaWall Helper (GPU).app
+Contents/Frameworks/ReactiveObjC.framework
+Contents/Frameworks/Squirrel.framework
+Contents/Frameworks/MaWall Helper.app
+Contents/Frameworks/Mantle.framework
+entering nested bundle Contents/Frameworks/Electron Framework.framework/Versions/A
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/Electron Framework.framework/Versions/A into /build/app/dist/mac/MaWall.app/Contents/Frameworks/Electron Framework.framework/Versions/A
+signing Mach-O file Helpers/chrome_crashpad_handler
+signing Mach-O file Libraries/libffmpeg.dylib
+signing Mach-O file Libraries/libvk_swiftshader.dylib
+signing main executable Electron Framework
+leaving nested bundle Contents/Frameworks/Electron Framework.framework/Versions/A
+entering nested bundle Contents/Frameworks/ReactiveObjC.framework/Versions/A
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/ReactiveObjC.framework/Versions/A into /build/app/dist/mac/MaWall.app/Contents/Frameworks/ReactiveObjC.framework/Versions/A
+signing main executable ReactiveObjC
+leaving nested bundle Contents/Frameworks/ReactiveObjC.framework/Versions/A
+entering nested bundle Contents/Frameworks/Squirrel.framework/Versions/A
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/Squirrel.framework/Versions/A into /build/app/dist/mac/MaWall.app/Contents/Frameworks/Squirrel.framework/Versions/A
+signing Mach-O file Resources/ShipIt
+signing main executable Squirrel
+leaving nested bundle Contents/Frameworks/Squirrel.framework/Versions/A
+entering nested bundle Contents/Frameworks/Electron Framework.framework
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/Electron Framework.framework into /build/app/dist/mac/MaWall.app/Contents/Frameworks/Electron Framework.framework
+leaving nested bundle Contents/Frameworks/Electron Framework.framework
+entering nested bundle Contents/Frameworks/MaWall Helper (Renderer).app
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper (Renderer).app into /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper (Renderer).app
+signing main executable Contents/MacOS/MaWall Helper (Renderer)
+leaving nested bundle Contents/Frameworks/MaWall Helper (Renderer).app
+entering nested bundle Contents/Frameworks/Mantle.framework/Versions/A
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/Mantle.framework/Versions/A into /build/app/dist/mac/MaWall.app/Contents/Frameworks/Mantle.framework/Versions/A
+signing main executable Mantle
+leaving nested bundle Contents/Frameworks/Mantle.framework/Versions/A
+entering nested bundle Contents/Frameworks/MaWall Helper (Plugin).app
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper (Plugin).app into /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper (Plugin).app
+signing main executable Contents/MacOS/MaWall Helper (Plugin)
+leaving nested bundle Contents/Frameworks/MaWall Helper (Plugin).app
+entering nested bundle Contents/Frameworks/MaWall Helper (GPU).app
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper (GPU).app into /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper (GPU).app
+signing main executable Contents/MacOS/MaWall Helper (GPU)
+leaving nested bundle Contents/Frameworks/MaWall Helper (GPU).app
+entering nested bundle Contents/Frameworks/ReactiveObjC.framework
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/ReactiveObjC.framework into /build/app/dist/mac/MaWall.app/Contents/Frameworks/ReactiveObjC.framework
+leaving nested bundle Contents/Frameworks/ReactiveObjC.framework
+entering nested bundle Contents/Frameworks/Squirrel.framework
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/Squirrel.framework into /build/app/dist/mac/MaWall.app/Contents/Frameworks/Squirrel.framework
+leaving nested bundle Contents/Frameworks/Squirrel.framework
+entering nested bundle Contents/Frameworks/MaWall Helper.app
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper.app into /build/app/dist/mac/MaWall.app/Contents/Frameworks/MaWall Helper.app
+signing main executable Contents/MacOS/MaWall Helper
+leaving nested bundle Contents/Frameworks/MaWall Helper.app
+entering nested bundle Contents/Frameworks/Mantle.framework
+signing bundle at /build/app/dist/mac/MaWall.app/Contents/Frameworks/Mantle.framework into /build/app/dist/mac/MaWall.app/Contents/Frameworks/Mantle.framework
+leaving nested bundle Contents/Frameworks/Mantle.framework
+signing bundle at /build/app/dist/mac/MaWall.app into /build/app/dist/mac/MaWall.app
+signing main executable Contents/MacOS/MaWall
+
+$ python3 -c <ZIP_PY> /build/app/dist/mac/MaWall.app /build/zips/MaWall-0.1.0-beta.5-macos-x64.zip

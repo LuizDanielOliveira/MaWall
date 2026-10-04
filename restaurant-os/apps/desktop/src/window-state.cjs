@@ -20,8 +20,9 @@ const USEFUL_WIDTH = 160;
 const USEFUL_HEIGHT = 20;
 const TITLE_STRIP = 40;
 
+// rosettaNoticeShown: o aviso "baixe a versão para chip Apple" (app Intel no Rosetta) sai uma vez só.
 function defaultWindowState() {
-  return { version: 1, bounds: null, maximized: false, theme: null, trayNoticeShown: false };
+  return { version: 1, bounds: null, maximized: false, theme: null, trayNoticeShown: false, rosettaNoticeShown: false };
 }
 
 function isPlainObject(value) {
@@ -44,6 +45,7 @@ function normalizeWindowState(value) {
   state.maximized = value.maximized === true;
   state.theme = value.theme === 'dark' || value.theme === 'light' ? value.theme : null;
   state.trayNoticeShown = value.trayNoticeShown === true;
+  state.rosettaNoticeShown = value.rosettaNoticeShown === true;
   return state;
 }
 

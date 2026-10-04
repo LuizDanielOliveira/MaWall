@@ -1,0 +1,10 @@
+{
+ "css": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\lisura-raw\\abertura-custo\\boot-static.css",
+ "byRole": {
+  "Browser": 0.4,
+  "GPU": -0.4,
+  "Utility": 0,
+  "abertura": -0.3
+ },
+ "framesPerSecond": 181
+}

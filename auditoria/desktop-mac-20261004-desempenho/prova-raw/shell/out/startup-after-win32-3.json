@@ -1,0 +1,33 @@
+{
+  "platformEmulated": "win32",
+  "main": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\src\\main.cjs",
+  "mode": "startup",
+  "screen": "/app/floor",
+  "electron": "44.4.4",
+  "marks": [
+    {
+      "t": 60,
+      "name": "ready-event"
+    },
+    {
+      "t": 132,
+      "name": "app-ready"
+    },
+    {
+      "t": 358,
+      "name": "first-panel-idle"
+    },
+    {
+      "t": 358,
+      "name": "end"
+    }
+  ],
+  "phases": {},
+  "network": {
+    "served": 36,
+    "blocked": 0,
+    "blockedHosts": {}
+  },
+  "firstPanelLoadMs": 282,
+  "throttlingAfterFirstLoad": false
+}

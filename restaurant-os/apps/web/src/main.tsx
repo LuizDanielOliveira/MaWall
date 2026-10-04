@@ -23,8 +23,20 @@ import "./theme-command.css";
 import "./design-system.css";
 import "./ui/components.css";
 import "./design-system/v2/design-100.css";
+// Modo leve (Mac Intel): so casa com `html[data-ros-power="lite"]`. Ver
+// lib/power-mode.js e o porque medido na propria folha.
+import "./design-system/power-lite.css";
 
 initTheme();
+// O modulo do modo leve e baixado SO no Mac (`navigator.platform` e "MacIntel"
+// tambem no chip Apple; quem separa Intel de Apple e o proprio modulo): Windows
+// e Linux nao pagam um byte dele — o script de Entregas mora a 0,25 KiB do teto
+// por rota. Corre em paralelo ao boot, sem segura-lo.
+if (/^Mac/.test(navigator.platform)) {
+  void import("./lib/power-mode")
+    .then(({ startPowerMode }) => startPowerMode())
+    .catch(() => undefined);
+}
 // Restore an explicit recovery navigation before the router reads its URL.
 // Background preload failures never reload an active form or order.
 installStaleBundleRecovery();

@@ -1,0 +1,851 @@
+TAP version 13
+# Subtest: theme-color accepts only \#rrggbb and decides dark or light by luminance
+ok 1 - theme-color accepts only \#rrggbb and decides dark or light by luminance
+  ---
+  duration_ms: 1.9615
+  type: 'test'
+  ...
+# Subtest: theme.css is one of two fixed stylesheets and never echoes page input
+ok 2 - theme.css is one of two fixed stylesheets and never echoes page input
+  ---
+  duration_ms: 2.6633
+  type: 'test'
+  ...
+# Subtest: layout: bar 0–40 across the width, panel below, opening screen over the panel; full screen gives all to the panel
+ok 3 - layout: bar 0–40 across the width, panel below, opening screen over the panel; full screen gives all to the panel
+  ---
+  duration_ms: 0.8233
+  type: 'test'
+  ...
+# Subtest: title is plain text without the brand suffix and at most 80 characters
+ok 4 - title is plain text without the brand suffix and at most 80 characters
+  ---
+  duration_ms: 0.8594
+  type: 'test'
+  ...
+# Subtest: zoom moves in 0.5 steps between -3 and +3 and reports honest percentages
+ok 5 - zoom moves in 0.5 steps between -3 and +3 and reports honest percentages
+  ---
+  duration_ms: 0.4606
+  type: 'test'
+  ...
+# Subtest: shortcuts: F5/Ctrl+R reload, F11 full screen, F10 menu, Ctrl+=/+/-/0 zoom; anything else passes through
+ok 6 - shortcuts: F5/Ctrl+R reload, F11 full screen, F10 menu, Ctrl+=/+/-/0 zoom; anything else passes through
+  ---
+  duration_ms: 0.5062
+  type: 'test'
+  ...
+# Subtest: printer summary carries only counts
+ok 7 - printer summary carries only counts
+  ---
+  duration_ms: 0.5264
+  type: 'test'
+  ...
+# Subtest: the MaWall menu opens under its button, or from the top edge in full screen
+ok 8 - the MaWall menu opens under its button, or from the top edge in full screen
+  ---
+  duration_ms: 0.2604
+  type: 'test'
+  ...
+# Subtest: CUPS queue names follow the CUPS rule and never look like an lp option
+ok 9 - CUPS queue names follow the CUPS rule and never look like an lp option
+  ---
+  duration_ms: 1.5845
+  type: 'test'
+  ...
+# Subtest: lp is fixed, without shell; queue, title and file are separate arguments; minimal env
+ok 10 - lp is fixed, without shell; queue, title and file are separate arguments; minimal env
+  ---
+  duration_ms: 13.4768
+  type: 'test'
+  ...
+# Subtest: temporary job file is removed on every outcome
+ok 11 - temporary job file is removed on every outcome
+  ---
+  duration_ms: 88.1564
+  type: 'test'
+  ...
+# Subtest: only "exit 0 with this queue's job id" counts as accepted; everything else is uncertain, never "not printed"
+ok 12 - only "exit 0 with this queue's job id" counts as accepted; everything else is uncertain, never "not printed"
+  ---
+  duration_ms: 47.014
+  type: 'test'
+  ...
+# Subtest: timeout kills lp and reports uncertain even if acceptance arrives late; no automatic retry
+ok 13 - timeout kills lp and reports uncertain even if acceptance arrives late; no automatic retry
+  ---
+  duration_ms: 73.481
+  type: 'test'
+  ...
+# Subtest: invalid queue, attempt or data never reaches lp
+ok 14 - invalid queue, attempt or data never reaches lp
+  ---
+  duration_ms: 11.1863
+  type: 'test'
+  ...
+# Subtest: lp failing to start is uncertain and leaves nothing behind
+ok 15 - lp failing to start is uncertain and leaves nothing behind
+  ---
+  duration_ms: 7.4805
+  type: 'test'
+  ...
+# Subtest: only the panel section leaves the computer: no ids, searches or the rest of the address
+ok 16 - only the panel section leaves the computer: no ids, searches or the rest of the address
+  ---
+  duration_ms: 1.5746
+  type: 'test'
+  ...
+# Subtest: CPU per process is "% of one core": from cumulative CPU seconds, or percentCPUUsage times the cores
+ok 17 - CPU per process is "% of one core": from cumulative CPU seconds, or percentCPUUsage times the cores
+  ---
+  duration_ms: 1.7249
+  type: 'test'
+  ...
+# Subtest: GPU facts keep the model, the cards and a short list of renderer details
+ok 18 - GPU facts keep the model, the cards and a short list of renderer details
+  ---
+  duration_ms: 0.8114
+  type: 'test'
+  ...
+# Subtest: the report is plain text with the facts support needs, and nothing personal
+ok 19 - the report is plain text with the facts support needs, and nothing personal
+  ---
+  duration_ms: 2.2409
+  type: 'test'
+  ...
+# Subtest: collecting measures for 5 s in an isolated world and survives a panel that does not answer
+ok 20 - collecting measures for 5 s in an isolated world and survives a panel that does not answer
+  ---
+  duration_ms: 4.3741
+  type: 'test'
+  ...
+# Subtest: the confirmation and the failure fit in two short lines each (about 50 characters per line at 360–390 px)
+ok 21 - the confirmation and the failure fit in two short lines each (about 50 characters per line at 360–390 px)
+  ---
+  duration_ms: 0.4808
+  type: 'test'
+  ...
+# Subtest: title bar never shows connection or the page title; printers and zoom appear only as exceptions
+ok 22 - title bar never shows connection or the page title; printers and zoom appear only as exceptions
+  ---
+  duration_ms: 8.0505
+  type: 'test'
+  ...
+# Subtest: title bar: the printer control says where to check, invites setup at zero, and zoom shows only off 100%
+ok 23 - title bar: the printer control says where to check, invites setup at zero, and zoom shows only off 100%
+  ---
+  duration_ms: 4.0426
+  type: 'test'
+  ...
+# Subtest: unavailable page shows when the last attempt failed, or that the panel stopped, from the main process facts
+ok 24 - unavailable page shows when the last attempt failed, or that the panel stopped, from the main process facts
+  ---
+  duration_ms: 47.3838
+  type: 'test'
+  ...
+# Subtest: Mac: the title bar names the Mac queue and the ⌘0 shortcut; F10 is not promised
+ok 25 - Mac: the title bar names the Mac queue and the ⌘0 shortcut; F10 is not promised
+  ---
+  duration_ms: 4.752
+  type: 'test'
+  ...
+# Subtest: Mac: the unavailable page says what the Mac reports
+ok 26 - Mac: the unavailable page says what the Mac reports
+  ---
+  duration_ms: 3.1038
+  type: 'test'
+  ...
+# Subtest: Mac: Dispositivos speaks of the Mac queue in every status and message
+ok 27 - Mac: Dispositivos speaks of the Mac queue in every status and message
+  ---
+  duration_ms: 8.2017
+  type: 'test'
+  ...
+# Subtest: local pages name the system only through the Mac mark: no stray "Windows" left for a Mac user
+ok 28 - local pages name the system only through the Mac mark: no stray "Windows" left for a Mac user
+  ---
+  duration_ms: 2.1921
+  type: 'test'
+  ...
+# Subtest: platform helpers: only darwin is the Mac; the system name fits the same Portuguese articles
+ok 29 - platform helpers: only darwin is the Mac; the system name fits the same Portuguese articles
+  ---
+  duration_ms: 3.3573
+  type: 'test'
+  ...
+# Subtest: Mac app menu: MaWall, Editar, Visualizar, Janela in pt-BR; Editar uses the native roles so ⌘C/⌘V work
+ok 30 - Mac app menu: MaWall, Editar, Visualizar, Janela in pt-BR; Editar uses the native roles so ⌘C/⌘V work
+  ---
+  duration_ms: 1.5125
+  type: 'test'
+  ...
+# Subtest: Dock menu offers Dispositivos, like the Windows jump list
+ok 31 - Dock menu offers Dispositivos, like the Windows jump list
+  ---
+  duration_ms: 0.3428
+  type: 'test'
+  ...
+# Subtest: the Rosetta notice names the fix in at most two short lines and points to the Mac downloads
+ok 32 - the Rosetta notice names the fix in at most two short lines and points to the Mac downloads
+  ---
+  duration_ms: 0.3651
+  type: 'test'
+  ...
+# Subtest: first-close notice on the Mac speaks of the Dock and ⌘Q, in at most two short lines
+ok 33 - first-close notice on the Mac speaks of the Dock and ⌘Q, in at most two short lines
+  ---
+  duration_ms: 0.603
+  type: 'test'
+  ...
+# Subtest: menu bar icon on the Mac only opens its menu; the Windows tray still opens the window on click
+ok 34 - menu bar icon on the Mac only opens its menu; the Windows tray still opens the window on click
+  ---
+  duration_ms: 0.4343
+  type: 'test'
+  ...
+# Subtest: Mac window chrome: traffic lights on the left, centered on the 40 px bar; Windows keeps its overlay
+ok 35 - Mac window chrome: traffic lights on the left, centered on the 40 px bar; Windows keeps its overlay
+  ---
+  duration_ms: 0.5001
+  type: 'test'
+  ...
+# Subtest: theme.css on the Mac is the Windows stylesheet plus the Mac block; Windows gets the same bytes as before
+ok 36 - theme.css on the Mac is the Windows stylesheet plus the Mac block; Windows gets the same bytes as before
+  ---
+  duration_ms: 0.4973
+  type: 'test'
+  ...
+# Subtest: client boots fixed origin with secure window and safe payment-frame navigation
+ok 37 - client boots fixed origin with secure window and safe payment-frame navigation
+  ---
+  duration_ms: 94.0189
+  type: 'test'
+  ...
+# Subtest: trusted document downloads retain SaveDialog; executable and untrusted downloads denied
+ok 38 - trusted document downloads retain SaveDialog; executable and untrusted downloads denied
+  ---
+  duration_ms: 10.2698
+  type: 'test'
+  ...
+# Subtest: local protocol serves only fixed packaged UI with CSP and no arbitrary paths
+ok 39 - local protocol serves only fixed packaged UI with CSP and no arbitrary paths
+  ---
+  duration_ms: 21.1074
+  type: 'test'
+  ...
+# Subtest: every WebContents is hardened: title bar, panel, opening, Dispositivos and auxiliary (without preload)
+ok 40 - every WebContents is hardened: title bar, panel, opening, Dispositivos and auxiliary (without preload)
+  ---
+  duration_ms: 18.7449
+  type: 'test'
+  ...
+# Subtest: title bar IPC accepts only the bar view at its exact URL and top frame; actions and anchors are closed
+ok 41 - title bar IPC accepts only the bar view at its exact URL and top frame; actions and anchors are closed
+  ---
+  duration_ms: 25.4556
+  type: 'test'
+  ...
+# Subtest: F10 opens the MaWall menu under its button, from the panel or the bar, also in full screen
+ok 42 - F10 opens the MaWall menu under its button, from the panel or the bar, also in full screen
+  ---
+  duration_ms: 8.2411
+  type: 'test'
+  ...
+# Subtest: opening screen covers the panel until the official page loads, then is removed and closed
+ok 43 - opening screen covers the panel until the official page loads, then is removed and closed
+  ---
+  duration_ms: 10.134
+  type: 'test'
+  ...
+# Subtest: unreachable server shows the local unavailable page, drops the opening screen and records it in the bar state
+ok 44 - unreachable server shows the local unavailable page, drops the opening screen and records it in the bar state
+  ---
+  duration_ms: 7.0852
+  type: 'test'
+  ...
+# Subtest: layout keeps the bar at 0–40 and the panel below; full screen hides the bar
+ok 45 - layout keeps the bar at 0–40 and the panel below; full screen hides the bar
+  ---
+  duration_ms: 7.7355
+  type: 'test'
+  ...
+# Subtest: shortcuts: reload asks first, zoom is limited to -3..+3, the bar never zooms
+ok 46 - shortcuts: reload asks first, zoom is limited to -3..+3, the bar never zooms
+  ---
+  duration_ms: 8.8675
+  type: 'test'
+  ...
+# Subtest: panel title reaches the bar and taskbar as plain text without the brand suffix
+ok 47 - panel title reaches the bar and taskbar as plain text without the brand suffix
+  ---
+  duration_ms: 7.4916
+  type: 'test'
+  ...
+# Subtest: panel theme-color picks dark or light only; invalid colors are ignored; theme.css stays fixed
+ok 48 - panel theme-color picks dark or light only; invalid colors are ignored; theme.css stays fixed
+  ---
+  duration_ms: 66.411
+  type: 'test'
+  ...
+# Subtest: first theme comes from the saved state, then from Windows
+ok 49 - first theme comes from the saved state, then from Windows
+  ---
+  duration_ms: 18.8465
+  type: 'test'
+  ...
+# Subtest: closing hides in the tray; the first-time notice appears once; Sair really closes everything
+ok 50 - closing hides in the tray; the first-time notice appears once; Sair really closes everything
+  ---
+  duration_ms: 28.8097
+  type: 'test'
+  ...
+# Subtest: notice falls back to a tray balloon and is not repeated after a restart
+ok 51 - notice falls back to a tray balloon and is not repeated after a restart
+  ---
+  duration_ms: 17.9326
+  type: 'test'
+  ...
+# Subtest: quitting with a print in flight still asks; waiting keeps the app in the tray
+ok 52 - quitting with a print in flight still asks; waiting keeps the app in the tray
+  ---
+  duration_ms: 64.2447
+  type: 'test'
+  ...
+# Subtest: Windows log-off (session-end) never waits: no print question, no unload question, close really closes
+ok 53 - Windows log-off (session-end) never waits: no print question, no unload question, close really closes
+  ---
+  duration_ms: 47.9342
+  type: 'test'
+  ...
+# Subtest: a shutdown query only lets a close through briefly; a cancelled shutdown keeps the tray and the questions
+ok 54 - a shutdown query only lets a close through briefly; a cancelled shutdown keeps the tray and the questions
+  ---
+  duration_ms: 71.5134
+  type: 'test'
+  ...
+# Subtest: Sair gives the panel its beforeunload: no pending changes, stay, or leave without saving
+ok 55 - Sair gives the panel its beforeunload: no pending changes, stay, or leave without saving
+  ---
+  duration_ms: 52.4644
+  type: 'test'
+  ...
+# Subtest: a print in flight is asked first, then pending panel changes; a hung panel cannot hold the exit forever
+ok 56 - a print in flight is asked first, then pending panel changes; a hung panel cannot hold the exit forever
+  ---
+  duration_ms: 179.4983
+  type: 'test'
+  ...
+# Subtest: uncertain prints show in the bar and as a taskbar badge until acknowledged
+ok 57 - uncertain prints show in the bar and as a taskbar badge until acknowledged
+  ---
+  duration_ms: 44.8925
+  type: 'test'
+  ...
+# Subtest: --mawall-open=devices opens Dispositivos only on exact match, at start and from a second instance
+ok 58 - --mawall-open=devices opens Dispositivos only on exact match, at start and from a second instance
+  ---
+  duration_ms: 15.1446
+  type: 'test'
+  ...
+# Subtest: --mawall-quit=installer leaves through the Sair do MaWall path, only on exact match
+ok 59 - --mawall-quit=installer leaves through the Sair do MaWall path, only on exact match
+  ---
+  duration_ms: 28.0831
+  type: 'test'
+  ...
+# Subtest: window state: saved maximized window keeps its normal size; off-screen position is centered
+ok 60 - window state: saved maximized window keeps its normal size; off-screen position is centered
+  ---
+  duration_ms: 23.7869
+  type: 'test'
+  ...
+# Subtest: local protocol serves the new pages, fonts and generated theme with the same CSP; everything else stays 404
+ok 61 - local protocol serves the new pages, fonts and generated theme with the same CSP; everything else stays 404
+  ---
+  duration_ms: 18.7297
+  type: 'test'
+  ...
+# Subtest: after a failed retry the unavailable page is loaded again and can read when it failed
+ok 62 - after a failed retry the unavailable page is loaded again and can read when it failed
+  ---
+  duration_ms: 5.345
+  type: 'test'
+  ...
+# Subtest: a stopped panel is reported as stopped, not as a network problem, until it reopens
+ok 63 - a stopped panel is reported as stopped, not as a network problem, until it reopens
+  ---
+  duration_ms: 5.2397
+  type: 'test'
+  ...
+# Subtest: without a tray icon, closing leaves through the normal quit path instead of hiding
+ok 64 - without a tray icon, closing leaves through the normal quit path instead of hiding
+  ---
+  duration_ms: 20.1243
+  type: 'test'
+  ...
+# Subtest: tray Dispositivos brings the main window back before opening the child window
+ok 65 - tray Dispositivos brings the main window back before opening the child window
+  ---
+  duration_ms: 12.3979
+  type: 'test'
+  ...
+# Subtest: taskbar badge is applied again whenever the window shows and whenever the count changes
+ok 66 - taskbar badge is applied again whenever the window shows and whenever the count changes
+  ---
+  duration_ms: 21.4603
+  type: 'test'
+  ...
+# Subtest: the MaWall menu gives the keyboard back to the panel unless the choice opened another window or a dialog
+ok 67 - the MaWall menu gives the keyboard back to the panel unless the choice opened another window or a dialog
+  ---
+  duration_ms: 6.098
+  type: 'test'
+  ...
+# Subtest: Windows keeps its own shell: AppUserModelID, jump list, no application menu, overlay and the spooler
+ok 68 - Windows keeps its own shell: AppUserModelID, jump list, no application menu, overlay and the spooler
+  ---
+  duration_ms: 30.8594
+  type: 'test'
+  ...
+# Subtest: macOS: traffic lights on the left, no Windows-only API, native Edit roles, Dock menu and a template menu bar icon
+ok 69 - macOS: traffic lights on the left, no Windows-only API, native Edit roles, Dock menu and a template menu bar icon
+  ---
+  duration_ms: 15.1594
+  type: 'test'
+  ...
+# Subtest: macOS: closing only hides (Dock icon brings it back); ⌘Q asks the same questions as Sair do MaWall
+ok 70 - macOS: closing only hides (Dock icon brings it back); ⌘Q asks the same questions as Sair do MaWall
+  ---
+  duration_ms: 59.619
+  type: 'test'
+  ...
+# Subtest: macOS: closing in full screen leaves full screen first, then hides; no menu bar icon still only hides
+ok 71 - macOS: closing in full screen leaves full screen first, then hides; no menu bar icon still only hides
+  ---
+  duration_ms: 30.7475
+  type: 'test'
+  ...
+# Subtest: macOS: logging out or shutting down never waits for MaWall, even with a print and unsaved changes
+ok 72 - macOS: logging out or shutting down never waits for MaWall, even with a print and unsaved changes
+  ---
+  duration_ms: 72.9533
+  type: 'test'
+  ...
+# Subtest: macOS: the installer quit argument means nothing; --mawall-open=devices still opens Dispositivos
+ok 73 - macOS: the installer quit argument means nothing; --mawall-open=devices still opens Dispositivos
+  ---
+  duration_ms: 11.1129
+  type: 'test'
+  ...
+# Subtest: macOS: an uncertain print badges the Dock with "!" until acknowledged; the questions say Mac
+ok 74 - macOS: an uncertain print badges the Dock with "!" until acknowledged; the questions say Mac
+  ---
+  duration_ms: 29.1808
+  type: 'test'
+  ...
+# Subtest: macOS: only valid CUPS queues are listed; a missing one is reported as not installed on the Mac
+ok 75 - macOS: only valid CUPS queues are listed; a missing one is reported as not installed on the Mac
+  ---
+  duration_ms: 4.7905
+  type: 'test'
+  ...
+# Subtest: Windows keeps the panel always running and every resize applied at once; no Mac-only tuning
+ok 76 - Windows keeps the panel always running and every resize applied at once; no Mac-only tuning
+  ---
+  duration_ms: 5.125
+  type: 'test'
+  ...
+# Subtest: macOS: the panel pauses when hidden unless Pedidos auto-print is on; the switch comes from the preload
+ok 77 - macOS: the panel pauses when hidden unless Pedidos auto-print is on; the switch comes from the preload
+  ---
+  duration_ms: 4.9794
+  type: 'test'
+  ...
+# Subtest: macOS: nothing pauses the panel before its first load; the unavailable page leaves it as it is
+ok 78 - macOS: nothing pauses the panel before its first load; the unavailable page leaves it as it is
+  ---
+  duration_ms: 9.0115
+  type: 'test'
+  ...
+# Subtest: macOS: live resize lands at most once per frame; the first at once, the rest of the frame at its end
+ok 79 - macOS: live resize lands at most once per frame; the first at once, the rest of the frame at its end
+  ---
+  duration_ms: 5.4186
+  type: 'test'
+  ...
+# Subtest: macOS: the window appears as soon as the bar is ready; Windows still waits for the opening screen
+ok 80 - macOS: the window appears as soon as the bar is ready; Windows still waits for the opening screen
+  ---
+  duration_ms: 8.4693
+  type: 'test'
+  ...
+# Subtest: Intel Mac only: the documented switch that keeps Chromium on the integrated GPU
+ok 81 - Intel Mac only: the documented switch that keeps Chromium on the integrated GPU
+  ---
+  duration_ms: 13.5655
+  type: 'test'
+  ...
+# Subtest: macOS: the Intel app on an Apple chip says so once, after the panel opens, with the download page
+ok 82 - macOS: the Intel app on an Apple chip says so once, after the panel opens, with the download page
+  ---
+  duration_ms: 39.6866
+  type: 'test'
+  ...
+# Subtest: Diagnóstico de desempenho measures for 5 s, copies plain text without personal data and confirms in two lines
+ok 83 - Diagnóstico de desempenho measures for 5 s, copies plain text without personal data and confirms in two lines
+  ---
+  duration_ms: 18.2661
+  type: 'test'
+  ...
+# Subtest: installer branding uses the NSIS image slots with the required BMP formats
+ok 84 - installer branding uses the NSIS image slots with the required BMP formats
+  ---
+  duration_ms: 17.8436
+  type: 'test'
+  ...
+# Subtest: taskbar attention badge exists at 16 px with high-DPI variants
+ok 85 - taskbar attention badge exists at 16 px with high-DPI variants
+  ---
+  duration_ms: 13.9505
+  type: 'test'
+  ...
+# Subtest: bundled fonts ship with their licenses
+ok 86 - bundled fonts ship with their licenses
+  ---
+  duration_ms: 4.3825
+  type: 'test'
+  ...
+# Subtest: installer window: one screen per theme and DPI, drawn from committed assets
+ok 87 - installer window: one screen per theme and DPI, drawn from committed assets
+  ---
+  duration_ms: 41.7431
+  type: 'test'
+  ...
+# Subtest: installer headline font and progress plugin are rebuilt from committed sources
+ok 88 - installer headline font and progress plugin are rebuilt from committed sources
+  ---
+  duration_ms: 20.1234
+  type: 'test'
+  ...
+# Subtest: title bar icons ship with the Lucide license
+ok 89 - title bar icons ship with the Lucide license
+  ---
+  duration_ms: 0.7465
+  type: 'test'
+  ...
+# Subtest: Mac build: unsigned app folders for Apple Silicon and Intel, macOS 13+, zip named per arch
+ok 90 - Mac build: unsigned app folders for Apple Silicon and Intel, macOS 13+, zip named per arch
+  ---
+  duration_ms: 6.446
+  type: 'test'
+  ...
+# Subtest: Mac build tools come from the committed lockfile, pinned to the versions the app declares
+ok 91 - Mac build tools come from the committed lockfile, pinned to the versions the app declares
+  ---
+  duration_ms: 63.9794
+  type: 'test'
+  ...
+# Subtest: Mac menu bar icon is a template image: black with transparency only, 16 px plus @2x
+ok 92 - Mac menu bar icon is a template image: black with transparency only, 16 px plus @2x
+  ---
+  duration_ms: 26.9413
+  type: 'test'
+  ...
+# Subtest: the panel keeps running hidden only on Pedidos with the device switch on
+ok 93 - the panel keeps running hidden only on Pedidos with the device switch on
+  ---
+  duration_ms: 2.7997
+  type: 'test'
+  ...
+# Subtest: the storage key and the Pedidos path are the panel's own, and the preload uses the same literals
+ok 94 - the storage key and the Pedidos path are the panel's own, and the preload uses the same literals
+  ---
+  duration_ms: 2.3132
+  type: 'test'
+  ...
+# Subtest: sameBounds compares the four numbers only
+ok 95 - sameBounds compares the four numbers only
+  ---
+  duration_ms: 0.3162
+  type: 'test'
+  ...
+# Subtest: frame coalescer: the first event of a frame applies at once, the rest of the frame becomes one run
+ok 96 - frame coalescer: the first event of a frame applies at once, the rest of the frame becomes one run
+  ---
+  duration_ms: 0.756
+  type: 'test'
+  ...
+# Subtest: Chromium switches: only the documented low-power GPU switch, only on an Intel Mac; GPU acceleration stays on
+ok 97 - Chromium switches: only the documented low-power GPU switch, only on an Intel Mac; GPU acceleration stays on
+  ---
+  duration_ms: 1.4712
+  type: 'test'
+  ...
+# Subtest: preload exposes frozen, narrow API only to official top frame
+ok 98 - preload exposes frozen, narrow API only to official top frame
+  ---
+  duration_ms: 7.0415
+  type: 'test'
+  ...
+# Subtest: local test/acknowledgement controls are separate and have no arbitrary native method
+ok 99 - local test/acknowledgement controls are separate and have no arbitrary native method
+  ---
+  duration_ms: 5.5317
+  type: 'test'
+  ...
+# Subtest: title bar bridge exists only on the exact titlebar URL in the top frame
+ok 100 - title bar bridge exists only on the exact titlebar URL in the top frame
+  ---
+  duration_ms: 7.9776
+  type: 'test'
+  ...
+# Subtest: title bar state subscription hands the page only the state, never the IPC event
+ok 101 - title bar state subscription hands the page only the state, never the IPC event
+  ---
+  duration_ms: 1.6194
+  type: 'test'
+  ...
+# Subtest: unavailable page bridge: retry, Dispositivos and the facts of the last failure, nothing else
+ok 102 - unavailable page bridge: retry, Dispositivos and the facts of the last failure, nothing else
+  ---
+  duration_ms: 2.9976
+  type: 'test'
+  ...
+# Subtest: on the Mac the panel bridge says darwin, honestly; the API is otherwise identical
+ok 103 - on the Mac the panel bridge says darwin, honestly; the API is otherwise identical
+  ---
+  duration_ms: 4.5485
+  type: 'test'
+  ...
+# Subtest: Mac panel reports only the auto-print switch, once and then on change, and only when the main process asks
+ok 104 - Mac panel reports only the auto-print switch, once and then on change, and only when the main process asks
+  ---
+  duration_ms: 5.6715
+  type: 'test'
+  ...
+# Subtest: without the request (Windows), on other pages or in a subframe the preload watches nothing
+ok 105 - without the request (Windows), on other pages or in a subframe the preload watches nothing
+  ---
+  duration_ms: 5.0908
+  type: 'test'
+  ...
+# Subtest: a refused report is sent again on the next change instead of being lost
+ok 106 - a refused report is sent again on the next change instead of being lost
+  ---
+  duration_ms: 12.8162
+  type: 'test'
+  ...
+# Subtest: explicit installed printer routes persist without choosing the default
+ok 107 - explicit installed printer routes persist without choosing the default
+  ---
+  duration_ms: 38.7556
+  type: 'test'
+  ...
+# Subtest: inflight and recent identical submissions reach the spooler only once; later reprint allowed
+ok 108 - inflight and recent identical submissions reach the spooler only once; later reprint allowed
+  ---
+  duration_ms: 59.2328
+  type: 'test'
+  ...
+# Subtest: uncertain outcomes stay blocked until acknowledged; acknowledgement itself never prints
+ok 109 - uncertain outcomes stay blocked until acknowledged; acknowledgement itself never prints
+  ---
+  duration_ms: 83.674
+  type: 'test'
+  ...
+# Subtest: regenerated receipt bytes and another role sharing the printer stay blocked until explicit review
+ok 110 - regenerated receipt bytes and another role sharing the printer stay blocked until explicit review
+  ---
+  duration_ms: 67.1386
+  type: 'test'
+  ...
+# Subtest: different receipt bytes are blocked while the same printer submission is still in flight
+ok 111 - different receipt bytes are blocked while the same printer submission is still in flight
+  ---
+  duration_ms: 31.5389
+  type: 'test'
+  ...
+# Subtest: drawer uncertainty blocks another drawer after route changes but remains separate from receipts
+ok 112 - drawer uncertainty blocks another drawer after route changes but remains separate from receipts
+  ---
+  duration_ms: 74.201
+  type: 'test'
+  ...
+# Subtest: crash recovery changes submitting to uncertain and never replays bytes
+ok 113 - crash recovery changes submitting to uncertain and never replays bytes
+  ---
+  duration_ms: 47.3654
+  type: 'test'
+  ...
+# Subtest: write-ahead failure prevents submission and completion-write failure stays uncertain
+ok 114 - write-ahead failure prevents submission and completion-write failure stays uncertain
+  ---
+  duration_ms: 21.6068
+  type: 'test'
+  ...
+# Subtest: journal caps history without silently evicting unresolved attempts
+ok 115 - journal caps history without silently evicting unresolved attempts
+  ---
+  duration_ms: 517.861
+  type: 'test'
+  ...
+# Subtest: corrupt configuration fails closed and preserves the file
+ok 116 - corrupt configuration fails closed and preserves the file
+  ---
+  duration_ms: 3.0329
+  type: 'test'
+  ...
+# Subtest: local drawer sends only a fixed pulse to the saved cashier printer and journals uncertainty after timeout
+ok 117 - local drawer sends only a fixed pulse to the saved cashier printer and journals uncertainty after timeout
+  ---
+  duration_ms: 58.1761
+  type: 'test'
+  ...
+# Subtest: SigV4 signing matches the AWS S3 reference vector
+ok 118 - SigV4 signing matches the AWS S3 reference vector
+  ---
+  duration_ms: 19.8672
+  type: 'test'
+  ...
+# Subtest: publishing refuses to overwrite a version, checks the public link, and only then moves latest.json
+ok 119 - publishing refuses to overwrite a version, checks the public link, and only then moves latest.json
+  ---
+  duration_ms: 3.3423
+  type: 'test'
+  ...
+# Subtest: IPC verifies exact origin, owning WebContents and actual top frame
+ok 120 - IPC verifies exact origin, owning WebContents and actual top frame
+  ---
+  duration_ms: 2.877
+  type: 'test'
+  ...
+# Subtest: local IPC rejects query/hash variants and remote windows
+ok 121 - local IPC rejects query/hash variants and remote windows
+  ---
+  duration_ms: 1.6
+  type: 'test'
+  ...
+# Subtest: external opener accepts only bounded HTTPS URLs without credentials
+ok 122 - external opener accepts only bounded HTTPS URLs without credentials
+  ---
+  duration_ms: 0.4102
+  type: 'test'
+  ...
+# Subtest: ESC/POS parser supports the server encoder and limits hardware vocabulary
+ok 123 - ESC/POS parser supports the server encoder and limits hardware vocabulary
+  ---
+  duration_ms: 10.1027
+  type: 'test'
+  ...
+# Subtest: route schema rejects unknown roles, control characters and nonstring values
+ok 124 - route schema rejects unknown roles, control characters and nonstring values
+  ---
+  duration_ms: 1.357
+  type: 'test'
+  ...
+# Subtest: IPC routes validate arity, origin and local-only operations before touching service
+ok 125 - IPC routes validate arity, origin and local-only operations before touching service
+  ---
+  duration_ms: 1.3962
+  type: 'test'
+  ...
+# Subtest: the auto-print report is one boolean from the official panel top frame, and touches nothing else
+ok 126 - the auto-print report is one boolean from the official panel top frame, and touches nothing else
+  ---
+  duration_ms: 0.8914
+  type: 'test'
+  ...
+# Subtest: permissions require exact app mainframe and explicit operator decision
+ok 127 - permissions require exact app mainframe and explicit operator decision
+  ---
+  duration_ms: 0.7763
+  type: 'test'
+  ...
+# Subtest: Pix clipboard write, KDS fullscreen and wake lock are allowed only in official app mainframe
+ok 128 - Pix clipboard write, KDS fullscreen and wake lock are allowed only in official app mainframe
+  ---
+  duration_ms: 0.8611
+  type: 'test'
+  ...
+# Subtest: drawer IPC is local-only, zero-argument and requires explicit confirmation
+ok 129 - drawer IPC is local-only, zero-argument and requires explicit confirmation
+  ---
+  duration_ms: 1.066
+  type: 'test'
+  ...
+# Subtest: title bar IPC requires its own view, top frame and the exact titlebar URL
+ok 130 - title bar IPC requires its own view, top frame and the exact titlebar URL
+  ---
+  duration_ms: 1.2891
+  type: 'test'
+  ...
+# Subtest: title bar actions are a closed list; only the menu takes a bounded integer anchor
+ok 131 - title bar actions are a closed list; only the menu takes a bounded integer anchor
+  ---
+  duration_ms: 3.4003
+  type: 'test'
+  ...
+# Subtest: fixed executable/script and shell:false; printer text travels only as stdin JSON
+ok 132 - fixed executable/script and shell:false; printer text travels only as stdin JSON
+  ---
+  duration_ms: 3.0145
+  type: 'test'
+  ...
+# Subtest: timeout kills the child and reports uncertainty even if success arrives late
+ok 133 - timeout kills the child and reports uncertainty even if success arrives late
+  ---
+  duration_ms: 17.6029
+  type: 'test'
+  ...
+# Subtest: process failure, invalid/oversized output and broken stdin never claim a printed receipt
+ok 134 - process failure, invalid/oversized output and broken stdin never claim a printed receipt
+  ---
+  duration_ms: 0.856
+  type: 'test'
+  ...
+# Subtest: ASAR script path points at unpacked fixed script
+ok 135 - ASAR script path points at unpacked fixed script
+  ---
+  duration_ms: 0.5796
+  type: 'test'
+  ...
+# Subtest: local pages, brand art and the asset script carry no color blends
+ok 136 - local pages, brand art and the asset script carry no color blends
+  ---
+  duration_ms: 51.445
+  type: 'test'
+  ...
+# Subtest: missing, corrupt, oversized and non-file window state falls back to the default without throwing
+ok 137 - missing, corrupt, oversized and non-file window state falls back to the default without throwing
+  ---
+  duration_ms: 14.9585
+  type: 'test'
+  ...
+# Subtest: wrong types and out-of-range sizes are ignored field by field
+ok 138 - wrong types and out-of-range sizes are ignored field by field
+  ---
+  duration_ms: 10.9677
+  type: 'test'
+  ...
+# Subtest: placement keeps a reachable position, centers when the monitor is gone, and fits the work area
+ok 139 - placement keeps a reachable position, centers when the monitor is gone, and fits the work area
+  ---
+  duration_ms: 0.5795
+  type: 'test'
+  ...
+# Subtest: saving is atomic, debounced and never throws
+ok 140 - saving is atomic, debounced and never throws
+  ---
+  duration_ms: 66.8844
+  type: 'test'
+  ...
+1..140
+# tests 140
+# suites 0
+# pass 140
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1575.3501
+exit=0

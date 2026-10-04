@@ -1,0 +1,21 @@
+﻿== contracts web 2026-10-04T13:40:45.0079735-03:00
+Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 4d ago)
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 3s using pnpm v11.26.0
+node : $ node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core @restaurant-os/offline-sync
+No linha:1 caractere:629
++ ... ng utf8 $o; node ./scripts/check-frontend-contracts.mjs --app=web *>> ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ node ../../sc...os/offline-sync:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+build-injected-deps: construir (invocacao direta (Railway, portao local, dev): ninguem construiu os pacotes antes): @restaurant-os/money-core, @restaurant-os/offline-sync
+$ tsc -p tsconfig.json
+$ node ./scripts/clean-dist.mjs
+$ tsc -p tsconfig.build.json && tsc -p tsconfig.cjs.json && node ./scripts/finalize-dist.mjs
+$ node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog && tsc -b && vite build
+build-injected-deps: construir (invocacao direta (Railway, portao local, dev): ninguem construiu os pacotes antes): @restaurant-os/help-catalog
+$ tsc -p tsconfig.build.json

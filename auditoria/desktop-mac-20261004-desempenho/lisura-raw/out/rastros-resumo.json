@@ -1,0 +1,353 @@
+{
+ "cc-light-1.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "cc-light-2.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 908,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "cc-light-3.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "cc-light-4.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "cc-noprobe-1.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": "1220 {\"V8.CompileDeserialize@main\":1.1,\"V8.CompileDeserialize@main#n\":1,\"V8.CompileCode@main\":22.5,\"V8.CompileCode@main#n\":1452,\"V8.CompileIgnition@main\":3.1,\"V8.CompileIgnition@main#n\":1814,\"V8.ParseFunction@main\":8.7,\"V8.ParseFunction@main#n\":1457,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":5,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg\":33.5,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg#n\":40,\"V8.CompileCodeBackground@bg\":1.8,\"V8.CompileCodeBackground@bg#n\":40,\"V8.CompileIgnition@bg\":0.5,\"V8.CompileIgnition@bg#n\":258,\"V8.StreamingFinalization.CheckCache@main\":0,\"V8.StreamingFinalization.CheckCache@main#n\":40,\"V8.PreParse@bg\":5.8,\"V8.PreParse@bg#n\":1530,\"V8.CompileStreamedModule@main\":0,\"V8.CompileStreamedModule@main#n\":38,\"v8.evaluateModule@main\":24.8,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":0,\"v8.produceModuleCache@main#n\":34,\"V8.CompileCode@bg\":2.9,\"V8.CompileCode@bg#n\":3,\"v8.produceCache@bg\":2.8,\"v8.produceCache@bg#n\":6,\"V8.ParseFunction@bg\":0.1,\"V8.ParseFunction@bg#n\":4} mainCompileMs~ 35"
+ },
+ "cc-noprobe-2.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 908,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": "20052 {\"V8.CompileDeserialize@main\":0.8,\"V8.CompileDeserialize@main#n\":1,\"V8.CompileCode@main\":27.2,\"V8.CompileCode@main#n\":1452,\"V8.CompileIgnition@main\":3.9,\"V8.CompileIgnition@main#n\":1818,\"V8.ParseFunction@main\":11.7,\"V8.ParseFunction@main#n\":1457,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":5,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg\":63.9,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg#n\":40,\"V8.PreParse@bg\":10.1,\"V8.PreParse@bg#n\":1537,\"V8.CompileCodeBackground@bg\":2.4,\"V8.CompileCodeBackground@bg#n\":40,\"V8.CompileIgnition@bg\":0.5,\"V8.CompileIgnition@bg#n\":259,\"V8.CompileStreamedModule@main\":0.5,\"V8.CompileStreamedModule@main#n\":38,\"V8.StreamingFinalization.CheckCache@main\":0,\"V8.StreamingFinalization.CheckCache@main#n\":40,\"v8.evaluateModule@main\":27.6,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":22.8,\"v8.produceModuleCache@main#n\":57,\"V8.CompileCode@bg\":2.7,\"V8.CompileCode@bg#n\":3,\"v8.produceCache@bg\":4.5,\"v8.produceCache@bg#n\":6,\"V8.ParseFunction@bg\":0.1,\"V8.ParseFunction@bg#n\":4} mainCompileMs~ 44"
+ },
+ "cc-noprobe-3.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": "4500 {\"V8.CompileDeserialize@main\":0.5,\"V8.CompileDeserialize@main#n\":1,\"V8.CompileCode@main\":23,\"V8.CompileCode@main#n\":1452,\"V8.CompileIgnition@main\":2.6,\"V8.CompileIgnition@main#n\":1811,\"V8.ParseFunction@main\":9.1,\"V8.ParseFunction@main#n\":1457,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":5,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg\":57,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg#n\":40,\"V8.PreParse@bg\":7.9,\"V8.PreParse@bg#n\":1539,\"V8.CompileCodeBackground@bg\":2,\"V8.CompileCodeBackground@bg#n\":40,\"V8.CompileIgnition@bg\":0.8,\"V8.CompileIgnition@bg#n\":257,\"V8.CompileStreamedModule@main\":0.2,\"V8.CompileStreamedModule@main#n\":38,\"V8.StreamingFinalization.CheckCache@main\":0,\"V8.StreamingFinalization.CheckCache@main#n\":40,\"v8.evaluateModule@main\":26.8,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":0,\"v8.produceModuleCache@main#n\":25,\"V8.CompileCode@bg\":3.2,\"V8.CompileCode@bg#n\":3,\"v8.produceCache@bg\":3.2,\"v8.produceCache@bg#n\":6,\"V8.ParseFunction@bg\":0.1,\"V8.ParseFunction@bg#n\":4} mainCompileMs~ 35"
+ },
+ "ccb-1.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 908,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "ccb-2.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "ccb-3.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "cce-1.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 908,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "cce-2.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "cce-3.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": ""
+ },
+ "rz-tr-orders.trace.json": {
+  "scriptsDoPainel": 0,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 0,
+  "motivos": {},
+  "compilacao": "",
+  "tempoProprioPainel": {
+   "pid": 25116,
+   "busyMs": 1026,
+   "layouts": 192,
+   "updateLayoutTree": 592,
+   "paints": 74,
+   "top": [
+    [
+     "Document::recalcStyle",
+     321.2
+    ],
+    [
+     "LocalFrameView::performLayout",
+     109.7
+    ],
+    [
+     "Blink.PrePaint.UpdateTime",
+     60.5
+    ],
+    [
+     "Paint",
+     43.7
+    ],
+    [
+     "InlineNode::ShapeTextIncludingFirstLine",
+     40.6
+    ],
+    [
+     "ThreadControllerImpl::RunTask",
+     36.7
+    ],
+    [
+     "Blink.CompositingInputs.UpdateTime",
+     29.2
+    ],
+    [
+     "Document::updateStyle",
+     20.7
+    ],
+    [
+     "Commit",
+     19.5
+    ],
+    [
+     "UpdateLayoutTree",
+     17.7
+    ],
+    [
+     "RuleSet::addRulesFromSheet",
+     17.7
+    ],
+    [
+     "PaintArtifactCompositor::Update",
+     15.3
+    ],
+    [
+     "FunctionCall ",
+     15
+    ],
+    [
+     "HitTest",
+     14.7
+    ],
+    [
+     "ProxyMain::BeginMainFrame",
+     13.9
+    ],
+    [
+     "RunTask",
+     13.6
+    ],
+    [
+     "LocalFrameView::ScheduleAnimation",
+     13
+    ],
+    [
+     "AnimationTimeline::serviceAnimations",
+     12.2
+    ],
+    [
+     "FunctionCall OrdersCenter-CkfX9Zex.js",
+     11.3
+    ],
+    [
+     "v8.callFunction",
+     10.7
+    ],
+    [
+     "StyleEngine::updateActiveStyleSheets",
+     9.4
+    ],
+    [
+     "AsyncTask Run",
+     9.2
+    ],
+    [
+     "Receive mojo message",
+     9
+    ],
+    [
+     "PageAnimator::serviceScriptedAnimations",
+     7.9
+    ],
+    [
+     "WebFrameWidgetImpl::UpdateLifecycle",
+     7.9
+    ]
+   ]
+  }
+ },
+ "sab-A-rastro.trace.json": {
+  "scriptsDoPainel": 40,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 0,
+  "motivos": {
+   "streamed=true": 40
+  },
+  "compilacao": "1064 {\"V8.CompileDeserialize@main\":2.5,\"V8.CompileDeserialize@main#n\":2,\"V8.CompileCode@main\":32.6,\"V8.CompileCode@main#n\":1451,\"V8.ParseFunction@main\":15.7,\"V8.ParseFunction@main#n\":1457,\"V8.CompileIgnition@main\":5.1,\"V8.CompileIgnition@main#n\":1819,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":5,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg\":62.1,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg#n\":40,\"V8.PreParse@bg\":17.1,\"V8.PreParse@bg#n\":1533,\"V8.CompileCodeBackground@bg\":3.9,\"V8.CompileCodeBackground@bg#n\":40,\"V8.CompileIgnition@bg\":1.6,\"V8.CompileIgnition@bg#n\":55,\"V8.CompileStreamedModule@main\":0,\"V8.CompileStreamedModule@main#n\":38,\"V8.StreamingFinalization.CheckCache@main\":0,\"V8.StreamingFinalization.CheckCache@main#n\":40,\"v8.evaluateModule@main\":39.6,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":0,\"v8.produceModuleCache@main#n\":31} mainCompileMs~ 56"
+ },
+ "sab-B-rastro.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 3,
+  "kbConsumidos": 110,
+  "kbGravados": 0,
+  "motivos": {
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2,
+   "streaming disabled from the feature list": 40
+  },
+  "compilacao": "18792 {\"V8.CompileDeserialize@main\":0.5,\"V8.CompileDeserialize@main#n\":2,\"V8.CompileCode@main\":82.1,\"V8.CompileCode@main#n\":1491,\"V8.ParseFunction@main\":19,\"V8.ParseFunction@main#n\":1457,\"V8.CompileIgnition@main\":9.2,\"V8.CompileIgnition@main#n\":1874,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":4,\"V8.PreParse@main\":16,\"V8.PreParse@main#n\":1534,\"v8.evaluateModule@main\":41.4,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":0.7,\"v8.produceModuleCache@main#n\":22} mainCompileMs~ 127"
+ },
+ "smoke-prod-cold.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": "8960 {\"V8.CompileDeserialize@main\":0.8,\"V8.CompileDeserialize@main#n\":1,\"V8.CompileCode@main\":37.6,\"V8.CompileCode@main#n\":1462,\"V8.CompileIgnition@main\":4,\"V8.CompileIgnition@main#n\":1830,\"V8.ParseFunction@main\":13,\"V8.ParseFunction@main#n\":1467,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":4,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg\":60.8,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg#n\":40,\"V8.CompileCodeBackground@bg\":2.7,\"V8.CompileCodeBackground@bg#n\":40,\"V8.CompileIgnition@bg\":0.9,\"V8.CompileIgnition@bg#n\":258,\"V8.StreamingFinalization.CheckCache@main\":0,\"V8.StreamingFinalization.CheckCache@main#n\":40,\"V8.PreParse@bg\":11.5,\"V8.PreParse@bg#n\":1539,\"V8.CompileStreamedModule@main\":0.2,\"V8.CompileStreamedModule@main#n\":38,\"v8.evaluateModule@main\":35.9,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":0,\"v8.produceModuleCache@main#n\":37,\"V8.CompileCode@bg\":5,\"V8.CompileCode@bg#n\":3,\"v8.produceCache@bg\":2.8,\"v8.produceCache@bg#n\":6,\"V8.ParseFunction@bg\":0.3,\"V8.ParseFunction@bg#n\":4} mainCompileMs~ 56"
+ },
+ "smoke-prod-warm1.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 908,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": "25016 {\"V8.CompileDeserialize@main\":0.9,\"V8.CompileDeserialize@main#n\":1,\"V8.CompileCode@main\":26.6,\"V8.CompileCode@main#n\":1452,\"V8.CompileIgnition@main\":3.6,\"V8.CompileIgnition@main#n\":1819,\"V8.ParseFunction@main\":10.9,\"V8.ParseFunction@main#n\":1457,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":5,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg\":69,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg#n\":40,\"V8.PreParse@bg\":8.5,\"V8.PreParse@bg#n\":1537,\"V8.CompileCodeBackground@bg\":2.5,\"V8.CompileCodeBackground@bg#n\":40,\"V8.CompileIgnition@bg\":1.2,\"V8.CompileIgnition@bg#n\":260,\"V8.CompileStreamedModule@main\":0.1,\"V8.CompileStreamedModule@main#n\":38,\"V8.StreamingFinalization.CheckCache@main\":0,\"V8.StreamingFinalization.CheckCache@main#n\":37,\"v8.evaluateModule@main\":26.8,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":22.4,\"v8.produceModuleCache@main#n\":57,\"V8.CompileCode@bg\":3.7,\"V8.CompileCode@bg#n\":3,\"v8.produceCache@bg\":3.4,\"v8.produceCache@bg#n\":6,\"V8.ParseFunction@bg\":0.3,\"V8.ParseFunction@bg#n\":4} mainCompileMs~ 42"
+ },
+ "smoke-prod-warm2.trace.json": {
+  "scriptsDoPainel": 43,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 110,
+  "motivos": {
+   "streamed=true": 40,
+   "worker top-level scripts are not streamable": 1,
+   "inline script": 2
+  },
+  "compilacao": "32240 {\"V8.CompileDeserialize@main\":0.8,\"V8.CompileDeserialize@main#n\":1,\"V8.CompileCode@main\":24.5,\"V8.CompileCode@main#n\":1452,\"V8.CompileIgnition@main\":3,\"V8.CompileIgnition@main#n\":1813,\"V8.ParseFunction@main\":10.8,\"V8.ParseFunction@main#n\":1457,\"v8.produceCache@main\":0,\"v8.produceCache@main#n\":5,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg\":59.3,\"BackgroundJSStreamManager::RunScriptStreamingTask@bg#n\":40,\"V8.PreParse@bg\":7.7,\"V8.PreParse@bg#n\":1537,\"V8.CompileCodeBackground@bg\":2.3,\"V8.CompileCodeBackground@bg#n\":40,\"V8.CompileIgnition@bg\":0.6,\"V8.CompileIgnition@bg#n\":258,\"V8.CompileStreamedModule@main\":0.3,\"V8.CompileStreamedModule@main#n\":38,\"V8.StreamingFinalization.CheckCache@main\":0,\"V8.StreamingFinalization.CheckCache@main#n\":39,\"v8.evaluateModule@main\":28.1,\"v8.evaluateModule@main#n\":4,\"v8.produceModuleCache@main\":0,\"v8.produceModuleCache@main#n\":33,\"V8.CompileCode@bg\":3.8,\"V8.CompileCode@bg#n\":3,\"v8.produceCache@bg\":2.7,\"v8.produceCache@bg#n\":6,\"V8.ParseFunction@bg\":0.1,\"V8.ParseFunction@bg#n\":4} mainCompileMs~ 39"
+ },
+ "swreal-2.trace.json": {
+  "scriptsDoPainel": 40,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 0,
+  "motivos": {
+   "streamed=true": 40
+  },
+  "compilacao": ""
+ },
+ "swreal-3.trace.json": {
+  "scriptsDoPainel": 40,
+  "usaramCacheDeCodigo": 0,
+  "kbConsumidos": 0,
+  "kbGravados": 0,
+  "motivos": {
+   "streamed=true": 40
+  },
+  "compilacao": ""
+ }
+}

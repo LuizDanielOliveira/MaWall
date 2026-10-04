@@ -1,0 +1,208 @@
+{
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\src\\main.cjs",
+  "mode": "full",
+  "screen": "C:/Program Files/Git/app/floor",
+  "electron": "44.4.4",
+  "marks": [
+    {
+      "t": 83,
+      "name": "ready-event"
+    },
+    {
+      "t": 200,
+      "name": "app-ready"
+    },
+    {
+      "t": 622,
+      "name": "first-panel-idle"
+    },
+    {
+      "t": 22247,
+      "name": "route-C:/Program Files/Git/app/floor",
+      "ready": false
+    },
+    {
+      "t": 37798,
+      "name": "measured-visivel"
+    },
+    {
+      "t": 49309,
+      "name": "measured-escondida"
+    },
+    {
+      "t": 51446,
+      "name": "route-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 65323,
+      "name": "measured-escondida-pedidos-impressao-ligada"
+    },
+    {
+      "t": 79318,
+      "name": "measured-escondida-pedidos-impressao-desligada"
+    },
+    {
+      "t": 87324,
+      "name": "end"
+    }
+  ],
+  "phases": {
+    "visivel": {
+      "window": {
+        "visible": true,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/Program%20Files/Git/app/floor",
+        "visibility": "visible",
+        "runningAnimations": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "cpu": {
+        "seconds": 5,
+        "total": 1.35,
+        "byRole": {
+          "Browser": 0.71,
+          "GPU": 0.25,
+          "Utility": 0,
+          "barra": 0.01,
+          "painel": 0.38
+        }
+      },
+      "requests": {
+        "total": 0,
+        "autoPrint": 0,
+        "orders": 0,
+        "seconds": 5
+      },
+      "backgroundThrottling": true
+    },
+    "escondida": {
+      "window": {
+        "visible": false,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/Program%20Files/Git/app/floor",
+        "visibility": "hidden",
+        "runningAnimations": 0,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "cpu": {
+        "seconds": 5,
+        "total": 0.13,
+        "byRole": {
+          "Browser": 0.02,
+          "GPU": 0.09,
+          "Utility": 0,
+          "barra": 0.01,
+          "painel": 0.01
+        }
+      },
+      "requests": {
+        "total": 0,
+        "autoPrint": 0,
+        "orders": 0,
+        "seconds": 5
+      },
+      "backgroundThrottling": true
+    },
+    "escondida-pedidos-impressao-ligada": {
+      "window": {
+        "visible": false,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/app/orders",
+        "visibility": "hidden",
+        "runningAnimations": 1,
+        "infinite": 1,
+        "rafPerSecond": 0
+      },
+      "cpu": {
+        "seconds": 5,
+        "total": 0.91,
+        "byRole": {
+          "Browser": 0.09,
+          "GPU": 0.12,
+          "Utility": 0.37,
+          "barra": 0.02,
+          "painel": 0.31
+        }
+      },
+      "requests": {
+        "total": 0,
+        "autoPrint": 0,
+        "orders": 0,
+        "seconds": 5
+      },
+      "backgroundThrottling": true
+    },
+    "escondida-pedidos-impressao-desligada": {
+      "window": {
+        "visible": false,
+        "minimized": false
+      },
+      "probe": {
+        "path": "/app/orders",
+        "visibility": "hidden",
+        "runningAnimations": 1,
+        "infinite": 1,
+        "rafPerSecond": 0
+      },
+      "cpu": {
+        "seconds": 5,
+        "total": 1.34,
+        "byRole": {
+          "Browser": 0.05,
+          "GPU": 0.13,
+          "Utility": 0.61,
+          "barra": 0.02,
+          "painel": 0.53
+        }
+      },
+      "requests": {
+        "total": 0,
+        "autoPrint": 0,
+        "orders": 0,
+        "seconds": 5
+      },
+      "backgroundThrottling": true
+    }
+  },
+  "network": {
+    "served": 280,
+    "blocked": 1,
+    "blockedHosts": {
+      "restaurant-os.up.railway.appc": 1
+    }
+  },
+  "firstPanelLoadMs": 581,
+  "throttlingAfterFirstLoad": true,
+  "screenReady": false,
+  "ordersReady": true,
+  "autoPrint": {
+    "found": false,
+    "throttlingAfterOn": true,
+    "off": {
+      "found": false
+    },
+    "throttlingAfterOff": true
+  },
+  "minimized": {
+    "probe": {
+      "path": "/app/orders",
+      "visibility": "hidden",
+      "runningAnimations": 1,
+      "infinite": 1,
+      "rafPerSecond": 0
+    },
+    "window": {
+      "minimized": true
+    }
+  }
+}

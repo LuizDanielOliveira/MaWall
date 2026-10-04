@@ -1,0 +1,74 @@
+at1-mac-barra-de-menus  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-mac-beforeunload-fica  exit=0 quit=0  erros=0
+    dialogos: Alterações não salvas→0 | Alterações não salvas→1
+    pronto(true) beforeunload-armado(true) acao:bandeja-1:sair will-prevent-unload:painel acao:bandeja-2:sair will-prevent-unload:painel
+at1-mac-beforeunload  exit=0 quit=0  erros=0
+    dialogos: Alterações não salvas→1
+    pronto(true) beforeunload-armado(true) acao:bandeja-1:sair will-prevent-unload:painel
+at1-mac-carregando  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-mac-cedo  exit=0 quit=0  erros=0
+    acao:cedo acao:bandeja:sair
+at1-mac-cmd-q  exit=0 quit=0  erros=0
+    pronto(true) acao:cmd-q
+at1-mac-cmdq-semgancho  exit=0 quit=0  erros=0
+    pronto(true) acao:cmd-q
+at1-mac-desligar  exit=0 quit=0  erros=0
+    pronto(true) acao:powerMonitor-shutdown
+at1-mac-dispositivos  exit=0 quit=0  erros=0
+    pronto(true) dispositivos-aberto(true) acao:bandeja:sair
+at1-mac-dock-depois  exit=0 quit=0  erros=0
+    pronto(true) acao:fechar-janela acao:cmd-q
+at1-mac-duplo  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja-1:sair acao:bandeja-2:sair acao:bandeja-3:sair
+at1-mac-impressao  exit=0 quit=0  erros=0
+    dialogos: Impressão em andamento→1
+    pronto(true) envio-falso-pendente acao:bandeja:sair envio-falso-responde
+at1-mac-menu  exit=0 quit=0  erros=0
+    pronto(true) acao:barra:menu acao:barra:sair
+at1-mac-offline  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-mac-producao  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-win-bandeja-depois  exit=0 quit=0  erros=0
+    pronto(true) acao:fechar-janela acao:bandeja:sair
+at1-win-beforeunload-fica  exit=0 quit=0  erros=0
+    dialogos: Alterações não salvas→0 | Alterações não salvas→1
+    pronto(true) beforeunload-armado(true) acao:bandeja-1:sair will-prevent-unload:painel acao:bandeja-2:sair will-prevent-unload:painel
+at1-win-beforeunload  exit=0 quit=0  erros=0
+    dialogos: Alterações não salvas→1
+    pronto(true) beforeunload-armado(true) acao:bandeja-1:sair will-prevent-unload:painel
+at1-win-carregando  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-win-cedo  exit=0 quit=0  erros=0
+    acao:cedo acao:bandeja:sair
+at1-win-ctrl-q  exit=0 quit=0  erros=0
+    pronto(true) acao:ctrl-q acao:bandeja:sair
+at1-win-dispositivos  exit=0 quit=0  erros=0
+    pronto(true) dispositivos-aberto(true) acao:bandeja:sair
+at1-win-duplo  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja-1:sair acao:bandeja-2:sair acao:bandeja-3:sair
+at1-win-impressao  exit=0 quit=0  erros=0
+    dialogos: Impressão em andamento→1
+    pronto(true) envio-falso-pendente acao:bandeja:sair envio-falso-responde
+at1-win-installer-sozinho  exit=0 quit=0  erros=0
+    
+at1-win-installer  exit=0 quit=0  erros=0
+    pronto(true) acao:instalador
+at1-win-installer.second  exit=0 quit=0  erros=0
+    
+at1-win-menu  exit=0 quit=0  erros=0
+    pronto(true) acao:barra:menu acao:barra:sair
+at1-win-offline  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-win-producao  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-win-restart-manager  exit=0 quit=0  erros=0
+    pronto(true) acao:restart-manager mensagens-de-sessao(17=1 16=True)
+at1-win-session-end  exit=null quit=null  erros=0
+    pronto(true) acao:sessao
+at1-win-tray-semgancho  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair
+at1-win-tray  exit=0 quit=0  erros=0
+    pronto(true) acao:bandeja:sair

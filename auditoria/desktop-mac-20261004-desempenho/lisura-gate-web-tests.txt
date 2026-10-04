@@ -1,0 +1,10 @@
+# node scripts/check-frontend-contracts.mjs --app=web --test-only (arvore final, dist hermetico)
+# tests 3957
+# suites 0
+# pass 3957
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 126831.0954
+exit 0

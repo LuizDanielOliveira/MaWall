@@ -1,0 +1,1 @@
+[9908:1004/103206.246:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:490] GPU state invalid after WaitForGetOffsetInRange.

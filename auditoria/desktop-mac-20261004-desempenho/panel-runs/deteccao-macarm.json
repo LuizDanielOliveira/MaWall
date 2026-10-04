@@ -1,0 +1,1873 @@
+{
+  "label": "macarm",
+  "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\perf-dist-final",
+  "when": "2026-10-04T09:56:50.265Z",
+  "config": {
+    "cpuRate": 4,
+    "idleMs": 10000,
+    "useGpu": true,
+    "theme": "light",
+    "view": {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 2
+    },
+    "reducedMotion": "no-preference",
+    "emulateConnected": true,
+    "allowServiceWorker": false,
+    "loadedShift": true,
+    "powerPreference": "mac-arm",
+    "interleavedWith": [
+      "windows",
+      "macintel",
+      "macarm"
+    ],
+    "experimentCss": null,
+    "experimentJs": null
+  },
+  "screens": [
+    {
+      "id": "inicio",
+      "path": "/app/overview",
+      "load": {
+        "readyMs": 1329,
+        "wallMs": 1799,
+        "lcpMs": 980,
+        "longtaskCount": 8,
+        "longtaskTotalMs": 729,
+        "tbtMs": 329,
+        "longtaskMaxMs": 140,
+        "jsFiles": 98,
+        "jsDecodedKB": 937,
+        "fetchesDuringLoad": 19,
+        "domNodes": 849,
+        "resizeListeners": 0,
+        "resizeListenerSites": [],
+        "resizeObservers": 1,
+        "intersectionObservers": 0,
+        "sockets": 0,
+        "jsHeapMB": 9,
+        "layoutObjects": 1413
+      },
+      "idle": {
+        "windowMs": 16233,
+        "framesDrawnPerSec": 110.9,
+        "mainFramesPerSec": 3,
+        "processesUnthrottled": {
+          "browser": {
+            "cpuMs": 6,
+            "pctOfOneCore": 0.1
+          },
+          "renderer": {
+            "cpuMs": 386,
+            "pctOfOneCore": 6.4
+          },
+          "GPU": {
+            "cpuMs": 885,
+            "pctOfOneCore": 14.7
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 1,
+            "pctOfOneCore": 0
+          }
+        },
+        "taskMs": 163,
+        "taskBusyPct": 1,
+        "scriptMs": 77,
+        "layoutMs": 2,
+        "styleMs": 11,
+        "layoutCount": 4,
+        "styleCount": 87,
+        "mainThreadCpuMs": 221,
+        "rendererProcessCpuMs": 17542,
+        "processes": {
+          "browser": {
+            "cpuMs": 1604,
+            "pctOfOneCore": 9.9
+          },
+          "renderer": {
+            "cpuMs": 17543,
+            "pctOfOneCore": 108.1
+          },
+          "GPU": {
+            "cpuMs": 2921,
+            "pctOfOneCore": 18
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 4,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 3925,
+            "pctOfOneCore": 24.2
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 12,
+        "intervalFires": 7,
+        "fetches": 8,
+        "fetchByUrl": {
+          "GET /api/cash-registers/current": 1,
+          "GET /api/tables": 1,
+          "GET /api/kitchen/tickets": 1,
+          "GET /api/bar/tickets": 1,
+          "GET /api/cash-registers": 1,
+          "GET /api/table-sessions/open": 2,
+          "GET /api/delivery/overview": 1
+        },
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "T0 u (/assets/removable-BRUhVLD8.js:1:503)",
+            11
+          ],
+          [
+            "I15000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            6
+          ],
+          [
+            "T1000 Object.setTimeout (/assets/removable-BRUhVLD8.js:1:580)",
+            1
+          ],
+          [
+            "I20000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            1
+          ]
+        ],
+        "animations": {
+          "total": 8,
+          "running": 1,
+          "infinite": 1,
+          "infiniteVisible": 1,
+          "infiniteHidden": 0,
+          "infiniteMainThread": 0,
+          "groups": {
+            "ros-overview-pulse @ i": {
+              "count": 1,
+              "visible": 1,
+              "props": "opacity",
+              "composited": true,
+              "duration": 1600
+            }
+          }
+        },
+        "trace": {
+          "browser.ThreadPoolBackgroundWorker": {
+            "busyMs": 4,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.Chrome_IOThread": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "gpu.Chrome_ChildIOThread": {
+            "busyMs": 62,
+            "busyPct": 0.4,
+            "names": {}
+          },
+          "gpu.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.main": {
+            "busyMs": 4,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.Chrome_ChildIOThread": {
+            "busyMs": 9,
+            "busyPct": 0.1,
+            "names": {}
+          },
+          "renderer.main": {
+            "busyMs": 281,
+            "busyPct": 1.7,
+            "names": {
+              "ProxyMain::BeginMainFrame": {
+                "count": 48,
+                "ms": 82.1
+              },
+              "UpdateLayoutTree": {
+                "count": 48,
+                "ms": 24.7
+              },
+              "PrePaint": {
+                "count": 48,
+                "ms": 3.3
+              },
+              "Layerize": {
+                "count": 48,
+                "ms": 0.6
+              },
+              "Commit": {
+                "count": 48,
+                "ms": 19.5
+              },
+              "HitTest": {
+                "count": 12,
+                "ms": 6.8
+              },
+              "EventDispatch": {
+                "count": 6,
+                "ms": 4.9
+              },
+              "FunctionCall": {
+                "count": 46,
+                "ms": 133.4
+              },
+              "TimerFire": {
+                "count": 13,
+                "ms": 102.2
+              }
+            }
+          },
+          "gpu.viz": {
+            "busyMs": 583,
+            "busyPct": 3.6,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1801,
+                "ms": 80.9
+              },
+              "DisplayScheduler::BeginFrame": {
+                "count": 1801,
+                "ms": 18.2
+              },
+              "DisplayScheduler::DrawAndSwap": {
+                "count": 1801,
+                "ms": 303
+              },
+              "Display::DrawAndSwap": {
+                "count": 1801,
+                "ms": 300.4
+              },
+              "DirectRenderer::DrawFrame": {
+                "count": 1801,
+                "ms": 133.8
+              },
+              "DirectRenderer::DrawFrame ProcessForOverlays": {
+                "count": 1801,
+                "ms": 12.7
+              }
+            }
+          },
+          "gpu.GpuVSyncThread": {
+            "busyMs": 9996,
+            "busyPct": 61.6,
+            "names": {}
+          },
+          "gpu.main": {
+            "busyMs": 473,
+            "busyPct": 2.9,
+            "names": {}
+          },
+          "renderer.compositor": {
+            "busyMs": 791,
+            "busyPct": 4.9,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1801,
+                "ms": 72.7
+              },
+              "Scheduler::BeginFrame": {
+                "count": 1801,
+                "ms": 61.8
+              }
+            }
+          },
+          "browser.Chrome_DevToolsHandlerThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolServiceThread": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolForegroundWorker": {
+            "busyMs": 46,
+            "busyPct": 0.3,
+            "names": {}
+          },
+          "renderer.ThreadPoolServiceThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.ThreadPoolBackgroundWorker": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.ThreadPoolForegroundWorker": {
+            "busyMs": 10,
+            "busyPct": 0.1,
+            "names": {}
+          },
+          "browser.CacheThread_BlockFile": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolSingleThreadSharedForeground": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          }
+        }
+      },
+      "layers": {
+        "layers": 43,
+        "drawingLayers": 39,
+        "drawnAreaViewports": 5.35
+      },
+      "styles": {
+        "backdrop": [
+          {
+            "el": "header.app-topbar",
+            "area": 105944,
+            "vp": 0.082,
+            "inViewport": true,
+            "pos": "sticky",
+            "v": "blur(14px) saturate(1.05)"
+          }
+        ],
+        "filter": [],
+        "bigShadow": [
+          {
+            "el": "section.ros-overview-opening.is-critical",
+            "area": 481511,
+            "vp": 0.372,
+            "inViewport": true,
+            "pos": "relative",
+            "blur": 36
+          },
+          {
+            "el": "article.ros-overview-fact.is-critical.is-ready",
+            "area": 65373,
+            "vp": 0.05,
+            "inViewport": true,
+            "pos": "static",
+            "blur": 36
+          },
+          {
+            "el": "article.ros-overview-fact.is-neutral.is-ready",
+            "area": 65373,
+            "vp": 0.05,
+            "inViewport": true,
+            "pos": "static",
+            "blur": 36
+          },
+          {
+            "el": "article.ros-overview-fact.is-neutral.is-ready",
+            "area": 65373,
+            "vp": 0.05,
+            "inViewport": true,
+            "pos": "static",
+            "blur": 36
+          },
+          {
+            "el": "article.ros-overview-fact.is-attention.is-ready",
+            "area": 65373,
+            "vp": 0.05,
+            "inViewport": true,
+            "pos": "static",
+            "blur": 36
+          },
+          {
+            "el": "article.ros-overview-fact.is-neutral.is-ready",
+            "area": 65373,
+            "vp": 0.05,
+            "inViewport": true,
+            "pos": "static",
+            "blur": 36
+          },
+          {
+            "el": "aside.ros-overview-recommendation.is-attention",
+            "area": 192832,
+            "vp": 0.149,
+            "inViewport": false,
+            "pos": "relative",
+            "blur": 36
+          }
+        ],
+        "willChange": [
+          {
+            "el": "span.ros-roll-stack",
+            "area": 22940,
+            "vp": 0.018,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 22940,
+            "vp": 0.018,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 2860,
+            "vp": 0.002,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 6528,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 6528,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 6528,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 811,
+            "vp": 0.001,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 6528,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 6528,
+            "vp": 0.005,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 680,
+            "vp": 0.001,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 605,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 247,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 621,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 605,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 442,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 604,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 614,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 648,
+            "vp": 0.001,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 605,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 673,
+            "vp": 0.001,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 644,
+            "vp": 0,
+            "inViewport": false,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 6528,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          }
+        ],
+        "fixedOrSticky": 4,
+        "elements": 849,
+        "contained": 0
+      },
+      "hidden": {
+        "windowMs": 10001,
+        "framesDrawnPerSec": 0,
+        "mainFramesPerSec": 0,
+        "processesUnthrottled": null,
+        "taskMs": 56,
+        "taskBusyPct": 0.6,
+        "scriptMs": 10,
+        "layoutMs": 0,
+        "styleMs": 5,
+        "layoutCount": 0,
+        "styleCount": 49,
+        "mainThreadCpuMs": 89,
+        "rendererProcessCpuMs": 10515,
+        "processes": {
+          "browser": {
+            "cpuMs": 15,
+            "pctOfOneCore": 0.2
+          },
+          "renderer": {
+            "cpuMs": 10515,
+            "pctOfOneCore": 105.1
+          },
+          "GPU": {
+            "cpuMs": 1507,
+            "pctOfOneCore": 15.1
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 2,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 6,
+        "intervalFires": 12,
+        "fetches": 1,
+        "fetchByUrl": {
+          "GET /api/auth/me": 1
+        },
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "I15000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            6
+          ],
+          [
+            "I30000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            5
+          ],
+          [
+            "I30000 /assets/web-BQoLPrYZ.js:2:31681",
+            1
+          ]
+        ],
+        "animations": {
+          "total": 8,
+          "running": 1,
+          "infinite": 1,
+          "infiniteVisible": 1,
+          "infiniteHidden": 0,
+          "infiniteMainThread": 0,
+          "groups": {
+            "ros-overview-pulse @ i": {
+              "count": 1,
+              "visible": 1,
+              "props": "opacity",
+              "composited": true,
+              "duration": 1600
+            }
+          }
+        },
+        "trace": null
+      },
+      "runtimeErrors": [],
+      "benchSeconds": 40
+    },
+    {
+      "id": "salao",
+      "path": "/app/floor",
+      "load": {
+        "readyMs": 1814,
+        "wallMs": 1996,
+        "lcpMs": 888,
+        "longtaskCount": 10,
+        "longtaskTotalMs": 885,
+        "tbtMs": 385,
+        "longtaskMaxMs": 187,
+        "jsFiles": 111,
+        "jsDecodedKB": 1047,
+        "fetchesDuringLoad": 25,
+        "domNodes": 589,
+        "resizeListeners": 0,
+        "resizeListenerSites": [],
+        "resizeObservers": 2,
+        "intersectionObservers": 0,
+        "sockets": 0,
+        "jsHeapMB": 8,
+        "layoutObjects": 904
+      },
+      "idle": {
+        "windowMs": 21283,
+        "framesDrawnPerSec": 62.6,
+        "mainFramesPerSec": 84.4,
+        "processesUnthrottled": {
+          "browser": {
+            "cpuMs": 8,
+            "pctOfOneCore": 0.1
+          },
+          "renderer": {
+            "cpuMs": 1257,
+            "pctOfOneCore": 20.9
+          },
+          "GPU": {
+            "cpuMs": 1278,
+            "pctOfOneCore": 21.2
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          }
+        },
+        "taskMs": 2876,
+        "taskBusyPct": 13.5,
+        "scriptMs": 38,
+        "layoutMs": 196,
+        "styleMs": 460,
+        "layoutCount": 2852,
+        "styleCount": 3812,
+        "mainThreadCpuMs": 2970,
+        "rendererProcessCpuMs": 25998,
+        "processes": {
+          "browser": {
+            "cpuMs": 2874,
+            "pctOfOneCore": 13.5
+          },
+          "renderer": {
+            "cpuMs": 25999,
+            "pctOfOneCore": 122.2
+          },
+          "GPU": {
+            "cpuMs": 5217,
+            "pctOfOneCore": 24.5
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 2,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 7076,
+            "pctOfOneCore": 33.2
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 8,
+        "intervalFires": 9,
+        "fetches": 4,
+        "fetchByUrl": {
+          "GET /api/tables": 1,
+          "GET /api/kitchen/tickets": 1,
+          "GET /api/bar/tickets": 1,
+          "GET /api/delivery/summary": 1
+        },
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "T0 u (/assets/removable-BRUhVLD8.js:1:503)",
+            6
+          ],
+          [
+            "I4800 /assets/FloorSection-Donv58-5.js:2:29821",
+            5
+          ],
+          [
+            "I15000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            3
+          ],
+          [
+            "I20000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            1
+          ]
+        ],
+        "animations": {
+          "total": 3,
+          "running": 2,
+          "infinite": 2,
+          "infiniteVisible": 2,
+          "infiniteHidden": 0,
+          "infiniteMainThread": 2,
+          "groups": {
+            "salon-live-alert-halo @ rect.salon-live-table-halo": {
+              "count": 2,
+              "visible": 2,
+              "props": "opacity,strokeWidth",
+              "composited": false,
+              "duration": 1800
+            }
+          }
+        },
+        "trace": {
+          "browser.Chrome_IOThread": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.main": {
+            "busyMs": 5,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolBackgroundWorker": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "gpu.Chrome_ChildIOThread": {
+            "busyMs": 133,
+            "busyPct": 0.6,
+            "names": {}
+          },
+          "gpu.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.Chrome_ChildIOThread": {
+            "busyMs": 78,
+            "busyPct": 0.4,
+            "names": {}
+          },
+          "renderer.PerfettoTrace": {
+            "busyMs": 3,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.main": {
+            "busyMs": 5801,
+            "busyPct": 27.3,
+            "names": {
+              "PrePaint": {
+                "count": 1798,
+                "ms": 607.9
+              },
+              "Paint": {
+                "count": 2664,
+                "ms": 2385.3
+              },
+              "Layerize": {
+                "count": 1798,
+                "ms": 601.5
+              },
+              "Commit": {
+                "count": 1798,
+                "ms": 520.5
+              },
+              "UpdateLayer": {
+                "count": 8338,
+                "ms": 100.7
+              },
+              "ProxyMain::BeginMainFrame": {
+                "count": 1797,
+                "ms": 5420.6
+              },
+              "UpdateLayoutTree": {
+                "count": 1797,
+                "ms": 905.1
+              },
+              "Layout": {
+                "count": 1331,
+                "ms": 332.7
+              },
+              "HitTest": {
+                "count": 20,
+                "ms": 7.6
+              },
+              "TimerFire": {
+                "count": 3,
+                "ms": 2.4
+              },
+              "FunctionCall": {
+                "count": 52,
+                "ms": 29.8
+              },
+              "EventDispatch": {
+                "count": 10,
+                "ms": 4.3
+              }
+            }
+          },
+          "browser.Chrome_DevToolsHandlerThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.compositor": {
+            "busyMs": 1052,
+            "busyPct": 4.9,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1800,
+                "ms": 58.7
+              },
+              "Scheduler::BeginFrame": {
+                "count": 1800,
+                "ms": 48.4
+              }
+            }
+          },
+          "renderer.ThreadPoolForegroundWorker": {
+            "busyMs": 99,
+            "busyPct": 0.5,
+            "names": {
+              "RasterTask": {
+                "count": 2664,
+                "ms": 54.3
+              }
+            }
+          },
+          "gpu.GpuVSyncThread": {
+            "busyMs": 9991,
+            "busyPct": 46.9,
+            "names": {}
+          },
+          "gpu.viz": {
+            "busyMs": 545,
+            "busyPct": 2.6,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1800,
+                "ms": 82
+              },
+              "DisplayScheduler::BeginFrame": {
+                "count": 1352,
+                "ms": 19
+              },
+              "DisplayScheduler::DrawAndSwap": {
+                "count": 1332,
+                "ms": 286.1
+              },
+              "Display::DrawAndSwap": {
+                "count": 1332,
+                "ms": 283.8
+              },
+              "DirectRenderer::DrawFrame": {
+                "count": 1332,
+                "ms": 124.5
+              },
+              "DirectRenderer::DrawFrame ProcessForOverlays": {
+                "count": 1332,
+                "ms": 10.7
+              }
+            }
+          },
+          "gpu.main": {
+            "busyMs": 1119,
+            "busyPct": 5.3,
+            "names": {}
+          },
+          "renderer.ThreadPoolServiceThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.ThreadPoolBackgroundWorker": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolServiceThread": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolForegroundWorker": {
+            "busyMs": 36,
+            "busyPct": 0.2,
+            "names": {}
+          },
+          "browser.ThreadPoolSingleThreadSharedForeground": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          }
+        }
+      },
+      "layers": {
+        "layers": 12,
+        "drawingLayers": 9,
+        "drawnAreaViewports": 1.19
+      },
+      "styles": {
+        "backdrop": [
+          {
+            "el": "header.app-topbar",
+            "area": 105944,
+            "vp": 0.082,
+            "inViewport": true,
+            "pos": "sticky",
+            "v": "blur(14px) saturate(1.05)"
+          },
+          {
+            "el": "div.salon-live-camera.is-quiet",
+            "area": 4560,
+            "vp": 0.004,
+            "inViewport": true,
+            "pos": "absolute",
+            "v": "blur(6px)"
+          }
+        ],
+        "filter": [
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          }
+        ],
+        "bigShadow": [],
+        "willChange": [],
+        "fixedOrSticky": 4,
+        "elements": 589,
+        "contained": 0
+      },
+      "hidden": {
+        "windowMs": 10012,
+        "framesDrawnPerSec": 0,
+        "mainFramesPerSec": 0,
+        "processesUnthrottled": null,
+        "taskMs": 1115,
+        "taskBusyPct": 11.1,
+        "scriptMs": 8,
+        "layoutMs": 70,
+        "styleMs": 177,
+        "layoutCount": 1326,
+        "styleCount": 1799,
+        "mainThreadCpuMs": 1163,
+        "rendererProcessCpuMs": 11788,
+        "processes": {
+          "browser": {
+            "cpuMs": 5,
+            "pctOfOneCore": 0
+          },
+          "renderer": {
+            "cpuMs": 11788,
+            "pctOfOneCore": 117.7
+          },
+          "GPU": {
+            "cpuMs": 2071,
+            "pctOfOneCore": 20.7
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 0,
+        "intervalFires": 3,
+        "fetches": 0,
+        "fetchByUrl": {},
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "I4800 /assets/FloorSection-Donv58-5.js:2:29821",
+            2
+          ],
+          [
+            "I20000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            1
+          ]
+        ],
+        "animations": {
+          "total": 3,
+          "running": 2,
+          "infinite": 2,
+          "infiniteVisible": 2,
+          "infiniteHidden": 0,
+          "infiniteMainThread": 2,
+          "groups": {
+            "salon-live-alert-halo @ rect.salon-live-table-halo": {
+              "count": 2,
+              "visible": 2,
+              "props": "opacity,strokeWidth",
+              "composited": false,
+              "duration": 1800
+            }
+          }
+        },
+        "trace": null
+      },
+      "runtimeErrors": [],
+      "benchSeconds": 44
+    },
+    {
+      "id": "entregas",
+      "path": "/app/delivery",
+      "load": {
+        "readyMs": 1552,
+        "wallMs": 1585,
+        "lcpMs": 672,
+        "longtaskCount": 10,
+        "longtaskTotalMs": 1000,
+        "tbtMs": 500,
+        "longtaskMaxMs": 207,
+        "jsFiles": 113,
+        "jsDecodedKB": 1201,
+        "fetchesDuringLoad": 16,
+        "domNodes": 636,
+        "resizeListeners": 2,
+        "resizeListenerSites": [
+          "/assets/RoutesDeliveries-RiJHWXqS.js:2:16771",
+          "Wt (/assets/LeafletDeliveryMap-BNbBgkwK.js:1:25100)"
+        ],
+        "resizeObservers": 3,
+        "intersectionObservers": 0,
+        "sockets": 0,
+        "jsHeapMB": 8,
+        "layoutObjects": 1044
+      },
+      "idle": {
+        "windowMs": 16569,
+        "framesDrawnPerSec": 54.8,
+        "mainFramesPerSec": 108.8,
+        "processesUnthrottled": {
+          "browser": {
+            "cpuMs": 4,
+            "pctOfOneCore": 0.1
+          },
+          "renderer": {
+            "cpuMs": 715,
+            "pctOfOneCore": 11.9
+          },
+          "GPU": {
+            "cpuMs": 772,
+            "pctOfOneCore": 12.9
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          }
+        },
+        "taskMs": 1113,
+        "taskBusyPct": 6.7,
+        "scriptMs": 35,
+        "layoutMs": 0,
+        "styleMs": 325,
+        "layoutCount": 0,
+        "styleCount": 2973,
+        "mainThreadCpuMs": 1178,
+        "rendererProcessCpuMs": 18701,
+        "processes": {
+          "browser": {
+            "cpuMs": 1744,
+            "pctOfOneCore": 10.5
+          },
+          "renderer": {
+            "cpuMs": 18701,
+            "pctOfOneCore": 112.9
+          },
+          "GPU": {
+            "cpuMs": 1955,
+            "pctOfOneCore": 11.8
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 1,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 4242,
+            "pctOfOneCore": 25.6
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 8,
+        "intervalFires": 21,
+        "fetches": 5,
+        "fetchByUrl": {
+          "GET /api/tables": 1,
+          "GET /api/kitchen/tickets": 1,
+          "GET /api/bar/tickets": 1,
+          "GET /api/delivery/summary": 1,
+          "GET /api/delivery/map-snapshot": 1
+        },
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "I1000 Object.setInterval (/assets/live-clock-DkfJCo9a.js:1:111)",
+            16
+          ],
+          [
+            "T0 u (/assets/removable-BRUhVLD8.js:1:503)",
+            8
+          ],
+          [
+            "I15000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            3
+          ],
+          [
+            "I20000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            2
+          ]
+        ],
+        "animations": {
+          "total": 10,
+          "running": 4,
+          "infinite": 4,
+          "infiniteVisible": 2,
+          "infiniteHidden": 2,
+          "infiniteMainThread": 3,
+          "groups": {
+            "rd-v2-route-flow @ path.rd-live-route-flow": {
+              "count": 1,
+              "visible": 1,
+              "props": "strokeDashoffset",
+              "composited": false,
+              "duration": 1500
+            },
+            "rd-origin-radar @ div.rd-pin.rd-pin-origin::before": {
+              "count": 1,
+              "visible": 1,
+              "props": "opacity,transform",
+              "composited": true,
+              "duration": 4000
+            },
+            "rd-courier-live-ring @ span.rd-courier-av": {
+              "count": 1,
+              "visible": 0,
+              "props": "boxShadow",
+              "composited": false,
+              "duration": 2400
+            },
+            "rd-v2-route-flow @ line": {
+              "count": 1,
+              "visible": 0,
+              "props": "strokeDashoffset",
+              "composited": false,
+              "duration": 1350
+            }
+          }
+        },
+        "trace": {
+          "browser.Chrome_IOThread": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.main": {
+            "busyMs": 5,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolBackgroundWorker": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "gpu.Chrome_ChildIOThread": {
+            "busyMs": 59,
+            "busyPct": 0.4,
+            "names": {}
+          },
+          "gpu.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.Chrome_ChildIOThread": {
+            "busyMs": 12,
+            "busyPct": 0.1,
+            "names": {}
+          },
+          "renderer.main": {
+            "busyMs": 2965,
+            "busyPct": 17.9,
+            "names": {
+              "ProxyMain::BeginMainFrame": {
+                "count": 1803,
+                "ms": 2760.6
+              },
+              "UpdateLayoutTree": {
+                "count": 1803,
+                "ms": 845.6
+              },
+              "PrePaint": {
+                "count": 1803,
+                "ms": 303.3
+              },
+              "IntersectionObserverController::computeIntersections": {
+                "count": 3600,
+                "ms": 66.1
+              },
+              "Layerize": {
+                "count": 1801,
+                "ms": 25.8
+              },
+              "Commit": {
+                "count": 1803,
+                "ms": 487.2
+              },
+              "Paint": {
+                "count": 160,
+                "ms": 34.2
+              },
+              "UpdateLayer": {
+                "count": 2581,
+                "ms": 14.5
+              },
+              "EventDispatch": {
+                "count": 10,
+                "ms": 6.3
+              },
+              "FunctionCall": {
+                "count": 80,
+                "ms": 43.4
+              },
+              "HitTest": {
+                "count": 20,
+                "ms": 10.7
+              },
+              "TimerFire": {
+                "count": 10,
+                "ms": 40.8
+              }
+            }
+          },
+          "renderer.PerfettoTrace": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "gpu.viz": {
+            "busyMs": 543,
+            "busyPct": 3.3,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1804,
+                "ms": 62.4
+              },
+              "DisplayScheduler::BeginFrame": {
+                "count": 1039,
+                "ms": 12.7
+              },
+              "DisplayScheduler::DrawAndSwap": {
+                "count": 908,
+                "ms": 277.7
+              },
+              "Display::DrawAndSwap": {
+                "count": 908,
+                "ms": 276.1
+              },
+              "DirectRenderer::DrawFrame": {
+                "count": 908,
+                "ms": 154.4
+              },
+              "DirectRenderer::DrawFrame ProcessForOverlays": {
+                "count": 908,
+                "ms": 7
+              }
+            }
+          },
+          "gpu.GpuVSyncThread": {
+            "busyMs": 10013,
+            "busyPct": 60.4,
+            "names": {}
+          },
+          "renderer.compositor": {
+            "busyMs": 769,
+            "busyPct": 4.6,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1804,
+                "ms": 98.1
+              },
+              "Scheduler::BeginFrame": {
+                "count": 1804,
+                "ms": 88.2
+              }
+            }
+          },
+          "browser.Chrome_DevToolsHandlerThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.ThreadPoolForegroundWorker": {
+            "busyMs": 8,
+            "busyPct": 0,
+            "names": {
+              "RasterTask": {
+                "count": 80,
+                "ms": 2.1
+              }
+            }
+          },
+          "gpu.main": {
+            "busyMs": 372,
+            "busyPct": 2.2,
+            "names": {}
+          },
+          "browser.ThreadPoolServiceThread": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolForegroundWorker": {
+            "busyMs": 20,
+            "busyPct": 0.1,
+            "names": {}
+          },
+          "renderer.ThreadPoolServiceThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.ThreadPoolBackgroundWorker": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.MemoryInfra": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolSingleThreadSharedForeground": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          }
+        }
+      },
+      "layers": {
+        "layers": 59,
+        "drawingLayers": 54,
+        "drawnAreaViewports": 4.46
+      },
+      "styles": {
+        "backdrop": [
+          {
+            "el": "header.app-topbar",
+            "area": 106888,
+            "vp": 0.082,
+            "inViewport": true,
+            "pos": "sticky",
+            "v": "blur(14px) saturate(1.05)"
+          },
+          {
+            "el": "div.leaflet-control-zoom.leaflet-bar.leaflet-control",
+            "area": 1984,
+            "vp": 0.002,
+            "inViewport": true,
+            "pos": "relative",
+            "v": "blur(10px)"
+          },
+          {
+            "el": "label.rd-triage-search",
+            "area": 1936,
+            "vp": 0.001,
+            "inViewport": true,
+            "pos": "static",
+            "v": "blur(10px)"
+          },
+          {
+            "el": "section.rd-panel.rd-glass",
+            "area": 328224,
+            "vp": 0.253,
+            "inViewport": true,
+            "pos": "absolute",
+            "v": "blur(10px)"
+          },
+          {
+            "el": "div.rd-options-panel.rd-glass",
+            "area": 206400,
+            "vp": 0.159,
+            "inViewport": true,
+            "pos": "absolute",
+            "v": "blur(10px)"
+          }
+        ],
+        "filter": [
+          {
+            "el": "svg.rd-vehicle-art",
+            "area": 1600,
+            "vp": 0.001,
+            "inViewport": true,
+            "pos": "absolute",
+            "v": "drop-shadow(color(srgb 0.12549 0.109804 0.0941176 / 0.28) 0px 2px 1px)"
+          }
+        ],
+        "bigShadow": [
+          {
+            "el": "section.rd-panel.rd-glass",
+            "area": 328224,
+            "vp": 0.253,
+            "inViewport": true,
+            "pos": "absolute",
+            "blur": 80
+          },
+          {
+            "el": "div.rd-options-panel.rd-glass",
+            "area": 206400,
+            "vp": 0.159,
+            "inViewport": true,
+            "pos": "absolute",
+            "blur": 80
+          }
+        ],
+        "willChange": [
+          {
+            "el": "svg.leaflet-zoom-animated",
+            "area": 1607520,
+            "vp": 1.24,
+            "inViewport": true,
+            "pos": "absolute",
+            "v": "transform"
+          },
+          {
+            "el": "section.rd-panel.rd-glass",
+            "area": 328224,
+            "vp": 0.253,
+            "inViewport": true,
+            "pos": "absolute",
+            "v": "backdrop-filter"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 153,
+            "vp": 0,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 141,
+            "vp": 0,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 1410,
+            "vp": 0.001,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 1410,
+            "vp": 0.001,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 59,
+            "vp": 0,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 1410,
+            "vp": 0.001,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          },
+          {
+            "el": "span.ros-roll-stack",
+            "area": 1410,
+            "vp": 0.001,
+            "inViewport": true,
+            "pos": "static",
+            "v": "transform"
+          }
+        ],
+        "fixedOrSticky": 4,
+        "elements": 636,
+        "contained": 2
+      },
+      "hidden": {
+        "windowMs": 10004,
+        "framesDrawnPerSec": 0,
+        "mainFramesPerSec": 0,
+        "processesUnthrottled": null,
+        "taskMs": 488,
+        "taskBusyPct": 4.9,
+        "scriptMs": 6,
+        "layoutMs": 0,
+        "styleMs": 161,
+        "layoutCount": 0,
+        "styleCount": 1796,
+        "mainThreadCpuMs": 521,
+        "rendererProcessCpuMs": 11052,
+        "processes": {
+          "browser": {
+            "cpuMs": 19,
+            "pctOfOneCore": 0.2
+          },
+          "renderer": {
+            "cpuMs": 11057,
+            "pctOfOneCore": 110.5
+          },
+          "GPU": {
+            "cpuMs": 985,
+            "pctOfOneCore": 9.8
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 2,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 2,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 1,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 3,
+            "pctOfOneCore": 0
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 7,
+        "intervalFires": 9,
+        "fetches": 1,
+        "fetchByUrl": {
+          "GET /api/auth/me": 1
+        },
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "I30000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            5
+          ],
+          [
+            "I15000 Object.setInterval (/assets/removable-BRUhVLD8.js:1:647)",
+            3
+          ],
+          [
+            "I30000 /assets/web-BQoLPrYZ.js:2:31681",
+            1
+          ]
+        ],
+        "animations": {
+          "total": 10,
+          "running": 4,
+          "infinite": 4,
+          "infiniteVisible": 2,
+          "infiniteHidden": 2,
+          "infiniteMainThread": 3,
+          "groups": {
+            "rd-v2-route-flow @ path.rd-live-route-flow": {
+              "count": 1,
+              "visible": 1,
+              "props": "strokeDashoffset",
+              "composited": false,
+              "duration": 1500
+            },
+            "rd-origin-radar @ div.rd-pin.rd-pin-origin::before": {
+              "count": 1,
+              "visible": 1,
+              "props": "opacity,transform",
+              "composited": true,
+              "duration": 4000
+            },
+            "rd-courier-live-ring @ span.rd-courier-av": {
+              "count": 1,
+              "visible": 0,
+              "props": "boxShadow",
+              "composited": false,
+              "duration": 2400
+            },
+            "rd-v2-route-flow @ line": {
+              "count": 1,
+              "visible": 0,
+              "props": "strokeDashoffset",
+              "composited": false,
+              "duration": 1350
+            }
+          }
+        },
+        "trace": null
+      },
+      "runtimeErrors": [],
+      "benchSeconds": 39
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "gpu": {
+    "devices": [
+      "NVIDIA GeForce RTX 3070 Ti",
+      "Microsoft Basic Render Driver"
+    ],
+    "features": {
+      "2d_canvas": "enabled",
+      "gpu_compositing": "enabled",
+      "rasterization": "enabled",
+      "webgl": "enabled"
+    }
+  }
+}

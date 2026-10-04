@@ -231,8 +231,23 @@ export function LoginPage() {
              * de 54 % e grao: no desktop DPR 1 a 1024w sobe ate 1,35x sem que
              * se veja, e em DPR >= 1,5 o navegador continua pegando a 1536w.
              * `src` fica no original como fallback.
+             *
+             * SEM MOVIMENTO INFINITO (04/10/2026). A ilustracao derivava num
+             * ciclo de 24 s que NUNCA acabava (framer-motion, `repeat:
+             * Infinity`): cada quadro recalculava o transform em JavaScript e
+             * recompunha a imagem cheia com `filter`, o veu com
+             * `mix-blend-mode` e o selo com `backdrop-filter`. Medido no app de
+             * mesa: ~17% de um nucleo no painel e ~25% na GPU com a tela de
+             * entrada PARADA — e com o app escondido na bandeja do Windows
+             * (onde o painel nunca fica oculto) o mesmo gasto seguia. Num Mac
+             * Intel com tela Retina isso e ventoinha. Agora a cena chega com um
+             * assentamento CSS de uma vez so (login.css,
+             * `login-scene-settle`, no compositor) e PARA na pose final do
+             * ciclo antigo (escala 1,05, 4 px e 2 px); no modo leve (Mac
+             * Intel) ela ja nasce nessa pose. A imagem, o veu e o enquadramento
+             * sao os mesmos de antes; so a deriva sem fim saiu.
              */}
-            <motion.img
+            <img
               className="login-human-scene-image"
               src="/assets/brand/restaurant-service-illustration-v3.webp"
               srcSet="/assets/brand/restaurant-service-illustration-v3-480w.webp 480w, /assets/brand/restaurant-service-illustration-v3-768w.webp 768w, /assets/brand/restaurant-service-illustration-v3-1024w.webp 1024w, /assets/brand/restaurant-service-illustration-v3-1280w.webp 1280w, /assets/brand/restaurant-service-illustration-v3.webp 1536w"
@@ -241,22 +256,6 @@ export function LoginPage() {
               fetchPriority="high"
               decoding="async"
               draggable={false}
-              initial={reduceMotion ? false : { scale: 1.035, x: 0, y: 0 }}
-              animate={
-                reduceMotion
-                  ? undefined
-                  : {
-                      scale: [1.035, 1.085, 1.05],
-                      x: [0, -10, 4],
-                      y: [0, -5, 2],
-                    }
-              }
-              transition={{
-                duration: 24,
-                repeat: Infinity,
-                repeatType: "mirror",
-                ease: "easeInOut",
-              }}
             />
             <span className="login-human-scene-grade" />
             <span className="login-human-scene-grain" />

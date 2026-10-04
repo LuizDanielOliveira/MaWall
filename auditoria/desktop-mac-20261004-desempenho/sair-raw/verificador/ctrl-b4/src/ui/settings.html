@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispositivos — MaWall</title><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/local.css"><script src="/settings.js" defer></script></head>
+<body>
+<header class="window-bar"><svg class="mark" viewBox="0 0 48 48" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M7 19V13a6 6 0 0 1 6-6h7v8h-4.5a.5.5 0 0 0-.5.5V19H7Z" fill="currentColor"/><path d="M28 7h7a6 6 0 0 1 6 6v7h-8v-4.5a.5.5 0 0 0-.5-.5H28V7Z" fill="currentColor" opacity=".72"/><path d="M41 29v6a6 6 0 0 1-6 6h-7v-8h4.5a.5.5 0 0 0 .5-.5V29h8Z" fill="currentColor"/><path d="M20 41h-7a6 6 0 0 1-6-6v-7h8v4.5a.5.5 0 0 0 .5.5H20v8Z" fill="currentColor" opacity=".72"/><circle cx="24" cy="24" r="5.5" fill="currentColor"/></svg><span class="window-title">Dispositivos</span><span class="window-sub">MaWall</span></header>
+<main>
+  <div class="eyebrow">MAWALL · ESTE COMPUTADOR</div>
+  <h1>Dispositivos</h1>
+  <p>Escolha uma impressora instalada no <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span> para cada função. A configuração permanece neste perfil do <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span> e não altera outros terminais.</p>
+  <div id="notice" class="notice" role="status" aria-live="polite">Consultando impressoras…</div>
+  <section class="card" data-category="printers" aria-labelledby="printers-title">
+    <h2 id="printers-title">Destino das impressões</h2>
+    <p class="small">É necessário usar uma impressora térmica compatível com ESC/POS. O nome identifica a fila do <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span>, inclusive quando duas impressoras são do mesmo modelo.</p>
+    <div id="routes"></div>
+    <button id="refresh" type="button">Atualizar lista</button>
+  </section>
+  <section class="card" data-category="drawer" aria-labelledby="drawer-title">
+    <h2 id="drawer-title">Gaveta física</h2>
+    <p class="small">Abertura manual do equipamento conectado à impressora de caixa deste computador. Não registra venda, retirada ou movimento financeiro. Disponível ao operador deste <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span>, inclusive sem conexão.</p>
+    <p id="drawer-route" class="small"></p>
+    <button id="drawer" type="button">Abrir gaveta…</button>
+  </section>
+  <section class="card" data-category="journal" aria-labelledby="journal-title">
+    <h2 id="journal-title">Tentativas recentes</h2>
+    <p class="small">“Enviado ao <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span>” confirma apenas a entrega à fila. Confira o papel ou a gaveta. Um resultado incerto exige conferir o equipamento e a fila antes de tentar novamente. Não repetimos envios automaticamente.</p>
+    <p class="small">Um documento pendente bloqueia novos documentos para a mesma impressora. Uma abertura de gaveta pendente bloqueia novas aberturas, mesmo após trocar o destino. Use “Conferir tentativa…” na operação pendente; isso apenas libera outro envio manual, sem confirmar impressão ou executar o equipamento.</p>
+    <div id="journal"></div>
+  </section>
+  <p class="small">O histórico guarda no máximo 100 tentativas, sem texto de recibos ou dados de clientes. Testes de impressora não abrem a gaveta e não alteram operações financeiras.</p>
+</main></body></html>

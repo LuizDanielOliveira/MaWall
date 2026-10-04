@@ -1,0 +1,507 @@
+{
+  "label": "after-darwin",
+  "platformEmulated": "darwin",
+  "scenario": "full",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "arch": "x64",
+  "marks": [
+    {
+      "t": 1,
+      "name": "harness-start",
+      "processUptimeMs": 41
+    },
+    {
+      "t": 138,
+      "name": "contents-start-loading",
+      "id": 1
+    },
+    {
+      "t": 143,
+      "name": "contents-start-loading",
+      "id": 2
+    },
+    {
+      "t": 148,
+      "name": "contents-start-loading",
+      "id": 3
+    },
+    {
+      "t": 149,
+      "name": "app-ready"
+    },
+    {
+      "t": 225,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 233,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 238,
+      "name": "contents-destroyed",
+      "id": 3
+    },
+    {
+      "t": 246,
+      "name": "dom-ready",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 255,
+      "name": "panel-loaded-seen"
+    },
+    {
+      "t": 255,
+      "name": "boot-gone"
+    },
+    {
+      "t": 280,
+      "name": "did-finish-load",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 281,
+      "name": "window-show"
+    },
+    {
+      "t": 75799,
+      "name": "closed-to-hide"
+    },
+    {
+      "t": 147667,
+      "name": "shown-again"
+    }
+  ],
+  "counters": {
+    "setBounds": 260,
+    "setBoundsSame": 0,
+    "setVisible": 0,
+    "chromeStateSends": 8,
+    "resizeEvents": 191,
+    "moveEvents": 0
+  },
+  "probes": {
+    "visible": {
+      "window": {
+        "visible": true,
+        "minimized": false,
+        "focused": true
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 181
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "hidden": {
+      "window": {
+        "visible": false,
+        "minimized": false,
+        "focused": false
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "shown-again": {
+      "window": {
+        "visible": true,
+        "minimized": false,
+        "focused": true
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 181
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "minimized": {
+      "window": {
+        "visible": false,
+        "minimized": true,
+        "focused": true
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "hidden-autoprint-on": {
+      "window": {
+        "visible": false,
+        "minimized": false,
+        "focused": false
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/app/orders",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/app/orders"
+      ]
+    },
+    "hidden-autoprint-off": {
+      "window": {
+        "visible": false,
+        "minimized": false,
+        "focused": false
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/app/orders",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/app/orders"
+      ]
+    }
+  },
+  "cpu": {
+    "visible": {
+      "seconds": 60,
+      "totalCpuPercent": 45.14,
+      "processes": [
+        {
+          "pid": 69972,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 0.22,
+          "percentCPUUsageLast": 0.01,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 139,
+          "privateMB": 71
+        },
+        {
+          "pid": 55256,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 32.58,
+          "percentCPUUsageLast": 2.04,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 141,
+          "privateMB": 125
+        },
+        {
+          "pid": 31664,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 84,
+          "privateMB": 13
+        },
+        {
+          "pid": 63108,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 12.31,
+          "percentCPUUsageLast": 0.77,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 122,
+          "privateMB": 40
+        },
+        {
+          "pid": 76576,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0.03,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 111,
+          "privateMB": 26
+        }
+      ]
+    },
+    "hidden": {
+      "seconds": 60,
+      "totalCpuPercent": 0.16,
+      "processes": [
+        {
+          "pid": 69972,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 0.05,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 139,
+          "privateMB": 71
+        },
+        {
+          "pid": 55256,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 0.09,
+          "percentCPUUsageLast": 0.01,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 141,
+          "privateMB": 125
+        },
+        {
+          "pid": 31664,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0.01,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 84,
+          "privateMB": 13
+        },
+        {
+          "pid": 63108,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 0.01,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 121,
+          "privateMB": 39
+        },
+        {
+          "pid": 76576,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 111,
+          "privateMB": 26
+        }
+      ]
+    }
+  },
+  "resize": {
+    "stormMs": 3003,
+    "setBoundsCallsOnWindow": 191,
+    "setBounds": 255,
+    "setBoundsSame": 0,
+    "setVisible": 0,
+    "chromeStateSends": 0,
+    "resizeEvents": 191,
+    "moveEvents": 0,
+    "setBoundsPerResizeEvent": 1.34,
+    "chromeSendsPerSecond": 0,
+    "browserCpuPercent": 25.51,
+    "cpuPercentByType": {
+      "Browser": 25.51,
+      "GPU": 64.09,
+      "Utility": 0,
+      "Tab": 23.51
+    }
+  },
+  "panelPaint": {
+    "paints": {},
+    "domContentLoaded": 95,
+    "load": 99,
+    "transferKB": 0,
+    "resources": 0
+  },
+  "windowEvents": [
+    {
+      "t": 293,
+      "name": "show"
+    },
+    {
+      "t": 293,
+      "name": "focus"
+    },
+    {
+      "t": 75799,
+      "name": "hide"
+    },
+    {
+      "t": 75799,
+      "name": "blur"
+    },
+    {
+      "t": 147666,
+      "name": "show"
+    },
+    {
+      "t": 147669,
+      "name": "focus"
+    },
+    {
+      "t": 164518,
+      "name": "minimize"
+    },
+    {
+      "t": 174651,
+      "name": "restore"
+    },
+    {
+      "t": 174667,
+      "name": "focus"
+    },
+    {
+      "t": 179476,
+      "name": "hide"
+    },
+    {
+      "t": 179476,
+      "name": "blur"
+    },
+    {
+      "t": 188656,
+      "name": "show"
+    },
+    {
+      "t": 188658,
+      "name": "focus"
+    },
+    {
+      "t": 192980,
+      "name": "hide"
+    },
+    {
+      "t": 192980,
+      "name": "blur"
+    },
+    {
+      "t": 203655,
+      "name": "show"
+    },
+    {
+      "t": 203656,
+      "name": "focus"
+    }
+  ],
+  "externalMinimize": [],
+  "scaleFactor": 1,
+  "polls": {
+    "visible": 60,
+    "hidden": 0,
+    "minimized": 0,
+    "hidden-autoprint-on": 8,
+    "hidden-autoprint-off": 0
+  },
+  "windowVisibleAfterClose": false,
+  "autoPrint": {
+    "initialThrottling": true,
+    "afterOnThrottling": false,
+    "afterOffThrottling": true
+  },
+  "diagnostics": {
+    "ms": 5067,
+    "text": "MaWall — diagnóstico de desempenho\nGerado em: 2026-10-04T09:24:39.132Z\nApp: MaWall 0.0.0 para Mac · Electron 44.4.4 · Chromium 152.0.7977.130\nSistema: macOS 10.0.26200 · app x64 · Rosetta: não · na bateria: não · temperatura: unknown\nComputador: modelo desconhecido · AMD Ryzen 7 5700G with Radeon Graphics · 16 núcleos lógicos · memória 15.4 GB\nTela: 1920×1080 · escala 1x · 180 Hz\nJanela: 1424×835 · visível: sim · em foco: sim · tela cheia: não · zoom 100%\nPainel: / · visível · 180 quadros/s em 3 s · animações rodando: 0 (infinitas: 0) de 0\nPainel ocupado em 3 s: 0 tarefas longas (0 ms) · 0 quadros lentos (pior: 0 ms)\nPainel com a janela escondida: pausado pelo Chromium (impressão automática de Pedidos desligada)\nGPU (recursos): 2d_canvas=enabled; direct_rendering_display_compositor=disabled_off_ok; gpu_compositing=enabled; multiple_raster_threads=enabled_on; opengl=enabled_on; rasterization=enabled; raw_draw=disabled_off_ok; skia_graphite=disabled_off; trees_in_viz=disabled_off; video_decode=enabled; video_encode=enabled; webgl=enabled; webgpu=enabled; webnn=disabled_off\nGPU (placas): 10de:2207, 1414:008c\nGPU (detalhes): amdSwitchable=false; optimus=false; skiaBackendType=None; passthroughCmdDecoder=false; targetCpuBits=64\nProcessos (CPU média em 5 s, 100% = um núcleo inteiro · memória):\n  GPU GPU: 35.6% · 155 MB\n  Painel (Tab): 13.4% · 125 MB\n  Principal (Browser): 0.8% · 143 MB\n  Utility network.mojom.NetworkService: 0% · 84 MB\n  Barra (Tab): 0% · 113 MB\nTotal: 49.8% · 620 MB\n",
+    "confirmation": {
+      "type": "info",
+      "title": "Diagnóstico de desempenho",
+      "message": "Diagnóstico copiado.",
+      "detail": "Cole o texto na conversa com o suporte do MaWall.",
+      "buttons": [
+        "OK"
+      ],
+      "noLink": true
+    }
+  },
+  "finishedAtMs": 210227
+}

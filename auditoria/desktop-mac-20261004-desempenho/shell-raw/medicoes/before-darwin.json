@@ -1,0 +1,499 @@
+{
+  "label": "before-darwin",
+  "platformEmulated": "darwin",
+  "scenario": "full",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "arch": "x64",
+  "marks": [
+    {
+      "t": 1,
+      "name": "harness-start",
+      "processUptimeMs": 50
+    },
+    {
+      "t": 165,
+      "name": "contents-start-loading",
+      "id": 1
+    },
+    {
+      "t": 170,
+      "name": "contents-start-loading",
+      "id": 2
+    },
+    {
+      "t": 174,
+      "name": "contents-start-loading",
+      "id": 3
+    },
+    {
+      "t": 175,
+      "name": "app-ready"
+    },
+    {
+      "t": 260,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 267,
+      "name": "dom-ready",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 270,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 275,
+      "name": "contents-destroyed",
+      "id": 3
+    },
+    {
+      "t": 279,
+      "name": "panel-loaded-seen"
+    },
+    {
+      "t": 279,
+      "name": "boot-gone"
+    },
+    {
+      "t": 280,
+      "name": "dom-ready",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 322,
+      "name": "did-finish-load",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 323,
+      "name": "window-show"
+    },
+    {
+      "t": 75825,
+      "name": "closed-to-hide"
+    },
+    {
+      "t": 145911,
+      "name": "shown-again"
+    }
+  ],
+  "counters": {
+    "setBounds": 387,
+    "setBoundsSame": 4,
+    "setVisible": 193,
+    "chromeStateSends": 8,
+    "resizeEvents": 190,
+    "moveEvents": 0
+  },
+  "probes": {
+    "visible": {
+      "window": {
+        "visible": true,
+        "minimized": false,
+        "focused": true
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 181
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "hidden": {
+      "window": {
+        "visible": false,
+        "minimized": false,
+        "focused": false
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "shown-again": {
+      "window": {
+        "visible": true,
+        "minimized": false,
+        "focused": true
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 181
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "minimized": {
+      "window": {
+        "visible": false,
+        "minimized": true,
+        "focused": true
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 1
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/"
+      ]
+    },
+    "hidden-autoprint-on": {
+      "window": {
+        "visible": false,
+        "minimized": false,
+        "focused": false
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/app/orders",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/app/orders"
+      ]
+    },
+    "hidden-autoprint-off": {
+      "window": {
+        "visible": false,
+        "minimized": false,
+        "focused": false
+      },
+      "titlebar": {
+        "url": "mawall-local://desktop/titlebar.html",
+        "visibility": "hidden",
+        "hidden": true,
+        "animations": 2,
+        "running": 2,
+        "infinite": 0,
+        "rafPerSecond": 0
+      },
+      "panel": {
+        "url": "https://restaurant-os.up.railway.app/app/orders",
+        "visibility": "visible",
+        "hidden": false,
+        "animations": 0,
+        "running": 0,
+        "infinite": 0,
+        "rafPerSecond": 180
+      },
+      "webContentsAlive": [
+        "mawall-local://desktop/titlebar.html",
+        "https://restaurant-os.up.railway.app/app/orders"
+      ]
+    }
+  },
+  "cpu": {
+    "visible": {
+      "seconds": 60,
+      "totalCpuPercent": 48.13,
+      "processes": [
+        {
+          "pid": 77052,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 0.22,
+          "percentCPUUsageLast": 0.01,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 139,
+          "privateMB": 72
+        },
+        {
+          "pid": 37616,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 35.03,
+          "percentCPUUsageLast": 2.19,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 141,
+          "privateMB": 124
+        },
+        {
+          "pid": 75332,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 82,
+          "privateMB": 13
+        },
+        {
+          "pid": 72728,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 12.85,
+          "percentCPUUsageLast": 0.8,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 120,
+          "privateMB": 40
+        },
+        {
+          "pid": 76172,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0.03,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 109,
+          "privateMB": 26
+        }
+      ]
+    },
+    "hidden": {
+      "seconds": 60,
+      "totalCpuPercent": 39.95,
+      "processes": [
+        {
+          "pid": 77052,
+          "type": "Browser",
+          "role": "Browser",
+          "cpuPercentAvg": 0.16,
+          "percentCPUUsageLast": 0.01,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 138,
+          "privateMB": 72
+        },
+        {
+          "pid": 37616,
+          "type": "GPU",
+          "role": "GPU",
+          "cpuPercentAvg": 28.47,
+          "percentCPUUsageLast": 1.78,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 141,
+          "privateMB": 124
+        },
+        {
+          "pid": 75332,
+          "type": "Utility",
+          "role": "Utility",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 82,
+          "privateMB": 12
+        },
+        {
+          "pid": 72728,
+          "type": "Tab",
+          "role": "panel",
+          "cpuPercentAvg": 11.32,
+          "percentCPUUsageLast": 0.71,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 123,
+          "privateMB": 42
+        },
+        {
+          "pid": 76172,
+          "type": "Tab",
+          "role": "titlebar",
+          "cpuPercentAvg": 0,
+          "percentCPUUsageLast": 0,
+          "idleWakeupsPerSecond": 0,
+          "workingSetMB": 109,
+          "privateMB": 26
+        }
+      ]
+    }
+  },
+  "resize": {
+    "stormMs": 3004,
+    "setBoundsCallsOnWindow": 190,
+    "setBounds": 380,
+    "setBoundsSame": 2,
+    "setVisible": 190,
+    "chromeStateSends": 0,
+    "resizeEvents": 190,
+    "moveEvents": 0,
+    "setBoundsPerResizeEvent": 2,
+    "chromeSendsPerSecond": 0,
+    "browserCpuPercent": 27.78,
+    "cpuPercentByType": {
+      "Browser": 27.78,
+      "GPU": 71.57,
+      "Utility": 0,
+      "Tab": 27.92
+    }
+  },
+  "panelPaint": {
+    "paints": {},
+    "domContentLoaded": 104,
+    "load": 109,
+    "transferKB": 0,
+    "resources": 0
+  },
+  "windowEvents": [
+    {
+      "t": 343,
+      "name": "show"
+    },
+    {
+      "t": 344,
+      "name": "focus"
+    },
+    {
+      "t": 75825,
+      "name": "hide"
+    },
+    {
+      "t": 75825,
+      "name": "blur"
+    },
+    {
+      "t": 145910,
+      "name": "show"
+    },
+    {
+      "t": 145912,
+      "name": "focus"
+    },
+    {
+      "t": 162787,
+      "name": "minimize"
+    },
+    {
+      "t": 171918,
+      "name": "restore"
+    },
+    {
+      "t": 171929,
+      "name": "focus"
+    },
+    {
+      "t": 176754,
+      "name": "hide"
+    },
+    {
+      "t": 176755,
+      "name": "blur"
+    },
+    {
+      "t": 185897,
+      "name": "show"
+    },
+    {
+      "t": 185899,
+      "name": "focus"
+    },
+    {
+      "t": 190223,
+      "name": "hide"
+    },
+    {
+      "t": 190223,
+      "name": "blur"
+    },
+    {
+      "t": 199904,
+      "name": "show"
+    },
+    {
+      "t": 199905,
+      "name": "focus"
+    }
+  ],
+  "externalMinimize": [],
+  "scaleFactor": 1,
+  "polls": {
+    "visible": 60,
+    "hidden": 60,
+    "minimized": 8,
+    "hidden-autoprint-on": 8,
+    "hidden-autoprint-off": 9
+  },
+  "windowVisibleAfterClose": false,
+  "autoPrint": {
+    "initialThrottling": false,
+    "afterOnThrottling": false,
+    "afterOffThrottling": false
+  },
+  "finishedAtMs": 201422
+}

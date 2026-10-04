@@ -68,6 +68,8 @@ export const FOLHAS_DO_ENTRY = Object.freeze({
     "fronteira de erro do aplicativo; precisa pintar quando o chunk da rota falhou",
   "src/components/layout/small-screen-gate.css":
     "aviso de tela pequena, avaliado no shell antes de escolher rota",
+  "src/design-system/power-lite.css":
+    "modo leve do Mac Intel (lib/power-mode.js): tira movimento infinito e desfoque de superficies de TODAS as telas, inclusive do shell e da topbar, e so casa com html[data-ros-power=lite] — num chunk de rota ele chegaria depois da animacao que existe para parar",
 });
 
 /**

@@ -12,14 +12,16 @@ import "./orders-v3.css";
 import "../../ui/operation-workspace.css";
 import "./orders-workbench.css";
 import {
+  startTransition,
+  useCallback,
   useDeferredValue,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
+import { StorefrontInbox } from "../../features/commerce/StorefrontInbox";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -305,9 +307,17 @@ export function OrdersCenter({
   onGoToBilling,
   onRefreshOperation,
   onRemoteStateChange,
-  inbox,
+  storefrontInbox,
 }: {
-  inbox?: ReactNode;
+  /**
+   * A FILA DA LOJA ONLINE mora na Central (04/10/2026), nao no painel: ate
+   * aqui o OperationalDashboard importava `StorefrontInbox` e o passava
+   * pronto, e o codigo dela (~4 KiB) viajava no shell de TODAS as rotas
+   * `/app` — inclusive Entregas, a 0,1 KiB do teto de 400 KiB por rota —
+   * para ser desenhado so em Pedidos. Mesmas props, mesmo lugar na tela.
+   * `null` = esta Central nao mostra a fila.
+   */
+  storefrontInbox?: { canReview: boolean; storeSlug: string | null } | null;
   token: string | null;
   tables: RestaurantTable[];
   canView: boolean;
@@ -896,14 +906,26 @@ export function OrdersCenter({
     return ids;
   }, [newUntil, now]);
 
-  function dismissNew(orderId: string) {
-    setNewUntil((current) => {
-      if (!current.has(orderId)) return current;
-      const next = new Map(current);
-      next.delete(orderId);
-      return next;
+  /*
+   * ABRIR UM PEDIDO E UMA TRANSICAO (04/10/2026). O toque acende a linha na
+   * hora (brasa do proprio botao) e o detalhe chega numa transicao que o
+   * navegador interrompe para pintar: antes, o clique esperava a Central
+   * inteira re-renderizar (no primeiro pedido da sessao, 140 ms so de
+   * render no Mac Intel emulado, CPU 4x). Estavel de proposito: e a MESMA
+   * funcao para as 24 linhas memorizadas da lista (OrderCard). Abrir o
+   * pedido dispensa o selo NOVO dele, na mesma transicao.
+   */
+  const selectOrder = useCallback((orderId: string) => {
+    startTransition(() => {
+      setSelectedOrderId(orderId);
+      setNewUntil((current) => {
+        if (!current.has(orderId)) return current;
+        const next = new Map(current);
+        next.delete(orderId);
+        return next;
+      });
     });
-  }
+  }, []);
 
   /*
    * CHIP AUSENTE NAO E CHIP ZERADO. Sem `canReview`/`canQueryChannel` a fila de
@@ -1397,7 +1419,16 @@ export function OrdersCenter({
         />
       </header>
       <div className="orders-channel-rail">
-        {inbox}
+        {/* Antes da central de pedidos de proposito: o que chegou pelo link
+            ainda NAO e pedido, e cada minuto parado aqui e um cliente
+            esperando sem resposta. */}
+        {storefrontInbox && (
+          <StorefrontInbox
+            token={token}
+            canReview={storefrontInbox.canReview}
+            storeSlug={storefrontInbox.storeSlug}
+          />
+        )}
         <div className="orders-device-status">
           {/* O interruptor acima diz o que ESTE aparelho faz; o selo diz o que
               a FILIAL tem. Sem ele, a queda da aba que imprime e invisivel:
@@ -1603,11 +1634,7 @@ export function OrdersCenter({
               layoutKey={listLayoutKey}
               settled={listSettled}
               onToggleDone={() => setDoneExpanded((open) => !open)}
-              onSelect={(orderId) => {
-                setSelectedOrderId(orderId);
-                // Abrir o pedido dispensa o selo NOVO dele.
-                dismissNew(orderId);
-              }}
+              onSelect={selectOrder}
             />
 
             {totalPages > 1 && (

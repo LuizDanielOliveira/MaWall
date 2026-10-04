@@ -1,0 +1,2 @@
+(node:20072) electron: Failed to load URL: https://restaurant-os.up.railway.app/ with error: ERR_FAILED
+(Use `electron --trace-warnings ...` to show where the warning was created)

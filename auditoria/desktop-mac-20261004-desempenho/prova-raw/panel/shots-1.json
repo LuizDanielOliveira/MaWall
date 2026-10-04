@@ -1,0 +1,244 @@
+{
+  "mode": "shots",
+  "cpuRate": 4,
+  "view": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 2
+  },
+  "arms": [
+    {
+      "label": "antes",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-before",
+      "ua": "windows",
+      "base": "http://127.0.0.1:55487"
+    },
+    {
+      "label": "depois",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-after",
+      "ua": "windows",
+      "base": "http://127.0.0.1:65134"
+    }
+  ],
+  "startedAt": "2026-10-04T11:13:34.521Z",
+  "rows": [
+    {
+      "arm": "antes",
+      "screen": "inicio",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-inicio-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "inicio",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-inicio-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "inicio",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-inicio-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "inicio",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-inicio-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "pedidos",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-pedidos-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "pedidos",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-pedidos-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "pedidos",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-pedidos-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "pedidos",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-pedidos-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "salao",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-salao-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "salao",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-salao-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "salao",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-salao-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "salao",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-salao-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "mesas",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-mesas-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "mesas",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-mesas-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "mesas",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-mesas-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "mesas",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-mesas-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "cozinha",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-cozinha-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "cozinha",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-cozinha-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "cozinha",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-cozinha-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "cozinha",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-cozinha-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "entregas",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-entregas-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "entregas",
+      "theme": "light",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-entregas-light.png",
+      "rep": 0
+    },
+    {
+      "arm": "antes",
+      "screen": "entregas",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\antes-entregas-dark.png",
+      "rep": 0
+    },
+    {
+      "arm": "depois",
+      "screen": "entregas",
+      "theme": "dark",
+      "ready": true,
+      "power": null,
+      "file": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\shots\\depois-entregas-dark.png",
+      "rep": 0
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "finishedAt": "2026-10-04T11:15:39.869Z"
+}

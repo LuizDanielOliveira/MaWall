@@ -47,6 +47,12 @@ const liveShiftChip = await readFile(
 const dashboard = await readFile(
   new URL("pages/OperationalDashboard.tsx", BASE),
 );
+// A moldura saiu do painel para `components/layout/SectionSwap.tsx`
+// (04/10/2026): o `isPending` da troca acende so nela, sem re-renderizar o
+// painel. A classe que este contrato fixa continua no elemento real.
+const sectionSwap = await readFile(
+  new URL("components/layout/SectionSwap.tsx", BASE),
+);
 
 function bloco(folha, seletor) {
   const inicio = folha.indexOf(`\n${seletor} {\n`);
@@ -75,9 +81,14 @@ test("a seção em troca isola o próprio empilhamento, e a regra vale para o el
     "o contexto isolado é posicionado, para o `::before` de progresso continuar ancorado",
   );
   assert.match(
-    dashboard,
+    sectionSwap,
     /className=\{`app-section-swap\$\{/u,
-    "o container de troca de seção no painel precisa continuar usando a classe que este contrato fixa",
+    "o container de troca de seção precisa continuar usando a classe que este contrato fixa",
+  );
+  assert.match(
+    dashboard,
+    /<SectionSwap\b/u,
+    "o painel continua desenhando a troca de seção pela moldura SectionSwap",
   );
 });
 

@@ -1,0 +1,527 @@
+{
+  "label": "e5",
+  "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\perf-dist-before",
+  "when": "2026-10-04T07:25:13.610Z",
+  "config": {
+    "cpuRate": 4,
+    "idleMs": 6000,
+    "useGpu": true,
+    "theme": "light",
+    "view": {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 2
+    },
+    "reducedMotion": "no-preference",
+    "emulateConnected": true,
+    "allowServiceWorker": false,
+    "experimentCss": "e5.css",
+    "experimentJs": null
+  },
+  "screens": [
+    {
+      "id": "salao",
+      "path": "/app/floor",
+      "load": {
+        "readyMs": 1964,
+        "wallMs": 1970,
+        "lcpMs": 992,
+        "longtaskCount": 11,
+        "longtaskTotalMs": 1001,
+        "tbtMs": 451,
+        "longtaskMaxMs": 186,
+        "jsFiles": 110,
+        "jsDecodedKB": 1046,
+        "fetchesDuringLoad": 25,
+        "domNodes": 586,
+        "resizeListeners": 0,
+        "resizeListenerSites": [],
+        "resizeObservers": 2,
+        "intersectionObservers": 0,
+        "sockets": 0,
+        "jsHeapMB": 9,
+        "layoutObjects": 899
+      },
+      "idle": {
+        "windowMs": 9487,
+        "framesDrawnPerSec": 88.9,
+        "mainFramesPerSec": 0.6,
+        "processesUnthrottled": {
+          "browser": {
+            "cpuMs": 20,
+            "pctOfOneCore": 0.3
+          },
+          "renderer": {
+            "cpuMs": 377,
+            "pctOfOneCore": 6.3
+          },
+          "GPU": {
+            "cpuMs": 982,
+            "pctOfOneCore": 16.3
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          }
+        },
+        "taskMs": 42,
+        "taskBusyPct": 0.4,
+        "scriptMs": 8,
+        "layoutMs": 0,
+        "styleMs": 1,
+        "layoutCount": 0,
+        "styleCount": 10,
+        "mainThreadCpuMs": 76,
+        "rendererProcessCpuMs": 10039,
+        "processes": {
+          "browser": {
+            "cpuMs": 1867,
+            "pctOfOneCore": 19.7
+          },
+          "renderer": {
+            "cpuMs": 9923,
+            "pctOfOneCore": 104.6
+          },
+          "GPU": {
+            "cpuMs": 1743,
+            "pctOfOneCore": 18.4
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 165,
+            "pctOfOneCore": 1.7
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 1,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 1,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 2224,
+            "pctOfOneCore": 23.4
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 0,
+        "intervalFires": 2,
+        "fetches": 0,
+        "fetchByUrl": {},
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "I4800 /assets/FloorSection-DdJpyD-A.js:2:29821",
+            2
+          ]
+        ],
+        "animations": {
+          "total": 3,
+          "running": 2,
+          "infinite": 2,
+          "infiniteVisible": 2,
+          "infiniteHidden": 0,
+          "infiniteMainThread": 0,
+          "groups": {
+            "bench-op @ rect.salon-live-table-halo": {
+              "count": 2,
+              "visible": 2,
+              "props": "opacity",
+              "composited": true,
+              "duration": 1800
+            }
+          }
+        },
+        "trace": {
+          "browser.main": {
+            "busyMs": 14,
+            "busyPct": 0.2,
+            "names": {}
+          },
+          "browser.ThreadPoolBackgroundWorker": {
+            "busyMs": 10,
+            "busyPct": 0.1,
+            "names": {}
+          },
+          "browser.Chrome_IOThread": {
+            "busyMs": 6,
+            "busyPct": 0.1,
+            "names": {}
+          },
+          "browser.PerfettoTrace": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "gpu.Chrome_ChildIOThread": {
+            "busyMs": 39,
+            "busyPct": 0.4,
+            "names": {}
+          },
+          "gpu.PerfettoTrace": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.Chrome_ChildIOThread": {
+            "busyMs": 7,
+            "busyPct": 0.1,
+            "names": {}
+          },
+          "renderer.PerfettoTrace": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.main": {
+            "busyMs": 99,
+            "busyPct": 1,
+            "names": {
+              "TimerFire": {
+                "count": 2,
+                "ms": 1.7
+              },
+              "FunctionCall": {
+                "count": 34,
+                "ms": 31.6
+              },
+              "ProxyMain::BeginMainFrame": {
+                "count": 6,
+                "ms": 16.6
+              },
+              "EventDispatch": {
+                "count": 6,
+                "ms": 2.7
+              },
+              "UpdateLayoutTree": {
+                "count": 6,
+                "ms": 3
+              },
+              "PrePaint": {
+                "count": 6,
+                "ms": 1.8
+              },
+              "Layerize": {
+                "count": 6,
+                "ms": 0
+              },
+              "Commit": {
+                "count": 6,
+                "ms": 4.5
+              },
+              "HitTest": {
+                "count": 6,
+                "ms": 2.6
+              }
+            }
+          },
+          "browser.Chrome_DevToolsHandlerThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "gpu.main": {
+            "busyMs": 291,
+            "busyPct": 3.1,
+            "names": {}
+          },
+          "gpu.GpuVSyncThread": {
+            "busyMs": 6008,
+            "busyPct": 63.3,
+            "names": {}
+          },
+          "gpu.viz": {
+            "busyMs": 364,
+            "busyPct": 3.8,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1083,
+                "ms": 55.6
+              },
+              "DisplayScheduler::BeginFrame": {
+                "count": 852,
+                "ms": 13.9
+              },
+              "DisplayScheduler::DrawAndSwap": {
+                "count": 843,
+                "ms": 181.5
+              },
+              "Display::DrawAndSwap": {
+                "count": 843,
+                "ms": 179.9
+              },
+              "DirectRenderer::DrawFrame": {
+                "count": 843,
+                "ms": 89.1
+              },
+              "DirectRenderer::DrawFrame ProcessForOverlays": {
+                "count": 843,
+                "ms": 7.5
+              }
+            }
+          },
+          "renderer.compositor": {
+            "busyMs": 427,
+            "busyPct": 4.5,
+            "names": {
+              "ExternalBeginFrameSource::OnBeginFrame": {
+                "count": 1083,
+                "ms": 63.9
+              },
+              "Scheduler::BeginFrame": {
+                "count": 1083,
+                "ms": 55.2
+              }
+            }
+          },
+          "browser.ThreadPoolServiceThread": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolForegroundWorker": {
+            "busyMs": 111,
+            "busyPct": 1.2,
+            "names": {}
+          },
+          "renderer.ThreadPoolForegroundWorker": {
+            "busyMs": 2,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.ThreadPoolServiceThread": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          },
+          "renderer.ThreadPoolBackgroundWorker": {
+            "busyMs": 1,
+            "busyPct": 0,
+            "names": {}
+          },
+          "browser.ThreadPoolSingleThreadCOMSTASharedForegroundBlocking": {
+            "busyMs": 243,
+            "busyPct": 2.6,
+            "names": {}
+          },
+          "browser.ThreadPoolSingleThreadForegroundBlocking": {
+            "busyMs": 32,
+            "busyPct": 0.3,
+            "names": {}
+          },
+          "browser.MemoryInfra": {
+            "busyMs": 0,
+            "busyPct": 0,
+            "names": {}
+          }
+        }
+      },
+      "layers": {
+        "layers": 12,
+        "drawingLayers": 9,
+        "drawnAreaViewports": 1.19
+      },
+      "styles": {
+        "backdrop": [
+          {
+            "el": "header.app-topbar",
+            "area": 105944,
+            "vp": 0.082,
+            "inViewport": true,
+            "pos": "sticky",
+            "v": "blur(14px) saturate(1.05)"
+          },
+          {
+            "el": "div.salon-live-camera.is-quiet",
+            "area": 4560,
+            "vp": 0.004,
+            "inViewport": true,
+            "pos": "absolute",
+            "v": "blur(6px)"
+          }
+        ],
+        "filter": [
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          },
+          {
+            "el": "rect.salon-live-table-body",
+            "area": 6704,
+            "vp": 0.005,
+            "inViewport": true,
+            "pos": "static",
+            "v": "url(\"#salon-table-shadow\")"
+          }
+        ],
+        "bigShadow": [],
+        "willChange": [],
+        "fixedOrSticky": 4,
+        "elements": 586,
+        "contained": 0
+      },
+      "hidden": {
+        "windowMs": 6007,
+        "framesDrawnPerSec": 0,
+        "mainFramesPerSec": 0,
+        "processesUnthrottled": null,
+        "taskMs": 17,
+        "taskBusyPct": 0.3,
+        "scriptMs": 4,
+        "layoutMs": 0,
+        "styleMs": 1,
+        "layoutCount": 0,
+        "styleCount": 8,
+        "mainThreadCpuMs": 32,
+        "rendererProcessCpuMs": 6202,
+        "processes": {
+          "browser": {
+            "cpuMs": 10,
+            "pctOfOneCore": 0.2
+          },
+          "renderer": {
+            "cpuMs": 6203,
+            "pctOfOneCore": 103.3
+          },
+          "GPU": {
+            "cpuMs": 790,
+            "pctOfOneCore": 13.1
+          },
+          "network.mojom.NetworkService": {
+            "cpuMs": 2,
+            "pctOfOneCore": 0
+          },
+          "storage.mojom.StorageService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "audio.mojom.AudioService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          },
+          "tracing.mojom.TracingService": {
+            "cpuMs": 0,
+            "pctOfOneCore": 0
+          }
+        },
+        "rafPerSec": 0,
+        "timeoutFires": 2,
+        "intervalFires": 1,
+        "fetches": 0,
+        "fetchByUrl": {},
+        "longtasks": 0,
+        "loafs": 0,
+        "loafTop": [],
+        "resizeObserverCallbacks": 0,
+        "rafSites": [],
+        "timerSites": [
+          [
+            "I4800 /assets/FloorSection-DdJpyD-A.js:2:29821",
+            1
+          ]
+        ],
+        "animations": {
+          "total": 3,
+          "running": 2,
+          "infinite": 2,
+          "infiniteVisible": 2,
+          "infiniteHidden": 0,
+          "infiniteMainThread": 0,
+          "groups": {
+            "bench-op @ rect.salon-live-table-halo": {
+              "count": 2,
+              "visible": 2,
+              "props": "opacity",
+              "composited": true,
+              "duration": 1800
+            }
+          }
+        },
+        "trace": null
+      },
+      "runtimeErrors": [],
+      "benchSeconds": 28
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "gpu": {
+    "devices": [
+      "NVIDIA GeForce RTX 3070 Ti",
+      "Microsoft Basic Render Driver"
+    ],
+    "features": {
+      "2d_canvas": "enabled",
+      "gpu_compositing": "enabled",
+      "rasterization": "enabled",
+      "webgl": "enabled"
+    }
+  }
+}

@@ -10,6 +10,7 @@ import {
   memo,
   Suspense,
   useCallback,
+  startTransition,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -29,6 +30,7 @@ import { createPortal } from "react-dom";
 // dialogs-contract.test.mjs:152 e irmaos) casam a linha exata
 // `import { createPortal } from "react-dom"` em toda tela que abre portal.
 import { flushSync } from "react-dom";
+import { isLowPowerMode } from "../../design-system/v2/theme";
 import {
   keepPreviousData,
   useMutation,
@@ -672,13 +674,18 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * A transicao de vista (`withQueueTransition`) fica para o filtro por
    * entregador, em que os cartoes que permanecem deslizam para o lugar.
    */
+  // A troca de aba e uma TRANSICAO (04/10/2026): remontar as faixas da doca
+  // segurava o toque 100-200 ms no Mac Intel emulado (CPU 4x) antes do
+  // proximo quadro. A brasa da aba acende na hora; a lista vem em seguida.
   const toggleStatusFilter = (status: DeliveryStatusFilter) => {
     const next = statusFilter === status ? "PENDING" : status;
-    if (next === "DELIVERED") setShowDelivered(true);
-    setStatusFilter(next);
-    // Na folha fechada (estreito, V3-UX10) a etapa tocada abre a lista dela;
-    // no largo `dockOpen` nao muda nada.
-    setDockOpen(true);
+    startTransition(() => {
+      if (next === "DELIVERED") setShowDelivered(true);
+      setStatusFilter(next);
+      // Na folha fechada (estreito, V3-UX10) a etapa tocada abre a lista
+      // dela; no largo `dockOpen` nao muda nada.
+      setDockOpen(true);
+    });
   };
   const [batchSummary, setBatchSummary] = useState<string | null>(null);
   /** F13(b): a camada de alcance real e OPT-IN — nao gasta cota sem pedido. */
@@ -3806,7 +3813,7 @@ function withQueueTransition(panel: HTMLElement | null, update: () => void) {
   const reduced = globalThis.matchMedia?.(
     "(prefers-reduced-motion: reduce)",
   )?.matches;
-  if (!doc?.startViewTransition || reduced || !panel) {
+  if (!doc?.startViewTransition || reduced || !panel || isLowPowerMode()) {
     update();
     return;
   }

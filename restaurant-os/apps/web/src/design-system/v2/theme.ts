@@ -52,6 +52,32 @@ function storedPreference(): ThemePreference | null {
   }
 }
 
+/**
+ * O PAINEL ESTA NO MODO LEVE? (04/10/2026)
+ *
+ * Quem liga o modo e `lib/power-mode.js` (por padrao so no Mac com processador
+ * Intel), escrevendo `data-ros-power="lite"` na raiz; a folha
+ * `design-system/power-lite.css` tira o movimento infinito e o desfoque. Esta
+ * funcao e a mesma pergunta para o JavaScript, para o que CSS nao alcanca: as
+ * transicoes de vista (`document.startViewTransition`), que fotografam a tela
+ * antes e depois de cada troca e cruzam as duas. Numa GPU integrada com tela
+ * Retina, cada foto e uma textura do tamanho da area que muda — medido no Mac
+ * Intel emulado (CPU 4x): o filtro de Mesas segurava 60-165 ms o toque so na
+ * apresentacao. No modo leve a troca acontece direto, sem o cruzamento.
+ *
+ * Mora aqui, e nao em `power-mode.js`: aquele modulo so e baixado no Mac
+ * (main.tsx), e um modulo proprio virava um chunk estatico a mais (300 B de
+ * cabecalho em TODA rota, com Entregas perto do teto de 400 KiB). Esta
+ * leitura do atributo e tudo o que as telas precisam. Sem o atributo
+ * (Windows, Linux, Mac com chip Apple), a resposta e sempre "nao".
+ */
+export function isLowPowerMode(): boolean {
+  return (
+    globalThis.document?.documentElement?.getAttribute("data-ros-power") ===
+    "lite"
+  );
+}
+
 export function getThemePreference(): ThemePreference {
   if (typeof window === "undefined") return "light";
   const stored = storedPreference();
@@ -149,7 +175,14 @@ export function setThemePreferenceAnimated(
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const doc = document as ViewTransitionDocument;
 
-  if (typeof doc.startViewTransition === "function" && !reducedMotion && willChange) {
+  if (
+    typeof doc.startViewTransition === "function" &&
+    !reducedMotion &&
+    willChange &&
+    // Modo leve (Mac Intel): a troca de tema acontece direto, sem fotografar
+    // a tela inteira duas vezes (`isLowPowerMode`, acima).
+    !isLowPowerMode()
+  ) {
     if (origin) {
       root.style.setProperty("--ros-vt-x", `${origin.x}px`);
       root.style.setProperty("--ros-vt-y", `${origin.y}px`);

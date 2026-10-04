@@ -1,0 +1,1 @@
+[41132:1004/103051.166:ERROR:mojo\public\cpp\bindings\lib\interface_endpoint_client.cc:748] Message 2 rejected by interface blink.mojom.Widget

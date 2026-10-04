@@ -1,0 +1,960 @@
+{
+  "scenario": "memoria",
+  "source": "local",
+  "platformEmulated": "darwin",
+  "main": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\desktop-before\\src\\main.cjs",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "throttle": 1,
+  "dsf": "1",
+  "tick": 16,
+  "screen": "/app/floor",
+  "harnessStartMs": 249,
+  "processStartMs": 195,
+  "marks": [
+    {
+      "t": 253,
+      "name": "main-avaliando"
+    },
+    {
+      "t": 262,
+      "name": "main-avaliado"
+    },
+    {
+      "t": 303,
+      "name": "ready"
+    },
+    {
+      "t": 322,
+      "name": "janela-criando"
+    },
+    {
+      "t": 351,
+      "name": "janela-criada"
+    },
+    {
+      "t": 546,
+      "name": "janela-show"
+    },
+    {
+      "t": 2131,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 64069,
+      "name": "rota-/app/floor",
+      "ready": true
+    },
+    {
+      "t": 125398,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 186740,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 248389,
+      "name": "rota-/app/floor",
+      "ready": true
+    },
+    {
+      "t": 309728,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 371055,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 432720,
+      "name": "rota-/app/floor",
+      "ready": true
+    },
+    {
+      "t": 494061,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 555400,
+      "name": "rota-/app/orders",
+      "ready": true
+    },
+    {
+      "t": 700950,
+      "name": "fim"
+    }
+  ],
+  "views": {
+    "painel": {
+      "id": "v1",
+      "createdMs": 355,
+      "events": {
+        "loadURL:painel": 377,
+        "nav-start:painel": 386,
+        "did-navigate:painel": 467,
+        "dom-ready:painel": 807,
+        "did-finish-load:painel": 813
+      },
+      "kind": "painel",
+      "pid": 30996
+    },
+    "barra": {
+      "id": "v2",
+      "createdMs": 356,
+      "events": {
+        "loadURL:barra": 387,
+        "nav-start:barra": 389,
+        "did-navigate:barra": 481,
+        "dom-ready:barra": 505,
+        "did-finish-load:barra": 546
+      },
+      "kind": "barra",
+      "pid": 6136
+    },
+    "abertura": {
+      "id": "v3",
+      "createdMs": 356,
+      "events": {
+        "loadURL:abertura": 389,
+        "nav-start:abertura": 392,
+        "did-navigate:abertura": 491,
+        "dom-ready:abertura": 498,
+        "did-finish-load:abertura": 541,
+        "destroyed": 818
+      },
+      "kind": "abertura",
+      "pid": 36444
+    }
+  },
+  "counters": {
+    "setBounds": {
+      "outra": 3,
+      "barra": 2,
+      "painel": 2
+    },
+    "setBoundsCalls": 7,
+    "setVisible": 3,
+    "resizeEvents": 0,
+    "resizeHandlerMs": 0,
+    "resizeHandlerMax": 0
+  },
+  "network": {
+    "served": 55,
+    "blocked": 0
+  },
+  "switches": {
+    "disableFeatures": "CalculateNativeWinOcclusion",
+    "enableFeatures": ""
+  },
+  "memory": {
+    "samples": [
+      {
+        "t": 0,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 153.2,
+            "peakMB": 154.1,
+            "privateMB": 83,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 129.2,
+            "peakMB": 129.2,
+            "privateMB": 185,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.4,
+            "peakMB": 82.4,
+            "privateMB": 12.8,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 170.1,
+            "peakMB": 170.1,
+            "privateMB": 111.4,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 106.5,
+            "peakMB": 106.5,
+            "privateMB": 25.7,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.6,
+            "peakMB": 119.6,
+            "privateMB": 10.2,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 63,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 151.8,
+            "peakMB": 155.3,
+            "privateMB": 79,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 169,
+            "peakMB": 169,
+            "privateMB": 177.1,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.4,
+            "peakMB": 82.8,
+            "privateMB": 12.6,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 202.8,
+            "peakMB": 202.8,
+            "privateMB": 109.8,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 109.7,
+            "peakMB": 109.8,
+            "privateMB": 26.7,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.7,
+            "peakMB": 119.7,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 125,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 151.6,
+            "peakMB": 155.3,
+            "privateMB": 79,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 168.8,
+            "peakMB": 172.7,
+            "privateMB": 180.7,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.3,
+            "peakMB": 82.8,
+            "privateMB": 12.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 207.6,
+            "peakMB": 207.6,
+            "privateMB": 115.1,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 109.3,
+            "peakMB": 109.8,
+            "privateMB": 26.1,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.6,
+            "peakMB": 119.7,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 186,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 152.3,
+            "peakMB": 155.3,
+            "privateMB": 79.7,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 170.3,
+            "peakMB": 172.7,
+            "privateMB": 182.6,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.3,
+            "peakMB": 82.8,
+            "privateMB": 12.4,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 205.4,
+            "peakMB": 208.5,
+            "privateMB": 113.5,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 109.3,
+            "peakMB": 109.8,
+            "privateMB": 26.1,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.6,
+            "peakMB": 119.7,
+            "privateMB": 10.2,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 248,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 153.5,
+            "peakMB": 155.3,
+            "privateMB": 80.8,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 171.5,
+            "peakMB": 172.7,
+            "privateMB": 178.8,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.4,
+            "peakMB": 82.8,
+            "privateMB": 12.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 204.9,
+            "peakMB": 208.5,
+            "privateMB": 112.9,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 109.3,
+            "peakMB": 109.8,
+            "privateMB": 26.1,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.7,
+            "peakMB": 119.7,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 309,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 152.7,
+            "peakMB": 155.3,
+            "privateMB": 79.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 172,
+            "peakMB": 173.9,
+            "privateMB": 184.6,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.5,
+            "peakMB": 82.8,
+            "privateMB": 12.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 209.6,
+            "peakMB": 209.6,
+            "privateMB": 116.8,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 109.4,
+            "peakMB": 109.8,
+            "privateMB": 26.2,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.7,
+            "peakMB": 119.7,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 370,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 153.6,
+            "peakMB": 155.3,
+            "privateMB": 80.6,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 171.1,
+            "peakMB": 173.9,
+            "privateMB": 185.5,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.5,
+            "peakMB": 82.8,
+            "privateMB": 12.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 208.2,
+            "peakMB": 210.4,
+            "privateMB": 115.2,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 110.2,
+            "peakMB": 110.2,
+            "privateMB": 26.9,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.7,
+            "peakMB": 119.8,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 432,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 153.1,
+            "peakMB": 155.3,
+            "privateMB": 79.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 175.7,
+            "peakMB": 177.5,
+            "privateMB": 183.5,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.5,
+            "peakMB": 82.8,
+            "privateMB": 12.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 207.5,
+            "peakMB": 210.4,
+            "privateMB": 114.9,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 111.1,
+            "peakMB": 111.1,
+            "privateMB": 27.7,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.8,
+            "peakMB": 119.8,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 493,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 153.5,
+            "peakMB": 155.3,
+            "privateMB": 79.9,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 175.3,
+            "peakMB": 178.7,
+            "privateMB": 189.5,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.5,
+            "peakMB": 82.8,
+            "privateMB": 12.4,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 213.3,
+            "peakMB": 213.3,
+            "privateMB": 121.1,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 111.8,
+            "peakMB": 111.8,
+            "privateMB": 28.3,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.7,
+            "peakMB": 119.8,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 555,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 154,
+            "peakMB": 155.3,
+            "privateMB": 80.4,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 172.3,
+            "peakMB": 178.7,
+            "privateMB": 181.8,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.5,
+            "peakMB": 82.8,
+            "privateMB": 12.4,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 210.4,
+            "peakMB": 214.1,
+            "privateMB": 117.9,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 111.7,
+            "peakMB": 111.8,
+            "privateMB": 28.2,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.7,
+            "peakMB": 119.8,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      },
+      {
+        "t": 600,
+        "processes": [
+          {
+            "pid": 26688,
+            "type": "Browser",
+            "label": "Browser",
+            "workingSetMB": 153.2,
+            "peakMB": 155.3,
+            "privateMB": 79.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 848,
+            "type": "GPU",
+            "label": "GPU",
+            "workingSetMB": 166.2,
+            "peakMB": 178.7,
+            "privateMB": 112.5,
+            "sandboxed": true
+          },
+          {
+            "pid": 31320,
+            "type": "Utility",
+            "label": "network.mojom.NetworkService",
+            "workingSetMB": 82.5,
+            "peakMB": 82.8,
+            "privateMB": 12.5,
+            "sandboxed": false
+          },
+          {
+            "pid": 30996,
+            "type": "Tab",
+            "label": "painel",
+            "workingSetMB": 181.4,
+            "peakMB": 214.1,
+            "privateMB": 86.1,
+            "sandboxed": true
+          },
+          {
+            "pid": 6136,
+            "type": "Tab",
+            "label": "barra",
+            "workingSetMB": 111.8,
+            "peakMB": 111.8,
+            "privateMB": 28.3,
+            "sandboxed": true
+          },
+          {
+            "pid": 2080,
+            "type": "Utility",
+            "label": "audio.mojom.AudioService",
+            "workingSetMB": 119.7,
+            "peakMB": 119.8,
+            "privateMB": 10.3,
+            "sandboxed": true
+          }
+        ]
+      }
+    ],
+    "panelHeap": {
+      "backingStorageSize": 1768797,
+      "embedderHeapUsedSize": 4079048,
+      "totalSize": 11423744,
+      "usedSize": 9466612
+    },
+    "mainProcess": {
+      "residentSet": 157776,
+      "private": 81436,
+      "shared": 932
+    },
+    "cpuIdle": {
+      "seconds": 20,
+      "total": 38.72,
+      "byRole": {
+        "Browser": 0.03,
+        "GPU": 30.5,
+        "Utility:network.mojom.NetworkService": 0,
+        "painel": 8.19,
+        "barra": 0,
+        "Utility:audio.mojom.AudioService": 0
+      }
+    },
+    "hidden": {
+      "seconds": 60,
+      "visible": false,
+      "processes": [
+        {
+          "pid": 26688,
+          "type": "Browser",
+          "label": "Browser",
+          "workingSetMB": 152.9,
+          "peakMB": 155.3,
+          "privateMB": 78.3,
+          "sandboxed": false
+        },
+        {
+          "pid": 848,
+          "type": "GPU",
+          "label": "GPU",
+          "workingSetMB": 166.2,
+          "peakMB": 178.7,
+          "privateMB": 112.5,
+          "sandboxed": true
+        },
+        {
+          "pid": 31320,
+          "type": "Utility",
+          "label": "network.mojom.NetworkService",
+          "workingSetMB": 82.5,
+          "peakMB": 82.8,
+          "privateMB": 12.4,
+          "sandboxed": false
+        },
+        {
+          "pid": 30996,
+          "type": "Tab",
+          "label": "painel",
+          "workingSetMB": 188.5,
+          "peakMB": 214.1,
+          "privateMB": 92.3,
+          "sandboxed": true
+        },
+        {
+          "pid": 6136,
+          "type": "Tab",
+          "label": "barra",
+          "workingSetMB": 111.7,
+          "peakMB": 111.8,
+          "privateMB": 28.2,
+          "sandboxed": true
+        },
+        {
+          "pid": 2080,
+          "type": "Utility",
+          "label": "audio.mojom.AudioService",
+          "workingSetMB": 119.7,
+          "peakMB": 119.8,
+          "privateMB": 10.2,
+          "sandboxed": true
+        }
+      ],
+      "cpu": {
+        "seconds": 20,
+        "total": 39.2,
+        "byRole": {
+          "Browser": 0.02,
+          "GPU": 31.54,
+          "Utility:network.mojom.NetworkService": 0,
+          "painel": 7.64,
+          "barra": 0,
+          "Utility:audio.mojom.AudioService": 0
+        }
+      }
+    }
+  },
+  "processes": [
+    {
+      "pid": 26688,
+      "type": "Browser",
+      "label": "Browser",
+      "workingSetMB": 154.3,
+      "peakMB": 155.3,
+      "privateMB": 79.6,
+      "sandboxed": false
+    },
+    {
+      "pid": 848,
+      "type": "GPU",
+      "label": "GPU",
+      "workingSetMB": 166.2,
+      "peakMB": 178.7,
+      "privateMB": 112.5,
+      "sandboxed": true
+    },
+    {
+      "pid": 31320,
+      "type": "Utility",
+      "label": "network.mojom.NetworkService",
+      "workingSetMB": 82.5,
+      "peakMB": 82.8,
+      "privateMB": 12.5,
+      "sandboxed": false
+    },
+    {
+      "pid": 30996,
+      "type": "Tab",
+      "label": "painel",
+      "workingSetMB": 184.2,
+      "peakMB": 214.1,
+      "privateMB": 88.3,
+      "sandboxed": true
+    },
+    {
+      "pid": 6136,
+      "type": "Tab",
+      "label": "barra",
+      "workingSetMB": 111.8,
+      "peakMB": 111.8,
+      "privateMB": 28.3,
+      "sandboxed": true
+    },
+    {
+      "pid": 2080,
+      "type": "Utility",
+      "label": "audio.mojom.AudioService",
+      "workingSetMB": 119.7,
+      "peakMB": 119.8,
+      "privateMB": 10.3,
+      "sandboxed": true
+    }
+  ]
+}

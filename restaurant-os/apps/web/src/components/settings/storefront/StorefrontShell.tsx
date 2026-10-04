@@ -1,5 +1,6 @@
 import {
   lazy,
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
@@ -219,12 +220,20 @@ export function StorefrontShell({
     });
   }, []);
 
+  /*
+   * TROCAR DE AREA E UMA TRANSICAO (04/10/2026): a area nova remonta os
+   * cartoes e a previa. Sincrono, o toque esperava esse render inteiro antes
+   * do proximo quadro (140-250 ms no Mac Intel emulado, CPU 4x); numa
+   * transicao o navegador pinta e responde no meio. A area e a mesma.
+   */
   const goArea = useCallback(
     (area: StorefrontAreaId) =>
       guarded(() => {
         const closing = route.panel;
-        setPending(null);
-        setRoute({ area, panel: null, tab: null, index: false });
+        startTransition(() => {
+          setPending(null);
+          setRoute({ area, panel: null, tab: null, index: false });
+        });
         if (closing) opener.current = null;
       }),
     [guarded, route.panel],

@@ -1,0 +1,33 @@
+
+b3-win-tray exit=99 ms=642
+
+b3-win-menu exit=99 ms=657
+
+b3-win-installer exit=99 ms=2251
+
+b3-win-installer-sozinho exit=0 ms=307
+
+b3-win-session-end exit=0 ms=1389
+
+b3-win-restart-manager exit=0 ms=1187
+
+b3-win-dispositivos exit=99 ms=780
+
+b3-win-impressao exit=99 ms=648
+
+b3-win-beforeunload exit=99 ms=682
+
+b3-win-beforeunload-fica exit=99 ms=1851
+
+b3-win-carregando exit=99 ms=1463
+(node:32856) electron: Failed to load URL: https://restaurant-os.up.railway.app/ with error: ERR_FAILED
+(Use `electron --trace-warnings ...` to show where the warning was created)
+
+b3-win-offline exit=99 ms=739
+[36960:1004/094614.916:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:490] GPU state invalid after WaitForGetOffsetInRange.
+
+b3-win-bandeja-depois exit=99 ms=1225
+
+b3-win-duplo exit=99 ms=637
+
+b3-win-producao exit=99 ms=1404

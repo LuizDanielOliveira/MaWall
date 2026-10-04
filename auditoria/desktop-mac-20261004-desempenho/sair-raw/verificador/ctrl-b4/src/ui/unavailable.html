@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conexão indisponível — MaWall</title><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/local.css"><script src="/unavailable.js" defer></script></head>
+<body><main class="offline">
+  <div class="brand-row"><svg class="mark" viewBox="0 0 48 48" width="28" height="28" fill="none" aria-hidden="true" focusable="false"><path d="M7 19V13a6 6 0 0 1 6-6h7v8h-4.5a.5.5 0 0 0-.5.5V19H7Z" fill="currentColor"/><path d="M28 7h7a6 6 0 0 1 6 6v7h-8v-4.5a.5.5 0 0 0-.5-.5H28V7Z" fill="currentColor" opacity=".72"/><path d="M41 29v6a6 6 0 0 1-6 6h-7v-8h4.5a.5.5 0 0 0 .5-.5V29h8Z" fill="currentColor"/><path d="M20 41h-7a6 6 0 0 1-6-6v-7h8v4.5a.5.5 0 0 0 .5.5H20v8Z" fill="currentColor" opacity=".72"/><circle cx="24" cy="24" r="5.5" fill="currentColor"/><circle cx="24" cy="24" r="11.5" stroke="currentColor" stroke-width="1.5" opacity=".25"/></svg><span class="wordmark">MaWall</span><span class="eyebrow">para <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span></span></div>
+  <h1 id="headline">Não foi possível abrir o sistema</h1>
+  <p id="intro">Este cliente precisa de conexão com o servidor para operar. Confira a internet e tente novamente quando estiver pronta.</p>
+  <section class="card" data-category="operation" aria-labelledby="operation-title">
+    <h2 id="operation-title">Se uma operação estava em andamento</h2>
+    <p>Após reconectar, confira o estado no sistema antes de refazer vendas ou pagamentos. Confira também o papel e a fila do <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span> antes de reenviar uma impressão.</p>
+    <p class="small">Esta tela não registra pedidos ou pagamentos offline e não repete operações automaticamente.</p>
+    <p class="small">Quando o <span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span> informar que a rede voltou, o MaWall tenta abrir o sistema uma vez. Essa tentativa só abre a tela do sistema; ela mesma não reenvia vendas, pagamentos nem impressões.</p>
+  </section>
+  <p id="network" class="notice"></p>
+  <div class="controls"><button class="primary" id="retry" type="button">Tentar novamente</button><button id="devices" type="button">Dispositivos</button></div>
+  <p id="notice" class="notice" role="status" aria-live="polite"></p>
+</main></body></html>

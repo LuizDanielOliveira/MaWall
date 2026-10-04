@@ -1,0 +1,101 @@
+[
+ {
+  "name": "shown",
+  "throttling": false,
+  "windowVisible": true,
+  "minimized": false,
+  "visibility": "visible",
+  "after": "visible",
+  "raf": 181
+ },
+ {
+  "name": "hidden",
+  "throttling": false,
+  "windowVisible": false,
+  "minimized": false,
+  "visibility": "visible",
+  "after": "visible",
+  "raf": 181
+ },
+ {
+  "name": "hidden+set(true)",
+  "throttling": true,
+  "windowVisible": false,
+  "minimized": false,
+  "visibility": "visible",
+  "after": "visible",
+  "raf": 0
+ },
+ {
+  "name": "shown(true)",
+  "throttling": true,
+  "windowVisible": true,
+  "minimized": false,
+  "visibility": "visible",
+  "after": "visible",
+  "raf": 180
+ },
+ {
+  "name": "hidden(true)",
+  "throttling": true,
+  "windowVisible": false,
+  "minimized": false,
+  "visibility": "hidden",
+  "after": "hidden",
+  "raf": 0
+ },
+ {
+  "name": "hidden+set(false)",
+  "throttling": false,
+  "windowVisible": false,
+  "minimized": false,
+  "visibility": "hidden",
+  "after": "hidden",
+  "raf": 181
+ },
+ {
+  "name": "shown(true)-2",
+  "throttling": true,
+  "windowVisible": true,
+  "minimized": false,
+  "visibility": "visible",
+  "after": "visible",
+  "raf": 181
+ },
+ {
+  "name": "minimized(true)",
+  "throttling": true,
+  "windowVisible": false,
+  "minimized": true,
+  "visibility": "hidden",
+  "after": "hidden",
+  "raf": 0
+ },
+ {
+  "name": "minimized+set(false)",
+  "throttling": false,
+  "windowVisible": false,
+  "minimized": true,
+  "visibility": "hidden",
+  "after": "hidden",
+  "raf": 1
+ },
+ {
+  "name": "minimized+set(true)",
+  "throttling": true,
+  "windowVisible": false,
+  "minimized": true,
+  "visibility": "hidden",
+  "after": "hidden",
+  "raf": 1
+ },
+ {
+  "name": "restored(true)",
+  "throttling": true,
+  "windowVisible": true,
+  "minimized": false,
+  "visibility": "visible",
+  "after": "visible",
+  "raf": 181
+ }
+]

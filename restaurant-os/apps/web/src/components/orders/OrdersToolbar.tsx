@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  startTransition,
+  useEffect,
+  useId,
+  useOptimistic,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { emberPointerDown } from "../../ui/press-ember";
 import { RefreshCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -66,6 +74,30 @@ export function OrdersToolbar({
   onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  /*
+   * A ORIGEM ACENDE NO TOQUE; A LISTA VEM NUMA TRANSICAO (04/10/2026).
+   *
+   * Trocar a origem refaz a Central inteira (lista, metricas, detalhe). Feito
+   * de forma sincrona, o toque ficava esperando esse render: 80-240 ms ate o
+   * proximo quadro num Mac Intel emulado (CPU 4x, Retina), com a tela parada.
+   * Agora o segmento muda NA HORA (estado otimista, so este cabecalho
+   * re-renderiza) e a Central vem numa transicao, que o navegador interrompe
+   * para pintar e responder ao proximo toque. O filtro aplicado e o mesmo; so
+   * deixou de travar o clique.
+   */
+  const [shownFilters, showFilters] = useOptimistic(
+    filters,
+    (current: OrdersFilters, next: Partial<OrdersFilters>) => ({
+      ...current,
+      ...next,
+    }),
+  );
+  const changeInTransition = (next: Partial<OrdersFilters>) => {
+    startTransition(() => {
+      showFilters(next);
+      onChange(next);
+    });
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
   const filtersTrigger = useRef<HTMLButtonElement>(null);
@@ -187,10 +219,12 @@ export function OrdersToolbar({
               type="button"
               className="orders-origin-option"
               data-origin={origin.tone}
-              aria-pressed={filters.origin === origin.value}
+              aria-pressed={shownFilters.origin === origin.value}
               onPointerDown={emberPointerDown}
               onClick={() =>
-                onChange({ origin: origin.value as OrdersFilters["origin"] })
+                changeInTransition({
+                  origin: origin.value as OrdersFilters["origin"],
+                })
               }
             >
               {t(origin.key)}

@@ -7,13 +7,18 @@
 
 ## Estado medido em 03/10/2026
 
-**Em uma frase:** as ondas R0, R1+R2, R3 e R4 e o app do Mac estão na `main`, e a produção roda a R4.
-A onda curta **R5 está em andamento** (seção logo abaixo). Fora dela, o que falta depende do dono (seção
-"Com o dono").
+**Em uma frase (atualizado em 04/10, 07:05 UTC):** as ondas R0, R1+R2, R3, R4 e R5 e o app do Mac estão na
+`main` (`ff3bbbf9`) e em produção. O que falta depende do dono (seção "Com o dono"). A frente seguinte é o
+desempenho do app no Mac Intel (branch `perf/desktop-mac-intel`, relatórios em
+`auditoria/desktop-mac-20261004-desempenho/`).
 
-### R5 — fechamento (EM ANDAMENTO, 03/10)
+### R5 — fechamento (NA MAIN E EM PRODUÇÃO, 04/10)
 
-> O orquestrador atualiza esta seção depois do merge. Até lá, nada da R5 está na `main` nem em produção.
+> **Mesclada** como `ff3bbbf9` = PR [#415](https://github.com/LuizDanielOliveira/MaWall/pull/415), em 04/10 às 06:4x UTC.
+> Deploy vigiado até o fim: `storefront` e o painel `MaWall` em **SUCCESS** no `ff3bbbf9` às 07:02:40 UTC; a API
+> e os workers ficaram em `215a0044`, porque a R5 não mexeu neles (SKIPPED, como esperado). `pedir.mawall.com.br/version.json`
+> e o `app-commit` do painel respondem `ff3bbbf9`. Vigia externo re-marcado para `ff3bbbf9` (roster: api `215a0044`,
+> web e menu `ff3bbbf9`; versão `ce3187a2…`, raiz 404). Canário HEALTHY às 06:46 e 07:01.
 
 A verificação final independente ([FECHAMENTO-2026-10-03.md](FECHAMENTO-2026-10-03.md)) deu VERMELHO só
 por defeitos de tela que a galeria final achou. A R5 trata esses defeitos e fecha a dívida de repositório.

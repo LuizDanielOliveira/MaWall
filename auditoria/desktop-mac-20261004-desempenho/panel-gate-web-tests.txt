@@ -1,0 +1,18 @@
+Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 4d ago)
+... (saida completa do node --test omitida)
+  ...
+1..3944
+# tests 3956
+# suites 0
+# pass 3956
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 114266.7093
+
+real	1m58.875s
+user	0m0.045s
+sys	0m0.122s
+tests exit 0

@@ -1,0 +1,84 @@
+{
+ "mode": "rotas",
+ "streaming": "off",
+ "loadMs": 443,
+ "overviewReadyMs": 1265,
+ "sw": {
+  "active": true,
+  "controlled": true
+ },
+ "routes": [
+  {
+   "route": "/app/orders",
+   "readyMs": 171,
+   "frameMs": 223,
+   "loafMs": 116,
+   "loafMax": 65,
+   "newScripts": 29
+  },
+  {
+   "route": "/app/floor",
+   "readyMs": 114,
+   "frameMs": 142,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 17
+  },
+  {
+   "route": "/app/kitchen",
+   "readyMs": 160,
+   "frameMs": 162,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 14
+  },
+  {
+   "route": "/app/cash",
+   "readyMs": 74,
+   "frameMs": 87,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 21
+  },
+  {
+   "route": "/app/menu",
+   "readyMs": 108,
+   "frameMs": 110,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 17
+  },
+  {
+   "route": "/app/inventory",
+   "readyMs": 90,
+   "frameMs": 98,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 3
+  },
+  {
+   "route": "/app/reservations",
+   "readyMs": 85,
+   "frameMs": 86,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 4
+  },
+  {
+   "route": "/app/orders",
+   "readyMs": 22,
+   "frameMs": 34,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 0
+  },
+  {
+   "route": "/app/floor",
+   "readyMs": 48,
+   "frameMs": 73,
+   "loafMs": 0,
+   "loafMax": 0,
+   "newScripts": 0
+  }
+ ]
+}

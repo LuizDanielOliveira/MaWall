@@ -1,0 +1,121 @@
+{
+  "label": "startup-after-win32-4",
+  "platformEmulated": "win32",
+  "scenario": "startup",
+  "electron": "44.4.4",
+  "chrome": "152.0.7977.130",
+  "arch": "x64",
+  "marks": [
+    {
+      "t": 1,
+      "name": "harness-start",
+      "processUptimeMs": 42
+    },
+    {
+      "t": 133,
+      "name": "contents-start-loading",
+      "id": 1
+    },
+    {
+      "t": 137,
+      "name": "contents-start-loading",
+      "id": 2
+    },
+    {
+      "t": 142,
+      "name": "contents-start-loading",
+      "id": 3
+    },
+    {
+      "t": 143,
+      "name": "app-ready"
+    },
+    {
+      "t": 240,
+      "name": "dom-ready",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 243,
+      "name": "dom-ready",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 278,
+      "name": "did-finish-load",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 278,
+      "name": "did-finish-load",
+      "id": 2,
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "t": 279,
+      "name": "window-show"
+    },
+    {
+      "t": 1141,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 1147,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 1152,
+      "name": "contents-destroyed",
+      "id": 3,
+      "url": "mawall-local://desktop/boot.html"
+    },
+    {
+      "t": 1158,
+      "name": "panel-loaded-seen"
+    },
+    {
+      "t": 1158,
+      "name": "boot-gone"
+    },
+    {
+      "t": 3312,
+      "name": "dom-ready",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "t": 3312,
+      "name": "did-finish-load",
+      "id": 1,
+      "url": "https://restaurant-os.up.railway.app/"
+    }
+  ],
+  "counters": {
+    "setBounds": 3,
+    "setBoundsSame": 0,
+    "setVisible": 0,
+    "chromeStateSends": 4,
+    "resizeEvents": 0,
+    "moveEvents": 0
+  },
+  "probes": {},
+  "cpu": {},
+  "resize": null,
+  "panelPaint": {
+    "paints": {},
+    "domContentLoaded": 1015,
+    "load": 1019,
+    "transferKB": 3,
+    "resources": 31
+  },
+  "reloadMs": 605,
+  "throttlingAfterLoad": false,
+  "finishedAtMs": 3313
+}

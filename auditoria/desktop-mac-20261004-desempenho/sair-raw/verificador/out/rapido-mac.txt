@@ -1,0 +1,21 @@
+OK   rapido-mac-1-97ms exit=0 ms=765 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-2-194ms exit=0 ms=852 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-3-291ms exit=0 ms=868 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-4-388ms exit=0 ms=1007 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-5-485ms exit=0 ms=1162 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-6-582ms exit=0 ms=1211 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-7-679ms exit=0 ms=1303 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-8-776ms exit=0 ms=1503 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-9-873ms exit=0 ms=1487 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-10-970ms exit=0 ms=1589 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-11-1067ms exit=0 ms=1737 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-12-1164ms exit=0 ms=1841 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-13-1261ms exit=0 ms=1977 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-14-1358ms exit=0 ms=2021 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-15-1455ms exit=0 ms=2051 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-16-1552ms exit=0 ms=2203 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-17-1649ms exit=0 ms=2257 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-18-96ms exit=0 ms=850 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-19-193ms exit=0 ms=811 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+OK   rapido-mac-20-290ms exit=0 ms=935 exc=0/0 caixa=0(inj 0) rejWarn=0 saida=0 quit=true 2a=null sobra=0/0 hash=7baa34498a16
+FIM vrapid rapido-mac

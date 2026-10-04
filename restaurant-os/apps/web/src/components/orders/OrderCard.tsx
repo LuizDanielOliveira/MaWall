@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { emberPointerDown } from "../../ui/press-ember";
 import type { Order } from "../../lib/api";
@@ -186,7 +187,15 @@ function clockText(
   };
 }
 
-export function OrderCard({
+/*
+ * LINHA MEMORIZADA (04/10/2026). Abrir um pedido, mudar o selo NOVO ou
+ * reler a lista a cada 5-30 s re-renderizava as 24 linhas do turno, mesmo
+ * quando so duas mudavam (a que perde e a que ganha a selecao). Com `memo` e
+ * `onSelect` estavel (recebe o id), a linha so renderiza quando o pedido,
+ * a selecao ou o relogio dela mudam. Medido no Mac Intel emulado: o clique
+ * que abre um pedido renderizava 24-72 linhas por toque.
+ */
+export const OrderCard = memo(function OrderCard({
   order,
   selected,
   now,
@@ -219,7 +228,8 @@ export function OrderCard({
    * linha e o agrupador discordarem sobre o mesmo pedido — em dinheiro.
    */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
-  onSelect: () => void;
+  /** Recebe o id: o chamador passa a MESMA funcao para todas as linhas. */
+  onSelect: (orderId: string) => void;
 }) {
   const { t } = useTranslation();
   const motionRef = useOperationalChangeMotion<HTMLButtonElement>(
@@ -293,7 +303,7 @@ export function OrderCard({
       data-flip-id={order.id}
       data-state={rowState}
       data-selected={selected}
-      onClick={onSelect}
+      onClick={() => onSelect(order.id)}
     >
       <span className="order-row-edge" aria-hidden="true" />
 
@@ -411,4 +421,4 @@ export function OrderCard({
       </span>
     </button>
   );
-}
+});

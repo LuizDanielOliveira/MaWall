@@ -1,0 +1,412 @@
+{
+  "mode": "click",
+  "cpuRate": 4,
+  "view": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 2
+  },
+  "arms": [
+    {
+      "label": "antes-windows",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-before",
+      "ua": "windows",
+      "base": "http://127.0.0.1:63316"
+    },
+    {
+      "label": "depois-windows",
+      "dist": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\claude\\C--Users-Luiz-Documents-GitHub-MaWall\\3af1ba94-91c0-454b-8072-d8dffe519426\\scratchpad\\prova\\dist-after",
+      "ua": "windows",
+      "base": "http://127.0.0.1:60274"
+    }
+  ],
+  "startedAt": "2026-10-04T11:10:56.144Z",
+  "rows": [
+    {
+      "arm": "antes-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 456,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 456,
+          "id": 8496
+        },
+        {
+          "name": "pointerup",
+          "d": 296,
+          "id": 8496
+        },
+        {
+          "name": "click",
+          "d": 296,
+          "id": 8496
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 304,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 104,
+          "id": 5219
+        },
+        {
+          "name": "pointerup",
+          "d": 304,
+          "id": 5219
+        },
+        {
+          "name": "click",
+          "d": 304,
+          "id": 5219
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "antes-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 360,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 360,
+          "id": 2188
+        },
+        {
+          "name": "pointerup",
+          "d": 80,
+          "id": 2188
+        },
+        {
+          "name": "click",
+          "d": 80,
+          "id": 2188
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 192,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 192,
+          "id": 9201
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 9201
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 9201
+        }
+      ],
+      "rep": 0
+    },
+    {
+      "arm": "antes-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 488,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 488,
+          "id": 7758
+        },
+        {
+          "name": "pointerup",
+          "d": 296,
+          "id": 7758
+        },
+        {
+          "name": "click",
+          "d": 296,
+          "id": 7758
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 288,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 88,
+          "id": 7338
+        },
+        {
+          "name": "pointerup",
+          "d": 288,
+          "id": 7338
+        },
+        {
+          "name": "click",
+          "d": 288,
+          "id": 7338
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "antes-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 384,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 384,
+          "id": 7851
+        },
+        {
+          "name": "pointerup",
+          "d": 72,
+          "id": 7851
+        },
+        {
+          "name": "click",
+          "d": 72,
+          "id": 7851
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 216,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 216,
+          "id": 4709
+        },
+        {
+          "name": "pointerup",
+          "d": 64,
+          "id": 4709
+        },
+        {
+          "name": "click",
+          "d": 64,
+          "id": 4709
+        }
+      ],
+      "rep": 1
+    },
+    {
+      "arm": "antes-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 496,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 496,
+          "id": 3407
+        },
+        {
+          "name": "pointerup",
+          "d": 288,
+          "id": 3407
+        },
+        {
+          "name": "click",
+          "d": 288,
+          "id": 3407
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 320,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 48,
+          "id": 2959
+        },
+        {
+          "name": "pointerup",
+          "d": 320,
+          "id": 2959
+        },
+        {
+          "name": "click",
+          "d": 320,
+          "id": 2959
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "antes-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 352,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 352,
+          "id": 3159
+        },
+        {
+          "name": "pointerup",
+          "d": 72,
+          "id": 3159
+        },
+        {
+          "name": "click",
+          "d": 72,
+          "id": 3159
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 288,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 288,
+          "id": 8786
+        },
+        {
+          "name": "pointerup",
+          "d": 72,
+          "id": 8786
+        },
+        {
+          "name": "click",
+          "d": 72,
+          "id": 8786
+        }
+      ],
+      "rep": 2
+    },
+    {
+      "arm": "antes-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 512,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 512,
+          "id": 7620
+        },
+        {
+          "name": "pointerup",
+          "d": 288,
+          "id": 7620
+        },
+        {
+          "name": "click",
+          "d": 288,
+          "id": 7620
+        }
+      ],
+      "rep": 3
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "inicio",
+      "ready": true,
+      "inpMs": 312,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 48,
+          "id": 8735
+        },
+        {
+          "name": "pointerup",
+          "d": 312,
+          "id": 8735
+        },
+        {
+          "name": "click",
+          "d": 312,
+          "id": 8735
+        }
+      ],
+      "rep": 3
+    },
+    {
+      "arm": "antes-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 304,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 304,
+          "id": 3673
+        },
+        {
+          "name": "pointerup",
+          "d": 64,
+          "id": 3673
+        },
+        {
+          "name": "click",
+          "d": 64,
+          "id": 3673
+        }
+      ],
+      "rep": 3
+    },
+    {
+      "arm": "depois-windows",
+      "screen": "salao",
+      "ready": true,
+      "inpMs": 184,
+      "events": [
+        {
+          "name": "pointerdown",
+          "d": 184,
+          "id": 4538
+        },
+        {
+          "name": "pointerup",
+          "d": 56,
+          "id": 4538
+        },
+        {
+          "name": "click",
+          "d": 56,
+          "id": 4538
+        }
+      ],
+      "rep": 3
+    }
+  ],
+  "browser": "Chrome/154.0.8037.95",
+  "finishedAt": "2026-10-04T11:13:26.193Z"
+}
