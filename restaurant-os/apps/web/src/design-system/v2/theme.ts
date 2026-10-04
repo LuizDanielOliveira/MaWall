@@ -166,6 +166,7 @@ type ThemeTransitionState = {
   transition?: ThemeTransition;
   timer?: number;
   animations?: Animation[];
+  stopMotionWatch?: () => void;
 };
 const transitionStates = new WeakMap<Window, ThemeTransitionState>();
 
@@ -185,6 +186,7 @@ function beginThemeChange(env: typeof window): ThemeTransitionState {
   const state = { epoch: (previous?.epoch ?? 0) + 1 };
   // Invalidar primeiro: skipTransition pode terminar a transicao anterior.
   transitionStates.set(env, state);
+  previous?.stopMotionWatch?.();
   cancelThemeAnimations(previous);
   try {
     previous?.transition?.skipTransition?.();
@@ -197,6 +199,8 @@ function beginThemeChange(env: typeof window): ThemeTransitionState {
 
 function finishThemeChange(env: typeof window, state: ThemeTransitionState) {
   if (transitionStates.get(env)?.epoch !== state.epoch) return;
+  state.stopMotionWatch?.();
+  state.stopMotionWatch = undefined;
   const root = env.document.documentElement;
   root.classList.remove(THEME_TRANSITION_CLASS, FADE_CLASS);
   cancelThemeAnimations(state);
@@ -294,9 +298,10 @@ export function setThemePreferenceAnimated(
   const willChange =
     resolveTheme(preference) !== (root.dataset.theme ?? resolveTheme());
   // Sem `matchMedia` nao da para saber a preferencia de movimento: nao anima.
-  const reducedMotion =
-    typeof env.matchMedia !== "function" ||
-    env.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionQuery = typeof env.matchMedia === "function"
+    ? env.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+  const reducedMotion = !motionQuery || motionQuery.matches;
   const doc = env.document as ViewTransitionDocument;
   let applied = false;
   let snapshot = false;
@@ -321,9 +326,27 @@ export function setThemePreferenceAnimated(
       snapshot = true;
       const transition = doc.startViewTransition(update);
       state.transition = transition;
+      const stopForReducedMotion = () => {
+        if (transitionStates.get(env)?.epoch !== state.epoch ||
+            !state.transition || !motionQuery?.matches) return;
+        // CSS animation:none nao cancela WAAPI. A escolha permanece aplicada,
+        // inclusive se o SO mudar antes de a captura antiga chamar update.
+        snapshot = false;
+        update();
+        try { transition.skipTransition?.(); }
+        catch { /* Cancelamento WAAPI e limpeza abaixo independem de skip. */ }
+        cleanup();
+      };
+      motionQuery?.addEventListener("change", stopForReducedMotion);
+      state.stopMotionWatch = () =>
+        motionQuery?.removeEventListener("change", stopForReducedMotion);
       if (typeof transition?.ready?.then === "function") {
         void transition.ready.then(
-          () => animateThemeCircle(env, state, origin),
+          () => {
+            // A preferencia pode mudar durante a captura, antes de change.
+            if (motionQuery?.matches) stopForReducedMotion();
+            else animateThemeCircle(env, state, origin);
+          },
           () => {}, // skip/rejeicao: finished ainda aplica a limpeza com posse
         );
       }
@@ -332,6 +355,7 @@ export function setThemePreferenceAnimated(
       } else {
         state.timer = env.setTimeout(cleanup, 560);
       }
+      stopForReducedMotion(); // cobre mudanca entre a primeira leitura e o listener
       return;
     } catch {
       cleanup();

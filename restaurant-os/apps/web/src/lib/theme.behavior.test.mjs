@@ -35,8 +35,13 @@ function createWindow({ storage = "normal", dark = false, reduced = false } = {}
   const env = dom.window;
   const media = { dark, reduced };
   const listeners = new Set();
+  const motionListeners = new Set();
   env.matchMedia = query => query.includes("reduced-motion")
-    ? { matches: media.reduced, addEventListener() {}, removeEventListener() {} }
+    ? {
+      get matches() { return media.reduced; },
+      addEventListener(type, listener) { if (type === "change") motionListeners.add(listener); },
+      removeEventListener(type, listener) { if (type === "change") motionListeners.delete(listener); },
+    }
     : {
       get matches() { return media.dark; },
       addEventListener(type, listener) { if (type === "change") listeners.add(listener); },
@@ -66,7 +71,11 @@ function createWindow({ storage = "normal", dark = false, reduced = false } = {}
   };
   env.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].cancelled = true; };
   return {
-    dom, env, media, timers,
+    dom, env, media, timers, motionListeners,
+    changeReduced(reduced) {
+      media.reduced = reduced;
+      for (const listener of [...motionListeners]) listener({ matches: reduced });
+    },
     changeSystem(dark) {
       media.dark = dark;
       for (const listener of listeners) listener({ matches: dark });
@@ -262,6 +271,7 @@ for (const power of ["full", "lite"]) {
     assert.equal(view.timers.length, 0, "a animacao nativa nao cria loop/timer auxiliar");
     await act(async () => entries[0].finish());
     assert.equal(animation.cancelled, 1);
+    assert.equal(view.motionListeners.size, 0, "fim remove o listener da preferencia de movimento");
     assert.equal(root.className, "");
     for (const property of ["--ros-vt-x", "--ros-vt-y", "--ros-vt-radius"])
       assert.equal(root.style.getPropertyValue(property), "");
@@ -277,11 +287,13 @@ test("transicao interrompida cancela somente sua animacao e nao ressuscita tema 
   const probe = await view.probe(theme);
   const root = view.env.document.documentElement;
   await act(async () => theme.setThemePreferenceAnimated("dark", { x: 10, y: 20 }));
+  assert.equal(view.motionListeners.size, 1);
   await act(async () => entries[0].update());
   await act(async () => entries[0].present());
   assertTheme(view, theme, "dark", "dark", probe);
   await act(async () => theme.setThemePreferenceAnimated("light", { x: 300, y: 400 }));
   assert.equal(entries[0].skipped, 1);
+  assert.equal(view.motionListeners.size, 1, "interrupcao remove listener antigo antes de observar a nova escolha");
   assert.equal(animations.entries[0].cancelled, 1);
   assert.ok(!root.classList.contains("ros-theme-transition"), "classe nova espera o callback de captura");
   await act(async () => entries[1].update());
@@ -395,6 +407,76 @@ test("sem CSSAnimation enumerada, cleanup espera finished nativo e preserva o re
   assert.equal(animation.cancelled, 0);
   await act(async () => entries[0].finish());
   assert.equal(animation.cancelled, 1);
+  assert.equal(view.env.document.documentElement.className, "");
+});
+
+test("reduced-motion antes de ready impede WAAPI e conserva a escolha antes do callback", async t => {
+  const view = fixture(t, { storage: "blocked-access" });
+  const entries = controlledTransitions(view.env);
+  const animations = controlledAnimations(view.env);
+  const theme = loadTheme();
+  theme.initTheme();
+  const probe = await view.probe(theme);
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  assert.equal(view.motionListeners.size, 1);
+  await act(async () => entries[0].update());
+  // O valor ja mudou, mas o evento change ainda nao foi entregue.
+  view.media.reduced = true;
+  await act(async () => entries[0].present());
+  assertTheme(view, theme, "dark", "dark", probe);
+  assert.equal(animations.entries.length, 0, "ready rele a MQL em vez de usar o boolean do clique");
+  assert.equal(entries[0].skipped, 1);
+  assert.equal(view.motionListeners.size, 0);
+  assert.equal(view.env.document.documentElement.className, "");
+
+  await act(async () => view.changeReduced(false));
+  await act(async () => theme.setThemePreferenceAnimated("light"));
+  assert.equal(view.env.document.documentElement.dataset.theme, "dark", "a captura ainda nao executou update");
+  assert.equal(theme.getThemePreference(), "light", "a escolha desejada ja existe na sessao");
+  await act(async () => view.changeReduced(true));
+  assertTheme(view, theme, "light", "light", probe);
+  assert.equal(entries[1].skipped, 1);
+  assert.equal(view.motionListeners.size, 0);
+  await act(async () => { entries[1].update(); entries[1].present(); });
+  assertTheme(view, theme, "light", "light", probe);
+  assert.equal(animations.entries.length, 0);
+  assert.equal(view.env.document.documentElement.className, "");
+});
+
+test("reduced-motion durante os520ms cancela WAAPI e listener antigo nao interrompe novo epoch", async t => {
+  const view = fixture(t);
+  const entries = controlledTransitions(view.env);
+  const animations = controlledAnimations(view.env);
+  const theme = loadTheme();
+  theme.initTheme();
+  const probe = await view.probe(theme);
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  const oldListener = [...view.motionListeners][0];
+  await act(async () => { entries[0].update(); entries[0].present(); });
+  assert.equal(animations.entries.length, 1);
+  assert.equal(animations.entries[0].cancelled, 0);
+  await act(async () => view.changeReduced(true));
+  assertTheme(view, theme, "dark", "dark", probe);
+  assert.equal(animations.entries[0].cancelled, 1);
+  assert.equal(entries[0].skipped, 1);
+  assert.equal(animations.unrelated.cancelled, 0);
+  assert.equal(view.motionListeners.size, 0);
+  assert.equal(view.env.document.documentElement.className, "");
+
+  await act(async () => view.changeReduced(false));
+  await act(async () => theme.setThemePreferenceAnimated("light"));
+  await act(async () => { entries[1].update(); entries[1].present(); });
+  assert.equal(view.motionListeners.size, 1);
+  view.media.reduced = true;
+  await act(async () => oldListener({ matches: true }));
+  assert.equal(animations.entries[1].cancelled, 0, "listener antigo nao tem posse da nova WAAPI");
+  assert.equal(entries[1].skipped, 0);
+  assert.ok(view.env.document.documentElement.classList.contains("ros-theme-transition"));
+  await act(async () => view.changeReduced(true));
+  assertTheme(view, theme, "light", "light", probe);
+  assert.equal(animations.entries[1].cancelled, 1);
+  assert.equal(entries[1].skipped, 1);
+  assert.equal(view.motionListeners.size, 0);
   assert.equal(view.env.document.documentElement.className, "");
 });
 
