@@ -37,4 +37,4 @@
    o mesmo sinal da planta 2D (`.salon-live-table.is-attention`). Vermelho de
    DEFEITO (`--ros-danger`, lido de `stateHexAttention`), nunca o vermelho da
    marca; um anel em volta, nunca a borda esquerda, que e do estado. */
-.studio-table-marker.is-attention .studio-table-badge:after{content:'';position:absolute;inset:-4px;border:1.5px dashed color-mix(in srgb,var(--table-attention) 72%,transparent);border-radius:11px;pointer-events:none;animation:studio-table-attention 1.8s ease-out infinite}@keyframes studio-table-attention{0%,100%{opacity:1}70%{opacity:.35}}@media(prefers-reduced-motion:reduce){.studio-table-marker.is-attention .studio-table-badge:after{animation:none}}
+.studio-table-marker.is-attention .studio-table-badge:after{content:'';position:absolute;inset:-4px;border:1.5px dashed color-mix(in srgb,var(--table-attention) 72%,transparent);border-radius:11px;pointer-events:none;animation:studio-table-attention 1.8s ease-out 3}@keyframes studio-table-attention{0%,100%{opacity:1}70%{opacity:.35}}@media(prefers-reduced-motion:reduce){.studio-table-marker.is-attention .studio-table-badge:after{animation:none}}

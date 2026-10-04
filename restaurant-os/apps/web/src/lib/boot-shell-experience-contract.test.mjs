@@ -131,4 +131,21 @@ test("modules center owns initial focus and restores it without fighting route n
     appShellSource,
     /setFlyoutOpen\(false\);\s*setModulesOpen\(false\);\s*setUserMenuOpen\(false\);\s*onSectionChange\(section\)/,
   );
+  // Escolhida NA CENTRAL (rodada 3, 04/10/2026): a central some no toque
+  // (`data-leaving`) e fecha de verdade — o `inert` do fundo saindo, caro de
+  // recalcular — na transicao que traz a tela, antes de navegar; o foco vai
+  // ao conteudo quando o `inert` sai, nunca a um no ainda `inert`.
+  assert.match(
+    appShellSource,
+    /setFlyoutOpen\(false\);\s*setModulesLeaving\(true\);\s*setUserMenuOpen\(false\);\s*focusMainAfterModulesRef\.current = true;\s*startTransition\(\(\) => \{\s*setModulesOpen\(false\);\s*setModulesLeaving\(false\);\s*\}\);\s*onSectionChange\(section\)/,
+  );
+  assert.match(
+    appShellSource,
+    /if \(modulesOpen \|\| !focusMainAfterModulesRef\.current\) return;\s*focusMainAfterModulesRef\.current = false;\s*mainRef\.current\?\.focus\(\{ preventScroll: true \}\)/,
+  );
+  assert.match(appShellSource, /data-leaving=\{modulesLeaving \? "true" : undefined\}/);
+  assert.match(
+    shellStyles,
+    /\.ros-nav-v3 \.ros-modules-backdrop\[data-leaving="true"\] \{\s*display: none;/,
+  );
 });

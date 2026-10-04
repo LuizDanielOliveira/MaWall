@@ -624,7 +624,7 @@
   border-radius: inherit;
   content: "";
   pointer-events: none;
-  animation: ros-floor-attention 2.4s ease-in-out infinite;
+  animation: ros-floor-attention 2.4s ease-in-out 3;
 }
 
 .ros-floor-v2.view-heatmap .salon-plan-table {
@@ -2245,7 +2245,7 @@
 .ros-floor-v3 .salon-live-table.is-attention .salon-live-table-halo {
   stroke: rgba(205, 58, 58, 0.5);
   stroke-dasharray: 3 4;
-  animation: salon-live-alert-halo 1.8s ease-out infinite;
+  animation: salon-live-alert-halo 1.8s ease-out 3;
 }
 
 .ros-floor-v3.view-heatmap .salon-live-table-body {
@@ -4614,7 +4614,7 @@
 .ros-floor-v3 .salon-live-table.is-eligible .salon-live-table-halo {
   opacity: 1;
   fill: color-mix(in srgb, var(--ros-brand-action) 22%, transparent);
-  animation: salon-eligible-pulse 1600ms ease-in-out infinite;
+  animation: salon-eligible-pulse 1600ms ease-in-out 3;
 }
 
 @keyframes salon-eligible-pulse {

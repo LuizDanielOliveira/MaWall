@@ -1,5 +1,10 @@
 import {
+  Activity,
+  memo,
+  useCallback,
   useImperativeHandle,
+  useLayoutEffect,
+  useRef,
   useTransition,
   type ReactNode,
   type Ref,
@@ -25,27 +30,146 @@ import {
  * React nem desce neles. A barra apaga no mesmo commit que traz a tela nova,
  * como sempre. Mesma barra, mesmo momento, mesmo `aria-busy`: so saiu o
  * render que ninguem via.
+ *
+ * AS TELAS VISITADAS FICAM MONTADAS (rodada 3, 04/10/2026). Cada secao tem a
+ * propria moldura, e as ultimas visitadas (regra em lib/section-keep-alive.js)
+ * continuam no DOM, ocultas por `<Activity mode="hidden">`. O que isso garante,
+ * e por que:
+ * - OCULTA NAO RODA NADA. O React desmonta os efeitos da tela escondida:
+ *   consultas com intervalo, relogios, tempo real, ouvintes de teclado, o mapa
+ *   de Entregas (que libera o contexto WebGL). Na volta ele os remonta, como
+ *   numa montagem nova — a tela le o cache e revalida o que estiver velho;
+ * - OCULTA NAO RENDERIZA. `CongeladaQuandoOculta` devolve o ultimo render
+ *   enquanto a tela esta escondida: o painel re-renderiza a cada consulta que
+ *   chega, e sem isso cada tela guardada re-renderizaria junto, em segundo
+ *   plano, para ninguem ver. Na volta ela renderiza com as props DE AGORA, na
+ *   mesma transicao da troca — nunca aparece um quadro com dado velho;
+ * - OCULTA NAO E ALCANCAVEL. Sem foco, fora da arvore de acessibilidade e sem
+ *   toque: o conteudo fica com `display: none` (o jeito do React) ou com
+ *   `content-visibility: hidden` (abaixo), e os dois tiram a tela do Tab, do
+ *   leitor de tela e da busca da pagina;
+ * - A MOLDURA ATIVA E A DE SEMPRE: mesma classe, mesmo lugar no DOM, mesma
+ *   animacao de entrada (a escondida perde a animacao e a recebe de volta ao
+ *   reaparecer, como uma montagem nova), mesma barra e mesmo veu.
+ *
+ * POR QUE `content-visibility: hidden` NO LUGAR DO `display: none`. O React
+ * esconde com `display: none !important` no elemento raiz da tela. O Chromium
+ * DESCARTA o estilo e o layout de tudo que fica `display: none`: revelar
+ * recalcularia o estilo de 1.000-2.000 elementos — e o estilo era o maior
+ * pedaco do primeiro quadro (140-200 ms a CPU 4x, lisura-painel.md). Com
+ * `content-visibility: hidden` na moldura o navegador pula a tela do mesmo
+ * jeito (nao pinta, nao faz layout, nao expoe) mas GUARDA o estilo e o layout
+ * calculados, e revelar e quase so pintar. Por isso, logo depois do commit que
+ * esconde (no mesmo quadro, antes de qualquer calculo de estilo), a moldura
+ * tira o `display: none` que o React pos no filho dela e deixa a
+ * `content-visibility` fazer o trabalho. Navegador sem `content-visibility`
+ * (Safari < 18, Firefox < 125) fica com o `display: none` do React.
  */
+
+export type SectionSwapEntry = {
+  /** A secao: chave da moldura. */
+  key: string;
+  /** O render dela. Para as ocultas o valor e ignorado (fica o ultimo). */
+  node: ReactNode;
+};
+
+/** Detectado uma vez: o suporte nao muda com a pagina aberta. */
+const RETAIN_HIDDEN_RENDERING =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("content-visibility", "hidden");
+
+/**
+ * O ultimo render vale enquanto a tela esta oculta. Visivel, so re-renderiza
+ * quando o elemento muda (a barra "carregando" acender nao desce aqui).
+ */
+const CongeladaQuandoOculta = memo(
+  function CongeladaQuandoOculta({
+    children,
+  }: {
+    hidden: boolean;
+    children: ReactNode;
+  }) {
+    return children;
+  },
+  (previous, next) =>
+    next.hidden ||
+    (previous.hidden === next.hidden && previous.children === next.children),
+);
+
 export function SectionSwap({
-  sectionKey,
+  activeKey,
+  sections,
   handleRef,
-  children,
 }: {
-  /** A secao ativa: trocar a chave remonta a tela, como sempre foi. */
-  sectionKey: string;
+  /** A secao ativa. */
+  activeKey: string;
+  /**
+   * A ativa e as guardadas, NA ORDEM DO DOM (a de entrada: reordenar moveria
+   * os nos e jogaria fora o estilo guardado).
+   */
+  sections: readonly SectionSwapEntry[];
   /** Recebe o `startTransition` desta moldura. */
   handleRef: Ref<TransitionStartFunction>;
-  children: ReactNode;
 }) {
   const [pending, start] = useTransition();
   useImperativeHandle(handleRef, () => start, [start]);
-  return (
-    <div
-      key={sectionKey}
-      className={`app-section-swap${pending ? " is-pending" : ""}`}
-      aria-busy={pending}
-    >
-      {children}
-    </div>
-  );
+
+  // As molduras ficam FORA da `<Activity>`: o ref delas sobrevive a tela
+  // oculta (o React solta os refs de dentro de uma tela escondida), e a
+  // marca `data-section-kept` muda no mesmo commit da troca.
+  const frames = useRef(new Map<string, HTMLDivElement>());
+  // Um ref estavel por secao: um ref novo a cada render faria o React soltar
+  // e prender a moldura em todo commit.
+  const frameRefs = useRef(new Map<string, (element: HTMLDivElement | null) => void>());
+  const frameRef = useCallback((key: string) => {
+    let ref = frameRefs.current.get(key);
+    if (!ref) {
+      ref = (element) => {
+        if (element) frames.current.set(key, element);
+        else {
+          frames.current.delete(key);
+          frameRefs.current.delete(key);
+        }
+      };
+      frameRefs.current.set(key, ref);
+    }
+    return ref;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!RETAIN_HIDDEN_RENDERING) return;
+    for (const [key, frame] of frames.current) {
+      if (key === activeKey) continue;
+      for (const child of frame.children) {
+        if (!(child instanceof HTMLElement)) continue;
+        // So o `display: none !important` que o React poe ao esconder: o
+        // estilo proprio da tela (sem `important`) nunca e tocado. Ao revelar,
+        // o React devolve o `display` da prop, como sempre.
+        if (
+          child.style.display === "none" &&
+          child.style.getPropertyPriority("display") === "important"
+        ) {
+          child.style.removeProperty("display");
+        }
+      }
+    }
+  });
+
+  return sections.map(({ key, node }) => {
+    const active = key === activeKey;
+    return (
+      <div
+        key={key}
+        ref={frameRef(key)}
+        className={`app-section-swap${active && pending ? " is-pending" : ""}`}
+        aria-busy={active ? pending : undefined}
+        data-section-kept={active ? undefined : "hidden"}
+      >
+        <Activity mode={active ? "visible" : "hidden"}>
+          <CongeladaQuandoOculta hidden={!active}>{node}</CongeladaQuandoOculta>
+        </Activity>
+      </div>
+    );
+  });
 }

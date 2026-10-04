@@ -49,6 +49,12 @@ import {
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import { SectionSwap } from "../components/layout/SectionSwap";
+import {
+  EMPTY_KEPT_SECTIONS,
+  renderedKeptSections,
+  visitKeptSection,
+  type KeptSections,
+} from "../lib/section-keep-alive";
 import { withLocalePart } from "../i18n";
 import {
   api,
@@ -473,6 +479,44 @@ export function OperationalDashboard() {
   const [activeSection, setActiveSectionState] = useState<AppSection>(
     initialRoute ? initialRoute.section : (fallbackSection ?? "overview"),
   );
+  /*
+   * AS TELAS VISITADAS FICAM MONTADAS E OCULTAS (rodada 3, 04/10/2026): voltar
+   * a Pedidos, Salao, Cozinha ou Entregas revela a tela que ja existe em vez
+   * de remonta-la. Regra (quais, quantas, ordem) em lib/section-keep-alive.js;
+   * o como (efeitos desmontados, foco, leitor de tela) em SectionSwap.tsx.
+   *
+   * O conjunto guardado e DESTA identidade: filial, sessao e autorizacao. Se
+   * qualquer uma muda, nenhuma tela escondida sobrevive — so a ativa segue,
+   * exatamente como antes —, e a proxima visita recomeca a lista do zero.
+   */
+  const keepAliveIdentity = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`;
+  const [keptSections, setKeptSections] = useState<{
+    identity: string;
+    sections: KeptSections;
+  }>(() => ({
+    identity: keepAliveIdentity,
+    sections: visitKeptSection(EMPTY_KEPT_SECTIONS, activeSection),
+  }));
+  const visitSection = useCallback(
+    (from: AppSection, next: AppSection, leavingTableService: boolean) => {
+      setKeptSections((current) => {
+        const sameIdentity = current.identity === keepAliveIdentity;
+        const base = sameIdentity
+          ? current.sections
+          : visitKeptSection(EMPTY_KEPT_SECTIONS, from);
+        // A operacao de mesa aberta (conta, pagamento) nunca fica escondida:
+        // sair dela tira o Salao/Mesas do conjunto, e a volta nasce limpa
+        // como sempre.
+        const sections = visitKeptSection(base, next, {
+          drop: leavingTableService ? [from] : [],
+        });
+        return sameIdentity && sections === current.sections
+          ? current
+          : { identity: keepAliveIdentity, sections };
+      });
+    },
+    [keepAliveIdentity],
+  );
   const [reportedRemoteState, setReportedRemoteState] = useState<{
     section: AppSection;
     state: RemoteDataState;
@@ -640,10 +684,19 @@ export function OperationalDashboard() {
           }),
         );
         setActiveSectionState(section);
+        visitSection(
+          activeSection,
+          section,
+          tableServiceOpen &&
+            section !== activeSection &&
+            (activeSection === "floor" || activeSection === "tables"),
+        );
       });
     },
     [
       activeSection,
+      tableServiceOpen,
+      visitSection,
       sectionAccessContext,
       startSectionTransition,
       visibleSections,
@@ -937,6 +990,13 @@ export function OperationalDashboard() {
           );
         }
         setActiveSectionState(nextSection);
+        visitSection(
+          activeSection,
+          nextSection,
+          tableServiceOpen &&
+            nextSection !== activeSection &&
+            (activeSection === "floor" || activeSection === "tables"),
+        );
         setTableServiceAiDecisionId(null);
         setTableServiceOpen(routeAllowed && route?.entity?.type === "table");
         setIntegrationRoute(
@@ -953,6 +1013,8 @@ export function OperationalDashboard() {
     activeSection,
     fallbackSection,
     startSectionTransition,
+    tableServiceOpen,
+    visitSection,
     visibleSections,
   ]);
 
@@ -2278,9 +2340,25 @@ export function OperationalDashboard() {
         <Suspense
           fallback={<LoadingPanel label={t("overview.loading.area")} />}
         >
-          <SectionSwap handleRef={sectionSwapRef} sectionKey={activeSection}>
-            {renderActiveSection()}
-          </SectionSwap>
+          {/* So a ativa renderiza: as guardadas ficam com o ultimo render
+              delas (SectionSwap), e o `null` aqui e ignorado. */}
+          <SectionSwap
+            handleRef={sectionSwapRef}
+            activeKey={activeSection}
+            sections={renderedKeptSections(
+              keptSections.identity === keepAliveIdentity
+                ? keptSections.sections
+                : EMPTY_KEPT_SECTIONS,
+              activeSection,
+              (section) =>
+                visibleSections.includes(section as AppSection) &&
+                sectionAccessDecision(section as AppSection, sectionAccessContext)
+                  .allowed,
+            ).map((section) => ({
+              key: section,
+              node: section === activeSection ? renderActiveSection() : null,
+            }))}
+          />
         </Suspense>
       </RealtimeAppShell>
 

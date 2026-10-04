@@ -18,6 +18,12 @@ import {
  * `SectionSwap`: a barra acende so nela, e a tela antiga segue intacta ate a
  * nova fazer commit. Este teste segura a tela nova num Suspense para olhar o
  * meio da transicao.
+ *
+ * AS TELAS VISITADAS FICAM MONTADAS (rodada 3, 04/10/2026,
+ * auditoria/desktop-mac-20261004-desempenho/rodada3/A.md). O segundo bloco
+ * prova o que a tela guardada promete: o estado sobrevive, os efeitos param
+ * enquanto ela esta oculta e voltam na revelacao, ela nao re-renderiza
+ * escondida e o conteudo dela nao fica visivel.
  */
 const { SectionSwap } = loadComponent("components/layout/SectionSwap.tsx");
 
@@ -44,13 +50,19 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
     return React.createElement(
       React.Suspense,
       { fallback: React.createElement("p", null, "carregando") },
-      React.createElement(
-        SectionSwap,
-        { handleRef: handle, sectionKey: section },
-        section === "old"
-          ? React.createElement(Old)
-          : React.createElement(Next),
-      ),
+      React.createElement(SectionSwap, {
+        handleRef: handle,
+        activeKey: section,
+        sections: [
+          {
+            key: section,
+            node:
+              section === "old"
+                ? React.createElement(Old)
+                : React.createElement(Next),
+          },
+        ],
+      }),
     );
   }
 
@@ -79,6 +91,117 @@ test("a barra acende na moldura sem re-renderizar a tela que sai, e apaga no com
     assert.match(view.element.textContent, /tela nova/);
     assert.equal(swap().className, "app-section-swap");
     assert.equal(swap().getAttribute("aria-busy"), "false");
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("a tela guardada volta com o estado dela, sem rodar nada nem re-renderizar enquanto oculta", async () => {
+  const log = [];
+  let renders = { a: 0, b: 0 };
+  let bump = () => {};
+  function Screen({ id, tick }) {
+    renders[id] += 1;
+    const [typed, setTyped] = React.useState("");
+    if (id === "a") bump = setTyped;
+    React.useEffect(() => {
+      log.push(`efeito ${id} on`);
+      // Um intervalo de verdade: oculta, a tela nao pode continuar consultando.
+      const timer = setInterval(() => log.push(`tique ${id}`), 1);
+      return () => {
+        clearInterval(timer);
+        log.push(`efeito ${id} off`);
+      };
+    }, [id]);
+    return React.createElement(
+      "section",
+      { "data-screen": id },
+      `tela ${id} ${typed} t${tick}`,
+      React.createElement("button", { type: "button" }, `botao ${id}`),
+    );
+  }
+  const handle = { current: null };
+  let goTo = () => {};
+  let setTick = () => {};
+  function Host() {
+    const [state, setState] = React.useState({ active: "a", kept: ["a"] });
+    const [tick, setTickState] = React.useState(0);
+    setTick = setTickState;
+    goTo = (next) =>
+      setState((current) => ({
+        active: next,
+        kept: current.kept.includes(next) ? current.kept : [...current.kept, next],
+      }));
+    return React.createElement(SectionSwap, {
+      handleRef: handle,
+      activeKey: state.active,
+      sections: state.kept.map((key) => ({
+        key,
+        node:
+          key === state.active
+            ? React.createElement(Screen, { id: key, tick })
+            : null,
+      })),
+    });
+  }
+
+  const view = await mount(Host);
+  try {
+    const frame = (id) =>
+      view.element.querySelector(`[data-screen="${id}"]`)?.parentElement ?? null;
+    await act(async () => bump("rascunho"));
+    assert.match(view.element.textContent, /tela a rascunho t0/);
+
+    await act(async () => handle.current(() => goTo("b")));
+    await flush();
+    const frames = [...view.element.querySelectorAll(".app-section-swap")];
+    assert.equal(frames.length, 2, "a tela A continua no DOM, guardada");
+    assert.equal(frame("a").getAttribute("data-section-kept"), "hidden");
+    assert.equal(frame("b").getAttribute("data-section-kept"), null);
+    assert.equal(frame("a").getAttribute("aria-busy"), null);
+    // Oculta: sem `content-visibility` no jsdom, fica o `display: none` do React.
+    assert.equal(
+      view.element.querySelector('[data-screen="a"]').style.display,
+      "none",
+      "o conteudo da tela guardada nao aparece",
+    );
+    assert.ok(log.includes("efeito a off"), "oculta, a tela desmonta os efeitos");
+
+    const rendersOfA = renders.a;
+    const ticksBefore = log.filter((line) => line === "tique a").length;
+    await act(async () => setTick(1));
+    await new Promise((done) => setTimeout(done, 20));
+    await flush();
+    assert.equal(renders.a, rendersOfA, "oculta, a tela nao re-renderiza quando o painel re-renderiza");
+    assert.equal(
+      log.filter((line) => line === "tique a").length,
+      ticksBefore,
+      "oculta, o intervalo da tela parou",
+    );
+
+    log.length = 0;
+    await act(async () => handle.current(() => goTo("a")));
+    await flush();
+    assert.equal(
+      [...view.element.querySelectorAll(".app-section-swap")].length,
+      2,
+      "voltar nao remonta nada: as duas molduras sao as mesmas",
+    );
+    assert.match(
+      view.element.querySelector('[data-screen="a"]').textContent,
+      /tela a rascunho t1/,
+      "a volta traz o estado guardado E as props de agora",
+    );
+    assert.equal(view.element.querySelector('[data-screen="a"]').style.display, "");
+    assert.equal(frame("a").getAttribute("data-section-kept"), null);
+    assert.equal(frame("b").getAttribute("data-section-kept"), "hidden");
+    assert.ok(log.includes("efeito a on"), "revelada, a tela remonta os efeitos");
+    assert.ok(log.includes("efeito b off"), "e a que saiu desmonta os dela");
+    // Mesma ordem no DOM de antes: voltar nao move a moldura.
+    assert.deepEqual(
+      [...view.element.querySelectorAll("[data-screen]")].map((node) => node.dataset.screen),
+      ["a", "b"],
+    );
   } finally {
     await view.unmount();
   }

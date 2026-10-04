@@ -187,6 +187,17 @@ export interface MapboxMarker {
 
 export interface MapboxGL {
   accessToken: string;
+  /**
+   * `mapboxgl.supported` — o pacote @mapbox/mapbox-gl-supported embutido no
+   * GL JS. Lido na FONTE da 3.9.0 (mapbox-gl-dev.js e o minificado, os dois
+   * iguais): o `_setupPainter` do Map pede o contexto com
+   * `extend({}, supported.webGLContextAttributes, { failIfMajorPerformanceCaveat,
+   * preserveDrawingBuffer, antialias })`. Nesta versao NAO existe opcao do Map
+   * para `powerPreference` (nem para `pixelRatio`: o canvas segue
+   * `window.devicePixelRatio`), e `contextCreateOptions` vai para o Painter,
+   * nao para `getContext`. Este objeto e o unico caminho documentavel.
+   */
+  supported?: { webGLContextAttributes?: WebGLContextAttributes };
   Map: new (options: MapboxMapOptions) => MapboxMap;
   Marker: new (options?: MapboxMarkerOptions) => MapboxMarker;
   LngLatBounds: new (sw?: LngLatLike, ne?: LngLatLike) => MapboxLngLatBounds;
@@ -201,6 +212,38 @@ const STYLESHEET_HREF = `https://api.mapbox.com/mapbox-gl-js/v${MAPBOX_GL_VERSIO
 const STYLESHEET_MARK = "data-mapbox-gl";
 
 let cachedLoad: Promise<MapboxGL> | null = null;
+
+/**
+ * O MAPA NA GPU DEDICADA DO MAC (04/10/2026).
+ *
+ * O QUE O DONO VIU. MacBook Pro 16" (2019, Intel), Brave: o brave://gpu dava
+ * a Intel UHD 630 como ATIVA e a Radeon Pro 5500M inativa; ao arrastar o mapa
+ * a UHD ia a 93-95%, e parado a carga aparecia na Radeon — ela e quem liga a
+ * tela, e cada quadro desenhado na integrada era copiado para a dedicada.
+ *
+ * O QUE O CHROMIUM FAZ (lido na fonte: gpu_finch_features.cc,
+ * `kEGLDualGPURendering`, LIGADO por padrao no Mac): um contexto WebGL que
+ * pede `powerPreference: "high-performance"` e criado na GPU de alto
+ * desempenho, enquanto o resto da pagina segue na de baixo consumo. Num Mac
+ * de uma GPU so (chip Apple, MacBook Air) o pedido nao muda nada.
+ *
+ * POR QUE SO NO MAC. No Windows o Chromium nao troca de GPU pelo pedido do
+ * contexto (quem escolhe e o sistema, por aplicativo), e o Windows do dono ja
+ * e liso. `navigator.platform` e a mesma regua do `main.tsx`.
+ *
+ * Escreve no objeto compartilhado do GL JS (ver `supported` na interface):
+ * vale para todo Map criado depois, inclusive o minimapa do endereco.
+ */
+export function preferHighPerformanceGpuOnMac(
+  gl: Pick<MapboxGL, "supported">,
+  platform: string = typeof navigator === "undefined" ? "" : navigator.platform,
+): boolean {
+  if (!/^Mac/.test(platform)) return false;
+  const attributes = gl.supported?.webGLContextAttributes;
+  if (!attributes) return false;
+  attributes.powerPreference = "high-performance";
+  return true;
+}
 
 function ensureStylesheet(): void {
   if (document.querySelector(`link[${STYLESHEET_MARK}]`)) return;
@@ -227,6 +270,7 @@ export function loadMapboxGl(token: string): Promise<MapboxGL> {
   const existing = win.mapboxgl;
   if (existing?.Map) {
     existing.accessToken = token;
+    preferHighPerformanceGpuOnMac(existing);
     return Promise.resolve(existing);
   }
   if (cachedLoad) return cachedLoad;
@@ -245,6 +289,7 @@ export function loadMapboxGl(token: string): Promise<MapboxGL> {
       const gl = (window as MapboxWindow).mapboxgl;
       if (gl?.Map) {
         gl.accessToken = token;
+        preferHighPerformanceGpuOnMac(gl);
         resolve(gl);
       } else {
         fail("Mapbox GL script loaded without the mapboxgl namespace.");

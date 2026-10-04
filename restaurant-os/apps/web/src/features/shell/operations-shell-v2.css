@@ -336,7 +336,10 @@
   border-radius: 999px;
   background: var(--ros-positive);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-positive) 18%, transparent);
-  animation: ros-live-pulse 2s ease-in-out infinite;
+  /* Um pulso ao aparecer, e aceso depois (04/10/2026): um ponto que pulsa
+     para sempre mantem o compositor desenhando sem parar — e na casca ele
+     recompoe os vidros da barra e do trilho a cada quadro. */
+  animation: ros-live-pulse 2s ease-in-out 1;
 }
 
 .ros-operations-shell .ros-operation-context .ros-live-dot {
@@ -2208,6 +2211,13 @@
   z-index: 110;
 }
 
+/* Modulo escolhido: a central some no toque, e o fechamento (o `inert` do
+   fundo saindo, caro de recalcular) vem com a tela nova (AppShell,
+   `selectSection`, rodada 3). */
+.ros-nav-v3 .ros-modules-backdrop[data-leaving="true"] {
+  display: none;
+}
+
 .ros-nav-v3 .ros-modules {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -2839,4 +2849,28 @@
   inset: 0;
   z-index: 2147483647;
   content: "";
+}
+
+/*
+ * A TELA GUARDADA (rodada 3, 04/10/2026; components/layout/SectionSwap.tsx).
+ * As ultimas telas visitadas continuam no DOM, ocultas, para a volta ser so
+ * revelar. A moldura delas:
+ * - sai do fluxo (`position: absolute`, altura zero pela contencao): a tela
+ *   ativa ocupa o mesmo lugar, com a mesma geometria, como se fosse a unica;
+ * - `content-visibility: hidden`: o navegador nao pinta, nao faz layout e nao
+ *   expoe o conteudo (fora do Tab, do leitor de tela e da busca), mas GUARDA o
+ *   estilo e o layout ja calculados. O `display: none` do React descartaria os
+ *   dois, e revelar recalcularia o estilo da tela inteira (140-200 ms a CPU 4x
+ *   no Mac Intel emulado);
+ * - sem a animacao de entrada: tirar o `animation` aqui e devolve-lo ao
+ *   revelar faz a entrada tocar de novo, como numa montagem nova.
+ * Nenhuma propriedade HERDADA muda (nada de `visibility`, `pointer-events`
+ * ou `inert`): mudar uma delas recalcularia o estilo de cada elemento da tela
+ * ao esconder e ao revelar, que e exatamente o custo que isto evita.
+ */
+.ros-operations-shell .app-section-swap[data-section-kept="hidden"] {
+  position: absolute;
+  inset: 0 0 auto;
+  content-visibility: hidden;
+  animation: none;
 }

@@ -348,7 +348,7 @@
   height: 9px;
   border-radius: 50%;
   background: var(--ros-success);
-  animation: salon-blip 2.2s ease-in-out infinite;
+  animation: salon-blip 2.2s ease-in-out 3;
 }
 .salon-occ {
   display: flex;
@@ -444,7 +444,7 @@
   position: absolute;
   inset: 0;
   border-radius: 16px;
-  animation: salon-attn 1.9s ease-out infinite;
+  animation: salon-attn 1.9s ease-out 3;
   pointer-events: none;
 }
 
@@ -826,7 +826,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--ros-surface-raised);
-  animation: salon-livepulse 1.6s ease-in-out infinite;
+  animation: salon-livepulse 1.6s ease-in-out 3;
 }
 .salon-hero-badges {
   display: inline-flex;
@@ -870,7 +870,7 @@
   background: rgba(255, 255, 255, 0.16);
   display: grid;
   place-items: center;
-  animation: salon-livepulse 2.6s ease-in-out infinite;
+  animation: salon-livepulse 2.6s ease-in-out 3;
 }
 .salon-hero-insight p {
   margin: 0;
@@ -1021,7 +1021,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--ros-success);
-  animation: salon-livepulse 1.6s ease-in-out infinite;
+  animation: salon-livepulse 1.6s ease-in-out 3;
 }
 .salon-priority-counts {
   display: flex;

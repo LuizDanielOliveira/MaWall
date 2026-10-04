@@ -180,7 +180,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .floor-editor-v2.is-editor .editor-shell-status.is-dirty i {
-    animation: editor-shell-pulse 1.6s ease-in-out infinite;
+    animation: editor-shell-pulse 1.6s ease-in-out 3;
   }
 }
 

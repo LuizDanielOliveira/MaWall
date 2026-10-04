@@ -1022,6 +1022,19 @@ const ptBRSettings = {
         slate: "Ardósia",
       },
     },
+    // Modo leve (rodada 3, 04/10/2026): escolha DESTE aparelho, aplica na
+    // hora. Cada texto cabe em 2 linhas a 360 px.
+    powerMode: {
+      kicker: "Este aparelho",
+      title: "Modo leve",
+      subtitle:
+        "Menos efeitos, mais fluidez. No automático, liga sozinho no Mac.",
+      auto: "Automático",
+      on: "Ligado",
+      off: "Desligado",
+      stateOn: "Agora ligado neste aparelho.",
+      stateOff: "Agora desligado neste aparelho.",
+    },
     personalSecurityTab: "Minha segurança",
     subscriptionTab: "Plano e uso",
     applied: "Configuração aplicada à operação.",

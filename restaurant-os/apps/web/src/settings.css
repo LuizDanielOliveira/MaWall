@@ -600,6 +600,57 @@
   flex-wrap: wrap;
 }
 
+/* ===== Modo leve (escolha DESTE aparelho; lib/power-mode.js) =====
+   Fica abaixo da cor do sistema, na mesma aba. Tres opcoes de radio nativo
+   (setas do teclado e leitor de tela de graca), com alvo de 44 px. */
+.pz-stack {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.pz-power-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pz-power-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-weight: 650;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.pz-power-option.is-active {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.pz-power-option input {
+  margin: 0;
+  accent-color: var(--ros-brand-action);
+}
+
+.pz-power-option:focus-within {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.pz-power-state {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+
 /* OS RESULTADOS DA SINAPSE (Entregas V3 8.8), a secao do painel da Sinapse
    que chega no toque em "Ver os resultados". As regras moram aqui, e nao numa
    folha do chunk dela: um arquivo de estilo a mais no build pesa na abertura
