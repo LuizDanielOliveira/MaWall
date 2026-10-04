@@ -72,7 +72,7 @@ export function deliveryPalette(): DeliveryPalette {
   const sheets = root ? Array.from(document.styleSheets) : [];
   const revision = root && host ? JSON.stringify([
     paletteInlineStyle(root), paletteInlineStyle(host), host === root ? "" : host.className,
-    Array.from(root.classList).filter((name) => !/^ros-theme-(transition|fading)$/.test(name)).join(" "),
+    Array.from(root.classList).filter((name) => !/^ros-theme-(transition|freeze|fading)$/.test(name)).join(" "),
     root.getAttribute("data-ros-power") ?? "",
     ...sheets.map((sheet) => `${sheet.disabled}:${sheet.media?.mediaText ?? ""}`),
   ]) : "";

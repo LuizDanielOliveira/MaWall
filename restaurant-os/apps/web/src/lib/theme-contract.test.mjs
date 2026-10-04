@@ -158,11 +158,14 @@ test("premium theme switch: 520ms circle and receding snapshot without a full-sc
     /html\.ros-theme-fading,\s*html\.ros-theme-fading body,\s*html\.ros-theme-fading #root,\s*html\.ros-theme-fading \.ros-operations-shell \.app-topbar\s*\{/,
   );
   const cssRules = themeTransition.replace(/\/\*[\s\S]*?\*\//g, "");
-  // A unica regra universal apenas impede interpolacoes no tema novo enquanto
-  // os snapshots animam. Nenhum fade universal nem animation:none em filhos.
-  const snapshotFreeze = /html\.ros-theme-transition\s+\*\s*\{\s*transition:\s*none\s*!important;\s*\}/g;
-  assert.equal([...cssRules.matchAll(snapshotFreeze)].length, 1);
-  assert.doesNotMatch(cssRules.replace(snapshotFreeze, ""), /\*/);
+  // Freeze nativo e fallback sao regras separadas: o seletor novo nao pode
+  // invalidar a regra de navegadores antigos numa lista de seletores comum.
+  const typedFreeze = /html:active-view-transition-type\(ros-theme\)\s+\*\s*\{\s*transition:\s*none\s*!important;\s*\}/g;
+  const fallbackFreeze = /html\.ros-theme-freeze\s+\*\s*\{\s*transition:\s*none\s*!important;\s*\}/g;
+  assert.equal([...cssRules.matchAll(typedFreeze)].length, 1);
+  assert.equal([...cssRules.matchAll(fallbackFreeze)].length, 1);
+  assert.doesNotMatch(cssRules, /html\.ros-theme-transition\s+\*/);
+  assert.doesNotMatch(cssRules.replace(typedFreeze, "").replace(fallbackFreeze, ""), /\*/);
   assert.doesNotMatch(cssRules, /transition:[^;]*(?:[,\n]\s*color\s|border-color)/);
   // Reduced motion desliga os dois caminhos.
   const reduced = themeTransition.slice(

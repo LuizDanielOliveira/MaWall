@@ -54,6 +54,24 @@ test('fallback da raiz tambem ignora somente a classe temporaria de snapshot', t
   assert.equal(f.reads(), 2);
 });
 
+test('freeze temporario preserva os caches dos dois temas e classes reais ainda invalidam', t => {
+  const f = fixture(t), root = f.document.documentElement;
+  const light = deliveryPalette();
+  root.dataset.theme = 'dark'; const dark = deliveryPalette();
+  root.classList.add('ros-theme-transition', 'ros-theme-freeze');
+  assert.equal(deliveryPalette(), dark);
+  root.dataset.theme = 'light';
+  assert.equal(deliveryPalette(), light);
+  root.classList.remove('ros-theme-transition', 'ros-theme-freeze');
+  assert.equal(deliveryPalette(), light);
+  root.dataset.theme = 'dark';
+  assert.equal(deliveryPalette(), dark);
+  assert.equal(f.reads(), 2, 'entrada e limpeza do freeze nao resolvem os tokens novamente');
+  root.classList.add('ros-theme-freeze-custom');
+  assert.notEqual(deliveryPalette(), dark, 'a exclusao da assinatura exige o nome temporario exato');
+  assert.equal(f.reads(), 3);
+});
+
 test('tokens inline e folhas novas invalidam os dois temas sem usar cores antigas', t => {
   const f = fixture(t), root = f.document.documentElement;
   const original = deliveryPalette();

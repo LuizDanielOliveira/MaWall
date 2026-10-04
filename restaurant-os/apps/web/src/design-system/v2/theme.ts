@@ -151,6 +151,9 @@ function applyPreference(preference: ThemePreference, env: typeof window) {
  * ------------------------------------------------------------------------- */
 
 const FADE_CLASS = "ros-theme-fading";
+const FREEZE_CLASS = "ros-theme-freeze";
+const THEME_TRANSITION_TYPE = "ros-theme";
+const TYPED_THEME_SELECTOR = ":active-view-transition-type(ros-theme)";
 const FADE_DURATION_MS = 260;
 const CIRCLE_DURATION_MS = 520;
 const THEME_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -159,6 +162,7 @@ type ThemeTransition = {
   ready?: Promise<unknown>;
   finished?: Promise<unknown>;
   skipTransition?: () => void;
+  types?: { add: (type: string) => unknown };
 };
 
 type ThemeTransitionState = {
@@ -193,7 +197,7 @@ function beginThemeChange(env: typeof window): ThemeTransitionState {
   } catch { /* A escolha nova continua mesmo se a API de cancelamento falhar. */ }
   if (previous?.timer !== undefined) env.clearTimeout(previous.timer);
   const root = env.document.documentElement;
-  root.classList.remove(THEME_TRANSITION_CLASS, FADE_CLASS);
+  root.classList.remove(THEME_TRANSITION_CLASS, FREEZE_CLASS, FADE_CLASS);
   return state;
 }
 
@@ -202,11 +206,29 @@ function finishThemeChange(env: typeof window, state: ThemeTransitionState) {
   state.stopMotionWatch?.();
   state.stopMotionWatch = undefined;
   const root = env.document.documentElement;
-  root.classList.remove(THEME_TRANSITION_CLASS, FADE_CLASS);
+  root.classList.remove(THEME_TRANSITION_CLASS, FREEZE_CLASS, FADE_CLASS);
   cancelThemeAnimations(state);
   if (state.timer !== undefined) env.clearTimeout(state.timer);
   state.timer = undefined;
   state.transition = undefined;
+}
+
+function freezeThemeDescendants(env: typeof window, state: ThemeTransitionState) {
+  const root = env.document.documentElement;
+  try {
+    const types = state.transition?.types;
+    if (typeof env.CSS?.supports === "function" &&
+        env.CSS.supports(`selector(${TYPED_THEME_SELECTOR})`) &&
+        typeof types?.add === "function") {
+      // Somente depois da captura antiga. A UA retira o tipo ativo junto com
+      // os snapshots; finished continua sendo dono da limpeza visual/WAAPI.
+      types.add(THEME_TRANSITION_TYPE);
+      // update tambem roda em uma VT pulada. Setlike mutavel nao prova que
+      // esta transicao ainda e a ativa; o fallback protege a estampa nesse caso.
+      if (root.matches(TYPED_THEME_SELECTOR)) return;
+    }
+  } catch { /* API/seletor parcial: manter o freeze local de compatibilidade. */ }
+  root.classList.add(FREEZE_CLASS);
 }
 
 function animateThemeCircle(
@@ -310,7 +332,10 @@ export function setThemePreferenceAnimated(
     applied = true;
     // Acoplar a classe a mesma invalidacao que aplica os tokens, depois da
     // captura antiga. A preparacao nao altera estilo de nenhum descendente.
-    if (snapshot) root.classList.add(THEME_TRANSITION_CLASS);
+    if (snapshot) {
+      root.classList.add(THEME_TRANSITION_CLASS);
+      freezeThemeDescendants(env, state);
+    }
     stamp(preference, env);
     env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
   };
