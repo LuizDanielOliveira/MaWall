@@ -4,7 +4,8 @@ import { studioT } from '../../i18n/studio-copy';
 import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { StudioRetainedCanvas } from './StudioRetainedCanvas';
-import { AdaptiveDpr, Html, OrbitControls } from '@react-three/drei';
+import { Html, OrbitControls } from '@react-three/drei';
+import { StudioAdaptiveDpr } from './StudioAdaptiveDpr';
 import { StudioLabelLayer } from './StudioLabelLayer';
 import { useStudioLabelVisibility, type StudioLabelAnchor } from './studio-label-context';
 import { estimateLabelWidth, stationLabelLift, tableLabelLift } from './studio-label-layout';
@@ -65,6 +66,8 @@ function subscribeStudioLite(onChange: () => void) {
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ros-power'] });
   return () => observer.disconnect();
 }
+
+const STUDIO_FULL_DPR: [number, number] = [1, 1.5];
 
 export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
 /**
@@ -375,6 +378,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   const { onRendererUnavailable } = props;
   const markUnavailable = useCallback(() => setRendererFailed(true), []);
   const lite = useSyncExternalStore(subscribeStudioLite, readStudioLite, () => false);
+  const dpr = lite ? 1 : STUDIO_FULL_DPR;
   // DPR muda no renderer existente; a factory de contexto mantem sua identidade.
   const [rendererLiteAtMount] = useState(readStudioLite);
   const rendererFactory = useMemo(() => {
@@ -442,17 +446,17 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   // deps, roda a cada render) reescreve de volta, ligando needsUpdate e
   // redesenhando o mapa de sombra inteiro. "percentage" e o mesmo
   // PCFShadowMap: os dois lados concordam e o StudioShadowCache passa a valer.
-  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><StudioRetainedCanvas orthographic frameloop="demand" shadows="percentage" dpr={lite ? 1 : [1, 1.5]} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
+  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><StudioRetainedCanvas orthographic frameloop="demand" shadows="percentage" dpr={dpr} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
     <StudioSurfaceLibrary>
     {/* NITIDEZ NO REPOUSO, FLUIDEZ NO MOVIMENTO.
       Arrastar a camera obriga um quadro novo a cada evento de ponteiro, e o
       quadro do salao e caro: 713 chamadas de desenho, medidas no showroom em
       09/09/2026. Numa tela de alta densidade ainda se multiplica por dpr 1,5 —
       2,25x os pixels. `regress` avisa o fiber que a camera esta em movimento e
-      o AdaptiveDpr baixa a resolucao ENQUANTO isso; 180 ms depois de a mao
+      o StudioAdaptiveDpr baixa a resolucao ENQUANTO isso; 180 ms depois de a mao
       parar, ela volta ao maximo. O piso de .55 e o meio-termo que segura a
       leitura dos rotulos das mesas mesmo no pior caso. */}
-    <AdaptiveDpr />
+    <StudioAdaptiveDpr dpr={dpr} />
     <RendererLifecycle onUnavailable={markUnavailable} />
     <StudioShadowCache layout={props.document} room={props.room} occupancy={props.arcade.guests} trips={props.arcade.trips} editing={props.editing} assets={props.assets} />
     <StudioMaterialLighting theme={theme} />

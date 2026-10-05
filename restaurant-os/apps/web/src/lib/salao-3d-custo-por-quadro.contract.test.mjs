@@ -86,17 +86,19 @@ test("arrastar a camera baixa a resolucao, e soltar devolve a nitidez", () => {
   assert.match(cena, /<OrbitControls[^>]*\smakeDefault regress\b/, "OrbitControls precisa avisar o movimento");
   assert.match(
     cena,
-    /<Canvas[^>]*performance=\{\{ min: \.55, debounce: 180 \}\}/,
+    /<StudioRetainedCanvas[^>]*performance=\{\{ min: \.55, debounce: 180 \}\}/,
     "piso de resolucao e tempo de volta ao maximo",
   );
-  assert.match(cena, /<AdaptiveDpr \/>/, "quem aplica a resolucao adaptativa");
+  assert.match(cena, /<StudioAdaptiveDpr dpr=\{dpr\} \/>/, "quem aplica a resolucao adaptativa");
   // E o teto de resolucao no repouso nao pode cair junto: nitidez parada e o
   // outro lado do trato. A excecao e o modo leve (04/10/2026, Mac com GPU
   // integrada): 1x, e sem MSAA — a GPU fraca com Retina e o gargalo.
-  assert.match(cena, /dpr=\{lite \? 1 : \[1, 1\.5\]\}/);
+  assert.match(cena, /const STUDIO_FULL_DPR: \[number, number\] = \[1, 1\.5\]/);
+  assert.match(cena, /const dpr = lite \? 1 : STUDIO_FULL_DPR/);
+  assert.match(cena, /<StudioRetainedCanvas[^>]*dpr=\{dpr\}/);
   assert.match(
     cena,
-    /const factory = lite \? \(defaults: StudioRendererDefaults\) => base\(\{ \.\.\.defaults, antialias: false \}\) : base;/,
+    /const factory = rendererLiteAtMount \? \(defaults: StudioRendererDefaults\) => base\(\{ \.\.\.defaults, antialias: false \}\) : base;/,
   );
 });
 

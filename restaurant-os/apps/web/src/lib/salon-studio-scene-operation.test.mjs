@@ -72,6 +72,7 @@ test('actual Scene intercepts factory failures outside Fiber boundaries, unmount
     ...modules,
     './StudioRetainedCanvas': { StudioRetainedCanvas: props => { React.useEffect(() => { mounted++; pending = props.gl({ canvas: dom.window.document.createElement('canvas') }); return () => cleaned++; }, []); return null; } },
     '@react-three/fiber': { useThree: noop },
+    './StudioAdaptiveDpr': { StudioAdaptiveDpr: noop },
     '@react-three/drei': { Html: noop, OrbitControls: noop },
     './studio-status': await load('studio-status.ts'),
     '../../lib/retryable-lazy': { retryableLazyComponent: () => noop },
@@ -158,7 +159,8 @@ test('a cena passa as ancoras da sala: a captura do dono para de repetir a mesma
     // a arvore morre antes da camada de rotulos e o teste nao ve nada.
     './StudioRetainedCanvas': { StudioRetainedCanvas: props => props.children },
     '@react-three/fiber': { useThree: selector => selector ? selector(estado) : estado },
-    '@react-three/drei': { AdaptiveDpr: noop, Html: noop, OrbitControls: noop },
+    './StudioAdaptiveDpr': { StudioAdaptiveDpr: noop },
+    '@react-three/drei': { Html: noop, OrbitControls: noop },
     './StudioSurfaceMaterial': { StudioSurfaceLibrary: props => props.children },
     // A camada nao desenha nada: ela so conta quais rotulos a cena reservou.
     './StudioLabelLayer': { StudioLabelLayer: props => { ancorasDeRotulo = props.anchors; return null; } },

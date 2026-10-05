@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
  * codigo pedia esse tipo em dois lugares. O three avisa e rebaixa para
  * PCFShadowMap dentro do render; o `configure()` do react-three-fiber e um
  * layout effect SEM lista de dependencias, entao ele reescreve o tipo pedido a
- * cada render do <Canvas>; a comparacao `oldType !== gl.shadowMap.type` liga
+ * cada render do <StudioRetainedCanvas>; a comparacao `oldType !== gl.shadowMap.type` liga
  * `needsUpdate`, e o mapa de 2048x2048 e redesenhado inteiro — anulando o
  * StudioShadowCache desde o primeiro quadro.
  *
@@ -29,7 +29,7 @@ const mapa = join(lib, "..", "components", "floor-map");
 
 /*
  * O contrato le CODIGO, nunca prosa. Um comentario que explica o laço da sombra
- * cita "PCFSoftShadowMap" e "<Canvas>" — e o teste ficaria vermelho por causa da
+ * cita "PCFSoftShadowMap" e "<StudioRetainedCanvas>" — e o teste ficaria vermelho por causa da
  * propria explicacao que existe para impedir a regressao. Blocos /* ... *\/ e
  * linhas iniciadas por // saem antes de qualquer asserção estrutural.
  */
@@ -50,15 +50,15 @@ const tema = ler("studio-theme.ts");
 const poca = ler("StudioOccupancyGlow.tsx");
 
 test("os dois lados pedem o MESMO tipo de mapa de sombra que o three usa", () => {
-  // 1. O <Canvas>: `shadows` booleano vira PCFSoftShadowMap dentro do fiber.
+  // 1. O <StudioRetainedCanvas>: `shadows` booleano vira PCFSoftShadowMap dentro do fiber.
   assert.match(
     cena,
-    /<Canvas[^>]*\sshadows="percentage"/,
-    'o <Canvas> tem de pedir shadows="percentage" (PCFShadowMap), nunca o booleano',
+    /<StudioRetainedCanvas[^>]*\sshadows="percentage"/,
+    'o <StudioRetainedCanvas> tem de pedir shadows="percentage" (PCFShadowMap), nunca o booleano',
   );
   assert.doesNotMatch(
     cena,
-    /<Canvas[^>]*\sshadows(\s|\/?>)/,
+    /<StudioRetainedCanvas[^>]*\sshadows(\s|\/?>)/,
     "shadows sem valor volta a pedir o tipo que o three rebaixa a cada quadro",
   );
 
@@ -80,7 +80,7 @@ test("o arcade devolve identidade estavel, senao o memo() da cena nao vale nada"
   assert.match(
     arcade,
     /return useMemo\(\(\) => \(\{ guests, trips, finishTrip, reducedMotion \}\), \[guests, trips, finishTrip, reducedMotion\]\);/,
-    "um literal novo a cada render derruba o memo() e faz o <Canvas> renderizar por nada",
+    "um literal novo a cada render derruba o memo() e faz o <StudioRetainedCanvas> renderizar por nada",
   );
 });
 
@@ -172,19 +172,19 @@ test("so mesa com gente acende, e nunca no modo de edicao", () => {
 });
 
 test("trocar de tema nao recria o renderer nem a arvore da cena", () => {
-  // A leitura do tema fica FORA do <Canvas>, e desce como propriedade.
+  // A leitura do tema fica FORA do <StudioRetainedCanvas>, e desce como propriedade.
   const leitura = cena.indexOf("const theme = useStudioTheme();");
-  const canvas = cena.indexOf("<Canvas");
-  assert.ok(leitura > 0 && leitura < canvas, "o tema e lido antes do <Canvas>, nao dentro dele");
+  const canvas = cena.indexOf("<StudioRetainedCanvas");
+  assert.ok(leitura > 0 && leitura < canvas, "o tema e lido antes do <StudioRetainedCanvas>, nao dentro dele");
   assert.match(cena, /<StudioMaterialLighting theme=\{theme\} \/>/);
   assert.match(cena, /<StudioSceneLighting [^>]*theme=\{theme\}/);
   // A fabrica do renderer nao pode passar a depender do tema. Desde
   // 04/10/2026 ela depende do modo leve — lido UMA vez na montagem
-  // (`useState(studioLiteAtMount)`), entao nunca muda com a cena aberta.
+  // (`useState(readStudioLite)`), entao nunca muda com a cena aberta.
   assert.match(
     cena,
-    /return guardStudioRendererFactory\(factory, markUnavailable\);\s*\}, \[props\.requireWebGL, markUnavailable, lite\]\)/,
+    /return guardStudioRendererFactory\(factory, markUnavailable\);\s*\}, \[props\.requireWebGL, markUnavailable, rendererLiteAtMount\]\)/,
     "se o tema entrar aqui, cada troca derruba o contexto WebGL",
   );
-  assert.match(cena, /const \[lite\] = useState\(studioLiteAtMount\);/);
+  assert.match(cena, /const \[rendererLiteAtMount\] = useState\(readStudioLite\);/);
 });
