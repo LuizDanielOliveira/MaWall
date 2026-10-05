@@ -49,6 +49,7 @@ import {
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import { SectionSwap } from "../components/layout/SectionSwap";
+import { SectionResourceOwner } from "../lib/section-resource-owner";
 import {
   EMPTY_KEPT_SECTIONS,
   hasOpenSectionLayer,
@@ -2277,6 +2278,17 @@ export function OperationalDashboard() {
     }
   }
 
+  const renderedSections = renderedKeptSections(
+    keptSections.identity === keepAliveIdentity
+      ? keptSections.sections
+      : EMPTY_KEPT_SECTIONS,
+    activeSection,
+    (section) =>
+      visibleSections.includes(section as AppSection) &&
+      sectionAccessDecision(section as AppSection, sectionAccessContext)
+        .allowed,
+  );
+
   return (
     <>
       {/* Fora do AppShell de propósito: o aviso precisa alcançar QUALQUER
@@ -2352,30 +2364,27 @@ export function OperationalDashboard() {
         helpOpen={helpDrawerOpen}
         onOpenHelp={canUseHelp ? () => setHelpDrawerOpen(true) : undefined}
       >
-        <Suspense
-          fallback={<LoadingPanel label={t("overview.loading.area")} />}
+        <SectionResourceOwner
+          key={keepAliveIdentity}
+          sections={renderedSections}
+          activeSection={activeSection}
         >
-          {/* So a ativa renderiza: as guardadas ficam com o ultimo render
-              delas (SectionSwap), e o `null` aqui e ignorado. */}
-          <SectionSwap
-            key={keepAliveIdentity}
-            handleRef={sectionSwapRef}
-            activeKey={activeSection}
-            sections={renderedKeptSections(
-              keptSections.identity === keepAliveIdentity
-                ? keptSections.sections
-                : EMPTY_KEPT_SECTIONS,
-              activeSection,
-              (section) =>
-                visibleSections.includes(section as AppSection) &&
-                sectionAccessDecision(section as AppSection, sectionAccessContext)
-                  .allowed,
-            ).map((section) => ({
-              key: section,
-              node: section === activeSection ? renderActiveSection() : null,
-            }))}
-          />
-        </Suspense>
+          <Suspense
+            fallback={<LoadingPanel label={t("overview.loading.area")} />}
+          >
+            {/* So a ativa renderiza: as guardadas ficam com o ultimo render
+                delas (SectionSwap), e o `null` aqui e ignorado. */}
+            <SectionSwap
+              key={keepAliveIdentity}
+              handleRef={sectionSwapRef}
+              activeKey={activeSection}
+              sections={renderedSections.map((section) => ({
+                key: section,
+                node: section === activeSection ? renderActiveSection() : null,
+              }))}
+            />
+          </Suspense>
+        </SectionResourceOwner>
       </RealtimeAppShell>
 
       {canUseHelp && helpDrawerOpen ? (

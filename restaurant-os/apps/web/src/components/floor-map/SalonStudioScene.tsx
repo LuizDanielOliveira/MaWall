@@ -2,7 +2,8 @@ import studioMaterialTokens from './studio-materials/studio-scene.json';
 import { useTranslation } from 'react-i18next';
 import { studioT } from '../../i18n/studio-copy';
 import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
+import { StudioRetainedCanvas } from './StudioRetainedCanvas';
 import { AdaptiveDpr, Html, OrbitControls } from '@react-three/drei';
 import { StudioLabelLayer } from './StudioLabelLayer';
 import { useStudioLabelVisibility, type StudioLabelAnchor } from './studio-label-context';
@@ -136,7 +137,13 @@ function RendererLifecycle({ onUnavailable }: { onUnavailable: () => void }) {
 function CameraFit({ room, zoom, fitKey, focus }: Pick<SceneProps, 'room' | 'zoom' | 'fitKey'> & { focus?: StudioObject }) {
   const camera = useThree(state => state.camera), size = useThree(state => state.size);
   const invalidate = useThree(state => state.invalidate);
+  const lastFit = useRef<readonly unknown[] | null>(null);
   useEffect(() => {
+    const inputs = [camera, room.width, room.depth, room.id, size.width, size.height, zoom, fitKey, focus, invalidate];
+    // Activity reconnects effects. An unchanged request must preserve the
+    // operator's pan/rotation/zoom rather than fitting the room a second time.
+    if (lastFit.current?.every((value, index) => Object.is(value, inputs[index]))) return;
+    lastFit.current = inputs;
     const cam = camera as OrthographicCamera;
     const w = room.width / 100, d = room.depth / 100;
     const center = focus ? new Vector3(focus.x / 100, (focus.appearance.elevation ?? 0) + focus.appearance.height * .48, focus.y / 100) : new Vector3(w / 2, .4, d / 2);
@@ -435,7 +442,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   // deps, roda a cada render) reescreve de volta, ligando needsUpdate e
   // redesenhando o mapa de sombra inteiro. "percentage" e o mesmo
   // PCFShadowMap: os dois lados concordam e o StudioShadowCache passa a valer.
-  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows="percentage" dpr={lite ? 1 : [1, 1.5]} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
+  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><StudioRetainedCanvas orthographic frameloop="demand" shadows="percentage" dpr={lite ? 1 : [1, 1.5]} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
     <StudioSurfaceLibrary>
     {/* NITIDEZ NO REPOUSO, FLUIDEZ NO MOVIMENTO.
       Arrastar a camera obriga um quadro novo a cada evento de ponteiro, e o
@@ -465,5 +472,5 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
       inercia obrigaria quadros continuos depois de a mao ja ter parado. */}
     <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault regress enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minAzimuthAngle={AZIMUTH_MIN} maxAzimuthAngle={AZIMUTH_MAX} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} touches={{ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE }} />
     </StudioSurfaceLibrary>
-  </Canvas></SceneBoundary>;
+  </StudioRetainedCanvas></SceneBoundary>;
 });

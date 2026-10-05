@@ -27,7 +27,8 @@ test('a retained Salon Canvas reads a changed power attribute on Activity reacti
   const renderer = () => ({}), theme = { name: 'light', occupancyGlow: 0, glowColor: '#ff6b4a' };
   const { SalonStudioScene } = loadComponent('components/floor-map/SalonStudioScene.tsx', {
     ...modules,
-    '@react-three/fiber': { Canvas: CanvasLeaf, useThree: noop },
+    './StudioRetainedCanvas': { StudioRetainedCanvas: CanvasLeaf },
+    '@react-three/fiber': { useThree: noop },
     '@react-three/drei': { AdaptiveDpr: noop, Html: noop, OrbitControls: noop },
     'react-i18next': { useTranslation: () => ({ t: key => key }) },
     '../../i18n/studio-copy': { studioT: key => key },

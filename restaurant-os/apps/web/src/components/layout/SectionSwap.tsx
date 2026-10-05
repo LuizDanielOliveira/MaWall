@@ -11,6 +11,7 @@ import {
   type Ref,
   type TransitionStartFunction,
 } from "react";
+import { SectionResourceScope } from "../../lib/section-resource-owner";
 
 /**
  * A MOLDURA DA TROCA DE SECAO (`.app-section-swap`) E A BARRA "CARREGANDO".
@@ -39,7 +40,10 @@ import {
  * - OCULTA NAO RODA NADA. O React desmonta os efeitos da tela escondida:
  *   consultas com intervalo, relogios, tempo real, ouvintes de teclado, o mapa
  *   de Entregas (que libera o contexto WebGL). Na volta ele os remonta, como
- *   numa montagem nova — a tela le o cache e revalida o que estiver velho;
+ *   numa montagem nova — a tela le o cache e revalida o que estiver velho.
+ *   O Salão 3D pausa desenho/eventos e os efeitos da cena, mas conserva canvas
+ *   e contexto em um dono fora da Activity. Só a remoção da seção autorizada
+ *   ou da identidade descarta esse recurso (SectionResourceOwner);
  * - OCULTA NAO RENDERIZA. `CongeladaQuandoOculta` devolve o ultimo render
  *   enquanto a tela esta escondida: o painel re-renderiza a cada consulta que
  *   chega, e sem isso cada tela guardada re-renderizaria junto, em segundo
@@ -190,9 +194,11 @@ export function SectionSwap({
         data-section-key={key}
         data-section-kept={active ? undefined : "hidden"}
       >
-        <Activity mode={active ? "visible" : "hidden"}>
-          <CongeladaQuandoOculta hidden={!active}>{node}</CongeladaQuandoOculta>
-        </Activity>
+        <SectionResourceScope section={key}>
+          <Activity mode={active ? "visible" : "hidden"}>
+            <CongeladaQuandoOculta hidden={!active}>{node}</CongeladaQuandoOculta>
+          </Activity>
+        </SectionResourceScope>
       </div>
     );
   });
