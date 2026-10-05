@@ -153,8 +153,6 @@ function applyPreference(preference: ThemePreference, env: typeof window) {
 
 const FADE_CLASS = "ros-theme-fading";
 const FREEZE_CLASS = "ros-theme-freeze";
-const THEME_TRANSITION_TYPE = "ros-theme";
-const TYPED_THEME_SELECTOR = ":active-view-transition-type(ros-theme)";
 const FADE_DURATION_MS = 260;
 const CIRCLE_DURATION_MS = 520;
 const THEME_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -163,7 +161,6 @@ type ThemeTransition = {
   ready?: Promise<unknown>;
   finished?: Promise<unknown>;
   skipTransition?: () => void;
-  types?: { add: (type: string) => unknown };
 };
 
 type ThemeTransitionState = {
@@ -266,22 +263,10 @@ function finishNewThemeCssTransitions(
   } catch { return false; }
 }
 
-function freezeThemeDescendants(env: typeof window, state: ThemeTransitionState) {
-  const root = env.document.documentElement;
-  try {
-    const types = state.transition?.types;
-    if (typeof env.CSS?.supports === "function" &&
-        env.CSS.supports(`selector(${TYPED_THEME_SELECTOR})`) &&
-        typeof types?.add === "function") {
-      // Somente depois da captura antiga. A UA retira o tipo ativo junto com
-      // os snapshots; finished continua sendo dono da limpeza visual/WAAPI.
-      types.add(THEME_TRANSITION_TYPE);
-      // update tambem roda em uma VT pulada. Setlike mutavel nao prova que
-      // esta transicao ainda e a ativa; o fallback protege a estampa nesse caso.
-      if (root.matches(TYPED_THEME_SELECTOR)) return;
-    }
-  } catch { /* API/seletor parcial: manter o freeze local de compatibilidade. */ }
-  root.classList.add(FREEZE_CLASS);
+function freezeThemeDescendants(env: typeof window) {
+  // Somente no update pos-captura; finished e o dono da limpeza. O freeze
+  // local nao registra nem ativa um seletor de tipo de transicao na raiz.
+  env.document.documentElement.classList.add(FREEZE_CLASS);
 }
 
 function animateThemeCircle(
@@ -393,7 +378,7 @@ export function setThemePreferenceAnimated(
     // conserva a posse dos snapshots e bloqueia o aquecimento durante a troca.
     if (snapshot) root.classList.add(THEME_TRANSITION_CLASS);
     if (snapshot && !naturalTransitions && !previousTransitions)
-      freezeThemeDescendants(env, state);
+      freezeThemeDescendants(env);
     const apply = () => {
       stamp(preference, env);
       env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
@@ -408,7 +393,7 @@ export function setThemePreferenceAnimated(
     if (transitionStates.get(env)?.epoch !== state.epoch) return;
     const completed = finishNewThemeCssTransitions(env, state, previousTransitions);
     if (transitionStates.get(env)?.epoch !== state.epoch) return;
-    if (!completed) freezeThemeDescendants(env, state);
+    if (!completed) freezeThemeDescendants(env);
   };
   rememberPreference(preference, env);
 

@@ -68,12 +68,9 @@ function createWindow({ storage = "normal", dark = false, reduced = false, compo
     env.document.head.append(componentStyle);
   }
   const style = env.document.createElement("style");
-  // jsdom nao implementa a atividade nativa desta pseudo-classe. Retirar
-  // somente sua regra da fixture deixa o fallback real exercitar a cascata.
-  // O contrato da folha original verifica as duas regras separadas.
-  style.textContent = transitionCss.replace(
-    /html:active-view-transition-type\(ros-theme\)\s+\*\s*\{[^}]*\}/g, "",
-  );
+  // A folha real nao depende de pseudo-classes de atividade nativa. jsdom
+  // verifica a cascata declarada; captura, pixels e custos exigem prova nativa.
+  style.textContent = transitionCss;
   env.document.head.append(style);
   const timers = [];
   env.setTimeout = (run, delay) => {
@@ -143,6 +140,26 @@ function assertTheme(view, theme, preference, resolved, probe) {
     assert.equal(probe.button.dataset.resolved, resolved);
   }
 }
+
+test("real theme stylesheet contains only the class freeze and keeps native circle rules", t => {
+  const view = fixture(t);
+  assert.doesNotMatch(transitionCss, /:active-view-transition(?:-type)?\s*\(/,
+    "an inactive native-type selector must not remain registered in the sheet");
+  const rules = [...view.env.document.styleSheets[0].cssRules];
+  const freeze = rules.find(rule => rule.selectorText === "html.ros-theme-freeze *");
+  assert.ok(freeze);
+  assert.equal(freeze.style.transition, "none");
+  assert.equal(freeze.style.getPropertyPriority("transition"), "important");
+  assert.equal(freeze.style.getPropertyValue("animation"), "");
+  for (const [pseudo, animation] of [
+    ["old", "ros-theme-recede"], ["new", "ros-theme-circle-reveal"],
+  ]) {
+    const rule = rules.find(candidate => candidate.selectorText ===
+      `html.ros-theme-transition::view-transition-${pseudo}(root)`);
+    assert.equal(rule.style.animation,
+      `${animation} 520ms cubic-bezier(0.32, 0.72, 0, 1) both`);
+  }
+});
 
 test("idle theme cleanup does not mutate root classes and preserves unrelated classes", t => {
   const view = fixture(t, { reduced: true });
@@ -219,7 +236,11 @@ function controlledTypedTransitions(env, {
     entry.finish = () => { if (activeEntry === entry) activeEntry = undefined; finish(); };
     entry.reject = error => { if (activeEntry === entry) activeEntry = undefined; reject(error); };
     transition.skipTransition = () => { entry.skipped += 1; entry.finish(); };
-    if (types !== "absent") {
+    if (types === "getter-throws") {
+      Object.defineProperty(transition, "types", {
+        get() { entry.typeReads += 1; throw new Error("types access unsupported"); },
+      });
+    } else if (types !== "absent") {
       transition.types = {
         ...(types === "missing-add" ? {} : {
           add(value) {
@@ -233,6 +254,7 @@ function controlledTypedTransitions(env, {
         clear() { entry.manualTypeCleanup += 1; entry.types.clear(); },
       };
     }
+    entry.typeReads = 0;
     activeEntry = entry;
     if (synchronous) entry.update();
     return transition;
@@ -381,14 +403,24 @@ for (const power of ["full", "lite"]) {
   });
 }
 
-test("tipo ativo entra somente em update e a limpeza visual espera finished nativo", async t => {
-  const view = fixture(t);
+test("freeze local precede a estampa, ignora tipos nativos e permanece ate finished", async t => {
+  const view = fixture(t, {
+    componentCss: ".theme-descendant-probe { transition: filter 180ms ease; animation: local-pulse 600ms; }",
+  });
   const { entries, supportCalls, matchCalls } = controlledTypedTransitions(view.env);
   const animations = controlledAnimations(view.env);
   const theme = loadTheme();
   theme.initTheme();
   const probe = await view.probe(theme);
   const root = view.env.document.documentElement;
+  const descendant = view.env.document.createElement("img");
+  descendant.className = "theme-descendant-probe";
+  view.env.document.body.append(descendant);
+  const classWrites = [], add = root.classList.add.bind(root.classList);
+  root.classList.add = (...tokens) => {
+    classWrites.push({ tokens, theme: root.dataset.theme });
+    return add(...tokens);
+  };
   await act(async () => theme.setThemePreferenceAnimated("dark", { x: 42, y: 84 }));
   assert.equal(root.dataset.theme, "light", "captura antiga permanece no tema aplicado");
   assert.equal(entries[0].addCalls.length, 0, "nenhum tipo antes do callback pos-captura");
@@ -396,14 +428,20 @@ test("tipo ativo entra somente em update e a limpeza visual espera finished nati
   assert.equal(matchCalls.length, 0);
   assert.equal(root.className, "");
   await act(async () => entries[0].update());
-  assert.deepEqual(entries[0].addCalls, [{ value: "ros-theme", theme: "light" }], "armar freeze precede a estampa nova");
-  assert.deepEqual(supportCalls, ["selector(:active-view-transition-type(ros-theme))"]);
-  assert.deepEqual(matchCalls, [":active-view-transition-type(ros-theme)"]);
+  assert.deepEqual(classWrites, [
+    { tokens: ["ros-theme-transition"], theme: "light" },
+    { tokens: ["ros-theme-freeze"], theme: "light" },
+  ], "marker e freeze conservam a ordem anterior a estampa nova");
+  assert.deepEqual(entries[0].addCalls, []);
+  assert.deepEqual(supportCalls, []);
+  assert.deepEqual(matchCalls, []);
   assertTheme(view, theme, "dark", "dark", probe);
   assert.ok(root.classList.contains("ros-theme-transition"), "marker continua protegendo snapshots e warm blocker");
-  assert.ok(!root.classList.contains("ros-theme-freeze"), "atividade nativa dispensa a classe de descendentes");
+  assert.ok(root.classList.contains("ros-theme-freeze"));
+  assert.equal(view.env.getComputedStyle(descendant).transition, "none");
+  assert.equal(view.env.getComputedStyle(descendant).animation, "local-pulse 600ms");
   await act(async () => entries[0].present());
-  assert.equal(entries[0].addCalls.length, 1, "ready nao promove nem reinicia o freeze");
+  assert.equal(entries[0].addCalls.length, 0, "ready tambem nao usa tipos nativos");
   const animation = animations.entries[0];
   assert.equal(animation.options.duration, 520);
   assert.equal(animation.options.fill, "both");
@@ -411,32 +449,35 @@ test("tipo ativo entra somente em update e a limpeza visual espera finished nati
   await act(async () => animation.finish());
   assert.equal(animation.cancelled, 0, "fim WAAPI nao cancela recuo/clip preenchido");
   assert.ok(root.classList.contains("ros-theme-transition"));
+  assert.ok(root.classList.contains("ros-theme-freeze"), "fim WAAPI nao antecipa o fim nativo");
   assert.equal(view.motionListeners.size, 1, "preferencia de movimento ainda e observada");
   assert.equal(entries[0].manualTypeCleanup, 0);
   await act(async () => entries[0].finish());
   assert.equal(root.className, "");
   assert.equal(animation.cancelled, 1);
   assert.equal(view.motionListeners.size, 0);
-  assert.ok(entries[0].types.has("ros-theme"), "UA encerra atividade sem apagar Setlike manualmente");
+  assert.equal(entries[0].types.size, 0, "o experimento nao ativa tipos nativos");
   assert.equal(entries[0].manualTypeCleanup, 0);
+  assert.equal(view.env.getComputedStyle(descendant).transition, "filter 180ms ease");
 });
 
-for (const [name, options, addCount] of [
-  ["CSS ausente", { selector: "absent" }, 0],
-  ["seletor sem suporte", { selector: "unsupported" }, 0],
-  ["supports rejeita seletor", { selector: "throws" }, 0],
-  ["types ausente", { types: "absent" }, 0],
-  ["types sem add", { types: "missing-add" }, 0],
-  ["add rejeitado", { types: "throws" }, 1],
-  ["matches rejeitado", { active: "throws" }, 1],
-  ["VT deixou de estar ativa", { active: false }, 1],
-  ["callback sincronico antes do retorno", { synchronous: true }, 0],
+for (const [name, options] of [
+  ["CSS ausente", { selector: "absent" }],
+  ["seletor sem suporte", { selector: "unsupported" }],
+  ["supports rejeita seletor", { selector: "throws" }],
+  ["types ausente", { types: "absent" }],
+  ["types sem add", { types: "missing-add" }],
+  ["acessor de types rejeitado", { types: "getter-throws" }],
+  ["add rejeitado", { types: "throws" }],
+  ["matches rejeitado", { active: "throws" }],
+  ["VT deixou de estar ativa", { active: false }],
+  ["callback sincronico antes do retorno", { synchronous: true }],
 ]) {
-  test(`freeze de compatibilidade ${name} preserva transicao local, circulo e cleanup`, async t => {
+  test(`freeze local com ${name} preserva transicao, circulo e cleanup sem consultar tipos`, async t => {
     const view = fixture(t, {
       componentCss: ".theme-descendant-probe { transition: filter 180ms ease; animation: local-pulse 600ms; }",
     });
-    const { entries } = controlledTypedTransitions(view.env, options);
+    const { entries, supportCalls, matchCalls } = controlledTypedTransitions(view.env, options);
     const animations = controlledAnimations(view.env);
     const theme = loadTheme();
     theme.initTheme();
@@ -455,11 +496,14 @@ for (const [name, options, addCount] of [
     assertTheme(view, theme, "dark", "dark");
     assert.ok(root.classList.contains("ros-theme-transition"));
     assert.ok(root.classList.contains("ros-theme-freeze"));
-    assert.equal(entries[0].addCalls.length, addCount);
+    assert.equal(entries[0].addCalls.length, 0);
+    assert.equal(entries[0].typeReads, 0);
+    assert.deepEqual(supportCalls, []);
+    assert.deepEqual(matchCalls, []);
     assert.equal(view.env.getComputedStyle(descendant).transition, "none", "fallback real da folha congela a interpolacao");
     assert.equal(view.env.getComputedStyle(descendant).animation, "local-pulse 600ms", "animacao local permanece fora do freeze");
     await act(async () => entries[0].present());
-    assert.equal(entries[0].addCalls.length, addCount, "ready nao troca o caminho escolhido em update");
+    assert.equal(entries[0].addCalls.length, 0, "ready nao troca o caminho escolhido em update");
     assert.equal(animations.entries[0].options.duration, 520);
     assert.equal(animations.entries[0].options.pseudoElement, "::view-transition-new(root)");
     assert.equal(animations.entries[0].keyframes[0].clipPath, "circle(12px at 21px 34px)");
@@ -471,7 +515,7 @@ for (const [name, options, addCount] of [
   });
 }
 
-test("tipos nativos mantem posse no clique rapido e no listener de movimento reduzido", async t => {
+test("freeze local mantem posse no clique rapido e no listener de movimento reduzido", async t => {
   const view = fixture(t);
   const { entries } = controlledTypedTransitions(view.env);
   const animations = controlledAnimations(view.env);
@@ -487,14 +531,15 @@ test("tipos nativos mantem posse no clique rapido e no listener de movimento red
   assert.equal(root.className, "", "a nova escolha ainda espera sua captura antiga");
   await act(async () => { entries[1].update(); entries[1].present(); });
   assert.ok(root.classList.contains("ros-theme-transition"));
-  assert.ok(!root.classList.contains("ros-theme-freeze"));
+  assert.ok(root.classList.contains("ros-theme-freeze"));
   await act(async () => entries[0].finish());
   assert.ok(root.classList.contains("ros-theme-transition"), "finished antigo nao remove marker novo");
+  assert.ok(root.classList.contains("ros-theme-freeze"), "finished antigo nao remove freeze novo");
   assert.equal(animations.entries[1].cancelled, 0);
   assert.equal(view.motionListeners.size, 1);
   view.media.reduced = true;
   await act(async () => oldListener({ matches: true }));
-  assert.equal(entries[1].skipped, 0, "listener antigo nao e dono do tipo/WAAPI atual");
+  assert.equal(entries[1].skipped, 0, "listener antigo nao e dono do freeze/WAAPI atual");
   assert.equal(animations.entries[1].cancelled, 0);
   await act(async () => view.changeReduced(true));
   assertTheme(view, theme, "light", "light");
@@ -504,6 +549,8 @@ test("tipos nativos mantem posse no clique rapido e no listener de movimento red
   assert.equal(view.motionListeners.size, 0);
   assert.equal(entries[0].manualTypeCleanup, 0);
   assert.equal(entries[1].manualTypeCleanup, 0);
+  assert.deepEqual(entries[0].addCalls, []);
+  assert.deepEqual(entries[1].addCalls, []);
   await act(async () => { entries[0].update(); entries[0].present(); entries[1].finish(); });
   assert.equal(root.className, "", "callbacks atrasados nao ressuscitam freeze");
   assert.equal(animations.entries.length, 2);

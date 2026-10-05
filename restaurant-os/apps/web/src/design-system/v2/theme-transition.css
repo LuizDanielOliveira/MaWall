@@ -38,15 +38,10 @@ html[data-theme="light"] #root {
 /*
  * A captura nova precisa mostrar o tema final, sem interpolacoes concorrentes
  * de cores, sombras ou filtros dos componentes (incluindo tiles do mapa).
- * O tipo entra somente no callback que atualiza o tema, depois da captura
- * antiga, e sai junto com a VT nativa. Sem tipo/seletor ativo, a classe local
- * faz o mesmo ate finished. Regras separadas preservam navegadores antigos:
- * nenhuma delas desliga animation nem atinge os pseudo-elementos.
+ * A classe entra somente no callback que atualiza o tema, depois da captura
+ * antiga, e permanece ate finished. A regra nao usa o estado de tipos da VT
+ * nativa, nao desliga animation nem atinge os pseudo-elementos.
  */
-html:active-view-transition-type(ros-theme) * {
-  transition: none !important;
-}
-
 html.ros-theme-freeze * {
   transition: none !important;
 }

@@ -171,12 +171,10 @@ test("finish opt-in commits the real ThemeControlsScope glyph before the second 
   const root = f.env.document.documentElement;
   root.setAttribute("data-ros-theme-freeze-experiment", "finish");
   const style = f.env.document.createElement("style");
-  // The typed selector is unavailable in jsdom; the exact opt-in glyph rule is
-  // exercised against the real AppShell SVG. Native animation timing is separate.
+  // The unchanged real stylesheet exercises the exact opt-in glyph rule against
+  // the real AppShell SVG. Native animation timing is separate.
   const themeCss = readFileSync(new URL("../design-system/v2/theme-transition.css", import.meta.url), "utf8");
-  style.textContent = '.ros-theme-core { transition: transform 480ms linear; }\n' + themeCss.replace(
-    /html:active-view-transition-type\(ros-theme\)\s+\*\s*\{[^}]*\}/g, "",
-  );
+  style.textContent = '.ros-theme-core { transition: transform 480ms linear; }\n' + themeCss;
   f.env.document.head.append(style);
   class PaintTransition {
     transitionProperty = "background-color";
