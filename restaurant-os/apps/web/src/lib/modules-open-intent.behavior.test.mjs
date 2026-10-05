@@ -8,7 +8,9 @@ import {
 // Real AppShell and modal lifecycle; only unrelated operational dependencies
 // and DOM schedulers are controlled. This is ownership/access/focus proof,
 // not proof of browser paint order, completed imports or native latency.
-async function fixture(t, initial = {}, { suspended = false } = {}) {
+async function fixture(t, initial = {}, {
+  suspended = false, withActivity = false, strict = false, commitsSelection = true,
+} = {}) {
   const dom = new JSDOM('<html><head></head><body></body></html>', {
     url: "https://mawall.test/app", pretendToBeVisual: true,
   });
@@ -20,6 +22,24 @@ async function fixture(t, initial = {}, { suspended = false } = {}) {
   let visibility = "visible", nextFrame = 0, nextTimer = 0;
   const frames = new Map(), timers = new Map(), intents = [], selections = [];
   const queries = [], operational = { mounts: 0, cleanups: 0, renders: 0 };
+  const mainFocus = [];
+  const nativeFocus = env.HTMLElement.prototype.focus;
+  env.HTMLElement.prototype.focus = function (options) {
+    if (this.id === "main-content") mainFocus.push({
+      section: this.dataset.activeSection,
+      bodyOverflow: env.document.body.style.overflow,
+      bodyPaddingRight: env.document.body.style.paddingRight,
+      bodyOverscroll: env.document.body.style.overscrollBehavior,
+      overlayOpen: env.document.documentElement.dataset.overlayOpen,
+      inert: this.hasAttribute("inert"),
+      hiddenRoots: [...env.document.querySelectorAll('[data-section-kept="hidden"]')]
+        .flatMap(frame => [...frame.children].map(child => ({
+          display: child.style.display,
+          displayPriority: child.style.getPropertyPriority("display"),
+        }))),
+    });
+    return nativeFocus.call(this, options);
+  };
   Object.defineProperty(env.document, "visibilityState", { get: () => visibility });
   env.requestAnimationFrame = callback => {
     frames.set(++nextFrame, callback);
@@ -37,6 +57,7 @@ async function fixture(t, initial = {}, { suspended = false } = {}) {
     HTMLTextAreaElement: env.HTMLTextAreaElement,
     requestAnimationFrame: env.requestAnimationFrame,
     cancelAnimationFrame: env.cancelAnimationFrame,
+    CSS: { supports: (property, value) => property === "content-visibility" && value === "hidden" },
     getComputedStyle: element => {
       const style = env.getComputedStyle(element);
       // jsdom versions without this CSS property still exercise the real lock.
@@ -78,6 +99,8 @@ async function fixture(t, initial = {}, { suspended = false } = {}) {
     "./ShellSignalStrip": { ShellSignalStrip: () => null },
   });
   const destination = deferred();
+  const { SectionSwap } = withActivity
+    ? loadComponent("components/layout/SectionSwap.tsx") : {};
   let destinationReady = false, mounted;
   function Operation({ section }) {
     if (suspended && section === "orders" && !destinationReady)
@@ -89,22 +112,37 @@ async function fixture(t, initial = {}, { suspended = false } = {}) {
       return () => { operational.cleanups += 1; };
     }, []);
     return React.createElement("input", {
-      "data-operational-probe": true, defaultValue: draft,
+      "data-operational-probe": true, "data-operational-section": section,
+      defaultValue: draft,
     });
   }
   function Host(props) {
     const [active, changeActive] = React.useState(props.activeSection);
-    const activeSection = suspended ? active : props.activeSection;
-    return React.createElement(AppShell, {
+    const [visited, setVisited] = React.useState([props.activeSection]);
+    const swapHandle = React.useRef(null);
+    const activeSection = suspended || withActivity ? active : props.activeSection;
+    const content = withActivity ? React.createElement(SectionSwap, {
+      activeKey: activeSection, handleRef: swapHandle,
+      sections: visited.map(section => ({
+        key: section,
+        node: section === activeSection ? React.createElement(Operation, { section }) : null,
+      })),
+    }) : React.createElement(Operation, { section: activeSection });
+    const shell = React.createElement(AppShell, {
       ...props, activeSection,
       onSectionChange: section => {
         selections.push(section);
         props.onSectionChange?.(section);
-        if (suspended) React.startTransition(() => changeActive(section));
+        if ((suspended || withActivity) && commitsSelection)
+          (swapHandle.current ?? React.startTransition)(() => {
+            changeActive(section);
+            setVisited(current => current.includes(section) ? current : [...current, section]);
+          });
       },
     }, React.createElement(React.Suspense, {
       fallback: React.createElement("p", { "data-destination-fallback": true }, "loading"),
-    }, React.createElement(Operation, { section: activeSection })));
+    }, content));
+    return strict ? React.createElement(React.StrictMode, null, shell) : shell;
   }
   let props = {
     activeSection: "overview", availableSections: ["overview", "orders", "tables", "cash"],
@@ -148,12 +186,13 @@ async function fixture(t, initial = {}, { suspended = false } = {}) {
     await fireCallbacks(pending.map(([, entry]) => entry.callback));
   }
   return {
-    env, frames, timers, intents, selections, queries, operational, mounted,
+    env, frames, timers, intents, selections, queries, operational, mainFocus, mounted,
     fireFrames, fireTimers, fireCallbacks, unmount,
     opener: () => mounted.element.querySelector(".ros-rail-modules"),
     close: () => mounted.element.querySelector(".ros-modules-close"),
     modal: () => mounted.element.querySelector(".ros-modules"),
-    operation: () => mounted.element.querySelector("[data-operational-probe]"),
+    operation: section => mounted.element.querySelector(section
+      ? `[data-operational-section="${section}"]` : "[data-operational-probe]"),
     pendingTimers: () => [...timers.values()].filter(entry => entry.delay === 0),
     setVisibility(value) { visibility = value; },
     async render(delta) {
@@ -367,4 +406,134 @@ test("visibility revoked by the first callback prevents the remaining candidate"
   await f.fireFrames();
   await f.fireTimers();
   assert.deepEqual(intents, ["orders"]);
+});
+
+function seedBodyBeforeModules(f) {
+  f.env.document.body.style.overflow = "auto";
+  f.env.document.body.style.overscrollBehavior = "contain";
+  f.env.document.body.style.paddingRight = "7px";
+}
+
+function assertUnlockedMainFocus(f, section) {
+  assert.equal(f.mainFocus.length, 1, "selection still focuses main in the commit, before any controlled RAF");
+  const focus = f.mainFocus[0];
+  assert.equal(focus.section, section, "the main belongs to the committed selection");
+  assert.equal(focus.bodyOverflow, "auto", "body cleanup precedes the native focus call");
+  assert.equal(focus.bodyOverscroll, "contain");
+  assert.equal(focus.bodyPaddingRight, "7px");
+  assert.equal(focus.overlayOpen, undefined, "the last module lock is gone before focus");
+  assert.equal(focus.inert, false);
+  assert.equal(f.env.document.activeElement, f.mounted.element.querySelector("#main-content"));
+  assert.ok(focus.hiddenRoots.every(root => !(root.display === "none" && root.displayPriority === "important")),
+    "the real SectionSwap layout cleanup has already restored hidden roots before parent focus");
+}
+
+test("Todos releases its body lock before parent main focus while actual Activity retains the old draft", async t => {
+  const f = await fixture(t, {}, { withActivity: true });
+  const previous = f.operation("overview");
+  previous.value = "draft before route selection";
+  seedBodyBeforeModules(f);
+  await click(f.opener());
+  await f.fireFrames();
+  assert.equal(f.env.document.body.style.overflow, "hidden");
+  assert.equal(f.env.document.documentElement.dataset.overlayOpen, "true");
+  f.mainFocus.length = 0;
+  await click(f.modal().querySelector('a[href="/app/orders"]'));
+  assert.equal(f.modal(), null);
+  assertUnlockedMainFocus(f, "orders");
+  assert.equal(f.operation("overview"), previous);
+  assert.equal(previous.value, "draft before route selection");
+  const hidden = previous.closest('[data-section-kept="hidden"]');
+  assert.ok(hidden?.hasAttribute("inert"));
+  assert.equal(hidden.getAttribute("aria-hidden"), "true");
+  assert.equal(f.operational.mounts, 2);
+  assert.equal(f.operational.cleanups, 1, "hidden Activity released the previous real effect");
+  assert.ok(f.queries.every(options => options.enabled === false));
+});
+
+test("a genuinely suspended Activity destination keeps the lock and focus ownership until its commit", async t => {
+  const f = await fixture(t, {}, { suspended: true, withActivity: true });
+  seedBodyBeforeModules(f);
+  await click(f.opener());
+  await f.fireFrames();
+  const close = f.close();
+  f.mainFocus.length = 0;
+  await click(f.modal().querySelector('a[href="/app/orders"]'));
+  assert.ok(f.modal(), "the destination has not committed");
+  assert.equal(f.mounted.element.querySelector(".ros-modules-backdrop").dataset.leaving, "true");
+  assert.equal(f.env.document.body.style.overflow, "hidden");
+  assert.equal(f.env.document.documentElement.dataset.overlayOpen, "true");
+  assert.equal(f.env.document.activeElement, close);
+  assert.deepEqual(f.mainFocus, []);
+  await f.resolveDestination();
+  assert.equal(f.modal(), null);
+  assertUnlockedMainFocus(f, "orders");
+});
+
+test("choosing the current section releases Todos and focuses its current main without waiting for a different key", async t => {
+  const f = await fixture(t, {}, { withActivity: true });
+  const operation = f.operation("overview");
+  seedBodyBeforeModules(f);
+  await click(f.opener());
+  await f.fireFrames();
+  f.mainFocus.length = 0;
+  await click(f.modal().querySelector('a[href="/app/overview"]'));
+  assertUnlockedMainFocus(f, "overview");
+  assert.equal(f.operation("overview"), operation);
+  assert.equal(f.operational.mounts, 1);
+  assert.equal(f.operational.cleanups, 0);
+});
+
+test("a parent that declines route selection still closes Todos and restores its existing accessible main", async t => {
+  const f = await fixture(t, {}, { withActivity: true, commitsSelection: false });
+  const operation = f.operation("overview");
+  seedBodyBeforeModules(f);
+  await click(f.opener());
+  await f.fireFrames();
+  f.mainFocus.length = 0;
+  await click(f.modal().querySelector('a[href="/app/orders"]'));
+  assert.deepEqual(f.selections, ["orders"]);
+  assertUnlockedMainFocus(f, "overview");
+  assert.equal(f.operation("overview"), operation);
+  assert.equal(f.operation("orders"), null);
+});
+
+test("StrictMode reopening and selecting Todos does not leak its composable lock or move focus to an old close button", async t => {
+  const f = await fixture(t, {}, { withActivity: true, strict: true });
+  seedBodyBeforeModules(f);
+  for (let turn = 0; turn < 2; turn++) {
+    await click(f.opener());
+    await f.fireFrames();
+    const oldClose = f.close();
+    await click(oldClose);
+    await f.fireFrames();
+    assert.equal(f.env.document.body.style.overflow, "auto");
+    assert.equal(f.env.document.documentElement.dataset.overlayOpen, undefined);
+    assert.equal(f.env.document.activeElement, f.opener());
+    assert.equal(oldClose.isConnected, false);
+  }
+  await click(f.opener());
+  await f.fireFrames();
+  f.mainFocus.length = 0;
+  await click(f.modal().querySelector('a[href="/app/orders"]'));
+  assertUnlockedMainFocus(f, "orders");
+});
+
+test("unmount while Todos is open restores the body descriptor values and releases its queued focus work", async t => {
+  const f = await fixture(t, {}, { withActivity: true, strict: true });
+  seedBodyBeforeModules(f);
+  await click(f.opener());
+  const captured = [...f.frames.values()];
+  assert.equal(f.env.document.body.style.overflow, "hidden");
+  f.mainFocus.length = 0;
+  await f.unmount();
+  assert.equal(f.env.document.body.style.overflow, "auto");
+  assert.equal(f.env.document.body.style.overscrollBehavior, "contain");
+  assert.equal(f.env.document.body.style.paddingRight, "7px");
+  assert.equal(f.env.document.documentElement.dataset.overlayOpen, undefined);
+  assert.equal(f.frames.size, 0);
+  await f.fireCallbacks(captured);
+  assert.deepEqual(f.mainFocus, [], "detached refs never receive obsolete focus");
+  assert.equal(f.frames.size, 0);
+  assert.equal(f.timers.size, 0);
 });

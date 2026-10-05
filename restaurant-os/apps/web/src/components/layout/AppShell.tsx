@@ -1007,7 +1007,9 @@ export function AppShell({
   ]);
 
   // Central de módulos: dialog modal com busca própria.
-  useEffect(() => {
+  // A limpeza de layout libera body/overlay antes do foco de selecao acima.
+  // Assim o foco le a geometria final, sem esperar a limpeza passiva da trava.
+  useLayoutEffect(() => {
     if (!modulesOpen) {
       setModulesSearch("");
       return;
