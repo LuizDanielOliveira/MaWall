@@ -3,6 +3,7 @@ import {
   memo,
   useCallback,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -158,7 +159,7 @@ export function SectionSwap({
     return ref;
   }, []);
 
-  useLayoutEffect(() => {
+  const retainHiddenRoots = () => {
     if (!RETAIN_HIDDEN_RENDERING) return;
     for (const [key, frame] of frames.current) {
       if (key === activeKey) continue;
@@ -175,7 +176,14 @@ export function SectionSwap({
         }
       }
     }
-  });
+  };
+  // As mutacoes filhas ja aplicaram a ocultacao do Activity. Nas molduras
+  // existentes, retirar so o none!important antes dos layouts descendentes.
+  // Nenhuma geometria, atualizacao de estado ou ref novo e exigida aqui.
+  useInsertionEffect(retainHiddenRoots);
+  // Refs novos ou reanexados so ficam disponiveis na fase de layout. Manter
+  // a cobertura anterior; a mesma limpeza e idempotente nas molduras antigas.
+  useLayoutEffect(retainHiddenRoots);
 
   return sections.map(({ key, node }) => {
     const active = key === activeKey;
