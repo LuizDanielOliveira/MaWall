@@ -16,7 +16,8 @@ test('process lookup source is fixed, read-only, bounded, and excluded only from
   assert.ok(pkg.build.files.includes('!assets/installer-process-check.ps1'));
   assert.match(nsis, /File "\/oname=\$PLUGINSDIR\\mawall-process-check\.ps1" "\$\{BUILD_RESOURCES_DIR\}\\installer-process-check\.ps1"/);
   const func = nsis.match(/Function mawallFindRunningProcess\r?\n([\s\S]*?)FunctionEnd/)[1];
-  assert.match(func, /nsExec::ExecToStack \/TIMEOUT=10000 '[^\r\n]*-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "\$PLUGINSDIR\\mawall-process-check\.ps1" -InstallDirectory "\$INSTDIR\\\." -ExecutableName "\$\{APP_EXECUTABLE_FILENAME\}"'/);
+  assert.match(func, /nsExec::ExecToStack \/TIMEOUT=10000 '[^\r\n]*-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "\$PLUGINSDIR\\mawall-process-check\.ps1" -InstallDirectory "\$INSTDIR\\\." -ExecutableName "\$\{PRODUCT_FILENAME\}\.exe"'/);
+  assert.doesNotMatch(func, /\$\{APP_EXECUTABLE_FILENAME\}/, 'this include is compiled before common.nsh defines the alias');
   assert.match(func, /Pop \$R0\s+Pop \$R4/);
   assert.match(func, /StrCpy \$mawallProcessResult 2/);
   assert.match(func, /\$\{If\} \$R0 == 0\s+\$\{If\} \$R4 == "MAWALL_PROCESS_LOOKUP_V1:PRESENT"\s+StrCpy \$mawallProcessResult 0/);

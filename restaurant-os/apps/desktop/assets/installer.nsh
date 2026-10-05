@@ -393,7 +393,9 @@ AutoCloseWindow true
     Push $R0
     Push $R4
     StrCpy $mawallProcessResult 2
-    nsExec::ExecToStack /TIMEOUT=10000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\mawall-process-check.ps1" -InstallDirectory "$INSTDIR\." -ExecutableName "${APP_EXECUTABLE_FILENAME}"'
+    ; This include precedes common.nsh: use its exact filename formula with
+    ; the build-time PRODUCT_FILENAME, already defined by electron-builder.
+    nsExec::ExecToStack /TIMEOUT=10000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\mawall-process-check.ps1" -InstallDirectory "$INSTDIR\." -ExecutableName "${PRODUCT_FILENAME}.exe"'
     Pop $R0
     Pop $R4
     ${If} $R0 == 0
