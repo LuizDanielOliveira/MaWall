@@ -784,3 +784,191 @@ test("SSR mantem tema claro e nao depende de Window, storage ou animacao", () =>
     if (previousDocument) Object.defineProperty(globalThis, "document", previousDocument);
   }
 });
+
+// Opt-in API controls prove ownership/React ordering, not
+// native style-flush costs, snapshots, transitionend or semantic provenance.
+function controlledCssTransitionInventory(env, getInventory, { experiment = true } = {}) {
+  if (experiment) env.document.documentElement.setAttribute("data-ros-theme-freeze-experiment", "finish");
+  class CssTransition {
+    constructor(property) { this.transitionProperty = property; this.finishes = 0; }
+    finish() { this.finishes += 1; }
+  }
+  Object.defineProperty(env, "CSSTransition", { configurable: true, value: CssTransition });
+  env.document.getAnimations = getInventory;
+  return CssTransition;
+}
+
+test("finish experiment commits real hook before enumeration, keeps earlier transitions and unrelated animations", async t => {
+  const view = fixture(t);
+  const entries = controlledTransitions(view.env);
+  const circles = controlledAnimations(view.env);
+  const theme = loadTheme();
+  theme.initTheme();
+  const probe = await view.probe(theme);
+  const root = view.env.document.documentElement;
+  const reads = [];
+  let earlier, fresh;
+  const localCssAnimation = { animationName: "local-pulse", finishes: 0, finish() { this.finishes += 1; } };
+  const localWaapi = { finishes: 0, finish() { this.finishes += 1; } };
+  const CssTransition = controlledCssTransitionInventory(view.env, () => {
+    reads.push({ root: root.dataset.theme, hook: probe.button.dataset.resolved });
+    return root.dataset.theme === "dark"
+      ? [earlier, fresh, localCssAnimation, localWaapi]
+      : [earlier, localCssAnimation, localWaapi];
+  });
+  earlier = new CssTransition("transform");
+  fresh = new CssTransition("background-color");
+  await act(async () => theme.setThemePreferenceAnimated("dark", { x: 42, y: 84 }));
+  assert.deepEqual(reads, [], "no enumeration before native old capture");
+  await act(async () => entries[0].update());
+  assert.deepEqual(reads, [{ root: "light", hook: "light" }, { root: "dark", hook: "dark" }]);
+  assert.equal(earlier.finishes, 0);
+  assert.equal(fresh.finishes, 1);
+  assert.equal(localCssAnimation.finishes, 0);
+  assert.equal(localWaapi.finishes, 0);
+  assert.ok(root.classList.contains("ros-theme-transition"));
+  assert.ok(!root.classList.contains("ros-theme-freeze"));
+  await act(async () => entries[0].present());
+  assert.equal(circles.entries[0].options.duration, 520);
+  assert.equal(circles.entries[0].keyframes[0].clipPath, "circle(12px at 42px 84px)");
+  await act(async () => entries[0].finish());
+  assert.equal(root.className, "");
+  assert.equal(view.motionListeners.size, 0);
+});
+
+for (const phase of ["baseline", "after-stamp", "finish"]) {
+  test(`finish experiment keeps existing class fallback when ${phase} fails`, async t => {
+    const view = fixture(t);
+    const entries = controlledTransitions(view.env);
+    const theme = loadTheme();
+    theme.initTheme();
+    const probe = await view.probe(theme);
+    const root = view.env.document.documentElement;
+    let fresh;
+    const CssTransition = controlledCssTransitionInventory(view.env, () => {
+      if (phase === "baseline" || (phase === "after-stamp" && root.dataset.theme === "dark"))
+        throw new Error("controlled partial API");
+      return root.dataset.theme === "dark" ? [fresh] : [];
+    });
+    fresh = new CssTransition("filter");
+    if (phase === "finish") fresh.finish = () => { throw new Error("controlled finish failure"); };
+    await act(async () => theme.setThemePreferenceAnimated("dark"));
+    await act(async () => entries[0].update());
+    assertTheme(view, theme, "dark", "dark", probe);
+    assert.ok(root.classList.contains("ros-theme-freeze"));
+    await act(async () => entries[0].finish());
+    assert.equal(root.className, "");
+    assert.equal(view.motionListeners.size, 0);
+  });
+}
+
+test("finish experiment does not install universal native type on successful API path", async t => {
+  const view = fixture(t);
+  const { entries, supportCalls } = controlledTypedTransitions(view.env);
+  controlledCssTransitionInventory(view.env, () => []);
+  const theme = loadTheme();
+  theme.initTheme();
+  await view.probe(theme);
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => entries[0].update());
+  assert.deepEqual(entries[0].addCalls, []);
+  assert.deepEqual(supportCalls, []);
+  assert.ok(!view.env.document.documentElement.classList.contains("ros-theme-freeze"));
+  await act(async () => entries[0].finish());
+  assert.equal(view.env.document.documentElement.className, "");
+});
+
+test("finish experiment stops after reentrant new theme and cannot touch a second old transition", async t => {
+  const view = fixture(t);
+  const entries = controlledTransitions(view.env);
+  const theme = loadTheme();
+  theme.initTheme();
+  const probe = await view.probe(theme);
+  const root = view.env.document.documentElement;
+  let first, second;
+  const CssTransition = controlledCssTransitionInventory(view.env, () => root.dataset.theme === "dark" ? [first, second] : []);
+  first = new CssTransition("color");
+  second = new CssTransition("border-top-color");
+  first.finish = () => {
+    first.finishes += 1;
+    theme.setThemePreferenceAnimated("light");
+  };
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => entries[0].update());
+  assert.equal(first.finishes, 1);
+  assert.equal(second.finishes, 0, "old callback loses ownership immediately");
+  assert.equal(entries[0].skipped, 1);
+  assert.equal(entries.length, 2);
+  await act(async () => entries[1].update());
+  assertTheme(view, theme, "light", "light", probe);
+  await act(async () => entries[0].finish());
+  assert.ok(root.classList.contains("ros-theme-transition"), "old finished cannot clear new marker");
+  await act(async () => entries[1].finish());
+  assert.equal(root.className, "");
+});
+for (const optIn of [null, "other"]) {
+  test(`finish experiment keeps original freeze when opt-in is ${optIn ?? "absent"}`, async t => {
+    const view = fixture(t);
+    const entries = controlledTransitions(view.env);
+    const theme = loadTheme();
+    theme.initTheme();
+    const probe = await view.probe(theme);
+    const root = view.env.document.documentElement;
+    let reads = 0;
+    controlledCssTransitionInventory(view.env, () => { reads += 1; return []; }, { experiment: false });
+    if (optIn !== null) root.setAttribute("data-ros-theme-freeze-experiment", optIn);
+    await act(async () => theme.setThemePreferenceAnimated("dark"));
+    await act(async () => entries[0].update());
+    assert.equal(reads, 0, "default does not enumerate or force a style flush");
+    assertTheme(view, theme, "dark", "dark", probe);
+    assert.ok(root.classList.contains("ros-theme-freeze"));
+    await act(async () => entries[0].finish());
+    assert.equal(root.className, "");
+  });
+}
+
+test("finish experiment selects fresh paint while preserving geometry, opacity and earlier paint", async t => {
+  const view = fixture(t);
+  const entries = controlledTransitions(view.env);
+  const theme = loadTheme();
+  theme.initTheme();
+  const probe = await view.probe(theme);
+  const root = view.env.document.documentElement;
+  let earlier, eligible, geometry;
+  const CssTransition = controlledCssTransitionInventory(view.env, () => root.dataset.theme === "dark"
+    ? [earlier, ...eligible, ...geometry] : [earlier]);
+  earlier = new CssTransition("background-color");
+  eligible = ["color", "background-color", "border-top-color", "outline-color", "box-shadow", "filter", "fill", "stroke"]
+    .map(property => new CssTransition(property));
+  geometry = ["transform", "opacity", "left", "width", "height", "cx", "cy", "clip-path", "--private-progress"]
+    .map(property => new CssTransition(property));
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => entries[0].update());
+  assertTheme(view, theme, "dark", "dark", probe);
+  assert.equal(earlier.finishes, 0);
+  for (const animation of eligible) assert.equal(animation.finishes, 1, `${animation.transitionProperty} is fresh paint`);
+  for (const animation of geometry) assert.equal(animation.finishes, 0, `${animation.transitionProperty} belongs to the original interaction`);
+  assert.ok(!root.classList.contains("ros-theme-freeze"));
+  await act(async () => entries[0].finish());
+  assert.equal(root.className, "");
+});
+
+test("finish experiment freezes only glyph geometry, then restores its normal transition", async t => {
+  const view = fixture(t, { componentCss: ".ros-theme-core { transition: transform 10s linear; } .unrelated-motion { transition: opacity 11s linear; }" });
+  const entries = controlledTransitions(view.env);
+  const theme = loadTheme();
+  theme.initTheme();
+  const root = view.env.document.documentElement;
+  view.env.document.body.insertAdjacentHTML("beforeend", '<div class="ros-theme-core"></div><div class="unrelated-motion"></div>');
+  const core = root.querySelector(".ros-theme-core");
+  const unrelated = root.querySelector(".unrelated-motion");
+  controlledCssTransitionInventory(view.env, () => []);
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => entries[0].update());
+  assert.equal(view.env.getComputedStyle(core).transition, "none");
+  assert.equal(view.env.getComputedStyle(unrelated).transition, "opacity 11s linear");
+  assert.ok(!root.classList.contains("ros-theme-freeze"));
+  await act(async () => entries[0].finish());
+  assert.equal(view.env.getComputedStyle(core).transition, "transform 10s linear");
+  assert.equal(view.env.getComputedStyle(unrelated).transition, "opacity 11s linear");
+});
