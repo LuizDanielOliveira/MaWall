@@ -17,6 +17,8 @@ Release MaWall #418: merge 8ccb11950948ded585c6463a39f7394ba26ed386, árvore igu
 
 - `production-watch-final-2117.md`: nova leitura dos sete serviços e readiness às 21:17, todos saudáveis, com Actions ainda desativadas. Canário recebido continua anterior ao merge; pós-release não certificado.
 
+- `canary-post-release-2118.md`: ciclo novo HEALTHY às 21:18:04 BRT, posterior ao merge/vigia, duração 1310 ms; consulta às 21:18:53–55 e recibo salvo às 21:19:11. Resolve a falta de ciclo novo na leitura anterior.
+
 ## Limites reais
 
 Windows loading não certificado; NSIS instalado no Windows/registro não foi testado. Mac beta.6 recompila código já presente em beta.5, não adiciona otimização da web. Mac físico/Gatekeeper/Brave/Radeon/impressão/cartão não testados. Rodada3 ainda reprovada nos budgets de tema e latência de navegação, conforme documento decontinuação. Dadosraw e tracesGB permanecem locais; não se descartaram FAILs nem se repinaram baselines.

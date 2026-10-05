@@ -22,6 +22,8 @@ Downloads: `https://www.mawall.com.br/baixar`. Para o Mac i9 do usuário escolhe
 
 Conferência final às **21:17 BRT**: sete serviços continuam latest SKIPPED 8ccb / effective SUCCESS D706, nenhum inflight; painel/loja e readiness API HTTP 200/PRONTO. Actions continuam desativadas e sem filas. Recibo `production-watch-final-2117.md`. Até essa leitura, o canário devolvia somente o ciclo HEALTHY das 21:03, anterior ao merge: não há confirmação de um ciclo novo pós-release. Código e metadados de produção convergiram; não declarar o canário pós-merge aprovado sem novo evento.
 
+**Fechamento às 21:19:** chegou novo canário pós-release **HEALTHY**: evento 21:18:04 BRT, observado 21:17:56, duração 1310 ms, recovered=false; consulta CLI às 21:18:53–55. É posterior ao merge e ao deploy do vigia. Recibo imutável `canary-post-release-2118.md`, SHA `09ed45e05e4f7eef99cbb0150d8fd0fe3ab60acb29b87a58fa23d428119a3358`. A ressalva da leitura 21:17 acima foi resolvida por este evento novo.
+
 ## Rodada 3 preservada, ainda NÃO APROVADA
 
 Branch publicado `codex/otimizacao-20261004`, código candidato **5a71fb0bab641f0a481c805e8237e1ab880e0cbe**. PRIMARY foi anunciado como checkout de execução; perf3 tem branch `perf/painel-rodada3` @ **6cd5888b**, árvore idêntica ao 5a. Tentativa de push perf3 foi rejeitada por não fast-forward (origin estava 984f9c79); **não force push**. Código está salvo no branch codex. Documentação/evidências deste fechamento são commit separado sem alterar o produto.
