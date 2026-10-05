@@ -91,6 +91,9 @@ export function holdMapPixelRatioCap(
         // Lido a cada acesso: mover a janela para outro monitor (1x) continua
         // valendo, e o teto so corta para baixo.
         get: state.getter,
+        // O Window nativo tambem tem setter. Omitir `set` preserva esse
+        // setter e impede reconhecer/restaurar a nossa concessao na saida.
+        set: undefined,
       });
     } catch {
       return () => {};

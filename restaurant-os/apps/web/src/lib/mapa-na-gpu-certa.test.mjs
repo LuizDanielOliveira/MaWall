@@ -76,18 +76,20 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
     "./map-pixel-ratio.ts",
   );
   assert.equal(LITE_MAP_PIXEL_RATIO, 1.5);
-  // Uma janela de mentira com o MESMO formato da de verdade: acessor proprio
-  // e configuravel (Window e [Global] no WebIDL).
+  // Acessor proprio/configuravel com getter E setter, como o Window nativo.
   let screenRatio = 2;
   const original = {
     configurable: true,
     enumerable: true,
     get: () => screenRatio,
+    set: () => { throw new Error("o setter nativo nao deve ser chamado pelo teto"); },
   };
   const win = {};
   Object.defineProperty(win, "devicePixelRatio", original);
+  const originalDescriptor = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
   const releaseA = holdMapPixelRatioCap(1.5, win);
   assert.equal(win.devicePixelRatio, 1.5);
+  assert.equal(Object.getOwnPropertyDescriptor(win, "devicePixelRatio").set, undefined);
   assert.equal(readMapDevicePixelRatio(win), 2, "MSAA le a resolucao fisica, sem o teto do outro mapa");
   // O segundo mapa leve (minimapa do endereco) divide o mesmo teto.
   const releaseB = holdMapPixelRatioCap(1.5, win);
@@ -100,11 +102,8 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
   assert.equal(win.devicePixelRatio, 1.5, "o outro mapa ainda segura o teto");
   releaseB();
   assert.equal(win.devicePixelRatio, 2);
-  assert.equal(
-    Object.getOwnPropertyDescriptor(win, "devicePixelRatio").get,
-    original.get,
-    "o descritor original volta, nao uma copia",
-  );
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), originalDescriptor,
+    "getter, setter e flags originais voltam intactos");
   // Um mapa aberto na tela comum tambem acompanha a ida para a Retina.
   screenRatio = 1;
   const releaseMonitor = holdMapPixelRatioCap(1.5, win);
@@ -112,10 +111,7 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
   screenRatio = 2;
   assert.equal(win.devicePixelRatio, 1.5);
   releaseMonitor();
-  assert.equal(
-    Object.getOwnPropertyDescriptor(win, "devicePixelRatio").get,
-    original.get,
-  );
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), originalDescriptor);
   // Sem janela, ou propriedade travada: nao muda nada.
   assert.doesNotThrow(() => holdMapPixelRatioCap(1.5, undefined)());
   const locked = {};
@@ -162,6 +158,27 @@ test("a limpeza nunca sobrescreve um override externo configuravel ou travado", 
   }
 });
 
+test("um setter externo com o nosso getter nao pode ser apagado pela limpeza", async () => {
+  const { holdMapPixelRatioCap } = await importTs("./map-pixel-ratio.ts");
+  const win = {};
+  Object.defineProperty(win, "devicePixelRatio", {
+    configurable: true, enumerable: true, get: () => 2, set: () => {},
+  });
+  const releaseA = holdMapPixelRatioCap(1.5, win);
+  const releaseB = holdMapPixelRatioCap(1.25, win);
+  const cappedGetter = Object.getOwnPropertyDescriptor(win, "devicePixelRatio").get;
+  const externalSetter = () => {};
+  Object.defineProperty(win, "devicePixelRatio", { set: externalSetter });
+  const external = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
+  assert.equal(external.get, cappedGetter);
+  assert.equal(external.set, externalSetter);
+  const noOverride = holdMapPixelRatioCap(1, win);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external);
+  noOverride(); releaseA(); releaseB(); releaseB();
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external,
+    "mudar so o setter tambem transfere a posse; nao restaurar o descritor anterior");
+});
+
 test("ocultar, reativar e desmontar a superficie solta e recupera o DPR sem polling", async () => {
   const { createMapPixelRatioController } = await importTs("./map-pixel-ratio.ts");
   const win = {}; let changes = 0;
@@ -177,6 +194,49 @@ test("ocultar, reativar e desmontar a superficie solta e recupera o DPR sem poll
   ratio.setVisible(true); assert.equal(win.devicePixelRatio, 1.5);
   ratio.dispose(); ratio.dispose(); ratio.setVisible(true);
   assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original); assert.equal(changes, 4);
+});
+
+test("full para lite para full restaura o acessor nativo antes do refit, inclusive no dispose", async () => {
+  const { createMapPixelRatioController, readMapDevicePixelRatio } = await importTs("./map-pixel-ratio.ts");
+  const win = {}; let setterCalls = 0;
+  const originalGetter = function () {
+    assert.equal(this, win, "o getter original recebe a janela, nao o descritor");
+    return 2;
+  };
+  const originalSetter = function (value) {
+    assert.equal(this, win);
+    setterCalls++;
+    Object.defineProperty(this, "devicePixelRatio", {
+      configurable: true, enumerable: true, writable: true, value,
+    });
+  };
+  Object.defineProperty(win, "devicePixelRatio", {
+    configurable: true, enumerable: true, get: originalGetter, set: originalSetter,
+  });
+  const original = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
+  const refits = [];
+  const ratio = createMapPixelRatioController({ target: win, onChange: () => {
+    refits.push({ effective: win.devicePixelRatio, physical: readMapDevicePixelRatio(win),
+      setter: Object.getOwnPropertyDescriptor(win, "devicePixelRatio").set });
+  } });
+  ratio.setVisible(true); ratio.setVisible(true);
+  assert.equal(Reflect.set(win, "devicePixelRatio", 3), false,
+    "a concessao nao aceita o setter Replaceable original enquanto esta viva");
+  ratio.setVisible(false); ratio.setVisible(false);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original);
+  ratio.setVisible(true);
+  ratio.dispose(); ratio.dispose(); ratio.setVisible(true);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original);
+  assert.deepEqual(refits, [
+    { effective: 1.5, physical: 2, setter: undefined },
+    { effective: 2, physical: 2, setter: originalSetter },
+    { effective: 1.5, physical: 2, setter: undefined },
+    { effective: 2, physical: 2, setter: originalSetter },
+  ]);
+  assert.equal(setterCalls, 0);
+  assert.equal(Reflect.set(win, "devicePixelRatio", 3), true);
+  assert.equal(setterCalls, 1, "o setter nativo volta com sua semantica original");
+  assert.equal(win.devicePixelRatio, 3);
 });
 
 test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, globo so fora do modo leve, teto de resolucao so no leve", async () => {
