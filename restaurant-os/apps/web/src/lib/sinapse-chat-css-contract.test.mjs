@@ -104,7 +104,7 @@ test("UMA formula de altura: o chat herda 100% do painel e nao tem dvh nem piso"
   );
 });
 
-test("o shell publica as medidas, e o banner de suporte entra na conta", () => {
+test("o workspace recebe a medida da barra, e o banner de suporte entra na conta", () => {
   const shell = rule(shellCss, '[data-ui-version="2"].ros-operations-shell');
   assert.match(shell, /--ros-shell-banner-h: 0px/);
   assert.match(shell, /--ros-shell-topbar-min: \d+px/);
@@ -135,11 +135,17 @@ test("o shell publica as medidas, e o banner de suporte entra na conta", () => {
     rule(shellCss, ".ros-operations-shell .app-content"),
     /padding: var\(--ros-shell-content-pad/,
   );
-  // A barra e content-driven (79px em 1280px, 64px condensada): o shell mede
-  // a altura real e publica; o valor do CSS e so o fallback do primeiro frame.
-  assert.match(appShell, /new ResizeObserver\(publish\)/);
-  assert.match(appShell, /setProperty\(\s*"--ros-shell-topbar-h"/);
-  assert.match(appShell, /ref=\{topbarRef\}\s+className="app-topbar"/);
+  // A barra e content-driven (79px em 1280px, 64px condensada): o hook mede
+  // a altura real e publica no workspace consumidor; o CSS guarda o fallback.
+  const publisher = src("lib/use-shell-topbar-height.ts");
+  const brain = src("components/brain/BrainCenter.tsx");
+  assert.match(publisher, /new ResizeObserver\(publish\)/);
+  assert.match(publisher, /root\.style\.setProperty\("--ros-shell-topbar-h"/);
+  assert.match(publisher, /Math\.ceil\(topbar\.getBoundingClientRect\(\)\.height\)/);
+  assert.match(brain, /useShellTopbarHeight\(workspaceRef\)/);
+  assert.match(brain, /ref=\{workspaceRef\}\s+className=\{`cmd-workspace/);
+  assert.doesNotMatch(appShell, /--ros-shell-topbar-h/,
+    "the shell must not publish this inherited measurement to unrelated sections");
 });
 
 test("a rolagem pertence ao transcript; cabecalho e compositor nao saem da tela", () => {

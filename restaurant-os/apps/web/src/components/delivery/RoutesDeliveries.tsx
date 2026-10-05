@@ -1,3 +1,4 @@
+import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import {
@@ -861,6 +862,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   // A calha altera a largura util da pagina. Este efeito precisa vir antes
   // de useMapFrame: na montagem e no retorno de Activity/Suspense, suas
   // leituras de layout ja devem encontrar a politica de rolagem desta tela.
+  useShellTopbarHeight(pageRef, hasToken);
   const mapFrame = useMapFrame(
     panelRef,
     dockOpen,

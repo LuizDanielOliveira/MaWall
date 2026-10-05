@@ -1,5 +1,6 @@
+import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
@@ -55,6 +56,8 @@ export function BrainCenter({
   canManageAutopilot: boolean;
   canViewBranch: boolean;
 }) {
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useShellTopbarHeight(workspaceRef);
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>(
@@ -395,7 +398,10 @@ export function BrainCenter({
    * cabem produz duas colunas ruins em vez de uma boa.
    */
   return (
-    <div className={`cmd-workspace${chatOpen ? " is-chat-open" : ""}`}>
+    <div
+      ref={workspaceRef}
+      className={`cmd-workspace${chatOpen ? " is-chat-open" : ""}`}
+    >
       <ShiftCommand
         token={token}
         realtimeActive={realtimeActive}
