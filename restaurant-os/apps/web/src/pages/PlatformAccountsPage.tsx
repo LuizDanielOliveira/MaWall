@@ -61,6 +61,7 @@ import {
 import { config } from "../lib/config";
 import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
 import { platformOverviewVerdict } from "../lib/platform-overview-verdict";
+import { createThroughputSparklinePainter } from "../lib/platform-sparkline";
 import { isPlatformConsoleAllowed } from "../lib/section-access";
 import {
   clearProvisionRunKey,
@@ -566,6 +567,14 @@ export function PlatformAccountsPage() {
   const paletteRef = useRef<CanvasPalette>(readCanvasPalette(null));
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sparkRef = useRef<HTMLCanvasElement | null>(null);
+  const sparkPainterRef = useRef<ReturnType<typeof createThroughputSparklinePainter> | null>(null);
+  if (sparkPainterRef.current === null) {
+    sparkPainterRef.current = createThroughputSparklinePainter();
+  }
+  useEffect(() => {
+    const painter = sparkPainterRef.current;
+    return () => painter?.dispose();
+  }, [isSuper]);
   const glowRef = useRef<Map<string, number>>(new Map());
   const countRef = useRef<Map<string, number>>(new Map()); // total acumulado
   const recentRef = useRef<Map<string, number>>(new Map()); // atividade recente (decai)
@@ -1206,33 +1215,13 @@ export function PlatformAccountsPage() {
   function drawSpark() {
     const cv = sparkRef.current;
     if (!cv) return;
-    const palette = paletteRef.current;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = cv.clientWidth || 160;
-    const h = cv.clientHeight || 22;
-    const needW = Math.max(1, Math.round(w * dpr));
-    const needH = Math.max(1, Math.round(h * dpr));
-    if (cv.width !== needW || cv.height !== needH) {
-      cv.width = needW;
-      cv.height = needH;
-    }
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const data = historyRef.current.slice(-28).concat([secondRef.current]);
-    const n = data.length;
-    if (n < 2) return;
-    const max = Math.max(6, ...data) * 1.2;
-    const X = (i: number) => (i / (n - 1)) * w;
-    const Y = (v: number) => h - 2 - (v / max) * (h - 4);
-    ctx.beginPath();
-    ctx.moveTo(X(0), Y(data[0]));
-    for (let i = 1; i < n; i++) ctx.lineTo(X(i), Y(data[i]));
-    ctx.strokeStyle = solid(palette.grid);
-    ctx.lineWidth = 1.6;
-    ctx.lineJoin = "round";
-    ctx.stroke();
+    sparkPainterRef.current?.paint(
+      cv,
+      solid(paletteRef.current.grid),
+      historyRef.current,
+      secondRef.current,
+      Math.min(window.devicePixelRatio || 1, 2),
+    );
   }
 
   // --- loop de animacao da rede neural (sinapses do nucleo aos clientes) ---

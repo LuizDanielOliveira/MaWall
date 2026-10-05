@@ -835,6 +835,31 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     preference.addEventListener("change", sync);
     return () => preference.removeEventListener("change", sync);
   }, []);
+  /*
+   * A CALHA DA BARRA DE ROLAGEM SAI POR ATRIBUTO NO ELEMENTO html (27/09/2026).
+   *
+   * Era `html:has([data-ui-version="2"] .rd-page)` na folha. Um `:has()` no
+   * elemento raiz com argumento de descendente faz o Chromium reavalia-lo a
+   * cada no inserido na pagina — e o recalculo cai no DOCUMENTO INTEIRO: no
+   * perfil pico, abrir o planejador de rota custava dois recalculos de
+   * ~5.900 elementos (264 e 160 ms), medidos por trace em
+   * `bench-delivery-scenarios.mjs`. O atributo vale o mesmo (so esta rota,
+   * so montada, so na UI 2) e nao observa a arvore.
+   */
+  const pageRef = useRef<HTMLDivElement>(null);
+  const hasToken = Boolean(token);
+  useLayoutEffect(() => {
+    if (!hasToken) return;
+    if (!pageRef.current?.closest('[data-ui-version="2"]')) return;
+    const root = document.documentElement;
+    root.dataset.rdPage = "";
+    return () => {
+      delete root.dataset.rdPage;
+    };
+  }, [hasToken]);
+  // A calha altera a largura util da pagina. Este efeito precisa vir antes
+  // de useMapFrame: na montagem e no retorno de Activity/Suspense, suas
+  // leituras de layout ja devem encontrar a politica de rolagem desta tela.
   const mapFrame = useMapFrame(
     panelRef,
     dockOpen,
@@ -1049,28 +1074,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     return selected?.geometry ?? null;
   }, [routePlanningId, routeOptionsQuery.data, selectedRouteIndex]);
 
-  /*
-   * A CALHA DA BARRA DE ROLAGEM SAI POR ATRIBUTO NO ELEMENTO html (27/09/2026).
-   *
-   * Era `html:has([data-ui-version="2"] .rd-page)` na folha. Um `:has()` no
-   * elemento raiz com argumento de descendente faz o Chromium reavalia-lo a
-   * cada no inserido na pagina — e o recalculo cai no DOCUMENTO INTEIRO: no
-   * perfil pico, abrir o planejador de rota custava dois recalculos de
-   * ~5.900 elementos (264 e 160 ms), medidos por trace em
-   * `bench-delivery-scenarios.mjs`. O atributo vale o mesmo (so esta rota,
-   * so montada, so na UI 2) e nao observa a arvore.
-   */
-  const pageRef = useRef<HTMLDivElement>(null);
-  const hasToken = Boolean(token);
-  useLayoutEffect(() => {
-    if (!hasToken) return;
-    if (!pageRef.current?.closest('[data-ui-version="2"]')) return;
-    const root = document.documentElement;
-    root.dataset.rdPage = "";
-    return () => {
-      delete root.dataset.rdPage;
-    };
-  }, [hasToken]);
   /*
    * A FOLHA ABERTA NA RAIZ (V3-UX10): no estreito o launcher da Sinapse
    * flutuava sobre a fila aberta. Mesmo motivo do atributo acima para nao ser
