@@ -598,6 +598,10 @@ export function AppShell({
     () => new Set(visibleSections.map((section) => section.id)),
     [visibleSections],
   );
+  const ordersIntentEligible =
+    visibleIds.has("orders") && activeSection !== "orders";
+  const tablesIntentEligible =
+    visibleIds.has("tables") && activeSection !== "tables";
 
   const activeItem = useMemo(() => {
     return (
@@ -957,6 +961,50 @@ export function AppShell({
     focusMainAfterModulesRef.current = false;
     mainRef.current?.focus({ preventScroll: true });
   }, [modulesOpen]);
+
+  // Abrir a central e uma intencao limitada aos dois destinos operacionais.
+  // O callback existente revalida acesso/conexao e so importa codigo; nenhum
+  // destino e montado aqui. Adiar para uma tarefa depois do RAF tira esse
+  // trabalho do handler, sem presumir que o navegador ja apresentou um frame.
+  // O layout cleanup revoga trabalho ainda agendado no commit de fechar,
+  // selecionar, trocar permissao/callback ou desmontar a central.
+  useLayoutEffect(() => {
+    if (
+      !modulesOpen ||
+      modulesLeaving ||
+      !onSectionIntent ||
+      (!ordersIntentEligible && !tablesIntentEligible)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    let timer: number | null = null;
+    const frame = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        if (cancelled || document.visibilityState !== "visible") return;
+        if (ordersIntentEligible) onSectionIntent("orders");
+        if (
+          !cancelled &&
+          document.visibilityState === "visible" &&
+          tablesIntentEligible
+        ) {
+          onSectionIntent("tables");
+        }
+      }, 0);
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [
+    modulesOpen,
+    modulesLeaving,
+    onSectionIntent,
+    ordersIntentEligible,
+    tablesIntentEligible,
+  ]);
 
   // Central de módulos: dialog modal com busca própria.
   useEffect(() => {
