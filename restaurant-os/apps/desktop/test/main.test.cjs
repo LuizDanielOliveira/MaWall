@@ -926,6 +926,69 @@ test('after a failed retry the unavailable page is loaded again and can read whe
   await assert.rejects(status(), /não autorizada/);
 });
 
+for (const platform of ['win32', 'darwin']) test(`${platform}: the failed document finishing before the local fallback cannot erase failure facts`, async (t) => {
+  const { appView, ipc, lastState, bootView } = await boot(t, { platform, holdApp: (contents) => {
+    contents.failing = (url) => url === APP_URL;
+    contents.holding = (url) => url === UNAVAILABLE_URL;
+  } });
+  const app = appView.webContents;
+  const status = () => ipc.get('mawall:unavailable:status')(eventFor(app)).then(plain);
+  const fail = () => app.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', APP_URL, true);
+  const finishErrorDocument = () => {
+    // Measured native order: failed HTTPS document -> error-page load event -> local-page load event.
+    // Electron still reports the original requested URL before the delayed fallback commits.
+    assert.equal(app.getURL(), APP_URL);
+    app.emit('did-finish-load');
+    assert.equal(lastState().connection, 'unavailable', 'the error document cannot announce a ready panel');
+  };
+  finishErrorDocument();
+  assert.equal(bootView.webContents.destroyed, false, 'opening cover remains until the local page is ready');
+  app.emit('did-start-navigation', { url: APP_URL, isMainFrame: true, isSameDocument: true });
+  app.emit('did-start-navigation', { url: APP_URL, isMainFrame: false, isSameDocument: false });
+  fail(); // duplicate report for the same opening attempt
+  finishErrorDocument();
+  app.release();
+  await settle();
+  assert.equal(app.getURL(), UNAVAILABLE_URL);
+  assert.equal(bootView.webContents.destroyed, true, 'the real fallback finish still removes the cover');
+  const first = await status();
+  assert.equal(first.reason, 'load-failed');
+  assert.equal(first.failedAttempts, 1);
+  assert.equal(typeof first.lastFailedAt, 'number');
+
+  // Retry immediately after the fallback is available; the retry is counted once
+  // even when both the native failure event and loadURL rejection report it.
+  const retry = ipc.get('mawall:retry')(eventFor(app)).catch((error) => error);
+  await settle();
+  fail();
+  finishErrorDocument();
+  app.release();
+  await retry;
+  await settle();
+  const second = await status();
+  assert.equal(second.failedAttempts, 2);
+  assert.ok(second.lastFailedAt >= first.lastFailedAt);
+
+  app.failing = null;
+  app.holding = null;
+  await ipc.get('mawall:retry')(eventFor(app));
+  assert.equal(app.getURL(), APP_URL);
+  assert.equal(lastState().connection, 'ready', 'a successful panel load still clears the unavailable state');
+
+  // A later external reload has no loadApp attempt token. It starts a fresh
+  // count after recovery, and duplicate native reports still count only once.
+  app.failing = (url) => url === APP_URL;
+  app.holding = (url) => url === UNAVAILABLE_URL;
+  await app.loadURL(APP_URL).catch(() => {});
+  fail();
+  finishErrorDocument();
+  app.release();
+  await settle();
+  const next = await status();
+  assert.equal(next.failedAttempts, 1, 'successful recovery reset the prior count');
+  assert.ok(next.lastFailedAt >= second.lastFailedAt);
+});
+
 test('a stopped panel is reported as stopped, not as a network problem, until it reopens', async (t) => {
   const { appView, ipc, chromeView, lastState } = await boot(t);
   const app = appView.webContents;

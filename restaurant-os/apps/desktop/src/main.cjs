@@ -655,6 +655,9 @@ function watchApp(contents) {
   contents.on('did-finish-load', () => {
     const url = contents.getURL();
     if (isAppUrl(url)) {
+      // Chromium can finish its error document with the original panel URL
+      // while our local fallback is still navigating. That is not a recovery.
+      if (unavailableLoading) return;
       Object.assign(unavailableFacts, { reason: 'load-failed', failedAttempts: 0, lastFailedAt: null, crashedAt: null });
       updateChrome({ connection: 'ready' });
       dismissBootAfterFirstFrame(contents);

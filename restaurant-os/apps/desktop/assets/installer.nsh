@@ -61,6 +61,7 @@ AutoCloseWindow true
   Var mawallSmallFont
   Var mawallEdgeRef
   Var mawallFillRef
+  Var mawallProcessResult
 
   ; OUT = VALUE DIP in pixels at the current scale.
   !macro mawallPx OUT VALUE
@@ -386,6 +387,30 @@ AutoCloseWindow true
   ; their own "Sair do MaWall" path (prints in progress and unsaved changes are still asked
   ; about); older versions don't know the argument, so the person closes them from the tray.
   ; Retry and Cancel come from Windows ("Repetir" / "Cancelar" in pt-BR); nothing has changed yet.
+  ; Result is independent of UI registers. Only the exact exit+stdout pair
+  ; from our fixed read-only helper is trusted; host errors can also exit 1.
+  Function mawallFindRunningProcess
+    Push $R0
+    Push $R4
+    StrCpy $mawallProcessResult 2
+    ; This include precedes common.nsh: use its exact filename formula with
+    ; the build-time PRODUCT_FILENAME, already defined by electron-builder.
+    nsExec::ExecToStack /TIMEOUT=10000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\mawall-process-check.ps1" -InstallDirectory "$INSTDIR\." -ExecutableName "${PRODUCT_FILENAME}.exe"'
+    Pop $R0
+    Pop $R4
+    ${If} $R0 == 0
+      ${If} $R4 == "MAWALL_PROCESS_LOOKUP_V1:PRESENT"
+        StrCpy $mawallProcessResult 0
+      ${EndIf}
+    ${ElseIf} $R0 == 1
+      ${If} $R4 == "MAWALL_PROCESS_LOOKUP_V1:ABSENT"
+        StrCpy $mawallProcessResult 1
+      ${EndIf}
+    ${EndIf}
+    Pop $R4
+    Pop $R0
+  FunctionEnd
+
   !macro customCheckAppRunning
     !ifdef APP_64_UNPACKED_SIZE
       ; Package in the temp folder, extracted copy and final copy: twice the app plus 150 MB.
@@ -404,10 +429,10 @@ AutoCloseWindow true
       ${EndIf}
     !endif
 
-    !insertmacro IS_POWERSHELL_AVAILABLE
+    File "/oname=$PLUGINSDIR\mawall-process-check.ps1" "${BUILD_RESOURCES_DIR}\installer-process-check.ps1"
     mawall_running_check:
-    !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
-    ${If} $R0 == 0
+    Call mawallFindRunningProcess
+    ${If} $mawallProcessResult == 0
       ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
       ${AndIf} $mawallPrevious != "0.1.0-beta.1"
       ${AndIf} $mawallPrevious != "0.1.0-beta.2"
@@ -421,15 +446,21 @@ AutoCloseWindow true
         ${Do}
           Sleep 1000
           IntOp $R3 $R3 + 1
-          !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
-          ${If} $R0 != 0
+          Call mawallFindRunningProcess
+          ${If} $mawallProcessResult != 0
           ${OrIf} $R3 >= 45
             ${Break}
           ${EndIf}
         ${Loop}
-        ; Consume the process result before display text reuses $R0.
+        ; A failed poll is not absence and cannot enter the updating UI.
+        ${If} $mawallProcessResult != 0
+          ${If} $mawallProcessResult != 1
+            Goto mawall_lookup_error
+          ${EndIf}
+        ${EndIf}
+        ; The dedicated result survives every display-text register write.
         ; If still running, keep the closing state and stop before replacing files.
-        ${If} $R0 == 0
+        ${If} $mawallProcessResult == 0
           ${If} ${Silent}
             SetErrorLevel 2
             Quit
@@ -455,6 +486,18 @@ AutoCloseWindow true
         Quit
       ${EndIf}
     ${EndIf}
+    ; This is the only continuation path: a complete, certified absence.
+    ${If} $mawallProcessResult == 1
+      Goto mawall_lookup_done
+    ${EndIf}
+    mawall_lookup_error:
+    ${If} ${Silent}
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "Não foi possível verificar se o MaWall está fechado.$\r$\nTente novamente. Nada foi alterado." IDRETRY mawall_running_check
+    Quit
+    mawall_lookup_done:
   !macroend
 
   ; End of the install section: the bar goes full ("done" is only true once the MaWall
