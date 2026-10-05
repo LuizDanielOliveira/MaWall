@@ -43,6 +43,7 @@ import {
 } from "../../lib/map-busy";
 import { mapDiagnostics } from "../../lib/map-diagnostics";
 import { createMapPixelRatioController, readMapDevicePixelRatio } from "../../lib/map-pixel-ratio";
+import { refitMapPixelRatio } from "../../lib/map-dpr-refit";
 import { isLowPowerMode } from "../../design-system/v2/theme";
 import {
   applyMapQualityAttribute,
@@ -1857,10 +1858,11 @@ export const MapboxDeliveryMap = memo(
       /*
        * RESOLUCAO DO CANVAS NO MODO LEVE (04/10/2026, lib/map-pixel-ratio.ts).
        * O GL JS 3.9 nao tem opcao `pixelRatio`: o teto e posto no
-       * `devicePixelRatio` enquanto este mapa leve esta visivel, e o `resize()` faz o
-       * canvas renascer a 1,5x (no Mac Retina: ~44% menos pixels por quadro).
+       * `devicePixelRatio` enquanto este mapa leve esta visivel. O adaptador
+       * 3.9 reajusta canvas/painter quando o resize publico ignora uma troca
+       * de DPR com tamanho CSS igual (Retina a 1,5x: ~44% menos pixels).
        * Saindo do modo leve (ou do mapa), o valor original volta e o canvas
-       * volta a 2x. So `resize`: nada e recriado, a camera nao se mexe.
+       * volta a 2x. Canvas/viewport mudam juntos; a camera nao se mexe.
        */
       useEffect(() => {
         if (!map || !lite || liveMapRef.current !== map) return;
@@ -1872,9 +1874,12 @@ export const MapboxDeliveryMap = memo(
         const refit = () => {
           if (liveMapRef.current !== map || !visible()) return;
           try {
-            map.resize();
+            refitMapPixelRatio(map, {
+              canRefit: () => liveMapRef.current === map && visible(),
+              readPixelRatio: () => window.devicePixelRatio,
+            });
           } catch {
-            // Map em desmontagem: o proximo resize do observador corrige.
+            // Contexto em perda/desmontagem: nao pede um repaint de sucesso.
           }
         };
         const ratio = createMapPixelRatioController({ onChange: refit });
