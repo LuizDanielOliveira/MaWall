@@ -364,13 +364,24 @@ export function OrdersCenter({
           0,
           Math.ceil(workspace.getBoundingClientRect().top),
         );
-        root.style.setProperty("--orders-workspace-top", top + "px");
         const content = root.closest(".app-content");
         const bottom = content
           ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) ||
             0
           : 16;
-        root.style.setProperty("--orders-content-bottom", bottom + "px");
+        // Ler toda a geometria antes de escrever: uma variavel na raiz pode
+        // invalidar os filhos antes da leitura seguinte. O mesmo valor da
+        // ultima visita/observacao nao precisa ser publicado novamente.
+        const topValue = top + "px";
+        const bottomValue = bottom + "px";
+        if (root.style.getPropertyValue("--orders-workspace-top") !== topValue) {
+          root.style.setProperty("--orders-workspace-top", topValue);
+        }
+        if (
+          root.style.getPropertyValue("--orders-content-bottom") !== bottomValue
+        ) {
+          root.style.setProperty("--orders-content-bottom", bottomValue);
+        }
       });
     };
     const observer = new ResizeObserver(measure);
