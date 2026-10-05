@@ -52,9 +52,9 @@ import { AlertsBell } from "../alerts/AlertsBell";
 import {
   resolveTheme,
   setThemePreferenceAnimated,
-  useTheme,
   type ThemePreference,
 } from "../../design-system/v2/theme";
+import { ThemeControlsScope } from "./ThemeControlsScope";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/use-auth";
 import { api } from "../../lib/api";
@@ -347,7 +347,6 @@ export function AppShell({
 }: AppShellProps) {
   const { user, token, stopSupportSession } = useAuth();
   const { t } = useTranslation();
-  const { resolved: resolvedTheme, preference: themePreference } = useTheme();
   useIdleLogout();
 
   const storageScope = user?.id ?? "anon";
@@ -1838,48 +1837,52 @@ export function AppShell({
             {t("shell.user.personalData")}
           </button>
 
-          <div
-            className="ros-usermenu-theme"
-            role="group"
-            aria-label={t("shell.user.theme", "Tema")}
-          >
-            <span>{t("shell.user.theme", "Tema")}</span>
-            <div className="ros-usermenu-theme-row">
-              <button
-                type="button"
-                aria-pressed={themePreference === "light"}
-                className={themePreference === "light" ? "is-active" : ""}
-                onClick={() =>
-                  applyTheme("light", themeOriginOf(userButtonRef.current))
-                }
+          <ThemeControlsScope>
+            {({ preference: themePreference }) => (
+              <div
+                className="ros-usermenu-theme"
+                role="group"
+                aria-label={t("shell.user.theme", "Tema")}
               >
-                <Sun size={14} />
-                {t("shell.user.themeLight", "Claro")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={themePreference === "dark"}
-                className={themePreference === "dark" ? "is-active" : ""}
-                onClick={() =>
-                  applyTheme("dark", themeOriginOf(userButtonRef.current))
-                }
-              >
-                <Moon size={14} />
-                {t("shell.user.themeDark", "Escuro")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={themePreference === "system"}
-                className={themePreference === "system" ? "is-active" : ""}
-                onClick={() =>
-                  applyTheme("system", themeOriginOf(userButtonRef.current))
-                }
-              >
-                <Monitor size={14} />
-                {t("shell.user.themeSystem", "Sistema")}
-              </button>
-            </div>
-          </div>
+                <span>{t("shell.user.theme", "Tema")}</span>
+                <div className="ros-usermenu-theme-row">
+                  <button
+                    type="button"
+                    aria-pressed={themePreference === "light"}
+                    className={themePreference === "light" ? "is-active" : ""}
+                    onClick={() =>
+                      applyTheme("light", themeOriginOf(userButtonRef.current))
+                    }
+                  >
+                    <Sun size={14} />
+                    {t("shell.user.themeLight", "Claro")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={themePreference === "dark"}
+                    className={themePreference === "dark" ? "is-active" : ""}
+                    onClick={() =>
+                      applyTheme("dark", themeOriginOf(userButtonRef.current))
+                    }
+                  >
+                    <Moon size={14} />
+                    {t("shell.user.themeDark", "Escuro")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={themePreference === "system"}
+                    className={themePreference === "system" ? "is-active" : ""}
+                    onClick={() =>
+                      applyTheme("system", themeOriginOf(userButtonRef.current))
+                    }
+                  >
+                    <Monitor size={14} />
+                    {t("shell.user.themeSystem", "Sistema")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </ThemeControlsScope>
 
           <div className="ros-usermenu-hints">
             <Keyboard size={14} aria-hidden="true" />
@@ -2100,81 +2103,85 @@ export function AppShell({
               />
             )}
 
-            <div className="ros-theme-anchor">
-              <button
-                ref={themeButtonRef}
-                type="button"
-                className="ros-theme-toggle"
-                onClick={handleThemeClick}
-                onPointerDown={handleThemePointerDown}
-                onPointerUp={handleThemePointerUp}
-                onPointerLeave={handleThemePointerUp}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  themeHoldFiredRef.current = true;
-                  cancelPendingPaletteLoad();
-                  setThemeMenuOpen(true);
-                }}
-                onKeyDown={(event) => {
-                  // Caminho de teclado descobrivel para o menu (o hold e so ponteiro).
-                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    event.preventDefault();
-                    themeHoldFiredRef.current = true;
-                    cancelPendingPaletteLoad();
-                    setThemeMenuOpen(true);
-                  }
-                }}
-                aria-label={
-                  resolvedTheme === "dark"
-                    ? t("shell.theme.toLight", "Mudar para tema claro")
-                    : t("shell.theme.toDark", "Mudar para tema escuro")
-                }
-                title={
-                  resolvedTheme === "dark"
-                    ? t("shell.theme.toLight", "Mudar para tema claro")
-                    : t("shell.theme.toDark", "Mudar para tema escuro")
-                }
-                aria-haspopup="dialog"
-                aria-expanded={themeMenuOpen}
-              >
-                <ThemeGlyph mode={resolvedTheme} />
-              </button>
-
-              {themeMenuOpen && (
-                <div
-                  ref={themeMenuRef}
-                  className="ros-theme-menu"
-                  role="dialog"
-                  aria-label={t("shell.user.theme", "Tema")}
-                  onKeyDown={trapTabKey}
-                >
-                  {(
-                    [
-                      ["light", t("shell.user.themeLight", "Claro"), Sun],
-                      ["dark", t("shell.user.themeDark", "Escuro"), Moon],
-                      [
-                        "system",
-                        t("shell.user.themeSystem", "Sistema"),
-                        Monitor,
-                      ],
-                    ] as const
-                  ).map(([value, label, Icon]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={themePreference === value}
-                      className={themePreference === value ? "is-active" : ""}
-                      onClick={() =>
-                        applyTheme(value, themeOriginOf(themeButtonRef.current))
+            <ThemeControlsScope>
+              {({ resolved: resolvedTheme, preference: themePreference }) => (
+                <div className="ros-theme-anchor">
+                  <button
+                    ref={themeButtonRef}
+                    type="button"
+                    className="ros-theme-toggle"
+                    onClick={handleThemeClick}
+                    onPointerDown={handleThemePointerDown}
+                    onPointerUp={handleThemePointerUp}
+                    onPointerLeave={handleThemePointerUp}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      themeHoldFiredRef.current = true;
+                      cancelPendingPaletteLoad();
+                      setThemeMenuOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      // Caminho de teclado descobrivel para o menu (o hold e so ponteiro).
+                      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                        event.preventDefault();
+                        themeHoldFiredRef.current = true;
+                        cancelPendingPaletteLoad();
+                        setThemeMenuOpen(true);
                       }
+                    }}
+                    aria-label={
+                      resolvedTheme === "dark"
+                        ? t("shell.theme.toLight", "Mudar para tema claro")
+                        : t("shell.theme.toDark", "Mudar para tema escuro")
+                    }
+                    title={
+                      resolvedTheme === "dark"
+                        ? t("shell.theme.toLight", "Mudar para tema claro")
+                        : t("shell.theme.toDark", "Mudar para tema escuro")
+                    }
+                    aria-haspopup="dialog"
+                    aria-expanded={themeMenuOpen}
+                  >
+                    <ThemeGlyph mode={resolvedTheme} />
+                  </button>
+
+                  {themeMenuOpen && (
+                    <div
+                      ref={themeMenuRef}
+                      className="ros-theme-menu"
+                      role="dialog"
+                      aria-label={t("shell.user.theme", "Tema")}
+                      onKeyDown={trapTabKey}
                     >
-                      <Icon size={14} />
-                      {label}
-                    </button>
-                  ))}
+                      {(
+                        [
+                          ["light", t("shell.user.themeLight", "Claro"), Sun],
+                          ["dark", t("shell.user.themeDark", "Escuro"), Moon],
+                          [
+                            "system",
+                            t("shell.user.themeSystem", "Sistema"),
+                            Monitor,
+                          ],
+                        ] as const
+                      ).map(([value, label, Icon]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={themePreference === value}
+                          className={themePreference === value ? "is-active" : ""}
+                          onClick={() =>
+                            applyTheme(value, themeOriginOf(themeButtonRef.current))
+                          }
+                        >
+                          <Icon size={14} />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
+            </ThemeControlsScope>
           </div>
         </header>
 

@@ -16,6 +16,7 @@ const [
   modal,
   themeTransition,
   dsIndex,
+  themeControlsScope,
 ] = await Promise.all([
   read("../design-system/v2/tokens.css"),
   read("../design-system/v2/theme.ts"),
@@ -27,6 +28,7 @@ const [
   read("../ui/components/Modal.tsx"),
   read("../design-system/v2/theme-transition.css"),
   read("../design-system/v2/index.ts"),
+  read("../components/layout/ThemeControlsScope.tsx"),
 ]);
 
 test("dark theme block exists, scoped to data-theme on an ancestor", () => {
@@ -75,7 +77,9 @@ test("theme preference defaults to system now that both themes pass the gate", (
 });
 
 test("shell exposes an accessible theme toggle", () => {
-  assert.match(shell, /useTheme\(\)/);
+  assert.match(themeControlsScope, /useTheme\(\)/);
+  assert.doesNotMatch(shell, /\buseTheme\s*\(/);
+  assert.equal((shell.match(/<ThemeControlsScope>/g) ?? []).length, 2);
   assert.match(shell, /Mudar para tema escuro/);
   assert.match(shell, /Mudar para tema claro/);
   assert.match(shell, /resolveTheme\(\) === "dark" \? "light" : "dark"/);
