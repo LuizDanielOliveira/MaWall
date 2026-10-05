@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "startedAt": "2026-10-04T23:26:45.387Z",
+  "platform": "windows",
+  "version": "0.1.0-beta.5",
+  "account": "c72d80076f4b5980b3c3d3d0b55b0acc",
+  "bucket": "mawall-downloads",
+  "publicBase": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev",
+  "writer": "root",
+  "node": "v22.23.3",
+  "wranglerVersion": "4.131.1",
+  "wranglerEntry": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\services\\external-watchdog\\node_modules\\wrangler\\wrangler-dist\\cli.js",
+  "sourcePackageSha256": "0b33dd3076cc54e3bf09fd5a0520238ce1ec0c7663dfaafcc0726b75723f068d",
+  "complete": true,
+  "immutableCreationAtomic": false,
+  "files": [
+    {
+      "arch": "x64",
+      "name": "MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "key": "windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "bytes": 120374279,
+      "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6",
+      "mtimeMs": 1791155636525.6184,
+      "publicProof": {
+        "bytes": 120374279,
+        "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6",
+        "http": 200,
+        "verifiedAt": "2026-10-04T23:27:01.278Z"
+      },
+      "reused": false,
+      "recoveryEvidence": {
+        "authenticatedKey": {
+          "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-Gte0pc",
+          "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-Gte0pc\\object-probe.bin",
+          "bytes": 0,
+          "exitCode": 1,
+          "signal": null,
+          "redactedCliLog": {
+            "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-42208-640fbaac-e6ef-4d8b-9c1b-ea46d35c3a52.json",
+            "sha256": "26616196f6fe8e9324d793429d5200fea13a31f60dbeec25551235cfae3b0258"
+          },
+          "retainedOwnedProbe": true,
+          "stdoutIsNotObjectProof": true,
+          "exists": false,
+          "knownKeyNotFound": true
+        },
+        "fullPublicProof": {
+          "bytes": 120374279,
+          "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6",
+          "http": 200,
+          "verifiedAt": "2026-10-04T23:27:01.278Z"
+        },
+        "localAfter": {
+          "bytes": 120374279,
+          "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "phase": "local-artifact-source-exit-proofs-bound",
+      "at": "2026-10-04T23:26:46.282Z",
+      "sourceSha": "5a71fb0bab641f0a481c805e8237e1ab880e0cbe",
+      "internalsSha256": "65be621307ff1bfb5c894d57e4a3535e9d7e66646e4be41ecacb9a2d8120b3a3"
+    },
+    {
+      "phase": "oauth-identity-confirmed",
+      "at": "2026-10-04T23:26:48.947Z",
+      "account": "c72d80076f4b5980b3c3d3d0b55b0acc",
+      "authType": "OAuth Token"
+    },
+    {
+      "phase": "authenticated-file-get-observed",
+      "at": "2026-10-04T23:26:50.955Z",
+      "key": "windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-Gte0pc",
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-Gte0pc\\object-probe.bin",
+      "bytes": 0,
+      "exitCode": 1,
+      "signal": null,
+      "redactedCliLog": {
+        "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-42208-640fbaac-e6ef-4d8b-9c1b-ea46d35c3a52.json",
+        "sha256": "26616196f6fe8e9324d793429d5200fea13a31f60dbeec25551235cfae3b0258"
+      },
+      "retainedOwnedProbe": true,
+      "stdoutIsNotObjectProof": true,
+      "fileExists": true,
+      "timedOut": false
+    },
+    {
+      "phase": "authenticated-key-absent",
+      "at": "2026-10-04T23:26:50.956Z",
+      "key": "windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-Gte0pc",
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-Gte0pc\\object-probe.bin",
+      "bytes": 0,
+      "exitCode": 1,
+      "signal": null,
+      "redactedCliLog": {
+        "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-42208-640fbaac-e6ef-4d8b-9c1b-ea46d35c3a52.json",
+        "sha256": "26616196f6fe8e9324d793429d5200fea13a31f60dbeec25551235cfae3b0258"
+      },
+      "retainedOwnedProbe": true,
+      "stdoutIsNotObjectProof": true,
+      "exists": false,
+      "knownKeyNotFound": true
+    },
+    {
+      "phase": "put-completed",
+      "at": "2026-10-04T23:26:58.471Z",
+      "key": "windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "exitCode": 0
+    },
+    {
+      "phase": "full-public-artifact-verified",
+      "at": "2026-10-04T23:27:01.425Z",
+      "key": "windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "bytes": 120374279,
+      "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6"
+    },
+    {
+      "phase": "manifest-schema-validated-after-all-artifacts",
+      "at": "2026-10-04T23:27:01.897Z"
+    },
+    {
+      "phase": "put-completed",
+      "at": "2026-10-04T23:27:04.190Z",
+      "key": "windows/latest.json",
+      "exitCode": 0
+    }
+  ],
+  "limitation": "Single coordinated writer with immediate authenticated GET absence; Wrangler PUT has no If-None-Match. No signing/notarization/hardware certification.",
+  "sourceSha": "5a71fb0bab641f0a481c805e8237e1ab880e0cbe",
+  "sourceCjsSha256": {
+    "src/main.cjs": "b28ed4767fb4776489ff711076dc9b80ca6f9a55cb6669f9b3b95f3b88db5ec6",
+    "src/quit-guard.cjs": "8d74db59c3b4a516084386decd5c5703a890a2e61feb6a60070c393c023aaacb"
+  },
+  "internalsEvidence": {
+    "role": "artifact-internals",
+    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\windows-beta5-internals-nsis-run1.json",
+    "sha256": "65be621307ff1bfb5c894d57e4a3535e9d7e66646e4be41ecacb9a2d8120b3a3"
+  },
+  "windowsPackagedIdentity": {
+    "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+    "asar": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\resources\\app.asar",
+    "exeSha256": "31cadaea5bbbe7271e632c0c9ce484b520987015504a262c482ecb6c32c5c8d1",
+    "asarSha256": "d39ad119fe32213adbd5309e8242c700d7589f095ffb6a8f577f7f5b7a84ff3d"
+  },
+  "nsisExtractionEvidence": {
+    "role": "nsis-extraction",
+    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\nsis-payload-results\\20261004-202216-fd28498d94e54d83929d8ece6c1959d9\\nsis-extraction-receipt.json",
+    "sha256": "f5764c3f38c9edffe52dec7656d6e2ad3db12aacd118ca75ad2405d058e3dcbc"
+  },
+  "exitEvidenceList": {
+    "role": "windows-evidence-list",
+    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\windows-beta5-quit-evidence-list-run1.json",
+    "sha256": "00e2c8fee8b914fb07b1f774f07cdf5a4713aac5b62f79c09de342e6405adbe2"
+  },
+  "exitCoverage": [
+    {
+      "role": "windows-exit-ready",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\receipt.json",
+      "sha256": "4a9183e06242573fb8955d94652871c9a685f80e5ad159ea607445df8ece4886",
+      "scenario": "ready",
+      "status": "pass",
+      "runId": "d027ede0-f1b0-487b-9149-8f1b52e4f829",
+      "naturalExit": true,
+      "mainExit": 0,
+      "quitCommandExit": 0
+    },
+    {
+      "role": "windows-exit-devices",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-devices\\receipt.json",
+      "sha256": "89609cfe9d753aceac14fa8536aa086d9a94bd79d00a293c62d29dd8c27a5c38",
+      "scenario": "devices",
+      "status": "pass",
+      "runId": "32694393-5be7-428f-8a67-92c303e6ac99",
+      "naturalExit": true,
+      "mainExit": 0,
+      "quitCommandExit": 0
+    },
+    {
+      "role": "windows-exit-loading",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-loading\\receipt.json",
+      "sha256": "c00a16349ca9ef4e6a8781d7f630e0300c5aa52e63bbf771ab4b17b23cff390f",
+      "scenario": "loading",
+      "status": "inconclusive",
+      "runId": "b6863ffb-831b-4418-9284-4d10d6c03edd",
+      "reason": "Error: Page completed before the quit request: complete. Loading exit is not certified.\n    at file:///C:/Users/Luiz/Documents/GitHub/MaWall/auditoria/desktop-mac-20261004-desempenho/continuacao-codex/windows-exit-verify.mjs:307:54",
+      "pageState": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "readyState": "loading",
+        "visibility": "hidden",
+        "observedAt": "2026-10-04T23:20:55.996Z"
+      },
+      "pageStateAtQuitRequest": {
+        "url": "https://restaurant-os.up.railway.app/",
+        "readyState": "complete",
+        "visibility": "hidden",
+        "observedAt": "2026-10-04T23:20:56.663Z"
+      },
+      "naturalExit": false,
+      "forcedCleanupCount": 5,
+      "limit": "Loading exit was not exercised and is not a PASS. Owned forced cleanup is not proof of natural exit."
+    }
+  ],
+  "exitCoverageComplete": false,
+  "exitCoverageLimit": "ready/devices passed; loading remains explicitly inconclusive and was not certified.",
+  "manifest": {
+    "key": "windows/latest.json",
+    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\published-windows-0.1.0-beta.5-2026-10-04T23-26-45-387Z-42208.json",
+    "sha256": "6d34477c4e3d031af82ab16875edfa759df3c8449fef131ec332094f6dae22f9",
+    "bytes": 471,
+    "value": {
+      "schema": 1,
+      "platform": "windows-x64",
+      "channel": "piloto",
+      "version": "0.1.0-beta.5",
+      "publishedAt": "2026-10-04T23:27:01.873Z",
+      "signed": false,
+      "file": {
+        "name": "MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+        "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+        "bytes": 120374279,
+        "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6"
+      }
+    },
+    "publicProof": {
+      "bytes": 471,
+      "sha256": "6d34477c4e3d031af82ab16875edfa759df3c8449fef131ec332094f6dae22f9",
+      "http": 200,
+      "verifiedAt": "2026-10-04T23:27:04.514Z"
+    }
+  },
+  "finishedAt": "2026-10-04T23:27:04.514Z"
+}

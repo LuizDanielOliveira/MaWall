@@ -60,7 +60,9 @@ import {
 } from "../lib/api";
 import { config } from "../lib/config";
 import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
+import { platformReadPresentation } from "../lib/platform-read-presentation";
 import { platformOverviewVerdict } from "../lib/platform-overview-verdict";
+import { createThroughputSparklinePainter } from "../lib/platform-sparkline";
 import { isPlatformConsoleAllowed } from "../lib/section-access";
 import {
   clearProvisionRunKey,
@@ -489,6 +491,10 @@ export function PlatformAccountsPage() {
     refetchInterval: 30_000,
   });
 
+  const tenantsRead = platformReadPresentation(tenantsQuery);
+  const overviewRead = platformReadPresentation(overviewQuery);
+  const deadLetterRead = platformReadPresentation(deadLetterQuery);
+
   const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
 
   /**
@@ -552,7 +558,7 @@ export function PlatformAccountsPage() {
    * carteira de clientes — hoje o contador do cabecalho, que sem ele estampa
    * "0 contas" para uma leitura que nunca chegou.
    */
-  const tenantsUnknown = tenantsQuery.isError || tenantsQuery.isLoading;
+  const tenantsUnknown = tenantsRead.failed || tenantsRead.loading;
 
   // --- estado mutavel da animacao (refs p/ nao re-renderizar a cada batida) ---
   /**
@@ -566,6 +572,14 @@ export function PlatformAccountsPage() {
   const paletteRef = useRef<CanvasPalette>(readCanvasPalette(null));
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sparkRef = useRef<HTMLCanvasElement | null>(null);
+  const sparkPainterRef = useRef<ReturnType<typeof createThroughputSparklinePainter> | null>(null);
+  if (sparkPainterRef.current === null) {
+    sparkPainterRef.current = createThroughputSparklinePainter();
+  }
+  useEffect(() => {
+    const painter = sparkPainterRef.current;
+    return () => painter?.dispose();
+  }, [isSuper]);
   const glowRef = useRef<Map<string, number>>(new Map());
   const countRef = useRef<Map<string, number>>(new Map()); // total acumulado
   const recentRef = useRef<Map<string, number>>(new Map()); // atividade recente (decai)
@@ -574,6 +588,9 @@ export function PlatformAccountsPage() {
   const historyRef = useRef<number[]>([]); // req/s por segundo p/ o sparkline
   const secondRef = useRef(0); // contador do segundo atual
   const coreFlashRef = useRef(0);
+  // Acorda o laco da rede (ver "o laco anda por evento", abaixo). Quem tem
+  // noticia (evento do socket, tema novo) chama; sem laco montado, nada faz.
+  const canvasKickRef = useRef<() => void>(() => {});
   // buffer de eventos por tenant p/ o Universo 3D (nucleo → ilha correta)
   const pulseSeqRef = useRef(0);
   const pulseBufRef = useRef<
@@ -1082,6 +1099,8 @@ export function PlatformAccountsPage() {
     if (!isSuper) return;
     const refresh = () => {
       paletteRef.current = readCanvasPalette(shellRef.current);
+      // A rede parada guarda o ultimo quadro: com tema novo ela repinta.
+      canvasKickRef.current();
     };
     refresh();
     return observeThemeChanges(refresh);
@@ -1137,6 +1156,8 @@ export function PlatformAccountsPage() {
         pulseBufRef.current.splice(0, pulseBufRef.current.length - 240);
       }
       setFeed((prev) => [a, ...prev].slice(0, 40));
+      // O pacote novo precisa de quadros para viajar ate o cliente.
+      canvasKickRef.current();
     });
     return () => {
       socket.removeAllListeners();
@@ -1199,33 +1220,13 @@ export function PlatformAccountsPage() {
   function drawSpark() {
     const cv = sparkRef.current;
     if (!cv) return;
-    const palette = paletteRef.current;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = cv.clientWidth || 160;
-    const h = cv.clientHeight || 22;
-    const needW = Math.max(1, Math.round(w * dpr));
-    const needH = Math.max(1, Math.round(h * dpr));
-    if (cv.width !== needW || cv.height !== needH) {
-      cv.width = needW;
-      cv.height = needH;
-    }
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const data = historyRef.current.slice(-28).concat([secondRef.current]);
-    const n = data.length;
-    if (n < 2) return;
-    const max = Math.max(6, ...data) * 1.2;
-    const X = (i: number) => (i / (n - 1)) * w;
-    const Y = (v: number) => h - 2 - (v / max) * (h - 4);
-    ctx.beginPath();
-    ctx.moveTo(X(0), Y(data[0]));
-    for (let i = 1; i < n; i++) ctx.lineTo(X(i), Y(data[i]));
-    ctx.strokeStyle = solid(palette.grid);
-    ctx.lineWidth = 1.6;
-    ctx.lineJoin = "round";
-    ctx.stroke();
+    sparkPainterRef.current?.paint(
+      cv,
+      solid(paletteRef.current.grid),
+      historyRef.current,
+      secondRef.current,
+      Math.min(window.devicePixelRatio || 1, 2),
+    );
   }
 
   // --- loop de animacao da rede neural (sinapses do nucleo aos clientes) ---
@@ -1239,6 +1240,26 @@ export function PlatformAccountsPage() {
     let raf = 0;
     let running = true;
     let lastTs = performance.now();
+    /*
+     * O LACO ANDA POR EVENTO, NAO PARA SEMPRE (04/10/2026). Ele pedia um
+     * quadro a cada vsync enquanto a pagina existisse — com a rede parada,
+     * com o canvas fora da tela e, no app de mesa, com a janela escondida.
+     * No MacBook Intel do dono cada quadro tambem recompoe a tela inteira na
+     * GPU integrada. Agora ele anda:
+     *  - enquanto houver o que mostrar: pacote viajando, clarao de cliente
+     *    ou do nucleo apagando, atividade decaindo;
+     *  - e por `AMBIENT_MS` depois de cada noticia (montar, tamanho novo,
+     *    tema, voltar a tela, evento do socket) — a respiracao do nucleo e
+     *    dos nos continua ai;
+     *  - so com o canvas na tela e a pagina visivel.
+     * Fora disso o ultimo quadro fica pintado (o canvas guarda o desenho), e
+     * o proximo evento acorda o laco onde ele estava.
+     */
+    const AMBIENT_MS = 6_000;
+    let ambientUntil = 0;
+    let onScreen = true;
+    const canRun = () =>
+      running && onScreen && document.visibilityState !== "hidden";
 
     type Node = {
       x: number;
@@ -1487,13 +1508,52 @@ export function PlatformAccountsPage() {
       // suaviza o glow dos nos usados pelo flash do feed
       glowRef.current.forEach((v, k) => glowRef.current.set(k, v * 0.94));
 
+      // Ainda ha o que mostrar? (ver "o laco anda por evento", acima)
+      let settling =
+        particlesRef.current.length > 0 || coreFlashRef.current > 0.01;
+      nodes.forEach((n) => {
+        if (n.flash > 0.01 || n.act > 0.01) settling = true;
+      });
+      glowRef.current.forEach((v) => {
+        if (v > 0.01) settling = true;
+      });
+      if (canRun() && (settling || performance.now() < ambientUntil)) {
+        raf = requestAnimationFrame(draw);
+      } else raf = 0;
+    };
+    const kick = () => {
+      ambientUntil = performance.now() + AMBIENT_MS;
+      if (raf !== 0 || !canRun()) return;
+      // O tempo parado nao conta como quadro: sem isto o primeiro `dt`
+      // apagaria de uma vez os claroes da noticia que acordou o laco.
+      lastTs = performance.now();
       raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    canvasKickRef.current = kick;
+    const onVisibility = () => {
+      if (document.visibilityState !== "hidden") kick();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const resizeObserver =
+      typeof ResizeObserver === "function" ? new ResizeObserver(kick) : null;
+    resizeObserver?.observe(canvas);
+    const screenObserver =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((entries) => {
+            onScreen = entries.some((entry) => entry.isIntersecting);
+            if (onScreen) kick();
+          })
+        : null;
+    screenObserver?.observe(canvas);
+    kick();
 
     return () => {
       running = false;
       cancelAnimationFrame(raf);
+      canvasKickRef.current = () => {};
+      document.removeEventListener("visibilitychange", onVisibility);
+      resizeObserver?.disconnect();
+      screenObserver?.disconnect();
     };
   }, [isSuper, tenants]);
 
@@ -1559,11 +1619,11 @@ export function PlatformAccountsPage() {
   // inventory or disabled cleanup cannot support a global "all clear".
   const dlq = deadLetterQuery.data;
   const deadLetterCount = dlq?.awaitingHumanGroups ?? 0;
-  const readFailed = overviewQuery.isError || tenantsQuery.isError || deadLetterQuery.isError;
+  const readFailed = overviewRead.failed || tenantsRead.failed || deadLetterRead.failed;
   const readPending =
-    overviewQuery.isLoading ||
-    tenantsQuery.isLoading ||
-    deadLetterQuery.isLoading;
+    overviewRead.loading ||
+    tenantsRead.loading ||
+    deadLetterRead.loading;
   const verdict = platformOverviewVerdict({
     commercialAttention: attentionCount,
     readFailed,
@@ -1693,7 +1753,7 @@ export function PlatformAccountsPage() {
         </section>
 
         {/* KPI STRIP */}
-        <section className="pc-kpis" aria-busy={overviewQuery.isLoading}>
+        <section className="pc-kpis" aria-busy={overviewRead.loading}>
           {/*
             `MetricCard` do Design System no lugar da copia manual do markup
             `ds-metric`: era a mesma estrutura reescrita seis vezes, e qualquer
@@ -1707,7 +1767,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.clients")}
             icon={<Building2 size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.tenants)}
               </KpiValue>
             }
@@ -1717,7 +1777,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.users")}
             icon={<Users size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.users)}
               </KpiValue>
             }
@@ -1727,7 +1787,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.branches")}
             icon={<GitBranch size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.branches)}
               </KpiValue>
             }
@@ -1737,7 +1797,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.openSessions")}
             icon={<Activity size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.openSessions)}
               </KpiValue>
             }
@@ -1747,7 +1807,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.openRegisters")}
             icon={<CreditCard size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.openRegisters)}
               </KpiValue>
             }
@@ -1781,7 +1841,7 @@ export function PlatformAccountsPage() {
           `aria-busy` na faixa e nenhuma faixa de erro; falhou = esta faixa,
           com o motivo do servidor e uma saida.
         */}
-        {overviewQuery.isError && (
+        {overviewRead.failed && (
           <div className="pc-kpis-error" role="alert">
             <strong>{t("platformPage.accounts.errors.overviewLoad")}</strong>
             {overviewQuery.error instanceof Error && (
@@ -1834,7 +1894,7 @@ export function PlatformAccountsPage() {
               </span>
             </div>
             <div className="pc-clients-list">
-              {tenantsQuery.isLoading ? (
+              {tenantsRead.loading ? (
                 /*
                   Tres linhas de esqueleto no lugar da palavra "Carregando".
                   A palavra nao dizia quantos clientes viriam nem onde eles
@@ -1846,7 +1906,7 @@ export function PlatformAccountsPage() {
                   <Skeleton height={64} radius={14} />
                   <Skeleton height={64} radius={14} />
                 </div>
-              ) : tenantsQuery.isError ? (
+              ) : tenantsRead.failed ? (
                 // Antes esta falha caia direto no EmptyState: a plataforma
                 // afirmava "nenhuma conta ainda" com clientes reais em
                 // producao. Falha de leitura nunca e ausencia de dado.
@@ -2004,7 +2064,7 @@ export function PlatformAccountsPage() {
           <h2 className="ros-sr-only" id="pc-action-zone-title">
             {t("platformPage.accounts.queue.sectionTitle")}
           </h2>
-          {deadLetterQuery.isError ? (
+          {deadLetterRead.failed ? (
             <div className="pc-clients-error" role="alert">
               <strong>{t("platformPage.accounts.queue.readFailed")}</strong>
               {deadLetterQuery.error instanceof Error && (
@@ -2017,7 +2077,7 @@ export function PlatformAccountsPage() {
                 {t("common.retry")}
               </button>
             </div>
-          ) : deadLetterQuery.isLoading ? (
+          ) : deadLetterRead.loading ? (
             <Skeleton height={44} radius={14} />
           ) : dlq && dlq.awaitingHumanGroups === 0 && dlq.scanExhausted ? (
             /*

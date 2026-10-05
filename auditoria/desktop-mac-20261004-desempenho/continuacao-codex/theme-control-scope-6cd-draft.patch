@@ -1,0 +1,63 @@
+diff --git a/restaurant-os/apps/web/src/components/layout/AppShell.tsx b/restaurant-os/apps/web/src/components/layout/AppShell.tsx
+--- a/restaurant-os/apps/web/src/components/layout/AppShell.tsx
++++ b/restaurant-os/apps/web/src/components/layout/AppShell.tsx
+@@ -285,6 +285,15 @@
+   );
+ }
+ 
++function ThemeControlsScope({
++  children,
++}: {
++  children: (theme: ReturnType<typeof useTheme>) => ReactNode;
++}) {
++  const theme = useTheme();
++  return <>{children(theme)}</>;
++}
++
+ function readStoredSections(key: string): AppSection[] {
+   try {
+     const raw = window.localStorage.getItem(key);
+@@ -348,7 +357,6 @@
+   const { user, token, stopSupportSession } = useAuth();
+   const { t } = useTranslation();
+-  const { resolved: resolvedTheme, preference: themePreference } = useTheme();
+   useIdleLogout();
+ 
+   const storageScope = user?.id ?? "anon";
+   const pinsKey = `ros-nav-pins:${storageScope}`;
+@@ -1838,6 +1846,8 @@
+             {t("shell.user.personalData")}
+           </button>
+ 
++          <ThemeControlsScope>
++            {({ preference: themePreference }) => (
+           <div
+             className="ros-usermenu-theme"
+             role="group"
+@@ -1880,6 +1890,8 @@
+               </button>
+             </div>
+           </div>
++            )}
++          </ThemeControlsScope>
+ 
+           <div className="ros-usermenu-hints">
+             <Keyboard size={14} aria-hidden="true" />
+@@ -2100,6 +2112,8 @@
+               />
+             )}
+ 
++            <ThemeControlsScope>
++              {({ resolved: resolvedTheme, preference: themePreference }) => (
+             <div className="ros-theme-anchor">
+               <button
+                 ref={themeButtonRef}
+@@ -2175,6 +2189,8 @@
+                 </div>
+               )}
+             </div>
++              )}
++            </ThemeControlsScope>
+           </div>
+         </header>
+ 

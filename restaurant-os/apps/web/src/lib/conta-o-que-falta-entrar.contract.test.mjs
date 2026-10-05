@@ -691,9 +691,15 @@ test("a esquecida respira na coluna, o atraso respira no tempo, e tudo para sob 
    * `describeBillBadge`.
    */
   assert.match(folha, /@keyframes bil-breathe/);
+  /*
+   * TRES RESPIRACOES E PARA (rodada 3 do Mac Intel, 04/10/2026): o pulso
+   * infinito mantinha o compositor desenhando com a tela parada (no MacBook
+   * Intel do dono, GPU a 93-95%). A coluna continua no tom do defeito; a
+   * respiracao recomeca quando o tiquete volta a ser defeito.
+   */
   assert.match(
     bloco(folha, '.bil-row[data-reason="forgotten"],'),
-    /animation: bil-breathe 2\.4s var\(--ros-ease-standard\) infinite;/,
+    /animation: bil-breathe 2\.4s var\(--ros-ease-standard\) 3;/,
   );
   /*
    * NA FILA, O DEFEITO CASCATEIA E RESPIRA — numa lista, as duas. Medido na
@@ -711,7 +717,7 @@ test("a esquecida respira na coluna, o atraso respira no tempo, e tudo para sob 
   );
   assert.match(
     defeitoNaFila,
-    /animation:\s*ros-cascade-in var\(--ros-duration-spring\) var\(--ros-ease-spring\) both,\s*bil-breathe 2\.4s var\(--ros-ease-standard\) infinite;/,
+    /animation:\s*ros-cascade-in var\(--ros-duration-spring\) var\(--ros-ease-spring\) both,\s*bil-breathe 2\.4s var\(--ros-ease-standard\) 3;/,
   );
   assert.match(
     defeitoNaFila,

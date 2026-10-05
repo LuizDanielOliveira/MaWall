@@ -242,15 +242,26 @@ export function KdsBoard({
   });
   const ticketCommandsAllowed = mutationPolicy !== "blocked";
   const directCommandsAllowed = mutationPolicy === "authoritative";
+  const { canView, canStart, canReady, canDeliver, canSignalReady } = permissions;
+  // Keep this board's live decisions and clocks running. Equal permission
+  // values only preserve the props consumed by the existing ticket-card memo.
   const commandPermissions = useMemo<KdsBoardPermissions>(
     () => ({
-      ...permissions,
-      canStart: permissions.canStart && ticketCommandsAllowed,
-      canReady: permissions.canReady && ticketCommandsAllowed,
-      canDeliver: permissions.canDeliver && ticketCommandsAllowed,
-      canSignalReady: permissions.canSignalReady && directCommandsAllowed,
+      canView,
+      canStart: canStart && ticketCommandsAllowed,
+      canReady: canReady && ticketCommandsAllowed,
+      canDeliver: canDeliver && ticketCommandsAllowed,
+      canSignalReady: canSignalReady && directCommandsAllowed,
     }),
-    [permissions, ticketCommandsAllowed, directCommandsAllowed],
+    [
+      canView,
+      canStart,
+      canReady,
+      canDeliver,
+      canSignalReady,
+      ticketCommandsAllowed,
+      directCommandsAllowed,
+    ],
   );
 
   const [view, setViewState] = useState<KdsView>(
@@ -922,6 +933,13 @@ export function KdsBoard({
       }
     },
     [demo, token, ticketCommandsAllowed, enviarPasse, onRefresh, t],
+  );
+
+  const handleItemReady = useCallback(
+    (vm: KdsTicketVM, orderItemId: string) => {
+      void runItemReady(vm, orderItemId);
+    },
+    [runItemReady],
   );
 
   useEffect(() => {
@@ -1680,9 +1698,7 @@ export function KdsBoard({
                 signallingOrderId={signallingOrderId}
                 onAction={runAction}
                 onUndo={undoAction}
-                onItemReady={(vm, orderItemId) =>
-                  void runItemReady(vm, orderItemId)
-                }
+                onItemReady={handleItemReady}
                 onSelect={setSelectedTicketId}
                 onOpenDetails={openDetails}
                 onRelease={releaseOrder}
@@ -1706,9 +1722,7 @@ export function KdsBoard({
                 permissions={commandPermissions}
                 onAction={runAction}
                 onUndo={undoAction}
-                onItemReady={(vm, orderItemId) =>
-                  void runItemReady(vm, orderItemId)
-                }
+                onItemReady={handleItemReady}
                 onSelect={setSelectedTicketId}
                 onOpenDetails={openDetails}
                 layoutKey={viewLayoutKey}
@@ -1746,9 +1760,7 @@ export function KdsBoard({
                 permissions={commandPermissions}
                 onAction={runAction}
                 onUndo={undoAction}
-                onItemReady={(vm, orderItemId) =>
-                  void runItemReady(vm, orderItemId)
-                }
+                onItemReady={handleItemReady}
                 onSelect={setSelectedTicketId}
                 onOpenDetails={openDetails}
                 layoutKey={viewLayoutKey}
@@ -1764,9 +1776,7 @@ export function KdsBoard({
               canReady={commandPermissions.canReady}
               demo={demo}
               onClose={closeDetails}
-              onItemReady={(vm, orderItemId) =>
-                void runItemReady(vm, orderItemId)
-              }
+              onItemReady={handleItemReady}
             />
           )}
 

@@ -1,0 +1,1690 @@
+Related suite files: 39
+TAP version 13
+# Subtest: every KDS message key the board renders exists in BOTH catalogs
+ok 1 - every KDS message key the board renders exists in BOTH catalogs
+  ---
+  duration_ms: 2.1274
+  type: 'test'
+  ...
+# Subtest: authority-blocked commands stop using a key that exists in no catalog
+ok 2 - authority-blocked commands stop using a key that exists in no catalog
+  ---
+  duration_ms: 0.3947
+  type: 'test'
+  ...
+# Subtest: no mojibake survives in the KDS board or in the KDS catalog entries
+ok 3 - no mojibake survives in the KDS board or in the KDS catalog entries
+  ---
+  duration_ms: 0.4521
+  type: 'test'
+  ...
+# Subtest: a pinned station that no ticket uses is reported, never silently empty
+ok 4 - a pinned station that no ticket uses is reported, never silently empty
+  ---
+  duration_ms: 0.8188
+  type: 'test'
+  ...
+# Subtest: the board only warns about the pinned station when tickets are running
+ok 5 - the board only warns about the pinned station when tickets are running
+  ---
+  duration_ms: 0.3611
+  type: 'test'
+  ...
+# Subtest: a session without an active branch gets an honest board, not a crash
+ok 6 - a session without an active branch gets an honest board, not a crash
+  ---
+  duration_ms: 0.5977
+  type: 'test'
+  ...
+# Subtest: the branch-less snapshot is empty without inventing a locale
+ok 7 - the branch-less snapshot is empty without inventing a locale
+  ---
+  duration_ms: 0.3603
+  type: 'test'
+  ...
+# Subtest: KDS without background deadline alerts pauses while hidden and resumes without accumulated ticks
+ok 8 - KDS without background deadline alerts pauses while hidden and resumes without accumulated ticks
+  ---
+  duration_ms: 109.7806
+  type: 'test'
+  ...
+# Subtest: KDS mounted hidden waits for visibility and keeps precise upcoming SLA boundaries
+ok 9 - KDS mounted hidden waits for visibility and keeps precise upcoming SLA boundaries
+  ---
+  duration_ms: 38.168
+  type: 'test'
+  ...
+# Subtest: KDS keeps deadline time advancing with background audio, and audio changes never duplicate timers
+ok 10 - KDS keeps deadline time advancing with background audio, and audio changes never duplicate timers
+  ---
+  duration_ms: 77.1198
+  type: 'test'
+  ...
+# Subtest: plano vencido, resposta ausente ou prazo invalido: nenhuma dica
+ok 11 - plano vencido, resposta ausente ou prazo invalido: nenhuma dica
+  ---
+  duration_ms: 2.7412
+  type: 'test'
+  ...
+# Subtest: casa por orderId e coloca quem bloqueia primeiro; ticket sem dica e dica sem ticket ficam de fora
+ok 12 - casa por orderId e coloca quem bloqueia primeiro; ticket sem dica e dica sem ticket ficam de fora
+  ---
+  duration_ms: 0.435
+  type: 'test'
+  ...
+# Subtest: um pedido com duas dicas fica com a que bloqueia; entre iguais, a saida mais cedo
+ok 13 - um pedido com duas dicas fica com a que bloqueia; entre iguais, a saida mais cedo
+  ---
+  duration_ms: 9.2968
+  type: 'test'
+  ...
+# Subtest: dica com `departAt` ou `readyBy` ilegivel nao entra: hora que nao se le nao vira selo
+ok 14 - dica com `departAt` ou `readyBy` ilegivel nao entra: hora que nao se le nao vira selo
+  ---
+  duration_ms: 0.3999
+  type: 'test'
+  ...
+# Subtest: o indice puro nao olha o prazo (o board decide o vencimento uma vez por resposta)
+ok 15 - o indice puro nao olha o prazo (o board decide o vencimento uma vez por resposta)
+  ---
+  duration_ms: 0.308
+  type: 'test'
+  ...
+# Subtest: a dica NAO reordena a fila: sortTicketVMs nao le a dica
+ok 16 - a dica NAO reordena a fila: sortTicketVMs nao le a dica
+  ---
+  duration_ms: 0.3674
+  type: 'test'
+  ...
+# Subtest: selo: 'Sai as HH:MM · pronto ate HH:MM', discreto, sem bloqueio, SEM regiao viva
+ok 17 - selo: 'Sai as HH:MM · pronto ate HH:MM', discreto, sem bloqueio, SEM regiao viva
+  ---
+  duration_ms: 48.5695
+  type: 'test'
+  ...
+# Subtest: selo bloqueando: par de atencao E a frase 'a corrida espera este pedido'
+ok 18 - selo bloqueando: par de atencao E a frase 'a corrida espera este pedido'
+  ---
+  duration_ms: 4.6766
+  type: 'test'
+  ...
+# Subtest: 8.2: quem segura e o ENTREGADOR (blockedBy COURIER) — a cozinha ouve 'a corrida espera o entregador', nunca 'espera este pedido'
+ok 19 - 8.2: quem segura e o ENTREGADOR (blockedBy COURIER) — a cozinha ouve 'a corrida espera o entregador', nunca 'espera este pedido'
+  ---
+  duration_ms: 3.9208
+  type: 'test'
+  ...
+# Subtest: dica com hora ilegivel injetada no contexto NAO derruba o cartao: sem selo, ticket inteiro
+ok 20 - dica com hora ilegivel injetada no contexto NAO derruba o cartao: sem selo, ticket inteiro
+  ---
+  duration_ms: 9.5482
+  type: 'test'
+  ...
+# Subtest: sem selo: sem dica, ticket do salao, plano vencido, previa 'A seguir', ticket ja pronto
+ok 21 - sem selo: sem dica, ticket do salao, plano vencido, previa 'A seguir', ticket ja pronto
+  ---
+  duration_ms: 18.5775
+  type: 'test'
+  ...
+# Subtest: kiosk takeover leaves Tab and Shift+Tab inside the ticket details portal
+ok 22 - kiosk takeover leaves Tab and Shift+Tab inside the ticket details portal
+  ---
+  duration_ms: 237.2582
+  type: 'test'
+  ...
+# Subtest: ticket detail restores logical focus after reparented
+ok 23 - ticket detail restores logical focus after reparented
+  ---
+  duration_ms: 122.4486
+  type: 'test'
+  ...
+# Subtest: ticket detail restores logical focus after paged-out
+ok 24 - ticket detail restores logical focus after paged-out
+  ---
+  duration_ms: 108.0808
+  type: 'test'
+  ...
+# Subtest: ticket detail restores logical focus after another-dialog
+ok 25 - ticket detail restores logical focus after another-dialog
+  ---
+  duration_ms: 108.2633
+  type: 'test'
+  ...
+# Subtest: cut Agora and next previews expose all items, modifiers and notes with a working item action
+ok 26 - cut Agora and next previews expose all items, modifiers and notes with a working item action
+  ---
+  duration_ms: 281.6644
+  type: 'test'
+  ...
+# Subtest: ticket code opens full instructions even when a two-item preview has no +N line
+ok 27 - ticket code opens full instructions even when a two-item preview has no +N line
+  ---
+  duration_ms: 18.0421
+  type: 'test'
+  ...
+# Subtest: details survive preview reparenting and pagination with current instructions and permissions
+ok 28 - details survive preview reparenting and pagination with current instructions and permissions
+  ---
+  duration_ms: 106.8052
+  type: 'test'
+  ...
+# Subtest: details close when the ticket leaves its queue or scope, and do not reopen on a later arrival
+ok 29 - details close when the ticket leaves its queue or scope, and do not reopen on a later arrival
+  ---
+  duration_ms: 93.672
+  type: 'test'
+  ...
+# Subtest: real Focus and Flow keep one detail through arrival, zone change, view change and page turn
+ok 30 - real Focus and Flow keep one detail through arrival, zone change, view change and page turn
+  ---
+  duration_ms: 342.2572
+  type: 'test'
+  ...
+# Subtest: kitchen/focus/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 31 - kitchen/focus/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 305.6308
+  type: 'test'
+  ...
+# Subtest: kitchen/focus/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 32 - kitchen/focus/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 108.744
+  type: 'test'
+  ...
+# Subtest: kitchen/flow/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 33 - kitchen/flow/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 171.2398
+  type: 'test'
+  ...
+# Subtest: kitchen/flow/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 34 - kitchen/flow/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 109.5479
+  type: 'test'
+  ...
+# Subtest: kitchen/grid/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 35 - kitchen/grid/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 171.4095
+  type: 'test'
+  ...
+# Subtest: kitchen/grid/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 36 - kitchen/grid/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 110.4731
+  type: 'test'
+  ...
+# Subtest: kitchen/stations/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 37 - kitchen/stations/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 171.4273
+  type: 'test'
+  ...
+# Subtest: kitchen/stations/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 38 - kitchen/stations/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 109.7421
+  type: 'test'
+  ...
+# Subtest: kitchen/pass/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 39 - kitchen/pass/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 111.3742
+  type: 'test'
+  ...
+# Subtest: kitchen/pass/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 40 - kitchen/pass/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 110.2437
+  type: 'test'
+  ...
+# Subtest: bar/focus/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 41 - bar/focus/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 171.2018
+  type: 'test'
+  ...
+# Subtest: bar/focus/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 42 - bar/focus/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 109.1366
+  type: 'test'
+  ...
+# Subtest: bar/flow/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 43 - bar/flow/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 157.7978
+  type: 'test'
+  ...
+# Subtest: bar/flow/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 44 - bar/flow/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 95.3877
+  type: 'test'
+  ...
+# Subtest: bar/grid/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 45 - bar/grid/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 153.5406
+  type: 'test'
+  ...
+# Subtest: bar/grid/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 46 - bar/grid/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 93.9914
+  type: 'test'
+  ...
+# Subtest: bar/stations/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 47 - bar/stations/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 170.7972
+  type: 'test'
+  ...
+# Subtest: bar/stations/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 48 - bar/stations/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 108.4795
+  type: 'test'
+  ...
+# Subtest: bar/pass/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 49 - bar/pass/normal: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 139.5852
+  type: 'test'
+  ...
+# Subtest: bar/pass/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+ok 50 - bar/pass/reduced: pending feedback, undo, real last-ticket exit, no refetch/filter replay
+  ---
+  duration_ms: 109.7056
+  type: 'test'
+  ...
+# Subtest: item READY feedback uses ticket+item identity, keeps instructions/action state and does not claim another station's item
+ok 51 - item READY feedback uses ticket+item identity, keeps instructions/action state and does not claim another station's item
+  ---
+  duration_ms: 47.5476
+  type: 'test'
+  ...
+# Subtest: full details READY feedback remains finite and instructions stay visible outside the board DOM
+ok 52 - full details READY feedback remains finite and instructions stay visible outside the board DOM
+  ---
+  duration_ms: 45.3948
+  type: 'test'
+  ...
+# Subtest: fitExtents: a folga viaja com o item (topo a topo); o ultimo e o proprio tamanho
+ok 53 - fitExtents: a folga viaja com o item (topo a topo); o ultimo e o proprio tamanho
+  ---
+  duration_ms: 1.6607
+  type: 'test'
+  ...
+# Subtest: fitCount: o maior k em que os itens E a porta cabem
+ok 54 - fitCount: o maior k em que os itens E a porta cabem
+  ---
+  duration_ms: 0.3265
+  type: 'test'
+  ...
+# Subtest: fitCount: o espaco depois dos itens pode depender de k (A SEGUIR guarda a FILA)
+ok 55 - fitCount: o espaco depois dos itens pode depender de k (A SEGUIR guarda a FILA)
+  ---
+  duration_ms: 0.1555
+  type: 'test'
+  ...
+# Subtest: selectVisible: sem medida mostra tudo; com medida corta pelo fim
+ok 56 - selectVisible: sem medida mostra tudo; com medida corta pelo fim
+  ---
+  duration_ms: 0.4487
+  type: 'test'
+  ...
+# Subtest: selectVisible: o protegido (tocado, selecionado, novo) fica na tela sem furar a ordem
+ok 57 - selectVisible: o protegido (tocado, selecionado, novo) fica na tela sem furar a ordem
+  ---
+  duration_ms: 0.2756
+  type: 'test'
+  ...
+# Subtest: selectVisible: o que acabou de chegar ganha as vagas livres primeiro, sem inventar vaga
+ok 58 - selectVisible: o que acabou de chegar ganha as vagas livres primeiro, sem inventar vaga
+  ---
+  duration_ms: 0.1413
+  type: 'test'
+  ...
+# Subtest: arrivalKeep: a primeira chegada da zona e protegida como o tocado; a rajada nao estoura a zona
+ok 59 - arrivalKeep: a primeira chegada da zona e protegida como o tocado; a rajada nao estoura a zona
+  ---
+  duration_ms: 0.2731
+  type: 'test'
+  ...
+# Subtest: pageSlice: a coluna pagina no lugar e, da ultima fatia, volta ao inicio
+ok 60 - pageSlice: a coluna pagina no lugar e, da ultima fatia, volta ao inicio
+  ---
+  duration_ms: 0.9818
+  type: 'test'
+  ...
+# Subtest: pageSlice: o protegido de antes da pagina continua na tela
+ok 61 - pageSlice: o protegido de antes da pagina continua na tela
+  ---
+  duration_ms: 0.4028
+  type: 'test'
+  ...
+# Subtest: pageSlice: nem um cartao inteiro cabe (pedido de 9 itens): a pagina mostra um, a porta anda
+ok 62 - pageSlice: nem um cartao inteiro cabe (pedido de 9 itens): a pagina mostra um, a porta anda
+  ---
+  duration_ms: 0.6186
+  type: 'test'
+  ...
+# Subtest: pageSlice: o que acabou de chegar esta na pagina; protegido demais faz o ultimo ceder
+ok 63 - pageSlice: o que acabou de chegar esta na pagina; protegido demais faz o ultimo ceder
+  ---
+  duration_ms: 0.2146
+  type: 'test'
+  ...
+# Subtest: guardedIds: a protecao vem na ordem de prioridade, so com quem esta na zona
+ok 64 - guardedIds: a protecao vem na ordem de prioridade, so com quem esta na zona
+  ---
+  duration_ms: 0.128
+  type: 'test'
+  ...
+# Subtest: selectVisible com teto: vagas a menos que protegidos guardam os mais importantes, nunca uma fatia vazia
+ok 65 - selectVisible com teto: vagas a menos que protegidos guardam os mais importantes, nunca uma fatia vazia
+  ---
+  duration_ms: 0.2972
+  type: 'test'
+  ...
+# Subtest: pageSlice com teto: a coluna guarda os protegidos mais importantes e a pagina nunca fica vazia
+ok 66 - pageSlice com teto: a coluna guarda os protegidos mais importantes e a pagina nunca fica vazia
+  ---
+  duration_ms: 0.4532
+  type: 'test'
+  ...
+# Subtest: pageSlice: paginar depois de selecionar o ultimo ticket nunca pula os primeiros
+ok 67 - pageSlice: paginar depois de selecionar o ultimo ticket nunca pula os primeiros
+  ---
+  duration_ms: 0.3624
+  type: 'test'
+  ...
+# Subtest: zeroOverflowStep: altura vem primeiro de quem nao protege nada, a protecao cai por ultimo
+ok 68 - zeroOverflowStep: altura vem primeiro de quem nao protege nada, a protecao cai por ultimo
+  ---
+  duration_ms: 0.3873
+  type: 'test'
+  ...
+# Subtest: zeroOverflowStep: o cartao que enche a coluna sem caber nem a casca faz a coluna limitar a protecao
+ok 69 - zeroOverflowStep: o cartao que enche a coluna sem caber nem a casca faz a coluna limitar a protecao
+  ---
+  duration_ms: 0.1641
+  type: 'test'
+  ...
+# Subtest: nextShownId: o 'n' pula o que nao cabe na tela, na ordem da fila, e nunca volta ao mesmo
+ok 70 - nextShownId: o 'n' pula o que nao cabe na tela, na ordem da fila, e nunca volta ao mesmo
+  ---
+  duration_ms: 0.2445
+  type: 'test'
+  ...
+# Subtest: ticketFitSignature: muda com o que muda a ALTURA, nao com o relogio
+ok 71 - ticketFitSignature: muda com o que muda a ALTURA, nao com o relogio
+  ---
+  duration_ms: 0.3769
+  type: 'test'
+  ...
+# Subtest: a fila se distribui em Agora, A seguir e Fila; so o pronto vai para o passe
+ok 72 - a fila se distribui em Agora, A seguir e Fila; so o pronto vai para o passe
+  ---
+  duration_ms: 1.5411
+  type: 'test'
+  ...
+# Subtest: o anel enche por estado e por item feito; o pavio queima ate o prazo
+ok 73 - o anel enche por estado e por item feito; o pavio queima ate o prazo
+  ---
+  duration_ms: 0.3851
+  type: 'test'
+  ...
+# Subtest: Foco e o padrao das preferencias; o modo gravado continua valendo
+ok 74 - Foco e o padrao das preferencias; o modo gravado continua valendo
+  ---
+  duration_ms: 0.3873
+  type: 'test'
+  ...
+# Subtest: montada: Agora grande com anel, palavra de estado e pavio; A seguir; Fila em linhas; passe embaixo
+ok 75 - montada: Agora grande com anel, palavra de estado e pavio; A seguir; Fila em linhas; passe embaixo
+  ---
+  duration_ms: 63.9359
+  type: 'test'
+  ...
+# Subtest: montada: pedido com praca faltando aponta a praca; sem preparo ativo o Agora diz que a fila esta em dia
+ok 76 - montada: pedido com praca faltando aponta a praca; sem preparo ativo o Agora diz que a fila esta em dia
+  ---
+  duration_ms: 8.803
+  type: 'test'
+  ...
+# Subtest: board, gaveta, estado vazio e folha: um historico so, Foco como vista, tom por fila
+ok 77 - board, gaveta, estado vazio e folha: um historico so, Foco como vista, tom por fila
+  ---
+  duration_ms: 3.5571
+  type: 'test'
+  ...
+# Subtest: nada abre a gaveta do historico sozinho, e a janela nova saiu de vez
+ok 78 - nada abre a gaveta do historico sozinho, e a janela nova saiu de vez
+  ---
+  duration_ms: 3.1729
+  type: 'test'
+  ...
+# Subtest: montada: pedido iFood de entrega no passe não oferece Entregue ao salão
+ok 79 - montada: pedido iFood de entrega no passe não oferece Entregue ao salão
+  ---
+  duration_ms: 2.2788
+  type: 'test'
+  ...
+# Subtest: vista Passe: canal fica em Pronto com o que falta; salão continua 'Liberar para o salão'
+ok 80 - vista Passe: canal fica em Pronto com o que falta; salão continua 'Liberar para o salão'
+  ---
+  duration_ms: 4.582
+  type: 'test'
+  ...
+# Subtest: KDS Space preserves focused native controls instead of advancing a different ticket
+ok 81 - KDS Space preserves focused native controls instead of advancing a different ticket
+  ---
+  duration_ms: 23.6088
+  type: 'test'
+  ...
+# Subtest: KDS shortcuts never run behind a dialog, outside the board, or for a held key
+ok 82 - KDS shortcuts never run behind a dialog, outside the board, or for a held key
+  ---
+  duration_ms: 2.674
+  type: 'test'
+  ...
+# Subtest: integrated kiosk takeover owns its board shortcuts
+ok 83 - integrated kiosk takeover owns its board shortcuts
+  ---
+  duration_ms: 0.6884
+  type: 'test'
+  ...
+# Subtest: KDS: unmount cancela FLIP, chegada e copia de saida no mesmo instante
+ok 84 - KDS: unmount cancela FLIP, chegada e copia de saida no mesmo instante
+  ---
+  duration_ms: 282.4991
+  type: 'test'
+  ...
+# Subtest: KDS: hidden cancela FLIP, chegada e copia de saida no mesmo instante
+ok 85 - KDS: hidden cancela FLIP, chegada e copia de saida no mesmo instante
+  ---
+  duration_ms: 113.2289
+  type: 'test'
+  ...
+# Subtest: KDS: reduced cancela FLIP, chegada e copia de saida no mesmo instante
+ok 86 - KDS: reduced cancela FLIP, chegada e copia de saida no mesmo instante
+  ---
+  duration_ms: 92.9515
+  type: 'test'
+  ...
+# Subtest: KDS: pending-layout cancela FLIP, chegada e copia de saida no mesmo instante
+ok 87 - KDS: pending-layout cancela FLIP, chegada e copia de saida no mesmo instante
+  ---
+  duration_ms: 92.1899
+  type: 'test'
+  ...
+# Subtest: KDS: commit sem evento durante o voo nao contamina a geometria da proxima saida
+ok 88 - KDS: commit sem evento durante o voo nao contamina a geometria da proxima saida
+  ---
+  duration_ms: 109.9985
+  type: 'test'
+  ...
+# Subtest: KDS: substituir a raiz nao produz saidas ou chegadas da superficie anterior
+ok 89 - KDS: substituir a raiz nao produz saidas ou chegadas da superficie anterior
+  ---
+  duration_ms: 62.026
+  type: 'test'
+  ...
+# Subtest: a chave de evento muda com fila, ordem, estado e janela de desfazer; nao com o relogio
+ok 90 - a chave de evento muda com fila, ordem, estado e janela de desfazer; nao com o relogio
+  ---
+  duration_ms: 0.9596
+  type: 'test'
+  ...
+# Subtest: montar, trocar de vista, filtro ou pagina NUNCA anima; so o evento no mesmo layout
+ok 91 - montar, trocar de vista, filtro ou pagina NUNCA anima; so o evento no mesmo layout
+  ---
+  duration_ms: 0.2213
+  type: 'test'
+  ...
+# Subtest: curva: 'Marcar pronto' tocado aqui e mola; iniciar e mudanca remota sao padrao
+ok 92 - curva: 'Marcar pronto' tocado aqui e mola; iniciar e mudanca remota sao padrao
+  ---
+  duration_ms: 0.2105
+  type: 'test'
+  ...
+# Subtest: o ticket que ficou pronto viaja ate o cartao do seu pedido no passe
+ok 93 - o ticket que ficou pronto viaja ate o cartao do seu pedido no passe
+  ---
+  duration_ms: 0.9937
+  type: 'test'
+  ...
+# Subtest: FLIP, viagem e chegada respeitam o orçamento remanescente reservado pelo dono da saída
+ok 94 - FLIP, viagem e chegada respeitam o orçamento remanescente reservado pelo dono da saída
+  ---
+  duration_ms: 0.4935
+  type: 'test'
+  ...
+# Subtest: folha e componentes: sem animacao de montagem, chegada de linha guardada, FLIP depois da classe
+ok 95 - folha e componentes: sem animacao de montagem, chegada de linha guardada, FLIP depois da classe
+  ---
+  duration_ms: 2.5781
+  type: 'test'
+  ...
+# Subtest: fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao esvazia por casca e o quiosque sem quadro guarda a ajuda
+ok 96 - fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao esvazia por casca e o quiosque sem quadro guarda a ajuda
+  ---
+  duration_ms: 17.913
+  type: 'test'
+  ...
+# Subtest: sem rede, o toque do passe FICA na fila em vez de sumir num toast
+ok 97 - sem rede, o toque do passe FICA na fila em vez de sumir num toast
+  ---
+  duration_ms: 3.1852
+  type: 'test'
+  ...
+# Subtest: recusa do DOMINIO nao entra na fila — ela nao mascara regra de negocio
+ok 98 - recusa do DOMINIO nao entra na fila — ela nao mascara regra de negocio
+  ---
+  duration_ms: 0.4361
+  type: 'test'
+  ...
+# Subtest: o replay reenvia com a MESMA chave de idempotencia da primeira tentativa
+ok 99 - o replay reenvia com a MESMA chave de idempotencia da primeira tentativa
+  ---
+  duration_ms: 1.4198
+  type: 'test'
+  ...
+# Subtest: a fila do KDS e SEPARADA da do garcom — mesmo navegador, duas telas
+ok 100 - a fila do KDS e SEPARADA da do garcom — mesmo navegador, duas telas
+  ---
+  duration_ms: 15.634
+  type: 'test'
+  ...
+# Subtest: rota fora da allowlist NAO e enfileirada, mesmo pedindo bonito
+ok 101 - rota fora da allowlist NAO e enfileirada, mesmo pedindo bonito
+  ---
+  duration_ms: 0.4439
+  type: 'test'
+  ...
+# Subtest: o caminho que a TELA monta e aceito pela allowlist — nas 8 combinacoes
+ok 102 - o caminho que a TELA monta e aceito pela allowlist — nas 8 combinacoes
+  ---
+  duration_ms: 8.5999
+  type: 'test'
+  ...
+# Subtest: o passe do BAR usa a mesma fila e a mesma allowlist
+ok 103 - o passe do BAR usa a mesma fila e a mesma allowlist
+  ---
+  duration_ms: 0.4416
+  type: 'test'
+  ...
+# Subtest: a tabela do passe, linha a linha
+ok 104 - a tabela do passe, linha a linha
+  ---
+  duration_ms: 0.9313
+  type: 'test'
+  ...
+# Subtest: o ticket cru decide: corrida e quem entrega vem do pedido na resposta
+ok 105 - o ticket cru decide: corrida e quem entrega vem do pedido na resposta
+  ---
+  duration_ms: 0.1838
+  type: 'test'
+  ...
+# Subtest: rotulos: o salao segue 'Entregue ao salão' no cartao e 'Liberar para o salão' no Passe
+ok 106 - rotulos: o salao segue 'Entregue ao salão' no cartao e 'Liberar para o salão' no Passe
+  ---
+  duration_ms: 0.1339
+  type: 'test'
+  ...
+# Subtest: o quadro legado de producao tambem nao oferece entrega para pedido de canal
+ok 107 - o quadro legado de producao tambem nao oferece entrega para pedido de canal
+  ---
+  duration_ms: 0.7418
+  type: 'test'
+  ...
+# Subtest: as chaves novas existem nos dois catalogos
+ok 108 - as chaves novas existem nos dois catalogos
+  ---
+  duration_ms: 11.2487
+  type: 'test'
+  ...
+# Subtest: pendente sobrevive ao ciclo guardar/ler e some quando a janela esvazia
+ok 109 - pendente sobrevive ao ciclo guardar/ler e some quando a janela esvazia
+  ---
+  duration_ms: 1.6283
+  type: 'test'
+  ...
+# Subtest: leitura desconfia do storage: forma errada, versao e escopo alheios sao descartados
+ok 110 - leitura desconfia do storage: forma errada, versao e escopo alheios sao descartados
+  ---
+  duration_ms: 0.2898
+  type: 'test'
+  ...
+# Subtest: restauracao: rearma o que ainda conta, envia o que venceu no F5, descarta o velho e o que mudou
+ok 111 - restauracao: rearma o que ainda conta, envia o que venceu no F5, descarta o velho e o que mudou
+  ---
+  duration_ms: 0.413
+  type: 'test'
+  ...
+# Subtest: barra e contador: fracao em [0,1] e segundos arredondados para cima
+ok 112 - barra e contador: fracao em [0,1] e segundos arredondados para cima
+  ---
+  duration_ms: 0.1986
+  type: 'test'
+  ...
+# Subtest: tickets novos: a fila em carregamento nunca vira baseline, e a primeira fila real nao 'chega'
+ok 113 - tickets novos: a fila em carregamento nunca vira baseline, e a primeira fila real nao 'chega'
+  ---
+  duration_ms: 0.2666
+  type: 'test'
+  ...
+# Subtest: baseline nao encolhe sem autoridade: fila vazia por troca de consulta nao faz a fila inteira 'chegar'
+ok 114 - baseline nao encolhe sem autoridade: fila vazia por troca de consulta nao faz a fila inteira 'chegar'
+  ---
+  duration_ms: 0.1848
+  type: 'test'
+  ...
+# Subtest: KDS separates authoritative commands, the offline queue and blocked failures
+ok 115 - KDS separates authoritative commands, the offline queue and blocked failures
+  ---
+  duration_ms: 1.4757
+  type: 'test'
+  ...
+# Subtest: acao pendente ganha faixa propria com contador, barra e desfazer
+ok 116 - acao pendente ganha faixa propria com contador, barra e desfazer
+  ---
+  duration_ms: 56.235
+  type: 'test'
+  ...
+# Subtest: sem pendente: nenhuma faixa, e o botao de avanco de sempre
+ok 117 - sem pendente: nenhuma faixa, e o botao de avanco de sempre
+  ---
+  duration_ms: 3.3232
+  type: 'test'
+  ...
+# Subtest: pronto do iFood de entrega: sem 'Entregue ao salão', com a faixa do que falta
+ok 118 - pronto do iFood de entrega: sem 'Entregue ao salão', com a faixa do que falta
+  ---
+  duration_ms: 3.3281
+  type: 'test'
+  ...
+# Subtest: iFood: entrega do iFood diz que o entregador dele coleta; retirada diz que o iFood conclui
+ok 119 - iFood: entrega do iFood diz que o entregador dele coleta; retirada diz que o iFood conclui
+  ---
+  duration_ms: 5.6373
+  type: 'test'
+  ...
+# Subtest: loja pública: corrida aguarda despacho; retirada é 'Retirado pelo cliente'; sem corrida é 'Entregue ao cliente'
+ok 120 - loja pública: corrida aguarda despacho; retirada é 'Retirado pelo cliente'; sem corrida é 'Entregue ao cliente'
+  ---
+  duration_ms: 8.3194
+  type: 'test'
+  ...
+# Subtest: mesa do salão continua com 'Entregue ao salão' e sem faixa
+ok 121 - mesa do salão continua com 'Entregue ao salão' e sem faixa
+  ---
+  duration_ms: 3.7682
+  type: 'test'
+  ...
+# Subtest: o pendente tem regra CSS propria e barra de progresso
+ok 122 - o pendente tem regra CSS propria e barra de progresso
+  ---
+  duration_ms: 1.5077
+  type: 'test'
+  ...
+# Subtest: o pendente e persistido com expiracao e restaurado contra a fila autoritativa
+ok 123 - o pendente e persistido com expiracao e restaurado contra a fila autoritativa
+  ---
+  duration_ms: 0.3311
+  type: 'test'
+  ...
+# Subtest: baseline de chegada so nasce de fila autoritativa (sem reimpressao em massa)
+ok 124 - baseline de chegada so nasce de fila autoritativa (sem reimpressao em massa)
+  ---
+  duration_ms: 0.291
+  type: 'test'
+  ...
+# Subtest: modo integrado protege a saida da pagina como o quiosque
+ok 125 - modo integrado protege a saida da pagina como o quiosque
+  ---
+  duration_ms: 0.1445
+  type: 'test'
+  ...
+# Subtest: KDS complete tab relationships compare across fresh React mount counters without changing raw evidence
+ok 126 - KDS complete tab relationships compare across fresh React mount counters without changing raw evidence
+  ---
+  duration_ms: 2.4605
+  type: 'test'
+  ...
+# Subtest: KDS identity matching does not mask missing tabs, mixed prefixes, duplicate IDs or unsupported ID formats
+ok 127 - KDS identity matching does not mask missing tabs, mixed prefixes, duplicate IDs or unsupported ID formats
+  ---
+  duration_ms: 0.9152
+  type: 'test'
+  ...
+# Subtest: KDS comparison keeps order, selected view, styles, geometry and every other element ID strict
+ok 128 - KDS comparison keeps order, selected view, styles, geometry and every other element ID strict
+  ---
+  duration_ms: 0.6173
+  type: 'test'
+  ...
+# Subtest: mounted KdsViewTabs retain unique native useId links across two boards and keyboard selection
+ok 129 - mounted KdsViewTabs retain unique native useId links across two boards and keyboard selection
+  ---
+  duration_ms: 107.3984
+  type: 'test'
+  ...
+# Subtest: DOM audit rejects duplicate native IDs, cross-board controls, wrong labels, missing roles and malformed tab IDs
+ok 130 - DOM audit rejects duplicate native IDs, cross-board controls, wrong labels, missing roles and malformed tab IDs
+  ---
+  duration_ms: 28.4269
+  type: 'test'
+  ...
+# Subtest: pinned station stays visible when empty, when tickets arrive, and after the queue empties again
+ok 131 - pinned station stays visible when empty, when tickets arrive, and after the queue empties again
+  ---
+  duration_ms: 57.086
+  type: 'test'
+  ...
+# Subtest: unknown pinned scope does not borrow another station's label or imply ALL
+ok 132 - unknown pinned scope does not borrow another station's label or imply ALL
+  ---
+  duration_ms: 14.5959
+  type: 'test'
+  ...
+# Subtest: unlocked station selector can leave a missing saved scope and select ALL
+ok 133 - unlocked station selector can leave a missing saved scope and select ALL
+  ---
+  duration_ms: 18.0788
+  type: 'test'
+  ...
+# Subtest: five view tabs expose a single tab stop, associated panel and complete arrow/Home/End navigation
+ok 134 - five view tabs expose a single tab stop, associated panel and complete arrow/Home/End navigation
+  ---
+  duration_ms: 60.1505
+  type: 'test'
+  ...
+# Subtest: popover enters its content and returns focus to its launcher on Escape or explicit close
+ok 135 - popover enters its content and returns focus to its launcher on Escape or explicit close
+  ---
+  duration_ms: 61.3144
+  type: 'test'
+  ...
+# Subtest: popover closes on outside pointer/focus without pulling focus away from the destination
+ok 136 - popover closes on outside pointer/focus without pulling focus away from the destination
+  ---
+  duration_ms: 47.7947
+  type: 'test'
+  ...
+# Subtest: Pass station/status scope keeps loaded siblings and never turns a partly ready order into releasable work
+ok 137 - Pass station/status scope keeps loaded siblings and never turns a partly ready order into releasable work
+  ---
+  duration_ms: 31.0026
+  type: 'test'
+  ...
+# Subtest: Pass shares LATE/origin/flag filter semantics, and an empty slice stays empty
+ok 138 - Pass shares LATE/origin/flag filter semantics, and an empty slice stays empty
+  ---
+  duration_ms: 0.4366
+  type: 'test'
+  ...
+# Subtest: Pass in-flight release is disabled, retains its order identity and uses the shared event motion
+ok 139 - Pass in-flight release is disabled, retains its order identity and uses the shared event motion
+  ---
+  duration_ms: 30.6355
+  type: 'test'
+  ...
+# Subtest: 30 delivery subscribers share one clock and dispose all work on unmount
+ok 140 - 30 delivery subscribers share one clock and dispose all work on unmount
+  ---
+  duration_ms: 2.3369
+  type: 'test'
+  ...
+# Subtest: hidden tabs stop the shared timer and resume from current server time
+ok 141 - hidden tabs stop the shared timer and resume from current server time
+  ---
+  duration_ms: 0.3119
+  type: 'test'
+  ...
+# Subtest: clock offset correction reaches subscribers immediately and repeated offsets do not notify
+ok 142 - clock offset correction reaches subscribers immediately and repeated offsets do not notify
+  ---
+  duration_ms: 0.1872
+  type: 'test'
+  ...
+# Subtest: urgency can cross a static minutesOut score as the shared clock advances
+ok 143 - urgency can cross a static minutesOut score as the shared clock advances
+  ---
+  duration_ms: 2.2479
+  type: 'test'
+  ...
+# Subtest: a minutes projection keeps 59 second notifications from changing its React snapshot
+ok 144 - a minutes projection keeps 59 second notifications from changing its React snapshot
+  ---
+  duration_ms: 0.4848
+  type: 'test'
+  ...
+# Subtest: a scheduled reason expires exactly at its timestamp even within an unchanged waited minute
+ok 145 - a scheduled reason expires exactly at its timestamp even within an unchanged waited minute
+  ---
+  duration_ms: 0.2713
+  type: 'test'
+  ...
+# Subtest: server offsets update projected minutes and scheduled state immediately in either direction
+ok 146 - server offsets update projected minutes and scheduled state immediately in either direction
+  ---
+  duration_ms: 0.3823
+  type: 'test'
+  ...
+# Subtest: Object.is preserves NaN keys and distinguishes negative zero without allocating another timer
+ok 147 - Object.is preserves NaN keys and distinguishes negative zero without allocating another timer
+  ---
+  duration_ms: 0.2956
+  type: 'test'
+  ...
+# Subtest: a projection releases hidden and unsubscribed work, then catches up when its Activity subscribes again
+ok 148 - a projection releases hidden and unsubscribed work, then catches up when its Activity subscribes again
+  ---
+  duration_ms: 0.7109
+  type: 'test'
+  ...
+# Subtest: 8208 cancelado: bloco do topo primeiro, sem barra de comando e sem faixa-resumo
+ok 149 - 8208 cancelado: bloco do topo primeiro, sem barra de comando e sem faixa-resumo
+  ---
+  duration_ms: 55.6268
+  type: 'test'
+  ...
+# Subtest: 8208 cancelado: dois cartoes, um aviso de pago, nada cru e 'Cancelado pelo iFood' uma vez
+ok 150 - 8208 cancelado: dois cartoes, um aviso de pago, nada cru e 'Cancelado pelo iFood' uma vez
+  ---
+  duration_ms: 12.7283
+  type: 'test'
+  ...
+# Subtest: pedido encerrado mostra os codigos como historico e nao oferece conferencia
+ok 151 - pedido encerrado mostra os codigos como historico e nao oferece conferencia
+  ---
+  duration_ms: 10.6973
+  type: 'test'
+  ...
+# Subtest: PRONTO com entregador do iFood: coleta conferivel, rastreio, sem confirmar entrega
+ok 152 - PRONTO com entregador do iFood: coleta conferivel, rastreio, sem confirmar entrega
+  ---
+  duration_ms: 12.0456
+  type: 'test'
+  ...
+# Subtest: PRONTO de entrega propria a cobrar: aviso warning com valor e troco
+ok 153 - PRONTO de entrega propria a cobrar: aviso warning com valor e troco
+  ---
+  duration_ms: 11.3931
+  type: 'test'
+  ...
+# Subtest: DELIVERED do passe antigo preserva a confirmacao enquanto o parceiro esta em rota
+ok 154 - DELIVERED do passe antigo preserva a confirmacao enquanto o parceiro esta em rota
+  ---
+  duration_ms: 8.3924
+  type: 'test'
+  ...
+# Subtest: CON/CAN do parceiro encerram as conferencias mesmo com READY local
+ok 155 - CON/CAN do parceiro encerram as conferencias mesmo com READY local
+  ---
+  duration_ms: 40.9832
+  type: 'test'
+  ...
+# Subtest: os formularios de confirmacao nascem logo abaixo do bloco do topo
+ok 156 - os formularios de confirmacao nascem logo abaixo do bloco do topo
+  ---
+  duration_ms: 0.2892
+  type: 'test'
+  ...
+# Subtest: a parte viva da entrega mora na faixa de largura inteira, nunca dentro de um cartao
+ok 157 - a parte viva da entrega mora na faixa de largura inteira, nunca dentro de um cartao
+  ---
+  duration_ms: 21.1418
+  type: 'test'
+  ...
+# Subtest: sem entregador, sem acao viva e sem evento, a faixa nao vira cartao em branco
+ok 158 - sem entregador, sem acao viva e sem evento, a faixa nao vira cartao em branco
+  ---
+  duration_ms: 30.5392
+  type: 'test'
+  ...
+# Subtest: PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem margem automatica
+ok 159 - PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem margem automatica
+  ---
+  duration_ms: 1.5444
+  type: 'test'
+  ...
+# Subtest: empilhados, pedido a cobrar abre pelo PAGAMENTO; a faixa viva sempre na largura toda
+ok 160 - empilhados, pedido a cobrar abre pelo PAGAMENTO; a faixa viva sempre na largura toda
+  ---
+  duration_ms: 15.5567
+  type: 'test'
+  ...
+# Subtest: logistica atrasada, sem rede ou indisponivel: aviso legivel no cartao e cartoes empilhados
+ok 161 - logistica atrasada, sem rede ou indisponivel: aviso legivel no cartao e cartoes empilhados
+  ---
+  duration_ms: 0.4602
+  type: 'test'
+  ...
+# Subtest: 'Avisar que esta pronto' e 'Saiu para entrega' sao os primarios do alto do corpo: 44 px e o alcance dito
+ok 162 - 'Avisar que esta pronto' e 'Saiu para entrega' sao os primarios do alto do corpo: 44 px e o alcance dito
+  ---
+  duration_ms: 17.8057
+  type: 'test'
+  ...
+# Subtest: janela baixa revela nova selecao uma vez, sem rolar em atualizacoes do mesmo pedido
+ok 163 - janela baixa revela nova selecao uma vez, sem rolar em atualizacoes do mesmo pedido
+  ---
+  duration_ms: 330.7217
+  type: 'test'
+  ...
+# Subtest: o recorte que o servidor entende VIAJA para o resumo
+ok 164 - o recorte que o servidor entende VIAJA para o resumo
+  ---
+  duration_ms: 2.4746
+  type: 'test'
+  ...
+# Subtest: o recorte que o servidor NAO entende derruba o agregado
+ok 165 - o recorte que o servidor NAO entende derruba o agregado
+  ---
+  duration_ms: 0.2955
+  type: 'test'
+  ...
+# Subtest: sob filtro, o cabecalho conta o RECORTE — nunca o dia inteiro
+ok 166 - sob filtro, o cabecalho conta o RECORTE — nunca o dia inteiro
+  ---
+  duration_ms: 1.2607
+  type: 'test'
+  ...
+# Subtest: a regra do total, isolada: nunca abaixo do que esta na tela
+ok 167 - a regra do total, isolada: nunca abaixo do que esta na tela
+  ---
+  duration_ms: 0.7812
+  type: 'test'
+  ...
+# Subtest: sem agregado, o cabecalho nao inventa: conta o que esta na tela
+ok 168 - sem agregado, o cabecalho nao inventa: conta o que esta na tela
+  ---
+  duration_ms: 0.2974
+  type: 'test'
+  ...
+# Subtest: os grupos sem status proprio no servidor contam sempre a tela
+ok 169 - os grupos sem status proprio no servidor contam sempre a tela
+  ---
+  duration_ms: 0.3827
+  type: 'test'
+  ...
+# Subtest: o grupo mais urgente continua anunciando o que a pagina nao trouxe
+ok 170 - o grupo mais urgente continua anunciando o que a pagina nao trouxe
+  ---
+  duration_ms: 1.3915
+  type: 'test'
+  ...
+# Subtest: logistics has a localized honest boundary for loading, outage and stale cache
+ok 171 - logistics has a localized honest boundary for loading, outage and stale cache
+  ---
+  duration_ms: 1.4329
+  type: 'test'
+  ...
+# Subtest: stale and failed logistics can never authorize delivery verification
+ok 172 - stale and failed logistics can never authorize delivery verification
+  ---
+  duration_ms: 0.507
+  type: 'test'
+  ...
+# Subtest: channel mutations and tracking are guarded at execution time
+ok 173 - channel mutations and tracking are guarded at execution time
+  ---
+  duration_ms: 0.6026
+  type: 'test'
+  ...
+# Subtest: a varredura de posse enxerga a area INTEIRA
+ok 174 - a varredura de posse enxerga a area INTEIRA
+  ---
+  duration_ms: 6.1348
+  type: 'test'
+  ...
+# Subtest: a leitura da disputa e UMA: existencia e prazo saem juntos
+ok 175 - a leitura da disputa e UMA: existencia e prazo saem juntos
+  ---
+  duration_ms: 0.7614
+  type: 'test'
+  ...
+# Subtest: a mesma leitura leva o pedido ao MESMO grupo e ao MESMO proximo passo
+ok 176 - a mesma leitura leva o pedido ao MESMO grupo e ao MESMO proximo passo
+  ---
+  duration_ms: 0.333
+  type: 'test'
+  ...
+# Subtest: o grupo em que a LISTA poe o pedido e o que a LINHA anuncia
+ok 177 - o grupo em que a LISTA poe o pedido e o que a LINHA anuncia
+  ---
+  duration_ms: 2.1574
+  type: 'test'
+  ...
+# Subtest: nenhuma tela da area escreve `disputeOpen` por conta propria
+ok 178 - nenhuma tela da area escreve `disputeOpen` por conta propria
+  ---
+  duration_ms: 4.4458
+  type: 'test'
+  ...
+# Subtest: nenhuma tela da area inventa rotulo, grupo ou tom do proximo passo
+ok 179 - nenhuma tela da area inventa rotulo, grupo ou tom do proximo passo
+  ---
+  duration_ms: 4.828
+  type: 'test'
+  ...
+# Subtest: a linha e o agrupador importam a tabela — e e de la que sai a decisao
+ok 180 - a linha e o agrupador importam a tabela — e e de la que sai a decisao
+  ---
+  duration_ms: 0.6905
+  type: 'test'
+  ...
+# Subtest: P1: cada pedido PRONTO tem um proximo passo escrito a mao, e e esse
+ok 181 - P1: cada pedido PRONTO tem um proximo passo escrito a mao, e e esse
+  ---
+  duration_ms: 1.7376
+  type: 'test'
+  ...
+# Subtest: P2: iFood e entrega da loja com corrida NUNCA sao concluidos pela tela
+ok 182 - P2: iFood e entrega da loja com corrida NUNCA sao concluidos pela tela
+  ---
+  duration_ms: 0.2947
+  type: 'test'
+  ...
+# Subtest: P3: 'Avisar o iFood' so onde ele e o comando, e so antes do aviso
+ok 183 - P3: 'Avisar o iFood' so onde ele e o comando, e so antes do aviso
+  ---
+  duration_ms: 0.7784
+  type: 'test'
+  ...
+# Subtest: P4: quem conclui e o passe — mesa, balcao, retirada e entrega sem corrida
+ok 184 - P4: quem conclui e o passe — mesa, balcao, retirada e entrega sem corrida
+  ---
+  duration_ms: 0.2015
+  type: 'test'
+  ...
+# Subtest: P5: cada pedido mora num grupo so, e o mais urgente vence
+ok 185 - P5: cada pedido mora num grupo so, e o mais urgente vence
+  ---
+  duration_ms: 0.3418
+  type: 'test'
+  ...
+# Subtest: P6: a borda da linha, estado por estado, em literais
+ok 186 - P6: a borda da linha, estado por estado, em literais
+  ---
+  duration_ms: 0.227
+  type: 'test'
+  ...
+# Subtest: R1 (o 6374): iFood entregue AQUI sem despacho fica em 'Pronto para sair'
+ok 187 - R1 (o 6374): iFood entregue AQUI sem despacho fica em 'Pronto para sair'
+  ---
+  duration_ms: 0.3105
+  type: 'test'
+  ...
+# Subtest: R2: sem `deliveredBy` na lista, a linha NAO manda despachar
+ok 188 - R2: sem `deliveredBy` na lista, a linha NAO manda despachar
+  ---
+  duration_ms: 0.1922
+  type: 'test'
+  ...
+# Subtest: R3: corrida CANCELADA conta como SEM corrida — nao espera despacho eterno
+ok 189 - R3: corrida CANCELADA conta como SEM corrida — nao espera despacho eterno
+  ---
+  duration_ms: 0.3796
+  type: 'test'
+  ...
+# Subtest: R4: 'ja avisado' vem do SERVIDOR, nao da memoria do monitor
+ok 190 - R4: 'ja avisado' vem do SERVIDOR, nao da memoria do monitor
+  ---
+  duration_ms: 0.6452
+  type: 'test'
+  ...
+# Subtest: R5: disputa sem prazo publicado continua sendo disputa
+ok 191 - R5: disputa sem prazo publicado continua sendo disputa
+  ---
+  duration_ms: 0.821
+  type: 'test'
+  ...
+# Subtest: R6: relogio nunca e inventado
+ok 192 - R6: relogio nunca e inventado
+  ---
+  duration_ms: 0.2083
+  type: 'test'
+  ...
+# Subtest: R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFood
+ok 193 - R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFood
+  ---
+  duration_ms: 5.0435
+  type: 'test'
+  ...
+# Subtest: R8: todo rotulo devolvido existe, POR CAMINHO, nos DOIS catalogos
+ok 194 - R8: todo rotulo devolvido existe, POR CAMINHO, nos DOIS catalogos
+  ---
+  duration_ms: 37.8882
+  type: 'test'
+  ...
+# Subtest: os grupos e os chips da barra tambem existem, por caminho, nos dois catalogos
+ok 195 - os grupos e os chips da barra tambem existem, por caminho, nos dois catalogos
+  ---
+  duration_ms: 0.7792
+  type: 'test'
+  ...
+# Subtest: o cartao flutuante da Central nao existe mais — nem no codigo, nem na folha
+ok 196 - o cartao flutuante da Central nao existe mais — nem no codigo, nem na folha
+  ---
+  duration_ms: 299.4591
+  type: 'test'
+  ...
+# Subtest: a folha da Central nao cria nenhum aviso solto por cima da tela
+ok 197 - a folha da Central nao cria nenhum aviso solto por cima da tela
+  ---
+  duration_ms: 0.8641
+  type: 'test'
+  ...
+# Subtest: nada na Central apaga feedback por relogio
+ok 198 - nada na Central apaga feedback por relogio
+  ---
+  duration_ms: 0.503
+  type: 'test'
+  ...
+# Subtest: o erro da acao e uma FAIXA dentro da barra de acao do pedido
+ok 199 - o erro da acao e uma FAIXA dentro da barra de acao do pedido
+  ---
+  duration_ms: 43.8026
+  type: 'test'
+  ...
+# Subtest: quem tira a faixa e o operador — e ela some quando nao ha erro
+ok 200 - quem tira a faixa e o operador — e ela some quando nao ha erro
+  ---
+  duration_ms: 11.2182
+  type: 'test'
+  ...
+# Subtest: enquanto o comando vai, quem conta e o BOTAO
+ok 201 - enquanto o comando vai, quem conta e o BOTAO
+  ---
+  duration_ms: 9.8248
+  type: 'test'
+  ...
+# Subtest: todo pedido em maos vira linha — e nenhuma nasce escondida
+ok 202 - todo pedido em maos vira linha — e nenhuma nasce escondida
+  ---
+  duration_ms: 41.5897
+  type: 'test'
+  ...
+# Subtest: o cabecalho diz o que NAO esta na tela, em vez de um total sozinho
+ok 203 - o cabecalho diz o que NAO esta na tela, em vez de um total sozinho
+  ---
+  duration_ms: 5.9115
+  type: 'test'
+  ...
+# Subtest: o unico grupo recolhido tem porta, e a porta funciona
+ok 204 - o unico grupo recolhido tem porta, e a porta funciona
+  ---
+  duration_ms: 1.1024
+  type: 'test'
+  ...
+# Subtest: a lista rola e o painel de detalhe rola — as duas rolagens de HOJE
+ok 205 - a lista rola e o painel de detalhe rola — as duas rolagens de HOJE
+  ---
+  duration_ms: 5.9068
+  type: 'test'
+  ...
+# Subtest: a folha da rota nao redefine altura nem rolagem das superficies
+ok 206 - a folha da rota nao redefine altura nem rolagem das superficies
+  ---
+  duration_ms: 1.6015
+  type: 'test'
+  ...
+# Subtest: caminho feliz: cada origem conta os ATIVOS e Todos e a soma
+ok 207 - caminho feliz: cada origem conta os ATIVOS e Todos e a soma
+  ---
+  duration_ms: 1.7159
+  type: 'test'
+  ...
+# Subtest: consulta com erro nao vira zero: a origem fica sem numero, e Todos tambem
+ok 208 - consulta com erro nao vira zero: a origem fica sem numero, e Todos tambem
+  ---
+  duration_ms: 0.2012
+  type: 'test'
+  ...
+# Subtest: consulta sem resposta nao vira zero
+ok 209 - consulta sem resposta nao vira zero
+  ---
+  duration_ms: 0.1473
+  type: 'test'
+  ...
+# Subtest: troca de periodo nao apresenta o placeholder do periodo anterior como contagem atual
+ok 210 - troca de periodo nao apresenta o placeholder do periodo anterior como contagem atual
+  ---
+  duration_ms: 0.2252
+  type: 'test'
+  ...
+# Subtest: legado DELIVERED ainda operacional invalida somente o agregado da origem e Todos
+ok 211 - legado DELIVERED ainda operacional invalida somente o agregado da origem e Todos
+  ---
+  duration_ms: 0.2097
+  type: 'test'
+  ...
+# Subtest: origem atrasada mais de uma batida em relacao ao agregado dos chips perde o numero
+ok 212 - origem atrasada mais de uma batida em relacao ao agregado dos chips perde o numero
+  ---
+  duration_ms: 0.1435
+  type: 'test'
+  ...
+# Subtest: a soma abaixo do total do periodo nao vira Todos (o caso da captura do dono)
+ok 213 - a soma abaixo do total do periodo nao vira Todos (o caso da captura do dono)
+  ---
+  duration_ms: 0.1897
+  type: 'test'
+  ...
+# Subtest: sem o agregado do periodo, Todos nao e afirmado
+ok 214 - sem o agregado do periodo, Todos nao e afirmado
+  ---
+  duration_ms: 0.2049
+  type: 'test'
+  ...
+# Subtest: resumo unificado fornece todas as origens sem respostas legadas
+ok 215 - resumo unificado fornece todas as origens sem respostas legadas
+  ---
+  duration_ms: 0.4876
+  type: 'test'
+  ...
+# Subtest: fallback aguarda resposta e preserva API antiga, erro e rollback
+ok 216 - fallback aguarda resposta e preserva API antiga, erro e rollback
+  ---
+  duration_ms: 0.4266
+  type: 'test'
+  ...
+# Subtest: campo unificado parcial, negativo, decimal ou incoerente nao suprime fallback
+ok 217 - campo unificado parcial, negativo, decimal ou incoerente nao suprime fallback
+  ---
+  duration_ms: 0.2702
+  type: 'test'
+  ...
+# Subtest: current summary makes zero origin GETs, including realtime invalidation
+ok 218 - current summary makes zero origin GETs, including realtime invalidation
+  ---
+  duration_ms: 134.1751
+  type: 'test'
+  ...
+# Subtest: older API activates exactly three queries; new response disables them and rollback reactivates them
+ok 219 - older API activates exactly three queries; new response disables them and rollback reactivates them
+  ---
+  duration_ms: 138.0247
+  type: 'test'
+  ...
+# Subtest: origin fallback respects permission and session gates
+ok 220 - origin fallback respects permission and session gates
+  ---
+  duration_ms: 77.2577
+  type: 'test'
+  ...
+# Subtest: failed shared summary restores legacy reads without asserting a stale unified total
+ok 221 - failed shared summary restores legacy reads without asserting a stale unified total
+  ---
+  duration_ms: 31.8975
+  type: 'test'
+  ...
+# Subtest: concluir a última linha produz saída inerte e mantém Concluídos recolhido, sem atrasar os dados
+ok 222 - concluir a última linha produz saída inerte e mantém Concluídos recolhido, sem atrasar os dados
+  ---
+  duration_ms: 473.6223
+  type: 'test'
+  ...
+# Subtest: última linha sai mesmo quando a lista inteira vira estado vazio; reduced motion não retém cópia
+ok 223 - última linha sai mesmo quando a lista inteira vira estado vazio; reduced motion não retém cópia
+  ---
+  duration_ms: 324.7829
+  type: 'test'
+  ...
+# Subtest: saída, fechamento da lacuna e chegada simultâneos dividem oito vagas, com prioridade para quem saiu
+ok 224 - saída, fechamento da lacuna e chegada simultâneos dividem oito vagas, com prioridade para quem saiu
+  ---
+  duration_ms: 188.5092
+  type: 'test'
+  ...
+# Subtest: oito linhas que apenas trocam de grupo conservam as oito vagas de FLIP
+ok 225 - oito linhas que apenas trocam de grupo conservam as oito vagas de FLIP
+  ---
+  duration_ms: 219.0107
+  type: 'test'
+  ...
+# Subtest: montar e refetch sem mudanca nao animam nada
+ok 226 - montar e refetch sem mudanca nao animam nada
+  ---
+  duration_ms: 184.753
+  type: 'test'
+  ...
+# Subtest: trocar de grupo anima a PROPRIA linha, do lugar antigo ao novo, em 520 ms
+ok 227 - trocar de grupo anima a PROPRIA linha, do lugar antigo ao novo, em 520 ms
+  ---
+  duration_ms: 140.9361
+  type: 'test'
+  ...
+# Subtest: trocar o recorte (filtro, chip, pagina) ou abrir Concluidos nao anima
+ok 228 - trocar o recorte (filtro, chip, pagina) ou abrir Concluidos nao anima
+  ---
+  duration_ms: 233.3722
+  type: 'test'
+  ...
+# Subtest: pedido novo no mesmo recorte chega NA LINHA e acende data-operational-change
+ok 229 - pedido novo no mesmo recorte chega NA LINHA e acende data-operational-change
+  ---
+  duration_ms: 141.2343
+  type: 'test'
+  ...
+# Subtest: movimento reduzido: a troca acontece e nada anima
+ok 230 - movimento reduzido: a troca acontece e nada anima
+  ---
+  duration_ms: 141.9485
+  type: 'test'
+  ...
+# Subtest: desmontar cancela movimentos e chegadas, sem deixar efeitos na linha retirada
+ok 231 - desmontar cancela movimentos e chegadas, sem deixar efeitos na linha retirada
+  ---
+  duration_ms: 155.26
+  type: 'test'
+  ...
+# Subtest: recorte pendente interrompe o movimento anterior imediatamente e nao o repete
+ok 232 - recorte pendente interrompe o movimento anterior imediatamente e nao o repete
+  ---
+  duration_ms: 171.4474
+  type: 'test'
+  ...
+# Subtest: trocar o no raiz e uma montagem, mesmo com chave de layout igual
+ok 233 - trocar o no raiz e uma montagem, mesmo com chave de layout igual
+  ---
+  duration_ms: 76.2247
+  type: 'test'
+  ...
+# Subtest: refetch durante chegada preserva a posicao final, sem medir a linha no meio do voo
+ok 234 - refetch durante chegada preserva a posicao final, sem medir a linha no meio do voo
+  ---
+  duration_ms: 219.5991
+  type: 'test'
+  ...
+# Subtest: no maximo 8 linhas animam por evento
+ok 235 - no maximo 8 linhas animam por evento
+  ---
+  duration_ms: 188.9686
+  type: 'test'
+  ...
+# Subtest: assinatura: status e grupo mudam a chave; objeto novo com o mesmo conteudo nao
+ok 236 - assinatura: status e grupo mudam a chave; objeto novo com o mesmo conteudo nao
+  ---
+  duration_ms: 22.2827
+  type: 'test'
+  ...
+# Subtest: assentou: toda fonte dos grupos respondeu para a chave atual
+ok 237 - assentou: toda fonte dos grupos respondeu para a chave atual
+  ---
+  duration_ms: 21.7899
+  type: 'test'
+  ...
+# Subtest: carga: a lista chega antes do PRONTO e das disputas, e nada anima
+ok 238 - carga: a lista chega antes do PRONTO e das disputas, e nada anima
+  ---
+  duration_ms: 379.3897
+  type: 'test'
+  ...
+# Subtest: carga: cache velho relido na montagem nao anima a diferenca
+ok 239 - carga: cache velho relido na montagem nao anima a diferenca
+  ---
+  duration_ms: 314.4603
+  type: 'test'
+  ...
+# Subtest: carga: o PRONTO que volta depois de um erro nao 'chega' na tela
+ok 240 - carga: o PRONTO que volta depois de um erro nao 'chega' na tela
+  ---
+  duration_ms: 296.9465
+  type: 'test'
+  ...
+# Subtest: pedido cancelado inteiro conta o que foi pedido; zero le '0 itens'
+ok 241 - pedido cancelado inteiro conta o que foi pedido; zero le '0 itens'
+  ---
+  duration_ms: 40.6705
+  type: 'test'
+  ...
+# Subtest: acima de 60 min o tempo vira horas; abaixo continua em minutos
+ok 242 - acima de 60 min o tempo vira horas; abaixo continua em minutos
+  ---
+  duration_ms: 3.3912
+  type: 'test'
+  ...
+# Subtest: a linha gravada 'Pago no aplicativo' vira o chip neutro; 'A receber' fica aviso
+ok 243 - a linha gravada 'Pago no aplicativo' vira o chip neutro; 'A receber' fica aviso
+  ---
+  duration_ms: 3.9841
+  type: 'test'
+  ...
+# Subtest: o cabecalho da lista vazia le '0 pedidos', nao '0 pedido'
+ok 244 - o cabecalho da lista vazia le '0 pedidos', nao '0 pedido'
+  ---
+  duration_ms: 0.2717
+  type: 'test'
+  ...
+# Subtest: a Central e a area de trabalho de Pedidos nao tem piso de altura
+ok 245 - a Central e a area de trabalho de Pedidos nao tem piso de altura
+  ---
+  duration_ms: 1.719
+  type: 'test'
+  ...
+# Subtest: o detalhe vazio de Pedidos usa a mesma conta do max-height do detalhe
+ok 246 - o detalhe vazio de Pedidos usa a mesma conta do max-height do detalhe
+  ---
+  duration_ms: 0.4868
+  type: 'test'
+  ...
+# Subtest: o Caixa continua com o piso de antes, e a Conta mede o palco
+ok 247 - o Caixa continua com o piso de antes, e a Conta mede o palco
+  ---
+  duration_ms: 1.2212
+  type: 'test'
+  ...
+# Subtest: a linha quieta dos pedidos do link quebra em vez de cortar
+ok 248 - a linha quieta dos pedidos do link quebra em vez de cortar
+  ---
+  duration_ms: 0.678
+  type: 'test'
+  ...
+# Subtest: filtros aplicados ficam visiveis, removem individualmente e limpam o recorte inteiro
+ok 249 - filtros aplicados ficam visiveis, removem individualmente e limpam o recorte inteiro
+  ---
+  duration_ms: 185.576
+  type: 'test'
+  ...
+# Subtest: filtros fecham por Escape com retorno de foco e por clique externo
+ok 250 - filtros fecham por Escape com retorno de foco e por clique externo
+  ---
+  duration_ms: 62.7527
+  type: 'test'
+  ...
+# Subtest: chip de acao sozinho aparece no resumo e Limpar filtros remove esse recorte
+ok 251 - chip de acao sozinho aparece no resumo e Limpar filtros remove esse recorte
+  ---
+  duration_ms: 26.6825
+  type: 'test'
+  ...
+# Subtest: ferramentas preservam o comando montado e devolvem foco no Escape
+ok 252 - ferramentas preservam o comando montado e devolvem foco no Escape
+  ---
+  duration_ms: 63.677
+  type: 'test'
+  ...
+# Subtest: geometry reads are batched before CSS writes and retain existing rounding/padding
+ok 253 - geometry reads are batched before CSS writes and retain existing rounding/padding
+  ---
+  duration_ms: 46.288
+  type: 'test'
+  ...
+# Subtest: equivalent ResizeObserver and window resize notifications coalesce and do not republish values
+ok 254 - equivalent ResizeObserver and window resize notifications coalesce and do not republish values
+  ---
+  duration_ms: 75.5622
+  type: 'test'
+  ...
+# Subtest: responsive width/top/padding changes publish only changed values with all reads first
+ok 255 - responsive width/top/padding changes publish only changed values with all reads first
+  ---
+  duration_ms: 93.7998
+  type: 'test'
+  ...
+# Subtest: negative top clamps to zero and invalid padding keeps the existing zero fallback
+ok 256 - negative top clamps to zero and invalid padding keeps the existing zero fallback
+  ---
+  duration_ms: 60.7072
+  type: 'test'
+  ...
+# Subtest: without app-content the existing16px bottom fallback does not read computed style
+ok 257 - without app-content the existing16px bottom fallback does not read computed style
+  ---
+  duration_ms: 31.2743
+  type: 'test'
+  ...
+# Subtest: Activity pauses observers/RAF/listeners and returning measures current geometry on the same DOM
+ok 258 - Activity pauses observers/RAF/listeners and returning measures current geometry on the same DOM
+  ---
+  duration_ms: 140.0876
+  type: 'test'
+  ...
+# Subtest: permission removal and unmount cancel the pending frame and release geometry owners
+ok 259 - permission removal and unmount cancel the pending frame and release geometry owners
+  ---
+  duration_ms: 78.3521
+  type: 'test'
+  ...
+# Subtest: missing workspace keeps the original no-measurement fallback
+ok 260 - missing workspace keeps the original no-measurement fallback
+  ---
+  duration_ms: 31.1497
+  type: 'test'
+  ...
+# Subtest: missing ResizeObserver keeps the original no-measurement API fallback
+ok 261 - missing ResizeObserver keeps the original no-measurement API fallback
+  ---
+  duration_ms: 15.9986
+  type: 'test'
+  ...
+# Subtest: a guarda acompanha A/B/A sem perder estado, congelamento, efeitos ou ordem dos nos
+ok 262 - a guarda acompanha A/B/A sem perder estado, congelamento, efeitos ou ordem dos nos
+  ---
+  duration_ms: 95.0415
+  type: 'test'
+  ...
+# Subtest: Activity com canvas na raiz guarda o no e o estado e atualiza a geometria so na volta
+ok 263 - Activity com canvas na raiz guarda o no e o estado e atualiza a geometria so na volta
+  ---
+  duration_ms: 58.0698
+  type: 'test'
+  ...
+# Subtest: a folha real declara content-visibility na moldura inteira sem herdar visibility para a raiz
+ok 264 - a folha real declara content-visibility na moldura inteira sem herdar visibility para a raiz
+  ---
+  duration_ms: 154.1154
+  type: 'test'
+  ...
+# Subtest: sem suporte a content-visibility a Activity conserva display:none e as mesmas guardas DOM
+ok 265 - sem suporte a content-visibility a Activity conserva display:none e as mesmas guardas DOM
+  ---
+  duration_ms: 79.1879
+  type: 'test'
+  ...
+# Subtest: um pending React ainda aberto nao acompanha o commit nem ressuscita ao voltar para a origem
+ok 266 - um pending React ainda aberto nao acompanha o commit nem ressuscita ao voltar para a origem
+  ---
+  duration_ms: 106.8351
+  type: 'test'
+  ...
+# Subtest: dois destinos Suspense rapidos mantem a origem ate o ultimo destino fazer commit
+ok 267 - dois destinos Suspense rapidos mantem a origem ate o ultimo destino fazer commit
+  ---
+  duration_ms: 59.9312
+  type: 'test'
+  ...
+# Subtest: interromper um destino Suspense pela origem encerra o feedback sem esperar a tela descartada
+ok 268 - interromper um destino Suspense pela origem encerra o feedback sem esperar a tela descartada
+  ---
+  duration_ms: 46.4024
+  type: 'test'
+  ...
+# Subtest: a barra acende na moldura sem re-renderizar a tela que sai, e apaga no commit da nova
+ok 269 - a barra acende na moldura sem re-renderizar a tela que sai, e apaga no commit da nova
+  ---
+  duration_ms: 34.0126
+  type: 'test'
+  ...
+# Subtest: a tela guardada volta com o estado dela, sem rodar nada nem re-renderizar enquanto oculta
+ok 270 - a tela guardada volta com o estado dela, sem rodar nada nem re-renderizar enquanto oculta
+  ---
+  duration_ms: 75.5421
+  type: 'test'
+  ...
+# Subtest: as 19 alternativas internas preservam declaracoes, prioridade e breakpoints da tela ativa
+ok 271 - as 19 alternativas internas preservam declaracoes, prioridade e breakpoints da tela ativa
+  ---
+  duration_ms: 2.7977
+  type: 'test'
+  ...
+# Subtest: o seletor da tela ativa equivale ao anterior e a retida conserva o proprio dono
+ok 272 - o seletor da tela ativa equivale ao anterior e a retida conserva o proprio dono
+  ---
+  duration_ms: 43.3318
+  type: 'test'
+  ...
+# Subtest: main e app-content continuam respondendo a ativa sem regras mutaveis nas telas retidas
+ok 273 - main e app-content continuam respondendo a ativa sem regras mutaveis nas telas retidas
+  ---
+  duration_ms: 0.7653
+  type: 'test'
+  ...
+# Subtest: Activity conserva dono/estado/guardas em A/B/A com CV true
+ok 274 - Activity conserva dono/estado/guardas em A/B/A com CV true
+  ---
+  duration_ms: 157.4138
+  type: 'test'
+  ...
+# Subtest: Activity conserva dono/estado/guardas em A/B/A com CV false
+ok 275 - Activity conserva dono/estado/guardas em A/B/A com CV false
+  ---
+  duration_ms: 78.4594
+  type: 'test'
+  ...
+# Subtest: a seção em troca isola o próprio empilhamento, e a regra vale para o elemento real
+ok 276 - a seção em troca isola o próprio empilhamento, e a regra vale para o elemento real
+  ---
+  duration_ms: 1.0517
+  type: 'test'
+  ...
+# Subtest: o motivo continua de pé: a página empilha acima do cabeçalho, e o popover vive dentro dele
+ok 277 - o motivo continua de pé: a página empilha acima do cabeçalho, e o popover vive dentro dele
+  ---
+  duration_ms: 0.4093
+  type: 'test'
+  ...
+# Subtest: o keyframe da troca não devolve um transform residente para fazer o papel do isolamento
+ok 278 - o keyframe da troca não devolve um transform residente para fazer o papel do isolamento
+  ---
+  duration_ms: 0.1369
+  type: 'test'
+  ...
+# Subtest: o progresso de navegacao tem tres ciclos finitos sem mudar a geometria da barra
+ok 279 - o progresso de navegacao tem tres ciclos finitos sem mudar a geometria da barra
+  ---
+  duration_ms: 0.3865
+  type: 'test'
+  ...
+1..279
+# tests 279
+# suites 0
+# pass 279
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 44947.0919
+Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 5d ago)
+
+Done in 1.8s using pnpm v11.26.0
+$ tsc --noEmit

@@ -1,3 +1,11 @@
+/* OS EFEITOS DAS ESTACOES TOCAM E PARAM (04/10/2026). Eram infinitos: vapor,
+   brasa, recibo, brilho, agua e aparelho mantinham o compositor desenhando
+   enquanto a sala 3D estivesse na tela — e no MacBook Intel do dono cada
+   quadro recompoe a tela inteira na GPU integrada. Agora cada um cabe em ~8 s
+   (o que a regua da bancada chama de "assentar") e para no proprio estado:
+   uma ou duas passadas, o bastante para dizer "esta estacao trabalha". O
+   sinal volta quando o efeito remonta (estacao que muda de estado). A pausa
+   fora da tela (`--station-fx-play-state`) continua valendo. */
 .studio-station-fx {
   position: relative;
   width: 28px;
@@ -22,7 +30,7 @@
   border-radius: 60% 20% 40% 20%;
   opacity: 0;
   transform-origin: 50% 100%;
-  animation: studio-station-steam 3.2s ease-out infinite;
+  animation: studio-station-steam 3.2s ease-out 2;
 }
 .studio-station-fx--steam i:nth-child(2) { left: 15px; animation-delay: -1.07s; }
 .studio-station-fx--steam i:nth-child(3) { left: 5px; animation-delay: -2.14s; }
@@ -41,7 +49,7 @@
   border-radius: 60% 10% 65% 30%;
   background: radial-gradient(ellipse at 40% 75%, #ffe2a0 0, #e9a056 39%, rgb(214 111 47 / 0%) 74%);
   transform-origin: 50% 100%;
-  animation: studio-station-embers 1.65s ease-in-out infinite alternate;
+  animation: studio-station-embers 1.65s ease-in-out 3 alternate both;
 }
 .studio-station-fx--embers i:nth-child(2) { left: 0; height: 10px; animation-delay: -.9s; }
 .studio-station-fx--embers i:nth-child(3) { left: 14px; height: 11px; animation-delay: -.45s; }
@@ -60,7 +68,7 @@
   background: repeating-linear-gradient(to bottom, #efe6ce 0 3px, #a8aa92 3px 4px, #efe6ce 4px 6px);
   border: 1px solid #e8e1cd;
   opacity: 0;
-  animation: studio-station-receipt 8.8s linear infinite;
+  animation: studio-station-receipt 8.8s linear 1;
 }
 @keyframes studio-station-receipt {
   0%, 12% { opacity: 0; transform: translateY(15px); }
@@ -74,7 +82,7 @@
   background: #fff2c6;
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
   opacity: 0;
-  animation: studio-station-glint 7.4s ease-in-out infinite;
+  animation: studio-station-glint 7.4s ease-in-out 1;
 }
 @keyframes studio-station-glint {
   0%, 67%, 100% { opacity: 0; transform: scale(.15) rotate(-12deg); }
@@ -91,7 +99,7 @@
   background: linear-gradient(#dce7d9, #8fafaa, transparent);
   transform-origin: 50% 0;
   opacity: 0;
-  animation: studio-station-water 6.4s ease-in-out infinite;
+  animation: studio-station-water 6.4s ease-in-out 1;
 }
 @keyframes studio-station-water {
   0%, 18%, 82%, 100% { opacity: 0; transform: scaleY(.2); }
@@ -102,7 +110,7 @@
   inset: 0;
   border-radius: 1px;
   background: #bbd78c;
-  animation: studio-station-appliance 5.2s ease-in-out infinite alternate;
+  animation: studio-station-appliance 5.2s ease-in-out 1 alternate both;
 }
 @keyframes studio-station-appliance { from { opacity: .15; } to { opacity: .7; } }
 @media (prefers-reduced-motion: reduce) {

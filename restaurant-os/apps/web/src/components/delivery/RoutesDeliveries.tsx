@@ -1,3 +1,5 @@
+import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import {
   operatorErrorMessage,
@@ -161,7 +163,11 @@ import {
   type DockDraftStore,
 } from "./dock-drafts";
 import { queueReasons } from "./queue-readiness";
-import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
+import {
+  createLiveClock,
+  projectLiveClock,
+  type LiveClock,
+} from "../../lib/live-clock.js";
 import type {
   LeafletDeliveryMapHandle,
   LeafletMapData,
@@ -831,6 +837,32 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     preference.addEventListener("change", sync);
     return () => preference.removeEventListener("change", sync);
   }, []);
+  /*
+   * A CALHA DA BARRA DE ROLAGEM SAI POR ATRIBUTO NO ELEMENTO html (27/09/2026).
+   *
+   * Era `html:has([data-ui-version="2"] .rd-page)` na folha. Um `:has()` no
+   * elemento raiz com argumento de descendente faz o Chromium reavalia-lo a
+   * cada no inserido na pagina — e o recalculo cai no DOCUMENTO INTEIRO: no
+   * perfil pico, abrir o planejador de rota custava dois recalculos de
+   * ~5.900 elementos (264 e 160 ms), medidos por trace em
+   * `bench-delivery-scenarios.mjs`. O atributo vale o mesmo (so esta rota,
+   * so montada, so na UI 2) e nao observa a arvore.
+   */
+  const pageRef = useRef<HTMLDivElement>(null);
+  const hasToken = Boolean(token);
+  useLayoutEffect(() => {
+    if (!hasToken) return;
+    if (!pageRef.current?.closest('[data-ui-version="2"]')) return;
+    const root = document.documentElement;
+    root.dataset.rdPage = "";
+    return () => {
+      delete root.dataset.rdPage;
+    };
+  }, [hasToken]);
+  // A calha altera a largura util da pagina. Este efeito precisa vir antes
+  // de useMapFrame: na montagem e no retorno de Activity/Suspense, suas
+  // leituras de layout ja devem encontrar a politica de rolagem desta tela.
+  useShellTopbarHeight(pageRef, hasToken);
   const mapFrame = useMapFrame(
     panelRef,
     dockOpen,
@@ -1045,28 +1077,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     return selected?.geometry ?? null;
   }, [routePlanningId, routeOptionsQuery.data, selectedRouteIndex]);
 
-  /*
-   * A CALHA DA BARRA DE ROLAGEM SAI POR ATRIBUTO NO ELEMENTO html (27/09/2026).
-   *
-   * Era `html:has([data-ui-version="2"] .rd-page)` na folha. Um `:has()` no
-   * elemento raiz com argumento de descendente faz o Chromium reavalia-lo a
-   * cada no inserido na pagina — e o recalculo cai no DOCUMENTO INTEIRO: no
-   * perfil pico, abrir o planejador de rota custava dois recalculos de
-   * ~5.900 elementos (264 e 160 ms), medidos por trace em
-   * `bench-delivery-scenarios.mjs`. O atributo vale o mesmo (so esta rota,
-   * so montada, so na UI 2) e nao observa a arvore.
-   */
-  const pageRef = useRef<HTMLDivElement>(null);
-  const hasToken = Boolean(token);
-  useLayoutEffect(() => {
-    if (!hasToken) return;
-    if (!pageRef.current?.closest('[data-ui-version="2"]')) return;
-    const root = document.documentElement;
-    root.dataset.rdPage = "";
-    return () => {
-      delete root.dataset.rdPage;
-    };
-  }, [hasToken]);
   /*
    * A FOLHA ABERTA NA RAIZ (V3-UX10): no estreito o launcher da Sinapse
    * flutuava sobre a fila aberta. Mesmo motivo do atributo acima para nao ser
@@ -2311,6 +2321,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   if (!token) return null;
 
   return (
+    <>
     <div
       ref={pageRef}
       className="rd-page"
@@ -3536,6 +3547,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           />
         </Suspense>
       )}
+
+    </div>
       {canDeliver && settlementDelivery && (
         <Suspense
           fallback={<DeliveryDialogLoading onClose={closeSettlement} />}
@@ -3559,7 +3572,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           />
         </Suspense>
       )}
-    </div>
+    </>
   );
 });
 
@@ -3691,9 +3704,11 @@ function DeliveryLoadingHeader({
 }
 
 function DeliveryDialogLoading({ onClose }: { onClose: () => void }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLElement>(null);
   useDialogLifecycle(dialogRef, onClose);
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className="rd-modal-backdrop"
@@ -3714,7 +3729,7 @@ function DeliveryDialogLoading({ onClose }: { onClose: () => void }) {
         <DeliveryLoadingHeader onClose={onClose} />
       </section>
     </div>,
-    document.body,
+    portalTarget,
   );
 }
 
@@ -5729,10 +5744,29 @@ const DeliveryRow = memo(function DeliveryRow({
    * aqui nem la — ele deriva de `simulationArrived`, que roda no MESMO relogio
    * simulado do ETA e por isso nunca atrasa.
    */
-  const nowMs = useDeliveryClock(clock, true);
+  const rowTime = useMemo(() => {
+    const placedAtMs = Date.parse(d.placedAt);
+    const scheduledForMs =
+      typeof d.scheduledFor === "string" ? Date.parse(d.scheduledFor) : NaN;
+    return {
+      placedAtMs,
+      projection: projectLiveClock(clock, (nowMs) => {
+        const minutes = Math.max(0, Math.floor((nowMs - placedAtMs) / 60_000));
+        const scheduled =
+          Number.isFinite(scheduledForMs) && scheduledForMs > nowMs;
+        // String keeps an unreadable placedAt (NaN) stable between ticks too.
+        return `${minutes}:${scheduled}`;
+      }),
+    };
+  }, [clock, d.placedAt, d.scheduledFor]);
+  const nowMs = useSyncExternalStore(
+    clock.subscribe,
+    rowTime.projection.getSnapshot,
+    rowTime.projection.getSnapshot,
+  );
   const waitedMinutes = Math.max(
     0,
-    Math.floor((nowMs - Date.parse(d.placedAt)) / 60_000),
+    Math.floor((nowMs - rowTime.placedAtMs) / 60_000),
   );
   const waitingLong =
     Number.isFinite(waitedMinutes) &&

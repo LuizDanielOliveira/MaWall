@@ -72,9 +72,11 @@ export function deferPastGesture(work) {
  * @param {() => void} warm
  * @param {(work: () => void) => void} [schedule] quando rodar o trabalho;
  *   o padrao tira o aquecimento de dentro do gesto (`deferPastGesture`).
+ * @param {(event: Event) => boolean} [acceptGesture] filtro local opcional;
+ *   false nao consome o primeiro gesto nem remove os ouvintes.
  * @returns {() => void}
  */
-export function warmOnFirstGesture(target, warm, schedule = deferPastGesture) {
+export function warmOnFirstGesture(target, warm, schedule = deferPastGesture, acceptGesture) {
   let done = false;
 
   function stop() {
@@ -83,8 +85,8 @@ export function warmOnFirstGesture(target, warm, schedule = deferPastGesture) {
     }
   }
 
-  function run() {
-    if (done) return;
+  function run(event) {
+    if (done || (acceptGesture && !acceptGesture(event))) return;
     done = true;
     stop();
     schedule(warm);

@@ -58,6 +58,7 @@
  *                      do tempo dos commits (dist de PERFIL: react-dom/profiling,
  *                      receita em lisura-painel.md)
  *   --trace-cold=1     tarefas longas da abertura fria
+ *   --save-traces=<pasta>  guarda cada rastro cru (DevTools > Performance)
  *   --phases=explore   o que rola e o que parece aba numa tela nova
  *   --init=<js> / --eval=<js>  experimento A/B sem rebuild (antes do app /
  *                      depois da tela assentar)
@@ -114,9 +115,10 @@ const VIEW = { width: 1440, height: 900, deviceScaleFactor: 2 };
  */
 export const BUDGETS = Object.freeze({
   // Tela parada, depois de assentar: quase nada na thread principal e o
-  // compositor sem desenhar (o cursor de texto piscando sao 2 quadros/s).
+  // compositor no teto pedido pelo dono. O teste de repouso fica sem campo
+  // de texto focado: cursor piscando nao pode mascarar redesenho do painel.
   idleMainPct: 1,
-  idleFramesPerSec: 2,
+  idleFramesPerSec: 1,
   idleInfiniteAnimations: 0,
   // Laco de animacao em JavaScript (framer-motion, requestAnimationFrame) nao
   // aparece em getAnimations(); aparece aqui.
@@ -127,8 +129,16 @@ export const BUDGETS = Object.freeze({
   // Clique principal (abrir pedido, gaveta, aba): ate o proximo quadro.
   clickInpP95: 100,
   // Troca de tela pelo trilho: clique ate o primeiro quadro da tela nova.
+  // Rodada 3 (04/10/2026): as telas visitadas ficam guardadas, entao a VOLTA
+  // a uma delas (revisita) tem teto proprio, mais apertado que a primeira
+  // visita, que ainda monta a tela do zero.
   switchInpP95: 100,
-  switchFirstPaintP95: 200,
+  switchFirstPaintRevisitP95: 200,
+  switchFirstPaintFirstVisit: 400,
+  // Caminho critico explicitamente pedido: Todos os modulos -> Pedidos/Mesas.
+  // firstPaint e um proxy rAF+MessageChannel com conteudo visivel; nao prova
+  // a apresentacao nativa no Mac. O recibo nao deve chama-lo de pixels reais.
+  criticalModuleReadyTurn: 100,
   // Abertura fria do painel logado com os arquivos ja no cache do aparelho.
   coldOpenTbt: 300,
   // 5 min de uso e parada: o heap nao pode crescer mais que isto.
@@ -163,7 +173,7 @@ const SCREENS = [
   {
     id: "pedidos",
     path: "/app/orders",
-    ready: ".orders-center",
+    ready: ".orders-center .order-row[data-flip-id]",
     scroll: { targets: [".orders-list"] },
     clicks: [
       { name: "abrir-pedido", target: ["button.order-card"], undo: "escape" },
@@ -180,7 +190,7 @@ const SCREENS = [
   {
     id: "mesas",
     path: "/app/tables",
-    ready: ".table-directory-page",
+    ready: ".table-directory-page .tbl-row .tbl-code",
     clicks: [
       { name: "atender-mesa", target: [".tbl-act.is-primary"], undo: "escape" },
       { name: "filtro-mesas", tab: "button.tbl-chip" },
@@ -202,7 +212,7 @@ const SCREENS = [
   {
     id: "entregas",
     path: "/app/delivery",
-    ready: ".rd-page",
+    ready: ".rd-page article.rd-row .rd-row-code",
     scroll: { targets: [".rd-dock-scroll", ".rd-list"] },
     clicks: [
       { name: "abrir-entrega", target: ["article.rd-row"], undo: "escape" },
@@ -374,27 +384,53 @@ function instrumentationScript(readySelector) {
     for (let i = 1; i < P.frameTs.length; i++) deltas.push(P.frameTs[i] - P.frameTs[i - 1]);
     return deltas;
   };
-  // Troca de tela: do toque no trilho ate o QUADRO em que a tela nova aparece.
-  // O rAF depois da mutacao roda antes da pintura daquele quadro; a mensagem
-  // postada dentro dele chega depois que o quadro foi pintado.
+  // Troca de tela: conteudo da fixture real, visivel, seguido de rAF e mensagem.
+  // E um proxy do turno de renderizacao; nao prova pixels apresentados pela
+  // GPU/WindowServer do Mac. Casca e skeleton nao satisfazem ready.
   P.armSwitch = (selector) => {
+    P.cancelSwitch?.();
     P.switchResult = null;
     let t0 = null;
-    const onDown = (event) => { if (t0 === null) t0 = event.timeStamp; };
+    let frame = null;
+    let finished = false;
+    const cleanup = () => {
+      finished = true;
+      mo.disconnect();
+      removeEventListener("pointerdown", onDown, true);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+    P.cancelSwitch = cleanup;
+    const onDown = (event) => {
+      if (t0 !== null) return;
+      t0 = event.timeStamp;
+      frame = nativeRaf(poll);
+    };
     addEventListener("pointerdown", onDown, { capture: true, once: true });
     const done = () => {
       nativeRaf(() => {
         const channel = new MessageChannel();
         channel.port1.onmessage = () => {
-          P.switchResult = { t0, readyAt: P.switchReadyAt, paintAt: performance.now() };
+          P.switchResult = { t0, readyAt: P.switchReadyAt, paintAt: performance.now(),
+            kind: "visible-content-render-turn-proxy" };
+          channel.port1.close(); channel.port2.close();
         };
         channel.port2.postMessage(0);
       });
     };
+    // A tela nova VISIVEL (rodada 3): com as telas visitadas guardadas e
+    // ocultas no DOM (SectionSwap), o seletor de uma tela ja visitada existe
+    // antes do toque — achar o elemento nao basta, ele tem de aparecer.
+    // \`checkVisibility\` e falso dentro de \`display: none\` e de
+    // \`content-visibility: hidden\`.
     const seen = () => {
-      if (document.querySelector(selector)) {
+      if (finished || t0 === null) return false;
+      const visible = [...document.querySelectorAll(selector)].some(
+        (el) => Boolean(el.textContent?.trim()) && (typeof el.checkVisibility !== "function"
+          || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })),
+      );
+      if (visible) {
         P.switchReadyAt = performance.now();
-        mo.disconnect();
+        cleanup();
         done();
         return true;
       }
@@ -402,6 +438,12 @@ function instrumentationScript(readySelector) {
     };
     const mo = new MutationObserver(seen);
     mo.observe(document, { childList: true, subtree: true, attributes: true });
+    // Uma animacao CSS pode revelar a opacidade sem mutacao DOM. Sondar so
+    // durante a troca evita esperar o proximo tick e evita loop no repouso.
+    function poll() {
+      frame = null;
+      if (!finished && !seen()) frame = nativeRaf(poll);
+    }
   };
   // Animacao infinita PERSISTENTE: rodando no comeco E no fim da janela de
   // ocioso (o mesmo objeto). Um pulso de "carregando" que pisca durante uma
@@ -440,6 +482,11 @@ function instrumentationScript(readySelector) {
       name: animation.animationName || animation.transitionProperty || animation.id || "",
       play: animation.playState,
       iterations: timing.iterations === Infinity ? "inf" : timing.iterations,
+      duration: timing.duration,
+      fill: effect?.getTiming?.().fill ?? null,
+      currentTime: typeof animation.currentTime === "number" ? animation.currentTime : String(animation.currentTime),
+      playbackRate: animation.playbackRate,
+      timeline: animation.timeline?.constructor?.name ?? null,
       target: target instanceof Element ? P.describe(target) + ((effect && effect.pseudoElement) || "") : String(target),
     };
   });
@@ -697,9 +744,16 @@ async function stopTrace(cdp) {
     if (chunk.eof) break;
   }
   await cdp.send("IO.close", { handle: stream });
+  // --save-traces=<pasta>: guarda o rastro cru (abre no DevTools > Performance)
+  // para olhar o que o resumo da bancada nao mostra.
+  if (argv["save-traces"]) {
+    savedTraces += 1;
+    await writeFile(join(argv["save-traces"], `rastro-${String(savedTraces).padStart(3, "0")}.json`), data).catch(() => {});
+  }
   const parsed = JSON.parse(data);
   return Array.isArray(parsed) ? parsed : parsed.traceEvents;
 }
+let savedTraces = 0;
 
 /** Quadros que a tela realmente desenhou (Display::DrawAndSwap no viz). */
 function framesDrawn(events) {
@@ -1047,18 +1101,35 @@ async function openTab(browser, screen, { cacheDisabled = false } = {}) {
 }
 
 async function closeTab(cdp) {
-  cdp.close();
-  await fetch(`${cdp.browser.http}/json/close/${cdp.targetId}`).catch(() => {});
-  // Espera a aba sumir de verdade: abas do mesmo site podem dividir o
-  // processo do renderer, e uma tela pesada ainda viva (o halo infinito de
-  // um braco "antes") contaminava o ocioso da proxima — medido: Entregas
-  // com 2,3% e 123 quadros/s de outra aba, contra 0,3% e 0 sozinha.
-  for (let i = 0; i < 50; i++) {
-    const open = await requestJson(`${cdp.browser.http}/json/list`).catch(() => []);
-    if (!open.some((entry) => entry.id === cdp.targetId)) break;
-    await sleep(100);
+  try {
+    const response = await fetch(`${cdp.browser.http}/json/close/${cdp.targetId}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new Error(`TAB_CLOSE_HTTP_${response.status}:${cdp.targetId}`);
+    // Ausencia so e prova apos uma lista HTTP/JSON valida. Erro, schema
+    // invalido ou alvo ainda presente nao podem liberar a proxima medicao.
+    const deadline = Date.now() + 5_000;
+    let closed = false;
+    for (let i = 0; i < 50 && Date.now() < deadline; i++) {
+      const open = await requestJson(`${cdp.browser.http}/json/list`, {
+        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+      });
+      if (!Array.isArray(open) || !open.every((entry) => entry && typeof entry.id === "string")) {
+        throw new Error(`TAB_CLOSE_INVALID_TARGET_LIST:${cdp.targetId}`);
+      }
+      if (!open.some((entry) => entry.id === cdp.targetId)) {
+        closed = true;
+        break;
+      }
+      await sleep(Math.min(100, Math.max(0, deadline - Date.now())));
+    }
+    if (!closed) throw new Error(`TAB_CLOSE_TIMEOUT:${cdp.targetId}`);
+    await sleep(500);
+  } catch (error) {
+    throw new Error(`TAB_CLOSE_FAILED:${cdp.targetId}: ${error?.message ?? String(error)}`, { cause: error });
+  } finally {
+    cdp.close();
   }
-  await sleep(500);
 }
 
 async function waitReady(cdp, timeoutMs = 45_000) {
@@ -1100,6 +1171,7 @@ async function openScreen(browser, screen, previewUrl, options) {
 // ---------------------------------------------------------------- fases
 async function idlePhase(cdp) {
   await sleep(settleMs);
+  const animationInventoryAtStart = await evaluate(cdp, "__perf.animations()");
   const mark = await evaluate(cdp, "(__perf.markInfinite(), __perf.watchMutations(), { raf: __perf.raf, now: performance.now() })");
   const before = await metrics(cdp);
   await startTrace(cdp);
@@ -1128,6 +1200,8 @@ async function idlePhase(cdp) {
     mutations,
     infiniteAtEnd: infinite.length,
     infiniteAtEndNames: [...new Set(infinite.map((a) => `${a.name} @ ${a.target}`))].slice(0, 8),
+    animationInventoryAtStart,
+    animationInventoryAtEnd: animations,
   };
 }
 
@@ -1403,7 +1477,52 @@ async function clickPhase(cdp, screen) {
   return out;
 }
 
-async function switchPhase(browser, previewUrl) {
+/**
+ * A TELA GUARDADA NAO E ALCANCAVEL (rodada 3). Oculta, ela nao pode aparecer,
+ * receber foco (nem por `focus()`, nem pelo Tab) ou ser lida pelo leitor de
+ * tela. Prova no navegador de verdade, nao no jsdom.
+ */
+async function keptSectionsProbe(cdp) {
+  const dom = await evaluate(
+    cdp,
+    `(() => {
+      const frames = [...document.querySelectorAll('[data-section-kept="hidden"]')];
+      const focusables = frames.flatMap((frame) => [...frame.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')]);
+      const before = document.activeElement;
+      let focused = 0;
+      for (const el of focusables.slice(0, 80)) {
+        el.focus({ preventScroll: true });
+        if (document.activeElement === el) focused += 1;
+      }
+      before?.focus?.({ preventScroll: true });
+      const visible = focusables.filter((el) => typeof el.checkVisibility !== "function"
+        || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length;
+      const boxes = frames.map((frame) => { const r = frame.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+      return { frames: frames.length, focusables: focusables.length, focused, visible, boxes };
+    })()`,
+  );
+  // Tab percorre a pagina inteira: nenhum passo pode cair numa tela guardada.
+  let tabIntoHidden = 0;
+  for (let i = 0; i < 60; i++) {
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    if (await evaluate(cdp, `Boolean(document.activeElement?.closest('[data-section-kept="hidden"]'))`)) tabIntoHidden += 1;
+  }
+  // Leitor de tela: o no de acessibilidade do primeiro botao guardado.
+  let ax = null;
+  const handle = await cdp.send("Runtime.evaluate", {
+    expression: `document.querySelector('[data-section-kept="hidden"] button')`,
+  });
+  if (handle.result?.objectId) {
+    await cdp.send("Accessibility.enable").catch(() => {});
+    const tree = await cdp.send("Accessibility.getPartialAXTree", { objectId: handle.result.objectId, fetchRelatives: false });
+    const node = tree.nodes?.[0];
+    ax = node ? { ignored: node.ignored, reasons: (node.ignoredReasons ?? []).map((r) => r.name) } : null;
+  }
+  return { ...dom, tabIntoHidden, ax };
+}
+
+async function switchPhase(browser, previewUrl, keptReport = null) {
   const start = SCREENS.find((s) => s.id === "inicio");
   const { cdp } = await openScreen(browser, start, previewUrl);
   const steps = {};
@@ -1430,6 +1549,14 @@ async function switchPhase(browser, previewUrl) {
           await pressEscape(cdp);
           continue;
         }
+        (entry.before ??= []).push(await evaluate(cdp, `(() => {
+          const targets = [...document.querySelectorAll(${JSON.stringify(screen.ready)})];
+          return {
+            round: ${round},
+            existingTarget: targets.length > 0,
+            hiddenByKept: targets.some((target) => Boolean(target.closest('[data-section-kept="hidden"]'))),
+          };
+        })()`));
         const mark = await evaluate(cdp, "performance.now()");
         await evaluate(cdp, `__perf.armSwitch(${JSON.stringify(screen.ready)})`);
         // --trace-clicks: a segunda volta (tela ja visitada) com o tempo
@@ -1454,6 +1581,10 @@ async function switchPhase(browser, previewUrl) {
           entry.errors.push("a tela nova nao apareceu em 15 s");
         } else {
           entry.firstPaint.push(Math.round(result.paintAt - result.t0));
+          // Primeira visita (volta 0) e revisita (voltas seguintes) tem tetos
+          // diferentes desde a rodada 3: a revisita revela a tela guardada.
+          if (round === 0) entry.firstVisit = Math.round(result.paintAt - result.t0);
+          else (entry.revisit ??= []).push(Math.round(result.paintAt - result.t0));
           entry.inp.push(interaction.inp);
           (entry.splits ??= []).push(interaction.split);
           if (interaction.react) (entry.react ??= []).push(interaction.react);
@@ -1463,11 +1594,23 @@ async function switchPhase(browser, previewUrl) {
         await sleep(400);
       }
     }
+    // PARADO COM AS TELAS GUARDADAS (rodada 3): depois da volta, a ultima tela
+    // fica na frente e as visitadas ficam ocultas no DOM. Oculta nao pode
+    // trabalhar: nem thread principal, nem quadro, nem animacao infinita.
+    if (keptReport) {
+      keptReport.keptIdle = await idlePhase(cdp).catch((error) => ({ error: String(error.message ?? error) }));
+      keptReport.keptIdle.kept = await evaluate(
+        cdp,
+        `[...document.querySelectorAll('.app-section-swap')].map((el) => el.getAttribute('data-section-kept') ?? 'ativa')`,
+      ).catch(() => null);
+      keptReport.keptProbe = await keptSectionsProbe(cdp).catch((error) => ({ error: String(error.message ?? error) }));
+    }
   } finally {
     await closeTab(cdp);
   }
   for (const entry of Object.values(steps)) {
     entry.firstPaintP95 = percentile(entry.firstPaint, 0.95);
+    entry.revisitP95 = entry.revisit?.length ? percentile(entry.revisit, 0.95) : null;
     entry.inpP95 = percentile(entry.inp, 0.95);
   }
   return steps;
@@ -1487,12 +1630,15 @@ async function coldPhase(previewUrl, screenIds) {
       const screen = SCREENS.find((s) => s.id === id);
       // Aquecimento: duas visitas (a segunda grava o cache de codigo do V8).
       const warm = await openBrowser(profile);
+      try {
       for (let i = 0; i < 2; i++) {
         const { cdp } = await openScreen(warm, screen, previewUrl, { cacheDisabled: false });
         await sleep(1500);
         await closeTab(cdp);
       }
-      await closeBrowser(warm);
+      } finally {
+        await closeBrowser(warm);
+      }
       const samples = [];
       for (let rep = 0; rep < coldReps; rep++) {
         const browser = await openBrowser(profile);
@@ -1657,7 +1803,37 @@ function judge(report) {
       continue;
     }
     check(id, "troca de tela: INP p95 ms", step.inpP95, `<= ${BUDGETS.switchInpP95}`, step.inpP95 <= BUDGETS.switchInpP95);
-    check(id, "troca de tela: 1o quadro p95 ms", step.firstPaintP95, `<= ${BUDGETS.switchFirstPaintP95}`, step.firstPaintP95 <= BUDGETS.switchFirstPaintP95);
+    if ((id === "pedidos" || id === "mesas") && step.via === "todos-os-modulos") {
+      check(id, "modulo: turno com conteudo visivel p95 ms (proxy)", step.firstPaintP95,
+        `<= ${BUDGETS.criticalModuleReadyTurn}`, step.firstPaintP95 <= BUDGETS.criticalModuleReadyTurn);
+    }
+    if (step.firstVisit !== undefined) {
+      check(id, "troca de tela: 1o quadro 1a visita ms", step.firstVisit, `<= ${BUDGETS.switchFirstPaintFirstVisit}`, step.firstVisit <= BUDGETS.switchFirstPaintFirstVisit);
+    }
+    if (step.revisitP95 !== null && step.revisitP95 !== undefined) {
+      check(id, "troca de tela: 1o quadro revisita p95 ms", step.revisitP95, `<= ${BUDGETS.switchFirstPaintRevisitP95}`, step.revisitP95 <= BUDGETS.switchFirstPaintRevisitP95);
+    }
+  }
+  // A tela guardada nao e alcancavel (rodada 3): foco, Tab, leitor de tela.
+  const probe = report.keptProbe;
+  if (probe) {
+    if (probe.error) check("guardadas", "tela guardada inalcancavel", probe.error, "-", false);
+    else {
+      check("guardadas", "guardada: elementos visiveis", probe.visible, "= 0", probe.visible === 0);
+      check("guardadas", "guardada: recebe foco (focus/Tab)", probe.focused + probe.tabIntoHidden, "= 0", probe.focused + probe.tabIntoHidden === 0);
+      if (probe.ax) check("guardadas", "guardada: fora do leitor de tela", probe.ax.ignored ? "ignorada" : "exposta", "ignorada", probe.ax.ignored === true);
+    }
+  }
+  // Parado com as telas visitadas guardadas e ocultas (rodada 3).
+  const kept = report.keptIdle;
+  if (kept) {
+    if (kept.error) check("guardadas", "parado com telas guardadas", kept.error, "-", false);
+    else {
+      check("guardadas", "parado: thread principal %", kept.mainPct, `<= ${BUDGETS.idleMainPct}`, kept.mainPct <= BUDGETS.idleMainPct);
+      check("guardadas", "parado: quadros/s", kept.framesPerSec, `<= ${BUDGETS.idleFramesPerSec}`, kept.framesPerSec <= BUDGETS.idleFramesPerSec);
+      check("guardadas", "parado: animacoes infinitas", kept.infiniteAnimations, `= ${BUDGETS.idleInfiniteAnimations}`, kept.infiniteAnimations <= BUDGETS.idleInfiniteAnimations);
+      check("guardadas", "parado: rAF/s (animacao em JS)", kept.rafPerSec, `<= ${BUDGETS.idleRafPerSec}`, kept.rafPerSec <= BUDGETS.idleRafPerSec);
+    }
   }
   for (const [id, cold] of Object.entries(report.cold ?? {})) {
     check(id, "abertura fria (cache): TBT ms", cold.tbtMedian, `<= ${BUDGETS.coldOpenTbt}`, cold.tbtMedian <= BUDGETS.coldOpenTbt);
@@ -1703,6 +1879,20 @@ async function main() {
     return;
   }
   const arms = parseArms();
+  const profiles = [];
+  const browsers = new Set();
+  let fatalError = null;
+  const saveFailure = async (error, cleanupErrors = []) => {
+    const reports = Object.fromEntries(arms.map((arm) => {
+      const report = arm.report ??= { label: arm.label, dist: arm.dist, screens: [], checks: [] };
+      report.aborted = true;
+      report.error = String(error.stack ?? error);
+      if (cleanupErrors.length) report.cleanupErrors = cleanupErrors.map((entry) => String(entry.stack ?? entry));
+      return [arm.label, report];
+    }));
+    await writeFile(outFile, `${JSON.stringify(arms.length === 1 ? reports[arms[0].label] : reports, null, 2)}\n`);
+  };
+  try {
   for (const arm of arms) {
     if (!existsSync(join(arm.dist, "index.html"))) {
       throw new Error(`dist sem index.html: ${arm.dist} (rode o build do painel antes)`);
@@ -1726,7 +1916,9 @@ async function main() {
   }
   const screens = SCREENS.filter((s) => !screensFilter || screensFilter.includes(s.id));
   const profile = await mkdtemp(join(tmpdir(), "mawall-lisura-"));
+  profiles.push(profile);
   const browser = await openBrowser(profile);
+  browsers.add(browser);
   try {
     for (const arm of arms) arm.report.browser = browser.version.Browser;
     // Aquecimento do cache: cada tela aberta duas vezes (a segunda grava o
@@ -1780,6 +1972,10 @@ async function main() {
             }
           } catch (error) {
             result.error = String(error.message ?? error);
+            if (result.error.startsWith("TAB_CLOSE_FAILED:")) {
+              arm.report.screens.push(result);
+              throw error;
+            }
           }
           arm.report.screens.push(result);
           const idle = result.idle;
@@ -1792,11 +1988,15 @@ async function main() {
     if (phases.has("switch") && (!screensFilter || screensFilter.includes("inicio"))) {
       for (const arm of arms) {
         process.stderr.write(`[lisura ${arm.label}] troca de tela pelo trilho...\n`);
-        arm.report.switch = await switchPhase(browser, arm.url).catch((error) => ({ erro: { firstPaint: [], inp: [], errors: [String(error.message)] } }));
+        arm.report.switch = await switchPhase(browser, arm.url, arm.report).catch((error) => {
+          if (String(error.message ?? error).startsWith("TAB_CLOSE_FAILED:")) throw error;
+          return { erro: { firstPaint: [], inp: [], errors: [String(error.message)] } };
+        });
       }
     }
   } finally {
     await closeBrowser(browser);
+    browsers.delete(browser);
   }
   if (phases.has("cold")) {
     for (const arm of arms) {
@@ -1808,17 +2008,18 @@ async function main() {
   if (phases.has("memory")) {
     for (const arm of arms) {
       process.stderr.write(`[lisura ${arm.label}] memoria ${memoryMinutes} min...\n`);
-      const memoryBrowser = await openBrowser(await mkdtemp(join(tmpdir(), "mawall-lisura-mem-")));
+      const memoryProfile = await mkdtemp(join(tmpdir(), "mawall-lisura-mem-"));
+      profiles.push(memoryProfile);
+      const memoryBrowser = await openBrowser(memoryProfile);
+      browsers.add(memoryBrowser);
       try {
         arm.report.memory = await memoryPhase(memoryBrowser, arm.url);
       } finally {
         await closeBrowser(memoryBrowser);
+        browsers.delete(memoryBrowser);
       }
     }
   }
-  for (const arm of arms) await stopPreview(arm.preview);
-  await rm(profile, { recursive: true, force: true }).catch(() => {});
-
   let failed = 0;
   const out = {};
   for (const arm of arms) {
@@ -1835,6 +2036,34 @@ async function main() {
     process.exitCode = 1;
   } else if (!failed) {
     process.stdout.write("\nTodos os orcamentos de lisura dentro.\n");
+  }
+  } catch (error) {
+    fatalError = error;
+    await saveFailure(error);
+    throw error;
+  } finally {
+    const cleanupErrors = [];
+    for (const browser of browsers) {
+      try { await closeBrowser(browser); } catch (error) { cleanupErrors.push(error); }
+    }
+    for (const arm of arms) {
+      if (!arm.preview) continue;
+      try { await stopPreview(arm.preview); } catch (error) { cleanupErrors.push(error); }
+    }
+    for (const profile of profiles) {
+      try {
+        const target = resolve(profile);
+        if (dirname(target) !== resolve(tmpdir()) || !target.startsWith(join(resolve(tmpdir()), "mawall-lisura-"))) {
+          throw new Error(`Perfil fora do alvo seguro, nao removido: ${target}`);
+        }
+        await rm(target, { recursive: true, force: true });
+      } catch (error) { cleanupErrors.push(error); }
+    }
+    if (cleanupErrors.length) {
+      const error = fatalError ?? new AggregateError(cleanupErrors, "SMOOTHNESS_CLEANUP_FAILED");
+      await saveFailure(error, cleanupErrors);
+      if (!fatalError) throw error;
+    }
   }
 }
 

@@ -726,6 +726,8 @@ test("o cabecalho de grupo desliza com os ladrilhos, e a linha removida da sacol
   );
   assert.match(
     reduzido,
-    /::view-transition-group\(\.sell-queue-tile\),\s*::view-transition-old\(\.sell-queue-tile\),\s*::view-transition-new\(\.sell-queue-tile\) \{\s*animation: none;/,
+    // `html::` (rodada 3, 04/10/2026): o pseudo-elemento nasce do <html>, e sem
+    // o `html` o Blink tentava a regra em TODO elemento a cada recalculo.
+    /html::view-transition-group\(\.sell-queue-tile\),\s*html::view-transition-old\(\.sell-queue-tile\),\s*html::view-transition-new\(\.sell-queue-tile\) \{\s*animation: none;/,
   );
 });

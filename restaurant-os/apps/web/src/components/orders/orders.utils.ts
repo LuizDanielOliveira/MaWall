@@ -193,6 +193,14 @@ export function getOrderStations(order: Order) {
 
 /** "Hoje" no fuso da filial — a mesma regua de `billing.utils.ts`. */
 export function getOrderPeriodRange(period: OrdersPeriod) {
+  // A civil midnight cannot inherit the observation's millisecond fraction.
+  // Normalize only this orders read filter; rolling windows keep exact time.
+  if (period === "today") {
+    const now = new Date();
+    // UTC setter preserves the instant's seconds even in a device DST fold.
+    now.setUTCMilliseconds(0);
+    return periodRangeFrom(period, { now, timeZone: getActiveFormatting().timeZone });
+  }
   return periodRangeFrom(period, { timeZone: getActiveFormatting().timeZone });
 }
 

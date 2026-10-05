@@ -1,9 +1,10 @@
 import { memo, useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Frustum, Group, Matrix4, MeshStandardMaterial, Sphere } from 'three';
-import { applyStudioStaffPose, buildStudioStaffGeometry, createStudioStaffRig, STUDIO_STAFF_CYCLE_MS, STUDIO_STAFF_FPS, STUDIO_STAFF_PARTS, STUDIO_STAFF_WORK_MS, type StudioStaffAvatarProps } from './studio-staff-geometry';
+import { applyStudioStaffPose, buildStudioStaffGeometry, createStudioStaffRig, STUDIO_STAFF_FPS, STUDIO_STAFF_PARTS, STUDIO_STAFF_WORK_MS, type StudioStaffAvatarProps } from './studio-staff-geometry';
 import { isStudioSVGRenderer } from './studio-renderer-kind';
 import { subscribeStudioMotion, type StudioMotionControls } from './studio-motion-clock';
+import { createStudioStaffBurst } from './studio-staff-motion';
 
 /** Transform-only bursts share a 12 fps clock; no React updates or idle render loop. */
 export const StudioStaffAvatar = memo(function StudioStaffAvatar({ role, seed, uniform, animated }: StudioStaffAvatarProps) {
@@ -24,8 +25,8 @@ export const StudioStaffAvatar = memo(function StudioStaffAvatar({ role, seed, u
     let moved = false;
     const frustum = new Frustum(), projection = new Matrix4(), worldBounds = new Sphere();
     const localBounds = model.bounds.getBoundingSphere(new Sphere());
-    const CYCLE = STUDIO_STAFF_CYCLE_MS, BURST = STUDIO_STAFF_WORK_MS, FRAME = 1000 / STUDIO_STAFF_FPS;
     const offset = role === 'cook' ? 0 : role === 'cashier' ? 700 : 1450;
+    const sampleBurst = createStudioStaffBurst(window.performance.now() + offset, STUDIO_STAFF_WORK_MS, 1000 / STUDIO_STAFF_FPS);
     function visible() {
       if (!rig.root.parent) return false;
       for (let object: Group | null = rig.root; object; object = object.parent as Group | null) if (!object.visible) return false;
@@ -46,13 +47,13 @@ export const StudioStaffAvatar = memo(function StudioStaffAvatar({ role, seed, u
       pause: rest,
       update(now) {
         if (!visible()) return { next: Infinity, changed: rest() };
-        const elapsed = (now + offset) % CYCLE;
-        if (elapsed < BURST) {
-          applyStudioStaffPose(model, rig, role, elapsed / BURST);
+        const frame = sampleBurst(now);
+        if (frame.progress > 0) {
+          applyStudioStaffPose(model, rig, role, frame.progress);
           moved = true;
-          return { next: (Math.floor(now / FRAME + 1e-5) + 1) * FRAME, changed: true };
+          return { next: frame.next, changed: true };
         }
-        return { next: Math.ceil((now + CYCLE - elapsed) / FRAME) * FRAME, changed: rest() };
+        return { next: frame.next, changed: rest() };
       },
     });
   }, [animated, camera, controls, gl, invalidate, model, rig, role]);

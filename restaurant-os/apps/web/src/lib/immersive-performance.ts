@@ -14,11 +14,23 @@ function readVisibility(): boolean {
   return typeof document === "undefined" || !document.hidden;
 }
 
+/**
+ * MODO LEVE (04/10/2026): `html[data-ros-power="lite"]`, que lib/power-mode.js
+ * liga no Mac com GPU fraca. A cena imersiva desenha em 1x: numa GPU
+ * integrada com tela Retina, a resolucao e o primeiro fator do custo de cada
+ * quadro (1,75x eram 3x os pixels de 1x).
+ */
+const LITE_DPR_CAP = 1;
+
 function readImmersiveDpr(): number {
   if (typeof window === "undefined") return 1;
-  const cap = readMediaQuery(MOBILE_RENDER_QUERY)
-    ? MOBILE_DPR_CAP
-    : DESKTOP_DPR_CAP;
+  const lite =
+    document.documentElement.getAttribute("data-ros-power") === "lite";
+  const cap = lite
+    ? LITE_DPR_CAP
+    : readMediaQuery(MOBILE_RENDER_QUERY)
+      ? MOBILE_DPR_CAP
+      : DESKTOP_DPR_CAP;
   return Math.min(cap, Math.max(1, window.devicePixelRatio || 1));
 }
 
@@ -40,6 +52,8 @@ export function useImmersiveRenderPolicy() {
       setPrefersReducedMotion(reducedQuery.matches);
     const refreshVisibility = () => setIsDocumentVisible(!document.hidden);
     const refreshDpr = () => setDpr(readImmersiveDpr());
+    const powerObserver = new MutationObserver(refreshDpr);
+    powerObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-ros-power"] });
 
     reducedQuery.addEventListener("change", refreshReducedMotion);
     renderQuery.addEventListener("change", refreshDpr);
@@ -55,6 +69,7 @@ export function useImmersiveRenderPolicy() {
       renderQuery.removeEventListener("change", refreshDpr);
       document.removeEventListener("visibilitychange", refreshVisibility);
       window.removeEventListener("resize", refreshDpr);
+      powerObserver.disconnect();
     };
   }, []);
 

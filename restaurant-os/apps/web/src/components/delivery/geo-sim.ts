@@ -12,14 +12,8 @@ import { formatCurrency } from "../../ui/formatters";
 // ---- paleta viva do design system ------------------------------------------
 // O canvas dos mapas nao resolve var(--...): materializamos os tokens --ros-*
 // via getComputedStyle, com fallback nos hex historicos do mapa. O cache e
-// invalidado por data-theme — como as assinaturas das camadas incluem a cor,
+// guardado nos dois temas — como as assinaturas das camadas incluem a cor,
 // os markers renascem na cor certa no proximo reconcile apos trocar o tema.
-function tone(token: string, fallback: string): string {
-  if (typeof document === "undefined") return fallback;
-  const host =
-    document.querySelector('[data-ui-version="2"]') ?? document.documentElement;
-  return getComputedStyle(host).getPropertyValue(token).trim() || fallback;
-}
 
 export type DeliveryPalette = {
   status: Record<DeliveryDto["status"], string>;
@@ -31,7 +25,22 @@ export type DeliveryPalette = {
   routeSimulated: string;
 };
 
-let paletteCache: { theme: string; value: DeliveryPalette } | null = null;
+type PaletteCache = {
+  revision: string;
+  sheets: CSSStyleSheet[];
+  themes: Map<string, DeliveryPalette>;
+};
+const paletteCaches = new WeakMap<Element, PaletteCache>();
+
+// Mudancas reais de tokens/folhas/host invalidam a paleta. A classe temporaria
+// dos snapshots e color-scheme nao sao tokens: limpa-las nao perde os dois
+// temas ja resolvidos nem forca estilo dentro do render da Central.
+function paletteInlineStyle(element: HTMLElement): string {
+  return Array.from(element.style)
+    .filter((property) => property !== "color-scheme")
+    .map((property) => `${property}:${element.style.getPropertyValue(property)}:${element.style.getPropertyPriority(property)}`)
+    .join(";");
+}
 
 /*
  * UM TOKEN, UM FALLBACK — e ate 19/09/2026 isso nao era verdade aqui.
@@ -54,11 +63,28 @@ const RESERVA = {
 } as const;
 
 export function deliveryPalette(): DeliveryPalette {
+  const root = typeof document === "undefined" ? null : document.documentElement;
+  const host = root
+    ? document.querySelector<HTMLElement>('[data-ui-version="2"]') ?? root
+    : null;
   const theme =
-    typeof document === "undefined"
-      ? "light"
-      : (document.documentElement.getAttribute("data-theme") ?? "light");
-  if (paletteCache?.theme === theme) return paletteCache.value;
+    root?.getAttribute("data-theme") ?? "light";
+  const sheets = root ? Array.from(document.styleSheets) : [];
+  const revision = root && host ? JSON.stringify([
+    paletteInlineStyle(root), paletteInlineStyle(host), host === root ? "" : host.className,
+    Array.from(root.classList).filter((name) => !/^ros-theme-(transition|freeze|fading)$/.test(name)).join(" "),
+    root.getAttribute("data-ros-power") ?? "",
+    ...sheets.map((sheet) => `${sheet.disabled}:${sheet.media?.mediaText ?? ""}`),
+  ]) : "";
+  let cache = host ? paletteCaches.get(host) : undefined;
+  if (cache && (cache.revision !== revision || cache.sheets.length !== sheets.length ||
+      cache.sheets.some((sheet, index) => sheet !== sheets[index]))) cache = undefined;
+  if (cache?.themes.has(theme)) return cache.themes.get(theme)!;
+  // Uma unica declaracao computada, somente na primeira visita a cada tema.
+  // O caminho sem documento nunca contamina o cache de uma pagina real.
+  const style = host ? getComputedStyle(host) : null;
+  const tone = (token: string, fallback: string) =>
+    style?.getPropertyValue(token).trim() || fallback;
   const value: DeliveryPalette = {
     status: {
       PENDING: tone("--ros-warning", RESERVA.warning),
@@ -103,7 +129,15 @@ export function deliveryPalette(): DeliveryPalette {
      */
     routeSimulated: tone("--ros-gold", "#c8890c"),
   };
-  paletteCache = { theme, value };
+  if (host) {
+    if (!cache) {
+      cache = { revision, sheets, themes: new Map() };
+      paletteCaches.set(host, cache);
+    }
+    // O produto tem claro/escuro; atributos externos nao criam cache ilimitado.
+    if (cache.themes.size >= 2) cache.themes.clear();
+    cache.themes.set(theme, value);
+  }
   return value;
 }
 

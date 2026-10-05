@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import {
   Check,
   Printer,
@@ -68,6 +69,7 @@ export function DocumentPreviewModal({
   printerAmbiguity = 0,
   onClose,
 }: DocumentPreviewModalProps) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -89,6 +91,7 @@ export function DocumentPreviewModal({
     </button>
   ) : null;
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className="doc-modal-backdrop"
@@ -222,6 +225,6 @@ export function DocumentPreviewModal({
         </footer>
       </div>
     </div>,
-    document.body,
+    portalTarget,
   );
 }

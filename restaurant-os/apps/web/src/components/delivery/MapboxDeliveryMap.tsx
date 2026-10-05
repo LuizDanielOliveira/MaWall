@@ -33,6 +33,8 @@ import {
   MAP_LOOP_STEP_MS,
   MAP_POSITION_STEP_LITE_MS,
   MAP_POSITION_STEP_MS,
+  metersPerCssPixel,
+  movedAtLeastPixel,
 } from "../../lib/map-animation";
 import {
   createMapBusyFlag,
@@ -40,6 +42,9 @@ import {
   type MapBusyFlag,
 } from "../../lib/map-busy";
 import { mapDiagnostics } from "../../lib/map-diagnostics";
+import { createMapPixelRatioController, readMapDevicePixelRatio } from "../../lib/map-pixel-ratio";
+import { refitMapPixelRatio } from "../../lib/map-dpr-refit";
+import { isLowPowerMode } from "../../design-system/v2/theme";
 import {
   applyMapQualityAttribute,
   clearMapQualityAttribute,
@@ -535,6 +540,23 @@ const ROUTE_FLOW_STEPS: readonly (readonly number[])[] = Object.freeze([
 ]);
 /** Fase de repouso: e o tracejado que `ensureRouteLayers` cria. */
 const ROUTE_FLOW_REST: readonly number[] = Object.freeze([1.75, 2.75]);
+/**
+ * O TRACEJADO ESCORRE TRES VOLTAS E PARA (04/10/2026), para todo aparelho.
+ *
+ * O QUE CUSTAVA. Com alguem em rota na tela, a fase mudava 8 vezes por
+ * segundo para sempre — e cada `setPaintProperty` e um repaint do mapa
+ * INTEIRO no WebGL. Num MacBook Intel com Retina, o dono viu a GPU integrada
+ * a 93-95% com a tela parada em Entregas. Um enfeite infinito nao diz nada
+ * depois da terceira volta: o sentido da entrega ja foi lido.
+ *
+ * O QUE VALE AGORA. A cada vida do laco que NASCE de um fato (rota nova,
+ * despacho, mudanca de estado, aba de volta — o effect do laco reroda por
+ * eles), o tracejado escorre `ROUTE_FLOW_BURST_CYCLES` voltas inteiras e
+ * volta a fase de repouso, que e o desenho original. Mexer a camera NAO
+ * reacende: arrastar o mapa nao e noticia.
+ */
+const ROUTE_FLOW_BURST_CYCLES = 3;
+const ROUTE_FLOW_BURST_STEPS = ROUTE_FLOW_BURST_CYCLES * ROUTE_FLOW_STEPS.length;
 /**
  * Os eventos de camera que ligam/desligam a razao `camera` de
  * `data-map-busy` (lib/map-busy.ts) e suspendem/acordam o laco de rotas.
@@ -1107,11 +1129,16 @@ export const MapboxDeliveryMap = memo(
       );
       const reduceMotion = reduceMotionProp || reducedByMedia;
       /**
-       * O MODO EFETIVO de qualidade. Nasce da preferencia (so 'lite'
-       * explicito nasce leve); depois quem o move e o medidor, em 'auto'.
+       * O MODO EFETIVO de qualidade. Nasce da preferencia ('lite' explicito
+       * nasce leve) ou do aparelho (04/10/2026: 'auto' num Mac Intel, com
+       * `data-ros-power="lite"`, ja nasce leve — o contexto WebGL, o MSAA e a
+       * projecao sao decididos na criacao do Map e nao trocam depois); depois
+       * quem o move e o medidor, em 'auto'.
        */
-      const [quality, setQuality] = useState<EffectiveMapQuality>(
-        qualityMode === "lite" ? "lite" : "full",
+      const [quality, setQuality] = useState<EffectiveMapQuality>(() =>
+        qualityMode === "lite" || (qualityMode === "auto" && isLowPowerMode())
+          ? "lite"
+          : "full",
       );
       const lite = quality === "lite";
       const liteRef = useRef(lite);
@@ -1170,6 +1197,14 @@ export const MapboxDeliveryMap = memo(
       gpsMotionPreferences.current = { reduceMotion, surfaceVisible };
       /** Ultima fase escrita no tracejado; -1 = em repouso. */
       const routeFlowStep = useRef(-1);
+      /**
+       * A rajada do tracejado (`ROUTE_FLOW_BURST_STEPS`): quantas fases ainda
+       * escorrem, e para qual conjunto de rotas em andamento ela foi acesa.
+       * Ref da montagem, e nao variavel do laco, porque o laco renasce por
+       * motivos que nao sao noticia (tema, relogio, cadastro de entregadores,
+       * aba de volta); so uma assinatura de movimento NOVA reacende.
+       */
+      const routeFlowBurst = useRef({ signature: "", stepsLeft: 0 });
       const lastZonesSignature = useRef("");
       const previewFitSignature = useRef("");
       const initialFitDone = useRef(false);
@@ -1377,6 +1412,9 @@ export const MapboxDeliveryMap = memo(
         // seguintes entram pelo effect abaixo, sem recriar o medidor.
         const meter = createMapQualityMeter({
           preference: qualityModeRef.current,
+          // O Mac Intel (modo leve do painel) e piso de 'auto' — ver
+          // `deviceLite` em lib/map-quality.ts.
+          deviceLite: isLowPowerMode(),
           onChange: (mode, reason) => {
             setQuality(mode);
             diag.setQuality(mode);
@@ -1388,7 +1426,17 @@ export const MapboxDeliveryMap = memo(
         const stopLongTasks = observeLongTasks((durationMs, nowMs) =>
           meter.recordLongTask(durationMs, nowMs),
         );
+        // O dono troca o modo do aparelho nas Configuracoes com o mapa aberto:
+        // o piso acompanha sem recriar nada.
+        const powerObserver = new MutationObserver(() =>
+          meter.setDeviceLite(isLowPowerMode()),
+        );
+        powerObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-ros-power"],
+        });
         return () => {
+          powerObserver.disconnect();
           stopLongTasks();
           meter.dispose();
           if (qualityMeter.current === meter) qualityMeter.current = null;
@@ -1426,6 +1474,28 @@ export const MapboxDeliveryMap = memo(
          * WebGL, nunca era tentado. Agora e a mesma desistencia de um SDK que
          * nao carrega: UMA vez, e a volta e do operador.
          */
+        /*
+         * O CONTEXTO WEBGL E A PROJECAO NASCEM COM O MAP (04/10/2026) e nao
+         * trocam depois — por isso sao decididos aqui, com o modo leve
+         * vigente na criacao:
+         *  - MSAA (`antialias`) so onde ele compensa: tela comum (1x) e
+         *    aparelho que nao e leve. Em tela Retina (2x) sao 4 amostras de
+         *    4x mais pixels por quadro para suavizar uma aresta que ja tem
+         *    meio pixel de largura; e numa GPU Intel o proprio Chromium
+         *    marca "MSAA is slow" (workaround `msaa_is_slow`, visto no
+         *    brave://gpu do dono). Linhas, rotulos e poligonos do Mapbox tem
+         *    suavizacao propria no shader e nao dependem do MSAA; o que ele
+         *    suaviza e a aresta dos predios 3D, que so aparecem inclinado.
+         *  - PROJECAO: no modo leve, `mercator`. O globo so difere abaixo do
+         *    zoom ~6 (o mapa abre no 13 e a loja limita o enquadramento),
+         *    mas a projecao globo mantem o caminho de transicao e a
+         *    atmosfera em todo quadro.
+         *  - A GPU de alto desempenho no Mac e pedida no carregador
+         *    (`preferHighPerformanceGpuOnMac`), por ser atributo do contexto
+         *    que o GL JS monta sozinho.
+         */
+        const liteAtBirth = liteRef.current;
+        const msaa = !liteAtBirth && readMapDevicePixelRatio() < 2;
         let created: MapboxMap;
         try {
           created = new gl.Map({
@@ -1436,9 +1506,11 @@ export const MapboxDeliveryMap = memo(
             pitch:
               resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
             bearing: resumed?.bearing ?? 0,
-            projection: "globe",
+            projection: liteAtBirth ? "mercator" : "globe",
             attributionControl: { compact: true },
-            antialias: true,
+            antialias: msaa,
+            // O SDK desenha por dados/gestos; nunca pede quadros de depuracao.
+            repaint: false,
             logoPosition: "bottom-right",
             // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
             fadeDuration: 150,
@@ -1782,6 +1854,61 @@ export const MapboxDeliveryMap = memo(
           }
         }
       }, [map, styleReady, theme, mapKind, perspective, lite]);
+
+      /*
+       * RESOLUCAO DO CANVAS NO MODO LEVE (04/10/2026, lib/map-pixel-ratio.ts).
+       * O GL JS 3.9 nao tem opcao `pixelRatio`: o teto e posto no
+       * `devicePixelRatio` enquanto este mapa leve esta visivel. O adaptador
+       * 3.9 reajusta canvas/painter quando o resize publico ignora uma troca
+       * de DPR com tamanho CSS igual (Retina a 1,5x: ~44% menos pixels).
+       * Saindo do modo leve (ou do mapa), o valor original volta e o canvas
+       * volta a 2x. Canvas/viewport mudam juntos; a camera nao se mexe.
+       */
+      useEffect(() => {
+        if (!map || !lite || liveMapRef.current !== map) return;
+        const visible = () =>
+          gpsMotionPreferences.current.surfaceVisible &&
+          document.visibilityState !== "hidden" &&
+          (hostRef.current?.clientWidth ?? 0) > 0 &&
+          (hostRef.current?.clientHeight ?? 0) > 0;
+        const refit = () => {
+          if (liveMapRef.current !== map || !visible()) return;
+          try {
+            refitMapPixelRatio(map, {
+              canRefit: () => liveMapRef.current === map && visible(),
+              readPixelRatio: () => window.devicePixelRatio,
+            });
+          } catch {
+            // Contexto em perda/desmontagem: nao pede um repaint de sucesso.
+          }
+        };
+        const ratio = createMapPixelRatioController({ onChange: refit });
+        const syncVisibility = () => ratio.setVisible(visible());
+        document.addEventListener("visibilitychange", syncVisibility);
+        syncVisibility();
+        return () => {
+          document.removeEventListener("visibilitychange", syncVisibility);
+          ratio.dispose();
+        };
+      }, [map, lite, surfaceVisible]);
+
+      /*
+       * A PROJECAO SEGUE O MODO LEVE DEPOIS DO NASCIMENTO (04/10/2026). O Map
+       * nasce em `mercator` quando ja nasce leve; se o modo muda com o mapa
+       * aberto (o medidor, a escolha do operador, o modo do aparelho nas
+       * Configuracoes), a projecao acompanha sem recriar nada. Na escala da
+       * operacao (zoom 13) as duas projecoes desenham o mesmo mapa; o globo
+       * so se ve abaixo do zoom ~6 e custa mais por quadro.
+       */
+      useEffect(() => {
+        if (!map || !styleReady || liveMapRef.current !== map) return;
+        const wanted = lite ? "mercator" : "globe";
+        try {
+          if (map.getProjection?.()?.name !== wanted) map.setProjection?.(wanted);
+        } catch {
+          // Estilo em transicao: o proximo styleReady reaplica.
+        }
+      }, [map, styleReady, lite]);
 
       /*
        * O MODO EFETIVO NA RAIZ. `data-map-quality` para a folha desligar a
@@ -3121,6 +3248,25 @@ export const MapboxDeliveryMap = memo(
          */
         let life = 0;
         const seenInLife = new WeakMap<VehicleEntry, number>();
+        // A rajada do tracejado so reacende com movimento NOVO (ver
+        // `ROUTE_FLOW_BURST_CYCLES`): o laco que renasce pelo mesmo conjunto
+        // de rotas continua de onde a rajada estava — normalmente, parada.
+        const burst = routeFlowBurst.current;
+        if (burst.signature !== movingSignature) {
+          burst.signature = movingSignature;
+          burst.stepsLeft = ROUTE_FLOW_BURST_STEPS;
+        }
+        /*
+         * O PASSO QUE FOI AGENDADO (04/10/2026). Escorrendo, o laco anda a
+         * MAP_LOOP_STEP_MS (8/s), o ritmo do tracejado; depois da rajada so
+         * resta a posicao, e o passo vira o da posicao (4/s; 2/s no leve). O
+         * medidor de qualidade recebe o passo que de fato foi agendado — com o
+         * passo antigo ele leria 250 ms como "atraso" de um passo de 125.
+         */
+        let scheduledDelayMs = liteRef.current
+          ? MAP_LOOP_STEP_LITE_MS
+          : MAP_LOOP_STEP_MS;
+        let wantsFlowStep = true;
         const renderVehicles = () => {
           if (liveMapRef.current !== map) return false;
           const now = Date.now() + clockOffsetRef.current;
@@ -3129,13 +3275,21 @@ export const MapboxDeliveryMap = memo(
           // O MODO LEVE, lido por passo: ele alonga o passo e o intervalo da
           // posicao e cala o tracejado; nao mexe em dado nenhum.
           const lite = liteRef.current;
-          const loopStepMs = lite ? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS;
           const positionStepMs = lite
             ? MAP_POSITION_STEP_LITE_MS
             : MAP_POSITION_STEP_MS;
           // O medidor de qualidade ve cada passo (relogio monotono) e o passo
           // que se tentou cumprir; e dele que o veredito 'lite' nasce.
-          qualityMeter.current?.recordStep(performance.now(), loopStepMs);
+          qualityMeter.current?.recordStep(performance.now(), scheduledDelayMs);
+          // A escala da tela neste passo: quantos metros cabem num pixel CSS
+          // no centro do mapa. E ela que decide se a moto andou o bastante
+          // para valer um repaint (`movedAtLeastPixel`).
+          let metersPerPx = Number.NaN;
+          try {
+            metersPerPx = metersPerCssPixel(map.getCenter().lat, map.getZoom());
+          } catch {
+            // Estilo em transicao: o criterio antigo (0,05% do percurso) vale.
+          }
           // Alguem em rota NA TELA: e so isto que mantem o laco vivo.
           let activeVisible = false;
           for (const [id, entry] of animatedVehicles) {
@@ -3206,13 +3360,22 @@ export const MapboxDeliveryMap = memo(
             seenInLife.set(entry, life);
             // Terminado ja desenhado: nenhum pointAt, Marker ou paint extra.
             if (frac === 1 && entry.lastFrac === 1) continue;
-            // A posicao (DOM) anda a <= 4 Hz; a primeira escrita desta vida
-            // do laco e a chegada nao esperam.
-            if (
+            // A posicao (DOM) e o trim (WebGL) andam JUNTOS, a <= 4 Hz e so
+            // quando a moto andou ao menos um pixel na tela desde a ultima
+            // escrita (lib/map-animation.ts, `MAP_MIN_MOVE_PX`): no zoom 13 a
+            // 30 km/h e ~1 escrita por segundo, e nao 8. A primeira escrita
+            // desta vida do laco e a chegada nao esperam.
+            const due =
               frac === 1 ||
               entry.lastFrac < 0 ||
-              now - entry.lastPositionMs >= positionStepMs
-            ) {
+              (now - entry.lastPositionMs >= positionStepMs &&
+                movedAtLeastPixel(
+                  entry.lastFrac,
+                  frac,
+                  entry.total,
+                  metersPerPx,
+                ));
+            if (due) {
               entry.lastPositionMs = now;
               const { pos, brg } = pointAt(
                 entry.pts,
@@ -3247,9 +3410,7 @@ export const MapboxDeliveryMap = memo(
               entry.marker.flash("is-arrived-burst", "rd-veh-arrive");
             }
             if (
-              (frac === 0 ||
-                frac === 1 ||
-                Math.abs(frac - entry.lastFrac) >= 0.0005) &&
+              (due || frac === 0) &&
               frac !== entry.lastFrac &&
               map.getLayer(entry.traveledLayerId)
             ) {
@@ -3261,20 +3422,24 @@ export const MapboxDeliveryMap = memo(
               ]);
             }
           }
-          // O tracejado so escorre com alguem EM ROTA NA TELA. Sem isso a
-          // tela ficaria com uma rota "viva" sem entrega nenhuma andando, que
-          // e enfeite — e gastaria repaint para nao dizer nada. No modo leve
-          // ele fica em repouso: e a primeira decoracao a sair.
-          if (
+          // O tracejado so escorre com alguem EM ROTA NA TELA, e so durante a
+          // rajada (`ROUTE_FLOW_BURST_CYCLES` voltas depois de movimento
+          // novo). Fora disso, repouso: uma rota "viva" para sempre e enfeite
+          // que gasta repaint para nao dizer nada. No modo leve ele nem
+          // comeca: e a primeira decoracao a sair.
+          const flowing =
             activeVisible &&
             !reduceMotion &&
             !lite &&
-            map.getLayer(ROUTES_FLOW)
-          ) {
+            burst.stepsLeft > 0 &&
+            Boolean(map.getLayer(ROUTES_FLOW));
+          wantsFlowStep = flowing;
+          if (flowing) {
             const step =
               Math.floor(now / MAP_LOOP_STEP_MS) % ROUTE_FLOW_STEPS.length;
             if (step !== routeFlowStep.current) {
               routeFlowStep.current = step;
+              burst.stepsLeft -= 1;
               map.setPaintProperty(ROUTES_FLOW, "line-dasharray", [
                 ...ROUTE_FLOW_STEPS[step],
               ]);
@@ -3302,10 +3467,21 @@ export const MapboxDeliveryMap = memo(
           setTimer: (tick, delay) => window.setTimeout(tick, delay),
           clearTimer: (timer) => window.clearTimeout(timer),
           reducedMotion: reduceMotion,
-          // Cadencia maxima por construcao: um passo a cada 125 ms, por timer;
-          // no modo leve, 250 ms. Lido por passo — o modo troca sem rearmar.
-          getDelayMs: () =>
-            liteRef.current ? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,
+          // Cadencia maxima por construcao: um passo a cada 125 ms, por timer,
+          // so enquanto o tracejado escorre; depois, o passo da posicao
+          // (250 ms; no modo leve 250 e 500 ms). Lido por passo — o modo
+          // troca sem rearmar.
+          getDelayMs: () => {
+            const lite = liteRef.current;
+            scheduledDelayMs = wantsFlowStep
+              ? lite
+                ? MAP_LOOP_STEP_LITE_MS
+                : MAP_LOOP_STEP_MS
+              : lite
+                ? MAP_POSITION_STEP_LITE_MS
+                : MAP_POSITION_STEP_MS;
+            return scheduledDelayMs;
+          },
           // Todo `wake` (moveend, superficie de volta, laco recriado) vem
           // depois de uma pausa deliberada: o medidor nao pode ler a duracao
           // do arraste como um passo lento (26/09/2026).

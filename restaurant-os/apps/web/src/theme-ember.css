@@ -96,7 +96,16 @@ h3 {
   letter-spacing: -0.025em;
 }
 
-::selection {
+/* A COR DA SELECAO MORA NA RAIZ (rodada 3 do Mac Intel, 04/10/2026).
+   Era `::selection` solto: casava com TODO elemento, e o Blink resolvia um
+   estilo de destaque a mais para cada um — metade dos estilos recalculados
+   numa troca de tela (3.524 -> 1.827 em Pedidos, medido). Desde o Chrome 134
+   o destaque HERDA pela arvore (inclusive o fundo): a regra na raiz e em cada
+   raiz V2 (onde `--accent-soft-2` e redefinida) pinta a mesma cor em todo
+   descendente. Provado com o estilo computado de `::selection` das 6 telas
+   (rodada3/B.md); contrato em lib/css-style-cost-contract.test.mjs. */
+:root::selection,
+[data-ui-version="2"]::selection {
   background: var(--accent-soft-2);
 }
 

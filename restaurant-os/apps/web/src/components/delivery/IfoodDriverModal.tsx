@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import {
@@ -264,6 +265,7 @@ export function IfoodDriverModal({
   onClose: () => void;
   onState: (status: ChannelDriverRequest["status"] | null) => void;
 }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -492,6 +494,7 @@ export function IfoodDriverModal({
     setForm((current) => (current ? { ...current, [key]: value } : current));
   }
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className="rd-modal-backdrop"
@@ -981,6 +984,6 @@ export function IfoodDriverModal({
         </div>
       </div>
     </div>,
-    document.body,
+    portalTarget,
   );
 }

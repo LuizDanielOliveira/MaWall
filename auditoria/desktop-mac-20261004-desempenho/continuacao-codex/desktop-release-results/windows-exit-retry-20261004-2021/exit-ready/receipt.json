@@ -1,0 +1,120 @@
+{
+  "runId": "d027ede0-f1b0-487b-9149-8f1b52e4f829",
+  "scenario": "ready",
+  "startedAt": "2026-10-04T23:20:45.870Z",
+  "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+  "app": null,
+  "profile": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\profile",
+  "instrumentedMainProcess": false,
+  "forceCleanup": [],
+  "naturalExit": true,
+  "pass": true,
+  "complete": true,
+  "limits": [
+    "Fresh unauthenticated profile; no payment, real printing or native-menu-click certification."
+  ],
+  "identityBefore": {
+    "version": "0.1.0-beta.5",
+    "name": "@restaurant-os/desktop",
+    "hashes": {
+      "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe": "31cadaea5bbbe7271e632c0c9ce484b520987015504a262c482ecb6c32c5c8d1",
+      "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\resources\\app.asar": "d39ad119fe32213adbd5309e8242c700d7589f095ffb6a8f577f7f5b7a84ff3d"
+    }
+  },
+  "mainPid": 37296,
+  "lastRejectedPageState": {
+    "url": "about:blank",
+    "readyState": "complete",
+    "visibility": "hidden",
+    "observedAt": "2026-10-04T23:20:46.642Z"
+  },
+  "targetsBeforeQuit": [
+    {
+      "id": "8959FBC5AE8A5DE11D9A776370A8B0D9",
+      "type": "page",
+      "title": "MaWall",
+      "url": "mawall-local://desktop/titlebar.html"
+    },
+    {
+      "id": "D325476CB3F846EC0157266F05BD82AF",
+      "type": "page",
+      "title": "Restaurant OS",
+      "url": "https://restaurant-os.up.railway.app/"
+    },
+    {
+      "id": "2D05919E7077AAFBDBC933F7DE639C9D",
+      "type": "service_worker",
+      "title": "Service Worker https://restaurant-os.up.railway.app/sw.js",
+      "url": "https://restaurant-os.up.railway.app/sw.js"
+    }
+  ],
+  "pageState": {
+    "url": "https://restaurant-os.up.railway.app/",
+    "readyState": "complete",
+    "visibility": "hidden",
+    "observedAt": "2026-10-04T23:20:47.436Z"
+  },
+  "panelTargetId": "D325476CB3F846EC0157266F05BD82AF",
+  "processesBeforeQuit": [
+    {
+      "pid": 37296,
+      "parentPid": 19740,
+      "createdAt": "2026-10-04T23:20:46.1147540Z",
+      "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+      "command": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe --user-data-dir=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\profile --mawall-exit-probe=d027ede0-f1b0-487b-9149-8f1b52e4f829 --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --enable-logging=file --log-file=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\chromium.log"
+    },
+    {
+      "pid": 40396,
+      "parentPid": 37296,
+      "createdAt": "2026-10-04T23:20:46.2439060Z",
+      "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+      "command": "\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe\" --type=gpu-process --user-data-dir=\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\profile\" --gpu-preferences=WAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAQAAAAAAAAAADAAAAAAAAADgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAAEAAAAAIAAAABAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --field-trial-handle=1944,i,1701579859216271767,16269621595608213767,262144 --enable-features=PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1948,i,3034297261689070212,13080410268165132299,4 --trace-process-track-uuid=3190708988185955192 --enable-logging=handle --log-file=1868 --mojo-platform-channel-handle=1932 /prefetch:2"
+    },
+    {
+      "pid": 45884,
+      "parentPid": 37296,
+      "createdAt": "2026-10-04T23:20:46.2551500Z",
+      "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+      "command": "\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=pt-BR --service-sandbox-type=none --user-data-dir=\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\profile\" --standard-schemes=mawall-local --enable-sandbox --secure-schemes=mawall-local --field-trial-handle=1944,i,1701579859216271767,16269621595608213767,262144 --enable-features=PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1948,i,3034297261689070212,13080410268165132299,4 --trace-process-track-uuid=3190708989122997041 --enable-logging=handle --log-file=2272 --mojo-platform-channel-handle=2268 /prefetch:11"
+    },
+    {
+      "pid": 45888,
+      "parentPid": 37296,
+      "createdAt": "2026-10-04T23:20:46.4025180Z",
+      "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+      "command": "\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe\" --type=renderer --user-data-dir=\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\profile\" --standard-schemes=mawall-local --enable-sandbox --secure-schemes=mawall-local --app-user-model-id=com.mawall.desktop --app-path=\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\resources\\app.asar\" --enable-sandbox --remote-debugging-port=0 --video-capture-use-gpu-memory-buffer --lang=pt-BR --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=5 --launch-time-ticks=26304313297 --field-trial-handle=1944,i,1701579859216271767,16269621595608213767,262144 --enable-features=PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1948,i,3034297261689070212,13080410268165132299,4 --trace-process-track-uuid=3190708990997080739 --enable-logging=handle --log-file=3532 --mojo-platform-channel-handle=3528 /prefetch:1"
+    },
+    {
+      "pid": 47212,
+      "parentPid": 37296,
+      "createdAt": "2026-10-04T23:20:46.7546420Z",
+      "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+      "command": "\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe\" --type=renderer --user-data-dir=\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\profile\" --standard-schemes=mawall-local --enable-sandbox --secure-schemes=mawall-local --app-user-model-id=com.mawall.desktop --app-path=\"C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\resources\\app.asar\" --enable-sandbox --remote-debugging-port=0 --video-capture-use-gpu-memory-buffer --lang=pt-BR --device-scale-factor=1 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=7 --launch-time-ticks=26304666900 --field-trial-handle=1944,i,1701579859216271767,16269621595608213767,262144 --enable-features=PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=1948,i,3034297261689070212,13080410268165132299,4 --trace-process-track-uuid=3190708992871164437 --enable-logging=handle --log-file=4820 --mojo-platform-channel-handle=4816 /prefetch:1"
+    }
+  ],
+  "pageStateAtQuitRequest": {
+    "url": "https://restaurant-os.up.railway.app/",
+    "readyState": "complete",
+    "visibility": "hidden",
+    "observedAt": "2026-10-04T23:20:48.083Z"
+  },
+  "readyObservedAtQuitRequest": true,
+  "quitRequestedAt": "2026-10-04T23:20:48.083Z",
+  "quitPid": 20896,
+  "quitCommandExit": 0,
+  "mainExit": 0,
+  "mainSignal": null,
+  "processesAfterNaturalExit": [],
+  "quitGuardLog": null,
+  "errorSignature": false,
+  "identityAfter": {
+    "version": "0.1.0-beta.5",
+    "name": "@restaurant-os/desktop",
+    "hashes": {
+      "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe": "31cadaea5bbbe7271e632c0c9ce484b520987015504a262c482ecb6c32c5c8d1",
+      "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\resources\\app.asar": "d39ad119fe32213adbd5309e8242c700d7589f095ffb6a8f577f7f5b7a84ff3d"
+    }
+  },
+  "residualBeforeCleanup": [],
+  "finishedAt": "2026-10-04T23:20:49.994Z"
+}

@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../lib/section-portals";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -194,6 +195,7 @@ export function KdsHistoryDrawer({
   open: boolean;
   onClose: () => void;
 }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -204,6 +206,7 @@ export function KdsHistoryDrawer({
 
   if (!canRender && !closing) return null;
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className={`kds-drawer-backdrop${closing ? " is-closing" : ""}`}
@@ -244,6 +247,6 @@ export function KdsHistoryDrawer({
         </div>
       </aside>
     </div>,
-    document.body,
+    portalTarget,
   );
 }

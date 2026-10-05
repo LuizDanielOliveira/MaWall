@@ -35,7 +35,10 @@
   --ros-overview-text-soft: var(--ros-text-soft, #a4a2a6);
 }
 
-.ros-overview-root *,
+/* `.ros-overview-root *` saiu (rodada 3, 04/10/2026): o `* { box-sizing: border-box }`
+   global de styles.css ja da o mesmo valor a todo elemento, e cada reset
+   repetido era mais uma regra casada em TODO elemento a cada recalculo de
+   estilo. Ficam os pseudo-elementos, que o `*` global nao alcanca. */
 .ros-overview-root *::before,
 .ros-overview-root *::after {
   box-sizing: border-box;
@@ -153,8 +156,19 @@
   font-weight: 700;
 }
 
+/* O PONTO "AO VIVO" PULSA UMA VEZ, NA MUDANCA (04/10/2026). Ele pulsava para
+   sempre: um ponto de 8 px mantinha o compositor desenhando ~99 quadros por
+   segundo com o Inicio parado, e no MacBook Intel do dono cada quadro
+   recompunha tambem os vidros da casca. Agora ele fica ACESO (o estado e a
+   cor dizem que esta ao vivo) e da um pulso so quando o estado muda — o
+   `<i>` renasce com `key` no tom (OverviewSection.tsx), e a animacao CSS
+   recomeca com ele. */
 .ros-overview-state-label i {
-  animation: ros-overview-pulse 1.6s ease-in-out infinite;
+  animation: ros-overview-pulse-once 1.6s ease-in-out 1;
+}
+
+@keyframes ros-overview-pulse-once {
+  50% { opacity: 0.45; }
 }
 
 .ros-overview-state-label i,
@@ -493,7 +507,7 @@
 }
 
 .ros-overview-source strong { color: var(--ros-overview-text); font-size: inherit; }
-.ros-overview-source.is-loading i { background: var(--ros-overview-info); animation: ros-overview-pulse 1.2s ease-in-out infinite; }
+.ros-overview-source.is-loading i { background: var(--ros-overview-info); }
 .ros-overview-source.is-error i { background: var(--ros-overview-critical); }
 .ros-overview-source.is-unavailable i { background: var(--ros-overview-text-soft); }
 
@@ -667,7 +681,6 @@
   color: transparent;
   border-radius: 6px;
   background: color-mix(in srgb, var(--ros-overview-border) 68%, transparent);
-  animation: ros-overview-pulse 1.2s ease-in-out infinite;
 }
 
 .ros-overview-fact.is-loading .ros-overview-fact-value { width: 74%; }

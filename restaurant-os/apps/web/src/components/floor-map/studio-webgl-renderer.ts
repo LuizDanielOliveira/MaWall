@@ -1,5 +1,6 @@
 import type { GLProps } from '@react-three/fiber';
 import { WebGLRenderer, type WebGLRendererParameters } from 'three';
+import { readMapDevicePixelRatio } from '../../lib/map-pixel-ratio';
 
 type RendererFactory = Extract<GLProps, (...args: never[]) => unknown>;
 export type StudioRendererDefaults = Parameters<RendererFactory>[0];
@@ -21,6 +22,14 @@ export function tryCreateStudioWebGLRenderer(defaultProps: StudioRendererDefault
     ...defaultProps,
     canvas,
     preserveDrawingBuffer,
+    // O contexto nasce uma vez. Retina/modo leve dispensam as amostras MSAA.
+    antialias: readMapDevicePixelRatio() >= 2 ||
+      (typeof document !== 'undefined' && document.documentElement.getAttribute('data-ros-power') === 'lite')
+      ? false : defaultProps.antialias ?? true,
+    // A preferencia precisa chegar ao getContext, mesmo que o Fiber tenha
+    // fornecido low-power nos defaults. O navegador ainda decide a GPU real.
+    powerPreference: typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform)
+      ? 'high-performance' : defaultProps.powerPreference ?? 'low-power',
   };
   try {
     const context = canvas.getContext('webgl2', {

@@ -354,7 +354,14 @@
   line-height: 1.2;
 }
 
-.table-operation-v2 :where(.salon-modal-kicker, .salon-abrir-kicker, .salon-pane-kicker) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+:where(.table-operation-v2) .salon-modal-kicker,
+:where(.table-operation-v2) .salon-abrir-kicker,
+:where(.table-operation-v2) .salon-pane-kicker {
   text-transform: uppercase;
 }
 
@@ -594,7 +601,8 @@
   flex: 0 0 auto;
 }
 
-.table-operation-v2 :where(.salon-resumo-line, .salon-resumo-total) {
+:where(.table-operation-v2) .salon-resumo-line,
+:where(.table-operation-v2) .salon-resumo-total {
   align-items: baseline;
 }
 
@@ -607,11 +615,11 @@
   display: grid;
 }
 
-.table-operation-v2 :where(.salon-conta-foot) {
+:where(.table-operation-v2) .salon-conta-foot {
   border-block-start: 1px solid var(--to-line);
 }
 
-.table-operation-v2 :where(.salon-cart-cancel-session) {
+:where(.table-operation-v2) .salon-cart-cancel-session {
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -1026,7 +1034,9 @@
   animation: table-operation-section-in 200ms ease-out;
 }
 
-.table-operation-v2 :where(.ds-input, .ds-select, .ds-textarea) {
+:where(.table-operation-v2) .ds-input,
+:where(.table-operation-v2) .ds-select,
+:where(.table-operation-v2) .ds-textarea {
   border-color: var(--to-line-strong);
   background: var(--ros-surface-raised);
   color: var(--to-ink);
@@ -1872,7 +1882,8 @@
     animation: none;
   }
 
-.table-operation-v2 :where(.ds-btn, .salon-modal-close) {
+:where(.table-operation-v2) .ds-btn,
+:where(.table-operation-v2) .salon-modal-close {
     transition: none;
   }
 }
@@ -2218,7 +2229,9 @@
    O ajuste fica ESCOPADO aqui: o mesmo componente numa tela de escritorio,
    operada com mouse, nao precisa da mesma area.
 */
-.table-operation-v2 .salon-docs-row :where(.doc-print-btn, .doc-print-btn-primary, .doc-print-btn-chip) {
+.table-operation-v2 :where(.salon-docs-row) .doc-print-btn,
+.table-operation-v2 :where(.salon-docs-row) .doc-print-btn-primary,
+.table-operation-v2 :where(.salon-docs-row) .doc-print-btn-chip {
   min-block-size: 44px;
 }
 
@@ -2625,10 +2638,8 @@
     min-inline-size: 0;
   }
 
-  .table-operation-v2
-    .salon-conta-scroll
-    .paypanel-history-row
-    :where(.doc-print-btn, .doc-print-btn-chip) {
+  .table-operation-v2 .salon-conta-scroll :where(.paypanel-history-row) .doc-print-btn,
+  .table-operation-v2 .salon-conta-scroll :where(.paypanel-history-row) .doc-print-btn-chip {
     flex: 0 0 auto;
     padding-inline: 9px;
     font-size: var(--to-text-micro);

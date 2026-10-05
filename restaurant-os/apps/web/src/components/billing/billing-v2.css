@@ -668,6 +668,8 @@
   animation-name: ros-cascade-lead;
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 /*
  * A ESQUECIDA RESPIRA NA COLUNA: 2,4 s, do tom cheio ao tom diluido e de
  * volta. E defeito, nao estado, e e a unica coisa da fila que se mexe sozinha
@@ -677,7 +679,7 @@
  */
 .bil-row[data-reason="forgotten"],
 .bil-row[data-reason="overpaid"] {
-  animation: bil-breathe 2.4s var(--ros-ease-standard) infinite;
+  animation: bil-breathe 2.4s var(--ros-ease-standard) 3;
 }
 
 /*
@@ -697,7 +699,7 @@
 .bil-queue .bil-row[data-reason="overpaid"] {
   animation:
     ros-cascade-in var(--ros-duration-spring) var(--ros-ease-spring) both,
-    bil-breathe 2.4s var(--ros-ease-standard) infinite;
+    bil-breathe 2.4s var(--ros-ease-standard) 3;
   animation-delay: calc(var(--ros-stagger, 60ms) * var(--ros-cascade-i, 0)), 0s;
 }
 
@@ -814,7 +816,7 @@
  */
 .bil-wait[data-late="true"] {
   font-weight: 700;
-  animation: bil-late-breath 3s var(--ros-ease-standard) infinite;
+  animation: bil-late-breath 3s var(--ros-ease-standard) 3;
 }
 
 /* O VALOR QUE FALTA, em mono de 22 px no tom; "de R$ total" em 11 px. */
@@ -2211,7 +2213,13 @@
   box-shadow: none;
 }
 
-.commerce-v2 .bil-sheet :is(.payment-form-warning, .payment-form-error) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+.commerce-v2 .bil-sheet .payment-form-warning,
+.commerce-v2 .bil-sheet .payment-form-error {
   font-size: var(--ros-text-xs);
 }
 
@@ -2587,7 +2595,9 @@
   view-transition-class: bil-queue-row;
 }
 
-::view-transition-group(.bil-queue-row) {
+/* RODADA 3: html::view-transition-* — o pseudo-elemento nasce do <html>;
+   sem o `html` o Blink tentava a regra em TODO elemento a cada recalculo. */
+html::view-transition-group(.bil-queue-row) {
   animation-duration: var(--ros-duration-base);
   animation-timing-function: var(--ros-ease-spring);
 }
@@ -2658,9 +2668,9 @@
     transform: none;
   }
 
-  ::view-transition-group(.bil-queue-row),
-  ::view-transition-old(.bil-queue-row),
-  ::view-transition-new(.bil-queue-row) {
+  html::view-transition-group(.bil-queue-row),
+  html::view-transition-old(.bil-queue-row),
+  html::view-transition-new(.bil-queue-row) {
     animation: none;
   }
 }

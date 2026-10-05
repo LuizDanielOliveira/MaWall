@@ -879,7 +879,14 @@
   }
 
 /* Operational controls are sized for mouse and touch without density loss. */
-[data-ui-version="2"] :is(
+[data-ui-version="2"] :where(button):is(
+  .table-directory-filters button,
+  .table-visual-card > footer button,
+  .production-status-filter button,
+  .production-view-toggle button,
+  .salon-modal-close
+),
+[data-ui-version="2"] :where(.salon-modal-close):is(
   .table-directory-filters button,
   .table-visual-card > footer button,
   .production-status-filter button,
@@ -894,7 +901,14 @@
 }
 
 @media (pointer: coarse) {
-  [data-ui-version="2"] :is(
+  [data-ui-version="2"] :where(button):is(
+    .table-directory-filters button,
+    .table-visual-card > footer button,
+    .production-status-filter button,
+    .production-view-toggle button,
+    .salon-modal-close
+  ),
+  [data-ui-version="2"] :where(.salon-modal-close):is(
     .table-directory-filters button,
     .table-visual-card > footer button,
     .production-status-filter button,
@@ -1116,6 +1130,8 @@
   color: var(--ros-danger-strong);
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 [data-ui-version="2"] .production-command-brief.tone-attention .production-command-copy > span::before {
   content: "";
   display: inline-block;
@@ -1124,7 +1140,7 @@
   margin-inline-end: .4rem;
   border-radius: 50%;
   background: currentColor;
-  animation: ros-kds-attention-pulse 1.4s ease-in-out infinite;
+  animation: ros-kds-attention-pulse 1.4s ease-in-out 3;
 }
 
 @keyframes ros-kds-attention-pulse {
@@ -1603,12 +1619,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-ui-version="2"] :is(
-    .production-board-kds,
-    .production-ticket,
-    .production-ticket-action,
-    .production-metric
-  ) {
+  /* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+     `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+     guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+     lista dentro de `:where()` caia no balde universal, tentada em TODO
+     elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+  [data-ui-version="2"] .production-board-kds,
+  [data-ui-version="2"] .production-ticket,
+  [data-ui-version="2"] .production-ticket-action,
+  [data-ui-version="2"] .production-metric {
     animation: none !important;
     transition: none !important;
   }
@@ -1659,12 +1678,16 @@
     overflow: hidden;
   }
 
-  /* O elo que faltava: sem ele a altura não desce do conteúdo para a página. */
-  .app-main[data-active-section="kitchen"] .app-section-swap,
-  .app-main[data-active-section="bar"] .app-section-swap,
-  .app-main[data-active-section="floor"] .app-section-swap,
-  .app-main[data-active-section="tables"] .app-section-swap,
-  .app-main[data-active-section="delivery"] .app-section-swap {
+  /* O elo que faltava: sem ele a altura nao desce do conteudo para a pagina.
+   * A moldura conserva a chave da propria secao enquanto a Activity a guarda.
+   * Seus estilos internos nao acompanham o modulo que ficou ativo no main.
+   * :where(.app-main) mantem o escopo sem aumentar a especificidade original;
+   * geometria do main/app-content e guardas/pending continuam dinamicos. */
+  .app-main .app-section-swap[data-section-key="kitchen"],
+  .app-main .app-section-swap[data-section-key="bar"],
+  .app-main .app-section-swap[data-section-key="floor"],
+  .app-main .app-section-swap[data-section-key="tables"],
+  .app-main .app-section-swap[data-section-key="delivery"] {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -1673,32 +1696,32 @@
 
   /* `.kds-page-stack` é o nó real do KDS de hoje; `.production-page-stack` é o
    * do componente antigo e continua aqui só enquanto ele existir no repo. */
-  .app-main[data-active-section="kitchen"] .kds-page-stack,
-  .app-main[data-active-section="bar"] .kds-page-stack,
-  .app-main[data-active-section="kitchen"] .production-page-stack,
-  .app-main[data-active-section="bar"] .production-page-stack {
+  :where(.app-main) .app-section-swap[data-section-key="kitchen"] .kds-page-stack,
+  :where(.app-main) .app-section-swap[data-section-key="bar"] .kds-page-stack,
+  :where(.app-main) .app-section-swap[data-section-key="kitchen"] .production-page-stack,
+  :where(.app-main) .app-section-swap[data-section-key="bar"] .production-page-stack {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-block-size: 0;
   }
 
-  .app-main[data-active-section="kitchen"] .kds-board,
-  .app-main[data-active-section="bar"] .kds-board,
-  .app-main[data-active-section="kitchen"] .production-board-kds,
-  .app-main[data-active-section="bar"] .production-board-kds {
+  :where(.app-main) .app-section-swap[data-section-key="kitchen"] .kds-board,
+  :where(.app-main) .app-section-swap[data-section-key="bar"] .kds-board,
+  :where(.app-main) .app-section-swap[data-section-key="kitchen"] .production-board-kds,
+  :where(.app-main) .app-section-swap[data-section-key="bar"] .production-board-kds {
     flex: 1;
     min-block-size: 0;
   }
 
-  .app-main[data-active-section="kitchen"] .production-stage,
-  .app-main[data-active-section="bar"] .production-stage {
+  :where(.app-main) .app-section-swap[data-section-key="kitchen"] .production-stage,
+  :where(.app-main) .app-section-swap[data-section-key="bar"] .production-stage {
     min-block-size: 0;
   }
 
   /* A página de entregas para de calcular a própria altura e passa a receber
    * a que sobrou — que é o único número que não erra. */
-  .app-main[data-active-section="delivery"] .rd-page {
+  :where(.app-main) .app-section-swap[data-section-key="delivery"] .rd-page {
     block-size: auto;
     flex: 1;
     min-block-size: 0;
@@ -1730,7 +1753,34 @@
  * elevadas do escuro (#2d2d31 = surface-raised e ivory-100). text-soft
  * (graphite-700 #a4a2a6) sobe para ~5.4:1. Só afeta o escuro.
  */
-[data-theme="dark"] [data-ui-version="2"] :is(
+[data-theme="dark"] [data-ui-version="2"] :where(span):is(
+  .table-directory-overview span,
+  .table-directory-overview small,
+  .table-area-group > header > strong,
+  .table-visual-card > header small,
+  .table-visual-main span,
+  .table-visual-card > footer > span,
+  .table-directory-empty
+),
+[data-theme="dark"] [data-ui-version="2"] :where(small):is(
+  .table-directory-overview span,
+  .table-directory-overview small,
+  .table-area-group > header > strong,
+  .table-visual-card > header small,
+  .table-visual-main span,
+  .table-visual-card > footer > span,
+  .table-directory-empty
+),
+[data-theme="dark"] [data-ui-version="2"] :where(strong):is(
+  .table-directory-overview span,
+  .table-directory-overview small,
+  .table-area-group > header > strong,
+  .table-visual-card > header small,
+  .table-visual-main span,
+  .table-visual-card > footer > span,
+  .table-directory-empty
+),
+[data-theme="dark"] [data-ui-version="2"] :where(.table-directory-empty):is(
   .table-directory-overview span,
   .table-directory-overview small,
   .table-area-group > header > strong,
@@ -1787,8 +1837,8 @@
   overflow: hidden;
 }
 
-.app-main[data-active-section="floor"] .app-section-swap,
-.app-main[data-active-section="tables"] .app-section-swap {
+.app-main .app-section-swap[data-section-key="floor"],
+.app-main .app-section-swap[data-section-key="tables"] {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1821,7 +1871,7 @@
  * de tras (nao ha o que arrastar aqui, mas o shell ganha telas novas e o
  * comportamento correto e o mesmo).
  */
-.app-main[data-active-section="tables"] .table-directory-page {
+:where(.app-main) .app-section-swap[data-section-key="tables"] .table-directory-page {
   flex: 1;
   min-block-size: 0;
   overflow-y: auto;

@@ -23,9 +23,13 @@
   content-visibility: hidden;
 }
 
-[data-ui-version="2"]
-  .rd-page[data-planning="true"]
-  :is(.rd-island, .rd-map-controls) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+[data-ui-version="2"] .rd-page[data-planning="true"] .rd-island,
+[data-ui-version="2"] .rd-page[data-planning="true"] .rd-map-controls {
   visibility: hidden;
   pointer-events: none;
 }
@@ -113,7 +117,8 @@
   white-space: nowrap;
 }
 
-[data-ui-version="2"] .rd-route-options > button :is(small, em),
+[data-ui-version="2"] .rd-route-options > button small,
+[data-ui-version="2"] .rd-route-options > button em,
 [data-ui-version="2"] .rd-route-decision > small {
   font-size: 0.75rem;
   line-height: 1.5;
@@ -148,7 +153,8 @@
   font-size: 0.8125rem;
 }
 
-[data-ui-version="2"] .rd-route-composition :is(ol, ul) {
+[data-ui-version="2"] .rd-route-composition ol,
+[data-ui-version="2"] .rd-route-composition ul {
   display: grid;
   gap: 0.25rem;
   margin: 0;
@@ -192,7 +198,8 @@
 }
 
 /* Portal dialogs keep one scrollable body and their actions in normal flow. */
-[data-ui-version="2"] .rd-modal :is(.rd-team-grid, .rd-form-row) {
+[data-ui-version="2"] .rd-modal .rd-team-grid,
+[data-ui-version="2"] .rd-modal .rd-form-row {
   min-inline-size: 0;
 }
 
@@ -201,7 +208,8 @@
   gap: 1.25rem;
 }
 
-[data-ui-version="2"] .rd-modal :is(.rd-courier-form, .rd-team-list) {
+[data-ui-version="2"] .rd-modal .rd-courier-form,
+[data-ui-version="2"] .rd-modal .rd-team-list {
   min-inline-size: 0;
   padding: 1rem;
   border-radius: 1rem;

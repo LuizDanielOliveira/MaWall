@@ -16,6 +16,7 @@ const [
   modal,
   themeTransition,
   dsIndex,
+  themeControlsScope,
 ] = await Promise.all([
   read("../design-system/v2/tokens.css"),
   read("../design-system/v2/theme.ts"),
@@ -27,6 +28,7 @@ const [
   read("../ui/components/Modal.tsx"),
   read("../design-system/v2/theme-transition.css"),
   read("../design-system/v2/index.ts"),
+  read("../components/layout/ThemeControlsScope.tsx"),
 ]);
 
 test("dark theme block exists, scoped to data-theme on an ancestor", () => {
@@ -75,9 +77,12 @@ test("theme preference defaults to system now that both themes pass the gate", (
 });
 
 test("shell exposes an accessible theme toggle", () => {
-  assert.match(shell, /useTheme\(\)/);
+  assert.match(themeControlsScope, /useTheme\(\)/);
+  assert.doesNotMatch(shell, /\buseTheme\s*\(/);
+  assert.equal((shell.match(/<ThemeControlsScope>/g) ?? []).length, 2);
   assert.match(shell, /Mudar para tema escuro/);
   assert.match(shell, /Mudar para tema claro/);
+  assert.match(shell, /resolveTheme\(\) === "dark" \? "light" : "dark"/);
 });
 
 test("portals stamp the V2 scope so tokens resolve outside the app tree", () => {
@@ -104,21 +109,27 @@ test("portal carriers never receive root paint or root height", () => {
   assert.match(modal, /data-ui-scope="portal"/);
 });
 
-test("premium theme switch: animated setter guarded by VT support, reduced motion and real change", () => {
+test("premium theme switch preserves the circle in both power modes", () => {
   // theme.ts: API aditiva — a troca sincrona existente permanece intacta.
   assert.match(theme, /export function setThemePreference\(/);
   assert.match(theme, /export function setThemePreferenceAnimated\(/);
   assert.match(theme, /startViewTransition/);
   assert.match(theme, /prefers-reduced-motion: reduce/);
-  // Origem do circulo em px, entregue ao CSS via vars no root.
-  assert.match(theme, /--ros-vt-x/);
-  assert.match(theme, /--ros-vt-y/);
+  // Origem em keyframes do pseudo-elemento: nada herdavel no html.
+  assert.doesNotMatch(theme, /--ros-vt-(?:x|y|radius)/);
+  assert.doesNotMatch(themeTransition, /--ros-vt-(?:x|y|radius)/);
+  assert.match(theme, /pseudoElement: NEW_SNAPSHOT/);
+  assert.match(theme, /transition\.ready\.then/);
+  assert.match(theme, /Math\.hypot/);
+  const animatedSetter = theme.slice(theme.indexOf("export function setThemePreferenceAnimated"), theme.indexOf("export function initTheme"));
+  assert.doesNotMatch(animatedSetter, /isLowPowerMode\(/);
+  assert.doesNotMatch(animatedSetter, /getBoundingClientRect/);
   // Fallback sem View Transitions: classe de crossfade no <html>.
   assert.match(theme, /ros-theme-fading/);
 });
 
-test("premium theme switch: circular reveal CSS with no white frame and a reduced-motion kill switch", () => {
-  // Snapshot antigo nunca some nem pisca: ele recua com escala/brilho sutis
+test("premium theme switch: 520ms circle and receding snapshot without a full-screen filter", () => {
+  // Snapshot antigo nunca some nem pisca: ele recua com escala sutil
   // (opacidade intacta) embaixo do circulo — cada pixel mostra sempre um dos
   // dois temas, nunca o backdrop branco da UA.
   assert.match(
@@ -130,21 +141,36 @@ test("premium theme switch: circular reveal CSS with no white frame and a reduce
     /@keyframes ros-theme-recede[\s\S]{0,240}opacity/,
     "the receding snapshot must never fade to transparent",
   );
-  // Tema novo revelado por circulo a partir da origem do clique, cobrindo o
-  // botao desde o primeiro frame e terminando alem da diagonal da tela.
+  const recede = themeTransition.slice(themeTransition.indexOf("@keyframes ros-theme-recede"), themeTransition.indexOf("@keyframes ros-theme-circle-reveal"));
+  assert.match(recede, /transform:\s*scale\(0\.984\)/);
+  assert.doesNotMatch(recede, /filter|opacity/);
+  assert.match(themeTransition, /ros-theme-recede 520ms/);
+  assert.match(themeTransition, /ros-theme-circle-reveal 520ms/);
+  // WAAPI usa a origem real (teste comportamental). A rede CSS preserva o
+  // circulo central mesmo quando o motor rejeita animacao de pseudo-elemento.
   assert.match(themeTransition, /::view-transition-new\(root\)/);
   assert.match(
     themeTransition,
-    /clip-path:\s*circle\(12px at var\(--ros-vt-x, 50%\) var\(--ros-vt-y, 50%\)\)/,
+    /clip-path:\s*circle\(12px at 50% 50%\)/,
   );
-  assert.match(themeTransition, /clip-path:\s*circle\(142vmax/);
+  assert.match(themeTransition, /clip-path:\s*circle\(142vmax at 50% 50%\)/);
   // Camadas explicitas: o novo sempre por cima do antigo que recua.
   assert.match(themeTransition, /::view-transition-image-pair\(root\)/);
-  // Fallback escopado ao V2 (custo de transition universal fora do app = 0).
+  // Fallback limitado a poucas superficies: nunca anima cada descendente.
   assert.match(
     themeTransition,
-    /html\.ros-theme-fading :is\(\[data-ui-version="2"\], \[data-ui-version="2"\] \*\)/,
+    /html\.ros-theme-fading,\s*html\.ros-theme-fading body,\s*html\.ros-theme-fading #root,\s*html\.ros-theme-fading \.ros-operations-shell \.app-topbar\s*\{/,
   );
+  const cssRules = themeTransition.replace(/\/\*[\s\S]*?\*\//g, "");
+  // O freeze de classe continua cobrindo todos os descendentes na captura.
+  // A variante remove por completo o registro do seletor typed; o contrato
+  // preserva a cobertura universal unica, sem liberar novos seletores globais.
+  const fallbackFreeze = /html\.ros-theme-freeze\s+\*\s*\{\s*transition:\s*none\s*!important;\s*\}/g;
+  assert.doesNotMatch(cssRules, /:active-view-transition-type\(/);
+  assert.equal([...cssRules.matchAll(fallbackFreeze)].length, 1);
+  assert.doesNotMatch(cssRules, /html\.ros-theme-transition\s+\*/);
+  assert.doesNotMatch(cssRules.replace(fallbackFreeze, ""), /\*/);
+  assert.doesNotMatch(cssRules, /transition:[^;]*(?:[,\n]\s*color\s|border-color)/);
   // Reduced motion desliga os dois caminhos.
   const reduced = themeTransition.slice(
     themeTransition.indexOf("prefers-reduced-motion"),

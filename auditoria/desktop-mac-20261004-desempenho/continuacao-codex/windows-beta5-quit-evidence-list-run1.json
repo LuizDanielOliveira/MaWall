@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "platform": "windows",
+  "version": "0.1.0-beta.5",
+  "sourceSha": "5a71fb0bab641f0a481c805e8237e1ab880e0cbe",
+  "cases": [
+    {
+      "scenario": "ready",
+      "status": "pass",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-ready\\receipt.json"
+    },
+    {
+      "scenario": "devices",
+      "status": "pass",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-devices\\receipt.json"
+    },
+    {
+      "scenario": "loading",
+      "status": "inconclusive",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\windows-exit-retry-20261004-2021\\exit-loading\\receipt.json"
+    }
+  ]
+}

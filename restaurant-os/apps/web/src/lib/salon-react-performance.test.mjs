@@ -65,8 +65,10 @@ test('camera labels and adaptive resolution do not rerender furniture; actual ta
     'globalThis.__salonObjectRenders++; const group = useRef<Group>(null);');
   const { SalonStudioScene } = await loadCompiledFixture(sourceUrl, { source, overrides: {
     ...modules,
-    '@react-three/fiber': { Canvas: pass, useThree },
-    '@react-three/drei': { AdaptiveDpr: noop, Html: pass, OrbitControls: noop },
+    './StudioRetainedCanvas': { StudioRetainedCanvas: pass },
+    '@react-three/fiber': { useThree },
+    './StudioAdaptiveDpr': { StudioAdaptiveDpr: noop },
+    '@react-three/drei': { Html: pass, OrbitControls: noop },
     './StudioSurfaceMaterial': { StudioSurfaceLibrary: pass },
     './StudioLabelLayer': { StudioLabelLayer: LabelLayer },
     './studio-label-context': labels,

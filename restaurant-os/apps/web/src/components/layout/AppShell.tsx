@@ -50,10 +50,11 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { AlertsBell } from "../alerts/AlertsBell";
 import {
+  resolveTheme,
   setThemePreferenceAnimated,
-  useTheme,
   type ThemePreference,
 } from "../../design-system/v2/theme";
+import { ThemeControlsScope } from "./ThemeControlsScope";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/use-auth";
 import { api } from "../../lib/api";
@@ -346,7 +347,6 @@ export function AppShell({
 }: AppShellProps) {
   const { user, token, stopSupportSession } = useAuth();
   const { t } = useTranslation();
-  const { resolved: resolvedTheme, preference: themePreference } = useTheme();
   useIdleLogout();
 
   const storageScope = user?.id ?? "anon";
@@ -364,6 +364,10 @@ export function AppShell({
 
   const [flyoutOpen, setFlyoutOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
+  // A central escondida no toque, enquanto a tela escolhida chega (ver
+  // `selectSection`).
+  const [modulesLeaving, setModulesLeaving] = useState(false);
+  const focusMainAfterModulesRef = useRef(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteLoadState, setPaletteLoadState] = useState<
     "idle" | "loading" | "error"
@@ -391,39 +395,6 @@ export function AppShell({
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
-  /*
-   * A ALTURA REAL DA BARRA, publicada como variavel do shell.
-   *
-   * O workspace da Sinapse (shift-command.css) desconta a barra superior de
-   * `100dvh` para caber na janela sem a pagina rolar. A barra tem `min-height`
-   * (76px no nav-v3), mas o conteudo manda: em 1280px ela rende 79px e
-   * condensada 64px. Um numero fixo no CSS erra por 3px para um lado ou 12px
-   * para o outro — e 3px a mais viram pagina rolando por baixo dos dois
-   * paineis (medido em 02/09/2026 no gate de navegador). Medir e publicar e a
-   * unica forma de os dois lados nunca discordarem; o CSS guarda o valor
-   * estatico so como fallback do primeiro frame.
-   */
-  const shellRef = useRef<HTMLDivElement | null>(null);
-  const topbarRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const shell = shellRef.current;
-    const topbar = topbarRef.current;
-    if (!shell || !topbar || typeof ResizeObserver === "undefined") return;
-    const publish = () => {
-      // Arredonda para cima: sobra fracao de pixel no pe, nunca falta.
-      shell.style.setProperty(
-        "--ros-shell-topbar-h",
-        `${Math.ceil(topbar.getBoundingClientRect().height)}px`,
-      );
-    };
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(topbar);
-    return () => {
-      observer.disconnect();
-      shell.style.removeProperty("--ros-shell-topbar-h");
-    };
-  }, []);
   const flyoutRef = useRef<HTMLElement | null>(null);
   const flyoutOpenerRef = useRef<HTMLButtonElement | null>(null);
   const modulesRef = useRef<HTMLElement | null>(null);
@@ -594,6 +565,10 @@ export function AppShell({
     () => new Set(visibleSections.map((section) => section.id)),
     [visibleSections],
   );
+  const ordersIntentEligible =
+    visibleIds.has("orders") && activeSection !== "orders";
+  const tablesIntentEligible =
+    visibleIds.has("tables") && activeSection !== "tables";
 
   const activeItem = useMemo(() => {
     return (
@@ -946,8 +921,62 @@ export function AppShell({
     };
   }, [closeFlyout, flyoutOpen]);
 
+  // A central fechou porque um modulo foi escolhido: o `inert` acabou de sair
+  // neste commit, e o foco vai ao conteudo antes da pintura.
+  useLayoutEffect(() => {
+    if (modulesOpen || !focusMainAfterModulesRef.current) return;
+    focusMainAfterModulesRef.current = false;
+    mainRef.current?.focus({ preventScroll: true });
+  }, [modulesOpen]);
+
+  // Abrir a central e uma intencao limitada aos dois destinos operacionais.
+  // O callback existente revalida acesso/conexao e so importa codigo; nenhum
+  // destino e montado aqui. Adiar para uma tarefa depois do RAF tira esse
+  // trabalho do handler, sem presumir que o navegador ja apresentou um frame.
+  // O layout cleanup revoga trabalho ainda agendado no commit de fechar,
+  // selecionar, trocar permissao/callback ou desmontar a central.
+  useLayoutEffect(() => {
+    if (
+      !modulesOpen ||
+      modulesLeaving ||
+      !onSectionIntent ||
+      (!ordersIntentEligible && !tablesIntentEligible)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    let timer: number | null = null;
+    const frame = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      timer = window.setTimeout(() => {
+        if (cancelled || document.visibilityState !== "visible") return;
+        if (ordersIntentEligible) onSectionIntent("orders");
+        if (
+          !cancelled &&
+          document.visibilityState === "visible" &&
+          tablesIntentEligible
+        ) {
+          onSectionIntent("tables");
+        }
+      }, 0);
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [
+    modulesOpen,
+    modulesLeaving,
+    onSectionIntent,
+    ordersIntentEligible,
+    tablesIntentEligible,
+  ]);
+
   // Central de módulos: dialog modal com busca própria.
-  useEffect(() => {
+  // A limpeza de layout libera body/overlay antes do foco de selecao acima.
+  // Assim o foco le a geometria final, sem esperar a limpeza passiva da trava.
+  useLayoutEffect(() => {
     if (!modulesOpen) {
       setModulesSearch("");
       return;
@@ -1078,6 +1107,34 @@ export function AppShell({
   const selectSection = useCallback(
     (section: AppSection) => {
       cancelPendingPaletteLoad();
+      if (modulesOpen) {
+        /*
+         * ESCOLHER UM MODULO NA CENTRAL (rodada 3, 04/10/2026). Fechar a
+         * central tira o `inert` do trilho e da tela inteira, e o Chromium
+         * recalcula o estilo de toda essa arvore: feito no toque, o clique em
+         * Pedidos ou Mesas esperava 120-144 ms ate o proximo quadro no Mac
+         * Intel emulado (CPU 4x). Agora o toque so ESCONDE a central (um no,
+         * `data-leaving`), e o fechamento de verdade — `inert` fora, foco no
+         * conteudo — vem na mesma transicao que traz a tela escolhida, que o
+         * navegador pinta depois do toque. A tela de baixo continua `inert`
+         * ate la (ninguem toca nela no meio da troca, como no veu da
+         * moldura). O foco vai para o conteudo quando o `inert` sai
+         * (`focusMainAfterModulesRef`): um no `inert` nao recebe foco, e era
+         * por isso que o fechar pelo X/Esc ficou sincrono — o foco DELE volta
+         * ao botao que abriu. Este caminho manda o foco ao conteudo, como
+         * sempre mandou.
+         */
+        setFlyoutOpen(false);
+        setModulesLeaving(true);
+        setUserMenuOpen(false);
+        focusMainAfterModulesRef.current = true;
+        startTransition(() => {
+          setModulesOpen(false);
+          setModulesLeaving(false);
+        });
+        onSectionChange(section);
+        return;
+      }
       setFlyoutOpen(false);
       setModulesOpen(false);
       setUserMenuOpen(false);
@@ -1086,7 +1143,7 @@ export function AppShell({
         mainRef.current?.focus({ preventScroll: true });
       });
     },
-    [cancelPendingPaletteLoad, onSectionChange],
+    [cancelPendingPaletteLoad, modulesOpen, onSectionChange],
   );
 
   function selectSectionLink(
@@ -1163,7 +1220,7 @@ export function AppShell({
       return;
     }
     applyTheme(
-      resolvedTheme === "dark" ? "light" : "dark",
+      resolveTheme() === "dark" ? "light" : "dark",
       themeOriginOf(themeButtonRef.current),
     );
   }
@@ -1327,7 +1384,6 @@ export function AppShell({
 
   return (
     <div
-      ref={shellRef}
       className={`app-shell app-shell-refined ros-operations-shell ros-nav-v3${focused ? " is-role-focused" : ""}${user?.supportSession ? " has-support-session" : ""}`}
       data-ui-version="2"
       data-density="comfortable"
@@ -1609,6 +1665,7 @@ export function AppShell({
       {modulesOpen && (
         <div
           className="ros-modules-backdrop"
+          data-leaving={modulesLeaving ? "true" : undefined}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeModules();
@@ -1796,48 +1853,52 @@ export function AppShell({
             {t("shell.user.personalData")}
           </button>
 
-          <div
-            className="ros-usermenu-theme"
-            role="group"
-            aria-label={t("shell.user.theme", "Tema")}
-          >
-            <span>{t("shell.user.theme", "Tema")}</span>
-            <div className="ros-usermenu-theme-row">
-              <button
-                type="button"
-                aria-pressed={themePreference === "light"}
-                className={themePreference === "light" ? "is-active" : ""}
-                onClick={() =>
-                  applyTheme("light", themeOriginOf(userButtonRef.current))
-                }
+          <ThemeControlsScope>
+            {({ preference: themePreference }) => (
+              <div
+                className="ros-usermenu-theme"
+                role="group"
+                aria-label={t("shell.user.theme", "Tema")}
               >
-                <Sun size={14} />
-                {t("shell.user.themeLight", "Claro")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={themePreference === "dark"}
-                className={themePreference === "dark" ? "is-active" : ""}
-                onClick={() =>
-                  applyTheme("dark", themeOriginOf(userButtonRef.current))
-                }
-              >
-                <Moon size={14} />
-                {t("shell.user.themeDark", "Escuro")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={themePreference === "system"}
-                className={themePreference === "system" ? "is-active" : ""}
-                onClick={() =>
-                  applyTheme("system", themeOriginOf(userButtonRef.current))
-                }
-              >
-                <Monitor size={14} />
-                {t("shell.user.themeSystem", "Sistema")}
-              </button>
-            </div>
-          </div>
+                <span>{t("shell.user.theme", "Tema")}</span>
+                <div className="ros-usermenu-theme-row">
+                  <button
+                    type="button"
+                    aria-pressed={themePreference === "light"}
+                    className={themePreference === "light" ? "is-active" : ""}
+                    onClick={() =>
+                      applyTheme("light", themeOriginOf(userButtonRef.current))
+                    }
+                  >
+                    <Sun size={14} />
+                    {t("shell.user.themeLight", "Claro")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={themePreference === "dark"}
+                    className={themePreference === "dark" ? "is-active" : ""}
+                    onClick={() =>
+                      applyTheme("dark", themeOriginOf(userButtonRef.current))
+                    }
+                  >
+                    <Moon size={14} />
+                    {t("shell.user.themeDark", "Escuro")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={themePreference === "system"}
+                    className={themePreference === "system" ? "is-active" : ""}
+                    onClick={() =>
+                      applyTheme("system", themeOriginOf(userButtonRef.current))
+                    }
+                  >
+                    <Monitor size={14} />
+                    {t("shell.user.themeSystem", "Sistema")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </ThemeControlsScope>
 
           <div className="ros-usermenu-hints">
             <Keyboard size={14} aria-hidden="true" />
@@ -2007,7 +2068,6 @@ export function AppShell({
         aria-label={`${t(`nav.${activeItem.id}.label`)} — ${t(`nav.${activeItem.id}.desc`)}`}
       >
         <header
-          ref={topbarRef}
           className="app-topbar"
           data-condensed={condensed ? "true" : undefined}
         >
@@ -2058,81 +2118,85 @@ export function AppShell({
               />
             )}
 
-            <div className="ros-theme-anchor">
-              <button
-                ref={themeButtonRef}
-                type="button"
-                className="ros-theme-toggle"
-                onClick={handleThemeClick}
-                onPointerDown={handleThemePointerDown}
-                onPointerUp={handleThemePointerUp}
-                onPointerLeave={handleThemePointerUp}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  themeHoldFiredRef.current = true;
-                  cancelPendingPaletteLoad();
-                  setThemeMenuOpen(true);
-                }}
-                onKeyDown={(event) => {
-                  // Caminho de teclado descobrivel para o menu (o hold e so ponteiro).
-                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    event.preventDefault();
-                    themeHoldFiredRef.current = true;
-                    cancelPendingPaletteLoad();
-                    setThemeMenuOpen(true);
-                  }
-                }}
-                aria-label={
-                  resolvedTheme === "dark"
-                    ? t("shell.theme.toLight", "Mudar para tema claro")
-                    : t("shell.theme.toDark", "Mudar para tema escuro")
-                }
-                title={
-                  resolvedTheme === "dark"
-                    ? t("shell.theme.toLight", "Mudar para tema claro")
-                    : t("shell.theme.toDark", "Mudar para tema escuro")
-                }
-                aria-haspopup="dialog"
-                aria-expanded={themeMenuOpen}
-              >
-                <ThemeGlyph mode={resolvedTheme} />
-              </button>
-
-              {themeMenuOpen && (
-                <div
-                  ref={themeMenuRef}
-                  className="ros-theme-menu"
-                  role="dialog"
-                  aria-label={t("shell.user.theme", "Tema")}
-                  onKeyDown={trapTabKey}
-                >
-                  {(
-                    [
-                      ["light", t("shell.user.themeLight", "Claro"), Sun],
-                      ["dark", t("shell.user.themeDark", "Escuro"), Moon],
-                      [
-                        "system",
-                        t("shell.user.themeSystem", "Sistema"),
-                        Monitor,
-                      ],
-                    ] as const
-                  ).map(([value, label, Icon]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={themePreference === value}
-                      className={themePreference === value ? "is-active" : ""}
-                      onClick={() =>
-                        applyTheme(value, themeOriginOf(themeButtonRef.current))
+            <ThemeControlsScope>
+              {({ resolved: resolvedTheme, preference: themePreference }) => (
+                <div className="ros-theme-anchor">
+                  <button
+                    ref={themeButtonRef}
+                    type="button"
+                    className="ros-theme-toggle"
+                    onClick={handleThemeClick}
+                    onPointerDown={handleThemePointerDown}
+                    onPointerUp={handleThemePointerUp}
+                    onPointerLeave={handleThemePointerUp}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      themeHoldFiredRef.current = true;
+                      cancelPendingPaletteLoad();
+                      setThemeMenuOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      // Caminho de teclado descobrivel para o menu (o hold e so ponteiro).
+                      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                        event.preventDefault();
+                        themeHoldFiredRef.current = true;
+                        cancelPendingPaletteLoad();
+                        setThemeMenuOpen(true);
                       }
+                    }}
+                    aria-label={
+                      resolvedTheme === "dark"
+                        ? t("shell.theme.toLight", "Mudar para tema claro")
+                        : t("shell.theme.toDark", "Mudar para tema escuro")
+                    }
+                    title={
+                      resolvedTheme === "dark"
+                        ? t("shell.theme.toLight", "Mudar para tema claro")
+                        : t("shell.theme.toDark", "Mudar para tema escuro")
+                    }
+                    aria-haspopup="dialog"
+                    aria-expanded={themeMenuOpen}
+                  >
+                    <ThemeGlyph mode={resolvedTheme} />
+                  </button>
+
+                  {themeMenuOpen && (
+                    <div
+                      ref={themeMenuRef}
+                      className="ros-theme-menu"
+                      role="dialog"
+                      aria-label={t("shell.user.theme", "Tema")}
+                      onKeyDown={trapTabKey}
                     >
-                      <Icon size={14} />
-                      {label}
-                    </button>
-                  ))}
+                      {(
+                        [
+                          ["light", t("shell.user.themeLight", "Claro"), Sun],
+                          ["dark", t("shell.user.themeDark", "Escuro"), Moon],
+                          [
+                            "system",
+                            t("shell.user.themeSystem", "Sistema"),
+                            Monitor,
+                          ],
+                        ] as const
+                      ).map(([value, label, Icon]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={themePreference === value}
+                          className={themePreference === value ? "is-active" : ""}
+                          onClick={() =>
+                            applyTheme(value, themeOriginOf(themeButtonRef.current))
+                          }
+                        >
+                          <Icon size={14} />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
+            </ThemeControlsScope>
           </div>
         </header>
 

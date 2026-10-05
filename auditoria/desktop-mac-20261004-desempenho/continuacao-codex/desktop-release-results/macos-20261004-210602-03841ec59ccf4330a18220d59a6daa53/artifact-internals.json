@@ -1,0 +1,216 @@
+{
+  "schema": 1,
+  "pass": true,
+  "platform": "macos",
+  "sourceSha": "9c172354daf768d84479cbafa47c3f0c9e22308f",
+  "version": "0.1.0-beta.6",
+  "verifiedAt": "2026-10-05T00:07:06.354936+00:00",
+  "artifacts": {
+    "arm64": {
+      "name": "MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "bytes": 130114438,
+      "sha256": "90ffe771e69af1f2a02b41e66f21cd8b3ab76d250966ef29e28f1a05f5433900",
+      "info": {
+        "CFBundleIdentifier": "com.mawall.desktop",
+        "CFBundleExecutable": "MaWall",
+        "CFBundleShortVersionString": "0.1.0-beta.6",
+        "CFBundleVersion": "0.1.0-beta.6",
+        "LSMinimumSystemVersion": "13.0"
+      },
+      "asar": {
+        "version": "0.1.0-beta.6",
+        "sourceSha256": {
+          "src/main.cjs": "b28ed4767fb4776489ff711076dc9b80ca6f9a55cb6669f9b3b95f3b88db5ec6",
+          "src/quit-guard.cjs": "8d74db59c3b4a516084386decd5c5703a890a2e61feb6a60070c393c023aaacb"
+        },
+        "headerSha256": "9b42dd2941f88cef368d58d2dfd8459da1d304a84ae9b196b2dd2674eadb0e70"
+      },
+      "machO": [
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_handler",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper (GPU).app/Contents/MacOS/MaWall Helper (GPU)",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper (Plugin).app/Contents/MacOS/MaWall Helper (Plugin)",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper (Renderer).app/Contents/MacOS/MaWall Helper (Renderer)",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper.app/Contents/MacOS/MaWall Helper",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Mantle.framework/Versions/A/Mantle",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/ReactiveObjC.framework/Versions/A/ReactiveObjC",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Squirrel.framework/Versions/A/Squirrel",
+          "arches": [
+            "arm64"
+          ]
+        },
+        {
+          "path": "Contents/MacOS/MaWall",
+          "arches": [
+            "arm64"
+          ]
+        }
+      ],
+      "symlinks": 14
+    },
+    "x64": {
+      "name": "MaWall-0.1.0-beta.6-macos-x64.zip",
+      "bytes": 135723866,
+      "sha256": "bd970462ce06ae6eaeecbd90bec4cc9217c14f827b1e56f6253b93112051fad0",
+      "info": {
+        "CFBundleIdentifier": "com.mawall.desktop",
+        "CFBundleExecutable": "MaWall",
+        "CFBundleShortVersionString": "0.1.0-beta.6",
+        "CFBundleVersion": "0.1.0-beta.6",
+        "LSMinimumSystemVersion": "13.0"
+      },
+      "asar": {
+        "version": "0.1.0-beta.6",
+        "sourceSha256": {
+          "src/main.cjs": "b28ed4767fb4776489ff711076dc9b80ca6f9a55cb6669f9b3b95f3b88db5ec6",
+          "src/quit-guard.cjs": "8d74db59c3b4a516084386decd5c5703a890a2e61feb6a60070c393c023aaacb"
+        },
+        "headerSha256": "9b42dd2941f88cef368d58d2dfd8459da1d304a84ae9b196b2dd2674eadb0e70"
+      },
+      "machO": [
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_handler",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper (GPU).app/Contents/MacOS/MaWall Helper (GPU)",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper (Plugin).app/Contents/MacOS/MaWall Helper (Plugin)",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper (Renderer).app/Contents/MacOS/MaWall Helper (Renderer)",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/MaWall Helper.app/Contents/MacOS/MaWall Helper",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Mantle.framework/Versions/A/Mantle",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/ReactiveObjC.framework/Versions/A/ReactiveObjC",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/Frameworks/Squirrel.framework/Versions/A/Squirrel",
+          "arches": [
+            "x64"
+          ]
+        },
+        {
+          "path": "Contents/MacOS/MaWall",
+          "arches": [
+            "x64"
+          ]
+        }
+      ],
+      "symlinks": 14
+    }
+  },
+  "limits": [
+    "Read-only artifact/source proof; no app launch, UI performance, installation, physical printing or Gatekeeper certification.",
+    "Mach-O signatures/fuses/resources are checked by the canonical Mac builder, not recalculated here."
+  ]
+}

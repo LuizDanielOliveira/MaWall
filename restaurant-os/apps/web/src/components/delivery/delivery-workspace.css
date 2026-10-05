@@ -326,7 +326,13 @@
   overflow-wrap: break-word;
 }
 
-[data-ui-version="2"] .rd-panel :is(.rd-row-where, .rd-row-report) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+[data-ui-version="2"] .rd-panel .rd-row-where,
+[data-ui-version="2"] .rd-panel .rd-row-report {
   max-inline-size: none;
   line-height: 1.45;
   white-space: normal;
@@ -628,9 +634,11 @@
   line-height: 1.5;
 }
 
-[data-ui-version="2"]
-  .rd-map-options
-  :is(.rd-map-tools, .rd-map-kind, .rd-sim, .rd-legend, .rd-map-quality) {
+[data-ui-version="2"] .rd-map-options .rd-map-tools,
+[data-ui-version="2"] .rd-map-options .rd-map-kind,
+[data-ui-version="2"] .rd-map-options .rd-sim,
+[data-ui-version="2"] .rd-map-options .rd-legend,
+[data-ui-version="2"] .rd-map-options .rd-map-quality {
   position: static;
   display: flex;
   flex-wrap: wrap;
@@ -677,7 +685,9 @@
 /* `.rd-map-quality` (26/09/2026): o seletor Automatico/Completo/Leve do
    modo de qualidade do mapa e o MESMO segmentado do estilo — mesma caixa,
    mesmo piso de 44px por botao. */
-[data-ui-version="2"] .rd-map-options :is(.rd-map-kind, .rd-sim, .rd-map-quality) {
+[data-ui-version="2"] .rd-map-options .rd-map-kind,
+[data-ui-version="2"] .rd-map-options .rd-sim,
+[data-ui-version="2"] .rd-map-options .rd-map-quality {
   padding: 0.25rem;
   background: var(--ros-canvas-soft);
 }
@@ -896,10 +906,10 @@
     margin-block-start: 0;
   }
 
-  [data-ui-version="2"]
-    .rd-page[data-dock="closed"]
-    .rd-panel
-    > :is(.rd-dock-money, .rd-dock-sort, .rd-dock-scroll, .rd-couriers) {
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel > .rd-dock-money,
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel > .rd-dock-sort,
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel > .rd-dock-scroll,
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel > .rd-couriers {
     display: none;
   }
 
@@ -909,10 +919,8 @@
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-island {
     display: none;
   }
-  [data-ui-version="2"]
-    .rd-page[data-dock="closed"]
-    .rd-panel
-    > :is(.rd-dock-overview, .rd-active-filter) {
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel > .rd-dock-overview,
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel > .rd-active-filter {
     display: none;
   }
   [data-ui-version="2"] .rd-options-panel {

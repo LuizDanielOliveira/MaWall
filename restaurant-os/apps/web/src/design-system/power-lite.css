@@ -1,10 +1,12 @@
 /*
  * MODO LEVE DO PAINEL (04/10/2026) — so casa com `html[data-ros-power="lite"]`.
  *
- * Quem liga e lib/power-mode.js: por padrao SO no Mac com processador Intel
- * (ou quando o aparelho escolheu `ros-power=lite`). Em Windows, Linux e Mac com
- * chip Apple o atributo nao existe e nenhuma regra daqui casa — o teste
- * `power-mode.test.mjs` reprova qualquer seletor que nao comece nele.
+ * Quem liga e lib/power-mode.js: por padrao em TODO Mac que nao afirma ter
+ * chip Apple (o Brave do dono esconde a arquitetura; rodada 3) ou quando o
+ * aparelho escolheu "Ligado" em Configuracoes > Personalizacao (`ros-power`).
+ * Em Windows, Linux e Mac com chip Apple no automatico o atributo nao existe e
+ * nenhuma regra daqui casa — o teste `power-mode.test.mjs` reprova qualquer
+ * seletor que nao comece nele.
  *
  * O QUE A BANCADA MEDIU (MacBook Intel Retina emulado: CPU 4x, tela 2x;
  * auditoria/desktop-mac-20261004-desempenho/panel.md):
@@ -18,12 +20,10 @@
  *     agora ele herda este).
  *
  * O QUE MUDA, e so isto:
- *   1. MOVIMENTO QUE NUNCA ACABA vira TRES pulsos. O sinal aparece, pulsa tres
- *      vezes e fica parado no proprio estado de atencao — a cor, o tracejado e
- *      o ponto continuam na tela. Uma mesa que PASSA a pedir atencao pulsa de
- *      novo, porque a animacao CSS recomeca quando o seletor volta a casar.
- *      Spinner de carregamento e esqueleto NAO entram: eles dizem "estou
- *      trabalhando" e somem sozinhos; parar um deles pareceria travamento.
+ *   1. MOVIMENTO QUE NUNCA ACABA: desde a rodada 3 (04/10/2026) ele para na
+ *      propria regra, para TODO mundo (tres pulsos, ou um so no "ao vivo"), e
+ *      saiu desta folha. Aqui ficam so os sinais do mapa de Entregas que o
+ *      modo cheio ainda mantem.
  *   2. DESFOQUE (`backdrop-filter`) sai das superficies grandes ou que ficam
  *      sobre conteudo que rola/anima. Numa GPU integrada com tela Retina o
  *      desfoque e refeito a cada quadro de rolagem. Essas superficies ja sao
@@ -38,41 +38,12 @@
  * existe para vencer quando o modo leve esta ligado.
  */
 
-/* 1. Movimento que nunca acaba: tres pulsos e para no estado de atencao. */
-html[data-ros-power="lite"] .ros-overview-state-label i,
-html[data-ros-power="lite"] .ros-operations-shell .ros-live-dot,
-html[data-ros-power="lite"]
-  .ros-floor-v3
-  .salon-live-table.is-attention
-  .salon-live-table-halo,
-html[data-ros-power="lite"] .ros-floor-v2 .salon-plan-table.is-attention::after,
-html[data-ros-power="lite"] .salon-blip,
-html[data-ros-power="lite"] .salon-cell.is-attention::before,
-html[data-ros-power="lite"] .salon-hero-kicker i,
-html[data-ros-power="lite"] .salon-hero-radar,
-html[data-ros-power="lite"] .salon-card-kicker.is-live i,
-html[data-ros-power="lite"] .tbl-wait[data-late="true"],
-html[data-ros-power="lite"]
-  .production-command-brief.tone-attention
-  .production-command-copy
-  > span::before,
-html[data-ros-power="lite"] .production-board-kds .production-ticket.age-late,
-html[data-ros-power="lite"] .production-board-kds .production-ticket.is-overdue,
-html[data-ros-power="lite"] .table-production-flow span.is-ready,
-html[data-ros-power="lite"] .risk-badge.risk-critical,
-html[data-ros-power="lite"] .rd-row[data-waiting="long"]::before,
-html[data-ros-power="lite"] .rd-row[data-report="returnLate"]::before,
-html[data-ros-power="lite"] .rd-row[data-code="locked"]::before,
-html[data-ros-power="lite"] .rd-courier[data-live] .rd-courier-av,
-html[data-ros-power="lite"] .bil-row[data-reason="overpaid"],
-html[data-ros-power="lite"] .bil-wait[data-late="true"],
-html[data-ros-power="lite"] .commerce-v2 .cash-open-dot::after,
-html[data-ros-power="lite"] .alr-command-live i,
-html[data-ros-power="lite"] .sfx-dot--live,
-html[data-ros-power="lite"] .sfr__ring,
-html[data-ros-power="lite"] .rep-live.is-on > svg:first-child {
-  animation-iteration-count: 3 !important;
-}
+/* 1. Movimento que nunca acaba: SAIU DAQUI (rodada 3, 04/10/2026). Os sinais
+   que esta lista parava em tres pulsos agora param na propria regra, para
+   TODO mundo — o ponto "ao vivo" do Inicio e o da casca pulsam uma vez, os
+   demais tres. Repetir aqui com !important faria o leve pulsar MAIS que o
+   cheio (o ponto de uma vez viraria tres). css-style-cost-contract e o
+   contrato de cada tela seguram as regras de origem. */
 
 /* 1b. Tela de entrada: a cena ja nasce na pose de repouso (login.css). O
    assentamento de 2,4 s e de uma vez so, mas move a imagem cheia com filtro,

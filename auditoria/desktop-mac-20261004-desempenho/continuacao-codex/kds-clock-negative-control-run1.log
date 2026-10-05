@@ -1,0 +1,76 @@
+{"before":"C:/Users/Luiz/Documents/GitHub/MaWall/auditoria/desktop-mac-20261004-desempenho/continuacao-codex/kds-clock-source-before-731c10fa.ts.snapshot","bytes":2305,"sha256":"c1c5163b0a4cdb6d43fea9db627abd909981076164a609652ec4a8800dbc4b5f"}
+TAP version 13
+# Subtest: Activity reconnect notifies every retained consumer before any interval fires
+not ok 1 - Activity reconnect notifies every retained consumer before any interval fires
+  ---
+  duration_ms: 102.2238
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\kds-clock-reconnect.behavior.test.mjs:81:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    fresh milliseconds: a
+    + actual - expected
+    
+    + '1791201600000'
+    - '1791201665000'
+               ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '1791201665000'
+  actual: '1791201600000'
+  operator: 'strictEqual'
+  stack: |-
+    assertTime (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/kds-clock-reconnect.behavior.test.mjs:76:12)
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/kds-clock-reconnect.behavior.test.mjs:91:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: reconnecting beside an active subscriber preserves one clock and its current snapshot
+ok 2 - reconnecting beside an active subscriber preserves one clock and its current snapshot
+  ---
+  duration_ms: 61.1478
+  type: 'test'
+  ...
+# Subtest: document visibility still stops all interval work and catches up on the original visibility event
+ok 3 - document visibility still stops all interval work and catches up on the original visibility event
+  ---
+  duration_ms: 18.8779
+  type: 'test'
+  ...
+# Subtest: StrictMode and repeated Activity reconnects retain one interval and exact current snapshots
+not ok 4 - StrictMode and repeated Activity reconnects retain one interval and exact current snapshots
+  ---
+  duration_ms: 57.3234
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\kds-clock-reconnect.behavior.test.mjs:133:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    fresh milliseconds: a
+    + actual - expected
+    
+    + '1791201600000'
+    - '1791201665000'
+               ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '1791201665000'
+  actual: '1791201600000'
+  operator: 'strictEqual'
+  stack: |-
+    assertTime (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/kds-clock-reconnect.behavior.test.mjs:76:12)
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/kds-clock-reconnect.behavior.test.mjs:143:7)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 2
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1754.2795
+NEGATIVE CONTROL: old clock failed; inspect assertion details, not setup failures.

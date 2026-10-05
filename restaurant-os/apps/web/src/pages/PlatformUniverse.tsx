@@ -1,16 +1,22 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Grid, Html, Line, Stars } from "@react-three/drei";
 import { Brain as BrainIcon, Orbit as OrbitIcon, Sparkles, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import type { PlatformTenant } from "../lib/api";
 import { useImmersiveRenderPolicy } from "../lib/immersive-performance";
+import { createFiniteFrameDemand } from "../lib/finite-frame-demand";
 
 type Mode = "planets" | "crystal";
 type Orbit = { r: number; a0: number; speed: number; tilt: number; color: THREE.Color };
 type PulseEvent = { seq: number; tenantId: string; status: number };
-type Shared = { flash: Map<string, number>; coreFlash: { v: number } };
+type Shared = {
+  flash: Map<string, number>; coreFlash: { v: number };
+  demand: ReturnType<typeof createFiniteFrameDemand>;
+  time: number; delta: number; gestureDelta: number; generation: number;
+  visible: boolean; skipThroughSeq: number; stopControls?: () => void;
+};
 
 type Props = {
   tenants: PlatformTenant[];
@@ -75,37 +81,51 @@ function bifrostColors(crystal: boolean) {
 // ---------------------------------------------------------------------------
 // Controles de voo em primeira pessoa.
 // ---------------------------------------------------------------------------
-function FlyControls({
-  onExit,
-  continuous,
-}: {
-  onExit: () => void;
-  continuous: boolean;
-}) {
+export function FlyControls({ onExit, shared }: { onExit: () => void; shared: Shared }) {
   const { camera, gl, invalidate } = useThree();
   const keys = useRef<Record<string, boolean>>({});
-  const drag = useRef({ on: false, x: 0, y: 0 });
+  const drag = useRef({ on: false, x: 0, y: 0, pointerId: -1 });
   const euler = useRef(new THREE.Euler(0, 0, 0, "YXZ"));
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
+  const vectors = useMemo(() => ({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), move: new THREE.Vector3() }), []);
   useEffect(() => {
     camera.lookAt(0, 0, 0);
     euler.current.setFromQuaternion(camera.quaternion);
     const dom = gl.domElement;
+    const movementKeys = new Set(["KeyW", "KeyS", "KeyD", "KeyA", "ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft", "Space", "KeyC"]);
+    const updateGesture = () => shared.demand.setGesture([...movementKeys].some(code => keys.current[code]));
+    const releasePointer = () => {
+      const id = drag.current.pointerId;
+      drag.current.on = false; drag.current.pointerId = -1;
+      try { if (id >= 0 && dom.hasPointerCapture(id)) dom.releasePointerCapture(id); } catch { /* capture may already be lost */ }
+    };
+    const stop = () => { keys.current = {}; releasePointer(); shared.demand.setGesture(false); };
+    shared.stopControls = stop;
     const kd = (e: KeyboardEvent) => {
-      if (e.code === "Escape") return onExit();
-      if (e.code === "Space") e.preventDefault();
+      if (e.code === "Escape") return exitRef.current();
+      if (!shared.visible || (!movementKeys.has(e.code) && !e.code.startsWith("Shift"))) return;
+      if ((e.target as HTMLElement | null)?.closest?.("input,textarea,select,[contenteditable=true],button")) return;
+      if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+      if (keys.current[e.code]) return;
       keys.current[e.code] = true;
+      updateGesture();
       invalidate();
     };
     const ku = (e: KeyboardEvent) => {
+      if (!keys.current[e.code]) return;
       keys.current[e.code] = false;
+      updateGesture();
       invalidate();
     };
     const pd = (e: PointerEvent) => {
-      drag.current = { on: true, x: e.clientX, y: e.clientY };
+      if (!shared.visible) return;
+      releasePointer();
+      drag.current = { on: true, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
       try { dom.setPointerCapture(e.pointerId); } catch { /* noop */ }
     };
     const pm = (e: PointerEvent) => {
-      if (!drag.current.on) return;
+      if (!shared.visible || !drag.current.on || e.pointerId !== drag.current.pointerId) return;
       const dx = e.clientX - drag.current.x;
       const dy = e.clientY - drag.current.y;
       drag.current.x = e.clientX; drag.current.y = e.clientY;
@@ -116,8 +136,10 @@ function FlyControls({
       camera.quaternion.setFromEuler(euler.current);
       invalidate();
     };
-    const pu = () => { drag.current.on = false; };
+    const pu = (e: PointerEvent) => { if (e.pointerId === drag.current.pointerId) releasePointer(); };
+    const hidden = () => { if (document.hidden) stop(); };
     const wheel = (e: WheelEvent) => {
+      if (!shared.visible) return;
       e.preventDefault();
       const dir = new THREE.Vector3();
       camera.getWorldDirection(dir);
@@ -129,24 +151,35 @@ function FlyControls({
     dom.addEventListener("pointerdown", pd);
     window.addEventListener("pointermove", pm);
     window.addEventListener("pointerup", pu);
+    window.addEventListener("pointercancel", stop);
+    dom.addEventListener("lostpointercapture", releasePointer);
+    window.addEventListener("blur", stop);
+    document.addEventListener("visibilitychange", hidden);
     dom.addEventListener("wheel", wheel, { passive: false });
     return () => {
+      stop();
+      if (shared.stopControls === stop) shared.stopControls = undefined;
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       dom.removeEventListener("pointerdown", pd);
       window.removeEventListener("pointermove", pm);
       window.removeEventListener("pointerup", pu);
+      window.removeEventListener("pointercancel", stop);
+      dom.removeEventListener("lostpointercapture", releasePointer);
+      window.removeEventListener("blur", stop);
+      document.removeEventListener("visibilitychange", hidden);
       dom.removeEventListener("wheel", wheel);
     };
-  }, [camera, gl, invalidate, onExit]);
-  useFrame((_, dt) => {
+  }, [camera, gl, invalidate, shared]);
+  useFrame(() => {
+    if (!shared.visible) return;
     const k = keys.current;
     const boost = k["ShiftLeft"] || k["ShiftRight"] ? 2.4 : 1;
-    const speed = 18 * Math.min(dt, 0.05) * boost;
-    const fwd = new THREE.Vector3();
+    const speed = 18 * shared.gestureDelta * boost;
+    const { fwd, right, move } = vectors;
     camera.getWorldDirection(fwd);
-    const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
-    const move = new THREE.Vector3();
+    right.crossVectors(fwd, camera.up).normalize();
+    move.set(0, 0, 0);
     if (k["KeyW"] || k["ArrowUp"]) move.add(fwd);
     if (k["KeyS"] || k["ArrowDown"]) move.sub(fwd);
     if (k["KeyD"] || k["ArrowRight"]) move.add(right);
@@ -155,11 +188,57 @@ function FlyControls({
     if (k["KeyC"]) move.y -= 1;
     if (move.lengthSq() > 0) {
       camera.position.addScaledVector(move.normalize(), speed);
-      // In demand mode a held key needs to schedule the next movement frame.
-      // Decorative animation remains disabled; only explicit input continues.
-      if (!continuous) invalidate();
     }
   });
+  return null;
+}
+
+/** The sole source of follow-up frames: finite real news, or a held movement key. */
+export function UniverseFrameDriver({ shared, sequence, documentVisible, reducedMotion }: {
+  shared: Shared; sequence: number; documentVisible: boolean; reducedMotion: boolean;
+}) {
+  const { gl, invalidate } = useThree();
+  const current = useRef({ sequence, documentVisible, reducedMotion });
+  current.current = { sequence, documentVisible, reducedMotion };
+  const intersecting = useRef(typeof IntersectionObserver === "undefined");
+  const refresh = useCallback(() => {
+    const state = current.current;
+    const visible = intersecting.current && state.documentVisible && !document.hidden;
+    shared.visible = visible;
+    shared.demand.setPolicy(visible, state.reducedMotion);
+    if (!visible || state.reducedMotion) {
+      shared.skipThroughSeq = Math.max(shared.skipThroughSeq, state.sequence);
+      shared.flash.clear(); shared.coreFlash.v = 0;
+    }
+    if (!visible) shared.stopControls?.();
+    if (visible) invalidate();
+  }, [invalidate, shared]);
+  useEffect(() => {
+    const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(entries => {
+      intersecting.current = entries.some(entry => entry.target === gl.domElement && entry.isIntersecting);
+      refresh();
+    });
+    observer?.observe(gl.domElement);
+    document.addEventListener("visibilitychange", refresh);
+    refresh();
+    return () => {
+      observer?.disconnect(); document.removeEventListener("visibilitychange", refresh);
+      shared.visible = false; shared.demand.setPolicy(false, current.current.reducedMotion);
+      shared.stopControls?.();
+    };
+  }, [gl, refresh, shared]);
+  useEffect(refresh, [documentVisible, reducedMotion, refresh]);
+  useEffect(() => {
+    if (shared.demand.news(sequence, performance.now())) invalidate();
+    if (!shared.visible || reducedMotion) shared.skipThroughSeq = Math.max(shared.skipThroughSeq, sequence);
+  }, [invalidate, reducedMotion, sequence, shared]);
+  useFrame(() => {
+    const frame = shared.demand.frame(performance.now());
+    if (shared.generation !== frame.generation) { shared.flash.clear(); shared.coreFlash.v = 0; }
+    shared.time = frame.time; shared.delta = frame.delta; shared.gestureDelta = frame.gestureDelta;
+    shared.generation = frame.generation;
+    if (frame.continue) invalidate();
+  }, -100);
   return null;
 }
 
@@ -172,8 +251,8 @@ function AgiCore({ shared, crystal }: { shared: Shared; crystal: boolean }) {
   const body = useRef<THREE.Mesh>(null);
   const glow = useRef<THREE.Group>(null);
   const tint = crystal ? "#7af0ff" : "#aeb8ff";
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
+  useFrame(() => {
+    const t = shared.time;
     const cf = shared.coreFlash.v;
     if (shell.current) { shell.current.rotation.y = t * 0.22; shell.current.rotation.x = t * 0.11; }
     if (shell2.current) { shell2.current.rotation.y = -t * 0.16; shell2.current.rotation.z = t * 0.09; }
@@ -214,10 +293,16 @@ function Brain({ orbits, pulseBufRef, shared, crystal }: { orbits: Map<string, O
   const halo = useRef<THREE.InstancedMesh>(null);
   const packets = useRef<Packet[]>([]);
   const lastSeq = useRef(0);
+  const generation = useRef(shared.generation);
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
-  useFrame((state, dt) => {
-    const t = state.clock.elapsedTime;
+  useFrame(() => {
+    const t = shared.time, dt = shared.delta;
+    if (generation.current !== shared.generation) {
+      packets.current = []; shared.flash.clear(); shared.coreFlash.v = 0;
+      generation.current = shared.generation;
+    }
+    lastSeq.current = Math.max(lastSeq.current, shared.skipThroughSeq);
     // 1) SOMENTE eventos reais do socket → pacotes
     const buf = pulseBufRef?.current;
     if (buf && buf.length) {
@@ -324,8 +409,8 @@ function CrystalMesh({ id, activityRef, shared }: { id: string; activityRef: Mut
     });
     return arr;
   }, []);
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
+  useFrame(() => {
+    const t = shared.time;
     const act = activityRef.current.get(id) ?? 0;
     const fl = shared.flash.get(id) ?? 0;
     if (grp.current) grp.current.rotation.y = t * 0.3;
@@ -388,8 +473,8 @@ function Island({ tenant, orbit, mode, activityRef, shared, reqs }: { tenant: Pl
     [cols],
   );
 
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
+  useFrame(() => {
+    const t = shared.time;
     if (group.current) group.current.rotation.y = -(orbit.a0 + t * orbit.speed);
     if (mat.current) {
       mat.current.uniforms.uTime.value = t;
@@ -436,8 +521,20 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>("planets");
   const crystal = mode === "crystal";
-  const shared = useRef<Shared>({ flash: new Map(), coreFlash: { v: 0 } }).current;
-  const { dpr, shouldAnimate } = useImmersiveRenderPolicy();
+  const sequence = pulseBufRef?.current.at(-1)?.seq ?? 0;
+  const [shared] = useState<Shared>(() => ({
+    flash: new Map(), coreFlash: { v: 0 }, demand: createFiniteFrameDemand(sequence),
+    time: 0, delta: 0, gestureDelta: 0, generation: 0, visible: true, skipThroughSeq: sequence,
+  }));
+  const { dpr, isDocumentVisible, prefersReducedMotion } = useImmersiveRenderPolicy();
+  const [liteAtMount] = useState(
+    () => document.documentElement.getAttribute("data-ros-power") === "lite",
+  );
+  const glOptions = useMemo(() => ({ antialias: !liteAtMount, alpha: false }), [liteAtMount]);
+  const cameraOptions = useMemo(() => ({ position: [0, 14, 36] as [number, number, number], fov: 58, near: 0.1, far: 1000 }), []);
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
+  const exitScene = useCallback(() => exitRef.current(), []);
 
   const orbits = useMemo(() => {
     const map = new Map<string, Orbit>();
@@ -455,22 +552,25 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
     return map;
   }, [tenants]);
 
-  return (
-    <div
-      className={`pu-overlay ${crystal ? "is-crystal" : ""}`}
-      data-render-mode={shouldAnimate ? "continuous" : "on-demand"}
-    >
-      <div className="pu-vignette" />
+  // The parent's req/s HUD tick must not reconcile the Three scene or invalidate it.
+  // Real socket seq changes still update node counts and arm the finite driver.
+  const scene = useMemo(() => (
       <Canvas
-        gl={{ antialias: true, alpha: false }}
-        camera={{ position: [0, 14, 36], fov: 58, near: 0.1, far: 1000 }}
+        /* Sem MSAA no modo leve (04/10/2026, `html[data-ros-power="lite"]`):
+           numa GPU Intel o proprio Chromium marca "MSAA is slow"
+           (`msaa_is_slow`, no brave://gpu do dono). Lido na criacao do
+           contexto, que nao troca depois; a resolucao 1x do modo leve vem de
+           lib/immersive-performance.ts. */
+        gl={glOptions}
+        camera={cameraOptions}
         dpr={dpr}
-        frameloop={shouldAnimate ? "always" : "demand"}
+        frameloop="demand"
       >
+        <UniverseFrameDriver shared={shared} sequence={sequence} documentVisible={isDocumentVisible} reducedMotion={prefersReducedMotion} />
         <color attach="background" args={[crystal ? "#04080d" : "#05060f"]} />
         <fog attach="fog" args={[crystal ? "#04080d" : "#05060f", 60, 165]} />
         <ambientLight intensity={0.4} />
-        <Stars radius={150} depth={70} count={2200} factor={3.2} saturation={0} fade speed={shouldAnimate ? 0.4 : 0} />
+        <Stars radius={150} depth={70} count={2200} factor={3.2} saturation={0} fade speed={0} />
         <Grid
           position={[0, -0.02, 0]}
           args={[340, 340]}
@@ -496,8 +596,14 @@ export default function PlatformUniverse({ tenants, activityRef, countRef, pulse
             </group>
           );
         })}
-        <FlyControls onExit={onExit} continuous={shouldAnimate} />
+        <FlyControls onExit={exitScene} shared={shared} />
       </Canvas>
+  ), [activityRef, cameraOptions, countRef, crystal, dpr, exitScene, glOptions, isDocumentVisible, mode, orbits, prefersReducedMotion, pulseBufRef, sequence, shared, tenants]);
+
+  return (
+    <div className={`pu-overlay ${crystal ? "is-crystal" : ""}`} data-render-mode="on-demand">
+      <div className="pu-vignette" />
+      {scene}
 
       {/* HUD */}
       <div className="pu-hud">

@@ -16,6 +16,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -308,7 +309,10 @@ export function OrdersCenter({
   onRefreshOperation,
   onRemoteStateChange,
   storefrontInbox,
+  activationKey,
 }: {
+  /** Identidade da visita; a volta retida renova a mesma janela de uma montagem. */
+  activationKey?: object;
   /**
    * A FILA DA LOJA ONLINE mora na Central (04/10/2026), nao no painel: ate
    * aqui o OperationalDashboard importava `StorefrontInbox` e o passava
@@ -350,6 +354,16 @@ export function OrdersCenter({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  // O cache continua por consulta, sem token na queryKey. Somente dados reais
+  // ja apresentados nesta visita podem virar placeholder de outro recorte.
+  const visitDataQueries = useMemo(() => new WeakSet<object>(), [activationKey]);
+  const keepVisitPlaceholder = useCallback(
+    <T,>(previous: T | undefined, previousQuery?: object): T | undefined =>
+      activationKey === undefined || (previousQuery && visitDataQueries.has(previousQuery))
+        ? previous
+        : undefined,
+    [activationKey, visitDataQueries],
+  );
   const workbenchRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const root = workbenchRef.current;
@@ -364,13 +378,24 @@ export function OrdersCenter({
           0,
           Math.ceil(workspace.getBoundingClientRect().top),
         );
-        root.style.setProperty("--orders-workspace-top", top + "px");
         const content = root.closest(".app-content");
         const bottom = content
           ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) ||
             0
           : 16;
-        root.style.setProperty("--orders-content-bottom", bottom + "px");
+        // Ler toda a geometria antes de escrever: uma variavel na raiz pode
+        // invalidar os filhos antes da leitura seguinte. O mesmo valor da
+        // ultima visita/observacao nao precisa ser publicado novamente.
+        const topValue = top + "px";
+        const bottomValue = bottom + "px";
+        if (root.style.getPropertyValue("--orders-workspace-top") !== topValue) {
+          root.style.setProperty("--orders-workspace-top", topValue);
+        }
+        if (
+          root.style.getPropertyValue("--orders-content-bottom") !== bottomValue
+        ) {
+          root.style.setProperty("--orders-content-bottom", bottomValue);
+        }
       });
     };
     const observer = new ResizeObserver(measure);
@@ -412,7 +437,34 @@ export function OrdersCenter({
    * um pedido por conta propria. Sem quem reabra, cada chamada dele era um
    * re-render sem efeito nenhum.
    */
-  const [now, setNow] = useState(() => Date.now());
+  // Cada visita tem uma amostra imutavel; um render abandonado nao publica
+  // estado. O primeiro render da volta ja entrega a hora atual aos filhos.
+  const visitClock = useMemo(() => ({ now: Date.now() }), [activationKey]);
+  const [clockSample, setClockSample] = useState(() => ({
+    visit: visitClock,
+    now: visitClock.now,
+  }));
+  const now = clockSample.visit === visitClock ? clockSample.now : visitClock.now;
+  const setNow = useCallback((next: number) => {
+    setClockSample((current) =>
+      current.visit === visitClock && current.now === next
+        ? current
+        : { visit: visitClock, now: next },
+    );
+  }, [visitClock]);
+  const clockHasCommitted = useRef(false);
+  const committedVisitClock = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    // Chamadores antigos nao fornecem chave de visita. Conservam o catch-up
+    // na reconexao, assim como Suspense/Activity na mesma visita. Uma chave
+    // nova ja entrega a amostra fresca no render, sem outro commit de relogio.
+    if (clockHasCommitted.current &&
+        (activationKey === undefined || committedVisitClock.current === visitClock)) {
+      setNow(Date.now());
+    }
+    clockHasCommitted.current = true;
+    committedVisitClock.current = visitClock;
+  }, [activationKey, setNow, visitClock]);
   /** Chip de acao ativo: recorta a lista, sem esconder o resto da tela. */
   const [chip, setChip] = useState<OrdersChipKey | null>(null);
   /** "Concluidos hoje" nasce recolhido: e historico, nao decisao. */
@@ -488,7 +540,7 @@ export function OrdersCenter({
   const deferredSearch = useDeferredValue(filters.search.trim());
   const periodRange = useMemo(
     () => getOrderPeriodRange(filters.period),
-    [filters.period],
+    [filters.period, activationKey],
   );
 
   /*
@@ -532,7 +584,7 @@ export function OrdersCenter({
     // realtime — silencio de eventos nao pode congelar a fila em stale.
     refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
 
   const summaryQuery = useQuery({
@@ -543,7 +595,7 @@ export function OrdersCenter({
     // order event is emitted. Realtime alone therefore cannot keep it fresh.
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
 
   /*
@@ -589,7 +641,7 @@ export function OrdersCenter({
     enabled: Boolean(token && canView && summaryScope.coversList),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
 
   /*
@@ -645,8 +697,32 @@ export function OrdersCenter({
     ),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
+
+  // Apenas um commit visivel com dados reais permite reutiliza-los nesta visita.
+  // Render abandonado ou placeholder de outra chave nunca abre essa permissao.
+  useLayoutEffect(() => {
+    const cache = queryClient.getQueryCache();
+    const presented = [
+      { key: ["orders", "center", listQueryParams], result: listQuery },
+      { key: ["orders", "summary", periodRange], result: summaryQuery },
+      { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
+      { key: ["orders", "ready", readyQueryParams], result: readyQuery },
+    ];
+    for (const { key, result } of presented) {
+      if (result.data === undefined || result.isPlaceholderData) continue;
+      const query = cache.find({ queryKey: key, exact: true });
+      if (query) visitDataQueries.add(query);
+    }
+  }, [
+    queryClient, visitDataQueries, listQueryParams, periodRange,
+    scopedSummaryParams, readyQueryParams,
+    listQuery.data, listQuery.isPlaceholderData,
+    summaryQuery.data, summaryQuery.isPlaceholderData,
+    scopedSummaryQuery.data, scopedSummaryQuery.isPlaceholderData,
+    readyQuery.data, readyQuery.isPlaceholderData,
+  ]);
 
   /*
    * O resumo atual inclui os ativos por origem na mesma leitura. APIs antigas
@@ -1094,7 +1170,7 @@ export function OrdersCenter({
       hasRunningDeadline ? 1_000 : 30_000,
     );
     return () => window.clearInterval(timer);
-  }, [hasRunningDeadline]);
+  }, [hasRunningDeadline, setNow]);
 
   /*
    * Impressao automatica da comanda do pedido de canal.

@@ -49,6 +49,15 @@ import {
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import { SectionSwap } from "../components/layout/SectionSwap";
+import { SectionPortalBodyScope } from "../lib/section-portals";
+import { SectionResourceOwner } from "../lib/section-resource-owner";
+import {
+  EMPTY_KEPT_SECTIONS,
+  hasOpenSectionLayer,
+  renderedKeptSections,
+  visitKeptSection,
+  type KeptSections,
+} from "../lib/section-keep-alive";
 import { withLocalePart } from "../i18n";
 import {
   api,
@@ -473,6 +482,52 @@ export function OperationalDashboard() {
   const [activeSection, setActiveSectionState] = useState<AppSection>(
     initialRoute ? initialRoute.section : (fallbackSection ?? "overview"),
   );
+  /*
+   * AS TELAS VISITADAS FICAM MONTADAS E OCULTAS (rodada 3, 04/10/2026): voltar
+   * a Pedidos, Salao, Cozinha ou Entregas revela a tela que ja existe em vez
+   * de remonta-la. Regra (quais, quantas, ordem) em lib/section-keep-alive.js;
+   * o como (efeitos desmontados, foco, leitor de tela) em SectionSwap.tsx.
+   *
+   * O conjunto guardado e DESTA identidade: filial, sessao e autorizacao. Se
+   * qualquer uma muda, as telas (inclusive a ativa) nascem na identidade nova.
+   * Um estado local ou resposta pendente da anterior nao acompanha a troca.
+   */
+  const keepAliveIdentity = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`;
+  // Um token por visita: consultas de janelas relativas renovam ao voltar,
+  // antes do render da tela, sem renovar a cada tick ou resposta do servidor.
+  const activeSectionVisit = useMemo(() => ({}), [activeSection, keepAliveIdentity]);
+  const [keptSections, setKeptSections] = useState<{
+    identity: string;
+    sections: KeptSections;
+  }>(() => ({
+    identity: keepAliveIdentity,
+    sections: visitKeptSection(EMPTY_KEPT_SECTIONS, activeSection),
+  }));
+  const visitSection = useCallback(
+    (from: AppSection, next: AppSection, leavingTableService: boolean) => {
+      // A tela que sai NAO fica guardada quando:
+      // - a operacao de mesa estava aberta (conta, pagamento): dinheiro nunca
+      //   fica escondido, e a volta nasce limpa como sempre;
+      // - ha um dialogo, gaveta ou quiosque aberto no `<body>`: o portal nao
+      //   se esconde com a tela (lib/section-keep-alive.js). Lido AQUI, no
+      //   gesto, e nao no atualizador: o atualizador roda no render.
+      const dropLeaving =
+        from !== next && (leavingTableService || hasOpenSectionLayer());
+      setKeptSections((current) => {
+        const sameIdentity = current.identity === keepAliveIdentity;
+        const base = sameIdentity
+          ? current.sections
+          : visitKeptSection(EMPTY_KEPT_SECTIONS, from);
+        const sections = visitKeptSection(base, next, {
+          drop: dropLeaving ? [from] : [],
+        });
+        return sameIdentity && sections === current.sections
+          ? current
+          : { identity: keepAliveIdentity, sections };
+      });
+    },
+    [keepAliveIdentity],
+  );
   const [reportedRemoteState, setReportedRemoteState] = useState<{
     section: AppSection;
     state: RemoteDataState;
@@ -640,10 +695,19 @@ export function OperationalDashboard() {
           }),
         );
         setActiveSectionState(section);
+        visitSection(
+          activeSection,
+          section,
+          tableServiceOpen &&
+            section !== activeSection &&
+            (activeSection === "floor" || activeSection === "tables"),
+        );
       });
     },
     [
       activeSection,
+      tableServiceOpen,
+      visitSection,
       sectionAccessContext,
       startSectionTransition,
       visibleSections,
@@ -729,6 +793,15 @@ export function OperationalDashboard() {
       for (const section of candidates) {
         warmSectionModule(section, sectionAccessContext);
       }
+    }, undefined, (event) => {
+      // Tema nao e intencao de navegar: o preload especulativo das duas telas
+      // custou 127 ms dentro do circulo. O proximo gesto operacional continua
+      // armado; hover/foco explicitos do menu mantem o caminho existente.
+      const target = event.target as Element | null;
+      const root = document.documentElement;
+      return !target?.closest?.(".ros-theme-toggle") &&
+        !root.classList.contains("ros-theme-transition") &&
+        !root.classList.contains("ros-theme-fading");
     });
   }, [activeSection, sectionAccessContext, visibleSections]);
 
@@ -937,6 +1010,13 @@ export function OperationalDashboard() {
           );
         }
         setActiveSectionState(nextSection);
+        visitSection(
+          activeSection,
+          nextSection,
+          tableServiceOpen &&
+            nextSection !== activeSection &&
+            (activeSection === "floor" || activeSection === "tables"),
+        );
         setTableServiceAiDecisionId(null);
         setTableServiceOpen(routeAllowed && route?.entity?.type === "table");
         setIntegrationRoute(
@@ -953,6 +1033,8 @@ export function OperationalDashboard() {
     activeSection,
     fallbackSection,
     startSectionTransition,
+    tableServiceOpen,
+    visitSection,
     visibleSections,
   ]);
 
@@ -1373,7 +1455,7 @@ export function OperationalDashboard() {
     return reachable;
   }, [sectionAccessContext, visibleSections]);
 
-  async function refreshOperationalData() {
+  const refreshOperationalData = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["tables"] }),
       queryClient.invalidateQueries({ queryKey: ["table-sessions"] }),
@@ -1400,7 +1482,7 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ["assistant"] }),
       queryClient.invalidateQueries({ queryKey: ["ai-learning"] }),
     ]);
-  }
+  }, [queryClient]);
 
   async function changeTableStatus(
     table: RestaurantTable,
@@ -1516,22 +1598,24 @@ export function OperationalDashboard() {
      */
     if (tableServiceOpen && tableServiceAuthorized && selectedTable) {
       return (
-        <TableOperationModal
-          token={token}
-          table={selectedTable}
-          products={products}
-          permissions={sectionPermissionSnapshot(
-            tableServiceSection,
-            sectionAccessContext,
-          )}
-          aiDecisionId={tableServiceAiDecisionId}
-          onClose={() => {
-            setTableServiceOpen(false);
-            setTableServiceAiDecisionId(null);
-            navigateDashboard(activeSection, { replace: true });
-          }}
-          onRefresh={refreshOperationalData}
-        />
+        <SectionPortalBodyScope>
+          <TableOperationModal
+            token={token}
+            table={selectedTable}
+            products={products}
+            permissions={sectionPermissionSnapshot(
+              tableServiceSection,
+              sectionAccessContext,
+            )}
+            aiDecisionId={tableServiceAiDecisionId}
+            onClose={() => {
+              setTableServiceOpen(false);
+              setTableServiceAiDecisionId(null);
+              navigateDashboard(activeSection, { replace: true });
+            }}
+            onRefresh={refreshOperationalData}
+          />
+        </SectionPortalBodyScope>
       );
     }
 
@@ -1709,6 +1793,7 @@ export function OperationalDashboard() {
         return (
           <>
             <OrdersCenter
+              activationKey={activeSectionVisit}
               storefrontInbox={{
                 canReview: sectionAllowsQuery(
                   "orders",
@@ -2200,6 +2285,17 @@ export function OperationalDashboard() {
     }
   }
 
+  const renderedSections = renderedKeptSections(
+    keptSections.identity === keepAliveIdentity
+      ? keptSections.sections
+      : EMPTY_KEPT_SECTIONS,
+    activeSection,
+    (section) =>
+      visibleSections.includes(section as AppSection) &&
+      sectionAccessDecision(section as AppSection, sectionAccessContext)
+        .allowed,
+  );
+
   return (
     <>
       {/* Fora do AppShell de propósito: o aviso precisa alcançar QUALQUER
@@ -2275,13 +2371,27 @@ export function OperationalDashboard() {
         helpOpen={helpDrawerOpen}
         onOpenHelp={canUseHelp ? () => setHelpDrawerOpen(true) : undefined}
       >
-        <Suspense
-          fallback={<LoadingPanel label={t("overview.loading.area")} />}
+        <SectionResourceOwner
+          key={keepAliveIdentity}
+          sections={renderedSections}
+          activeSection={activeSection}
         >
-          <SectionSwap handleRef={sectionSwapRef} sectionKey={activeSection}>
-            {renderActiveSection()}
-          </SectionSwap>
-        </Suspense>
+          <Suspense
+            fallback={<LoadingPanel label={t("overview.loading.area")} />}
+          >
+            {/* So a ativa renderiza: as guardadas ficam com o ultimo render
+                delas (SectionSwap), e o `null` aqui e ignorado. */}
+            <SectionSwap
+              key={keepAliveIdentity}
+              handleRef={sectionSwapRef}
+              activeKey={activeSection}
+              sections={renderedSections.map((section) => ({
+                key: section,
+                node: section === activeSection ? renderActiveSection() : null,
+              }))}
+            />
+          </Suspense>
+        </SectionResourceOwner>
       </RealtimeAppShell>
 
       {canUseHelp && helpDrawerOpen ? (

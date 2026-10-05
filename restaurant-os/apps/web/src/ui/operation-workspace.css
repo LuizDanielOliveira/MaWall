@@ -24,16 +24,23 @@
   font-family: var(--op-font);
 }
 
-.operation-workspace :where(button, input, select, summary) {
+.operation-workspace :where(button),
+.operation-workspace :where(input),
+.operation-workspace :where(select),
+.operation-workspace :where(summary) {
   -webkit-tap-highlight-color: transparent;
 }
 
-.operation-workspace :where(button, input, select, summary):focus-visible {
+.operation-workspace :where(button):focus-visible,
+.operation-workspace :where(input):focus-visible,
+.operation-workspace :where(select):focus-visible,
+.operation-workspace :where(summary):focus-visible {
   outline: 2px solid var(--ros-focus-color);
   outline-offset: 3px;
 }
 
-.operation-workspace :where(button, summary) {
+.operation-workspace :where(button),
+.operation-workspace :where(summary) {
   touch-action: manipulation;
 }
 

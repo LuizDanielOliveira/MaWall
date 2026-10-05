@@ -122,3 +122,15 @@ test("o keyframe da troca não devolve um transform residente para fazer o papel
     "o fim da animação é `transform: none`: um transform residente sequestraria o `position: fixed` dos filhos",
   );
 });
+
+test("o progresso de navegacao tem tres ciclos finitos sem mudar a geometria da barra", () => {
+  const progress = bloco(styles, ".app-section-swap.is-pending::before");
+  assert.match(progress, /^\s*animation: app-section-progress 1s ease-in-out 120ms 3 both;$/mu,
+    "pending residual nunca conserva um progresso infinito; ainda sinaliza uma navegacao real por tres ciclos");
+  assert.doesNotMatch(progress, /\binfinite\b/u);
+  assert.match(progress, /^\s*height: 2px;$/mu);
+  assert.match(progress, /^\s*position: absolute;$/mu);
+  assert.match(progress, /^\s*pointer-events: none;$/mu);
+  // CSSOM/React provam declaracoes e estado, nao frames do Chromium: o gate
+  // nativo precisa exigir zero animacoes infinitas e teto de CPU apos cache.
+});

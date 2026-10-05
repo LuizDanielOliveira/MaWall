@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -32,6 +33,7 @@ export function Modal({
   bodyClassName?: string;
   footerClassName?: string;
 }) {
+  const portalTarget = useSectionPortalTarget();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const subtitleId = useId();
@@ -42,6 +44,7 @@ export function Modal({
     if (dialogRef.current) applyPressOrigin(dialogRef.current);
   }, []);
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className={
@@ -91,6 +94,6 @@ export function Modal({
         )}
       </div>
     </div>,
-    document.body,
+    portalTarget,
   );
 }

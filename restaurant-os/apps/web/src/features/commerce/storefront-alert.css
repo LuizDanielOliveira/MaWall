@@ -66,12 +66,14 @@
   color: var(--ros-on-brand);
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 .sfr__ring {
   position: absolute;
   inset: 0;
   border-radius: 50%;
   border: 2px solid var(--ros-brand-action);
-  animation: sfr-ping 1.9s cubic-bezier(0.2, 0.7, 0.4, 1) infinite;
+  animation: sfr-ping 1.9s cubic-bezier(0.2, 0.7, 0.4, 1) 3;
 }
 
 .sfr__ring--late {

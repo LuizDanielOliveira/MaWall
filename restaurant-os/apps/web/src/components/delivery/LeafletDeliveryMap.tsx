@@ -1004,6 +1004,13 @@ export const LeafletDeliveryMap = memo(
          */
         for (const [, marker] of mountedLiveMarkers) marker.remove();
         map.remove();
+        // Leaflet 1.9 conserva o scroll do host; Activity conserva o host.
+        // Soltar o registro do SDK impede que ele retenha o mapa destruido.
+        // @types/leaflet omite a sobrecarga publica off(elemento, tipos).
+        (L.DomEvent.off as (element: HTMLElement, types: string) => typeof L.DomEvent)(
+          host,
+          "scroll",
+        );
         diag.count("mapDestroyed");
         mapObj.current = null;
         tileRef.current = null;

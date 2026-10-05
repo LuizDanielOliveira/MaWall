@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +36,7 @@ export function NewDeliveryModal({
   token: string;
   onClose: (created?: boolean) => void;
 }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -132,6 +134,7 @@ export function NewDeliveryModal({
   // servidor cobra. O rodape precisa dizer o mesmo numero que a comanda.
   const feeCents = address?.quoteStatus === "ready" ? address.feeCents : null;
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className="ndl-overlay rd-new-delivery-backdrop"
@@ -347,6 +350,6 @@ export function NewDeliveryModal({
         )}
       </div>
     </div>,
-    document.body,
+    portalTarget,
   );
 }

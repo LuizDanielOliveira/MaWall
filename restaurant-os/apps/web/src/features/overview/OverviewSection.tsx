@@ -394,7 +394,10 @@ export function OverviewSection({
           <div className="ros-overview-opening-topline">
             <span className="ros-overview-eyebrow">{t("overview.header.eyebrow")}</span>
             <span className="ros-overview-state-label">
-              <i aria-hidden="true" />
+              {/* `key` no tom: o ponto renasce quando o estado muda e o pulso
+                  unico da folha (overview-v2.css) toca de novo — sinal de
+                  mudanca, nao movimento sem fim. */}
+              <i key={stateTone} aria-hidden="true" />
               {stateLabel}
             </span>
           </div>

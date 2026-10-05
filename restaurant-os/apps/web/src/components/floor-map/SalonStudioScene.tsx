@@ -1,9 +1,11 @@
 import studioMaterialTokens from './studio-materials/studio-scene.json';
 import { useTranslation } from 'react-i18next';
 import { studioT } from '../../i18n/studio-copy';
-import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { AdaptiveDpr, Html, OrbitControls } from '@react-three/drei';
+import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
+import { StudioRetainedCanvas } from './StudioRetainedCanvas';
+import { Html, OrbitControls } from '@react-three/drei';
+import { StudioAdaptiveDpr } from './StudioAdaptiveDpr';
 import { StudioLabelLayer } from './StudioLabelLayer';
 import { useStudioLabelVisibility, type StudioLabelAnchor } from './studio-label-context';
 import { estimateLabelWidth, stationLabelLift, tableLabelLift } from './studio-label-layout';
@@ -43,6 +45,29 @@ async function createStudioPreviewRenderer(defaultProps: StudioRendererDefaults)
   const { createStudioRenderer } = await import('./studio-renderer');
   return createStudioRenderer(defaultProps);
 }
+/**
+ * O SALAO 3D NO MODO LEVE (04/10/2026, `html[data-ros-power="lite"]`, ligado
+ * por lib/power-mode.js no Mac com GPU fraca). A cena ja so desenha sob
+ * demanda; o que sobra e o custo de CADA quadro na GPU integrada com tela
+ * Retina. A resolucao acompanha o atributo ao vivo e ao reativar Activity;
+ * so os atributos do contexto WebGL sao escolhidos na montagem:
+ *  - resolucao 1x em vez de ate 1,5x: 2,25x menos pixels por quadro;
+ *  - sem MSAA (`antialias`): na Intel o proprio Chromium marca "MSAA is
+ *    slow" (workaround `msaa_is_slow`, visto no brave://gpu do dono).
+ * Lido do atributo e nao de
+ * design-system/v2/theme: o estudio tambem e empacotado sozinho
+ * (vite.studio.config.ts) e nao precisa arrastar o tema para isso.
+ */
+function readStudioLite(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-ros-power') === 'lite';
+}
+function subscribeStudioLite(onChange: () => void) {
+  const observer = new window.MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ros-power'] });
+  return () => observer.disconnect();
+}
+
+const STUDIO_FULL_DPR: [number, number] = [1, 1.5];
 
 export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
 /**
@@ -115,7 +140,13 @@ function RendererLifecycle({ onUnavailable }: { onUnavailable: () => void }) {
 function CameraFit({ room, zoom, fitKey, focus }: Pick<SceneProps, 'room' | 'zoom' | 'fitKey'> & { focus?: StudioObject }) {
   const camera = useThree(state => state.camera), size = useThree(state => state.size);
   const invalidate = useThree(state => state.invalidate);
+  const lastFit = useRef<readonly unknown[] | null>(null);
   useEffect(() => {
+    const inputs = [camera, room.width, room.depth, room.id, size.width, size.height, zoom, fitKey, focus, invalidate];
+    // Activity reconnects effects. An unchanged request must preserve the
+    // operator's pan/rotation/zoom rather than fitting the room a second time.
+    if (lastFit.current?.every((value, index) => Object.is(value, inputs[index]))) return;
+    lastFit.current = inputs;
     const cam = camera as OrthographicCamera;
     const w = room.width / 100, d = room.depth / 100;
     const center = focus ? new Vector3(focus.x / 100, (focus.appearance.elevation ?? 0) + focus.appearance.height * .48, focus.y / 100) : new Vector3(w / 2, .4, d / 2);
@@ -346,7 +377,15 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   const theme = useStudioTheme();
   const { onRendererUnavailable } = props;
   const markUnavailable = useCallback(() => setRendererFailed(true), []);
-  const rendererFactory = useMemo(() => guardStudioRendererFactory(props.requireWebGL ? createStudioWebGLRenderer : createStudioPreviewRenderer, markUnavailable), [props.requireWebGL, markUnavailable]);
+  const lite = useSyncExternalStore(subscribeStudioLite, readStudioLite, () => false);
+  const dpr = lite ? 1 : STUDIO_FULL_DPR;
+  // DPR muda no renderer existente; a factory de contexto mantem sua identidade.
+  const [rendererLiteAtMount] = useState(readStudioLite);
+  const rendererFactory = useMemo(() => {
+    const base = props.requireWebGL ? createStudioWebGLRenderer : createStudioPreviewRenderer;
+    const factory = rendererLiteAtMount ? (defaults: StudioRendererDefaults) => base({ ...defaults, antialias: false }) : base;
+    return guardStudioRendererFactory(factory, markUnavailable);
+  }, [props.requireWebGL, markUnavailable, rendererLiteAtMount]);
   useEffect(() => { if (rendererFailed) onRendererUnavailable?.(); }, [rendererFailed, onRendererUnavailable]);
   const roomObjects = useMemo(() => props.document.objects.filter((o) => o.appearance.roomId === props.room.id), [props.document.objects, props.room.id]);
   // A camera request keeps its own immutable snapshot. Dragging or resizing the
@@ -407,17 +446,17 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   // deps, roda a cada render) reescreve de volta, ligando needsUpdate e
   // redesenhando o mapa de sombra inteiro. "percentage" e o mesmo
   // PCFShadowMap: os dois lados concordam e o StudioShadowCache passa a valer.
-  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows="percentage" dpr={[1, 1.5]} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
+  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><StudioRetainedCanvas orthographic frameloop="demand" shadows="percentage" dpr={dpr} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
     <StudioSurfaceLibrary>
     {/* NITIDEZ NO REPOUSO, FLUIDEZ NO MOVIMENTO.
       Arrastar a camera obriga um quadro novo a cada evento de ponteiro, e o
       quadro do salao e caro: 713 chamadas de desenho, medidas no showroom em
       09/09/2026. Numa tela de alta densidade ainda se multiplica por dpr 1,5 —
       2,25x os pixels. `regress` avisa o fiber que a camera esta em movimento e
-      o AdaptiveDpr baixa a resolucao ENQUANTO isso; 180 ms depois de a mao
+      o StudioAdaptiveDpr baixa a resolucao ENQUANTO isso; 180 ms depois de a mao
       parar, ela volta ao maximo. O piso de .55 e o meio-termo que segura a
       leitura dos rotulos das mesas mesmo no pior caso. */}
-    <AdaptiveDpr />
+    <StudioAdaptiveDpr dpr={dpr} />
     <RendererLifecycle onUnavailable={markUnavailable} />
     <StudioShadowCache layout={props.document} room={props.room} occupancy={props.arcade.guests} trips={props.arcade.trips} editing={props.editing} assets={props.assets} />
     <StudioMaterialLighting theme={theme} />
@@ -437,5 +476,5 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
       inercia obrigaria quadros continuos depois de a mao ja ter parado. */}
     <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault regress enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minAzimuthAngle={AZIMUTH_MIN} maxAzimuthAngle={AZIMUTH_MAX} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} touches={{ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE }} />
     </StudioSurfaceLibrary>
-  </Canvas></SceneBoundary>;
+  </StudioRetainedCanvas></SceneBoundary>;
 });

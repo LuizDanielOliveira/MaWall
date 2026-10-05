@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
+import { JSDOM } from "jsdom";
 
 import {
   deferPastGesture,
@@ -95,6 +98,69 @@ test("aquece uma vez so e larga os ouvintes no primeiro gesto", () => {
     [...WARM_GESTURES].sort(),
   );
   assert.ok(target.removed.every((entry) => entry.capture === true));
+});
+
+test("filtro recebe o evento real e gesto recusado nao consome o aquecimento", () => {
+  const target = new EventTarget();
+  const rejected = new Event("pointerdown");
+  const accepted = new Event("pointerdown");
+  const observed = [];
+  const scheduled = [];
+  let warmed = 0;
+  warmOnFirstGesture(target, () => { warmed += 1; }, work => scheduled.push(work), event => {
+    observed.push(event);
+    return event === accepted;
+  });
+  target.dispatchEvent(rejected);
+  target.dispatchEvent(rejected);
+  assert.equal(scheduled.length, 0);
+  assert.equal(warmed, 0);
+  target.dispatchEvent(accepted);
+  assert.equal(scheduled.length, 1, "o listener continua armado depois da recusa");
+  scheduled[0]();
+  target.dispatchEvent(accepted);
+  target.dispatchEvent(new Event("input"));
+  assert.equal(warmed, 1);
+  assert.deepEqual(observed, [rejected, rejected, accepted], "apos aceitar, nao observa outros gestos");
+});
+
+test("filtro real do Dashboard recusa glifo do tema e transicao, depois aceita gesto operacional", () => {
+  // Executar o callback da fonte real, transpilado, com eventos DOM reais.
+  // Nenhum predicado de producao e reescrito no teste.
+  const source = ts.createSourceFile("OperationalDashboard.tsx", dashboardSource,
+    ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+  const calls = [];
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText(source) === "warmOnFirstGesture")
+      calls.push(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].arguments.length, 4, "somente o Dashboard opta pelo filtro");
+  const dom = new JSDOM('<button class="ros-theme-toggle"><svg><path id="theme-glyph"></path></svg></button><button id="operational">Pedidos</button>');
+  try {
+    const predicate = ts.transpileModule(`(${calls[0].arguments[3].getText(source)})`, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    }).outputText;
+    const accept = vm.runInNewContext(predicate, { document: dom.window.document });
+    let warmed = 0;
+    warmOnFirstGesture(dom.window, () => { warmed += 1; }, work => work(), accept);
+    const gesture = target => target.dispatchEvent(new dom.window.MouseEvent("pointerdown", { bubbles: true }));
+    const root = dom.window.document.documentElement;
+    const operational = dom.window.document.getElementById("operational");
+    gesture(dom.window.document.getElementById("theme-glyph"));
+    assert.equal(warmed, 0, "SVG/filho do botao tambem e gesto de tema");
+    for (const className of ["ros-theme-transition", "ros-theme-fading"]) {
+      root.classList.add(className);
+      gesture(operational);
+      assert.equal(warmed, 0, "gesto durante movimento nao consome o gate");
+      root.classList.remove(className);
+    }
+    gesture(operational);
+    gesture(operational);
+    assert.equal(warmed, 1, "o primeiro gesto operacional depois do tema aquece uma vez");
+  } finally { dom.window.close(); }
 });
 
 test("o cancelamento larga os ouvintes sem aquecer", () => {

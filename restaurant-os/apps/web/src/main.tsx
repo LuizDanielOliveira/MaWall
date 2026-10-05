@@ -23,16 +23,24 @@ import "./theme-command.css";
 import "./design-system.css";
 import "./ui/components.css";
 import "./design-system/v2/design-100.css";
-// Modo leve (Mac Intel): so casa com `html[data-ros-power="lite"]`. Ver
-// lib/power-mode.js e o porque medido na propria folha.
+// Modo leve (Mac, ou quem escolheu em Configuracoes): so casa com
+// `html[data-ros-power="lite"]`. Ver lib/power-mode.js e o porque medido na
+// propria folha.
 import "./design-system/power-lite.css";
 
 initTheme();
-// O modulo do modo leve e baixado SO no Mac (`navigator.platform` e "MacIntel"
-// tambem no chip Apple; quem separa Intel de Apple e o proprio modulo): Windows
-// e Linux nao pagam um byte dele — o script de Entregas mora a 0,25 KiB do teto
-// por rota. Corre em paralelo ao boot, sem segura-lo.
-if (/^Mac/.test(navigator.platform)) {
+// O modulo do modo leve e baixado no Mac (`navigator.platform` e "MacIntel"
+// tambem no chip Apple; quem separa e o proprio modulo) ou quando o aparelho
+// ja escolheu Ligado/Desligado em Configuracoes > Personalizacao. Windows e
+// Linux no automatico nao pagam um byte dele — o script de Entregas mora perto
+// do teto por rota. Corre em paralelo ao boot, sem segura-lo.
+let powerChoice: string | null = null;
+try {
+  powerChoice = localStorage.getItem("ros-power");
+} catch {
+  // Armazenamento bloqueado: so o automatico.
+}
+if (/^Mac/.test(navigator.platform) || powerChoice) {
   void import("./lib/power-mode")
     .then(({ startPowerMode }) => startPowerMode())
     .catch(() => undefined);

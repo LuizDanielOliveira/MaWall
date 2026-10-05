@@ -833,7 +833,9 @@
 /* Faixa e linha de dado ocupam a largura do cartao: a medida de leitura das
    fundacoes (68ch em p, li e dd) serve a texto corrido, nao a painel. */
 .orders-center .order-detail-top p,
-.orders-center .order-detail-body :is(p, li, dd) {
+.orders-center .order-detail-body p,
+.orders-center .order-detail-body li,
+.orders-center .order-detail-body dd {
   max-inline-size: none;
 }
 
@@ -1073,15 +1075,17 @@
   min-inline-size: 0;
 }
 
-.orders-center
-  .order-detail-body
-  > :is(
-    .order-detail-section,
-    .order-review-panel,
-    .order-timeline,
-    .channel-cancel-request
-  ),
-.orders-center .channel-cards > :is(.channel-card, .channel-live-strip) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+.orders-center .order-detail-body > .order-detail-section,
+.orders-center .order-detail-body > .order-review-panel,
+.orders-center .order-detail-body > .order-timeline,
+.orders-center .order-detail-body > .channel-cancel-request,
+.orders-center .channel-cards > .channel-card,
+.orders-center .channel-cards > .channel-live-strip {
   min-inline-size: 0;
   margin: 0;
   padding: var(--ros-space-3) var(--ros-space-4);
@@ -1154,7 +1158,8 @@
     var(--ros-shadow-sm);
 }
 
-.orders-center .order-detail-body > :is(.channel-cancel-reopen, .channel-schedule),
+.orders-center .order-detail-body > .channel-cancel-reopen,
+.orders-center .order-detail-body > .channel-schedule,
 .orders-center .order-detail-body > .channel-consumer-cancel {
   box-shadow:
     inset 3px 0 0 var(--ros-warning),

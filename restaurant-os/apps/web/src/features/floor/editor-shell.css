@@ -180,11 +180,17 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .floor-editor-v2.is-editor .editor-shell-status.is-dirty i {
-    animation: editor-shell-pulse 1.6s ease-in-out infinite;
+    animation: editor-shell-pulse 1.6s ease-in-out 3;
   }
 }
 
-.floor-editor-v2.is-editor :where(.editor-shell-save, .editor-shell-exit) {
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+.floor-editor-v2:where(.is-editor) .editor-shell-save,
+.floor-editor-v2:where(.is-editor) .editor-shell-exit {
   min-block-size: 2.35rem;
   display: inline-flex;
   align-items: center;
@@ -414,8 +420,10 @@
   --gmap-glow: var(--ros-color-graphite-300);
 }
 
-.floor-editor-v2.is-editor
-  :where(.gmap-steam, .gmap-shine, .gmap-door-glow, .gmap-halo) {
+.floor-editor-v2:where(.is-editor) .gmap-steam,
+.floor-editor-v2:where(.is-editor) .gmap-shine,
+.floor-editor-v2:where(.is-editor) .gmap-door-glow,
+.floor-editor-v2:where(.is-editor) .gmap-halo {
   display: none !important;
 }
 
@@ -676,13 +684,9 @@
   min-inline-size: 0;
 }
 
-.floor-editor-v2.is-editor
-  .floor-create-card.editor-shell-dialog
-  :where(
-    .editor-shell-dialog-head,
-    .editor-shell-dialog-note,
-    .editor-shell-dialog-actions
-  ) {
+.floor-editor-v2.is-editor .floor-create-card:where(.editor-shell-dialog) .editor-shell-dialog-head,
+.floor-editor-v2.is-editor .floor-create-card:where(.editor-shell-dialog) .editor-shell-dialog-note,
+.floor-editor-v2.is-editor .floor-create-card:where(.editor-shell-dialog) .editor-shell-dialog-actions {
   grid-column: 1 / -1;
 }
 

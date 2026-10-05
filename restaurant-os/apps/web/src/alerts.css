@@ -102,12 +102,14 @@
   text-transform: uppercase;
 }
 
+/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+
 .alr-command-live i {
   inline-size: .4rem;
   block-size: .4rem;
   border-radius: 50%;
   background: var(--ros-success);
-  animation: alr-live-signal 1.8s ease-out infinite;
+  animation: alr-live-signal 1.8s ease-out 3;
 }
 
 .alr-command-signal.is-critical .alr-command-live i {
