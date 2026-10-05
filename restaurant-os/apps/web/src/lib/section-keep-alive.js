@@ -153,6 +153,15 @@ export function hasOpenSectionLayer(doc = globalThis.document) {
   if (!body) return false;
   for (const node of body.children) {
     if (node.id === "root") continue;
+    if (node.hasAttribute("data-section-portal-host")) {
+      // The owner is a body child without a layout/stacking box. Empty owners
+      // and layers belonging to a hidden section must not evict the active one.
+      if (node.getAttribute("data-section-portal-active") !== "true") continue;
+      for (const layer of node.children) {
+        if (layer.matches(APP_LAYER_SELECTOR) && !layer.matches(SHELL_LAYER_SELECTOR)) return true;
+      }
+      continue;
+    }
     if (!node.matches(APP_LAYER_SELECTOR)) continue;
     if (node.matches(SHELL_LAYER_SELECTOR)) continue;
     return true;

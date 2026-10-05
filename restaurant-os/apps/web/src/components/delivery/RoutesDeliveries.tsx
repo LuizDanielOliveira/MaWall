@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import {
   operatorErrorMessage,
@@ -2318,6 +2319,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   if (!token) return null;
 
   return (
+    <>
     <div
       ref={pageRef}
       className="rd-page"
@@ -3543,6 +3545,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           />
         </Suspense>
       )}
+
+    </div>
       {canDeliver && settlementDelivery && (
         <Suspense
           fallback={<DeliveryDialogLoading onClose={closeSettlement} />}
@@ -3566,7 +3570,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           />
         </Suspense>
       )}
-    </div>
+    </>
   );
 });
 
@@ -3698,9 +3702,11 @@ function DeliveryLoadingHeader({
 }
 
 function DeliveryDialogLoading({ onClose }: { onClose: () => void }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLElement>(null);
   useDialogLifecycle(dialogRef, onClose);
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className="rd-modal-backdrop"
@@ -3721,7 +3727,7 @@ function DeliveryDialogLoading({ onClose }: { onClose: () => void }) {
         <DeliveryLoadingHeader onClose={onClose} />
       </section>
     </div>,
-    document.body,
+    portalTarget,
   );
 }
 

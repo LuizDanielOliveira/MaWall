@@ -12,6 +12,8 @@ import {
   type TransitionStartFunction,
 } from "react";
 import { SectionResourceScope } from "../../lib/section-resource-owner";
+import { SectionPortalScope } from "../../lib/section-portals";
+import { isKeepAliveSection } from "../../lib/section-keep-alive";
 
 /**
  * A MOLDURA DA TROCA DE SECAO (`.app-section-swap`) E A BARRA "CARREGANDO".
@@ -195,9 +197,17 @@ export function SectionSwap({
         data-section-kept={active ? undefined : "hidden"}
       >
         <SectionResourceScope section={key}>
-          <Activity mode={active ? "visible" : "hidden"}>
-            <CongeladaQuandoOculta hidden={!active}>{node}</CongeladaQuandoOculta>
-          </Activity>
+          {isKeepAliveSection(key) ? (
+            <SectionPortalScope section={key} active={active}>
+              <Activity mode={active ? "visible" : "hidden"}>
+                <CongeladaQuandoOculta hidden={!active}>{node}</CongeladaQuandoOculta>
+              </Activity>
+            </SectionPortalScope>
+          ) : (
+            <Activity mode={active ? "visible" : "hidden"}>
+              <CongeladaQuandoOculta hidden={!active}>{node}</CongeladaQuandoOculta>
+            </Activity>
+          )}
         </SectionResourceScope>
       </div>
     );

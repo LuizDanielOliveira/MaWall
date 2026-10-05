@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -50,6 +51,7 @@ export function NewOrderIntakeModal({
   canOpenDelivery: boolean;
   onOpenDelivery: () => void;
 }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const locale = getActiveFormatting().locale;
   const queryClient = useQueryClient();
@@ -140,6 +142,7 @@ export function NewOrderIntakeModal({
       ? t("orders.intake.counterTitle")
       : t("orders.intake.takeawayTitle");
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className="ndl-overlay"
@@ -448,6 +451,6 @@ export function NewOrderIntakeModal({
         />
       )}
     </div>,
-    document.body,
+    portalTarget,
   );
 }

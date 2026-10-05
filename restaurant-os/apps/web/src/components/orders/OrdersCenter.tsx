@@ -437,14 +437,34 @@ export function OrdersCenter({
    * um pedido por conta propria. Sem quem reabra, cada chamada dele era um
    * re-render sem efeito nenhum.
    */
-  const [now, setNow] = useState(() => Date.now());
+  // Cada visita tem uma amostra imutavel; um render abandonado nao publica
+  // estado. O primeiro render da volta ja entrega a hora atual aos filhos.
+  const visitClock = useMemo(() => ({ now: Date.now() }), [activationKey]);
+  const [clockSample, setClockSample] = useState(() => ({
+    visit: visitClock,
+    now: visitClock.now,
+  }));
+  const now = clockSample.visit === visitClock ? clockSample.now : visitClock.now;
+  const setNow = useCallback((next: number) => {
+    setClockSample((current) =>
+      current.visit === visitClock && current.now === next
+        ? current
+        : { visit: visitClock, now: next },
+    );
+  }, [visitClock]);
   const clockHasCommitted = useRef(false);
+  const committedVisitClock = useRef<object | null>(null);
   useLayoutEffect(() => {
-    // A primeira montagem ja le o relogio no inicializador. Activity conserva
-    // o estado ao ocultar; na reconexao atualizamos antes da pintura visivel.
-    if (clockHasCommitted.current) setNow(Date.now());
+    // Chamadores antigos nao fornecem chave de visita. Conservam o catch-up
+    // na reconexao, assim como Suspense/Activity na mesma visita. Uma chave
+    // nova ja entrega a amostra fresca no render, sem outro commit de relogio.
+    if (clockHasCommitted.current &&
+        (activationKey === undefined || committedVisitClock.current === visitClock)) {
+      setNow(Date.now());
+    }
     clockHasCommitted.current = true;
-  }, []);
+    committedVisitClock.current = visitClock;
+  }, [activationKey, setNow, visitClock]);
   /** Chip de acao ativo: recorta a lista, sem esconder o resto da tela. */
   const [chip, setChip] = useState<OrdersChipKey | null>(null);
   /** "Concluidos hoje" nasce recolhido: e historico, nao decisao. */
@@ -1150,7 +1170,7 @@ export function OrdersCenter({
       hasRunningDeadline ? 1_000 : 30_000,
     );
     return () => window.clearInterval(timer);
-  }, [hasRunningDeadline]);
+  }, [hasRunningDeadline, setNow]);
 
   /*
    * Impressao automatica da comanda do pedido de canal.

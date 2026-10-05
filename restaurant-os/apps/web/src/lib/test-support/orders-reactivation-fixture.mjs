@@ -14,7 +14,7 @@ const noop = () => null;
 // pre-fix source file without rewriting either the test or the product.
 export async function ordersReactivationFixture(t, {
   at = Date.parse("2026-10-04T18:00:00Z"), deadline = false, visitToken,
-  strict = false, payloads = false,
+  strict = false, payloads = false, profileCommits = false,
 } = {}) {
   let wallTime = at;
   const NativeDate = globalThis.Date;
@@ -39,7 +39,7 @@ export async function ordersReactivationFixture(t, {
   };
   window.clearInterval = id => intervals.delete(id);
   window.localStorage.clear();
-  const reads = [], queryOptions = [], commits = [], pendingReads = [];
+  const reads = [], queryOptions = [], commits = [], pendingReads = [], profiles = [];
   let holdReads = false;
   const emptySummary = {
     total: 0, totalCents: 0, lateCount: 0,
@@ -138,10 +138,21 @@ export async function ordersReactivationFixture(t, {
     onGoToBar() {}, onGoToBilling() {}, onRefreshOperation: async () => {},
   };
   let current = { hidden: false, visitToken };
+  function CommitGate({ pending }) {
+    if (pending) React.use(pending);
+    return null;
+  }
   function Host(value) {
+    const activity = React.createElement(React.Activity, { mode: value.hidden ? "hidden" : "visible" },
+      React.createElement(OrdersCenter, { ...properties, activationKey: value.visitToken }),
+      profileCommits ? React.createElement(CommitGate, { pending: value.suspendAfterOrders }) : null);
+    const observed = profileCommits
+      ? React.createElement(React.Profiler, { id: "orders-clock", onRender(_id, phase) {
+          profiles.push({ phase, hidden: value.hidden, now: commits.at(-1)?.now });
+        } }, activity)
+      : activity;
     const tree = React.createElement(QueryClientProvider, { client },
-      React.createElement(React.Activity, { mode: value.hidden ? "hidden" : "visible" },
-        React.createElement(OrdersCenter, { ...properties, activationKey: value.visitToken })));
+      profileCommits ? React.createElement(React.Suspense, { fallback: null }, observed) : observed);
     return strict ? React.createElement(React.StrictMode, null, tree) : tree;
   }
   let view, disposed = false;
@@ -166,7 +177,7 @@ export async function ordersReactivationFixture(t, {
   await waitFor(() => intervals.size === 1 && [...intervals.values()][0].delay === (deadline ? 1_000 : 30_000));
   await flush();
   return {
-    view, client, reads, queryOptions, commits, intervals, dispose,
+    view, client, reads, queryOptions, commits, profiles, intervals, dispose,
     setTime(value) { wallTime = value; },
     now: () => wallTime,
     root: () => view.element.querySelector(".orders-center"),
@@ -186,6 +197,12 @@ export async function ordersReactivationFixture(t, {
       await flush();
     },
     async render(delta) { current = { ...current, ...delta }; await view.render(current); },
+    async renderTransition(delta) {
+      current = { ...current, ...delta };
+      let pending;
+      React.startTransition(() => { pending = view.render(current); });
+      await pending;
+    },
     async tick() {
       const active = [...intervals.values()];
       await act(async () => { for (const timer of active) timer.callback(); });

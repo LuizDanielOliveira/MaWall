@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -59,6 +60,7 @@ export function Drawer({
   footer,
   className,
 }: DrawerProps) {
+  const portalTarget = useSectionPortalTarget();
   const dialogRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -68,6 +70,7 @@ export function Drawer({
 
   if (!canRender && !closing) return null;
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className={`help-drawer-backdrop${closing ? " is-closing" : ""}`}
@@ -99,6 +102,6 @@ export function Drawer({
         {footer ? <footer className="help-drawer__footer">{footer}</footer> : null}
       </aside>
     </div>,
-    document.body,
+    portalTarget,
   );
 }

@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -313,6 +314,7 @@ export function CourierOperationsModal({
   canViewCashRegisters: boolean;
   onClose: () => void;
 }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>(canManage ? initialTab : "summary");
@@ -586,6 +588,7 @@ export function CourierOperationsModal({
     });
   }
 
+  if (!portalTarget) return null;
   return createPortal(
     <div
       className="rd-modal-backdrop"
@@ -1632,6 +1635,6 @@ export function CourierOperationsModal({
         </div>
       </section>
     </div>,
-    document.body,
+    portalTarget,
   );
 }

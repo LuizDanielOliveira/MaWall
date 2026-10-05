@@ -1,0 +1,24 @@
+{
+  "kind": "orders-activation-clock-behavior-proof",
+  "arm": "old",
+  "head": "4bb6bbf99e326083eea375d7b7464e6fe573d145",
+  "startedAt": "2026-10-05T07:53:04.8022099Z",
+  "finishedAt": "2026-10-05T07:53:08.2602140Z",
+  "node": "v22.23.3",
+  "productPins": {
+    "src/lib/orders-reactivation-clock.behavior.test.mjs": "a9970bd958d334f4d85e73632f707e02e1e213916ca72ae28841ed72e52393d4",
+    "src/lib/test-support/orders-reactivation-fixture.mjs": "3bb10d2058d7e552b2ca185db407bfcd0bb4495929dbb6adf0eef69fcecf77d8",
+    "src/lib/orders-activation-clock.behavior.test.mjs": "10dfe99de0b6e7a6973b32dce828d1898683d73750a83c272c155c94ea14d52c",
+    "src/components/orders/OrdersCenter.tsx": "30535b709f3d1de0e527bc15cb271490e1e97ebab0493aa115078751d4d891db"
+  },
+  "oldSourceSha256": "a79533ac2926f752360d1f00473d0c191828e19ead4970fa4268636ae7b19660",
+  "tests": [
+    "src/lib/orders-activation-clock.behavior.test.mjs"
+  ],
+  "exitCode": 1,
+  "log": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\orders-clock-old-run1.log",
+  "logSha256": "b918cf6d1da551dea19316f46cbc5cb3f83e1f130e3f6d28d1aeec383ed9e43e",
+  "performanceAcceptanceEligible": false,
+  "nativePaintProven": false,
+  "limitation": "Inspect TAP assertions: old source failures must be semantic, never setup/import errors. Candidate must pass all 17 cases; performance remains a separate normal A/B."
+}

@@ -49,6 +49,7 @@ import {
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import { SectionSwap } from "../components/layout/SectionSwap";
+import { SectionPortalBodyScope } from "../lib/section-portals";
 import { SectionResourceOwner } from "../lib/section-resource-owner";
 import {
   EMPTY_KEPT_SECTIONS,
@@ -1597,22 +1598,24 @@ export function OperationalDashboard() {
      */
     if (tableServiceOpen && tableServiceAuthorized && selectedTable) {
       return (
-        <TableOperationModal
-          token={token}
-          table={selectedTable}
-          products={products}
-          permissions={sectionPermissionSnapshot(
-            tableServiceSection,
-            sectionAccessContext,
-          )}
-          aiDecisionId={tableServiceAiDecisionId}
-          onClose={() => {
-            setTableServiceOpen(false);
-            setTableServiceAiDecisionId(null);
-            navigateDashboard(activeSection, { replace: true });
-          }}
-          onRefresh={refreshOperationalData}
-        />
+        <SectionPortalBodyScope>
+          <TableOperationModal
+            token={token}
+            table={selectedTable}
+            products={products}
+            permissions={sectionPermissionSnapshot(
+              tableServiceSection,
+              sectionAccessContext,
+            )}
+            aiDecisionId={tableServiceAiDecisionId}
+            onClose={() => {
+              setTableServiceOpen(false);
+              setTableServiceAiDecisionId(null);
+              navigateDashboard(activeSection, { replace: true });
+            }}
+            onRefresh={refreshOperationalData}
+          />
+        </SectionPortalBodyScope>
       );
     }
 

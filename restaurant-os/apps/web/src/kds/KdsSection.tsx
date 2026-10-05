@@ -1,3 +1,4 @@
+import { useSectionPortalTarget } from "../lib/section-portals";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -36,6 +37,7 @@ export function KdsSection({
   onRefresh: () => Promise<void> | void;
   focusedTicketId?: string | null;
 }) {
+  const portalTarget = useSectionPortalTarget();
   const { t } = useTranslation();
   const [kioskOpen, setKioskOpen] = useState(false);
   const [demo, setDemo] = useState(
@@ -156,7 +158,7 @@ export function KdsSection({
         Sair para o body devolve a viewport como referencia sem custar a animacao
         de troca de secao, que continua valendo para o resto do app.
       */}
-      {kioskOpen &&
+      {kioskOpen && portalTarget &&
         createPortal(
           <div
             className="kds-kiosk-takeover"
@@ -170,7 +172,7 @@ export function KdsSection({
           >
             {board("kiosk")}
           </div>,
-          document.body,
+          portalTarget,
         )}
     </div>
   );
