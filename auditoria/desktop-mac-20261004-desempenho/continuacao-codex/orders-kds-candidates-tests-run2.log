@@ -1,0 +1,131 @@
+TAP version 13
+# Subtest: unrelated parent renders reach the real Board but preserve props and skip the actual card body
+ok 1 - unrelated parent renders reach the real Board but preserve props and skip the actual card body
+  ---
+  duration_ms: 412.1913
+  type: 'test'
+  ...
+# Subtest: all permission values and remote policies remain current; forbidden and offline commands cannot gain authority
+ok 2 - all permission values and remote policies remain current; forbidden and offline commands cannot gain authority
+  ---
+  duration_ms: 468.7262
+  type: 'test'
+  ...
+# Subtest: current query client and token replace callbacks; the real item button invalidates all 24 keys exactly once
+ok 3 - current query client and token replace callbacks; the real item button invalidates all 24 keys exactly once
+  ---
+  duration_ms: 344.4937
+  type: 'test'
+  ...
+# Cannot update a component (`KdsBoard`) while rendering a different component (`KdsBoard`). To locate the bad setState() call inside `KdsBoard`, follow the stack trace as described in https://react.dev/link/setstate-in-render
+# Subtest: real silence expiry is observed on the same parent render before any timer fires
+ok 4 - real silence expiry is observed on the same parent render before any timer fires
+  ---
+  duration_ms: 215.933
+  type: 'test'
+  ...
+# Subtest: Activity reveal keeps fresh authority and sound expiry, and reconnects the real child clock
+ok 5 - Activity reveal keeps fresh authority and sound expiry, and reconnects the real child clock
+  ---
+  duration_ms: 263.1918
+  type: 'test'
+  ...
+# Subtest: Activity reconnect notifies every retained consumer before any interval fires
+ok 6 - Activity reconnect notifies every retained consumer before any interval fires
+  ---
+  duration_ms: 104.7989
+  type: 'test'
+  ...
+# Subtest: reconnecting beside an active subscriber preserves one clock and its current snapshot
+ok 7 - reconnecting beside an active subscriber preserves one clock and its current snapshot
+  ---
+  duration_ms: 61.1265
+  type: 'test'
+  ...
+# Subtest: document visibility still stops all interval work and catches up on the original visibility event
+ok 8 - document visibility still stops all interval work and catches up on the original visibility event
+  ---
+  duration_ms: 30.628
+  type: 'test'
+  ...
+# Subtest: StrictMode and repeated Activity reconnects retain one interval and exact current snapshots
+ok 9 - StrictMode and repeated Activity reconnects retain one interval and exact current snapshots
+  ---
+  duration_ms: 90.9073
+  type: 'test'
+  ...
+# Subtest: OrdersCenter real + Activity resynchronizes on reveal before any timer (30s)
+ok 10 - OrdersCenter real + Activity resynchronizes on reveal before any timer (30s)
+  ---
+  duration_ms: 673.4446
+  type: 'test'
+  ...
+# Subtest: OrdersCenter real + Activity resynchronizes on reveal before any timer (1s)
+ok 11 - OrdersCenter real + Activity resynchronizes on reveal before any timer (1s)
+  ---
+  duration_ms: 296.0073
+  type: 'test'
+  ...
+# Subtest: repeated hide/reveal keeps one interval and also catches a backwards wall-clock correction
+ok 12 - repeated hide/reveal keeps one interval and also catches a backwards wall-clock correction
+  ---
+  duration_ms: 313.1546
+  type: 'test'
+  ...
+# Subtest: a parent render while visible does not reset the clock before the next existing tick
+ok 13 - a parent render while visible does not reset the clock before the next existing tick
+  ---
+  duration_ms: 236.6555
+  type: 'test'
+  ...
+# Subtest: StrictMode and a real deadline change retain exactly one original interval
+ok 14 - StrictMode and a real deadline change retain exactly one original interval
+  ---
+  duration_ms: 252.6054
+  type: 'test'
+  ...
+# Subtest: retained today refreshes the range before queries and never presents the previous visit payload
+ok 15 - retained today refreshes the range before queries and never presents the previous visit payload
+  ---
+  duration_ms: 749.659
+  type: 'test'
+  ...
+# Subtest: retained 24h refreshes the range before queries and never presents the previous visit payload
+ok 16 - retained 24h refreshes the range before queries and never presents the previous visit payload
+  ---
+  duration_ms: 373.1153
+  type: 'test'
+  ...
+# Subtest: retained 7d refreshes the range before queries and never presents the previous visit payload
+ok 17 - retained 7d refreshes the range before queries and never presents the previous visit payload
+  ---
+  duration_ms: 329.6855
+  type: 'test'
+  ...
+# Subtest: a cached real response for the same range is immediately reusable on a new visit
+ok 18 - a cached real response for the same range is immediately reusable on a new visit
+  ---
+  duration_ms: 216.2781
+  type: 'test'
+  ...
+# Subtest: changing a filter within one visit retains the original placeholder until its new response
+ok 19 - changing a filter within one visit retains the original placeholder until its new response
+  ---
+  duration_ms: 222.32
+  type: 'test'
+  ...
+# Subtest: the actual Dashboard owns a stable token, and an abandoned Suspense destination does not create a visit
+ok 20 - the actual Dashboard owns a stable token, and an abandoned Suspense destination does not create a visit
+  ---
+  duration_ms: 245.3418
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11891.5349

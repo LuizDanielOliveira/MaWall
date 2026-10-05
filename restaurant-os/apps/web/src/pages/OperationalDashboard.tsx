@@ -492,6 +492,9 @@ export function OperationalDashboard() {
    * Um estado local ou resposta pendente da anterior nao acompanha a troca.
    */
   const keepAliveIdentity = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`;
+  // Um token por visita: consultas de janelas relativas renovam ao voltar,
+  // antes do render da tela, sem renovar a cada tick ou resposta do servidor.
+  const activeSectionVisit = useMemo(() => ({}), [activeSection, keepAliveIdentity]);
   const [keptSections, setKeptSections] = useState<{
     identity: string;
     sections: KeptSections;
@@ -1451,7 +1454,7 @@ export function OperationalDashboard() {
     return reachable;
   }, [sectionAccessContext, visibleSections]);
 
-  async function refreshOperationalData() {
+  const refreshOperationalData = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["tables"] }),
       queryClient.invalidateQueries({ queryKey: ["table-sessions"] }),
@@ -1478,7 +1481,7 @@ export function OperationalDashboard() {
       queryClient.invalidateQueries({ queryKey: ["assistant"] }),
       queryClient.invalidateQueries({ queryKey: ["ai-learning"] }),
     ]);
-  }
+  }, [queryClient]);
 
   async function changeTableStatus(
     table: RestaurantTable,
@@ -1787,6 +1790,7 @@ export function OperationalDashboard() {
         return (
           <>
             <OrdersCenter
+              activationKey={activeSectionVisit}
               storefrontInbox={{
                 canReview: sectionAllowsQuery(
                   "orders",

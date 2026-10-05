@@ -1,0 +1,211 @@
+TAP version 13
+# Subtest: OrdersCenter real + Activity resynchronizes on reveal before any timer (30s)
+not ok 1 - OrdersCenter real + Activity resynchronizes on reveal before any timer (30s)
+  ---
+  duration_ms: 722.6165
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\orders-reactivation-clock.behavior.test.mjs:6:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    first settled visible DOM must not use the pre-hide timestamp
+    + actual - expected
+    
+    + 1791136800000
+    - 1791137820421
+            ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1791137820421
+  actual: 1791136800000
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/orders-reactivation-clock.behavior.test.mjs:21:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: OrdersCenter real + Activity resynchronizes on reveal before any timer (1s)
+not ok 2 - OrdersCenter real + Activity resynchronizes on reveal before any timer (1s)
+  ---
+  duration_ms: 339.9236
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\orders-reactivation-clock.behavior.test.mjs:6:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    first settled visible DOM must not use the pre-hide timestamp
+    + actual - expected
+    
+    + 1791136800000
+    - 1791137820421
+            ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1791137820421
+  actual: 1791136800000
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/orders-reactivation-clock.behavior.test.mjs:21:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: repeated hide/reveal keeps one interval and also catches a backwards wall-clock correction
+not ok 3 - repeated hide/reveal keeps one interval and also catches a backwards wall-clock correction
+  ---
+  duration_ms: 232.3243
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\orders-reactivation-clock.behavior.test.mjs:32:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 1791136800000
+    - 1791223200000
+          ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1791223200000
+  actual: 1791136800000
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/orders-reactivation-clock.behavior.test.mjs:41:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a parent render while visible does not reset the clock before the next existing tick
+ok 4 - a parent render while visible does not reset the clock before the next existing tick
+  ---
+  duration_ms: 220.9144
+  type: 'test'
+  ...
+# Subtest: StrictMode and a real deadline change retain exactly one original interval
+not ok 5 - StrictMode and a real deadline change retain exactly one original interval
+  ---
+  duration_ms: 248.8164
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\orders-reactivation-clock.behavior.test.mjs:58:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 1791136800000
+    - 1791137100321
+            ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1791137100321
+  actual: 1791136800000
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/orders-reactivation-clock.behavior.test.mjs:70:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 1
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3366.3154
+TAP version 13
+# Subtest: retained today refreshes the range before queries and never presents the previous visit payload
+not ok 1 - retained today refreshes the range before queries and never presents the previous visit payload
+  ---
+  duration_ms: 671.7425
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\orders-reactivation-period.behavior.test.mjs:24:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(options.every(row => row.key[2].from === fromFor[period]))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/orders-reactivation-period.behavior.test.mjs:38:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: retained 24h refreshes the range before queries and never presents the previous visit payload
+not ok 2 - retained 24h refreshes the range before queries and never presents the previous visit payload
+  ---
+  duration_ms: 306.2517
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\orders-reactivation-period.behavior.test.mjs:24:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(options.every(row => row.key[2].from === fromFor[period]))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/orders-reactivation-period.behavior.test.mjs:38:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: retained 7d refreshes the range before queries and never presents the previous visit payload
+not ok 3 - retained 7d refreshes the range before queries and never presents the previous visit payload
+  ---
+  duration_ms: 261.9973
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\orders-reactivation-period.behavior.test.mjs:24:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(options.every(row => row.key[2].from === fromFor[period]))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/orders-reactivation-period.behavior.test.mjs:38:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a cached real response for the same range is immediately reusable on a new visit
+ok 4 - a cached real response for the same range is immediately reusable on a new visit
+  ---
+  duration_ms: 219.6628
+  type: 'test'
+  ...
+# Subtest: changing a filter within one visit retains the original placeholder until its new response
+ok 5 - changing a filter within one visit retains the original placeholder until its new response
+  ---
+  duration_ms: 224.1758
+  type: 'test'
+  ...
+# Subtest: the actual Dashboard owns a stable token, and an abandoned Suspense destination does not create a visit
+ok 6 - the actual Dashboard owns a stable token, and an abandoned Suspense destination does not create a visit
+  ---
+  duration_ms: 307.5901
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 3
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3524.0218
+NEGATIVE CONTROLS: old-source clock=1 period=1; inspect assertion reasons before crediting.

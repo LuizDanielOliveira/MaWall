@@ -38,6 +38,10 @@ function subscribe(listener: () => void) {
     document.addEventListener("visibilitychange", syncVisibility);
     if (!document.hidden) timer = window.setInterval(tick, 1_000);
   }
+  // Activity can reconnect this effect after rendering a retained snapshot.
+  // Every new subscriber must observe the current store, including those
+  // reconnecting after the first subscriber refreshed nowMs above.
+  listener();
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) {

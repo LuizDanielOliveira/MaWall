@@ -16,6 +16,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -308,7 +309,10 @@ export function OrdersCenter({
   onRefreshOperation,
   onRemoteStateChange,
   storefrontInbox,
+  activationKey,
 }: {
+  /** Identidade da visita; a volta retida renova a mesma janela de uma montagem. */
+  activationKey?: object;
   /**
    * A FILA DA LOJA ONLINE mora na Central (04/10/2026), nao no painel: ate
    * aqui o OperationalDashboard importava `StorefrontInbox` e o passava
@@ -350,6 +354,16 @@ export function OrdersCenter({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  // O cache continua por consulta, sem token na queryKey. Somente dados reais
+  // ja apresentados nesta visita podem virar placeholder de outro recorte.
+  const visitDataQueries = useMemo(() => new WeakSet<object>(), [activationKey]);
+  const keepVisitPlaceholder = useCallback(
+    <T,>(previous: T | undefined, previousQuery?: object): T | undefined =>
+      activationKey === undefined || (previousQuery && visitDataQueries.has(previousQuery))
+        ? previous
+        : undefined,
+    [activationKey, visitDataQueries],
+  );
   const workbenchRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const root = workbenchRef.current;
@@ -424,6 +438,13 @@ export function OrdersCenter({
    * re-render sem efeito nenhum.
    */
   const [now, setNow] = useState(() => Date.now());
+  const clockHasCommitted = useRef(false);
+  useLayoutEffect(() => {
+    // A primeira montagem ja le o relogio no inicializador. Activity conserva
+    // o estado ao ocultar; na reconexao atualizamos antes da pintura visivel.
+    if (clockHasCommitted.current) setNow(Date.now());
+    clockHasCommitted.current = true;
+  }, []);
   /** Chip de acao ativo: recorta a lista, sem esconder o resto da tela. */
   const [chip, setChip] = useState<OrdersChipKey | null>(null);
   /** "Concluidos hoje" nasce recolhido: e historico, nao decisao. */
@@ -499,7 +520,7 @@ export function OrdersCenter({
   const deferredSearch = useDeferredValue(filters.search.trim());
   const periodRange = useMemo(
     () => getOrderPeriodRange(filters.period),
-    [filters.period],
+    [filters.period, activationKey],
   );
 
   /*
@@ -543,7 +564,7 @@ export function OrdersCenter({
     // realtime — silencio de eventos nao pode congelar a fila em stale.
     refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
 
   const summaryQuery = useQuery({
@@ -554,7 +575,7 @@ export function OrdersCenter({
     // order event is emitted. Realtime alone therefore cannot keep it fresh.
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
 
   /*
@@ -600,7 +621,7 @@ export function OrdersCenter({
     enabled: Boolean(token && canView && summaryScope.coversList),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
 
   /*
@@ -656,8 +677,32 @@ export function OrdersCenter({
     ),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
+    placeholderData: keepVisitPlaceholder,
   });
+
+  // Apenas um commit visivel com dados reais permite reutiliza-los nesta visita.
+  // Render abandonado ou placeholder de outra chave nunca abre essa permissao.
+  useLayoutEffect(() => {
+    const cache = queryClient.getQueryCache();
+    const presented = [
+      { key: ["orders", "center", listQueryParams], result: listQuery },
+      { key: ["orders", "summary", periodRange], result: summaryQuery },
+      { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
+      { key: ["orders", "ready", readyQueryParams], result: readyQuery },
+    ];
+    for (const { key, result } of presented) {
+      if (result.data === undefined || result.isPlaceholderData) continue;
+      const query = cache.find({ queryKey: key, exact: true });
+      if (query) visitDataQueries.add(query);
+    }
+  }, [
+    queryClient, visitDataQueries, listQueryParams, periodRange,
+    scopedSummaryParams, readyQueryParams,
+    listQuery.data, listQuery.isPlaceholderData,
+    summaryQuery.data, summaryQuery.isPlaceholderData,
+    scopedSummaryQuery.data, scopedSummaryQuery.isPlaceholderData,
+    readyQuery.data, readyQuery.isPlaceholderData,
+  ]);
 
   /*
    * O resumo atual inclui os ativos por origem na mesma leitura. APIs antigas
