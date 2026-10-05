@@ -128,7 +128,9 @@ function createCanvasResource(
           gl,
           events: next.events ?? events,
           camera: configured && state ? state.camera : next.camera,
-          size,
+          // DOMRect dimensions are prototype getters. Fiber merges size with
+          // object spread, so provide enumerable values instead of the DOMRect.
+          size: { width: size.width, height: size.height, top: size.top, left: size.left },
           frameloop: "never",
           onPointerMissed: pointerMissed,
           onCreated: next.onCreated,

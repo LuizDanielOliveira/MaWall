@@ -43,7 +43,7 @@ async function fixture(t, { pendingRenderer = false, pendingScene = false } = {}
   const previousRO = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
   const previousPointer = Object.getOwnPropertyDescriptor(globalThis, "PointerEvent");
   const observers = [];
-  HTMLElement.prototype.getBoundingClientRect = () => ({ width: 640, height: 400, top: 4, left: 8 });
+  HTMLElement.prototype.getBoundingClientRect = () => new window.DOMRect(8, 4, 640, 400);
   Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: class {
     constructor(callback) { this.callback = callback; this.connected = false; observers.push(this); }
     observe() { this.connected = true; }
@@ -85,7 +85,10 @@ async function fixture(t, { pendingRenderer = false, pendingScene = false } = {}
         async configure(next) {
           root.configurations.push(next);
           if (!state.gl) state.gl = await next.gl({ canvas });
-          state.size = next.size;
+          // Fiber's computeInitialSize merges the supplied size this way.
+          state.size = { width: 0, height: 0, top: 0, left: 0, ...next.size };
+          assert.deepEqual(state.size, { width: 640, height: 400, top: 4, left: 8 },
+            "real DOMRect prototype getters must reach Fiber as enumerable dimensions");
           state.dpr = next.dpr;
           state.frameloop = next.frameloop;
           return root;
