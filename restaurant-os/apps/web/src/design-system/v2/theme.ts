@@ -383,12 +383,17 @@ export function setThemePreferenceAnimated(
   const update = () => {
     if (applied || transitionStates.get(env)?.epoch !== state.epoch) return;
     applied = true;
-    const previousTransitions = snapshot ? snapshotThemeCssTransitions(env) : null;
+    // Apenas diagnostico: transicoes locais naturais, sem flush extra.
+    const naturalTransitions = snapshot &&
+      root.getAttribute("data-ros-theme-freeze-experiment") === "none";
+    const previousTransitions = snapshot && !naturalTransitions
+      ? snapshotThemeCssTransitions(env) : null;
     if (transitionStates.get(env)?.epoch !== state.epoch) return;
     // Sem opt-in/API, preservar a ordem e o freeze padrao. O marker tambem
     // conserva a posse dos snapshots e bloqueia o aquecimento durante a troca.
     if (snapshot) root.classList.add(THEME_TRANSITION_CLASS);
-    if (snapshot && !previousTransitions) freezeThemeDescendants(env, state);
+    if (snapshot && !naturalTransitions && !previousTransitions)
+      freezeThemeDescendants(env, state);
     const apply = () => {
       stamp(preference, env);
       env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));

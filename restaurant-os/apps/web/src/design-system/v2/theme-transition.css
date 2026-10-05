@@ -51,10 +51,13 @@ html.ros-theme-freeze * {
   transition: none !important;
 }
 
-/* No experimento finish, so o glyph precisa de geometria final na captura.
+/* Nos experimentos, so o glyph recebe o guard de geometria final na captura.
  * Transform/layout/opacity de outras interacoes nunca recebem finish em JS.
  * Os tres alvos conhecidos evitam um freeze universal neste caminho. */
-html.ros-theme-transition[data-ros-theme-freeze-experiment="finish"] :is(
+html.ros-theme-transition:is(
+  [data-ros-theme-freeze-experiment="finish"],
+  [data-ros-theme-freeze-experiment="none"]
+) :is(
   .ros-theme-core,
   .ros-theme-mask-dot,
   .ros-theme-rays

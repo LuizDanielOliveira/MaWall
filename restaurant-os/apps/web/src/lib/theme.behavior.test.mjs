@@ -9,7 +9,7 @@ import {
 
 // O loader transpila theme.ts e usa React real. So APIs de navegador ausentes
 // no jsdom (matchMedia/VT) recebem controles; o hook e seus eventos sao reais.
-const loadTheme = () => loadComponent("design-system/v2/theme.ts");
+const loadTheme = (dependencies = {}) => loadComponent("design-system/v2/theme.ts", dependencies);
 const transitionCss = readFileSync(new URL("../design-system/v2/theme-transition.css", import.meta.url), "utf8");
 
 function installWindow(env) {
@@ -971,4 +971,147 @@ test("finish experiment freezes only glyph geometry, then restores its normal tr
   await act(async () => entries[0].finish());
   assert.equal(view.env.getComputedStyle(core).transition, "transform 10s linear");
   assert.equal(view.env.getComputedStyle(unrelated).transition, "opacity 11s linear");
+});
+
+// Only the global inventory/React sync primitive are spied here. The original
+// root pseudo inventory remains part of the 520ms circle implementation.
+function noFreezeControls(env) {
+  env.document.documentElement.setAttribute("data-ros-theme-freeze-experiment", "none");
+  const calls = { inventory: 0, constructor: 0, flush: 0 };
+  env.document.getAnimations = () => { calls.inventory += 1; throw new Error("unexpected global enumeration"); };
+  Object.defineProperty(env, "CSSTransition", {
+    configurable: true,
+    get() { calls.constructor += 1; throw new Error("unexpected transition inventory"); },
+  });
+  return {
+    dependencies: {
+      "react-dom": { flushSync() { calls.flush += 1; throw new Error("unexpected React sync flush"); } },
+    },
+    assertUntouched() { assert.deepEqual(calls, { inventory: 0, constructor: 0, flush: 0 }); },
+  };
+}
+
+test("none experiment keeps old capture, original notification and 520ms circle without enumeration, flush or universal freeze", async t => {
+  const view = fixture(t);
+  const { entries, supportCalls, matchCalls } = controlledTypedTransitions(view.env);
+  const circles = controlledAnimations(view.env);
+  const controls = noFreezeControls(view.env);
+  const theme = loadTheme(controls.dependencies);
+  theme.initTheme();
+  const probe = await view.probe(theme), root = view.env.document.documentElement;
+  await act(async () => theme.setThemePreferenceAnimated("dark", { x: 42, y: 84 }));
+  assert.equal(root.dataset.theme, "light", "the old native snapshot keeps the applied theme");
+  assert.equal(probe.button.dataset.resolved, "light");
+  await act(async () => entries[0].update());
+  assertTheme(view, theme, "dark", "dark", probe);
+  controls.assertUntouched();
+  assert.deepEqual(entries[0].addCalls, []);
+  assert.deepEqual(supportCalls, []);
+  assert.deepEqual(matchCalls, []);
+  assert.ok(root.classList.contains("ros-theme-transition"));
+  assert.ok(!root.classList.contains("ros-theme-freeze"));
+  await act(async () => entries[0].present());
+  assert.equal(circles.entries.length, 1);
+  assert.equal(circles.entries[0].options.duration, 520);
+  assert.equal(circles.entries[0].options.pseudoElement, "::view-transition-new(root)");
+  assert.equal(circles.entries[0].keyframes[0].clipPath, "circle(12px at 42px 84px)");
+  await act(async () => entries[0].finish());
+  assert.equal(root.className, "");
+  assert.equal(view.motionListeners.size, 0);
+  controls.assertUntouched();
+});
+
+test("none experiment preserves unsupported, throwing and reduced-motion fallback behavior", async t => {
+  for (const mode of ["absent", "throws", "reduced"]) {
+    await t.test(mode, async child => {
+      const view = fixture(child, { reduced: mode === "reduced" });
+      let starts = 0;
+      if (mode !== "absent") view.env.document.startViewTransition = () => {
+        starts += 1;
+        throw new Error("controlled native failure");
+      };
+      const controls = noFreezeControls(view.env);
+      const theme = loadTheme(controls.dependencies);
+      theme.initTheme();
+      const probe = await view.probe(theme), root = view.env.document.documentElement;
+      await act(async () => theme.setThemePreferenceAnimated("dark"));
+      assertTheme(view, theme, "dark", "dark", probe);
+      assert.equal(starts, mode === "throws" ? 1 : 0);
+      assert.ok(!root.classList.contains("ros-theme-transition"));
+      assert.ok(!root.classList.contains("ros-theme-freeze"));
+      if (mode === "reduced") {
+        assert.equal(root.className, "");
+        assert.equal(view.timers.length, 0);
+      } else {
+        assert.ok(root.classList.contains("ros-theme-fading"));
+        const timer = view.timers.find(timer => !timer.cancelled);
+        assert.equal(timer.delay, 260);
+        timer.run();
+        assert.equal(root.className, "");
+      }
+      controls.assertUntouched();
+    });
+  }
+});
+
+test("none experiment retains epoch ownership and cancels its current circle when reduced motion changes", async t => {
+  const view = fixture(t), entries = controlledTransitions(view.env);
+  const circles = controlledAnimations(view.env), controls = noFreezeControls(view.env);
+  const theme = loadTheme(controls.dependencies);
+  theme.initTheme();
+  const probe = await view.probe(theme), root = view.env.document.documentElement;
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => { entries[0].update(); entries[0].present(); });
+  assert.equal(circles.entries[0].cancelled, 0);
+  await act(async () => theme.setThemePreferenceAnimated("light"));
+  assert.equal(entries[0].skipped, 1);
+  assert.equal(circles.entries[0].cancelled, 1);
+  await act(async () => { entries[0].update(); entries[0].finish(); });
+  assert.equal(root.dataset.theme, "dark", "an obsolete native update cannot stamp its preference again");
+  await act(async () => { entries[1].update(); entries[1].present(); });
+  assertTheme(view, theme, "light", "light", probe);
+  assert.equal(circles.entries[1].options.duration, 520);
+  await act(async () => entries[0].finish());
+  assert.ok(root.classList.contains("ros-theme-transition"), "old finished cannot clear the current marker");
+  await act(async () => view.changeReduced(true));
+  assert.equal(entries[1].skipped, 1);
+  assert.equal(circles.entries[1].cancelled, 1);
+  assert.equal(root.className, "");
+  assert.equal(view.motionListeners.size, 0);
+  assertTheme(view, theme, "light", "light", probe);
+  controls.assertUntouched();
+});
+
+test("none experiment guards only the three glyph targets and leaves natural paint and opacity declarations intact", async t => {
+  const view = fixture(t, { componentCss: [
+    ".ros-theme-core { transition: transform 480ms linear; }",
+    ".ros-theme-mask-dot { transition: cx 480ms linear; }",
+    ".ros-theme-rays { transition: opacity 260ms linear; }",
+    ".unrelated-paint { transition: background-color 700ms linear; }",
+    ".unrelated-motion { transition: opacity 1100ms linear; }",
+  ].join("\n") });
+  const entries = controlledTransitions(view.env), controls = noFreezeControls(view.env);
+  const theme = loadTheme(controls.dependencies);
+  theme.initTheme();
+  const root = view.env.document.documentElement;
+  view.env.document.body.insertAdjacentHTML("beforeend", '<div class="ros-theme-core"></div><div class="ros-theme-mask-dot"></div><div class="ros-theme-rays"></div><div class="unrelated-paint"></div><div class="unrelated-motion"></div>');
+  const declarations = [
+    [".ros-theme-core", "transform 480ms linear"],
+    [".ros-theme-mask-dot", "cx 480ms linear"],
+    [".ros-theme-rays", "opacity 260ms linear"],
+    [".unrelated-paint", "background-color 700ms linear"],
+    [".unrelated-motion", "opacity 1100ms linear"],
+  ];
+  await act(async () => theme.setThemePreferenceAnimated("dark"));
+  await act(async () => entries[0].update());
+  for (const [selector, declaration] of declarations) {
+    const actual = view.env.getComputedStyle(root.querySelector(selector)).transition;
+    assert.equal(actual, selector.startsWith(".ros-theme-") ? "none" : declaration);
+  }
+  assert.ok(!root.classList.contains("ros-theme-freeze"));
+  await act(async () => entries[0].finish());
+  for (const [selector, declaration] of declarations)
+    assert.equal(view.env.getComputedStyle(root.querySelector(selector)).transition, declaration);
+  controls.assertUntouched();
+  // jsdom checks the declared guard, not interpolation or native snapshot pixels.
 });
