@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { flushSync } from "react-dom";
 
 /**
  * Tema claro/escuro (D3 do plano-apex-total).
@@ -220,49 +219,6 @@ function finishThemeChange(env: typeof window, state: ThemeTransitionState) {
   state.transition = undefined;
 }
 
-// Opt-in de diagnostico: o caminho padrao continua usando o freeze conhecido.
-const FINISH_THEME_EXPERIMENT = "data-ros-theme-freeze-experiment";
-const THEME_PAINT_TRANSITIONS = new Set([
-  "color", "background-color", "border-top-color", "border-right-color",
-  "border-bottom-color", "border-left-color", "outline-color", "box-shadow",
-  "text-shadow", "text-decoration-color", "column-rule-color", "filter",
-  "backdrop-filter", "fill", "stroke",
-]);
-
-/** A captura antiga ja ocorreu; nao enumerar antes do callback nativo. */
-function snapshotThemeCssTransitions(env: typeof window): Set<Animation> | null {
-  try {
-    if (env.document.documentElement.getAttribute(FINISH_THEME_EXPERIMENT) !== "finish" ||
-        typeof env.CSSTransition !== "function" ||
-        typeof env.document.getAnimations !== "function") return null;
-    const animations = env.document.getAnimations();
-    if (!Array.isArray(animations)) return null;
-    return new Set(animations.filter(animation => animation instanceof env.CSSTransition));
-  } catch { return null; }
-}
-
-/** Identidade nova nao prova origem tematica: experimento restrito a pintura. */
-function finishNewThemeCssTransitions(
-  env: typeof window,
-  state: ThemeTransitionState,
-  before: Set<Animation>,
-): boolean {
-  try {
-    const animations = env.document.getAnimations();
-    if (!Array.isArray(animations)) return false;
-    const fresh = animations.filter(animation =>
-      animation instanceof env.CSSTransition && !before.has(animation) &&
-      THEME_PAINT_TRANSITIONS.has(animation.transitionProperty),
-    );
-    for (const animation of fresh) {
-      // Efeitos e APIs podem reentrar. Um callback antigo nao toca o tema novo.
-      if (transitionStates.get(env)?.epoch !== state.epoch) return true;
-      animation.finish();
-    }
-    return true;
-  } catch { return false; }
-}
-
 function freezeThemeDescendants(env: typeof window) {
   // Somente no update pos-captura; finished e o dono da limpeza. O freeze
   // local nao registra nem ativa um seletor de tipo de transicao na raiz.
@@ -368,32 +324,14 @@ export function setThemePreferenceAnimated(
   const update = () => {
     if (applied || transitionStates.get(env)?.epoch !== state.epoch) return;
     applied = true;
-    // Apenas diagnostico: transicoes locais naturais, sem flush extra.
-    const naturalTransitions = snapshot &&
-      root.getAttribute("data-ros-theme-freeze-experiment") === "none";
-    const previousTransitions = snapshot && !naturalTransitions
-      ? snapshotThemeCssTransitions(env) : null;
-    if (transitionStates.get(env)?.epoch !== state.epoch) return;
-    // Sem opt-in/API, preservar a ordem e o freeze padrao. O marker tambem
-    // conserva a posse dos snapshots e bloqueia o aquecimento durante a troca.
-    if (snapshot) root.classList.add(THEME_TRANSITION_CLASS);
-    if (snapshot && !naturalTransitions && !previousTransitions)
+    // O marker conserva a posse dos snapshots e bloqueia o aquecimento.
+    // O freeze local entra somente depois da captura antiga, antes da estampa.
+    if (snapshot) {
+      root.classList.add(THEME_TRANSITION_CLASS);
       freezeThemeDescendants(env);
-    const apply = () => {
-      stamp(preference, env);
-      env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
-    };
-    if (!previousTransitions) {
-      apply();
-      return;
     }
-    // Garantir glyph/consumidores no novo tema antes de enumerar. flushSync
-    // pode executar trabalho React pendente: permanece restrito ao experimento.
-    flushSync(apply);
-    if (transitionStates.get(env)?.epoch !== state.epoch) return;
-    const completed = finishNewThemeCssTransitions(env, state, previousTransitions);
-    if (transitionStates.get(env)?.epoch !== state.epoch) return;
-    if (!completed) freezeThemeDescendants(env);
+    stamp(preference, env);
+    env.dispatchEvent(new env.CustomEvent(CHANGE_EVENT));
   };
   rememberPreference(preference, env);
 

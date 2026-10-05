@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import {
@@ -9,7 +8,7 @@ import {
 // AppShell, ThemeControlsScope and the theme hook are the real source. Only
 // operational dependencies and missing DOM APIs are controlled. This proves
 // state/render/focus behavior; jsdom does not prove native snapshots or latency.
-async function fixture(t, { blockedStorage = false, themeDependencies = {} } = {}) {
+async function fixture(t, { blockedStorage = false } = {}) {
   const dom = new JSDOM('<html><head><meta name="theme-color"></head><body></body></html>', {
     url: "https://mawall.test/app", pretendToBeVisual: true,
   });
@@ -52,7 +51,7 @@ async function fixture(t, { blockedStorage = false, themeDependencies = {} } = {
   for (const [key, value] of Object.entries(globals))
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
-  const theme = loadComponent("design-system/v2/theme.ts", themeDependencies);
+  const theme = loadComponent("design-system/v2/theme.ts");
   const { ThemeControlsScope } = loadComponent("components/layout/ThemeControlsScope.tsx", {
     "../../design-system/v2/theme": theme,
   });
@@ -164,93 +163,6 @@ test("theme notification updates controls without rendering the real shell or it
   assert.equal(toggle.getAttribute("aria-label"), "Mudar para tema claro");
   assert.ok(toggle.querySelector(".ros-theme-glyph.is-dark"));
   assert.equal(f.env.document.querySelector('meta[name="theme-color"]').content, "#171719");
-});
-
-test("finish opt-in commits the real ThemeControlsScope glyph before the second enumeration", async t => {
-  const f = await fixture(t), toggle = f.toggle(), operation = f.operation();
-  const root = f.env.document.documentElement;
-  root.setAttribute("data-ros-theme-freeze-experiment", "finish");
-  const style = f.env.document.createElement("style");
-  // The unchanged real stylesheet exercises the exact opt-in glyph rule against
-  // the real AppShell SVG. Native animation timing is separate.
-  const themeCss = readFileSync(new URL("../design-system/v2/theme-transition.css", import.meta.url), "utf8");
-  style.textContent = '.ros-theme-core { transition: transform 480ms linear; }\n' + themeCss;
-  f.env.document.head.append(style);
-  class PaintTransition {
-    transitionProperty = "background-color";
-    finishes = 0;
-    finish() { this.finishes += 1; }
-  }
-  Object.defineProperty(f.env, "CSSTransition", { configurable: true, value: PaintTransition });
-  const paint = new PaintTransition(), reads = [];
-  f.env.document.getAnimations = () => {
-    reads.push({
-      theme: root.dataset.theme,
-      darkGlyph: Boolean(toggle.querySelector(".ros-theme-glyph.is-dark")),
-      label: toggle.getAttribute("aria-label"),
-      coreTransition: f.env.getComputedStyle(toggle.querySelector(".ros-theme-core")).transition,
-    });
-    return root.dataset.theme === "dark" ? [paint] : [];
-  };
-  toggle.focus();
-  await click(toggle);
-  assert.deepEqual(reads, [], "old capture preparation does not enumerate styles");
-  const beforeUpdate = { ...f.renders };
-  await act(async () => f.transitions[0].update());
-  assert.deepEqual(reads, [
-    { theme: "light", darkGlyph: false, label: "Mudar para tema escuro", coreTransition: "transform 480ms linear" },
-    { theme: "dark", darkGlyph: true, label: "Mudar para tema claro", coreTransition: "none" },
-  ]);
-  assert.equal(paint.finishes, 1);
-  assert.deepEqual(f.renders, beforeUpdate);
-  assert.equal(f.toggle(), toggle);
-  assert.equal(f.operation(), operation);
-  assert.equal(operation.value, "retained operation");
-  assert.equal(f.env.document.activeElement, toggle);
-  assert.ok(!root.classList.contains("ros-theme-freeze"));
-  await act(async () => f.transitions[0].ready.resolve());
-  assert.equal(f.circles[0].options.duration, 520);
-  await act(async () => f.transitions[0].finished.resolve());
-  assert.ok(!root.classList.contains("ros-theme-transition"));
-  assert.equal(f.env.getComputedStyle(toggle.querySelector(".ros-theme-core")).transition, "transform 480ms linear");
-});
-
-test("none opt-in keeps the real ThemeControlsScope asynchronous and preserves focus, state and 520ms circle", async t => {
-  let flushes = 0, enumerations = 0;
-  const f = await fixture(t, {
-    themeDependencies: {
-      "react-dom": { flushSync() { flushes += 1; throw new Error("unexpected forced React commit"); } },
-    },
-  });
-  const toggle = f.toggle(), operation = f.operation(), root = f.env.document.documentElement;
-  root.setAttribute("data-ros-theme-freeze-experiment", "none");
-  f.env.document.getAnimations = () => { enumerations += 1; throw new Error("unexpected global enumeration"); };
-  toggle.focus();
-  await click(toggle);
-  assert.equal(root.dataset.theme, "light");
-  assert.equal(toggle.getAttribute("aria-label"), "Mudar para tema escuro");
-  const beforeUpdate = { ...f.renders };
-  await act(async () => {
-    f.transitions[0].update();
-    assert.equal(root.dataset.theme, "dark", "root stamp remains in the native callback");
-    assert.equal(toggle.getAttribute("aria-label"), "Mudar para tema escuro", "the hook is not forcibly flushed inside the native update");
-  });
-  await flush();
-  assert.equal(toggle.getAttribute("aria-label"), "Mudar para tema claro");
-  assert.ok(toggle.querySelector(".ros-theme-glyph.is-dark"));
-  assert.deepEqual(f.renders, beforeUpdate);
-  assert.equal(f.toggle(), toggle);
-  assert.equal(f.operation(), operation);
-  assert.equal(operation.value, "retained operation");
-  assert.equal(f.env.document.activeElement, toggle);
-  assert.ok(!root.classList.contains("ros-theme-freeze"));
-  await act(async () => f.transitions[0].ready.resolve());
-  assert.equal(f.circles[0].options.duration, 520);
-  assert.equal(f.circles[0].options.pseudoElement, "::view-transition-new(root)");
-  await act(async () => f.transitions[0].finished.resolve());
-  assert.ok(!root.classList.contains("ros-theme-transition"));
-  assert.equal(enumerations, 0);
-  assert.equal(flushes, 0);
 });
 
 test("toggle keeps the applied theme until old capture, then delegates the same origin and 520ms circle", async t => {
