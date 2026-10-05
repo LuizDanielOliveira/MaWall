@@ -1,9 +1,11 @@
 'use strict';
 
 // Windows shell integration: notification area icon, first-close notice,
-// taskbar jump list and the two command line arguments the app understands.
+// taskbar jump list and the explicit command line arguments the app understands.
 
 const DEVICES_ARGUMENT = '--mawall-open=devices';
+// Support: open a temporary copy without registering its path in the Windows Jump List.
+const NO_USER_TASKS_ARGUMENT = '--mawall-no-user-tasks';
 // Sent by the installer to a running MaWall before it replaces the files.
 const QUIT_ARGUMENT = '--mawall-quit=installer';
 const TRAY_NOTICE = Object.freeze({
@@ -20,6 +22,11 @@ function requestsDevices(argv) {
 /** Exact element equality only, like requestsDevices. */
 function requestsQuit(argv) {
   return Array.isArray(argv) && argv.some((argument) => argument === QUIT_ARGUMENT);
+}
+
+/** Skip only persistent task registration; lifecycle and window identity stay normal. */
+function requestsNoUserTasks(argv) {
+  return Array.isArray(argv) && argv.some((argument) => argument === NO_USER_TASKS_ARGUMENT);
 }
 
 function trayMenuTemplate({ onOpen, onDevices, onQuit }) {
@@ -68,4 +75,4 @@ function userTasks(executable) {
 }
 
 module.exports = { DEVICES_ARGUMENT, QUIT_ARGUMENT, TRAY_NOTICE, UNCERTAIN_BADGE_DESCRIPTION, requestsDevices,
-  requestsQuit, trayMenuTemplate, createTray, notifyStillRunning, userTasks };
+  requestsQuit, NO_USER_TASKS_ARGUMENT, requestsNoUserTasks, trayMenuTemplate, createTray, notifyStillRunning, userTasks };

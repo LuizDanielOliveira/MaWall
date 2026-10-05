@@ -427,6 +427,16 @@ AutoCloseWindow true
             ${Break}
           ${EndIf}
         ${Loop}
+        ; Consume the process result before display text reuses $R0.
+        ; If still running, keep the closing state and stop before replacing files.
+        ${If} $R0 == 0
+          ${If} ${Silent}
+            SetErrorLevel 2
+            Quit
+          ${EndIf}
+          MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "O MaWall ainda está aberto.$\r$\n$\r$\nEle pode estar esperando uma resposta sua, como uma impressão em andamento. Confira a janela do MaWall e clique em Repetir. Nada foi alterado." IDRETRY mawall_running_check
+          Quit
+        ${EndIf}
         ${If} $mawallMode == "update"
           StrCpy $R0 "Atualizando o MaWall"
           StrCpy $R1 "Substituindo a versão $mawallPrevious"
@@ -436,14 +446,6 @@ AutoCloseWindow true
         ${EndIf}
         StrCpy $R2 ""
         Call mawallSetText
-        ${If} $R0 == 0
-          ${If} ${Silent}
-            SetErrorLevel 2
-            Quit
-          ${EndIf}
-          MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "O MaWall ainda está aberto.$\r$\n$\r$\nEle pode estar esperando uma resposta sua, como uma impressão em andamento. Confira a janela do MaWall e clique em Repetir. Nada foi alterado." IDRETRY mawall_running_check
-          Quit
-        ${EndIf}
       ${Else}
         ${If} ${Silent}
           SetErrorLevel 2
