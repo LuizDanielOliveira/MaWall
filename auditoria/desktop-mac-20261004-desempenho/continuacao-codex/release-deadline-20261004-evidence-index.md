@@ -15,6 +15,8 @@ Release MaWall #418: merge 8ccb11950948ded585c6463a39f7394ba26ed386, árvore igu
 - `site-beta5-beta6-live-run1.json`: site em produção às 21:12 BRT, manifesto exato HTTP 200, página 200, três redirects 307 reais e raiz do vigia 404. Deploy Vercel Production 6848662155 success às 21:11:11 BRT (00:11:11 UTC), SHA 7982bfb, descrição “Deployment has completed”.
 - `watchdog-roster-8ccb1195.txt`: scriptcanônico prova expectativasAPI/web/menuD706 para globalrelease8ccb.
 
+- `production-watch-final-2117.md`: nova leitura dos sete serviços e readiness às 21:17, todos saudáveis, com Actions ainda desativadas. Canário recebido continua anterior ao merge; pós-release não certificado.
+
 ## Limites reais
 
 Windows loading não certificado; NSIS instalado no Windows/registro não foi testado. Mac beta.6 recompila código já presente em beta.5, não adiciona otimização da web. Mac físico/Gatekeeper/Brave/Radeon/impressão/cartão não testados. Rodada3 ainda reprovada nos budgets de tema e latência de navegação, conforme documento decontinuação. Dadosraw e tracesGB permanecem locais; não se descartaram FAILs nem se repinaram baselines.
