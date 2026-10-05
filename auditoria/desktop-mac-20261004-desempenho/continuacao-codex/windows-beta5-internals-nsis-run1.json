@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "pass": true,
+  "platform": "windows",
+  "sourceSha": "5a71fb0bab641f0a481c805e8237e1ab880e0cbe",
+  "version": "0.1.0-beta.5",
+  "verifiedAt": "2026-10-04T23:22:20.915539+00:00",
+  "artifacts": {
+    "exe": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\win-unpacked\\MaWall.exe",
+    "exeSha256": "31cadaea5bbbe7271e632c0c9ce484b520987015504a262c482ecb6c32c5c8d1",
+    "asarSha256": "d39ad119fe32213adbd5309e8242c700d7589f095ffb6a8f577f7f5b7a84ff3d",
+    "asar": {
+      "version": "0.1.0-beta.5",
+      "sourceSha256": {
+        "src/main.cjs": "b28ed4767fb4776489ff711076dc9b80ca6f9a55cb6669f9b3b95f3b88db5ec6",
+        "src/quit-guard.cjs": "8d74db59c3b4a516084386decd5c5703a890a2e61feb6a60070c393c023aaacb"
+      },
+      "headerSha256": "9fa7dc22be8cfa99a6e81408f087ab4f236ca75476763d6ac6385bc13ba65c66"
+    },
+    "peArchitecture": "x64",
+    "installer": {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "name": "MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "bytes": 120374279,
+      "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6",
+      "payloadVerified": true,
+      "payload": {
+        "exeSha256": "31cadaea5bbbe7271e632c0c9ce484b520987015504a262c482ecb6c32c5c8d1",
+        "asarSha256": "d39ad119fe32213adbd5309e8242c700d7589f095ffb6a8f577f7f5b7a84ff3d",
+        "matchesUnpacked": true,
+        "extractionReceipt": {
+          "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\nsis-payload-results\\20261004-202216-fd28498d94e54d83929d8ece6c1959d9\\nsis-extraction-receipt.json",
+          "sha256": "f5764c3f38c9edffe52dec7656d6e2ad3db12aacd118ca75ad2405d058e3dcbc"
+        },
+        "embeddedArchive": {
+          "name": "app-64.7z",
+          "bytes": 119801440,
+          "sha256": "9161d6a3672383a690a58b524e040628aadd50f5ee69d2dffa267577c733b8d6",
+          "embeddedSpan": {
+            "kind": "embedded-7z",
+            "offset": 206466,
+            "physicalSize": 119801440,
+            "tailSize": 366373,
+            "installerBytes": 120374279
+          }
+        }
+      }
+    }
+  },
+  "limits": [
+    "Read-only artifact/source proof; no app launch, UI performance, installation, physical printing or Gatekeeper certification.",
+    "Mach-O signatures/fuses/resources are checked by the canonical Mac builder, not recalculated here."
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "startedAt": "2026-10-05T00:12:02.125Z",
+  "siteSha": "7982bfb078e2ee8e53be9e493fe5296ba1f63c1d",
+  "complete": true,
+  "checks": [
+    {
+      "path": "/baixar.json",
+      "at": "2026-10-05T00:12:02.635Z",
+      "status": 200,
+      "sha256": "1dc057dfd43a48743d6bd60101660562b9cc6aa72db755556b503e80a143d622",
+      "windows": "0.1.0-beta.5",
+      "macos": "0.1.0-beta.6",
+      "exactManifest": true
+    },
+    {
+      "path": "/baixar",
+      "at": "2026-10-05T00:12:02.789Z",
+      "status": 200,
+      "labels": true
+    },
+    {
+      "path": "/baixar/windows",
+      "at": "2026-10-05T00:12:02.799Z",
+      "status": 307,
+      "location": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+      "expected": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe"
+    },
+    {
+      "path": "/baixar/mac/apple",
+      "at": "2026-10-05T00:12:02.989Z",
+      "status": 307,
+      "location": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "expected": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip"
+    },
+    {
+      "path": "/baixar/mac/intel",
+      "at": "2026-10-05T00:12:03.152Z",
+      "status": 307,
+      "location": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+      "expected": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip"
+    },
+    {
+      "path": "watchdog-root",
+      "at": "2026-10-05T00:12:03.312Z",
+      "status": 404
+    }
+  ],
+  "finishedAt": "2026-10-05T00:12:03.312Z"
+}

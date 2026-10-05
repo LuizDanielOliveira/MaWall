@@ -1,0 +1,277 @@
+{
+  "schema": 1,
+  "startedAt": "2026-10-05T00:07:30.147Z",
+  "platform": "macos",
+  "version": "0.1.0-beta.6",
+  "account": "c72d80076f4b5980b3c3d3d0b55b0acc",
+  "bucket": "mawall-downloads",
+  "publicBase": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev",
+  "writer": "root",
+  "node": "v22.23.3",
+  "wranglerVersion": "4.131.1",
+  "wranglerEntry": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\services\\external-watchdog\\node_modules\\wrangler\\wrangler-dist\\cli.js",
+  "sourcePackageSha256": "2bd7dd1830b1fd21c42a81ed4fa56c0359ca6d8c4031da561bb2060fded1e1cc",
+  "complete": true,
+  "immutableCreationAtomic": false,
+  "files": [
+    {
+      "arch": "arm64",
+      "name": "MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "bytes": 130114438,
+      "sha256": "90ffe771e69af1f2a02b41e66f21cd8b3ab76d250966ef29e28f1a05f5433900",
+      "mtimeMs": 1791158803552.2712,
+      "publicProof": {
+        "bytes": 130114438,
+        "sha256": "90ffe771e69af1f2a02b41e66f21cd8b3ab76d250966ef29e28f1a05f5433900",
+        "http": 200,
+        "verifiedAt": "2026-10-05T00:07:47.920Z"
+      },
+      "reused": false,
+      "recoveryEvidence": {
+        "authenticatedKey": {
+          "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-USrB1S",
+          "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-USrB1S\\object-probe.bin",
+          "bytes": 0,
+          "exitCode": 1,
+          "signal": null,
+          "redactedCliLog": {
+            "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-37412-95966869-d5d2-418f-aae1-11a045bde071.json",
+            "sha256": "a368cb8ae307e552327a299f66d3b1260ac76ba7b296857f9da855cc11f472b0"
+          },
+          "retainedOwnedProbe": true,
+          "stdoutIsNotObjectProof": true,
+          "exists": false,
+          "knownKeyNotFound": true
+        },
+        "fullPublicProof": {
+          "bytes": 130114438,
+          "sha256": "90ffe771e69af1f2a02b41e66f21cd8b3ab76d250966ef29e28f1a05f5433900",
+          "http": 200,
+          "verifiedAt": "2026-10-05T00:07:47.920Z"
+        },
+        "localAfter": {
+          "bytes": 130114438,
+          "sha256": "90ffe771e69af1f2a02b41e66f21cd8b3ab76d250966ef29e28f1a05f5433900"
+        }
+      }
+    },
+    {
+      "arch": "x64",
+      "name": "MaWall-0.1.0-beta.6-macos-x64.zip",
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\desktop\\dist\\MaWall-0.1.0-beta.6-macos-x64.zip",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+      "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+      "bytes": 135723866,
+      "sha256": "bd970462ce06ae6eaeecbd90bec4cc9217c14f827b1e56f6253b93112051fad0",
+      "mtimeMs": 1791158823193.3652,
+      "publicProof": {
+        "bytes": 135723866,
+        "sha256": "bd970462ce06ae6eaeecbd90bec4cc9217c14f827b1e56f6253b93112051fad0",
+        "http": 200,
+        "verifiedAt": "2026-10-05T00:08:03.772Z"
+      },
+      "reused": false,
+      "recoveryEvidence": {
+        "authenticatedKey": {
+          "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-EB3MgV",
+          "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-EB3MgV\\object-probe.bin",
+          "bytes": 0,
+          "exitCode": 1,
+          "signal": null,
+          "redactedCliLog": {
+            "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-37412-352bbe45-1bb2-481d-8893-ef3fa27e8bc6.json",
+            "sha256": "18a951d1c3c955b6977771cdc3f82e33a9004f6f1a40ba31764c69fd4cd58c89"
+          },
+          "retainedOwnedProbe": true,
+          "stdoutIsNotObjectProof": true,
+          "exists": false,
+          "knownKeyNotFound": true
+        },
+        "fullPublicProof": {
+          "bytes": 135723866,
+          "sha256": "bd970462ce06ae6eaeecbd90bec4cc9217c14f827b1e56f6253b93112051fad0",
+          "http": 200,
+          "verifiedAt": "2026-10-05T00:08:03.772Z"
+        },
+        "localAfter": {
+          "bytes": 135723866,
+          "sha256": "bd970462ce06ae6eaeecbd90bec4cc9217c14f827b1e56f6253b93112051fad0"
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "phase": "local-artifact-source-exit-proofs-bound",
+      "at": "2026-10-05T00:07:30.725Z",
+      "sourceSha": "9c172354daf768d84479cbafa47c3f0c9e22308f",
+      "internalsSha256": "3c8bccb521812c1f9c4c01f9444dc71ed675411959840acd75c4a6a0a41c1ea5"
+    },
+    {
+      "phase": "oauth-identity-confirmed",
+      "at": "2026-10-05T00:07:33.901Z",
+      "account": "c72d80076f4b5980b3c3d3d0b55b0acc",
+      "authType": "OAuth Token"
+    },
+    {
+      "phase": "authenticated-file-get-observed",
+      "at": "2026-10-05T00:07:35.970Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-USrB1S",
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-USrB1S\\object-probe.bin",
+      "bytes": 0,
+      "exitCode": 1,
+      "signal": null,
+      "redactedCliLog": {
+        "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-37412-95966869-d5d2-418f-aae1-11a045bde071.json",
+        "sha256": "a368cb8ae307e552327a299f66d3b1260ac76ba7b296857f9da855cc11f472b0"
+      },
+      "retainedOwnedProbe": true,
+      "stdoutIsNotObjectProof": true,
+      "fileExists": true,
+      "timedOut": false
+    },
+    {
+      "phase": "authenticated-key-absent",
+      "at": "2026-10-05T00:07:35.971Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-USrB1S",
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-USrB1S\\object-probe.bin",
+      "bytes": 0,
+      "exitCode": 1,
+      "signal": null,
+      "redactedCliLog": {
+        "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-37412-95966869-d5d2-418f-aae1-11a045bde071.json",
+        "sha256": "a368cb8ae307e552327a299f66d3b1260ac76ba7b296857f9da855cc11f472b0"
+      },
+      "retainedOwnedProbe": true,
+      "stdoutIsNotObjectProof": true,
+      "exists": false,
+      "knownKeyNotFound": true
+    },
+    {
+      "phase": "put-completed",
+      "at": "2026-10-05T00:07:44.862Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "exitCode": 0
+    },
+    {
+      "phase": "full-public-artifact-verified",
+      "at": "2026-10-05T00:07:48.065Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+      "bytes": 130114438,
+      "sha256": "90ffe771e69af1f2a02b41e66f21cd8b3ab76d250966ef29e28f1a05f5433900"
+    },
+    {
+      "phase": "authenticated-file-get-observed",
+      "at": "2026-10-05T00:07:49.749Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+      "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-EB3MgV",
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-EB3MgV\\object-probe.bin",
+      "bytes": 0,
+      "exitCode": 1,
+      "signal": null,
+      "redactedCliLog": {
+        "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-37412-352bbe45-1bb2-481d-8893-ef3fa27e8bc6.json",
+        "sha256": "18a951d1c3c955b6977771cdc3f82e33a9004f6f1a40ba31764c69fd4cd58c89"
+      },
+      "retainedOwnedProbe": true,
+      "stdoutIsNotObjectProof": true,
+      "fileExists": true,
+      "timedOut": false
+    },
+    {
+      "phase": "authenticated-key-absent",
+      "at": "2026-10-05T00:07:49.750Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+      "directory": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-EB3MgV",
+      "path": "C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-r2-presence-EB3MgV\\object-probe.bin",
+      "bytes": 0,
+      "exitCode": 1,
+      "signal": null,
+      "redactedCliLog": {
+        "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\r2-presence-cli-37412-352bbe45-1bb2-481d-8893-ef3fa27e8bc6.json",
+        "sha256": "18a951d1c3c955b6977771cdc3f82e33a9004f6f1a40ba31764c69fd4cd58c89"
+      },
+      "retainedOwnedProbe": true,
+      "stdoutIsNotObjectProof": true,
+      "exists": false,
+      "knownKeyNotFound": true
+    },
+    {
+      "phase": "put-completed",
+      "at": "2026-10-05T00:08:00.563Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+      "exitCode": 0
+    },
+    {
+      "phase": "full-public-artifact-verified",
+      "at": "2026-10-05T00:08:03.918Z",
+      "key": "macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+      "bytes": 135723866,
+      "sha256": "bd970462ce06ae6eaeecbd90bec4cc9217c14f827b1e56f6253b93112051fad0"
+    },
+    {
+      "phase": "manifest-schema-validated-after-all-artifacts",
+      "at": "2026-10-05T00:08:04.103Z"
+    },
+    {
+      "phase": "put-completed",
+      "at": "2026-10-05T00:08:06.189Z",
+      "key": "macos/latest.json",
+      "exitCode": 0
+    }
+  ],
+  "limitation": "Single coordinated writer with immediate authenticated GET absence; Wrangler PUT has no If-None-Match. No signing/notarization/hardware certification.",
+  "sourceSha": "9c172354daf768d84479cbafa47c3f0c9e22308f",
+  "sourceCjsSha256": {
+    "src/main.cjs": "b28ed4767fb4776489ff711076dc9b80ca6f9a55cb6669f9b3b95f3b88db5ec6",
+    "src/quit-guard.cjs": "8d74db59c3b4a516084386decd5c5703a890a2e61feb6a60070c393c023aaacb"
+  },
+  "internalsEvidence": {
+    "role": "artifact-internals",
+    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\desktop-release-results\\macos-20261004-210602-03841ec59ccf4330a18220d59a6daa53\\artifact-internals.json",
+    "sha256": "3c8bccb521812c1f9c4c01f9444dc71ed675411959840acd75c4a6a0a41c1ea5"
+  },
+  "macBuildSha256": "2546eca5462ae2ceb638d25f374b1dfc4b5e4c3323a53074a0a3b8f480ce0b1f",
+  "macReleaseSha256": "3d78876f6ea5083e35512b8d4fc3796ba7d391576f4002bd5f053ce8472c8493",
+  "manifest": {
+    "key": "macos/latest.json",
+    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\desktop-mac-20261004-desempenho\\continuacao-codex\\published-macos-0.1.0-beta.6-2026-10-05T00-07-30-147Z-37412.json",
+    "sha256": "96f2e902cb8341e2b2792778458f3f302acae092f81cd0024e8ba62947314eca",
+    "bytes": 833,
+    "value": {
+      "schema": 1,
+      "platform": "macos",
+      "channel": "piloto",
+      "version": "0.1.0-beta.6",
+      "builtAt": "2026-10-05T00:06:25.590Z",
+      "publishedAt": "2026-10-05T00:08:04.079Z",
+      "signed": false,
+      "adhoc": true,
+      "minimumSystemVersion": "13.0",
+      "arm64": {
+        "name": "MaWall-0.1.0-beta.6-macos-arm64.zip",
+        "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-arm64.zip",
+        "bytes": 130114438,
+        "sha256": "90ffe771e69af1f2a02b41e66f21cd8b3ab76d250966ef29e28f1a05f5433900"
+      },
+      "x64": {
+        "name": "MaWall-0.1.0-beta.6-macos-x64.zip",
+        "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/macos/0.1.0-beta.6/MaWall-0.1.0-beta.6-macos-x64.zip",
+        "bytes": 135723866,
+        "sha256": "bd970462ce06ae6eaeecbd90bec4cc9217c14f827b1e56f6253b93112051fad0"
+      }
+    },
+    "publicProof": {
+      "bytes": 833,
+      "sha256": "96f2e902cb8341e2b2792778458f3f302acae092f81cd0024e8ba62947314eca",
+      "http": 200,
+      "verifiedAt": "2026-10-05T00:08:06.557Z"
+    }
+  },
+  "finishedAt": "2026-10-05T00:08:06.557Z"
+}

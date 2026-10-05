@@ -1,0 +1,51 @@
+diff --git a/restaurant-os/apps/web/src/features/shell/operations-shell-v2.css b/restaurant-os/apps/web/src/features/shell/operations-shell-v2.css
+--- a/restaurant-os/apps/web/src/features/shell/operations-shell-v2.css
++++ b/restaurant-os/apps/web/src/features/shell/operations-shell-v2.css
+@@ -2892,3 +2892,46 @@
+   content: none;
+   animation: none;
+ }
++
++
++/*
++ * EXPERIMENTO LOCAL OPT-IN: nao aprovado para producao.
++ * Aplicar somente em MaWall-perf3 depois de autorizacao e medir os budgets
++ * originais. Sem atributo no html, as regras existentes ficam intactas.
++ * O modo geometry-control isola a mudanca de containing block/padding;
++ * opacity isola a revelacao por opacity; opacity-pointer mede tambem a
++ * propriedade herdada pointer-events. Nenhum modo desliga as guardas React.
++ */
++@supports (content-visibility: hidden) {
++  html[data-ros-kept-visibility-experiment="geometry-control"] .ros-operations-shell .app-content,
++  html[data-ros-kept-visibility-experiment="opacity"] .ros-operations-shell .app-content,
++  html[data-ros-kept-visibility-experiment="opacity-pointer"] .ros-operations-shell .app-content {
++    position: relative;
++  }
++
++  html[data-ros-kept-visibility-experiment="geometry-control"] .ros-operations-shell .app-section-swap[data-section-kept="hidden"],
++  html[data-ros-kept-visibility-experiment="opacity"] .ros-operations-shell .app-section-swap[data-section-kept="hidden"],
++  html[data-ros-kept-visibility-experiment="opacity-pointer"] .ros-operations-shell .app-section-swap[data-section-kept="hidden"] {
++    /*
++     * O parent vira containing block. Copiar seu padding real pretende
++     * conservar a largura interna da tela ativa em todos os breakpoints.
++     * Nao mudar block-size: 0 para auto: telas longas ocultas podem aumentar
++     * o scroll overflow. A caixa usada tem no minimo os paddings, nao zero.
++     * Validar geometry/canvas nativos; esta regra nao os comprova.
++     */
++    padding: inherit;
++    box-sizing: border-box;
++    overflow: clip;
++  }
++
++  html[data-ros-kept-visibility-experiment="opacity"] .ros-operations-shell .app-section-swap[data-section-kept="hidden"],
++  html[data-ros-kept-visibility-experiment="opacity-pointer"] .ros-operations-shell .app-section-swap[data-section-kept="hidden"] {
++    content-visibility: visible;
++    opacity: 0;
++  }
++
++  html[data-ros-kept-visibility-experiment="opacity-pointer"] .ros-operations-shell .app-section-swap[data-section-kept="hidden"] {
++    /* Herdado: este custo faz parte da variante, nunca presumir melhoria. */
++    pointer-events: none;
++  }
++}
+

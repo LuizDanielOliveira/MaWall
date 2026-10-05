@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "platform": "windows-x64",
+  "channel": "piloto",
+  "version": "0.1.0-beta.5",
+  "publishedAt": "2026-10-04T23:27:01.873Z",
+  "signed": false,
+  "file": {
+    "name": "MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+    "url": "https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev/windows/0.1.0-beta.5/MaWall-0.1.0-beta.5-windows-x64-setup.exe",
+    "bytes": 120374279,
+    "sha256": "cb4fe66df54d3840209d45103298ca7ea89a7806195abcc69a787b3ceb0378a6"
+  }
+}
