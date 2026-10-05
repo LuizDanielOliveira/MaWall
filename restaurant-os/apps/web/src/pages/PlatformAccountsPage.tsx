@@ -60,6 +60,7 @@ import {
 } from "../lib/api";
 import { config } from "../lib/config";
 import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
+import { platformReadPresentation } from "../lib/platform-read-presentation";
 import { platformOverviewVerdict } from "../lib/platform-overview-verdict";
 import { createThroughputSparklinePainter } from "../lib/platform-sparkline";
 import { isPlatformConsoleAllowed } from "../lib/section-access";
@@ -490,6 +491,10 @@ export function PlatformAccountsPage() {
     refetchInterval: 30_000,
   });
 
+  const tenantsRead = platformReadPresentation(tenantsQuery);
+  const overviewRead = platformReadPresentation(overviewQuery);
+  const deadLetterRead = platformReadPresentation(deadLetterQuery);
+
   const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
 
   /**
@@ -553,7 +558,7 @@ export function PlatformAccountsPage() {
    * carteira de clientes — hoje o contador do cabecalho, que sem ele estampa
    * "0 contas" para uma leitura que nunca chegou.
    */
-  const tenantsUnknown = tenantsQuery.isError || tenantsQuery.isLoading;
+  const tenantsUnknown = tenantsRead.failed || tenantsRead.loading;
 
   // --- estado mutavel da animacao (refs p/ nao re-renderizar a cada batida) ---
   /**
@@ -1614,11 +1619,11 @@ export function PlatformAccountsPage() {
   // inventory or disabled cleanup cannot support a global "all clear".
   const dlq = deadLetterQuery.data;
   const deadLetterCount = dlq?.awaitingHumanGroups ?? 0;
-  const readFailed = overviewQuery.isError || tenantsQuery.isError || deadLetterQuery.isError;
+  const readFailed = overviewRead.failed || tenantsRead.failed || deadLetterRead.failed;
   const readPending =
-    overviewQuery.isLoading ||
-    tenantsQuery.isLoading ||
-    deadLetterQuery.isLoading;
+    overviewRead.loading ||
+    tenantsRead.loading ||
+    deadLetterRead.loading;
   const verdict = platformOverviewVerdict({
     commercialAttention: attentionCount,
     readFailed,
@@ -1748,7 +1753,7 @@ export function PlatformAccountsPage() {
         </section>
 
         {/* KPI STRIP */}
-        <section className="pc-kpis" aria-busy={overviewQuery.isLoading}>
+        <section className="pc-kpis" aria-busy={overviewRead.loading}>
           {/*
             `MetricCard` do Design System no lugar da copia manual do markup
             `ds-metric`: era a mesma estrutura reescrita seis vezes, e qualquer
@@ -1762,7 +1767,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.clients")}
             icon={<Building2 size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.tenants)}
               </KpiValue>
             }
@@ -1772,7 +1777,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.users")}
             icon={<Users size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.users)}
               </KpiValue>
             }
@@ -1782,7 +1787,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.branches")}
             icon={<GitBranch size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.branches)}
               </KpiValue>
             }
@@ -1792,7 +1797,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.openSessions")}
             icon={<Activity size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.openSessions)}
               </KpiValue>
             }
@@ -1802,7 +1807,7 @@ export function PlatformAccountsPage() {
             label={t("platformPage.accounts.kpis.openRegisters")}
             icon={<CreditCard size={15} />}
             value={
-              <KpiValue loading={overviewQuery.isLoading}>
+              <KpiValue loading={overviewRead.loading}>
                 {dash(ov?.openRegisters)}
               </KpiValue>
             }
@@ -1836,7 +1841,7 @@ export function PlatformAccountsPage() {
           `aria-busy` na faixa e nenhuma faixa de erro; falhou = esta faixa,
           com o motivo do servidor e uma saida.
         */}
-        {overviewQuery.isError && (
+        {overviewRead.failed && (
           <div className="pc-kpis-error" role="alert">
             <strong>{t("platformPage.accounts.errors.overviewLoad")}</strong>
             {overviewQuery.error instanceof Error && (
@@ -1889,7 +1894,7 @@ export function PlatformAccountsPage() {
               </span>
             </div>
             <div className="pc-clients-list">
-              {tenantsQuery.isLoading ? (
+              {tenantsRead.loading ? (
                 /*
                   Tres linhas de esqueleto no lugar da palavra "Carregando".
                   A palavra nao dizia quantos clientes viriam nem onde eles
@@ -1901,7 +1906,7 @@ export function PlatformAccountsPage() {
                   <Skeleton height={64} radius={14} />
                   <Skeleton height={64} radius={14} />
                 </div>
-              ) : tenantsQuery.isError ? (
+              ) : tenantsRead.failed ? (
                 // Antes esta falha caia direto no EmptyState: a plataforma
                 // afirmava "nenhuma conta ainda" com clientes reais em
                 // producao. Falha de leitura nunca e ausencia de dado.
@@ -2059,7 +2064,7 @@ export function PlatformAccountsPage() {
           <h2 className="ros-sr-only" id="pc-action-zone-title">
             {t("platformPage.accounts.queue.sectionTitle")}
           </h2>
-          {deadLetterQuery.isError ? (
+          {deadLetterRead.failed ? (
             <div className="pc-clients-error" role="alert">
               <strong>{t("platformPage.accounts.queue.readFailed")}</strong>
               {deadLetterQuery.error instanceof Error && (
@@ -2072,7 +2077,7 @@ export function PlatformAccountsPage() {
                 {t("common.retry")}
               </button>
             </div>
-          ) : deadLetterQuery.isLoading ? (
+          ) : deadLetterRead.loading ? (
             <Skeleton height={44} radius={14} />
           ) : dlq && dlq.awaitingHumanGroups === 0 && dlq.scanExhausted ? (
             /*

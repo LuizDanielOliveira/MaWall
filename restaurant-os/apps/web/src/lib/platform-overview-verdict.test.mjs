@@ -88,8 +88,11 @@ test("the page uses the verdict and includes the dead-letter query error", () =>
   );
   assert.match(
     source,
-    /overviewQuery\.isError\s*\|\|\s*tenantsQuery\.isError\s*\|\|\s*deadLetterQuery\.isError/,
+    /overviewRead\.failed\s*\|\|\s*tenantsRead\.failed\s*\|\|\s*deadLetterRead\.failed/,
   );
+  for (const name of ["overview", "tenants", "deadLetter"]) {
+    assert.match(source, new RegExp(`const ${name}Read = platformReadPresentation\\(${name}Query\\);`));
+  }
   assert.match(source, /const verdict = platformOverviewVerdict\(/);
   assert.match(source, /verdict\.key === "calm"/);
 });
