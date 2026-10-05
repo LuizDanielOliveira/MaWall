@@ -926,6 +926,69 @@ test('after a failed retry the unavailable page is loaded again and can read whe
   await assert.rejects(status(), /não autorizada/);
 });
 
+for (const platform of ['win32', 'darwin']) test(`${platform}: the failed document finishing before the local fallback cannot erase failure facts`, async (t) => {
+  const { appView, ipc, lastState, bootView } = await boot(t, { platform, holdApp: (contents) => {
+    contents.failing = (url) => url === APP_URL;
+    contents.holding = (url) => url === UNAVAILABLE_URL;
+  } });
+  const app = appView.webContents;
+  const status = () => ipc.get('mawall:unavailable:status')(eventFor(app)).then(plain);
+  const fail = () => app.emit('did-fail-load', {}, -106, 'ERR_INTERNET_DISCONNECTED', APP_URL, true);
+  const finishErrorDocument = () => {
+    // Measured native order: failed HTTPS document -> error-page load event -> local-page load event.
+    // Electron still reports the original requested URL before the delayed fallback commits.
+    assert.equal(app.getURL(), APP_URL);
+    app.emit('did-finish-load');
+    assert.equal(lastState().connection, 'unavailable', 'the error document cannot announce a ready panel');
+  };
+  finishErrorDocument();
+  assert.equal(bootView.webContents.destroyed, false, 'opening cover remains until the local page is ready');
+  app.emit('did-start-navigation', { url: APP_URL, isMainFrame: true, isSameDocument: true });
+  app.emit('did-start-navigation', { url: APP_URL, isMainFrame: false, isSameDocument: false });
+  fail(); // duplicate report for the same opening attempt
+  finishErrorDocument();
+  app.release();
+  await settle();
+  assert.equal(app.getURL(), UNAVAILABLE_URL);
+  assert.equal(bootView.webContents.destroyed, true, 'the real fallback finish still removes the cover');
+  const first = await status();
+  assert.equal(first.reason, 'load-failed');
+  assert.equal(first.failedAttempts, 1);
+  assert.equal(typeof first.lastFailedAt, 'number');
+
+  // Retry immediately after the fallback is available; the retry is counted once
+  // even when both the native failure event and loadURL rejection report it.
+  const retry = ipc.get('mawall:retry')(eventFor(app)).catch((error) => error);
+  await settle();
+  fail();
+  finishErrorDocument();
+  app.release();
+  await retry;
+  await settle();
+  const second = await status();
+  assert.equal(second.failedAttempts, 2);
+  assert.ok(second.lastFailedAt >= first.lastFailedAt);
+
+  app.failing = null;
+  app.holding = null;
+  await ipc.get('mawall:retry')(eventFor(app));
+  assert.equal(app.getURL(), APP_URL);
+  assert.equal(lastState().connection, 'ready', 'a successful panel load still clears the unavailable state');
+
+  // A later external reload has no loadApp attempt token. It starts a fresh
+  // count after recovery, and duplicate native reports still count only once.
+  app.failing = (url) => url === APP_URL;
+  app.holding = (url) => url === UNAVAILABLE_URL;
+  await app.loadURL(APP_URL).catch(() => {});
+  fail();
+  finishErrorDocument();
+  app.release();
+  await settle();
+  const next = await status();
+  assert.equal(next.failedAttempts, 1, 'successful recovery reset the prior count');
+  assert.ok(next.lastFailedAt >= second.lastFailedAt);
+});
+
 test('a stopped panel is reported as stopped, not as a network problem, until it reopens', async (t) => {
   const { appView, ipc, chromeView, lastState } = await boot(t);
   const app = appView.webContents;
@@ -1625,3 +1688,73 @@ test('last-resort quit guard: nothing changes while working; once leaving is dec
   assert.equal(mac.app.quitted, true);
   assert.deepEqual([mac.processEvents.listenerCount('uncaughtException'), mac.processEvents.listenerCount('unhandledRejection')], [1, 1]);
 });
+
+
+test('--mawall-no-user-tasks skips only Jump List registration; defaults and malformed flags retain it', async (t) => {
+  const { NO_USER_TASKS_ARGUMENT, requestsNoUserTasks, userTasks } = require('../src/tray.cjs');
+  assert.equal(NO_USER_TASKS_ARGUMENT, '--mawall-no-user-tasks');
+  assert.equal(requestsNoUserTasks(['MaWall.exe', NO_USER_TASKS_ARGUMENT]), true);
+  const malformed = ['--mawall-no-user-tasks=1', '--mawall-no-user-tasks ', '--mawall-no-user-task',
+    '--MAWALL-NO-USER-TASKS', '-mawall-no-user-tasks', 'x--mawall-no-user-tasks', '--mawall-no-user-tasks\0'];
+  for (const argv of [undefined, null, NO_USER_TASKS_ARGUMENT, [], ...malformed.map(value => [value])]) {
+    assert.equal(requestsNoUserTasks(argv), false);
+  }
+  for (const [name, args, skip] of [['default', [], false], ['malformed', malformed, false], ['opt-out', [NO_USER_TASKS_ARGUMENT], true]]) {
+    const context = await boot(t, { argv: ['C:\\MaWall\\MaWall.exe', ...args] });
+    assert.equal(context.app.isPackaged, true, `${name}: no development-mode substitution`);
+    assert.deepEqual(context.app.tasks, skip ? null : userTasks('C:\\MaWall\\MaWall.exe'), name);
+    assert.deepEqual(context.app.userModelIds, ['com.mawall.desktop'], `${name}: process identity unchanged`);
+    assert.equal(context.main.visible, true, name);
+    assert.equal(context.trays.length, 1, `${name}: the real tray remains available`);
+    assert.equal(context.notifications.length, 0, `${name}: start does not create a notification`);
+    assert.equal(context.appView.webContents.getURL(), APP_URL, `${name}: same real application navigation`);
+    assert.deepEqual([...context.sessions.keys()].sort(), ['persist:mawall', 'persist:mawall-local']);
+    await assert.rejects(context.ipc.get('mawall:chrome:state')(eventFor(context.appView.webContents)), /não autorizada/);
+    context.app.quit(); await settle();
+    assert.equal(context.app.quitted, true, name);
+  }
+});
+
+for (const skip of [false, true]) {
+  test(`Jump List opt-out ${skip}: installer quit preserves both print and unsaved-change decisions`, async (t) => {
+    const args = skip ? ['--mawall-no-user-tasks'] : [];
+    const context = await bootWithPrinter(t, { argv: ['C:\\MaWall\\MaWall.exe', ...args], realViewContents: true });
+    const panel = context.appView.webContents;
+    panel.preventsUnload = true;
+    const sending = context.print(); await settle();
+    context.app.quit(); await settle();
+    assert.equal(context.dialogs.at(-1)[1].title, 'Impressão em andamento');
+    assert.equal(context.app.quitted, undefined, 'waiting for the print keeps the app alive');
+    assert.equal(panel.closeCalls.length, 0, 'the panel cannot bypass the print decision');
+    assert.equal(context.processEvents.listenerCount('uncaughtException'), 0, 'quit guard is not armed while staying');
+    context.responses.push(1, 0);
+    context.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', ...args, '--mawall-quit=installer'], 'C:\\');
+    await settle();
+    assert.equal(context.dialogs.at(-1)[1].message, 'O painel tem alterações não salvas. Sair mesmo assim?');
+    assert.equal(context.app.quitted, undefined, 'declining data loss still keeps the app alive');
+    assert.equal(panel.destroyed, false);
+    assert.equal(context.processEvents.listenerCount('uncaughtException'), 0);
+    context.responses.push(1, 1);
+    context.app.quit(); await settle();
+    assert.equal(context.dialogs.at(-2)[1].title, 'Impressão em andamento', 'a later quit asks about the pending print again');
+    assert.equal(context.app.quitted, true);
+    assert.equal(context.main.destroyed, true);
+    assert.equal(context.appView.webContents, undefined, 'real Electron 44 view shape after closing');
+    assert.equal(context.processEvents.listenerCount('uncaughtException'), 1);
+    assert.equal(context.submissions.length, 1, 'there is no automatic resubmission');
+    context.release({ status: 'submitted' }); await sending.catch(() => {});
+  });
+
+  test(`Jump List opt-out ${skip}: quitting during load reaches natural lifecycle completion`, async (t) => {
+    const args = skip ? ['--mawall-no-user-tasks'] : [];
+    const context = await boot(t, { argv: ['C:\\MaWall\\MaWall.exe', ...args], realViewContents: true,
+      holdApp: contents => { contents.holding = url => url === APP_URL; } });
+    const panel = context.appView.webContents;
+    assert.equal(panel.getURL(), '', 'application load really remains pending in the source harness');
+    context.trays[0].menu.template.at(-1).click(); await settle();
+    assert.equal(context.app.quitted, true);
+    assert.equal(context.main.destroyed, true);
+    assert.equal(context.appView.webContents, undefined);
+    assert.equal(panel.destroyed, true);
+  });
+}

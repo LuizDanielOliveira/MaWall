@@ -16,7 +16,7 @@ const { PALETTES, isTheme, themeFromColor, overlayFor, cleanTitle, layout, nextZ
   shortcutFor, printerSummary, menuAnchor, windowChrome } = require('./chrome.cjs');
 const { WINDOW_STATE_FILE, MIN_WIDTH, MIN_HEIGHT, readWindowState, placeWindow, createWindowStateSaver } = require('./window-state.cjs');
 const { UNCERTAIN_BADGE_DESCRIPTION, createTray, notifyStillRunning, requestsDevices, requestsQuit,
-  userTasks } = require('./tray.cjs');
+  userTasks, requestsNoUserTasks } = require('./tray.cjs');
 const { MAC_CLOSE_NOTICE, ROSETTA_NOTICE, isMac, systemName, acceleratorsFor, macAppMenuTemplate,
   dockMenuTemplate } = require('./mac.cjs');
 const { AUTO_PRINT_REPORT_ARGUMENT, FIRST_FRAME_SCRIPT, FIRST_FRAME_WORLD_ID, FIRST_FRAME_WAIT_MS, panelKeepsRunning,
@@ -655,6 +655,9 @@ function watchApp(contents) {
   contents.on('did-finish-load', () => {
     const url = contents.getURL();
     if (isAppUrl(url)) {
+      // Chromium can finish its error document with the original panel URL
+      // while our local fallback is still navigating. That is not a recovery.
+      if (unavailableLoading) return;
       Object.assign(unavailableFacts, { reason: 'load-failed', failedAttempts: 0, lastFailedAt: null, crashedAt: null });
       updateChrome({ connection: 'ready' });
       dismissBootAfterFirstFrame(contents);
@@ -1043,7 +1046,7 @@ async function start() {
   const macOpening = MAC ? openMacWindow() : null;
   createTrayIcon();
   // A lista de atalhos é do Windows; no Mac o menu do Dock faz esse papel (installMacMenus).
-  if (app.isPackaged && !MAC) {
+  if (app.isPackaged && !MAC && !requestsNoUserTasks(process.argv)) {
     try { app.setUserTasks(userTasks(process.execPath)); } catch { /* The jump list is optional. */ }
   }
   if (MAC) {
