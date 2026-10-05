@@ -136,7 +136,7 @@ function pngPixels(file) {
 }
 
 test('Mac build: unsigned app folders for Apple Silicon and Intel, macOS 13+, zip named per arch', () => {
-  assert.equal(pkg.version, '0.1.0-beta.7');
+  assert.equal(pkg.version, '0.1.0-beta.8');
   assert.equal(pkg.scripts['package:mac:dir'], 'electron-builder --mac dir --arm64 --x64 --publish never');
   // Windows commands unchanged.
   assert.equal(pkg.scripts['package:win'], 'electron-builder --win nsis --x64 --publish never');
