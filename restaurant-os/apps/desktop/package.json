@@ -43,6 +43,7 @@
       "!assets/installer-*.ttf",
       "!assets/x86-unicode{,/**/*}",
       "!assets/installer.nsh",
+      "!assets/installer-process-check.ps1",
       "!assets/icon-mac.png",
       "package.json"
     ],

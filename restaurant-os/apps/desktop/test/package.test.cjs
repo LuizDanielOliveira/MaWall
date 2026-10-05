@@ -62,7 +62,7 @@ test('installer window: one screen per theme and DPI, drawn from committed asset
   assert.equal(pkg.description, 'MaWall para Windows e Mac', "the installer's FileDescription");
   // installer.nsh relies on this template's hooks (customPageAfterChangeDir, customCheckAppRunning…).
   assert.equal(pkg.devDependencies['electron-builder'], '26.16.1');
-  for (const excluded of ['!assets/installer-*.bmp', '!assets/installer-*.ttf', '!assets/x86-unicode{,/**/*}', '!assets/installer.nsh']) {
+  for (const excluded of ['!assets/installer-*.bmp', '!assets/installer-*.ttf', '!assets/x86-unicode{,/**/*}', '!assets/installer.nsh', '!assets/installer-process-check.ps1']) {
     assert.ok(pkg.build.files.includes(excluded), `${excluded} stays out of the app package`);
   }
   for (const theme of ['dark', 'light']) {
