@@ -17,9 +17,9 @@
  *    e UMA acao. Dez mesas por tela em vez de quatro, e a leitura e vertical.
  * 2. A ORDEM E A REGRA, e ela mora fora do React (`table-urgency.ts`): item
  *    pronto no passe vence conta pedida, que vence chamado do garcom.
- * 3. O TEMPO E VIVO. Um relogio de um segundo repinta so os rotulos de espera
- *    (`use-table-clock.ts`), entao "ha 14 min" vira "ha 15 min" na frente do
- *    operador e a faixa de atraso acende sozinha.
+ * 3. O TEMPO E VIVO. O relogio continua verificando o tempo a cada segundo;
+ *    a fila assina o minuto que ja determina ordem, espera e atraso. "Ha 14
+ *    min" vira "ha 15 min" sem renderizar a secao nos segundos intermediarios.
  *
  * O que NAO muda, de proposito: o contrato de montagem. O no raiz continua
  * `.table-directory-page` (o portao de navegador espera por ele e a regra de
@@ -39,10 +39,12 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
+  useCallback,
   useDeferredValue,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -58,7 +60,7 @@ import {
   buildTableQueue,
   describeWaited,
 } from "./table-urgency";
-import { useClockNow, useTableClock } from "./use-table-clock";
+import { useTableClock } from "./use-table-clock";
 import { isLowPowerMode } from "../../design-system/v2/theme";
 import "./tables-v2.css";
 
@@ -171,7 +173,18 @@ export function TablesSection({
 }) {
   const { t } = useTranslation();
   const clock = useTableClock();
-  const now = useClockNow(clock);
+  // A fila e seus rotulos ja usam minutos inteiros. Assinar esse valor evita
+  // renderizar a secao por segundos sem mudanca; o clock conserva sua cadencia,
+  // visibilidade e atualizacao imediata ao reassinar depois da Activity.
+  const getMinuteSnapshot = useCallback(
+    () => Math.floor(clock.getSnapshot() / 60_000),
+    [clock],
+  );
+  const minuteKey = useSyncExternalStore(
+    clock.subscribe,
+    getMinuteSnapshot,
+    getMinuteSnapshot,
+  );
   const [search, setSearch] = useState("");
   const [filter, setFilterState] = useState<DirectoryFilter>("ALL");
   const streamRef = useRef<HTMLDivElement | null>(null);
@@ -197,11 +210,10 @@ export function TablesSection({
   /*
    * A FILA INTEIRA E RECLASSIFICADA A CADA MINUTO, NAO A CADA SEGUNDO.
    *
-   * `now` tica de segundo em segundo para os rotulos, mas a ORDEM so pode
-   * mudar quando o minuto vira: reordenar a lista sob o dedo do operador a
-   * cada segundo faria o botao fugir do toque. O memo se ancora no minuto.
+   * O snapshot exposto ao React so muda quando o minuto vira: reordenar a
+   * lista sob o dedo do operador a cada segundo faria o botao fugir do toque.
+   * Dados novos continuam recalculando a fila imediatamente pelo mesmo memo.
    */
-  const minuteKey = Math.floor(now / 60_000);
   const queue = useMemo(
     () => buildTableQueue(tables, minuteKey * 60_000),
     [tables, minuteKey],

@@ -250,15 +250,15 @@ test("o tempo vira dias acima de 24 h, e quem escolhe a palavra e o catalogo", (
   );
 });
 
-test("a tela reclassifica por minuto e repinta por segundo", () => {
+test("a tela assina o minuto vivo e reclassifica na mesma fronteira", () => {
   /*
-   * As duas metades da mesma regra. Ancorar o memo em `now` reordenaria a
-   * lista a cada segundo (o botao foge do dedo); nao assinar o relogio
-   * devolveria o numero congelado de quinze segundos que existia antes.
+   * A fila e waitedMinutes ja eram calculados com minuteKey * 60_000.
+   * A assinatura conserva essa fronteira sem renderizar a secao por segundos
+   * iguais. Continua viva: nao depende da proxima resposta de uma consulta.
    */
   assert.match(
     semComentariosTsx,
-    /const minuteKey = Math\.floor\(now \/ 60_000\)/,
+    /const getMinuteSnapshot = useCallback\(\s*\(\) => Math\.floor\(clock\.getSnapshot\(\) \/ 60_000\),\s*\[clock\],\s*\)/,
     "a fila precisa de uma ancora de MINUTO para nao reordenar a cada segundo",
   );
   assert.match(
@@ -268,7 +268,7 @@ test("a tela reclassifica por minuto e repinta por segundo", () => {
   );
   assert.match(
     semComentariosTsx,
-    /const now = useClockNow\(clock\)/,
+    /const minuteKey = useSyncExternalStore\(\s*clock\.subscribe,\s*getMinuteSnapshot,\s*getMinuteSnapshot,\s*\)/,
     "sem assinar o relogio vivo o tempo volta a mudar so quando a consulta retorna",
   );
 });

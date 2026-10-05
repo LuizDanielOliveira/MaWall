@@ -83,7 +83,7 @@ test("a secao de mesas continua com teto de altura (a operacao de mesa depende d
 
 test("o diretorio de mesas e o no que rola dentro desse teto", () => {
   const corpo = corpoDaRegra(
-    /\.app-main\[data-active-section="tables"\]\s+\.table-directory-page/,
+    /\.app-section-swap\[data-section-key="tables"\]\s+\.table-directory-page/,
   );
   assert.ok(
     corpo,
@@ -125,7 +125,7 @@ test("a operacao de mesa nao ganhou rolagem de pagina junto (ela rola por dentro
    * itens — exatamente o defeito que a corrente de altura existe para evitar.
    */
   const corpo = corpoDaRegra(
-    /\.app-main\[data-active-section="tables"\]\s+\.table-operation-v2-shell/,
+    /(?:\.app-main\[data-active-section="tables"\]|\.app-section-swap\[data-section-key="tables"\])\s+\.table-operation-v2-shell/,
   );
   if (!corpo) return;
   const overflowY = declaracao(corpo, "overflow-y");

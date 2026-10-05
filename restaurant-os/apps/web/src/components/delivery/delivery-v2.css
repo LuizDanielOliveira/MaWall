@@ -96,7 +96,7 @@
     100dvh - var(--ros-shell-topbar-h, 78px) - var(--ros-shell-banner-h, 0px)
   );
   /* Dentro da casca de operacoes quem manda e operations-v2.css
-     (`.app-main[data-active-section="delivery"] .rd-page`: `flex: 1`,
+     (`.app-section-swap[data-section-key="delivery"] .rd-page`: `flex: 1`,
      `block-size: auto`, `min-block-size: 0`) — a pagina recebe exatamente a
      area que sobrou, e e ali que o dock se ancora. `block-size` e este piso
      sao o FALLBACK fora dela, e o piso nunca passa da area util de uma

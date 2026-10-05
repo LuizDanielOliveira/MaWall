@@ -187,6 +187,7 @@ export function SectionSwap({
         aria-busy={active ? navigationPending : undefined}
         inert={active ? undefined : true}
         aria-hidden={active ? undefined : true}
+        data-section-key={key}
         data-section-kept={active ? undefined : "hidden"}
       >
         <Activity mode={active ? "visible" : "hidden"}>
