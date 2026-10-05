@@ -833,7 +833,9 @@
 /* Faixa e linha de dado ocupam a largura do cartao: a medida de leitura das
    fundacoes (68ch em p, li e dd) serve a texto corrido, nao a painel. */
 .orders-center .order-detail-top p,
-.orders-center .order-detail-body :is(p, li, dd) {
+.orders-center .order-detail-body p,
+.orders-center .order-detail-body li,
+.orders-center .order-detail-body dd {
   max-inline-size: none;
 }
 

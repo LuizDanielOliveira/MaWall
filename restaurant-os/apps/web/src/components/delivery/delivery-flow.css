@@ -117,7 +117,8 @@
   white-space: nowrap;
 }
 
-[data-ui-version="2"] .rd-route-options > button :is(small, em),
+[data-ui-version="2"] .rd-route-options > button small,
+[data-ui-version="2"] .rd-route-options > button em,
 [data-ui-version="2"] .rd-route-decision > small {
   font-size: 0.75rem;
   line-height: 1.5;
@@ -152,7 +153,8 @@
   font-size: 0.8125rem;
 }
 
-[data-ui-version="2"] .rd-route-composition :is(ol, ul) {
+[data-ui-version="2"] .rd-route-composition ol,
+[data-ui-version="2"] .rd-route-composition ul {
   display: grid;
   gap: 0.25rem;
   margin: 0;
