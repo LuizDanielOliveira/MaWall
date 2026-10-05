@@ -14,6 +14,7 @@ import {
 import { SectionResourceScope } from "../../lib/section-resource-owner";
 import { SectionPortalScope } from "../../lib/section-portals";
 import { isKeepAliveSection } from "../../lib/section-keep-alive";
+import { observeKeptSectionRoots, retainKeptSectionRoots } from "../../lib/section-kept-root-observer";
 
 /**
  * A MOLDURA DA TROCA DE SECAO (`.app-section-swap`) E A BARRA "CARREGANDO".
@@ -70,8 +71,9 @@ import { isKeepAliveSection } from "../../lib/section-keep-alive";
  * poupar o trabalho de ocultacao/revelacao que visibility herdada impunha
  * aos descendentes. A moldura oculta tem altura zero, fundo nenhum e nenhuma
  * animacao de entrada. Logo depois do commit que esconde, ela tira apenas o
- * `display: none !important` que o React pos na raiz da tela; o estilo proprio
- * nao e tocado. Inert/aria-hidden e a Activity permanecem, e a retencao de
+ * `display: none !important` que o React pos na raiz da tela; um observador
+ * local cobre tambem retries lazy ocultos sem commit da moldura. O estilo
+ * proprio nao e tocado. Inert/aria-hidden e a Activity permanecem, e a retencao de
  * geometria, foco e pintura deve passar pelo gate real de esconder/revelar.
  * O ensaio nativo V7/V8 encontrou progresso persistente depois das trocas,
  * apesar da guarda DOM. A origem agora limita o pending da tela ativa; a
@@ -146,6 +148,7 @@ export function SectionSwap({
   // oculta (o React solta os refs de dentro de uma tela escondida), e a
   // marca `data-section-kept` muda no mesmo commit da troca.
   const frames = useRef(new Map<string, HTMLDivElement>());
+  const keptRootObservers = useRef(new Map<HTMLDivElement, () => void>());
   // Um ref estavel por secao: um ref novo a cada render faria o React soltar
   // e prender a moldura em todo commit.
   const frameRefs = useRef(new Map<string, (element: HTMLDivElement | null) => void>());
@@ -166,22 +169,26 @@ export function SectionSwap({
 
   useLayoutEffect(() => {
     if (!RETAIN_HIDDEN_RENDERING) return;
+    const hiddenFrames = new Set<HTMLDivElement>();
     for (const [key, frame] of frames.current) {
       if (key === activeKey) continue;
-      for (const child of frame.children) {
-        if (!(child instanceof HTMLElement)) continue;
-        // So o `display: none !important` que o React poe ao esconder: o
-        // estilo proprio da tela (sem `important`) nunca e tocado. Ao revelar,
-        // o React devolve o `display` da prop, como sempre.
-        if (
-          child.style.display === "none" &&
-          child.style.getPropertyPriority("display") === "important"
-        ) {
-          child.style.removeProperty("display");
-        }
+      hiddenFrames.add(frame);
+      if (!keptRootObservers.current.has(frame)) {
+        keptRootObservers.current.set(frame, observeKeptSectionRoots(frame));
       }
+      // A troca normal ainda corrige a raiz no layout do mesmo commit.
+      retainKeptSectionRoots(frame);
+    }
+    for (const [frame, stop] of keptRootObservers.current) {
+      if (hiddenFrames.has(frame)) continue;
+      stop();
+      keptRootObservers.current.delete(frame);
     }
   });
+  useLayoutEffect(() => () => {
+    for (const stop of keptRootObservers.current.values()) stop();
+    keptRootObservers.current.clear();
+  }, []);
 
   return sections.map(({ key, node }) => {
     const active = key === activeKey;
