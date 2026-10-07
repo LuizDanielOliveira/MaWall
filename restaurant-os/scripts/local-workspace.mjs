@@ -1,7 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   createWriteStream,
+  closeSync,
   existsSync,
+  openSync,
   readFileSync,
   mkdirSync,
   writeFileSync,
@@ -87,6 +89,174 @@ function ownsSupervisor(session) {
   );
   return check.status === 0;
 }
+async function readiness() {
+  return Object.fromEntries(
+    await Promise.all(
+      Object.entries(links).map(async ([name, url]) => {
+        try {
+          const response = await fetch(url, {
+            signal: AbortSignal.timeout(3000),
+          });
+          await response.body?.cancel();
+          return [name, response.ok];
+        } catch {
+          return [name, false];
+        }
+      }),
+    ),
+  );
+}
+async function openWorkspace() {
+  if (process.platform !== "win32")
+    throw new Error("A abertura pela área de trabalho usa Windows.");
+  const editor = [
+    join(
+      process.env.LOCALAPPDATA ?? "",
+      "Programs",
+      "Microsoft VS Code",
+      "Code.exe",
+    ),
+    join(process.env.ProgramFiles ?? "", "Microsoft VS Code", "Code.exe"),
+  ].find(existsSync);
+  if (!editor) throw new Error("Visual Studio Code não foi encontrado.");
+  mkdirSync(stateDirectory, { recursive: true });
+  const lock = join(stateDirectory, "open.json");
+  try {
+    const previous = JSON.parse(readFileSync(lock, "utf8"));
+    if (ownsSupervisor(previous)) {
+      console.log(
+        "O MaWall está sendo aberto. Aguarde a preparação em andamento.",
+      );
+      return;
+    }
+    if (previous.workspace !== workspace)
+      throw new Error("O registro de abertura pertence a outro checkout.");
+    unlinkSync(lock);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  try {
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, workspace }), {
+      flag: "wx",
+    });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    console.log("Outra abertura já está preparando este checkout.");
+    return;
+  }
+  try {
+    const existingSession = savedSession();
+    let supervisorPid;
+    if (!ownsSupervisor(existingSession)) {
+      const logFile = join(stateDirectory, "launcher.log");
+      const log = openSync(logFile, "a");
+      let supervisor;
+      try {
+        supervisor = spawn(
+          process.execPath,
+          [fileURLToPath(import.meta.url), "start", "--supervisor"],
+          {
+            cwd: root,
+            env: process.env,
+            detached: true,
+            windowsHide: true,
+            stdio: ["ignore", log, log],
+          },
+        );
+        await new Promise((done, fail) => {
+          supervisor.once("spawn", done);
+          supervisor.once("error", fail);
+        });
+      } finally {
+        closeSync(log);
+      }
+      supervisorPid = supervisor.pid;
+      supervisor.unref();
+      console.log(`Preparando Docker e os aplicativos. Log: ${logFile}`);
+      const deadline = Date.now() + 300000;
+      while (savedSession()?.pid !== supervisorPid) {
+        if (!alive(supervisor.pid))
+          throw new Error(`A preparação encerrou. Consulte ${logFile}.`);
+        if (Date.now() >= deadline)
+          throw new Error(
+            `A preparação ainda não terminou. Consulte ${logFile}.`,
+          );
+        await new Promise((done) => setTimeout(done, 500));
+      }
+    } else {
+      supervisorPid = existingSession.pid;
+      console.log("Reutilizando os serviços locais que já estão ligados.");
+    }
+    const deadline = Date.now() + 300000;
+    let ready = false;
+    let lastProgress = 0;
+    while (Date.now() < deadline) {
+      const session = savedSession();
+      if (!alive(supervisorPid))
+        throw new Error(`A preparação encerrou. Consulte ${stateDirectory}.`);
+      // The supervisor can be replacing the preparing record with running.
+      if (!session) {
+        await new Promise((done) => setTimeout(done, 100));
+        continue;
+      }
+      if (session.pid !== supervisorPid || session.workspace !== workspace)
+        throw new Error("O registro da sessão local mudou durante a abertura.");
+      const status = await readiness();
+      ready =
+        session.phase === "running" &&
+        session.children?.length === services.length &&
+        session.children.every((child) => alive(child.pid)) &&
+        Object.values(status).every(Boolean);
+      if (ready) break;
+      if (Date.now() - lastProgress >= 15000) {
+        console.log(
+          `Aguardando: ${
+            session.phase === "preparing"
+              ? "preparação e build"
+              : Object.keys(status)
+                  .filter((name) => !status[name])
+                  .join(", ") || "worker"
+          }.`,
+        );
+        lastProgress = Date.now();
+      }
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+    if (!ready)
+      throw new Error(
+        `Os serviços ainda não estão prontos. Consulte ${stateDirectory}.`,
+      );
+    const code = spawn(editor, ["--reuse-window", workspace], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: false,
+    });
+    await new Promise((done, fail) => {
+      code.once("spawn", done);
+      code.once("error", fail);
+    });
+    code.unref();
+    const browser = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `Start-Process -FilePath '${links.web}'`,
+      ],
+      { windowsHide: true, encoding: "utf8", timeout: 15000 },
+    );
+    if (browser.status !== 0)
+      throw new Error(
+        `Não foi possível abrir o navegador. Acesse ${links.web}.`,
+      );
+    console.log(
+      `MaWall pronto. VS Code aberto e painel disponível em ${links.web}.`,
+    );
+  } finally {
+    unlinkSync(lock);
+  }
+}
 function terminateTree(pid) {
   if (!alive(pid)) return;
   if (process.platform === "win32")
@@ -113,26 +283,32 @@ async function portOpen(port) {
     socket.once("timeout", () => finish(false));
   });
 }
+async function delegateAbsolute(mode, flag) {
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(import.meta.url), mode, flag],
+    { cwd: root, env: process.env, windowsHide: true, stdio: "inherit" },
+  );
+  child.once("error", (error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+  if (mode === "start") {
+    process.once("SIGINT", () => terminateTree(child.pid));
+    process.once("SIGTERM", () => terminateTree(child.pid));
+  }
+  child.once("exit", (code) => process.exit(code ?? 1));
+  await new Promise(() => {});
+}
 if (command === "status") {
   const session = savedSession();
-  const readiness = await Promise.all(
-    Object.entries(links).map(async ([name, url]) => {
-      try {
-        const response = await fetch(url, {
-          signal: AbortSignal.timeout(3000),
-        });
-        return [name, response.ok];
-      } catch {
-        return [name, false];
-      }
-    }),
-  );
+  const ready = await readiness();
   console.log(
     JSON.stringify(
       {
         running: ownsSupervisor(session),
         phase: session?.phase ?? null,
-        ready: Object.fromEntries(readiness),
+        ready,
         links,
         children:
           session?.children?.map((child) => ({
@@ -159,22 +335,27 @@ if (command === "stop") {
   );
   process.exit(0);
 }
-if (command !== "start") throw new Error("Use start, status ou stop.");
+if (!["start", "open"].includes(command))
+  throw new Error("Use start, open, status ou stop.");
+if (command === "open") {
+  // The controller's absolute command line also identifies a live opening lock.
+  if (!process.argv.includes("--desktop-controller"))
+    await delegateAbsolute("open", "--desktop-controller");
+  const requiredNode = JSON.parse(
+    readFileSync(join(root, "package.json"), "utf8"),
+  ).engines.node;
+  if (process.versions.node !== requiredNode)
+    throw new Error(`Use Node ${requiredNode}. Abra Iniciar MaWall Local.cmd.`);
+  if (!existsSync(join(root, "services/api/.env")))
+    throw new Error(
+      "services/api/.env local ausente. Prepare o ambiente antes de iniciar.",
+    );
+  await openWorkspace();
+  process.exit(0);
+}
 // The absolute supervisor path identifies this exact checkout for status/stop.
 if (!process.argv.includes("--supervisor")) {
-  const child = spawn(
-    process.execPath,
-    [fileURLToPath(import.meta.url), "start", "--supervisor"],
-    { cwd: root, env: process.env, windowsHide: true, stdio: "inherit" },
-  );
-  child.once("error", (error) => {
-    console.error(error.message);
-    process.exit(1);
-  });
-  process.once("SIGINT", () => terminateTree(child.pid));
-  process.once("SIGTERM", () => terminateTree(child.pid));
-  child.once("exit", (code) => process.exit(code ?? 1));
-  await new Promise(() => {});
+  await delegateAbsolute("start", "--supervisor");
 }
 const requiredNode = JSON.parse(
   readFileSync(join(root, "package.json"), "utf8"),

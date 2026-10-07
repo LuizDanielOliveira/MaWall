@@ -28,6 +28,7 @@ Abra o atalho **MaWall Local** na área de trabalho ou execute
 de `restaurant-os`:
 
 ```powershell
+pnpm local:open
 pnpm local:up
 pnpm local:status
 pnpm local:stop
@@ -45,6 +46,15 @@ de injeção de dependência; o modo `tsx watch` do worker falhou na inicializa�
 neste checkout. Para aplicar uma alteração no backend, pare e inicie novamente.
 Painel e cardápio usam Vite com atualização automática. Os logs e o registro
 dos processos ficam em `.local/dev`, ignorados pelo Git.
+
+O atalho usa `local:open`: inicia os serviços em segundo plano, aguarda a API,
+o painel e o cardápio responderem e verifica os quatro processos antes de abrir
+o painel no navegador padrão e o checkout no Visual Studio Code. O editor abre
+depois do build, reduzindo o pico de memória durante a preparação. Se os
+serviços já estiverem ligados, a sessão existente é reutilizada. Cliques
+repetidos durante a preparação compartilham uma abertura. O build inicial pode
+levar alguns minutos; o iniciador informa o progresso e mantém o diagnóstico
+em `.local/dev/launcher.log`. Em caso de falha, a janela mostra o erro.
 
 O comando de parada identifica o supervisor deste checkout antes de encerrar
 sua árvore de processos. Uma porta ocupada por outro processo causa uma mensagem
@@ -82,7 +92,15 @@ responderam com sucesso; a fila informou um worker ativo, nenhum dead letter e
 atraso zero nos oito agendadores. Os comandos de parada e nova subida foram
 executados preservando os volumes e os dez restaurantes existentes.
 
-Cinco verificações no Chromium com API e PostgreSQL reais passaram: renderização
+O atalho da área de trabalho foi executado após a parada dos aplicativos.
+Uma nova sessão iniciou API, worker, painel e cardápio; os três endereços HTTP
+ficaram prontos, o navegador e o VS Code abriram e a janela do iniciador encerrou
+normalmente. A abertura seguinte manteve o mesmo supervisor. O controller usa
+um caminho absoluto para identificar também a abertura em andamento. O registro
+da prova fica em `.local/environment-update-20261007/shortcut-ready-proof.json`.
+
+Cinco verificações no Chromium com API e PostgreSQL reais passaram e foram
+repetidas após essa partida pelo atalho: renderização
 V5, desafio MFA da conta administrativa existente, login e `/auth/me` da conta
 gerente demo, cookie de acesso HTTP-only e logout com CSRF seguido de sessão
 revogada. O segundo fator administrativo foi preservado; a prova não consumiu

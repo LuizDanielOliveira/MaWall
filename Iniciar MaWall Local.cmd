@@ -9,5 +9,9 @@ if not exist "%MAWALL_NODE_BIN%\node.exe" (
   exit /b 1
 )
 set "PATH=%MAWALL_NODE_BIN%;%PATH%"
-call pnpm local:up
-pause
+call pnpm local:open
+if errorlevel 1 (
+  echo Nao foi possivel abrir o MaWall. Consulte restaurant-os\.local\dev.
+  pause
+  exit /b 1
+)

@@ -132,6 +132,7 @@
     "check:published-sha:strict": "node ./scripts/check-published-sha.mjs --strict",
     "check:payment-live-evidence": "node ./scripts/check-payment-live-evidence.mjs",
     "local:up": "node ./scripts/local-workspace.mjs start",
+    "local:open": "node ./scripts/local-workspace.mjs open",
     "local:status": "node ./scripts/local-workspace.mjs status",
     "local:stop": "node ./scripts/local-workspace.mjs stop"
   },
