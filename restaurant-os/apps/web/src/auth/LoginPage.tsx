@@ -87,6 +87,13 @@ export function LoginPage() {
     (view === "forgot" || view === "sent" ? recovery.error : error);
 
   useEffect(() => {
+    // Let the user open the keyboard on arrival; MFA still focuses after login.
+    if (
+      view === "credentials" &&
+      (window.matchMedia?.("(max-width: 820px)").matches ||
+        window.matchMedia?.("(pointer: coarse)").matches)
+    )
+      return;
     const target =
       view === "sent"
         ? document.getElementById("login-title")

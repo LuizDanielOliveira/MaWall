@@ -147,6 +147,7 @@ try {
   cdp = new Cdp(socket);
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await cdp.send("Network.enable");
   cdp.on("Runtime.exceptionThrown", (event) =>
     report.exceptions.push(event.exceptionDetails.text),
@@ -157,7 +158,10 @@ try {
       const path = url.pathname;
       let status = 200,
         body;
-      if (path.endsWith("/auth/me")) {
+      if (event.request.method === "OPTIONS") {
+        status = 204;
+        body = null;
+      } else if (path.endsWith("/auth/me")) {
         status = authenticated ? 200 : 401;
         body = authenticated
           ? { ...user, mustChangePassword: mode === "temporary" }
@@ -209,19 +213,38 @@ try {
         await cdp.send("Fetch.continueRequest", { requestId: event.requestId });
         return;
       }
-      report.requests.push({ path, status });
+      report.requests.push({ path, method: event.request.method, status });
       await cdp.send("Fetch.fulfillRequest", {
         requestId: event.requestId,
         responseCode: status,
-        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
-        body: Buffer.from(JSON.stringify(body)).toString("base64"),
+        responseHeaders: [
+          { name: "Content-Type", value: "application/json" },
+          { name: "Access-Control-Allow-Origin", value: base },
+          { name: "Access-Control-Allow-Credentials", value: "true" },
+          {
+            name: "Access-Control-Allow-Methods",
+            value: "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+          },
+          {
+            name: "Access-Control-Allow-Headers",
+            value:
+              Object.entries(event.request.headers).find(
+                ([name]) =>
+                  name.toLowerCase() === "access-control-request-headers",
+              )?.[1] || "Content-Type, X-CSRF-Token, Authorization",
+          },
+        ],
+        body:
+          body === null
+            ? ""
+            : Buffer.from(JSON.stringify(body)).toString("base64"),
       });
     } catch (error) {
       report.exceptions.push(error.message);
     }
   });
   await cdp.send("Fetch.enable", {
-    patterns: [{ urlPattern: "*", requestStage: "Request" }],
+    patterns: [{ urlPattern: "*/api/*", requestStage: "Request" }],
   });
   async function wait(selector) {
     for (let attempt = 0; attempt < 200; attempt += 1) {
@@ -242,13 +265,18 @@ try {
     width = 1440,
     height = 900,
     reduced = false,
+    pixelRatio = width <= 820 ? 2 : 1,
   ) {
     authenticated = false;
+    const mobile = width <= 820 || (width <= 1024 && height <= 540);
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width,
       height,
-      deviceScaleFactor: 1,
-      mobile: false,
+      deviceScaleFactor: pixelRatio,
+      mobile,
+    });
+    await cdp.send("Emulation.setTouchEmulationEnabled", {
+      enabled: mobile,
     });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [
@@ -268,6 +296,7 @@ try {
     await cdp.evaluate(async () => {
       await document.fonts.ready;
     });
+    await cdp.send("Emulation.resetPageScaleFactor");
   }
   async function fill(selector, value) {
     await wait(selector);
@@ -313,12 +342,22 @@ try {
     }
     const geometry = await cdp.evaluate(() => ({
       rootClientWidth: document.documentElement.clientWidth,
-      width: innerWidth,
-      height: innerHeight,
+      width: window.visualViewport?.width ?? innerWidth,
+      height: window.visualViewport?.height ?? innerHeight,
+      layoutWidth: innerWidth,
+      layoutHeight: innerHeight,
+      shellScrollWidth: document.querySelector(".login-shell").scrollWidth,
+      shellScrollHeight: document.querySelector(".login-shell").scrollHeight,
       scrollWidth: document.documentElement.scrollWidth,
       scrollHeight: document.documentElement.scrollHeight,
       frameRight: document.querySelector(".login-frame").getBoundingClientRect()
         .right,
+      visualWidth: document
+        .querySelector(".login-visual")
+        .getBoundingClientRect().width,
+      formWidth: document
+        .querySelector(".login-access-inner")
+        .getBoundingClientRect().width,
       submitBottom: document
         .querySelector(".login-submit")
         ?.getBoundingClientRect().bottom,
@@ -373,14 +412,23 @@ try {
         "small-mobile: login action remains visible",
       );
     assert.ok(
-      geometry.scrollWidth <= geometry.width + 1,
+      geometry.scrollWidth <= geometry.layoutWidth + 1 &&
+        geometry.shellScrollWidth <= geometry.width + 1,
       `${name}: no horizontal overflow`,
     );
     assert.ok(
-      geometry.scrollHeight <= geometry.height + 1,
+      geometry.scrollHeight <= geometry.layoutHeight + 1 &&
+        geometry.shellScrollHeight <= geometry.height + 1,
       `${name}: no page-level scroll`,
     );
     assert.ok(geometry.fonts.every(Boolean), `${name}: local V5 fonts loaded`);
+    if (["wide-desktop", "desktop", "notebook"].includes(name)) {
+      assert.ok(
+        Math.abs(geometry.visualWidth / geometry.width - 0.66) < 0.005,
+        `${name}: scene fills two thirds of the width`,
+      );
+      assert.ok(geometry.formWidth >= 350, `${name}: form remains comfortable`);
+    }
     if (settled)
       assert.equal(
         geometry.animations,
@@ -399,19 +447,333 @@ try {
     console.log(`PASS ${name}`);
   }
   for (const [name, width, height] of [
+    ["wide-desktop", 1920, 920],
     ["desktop", 1440, 900],
     ["notebook", 1366, 768],
+    ["compact-desktop", 1024, 768],
     ["mobile", 390, 844],
+    ["mobile-se", 375, 667],
+    ["mobile-android", 360, 640],
     ["small-mobile", 320, 568],
     ["tablet", 820, 1180],
     ["landscape", 812, 375],
+    ["wide-phone-landscape", 932, 430],
   ]) {
     await navigate("/", width, height);
     await snapshot(name);
   }
   await navigate("/", 1440, 900, true);
   await snapshot("reduced-motion");
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await navigate("/", 1440, 900, false, 2);
+  await snapshot("retina-constrained-cpu");
+  await cdp.evaluate(() => {
+    document.documentElement.dataset.rosPower = "lite";
+  });
+  await snapshot("retina-low-power");
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await navigate("/", 390, 844);
+  await pause(1500);
+  assert.equal(
+    await cdp.evaluate(
+      () => document.activeElement instanceof HTMLInputElement,
+    ),
+    false,
+    "mobile arrival does not open the keyboard",
+  );
+  const touch = await cdp.evaluate(() => {
+    const targets = [
+      ...document.querySelectorAll(
+        ".login-submit, .login-eye, .login-check, .login-link",
+      ),
+    ];
+    const check = document
+      .querySelector(".login-check")
+      .getBoundingClientRect();
+    return {
+      heights: targets.map((element) => element.getBoundingClientRect().height),
+      inputFont: parseFloat(
+        getComputedStyle(document.querySelector("#login-email")).fontSize,
+      ),
+      x: check.x + check.width / 2,
+      y: check.y + check.height / 2,
+    };
+  });
+  assert.ok(
+    touch.heights.every((height) => height >= 44),
+    "mobile controls have 44px touch targets",
+  );
+  assert.ok(touch.inputFont >= 16, "mobile inputs avoid automatic text zoom");
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: touch.x, y: touch.y }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await wait('[name="remember"]:checked');
+  assert.equal(
+    await cdp.evaluate(
+      () => document.querySelector('[name="remember"]').checked,
+    ),
+    true,
+    "remember toggles by touching its label",
+  );
+  await snapshot("mobile-touch");
+  await navigate("/", 390, 440, true);
+  await fill("#login-password", "synthetic-password-123");
+  await snapshot("mobile-keyboard-resized");
+  await navigate("/", 390, 844, true);
+  await fill("#login-password", "synthetic-password-123");
+  await cdp.evaluate(() => {
+    for (const [key, value] of Object.entries({
+      height: 390,
+      offsetTop: 0,
+      scale: 1,
+    }))
+      Object.defineProperty(window.visualViewport, key, {
+        configurable: true,
+        value,
+      });
+    window.visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await wait('.login-shell[data-auth-keyboard="true"]');
+  const keyboard = await cdp.evaluate(() => {
+    const field = document.querySelector("#login-password");
+    return {
+      height: document.querySelector(".login-shell").getBoundingClientRect()
+        .height,
+      image: getComputedStyle(document.querySelector(".login-visual")).display,
+      value: field.value,
+      focused: document.activeElement === field,
+      fieldBottom: field.getBoundingClientRect().bottom,
+    };
+  });
+  assert.equal(
+    keyboard.height,
+    390,
+    "visual-only keyboard limits the identity frame",
+  );
+  assert.equal(keyboard.image, "none", "keyboard hides the decorative scene");
+  assert.ok(
+    keyboard.focused && keyboard.fieldBottom <= 390,
+    "password remains focused and visible",
+  );
+  assert.equal(
+    keyboard.value,
+    "synthetic-password-123",
+    "viewport change preserves entered credentials",
+  );
+  await cdp.evaluate(() =>
+    document
+      .querySelector('[type="submit"]')
+      .scrollIntoView({ block: "nearest" }),
+  );
+  assert.ok(
+    await cdp.evaluate(
+      () =>
+        document.querySelector('[type="submit"]').getBoundingClientRect()
+          .bottom <= 390,
+    ),
+    "submit remains reachable above the keyboard",
+  );
+  report.cases.push({
+    name: "mobile-visual-keyboard",
+    fixture: "synthetic visualViewport sample; Safari layout behavior",
+    ...keyboard,
+  });
+  console.log("PASS mobile-visual-keyboard");
+  await cdp.evaluate(() => {
+    Object.defineProperty(window.visualViewport, "scale", {
+      configurable: true,
+      value: 2,
+    });
+    window.visualViewport.dispatchEvent(new Event("resize"));
+  });
+  for (
+    let i = 0;
+    i < 40 &&
+    (await cdp.evaluate(
+      () => !!document.querySelector('[data-auth-keyboard="true"]'),
+    ));
+    i++
+  )
+    await pause(50);
+  assert.equal(
+    await cdp.evaluate(() =>
+      document
+        .querySelector(".login-shell")
+        .style.getPropertyValue("--auth-viewport-height"),
+    ),
+    "",
+    "pinch zoom does not shrink the layout",
+  );
+  report.cases.push({
+    name: "mobile-pinch-zoom",
+    fixture: "synthetic visualViewport scale",
+  });
+  console.log("PASS mobile-pinch-zoom");
+  await cdp.evaluate(() => {
+    for (const key of ["height", "offsetTop", "scale"])
+      delete window.visualViewport[key];
+    window.visualViewport.dispatchEvent(new Event("resize"));
+  });
+  for (const [name, width, height] of [
+    ["keyboard-focus-desktop", 1440, 900],
+    ["keyboard-focus-mobile", 390, 844],
+  ]) {
+    await navigate("/", width, height, true);
+    await pause(1500);
+    await fill("#login-email", user.email);
+    for (const selector of ["#login-email", "#login-password"]) {
+      if (selector === "#login-password") {
+        for (const type of ["keyDown", "keyUp"])
+          await cdp.send("Input.dispatchKeyEvent", {
+            type,
+            key: "Tab",
+            code: "Tab",
+            windowsVirtualKeyCode: 9,
+          });
+      }
+      await pause(200);
+      const focus = await cdp.evaluate((selector) => {
+        const input = document.querySelector(selector);
+        const inner = getComputedStyle(input);
+        const outer = getComputedStyle(input.closest(".login-field-control"));
+        return {
+          active: document.activeElement === input,
+          visible: input.matches(":focus-visible"),
+          outline: inner.outlineStyle,
+          border: inner.borderTopWidth,
+          shadow: inner.boxShadow,
+          outerShadow: outer.boxShadow,
+        };
+      }, selector);
+      assert.ok(
+        focus.active && focus.visible,
+        `${name}: ${selector} has keyboard focus`,
+      );
+      assert.equal(focus.outline, "none", `${name}: no inner outline`);
+      assert.equal(focus.border, "0px", `${name}: no inner border`);
+      assert.equal(focus.shadow, "none", `${name}: no global inner focus ring`);
+      assert.notEqual(
+        focus.outerShadow,
+        "none",
+        `${name}: wrapper retains visible focus`,
+      );
+    }
+    await snapshot(name);
+  }
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root: documentNode } = await cdp.send("DOM.getDocument");
+  for (const selector of ["#login-email", "#login-password"]) {
+    const { nodeId } = await cdp.send("DOM.querySelector", {
+      nodeId: documentNode.nodeId,
+      selector,
+    });
+    await cdp.send("CSS.forcePseudoState", {
+      nodeId,
+      forcedPseudoClasses: ["autofill", "focus", "focus-visible"],
+    });
+    await pause(300);
+    const autofill = await cdp.evaluate((selector) => {
+      const input = document.querySelector(selector);
+      const style = getComputedStyle(input);
+      return {
+        matches: input.matches(":autofill"),
+        outline: style.outlineStyle,
+        shadow: style.boxShadow,
+      };
+    }, selector);
+    assert.ok(
+      autofill.matches,
+      `${selector}: browser autofill pseudo-state enabled`,
+    );
+    assert.equal(
+      autofill.outline,
+      "none",
+      `${selector}: autofill has no inner outline`,
+    );
+    assert.ok(
+      autofill.shadow.includes("inset") && !autofill.shadow.includes(", rgba"),
+      `${selector}: autofill uses only the inset background`,
+    );
+    await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+  }
+  report.cases.push({
+    name: "autofill-focus",
+    fixture: "Chromium forced autofill pseudo-state",
+  });
+  console.log("PASS autofill-focus");
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  const contrast = await cdp.evaluate(() => {
+    const style = getComputedStyle(
+      document.querySelector("#login-password").closest(".login-field-control"),
+    );
+    return {
+      outline: style.outlineStyle,
+      width: style.outlineWidth,
+      shadow: style.boxShadow,
+    };
+  });
+  assert.equal(
+    contrast.outline,
+    "solid",
+    "high contrast: wrapper retains focus outline",
+  );
+  assert.equal(contrast.width, "2px");
+  assert.equal(contrast.shadow, "none");
+  report.cases.push({ name: "high-contrast-focus", ...contrast });
+  console.log("PASS high-contrast-focus");
   mode = "mfa";
+  await navigate("/", 390, 844, true);
+  await credentials();
+  await wait('[data-auth-stage="mfa"]');
+  await snapshot("mobile-mfa");
+  await fill("#login-mfa-code", "123456");
+  for (
+    let attempt = 0;
+    attempt < 100 &&
+    (await cdp.evaluate(
+      () => !!document.querySelector('[data-auth-stage="mfa"]'),
+    ));
+    attempt++
+  )
+    await pause(50);
+  assert.ok(
+    report.requests.some(
+      (request) =>
+        request.path.endsWith("/auth/mfa/login/complete") &&
+        request.method === "POST" &&
+        request.status === 200,
+    ),
+    "mobile MFA completes through the API contract",
+  );
+  assert.equal(
+    await cdp.evaluate(
+      () => !!document.querySelector('[data-auth-stage="mfa"]'),
+    ),
+    false,
+    "mobile MFA releases the authenticated application",
+  );
+  report.cases.push({
+    name: "mobile-mfa-completed",
+    fixture: "synthetic HTTP identity",
+  });
+  console.log("PASS mobile-mfa-completed");
+  await navigate("/auth/set-password#token=synthetic-token", 390, 844, true);
+  assert.equal(
+    await cdp.evaluate(
+      () => document.activeElement instanceof HTMLInputElement,
+    ),
+    false,
+    "mobile password setup lets the user open the keyboard",
+  );
+  await snapshot("mobile-new-password");
   await navigate();
   await credentials();
   await wait('[data-auth-stage="mfa"]');
@@ -491,6 +853,40 @@ try {
     JSON.stringify(report, null, 2),
   );
   console.log(`PASS ${report.cases.length} real-browser cases`);
+} catch (error) {
+  report.failure = error.message;
+  if (cdp) {
+    report.failedUI = await cdp
+      .evaluate(() => ({
+        stage: document.querySelector(".login-access")?.dataset.authStage,
+        message: document.querySelector('[role="alert"]')?.textContent,
+        innerWidth,
+        innerHeight,
+        viewport: {
+          width: visualViewport.width,
+          height: visualViewport.height,
+          scale: visualViewport.scale,
+        },
+        rootWidth: document.documentElement.clientWidth,
+      }))
+      .catch(() => null);
+    const shot = await cdp
+      .send("Page.captureScreenshot", { format: "png" })
+      .catch(() => null);
+    if (shot)
+      await writeFile(
+        resolve(output, "failure.png"),
+        Buffer.from(shot.data, "base64"),
+      );
+  }
+  console.error(
+    JSON.stringify({
+      failure: report.failure,
+      ui: report.failedUI,
+      exceptions: report.exceptions,
+    }),
+  );
+  throw error;
 } finally {
   await writeFile(
     resolve(output, "browser-report.json"),

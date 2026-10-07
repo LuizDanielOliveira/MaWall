@@ -27,7 +27,7 @@ html[data-auth-v5] {
   --auth-error: #a93436;
   --auth-success: #2f7d4f;
   width: 100vw;
-  height: 100dvh;
+  height: var(--auth-viewport-height, 100dvh);
   min-height: 0;
   overflow: hidden;
   color: var(--auth-text);
@@ -45,14 +45,17 @@ html[data-auth-v5] {
 .login-shell *::after {
   box-sizing: border-box;
 }
+.login-shell :is(button, a, .login-check) {
+  touch-action: manipulation;
+}
 .login-shell ::selection {
   background: #e4502a;
   color: #191516;
 }
 .login-frame {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  height: 100dvh;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 34%);
+  height: var(--auth-viewport-height, 100dvh);
 }
 .login-visual {
   position: relative;
@@ -73,6 +76,8 @@ html[data-auth-v5] {
 }
 .login-human-scene {
   z-index: -1;
+  overflow: hidden;
+  contain: strict;
 }
 .login-human-scene-image {
   width: 100%;
@@ -135,9 +140,9 @@ html[data-auth-v5] {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  height: 100dvh;
+  height: var(--auth-viewport-height, 100dvh);
   overflow: hidden;
-  padding: clamp(32px, 8vh, 80px) clamp(24px, 5vw, 72px);
+  padding: clamp(32px, 8vh, 80px) clamp(24px, 3vw, 56px);
 }
 .login-access-inner {
   width: 100%;
@@ -232,7 +237,7 @@ html[data-auth-v5] {
 }
 .login-field-control:focus-within {
   border-color: var(--auth-brand, #c33c18);
-  box-shadow: 0 0 0 3px rgb(195 60 24 / 0.16);
+  box-shadow: 0 0 0 2px rgb(195 60 24 / 0.12);
 }
 .login-field-control.is-invalid {
   border-color: var(--auth-error, #a93436);
@@ -254,15 +259,16 @@ html[data-auth-v5] {
     system-ui,
     sans-serif;
 }
-.login-shell .login-field-control input:focus-visible {
+.login-shell .login-field-control input:is(:focus, :focus-visible) {
   outline: 0;
+  box-shadow: none;
   min-height: 24px;
 }
 .login-field-control input::placeholder {
   color: #857a77;
   opacity: 1;
 }
-.login-field-control input:-webkit-autofill {
+.login-shell .login-field-control input:is(:autofill, :-webkit-autofill) {
   -webkit-text-fill-color: #211b1c;
   box-shadow: 0 0 0 1000px #fff inset;
 }
@@ -611,7 +617,7 @@ html[data-auth-v5] {
   width: 52px;
   height: 52px;
 }
-.login-welcome .login-visual {
+.login-welcome .login-human-scene-image {
   animation: login-welcome-scene 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .login-welcome .login-link {
@@ -699,17 +705,20 @@ html.ros-auth-transition::view-transition-new(root) {
 }
 @media (max-width: 820px) {
   .login-shell {
-    height: 100dvh;
+    height: var(--auth-viewport-height, 100dvh);
     overflow: hidden;
   }
   .login-frame {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 240px minmax(0, 1fr);
-    height: 100dvh;
+    height: var(--auth-viewport-height, 100dvh);
     overflow: hidden;
   }
   .login-visual {
     padding: 24px;
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
+    padding-top: max(24px, env(safe-area-inset-top));
   }
   .login-human-scene-image {
     object-position: 58% 48%;
@@ -726,6 +735,9 @@ html.ros-auth-transition::view-transition-new(root) {
     min-height: 0;
     overflow: hidden;
     padding: 28px 24px;
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
   }
   .login-access-inner {
     max-height: 100%;
@@ -734,6 +746,19 @@ html.ros-auth-transition::view-transition-new(root) {
   .login-step {
     gap: 24px;
   }
+}
+.login-shell[data-auth-keyboard="true"] .login-frame {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.login-shell[data-auth-keyboard="true"]
+  :is(.login-visual, .login-mobile-brand) {
+  display: none;
+}
+.login-shell[data-auth-keyboard="true"] .login-access {
+  align-items: flex-start;
+  padding-top: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 @media (max-width: 640px) {
   .login-frame {

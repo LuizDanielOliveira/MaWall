@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
+import { useAuthViewport } from "./use-auth-viewport";
 import "../login.css";
 
 let mountedIdentityLayouts = 0;
@@ -15,7 +16,7 @@ const AuthScene = memo(function AuthScene() {
           className="login-human-scene-image"
           src="/assets/brand/login-v5-scene.webp"
           srcSet="/assets/brand/login-v5-scene-480w.webp 480w, /assets/brand/login-v5-scene-768w.webp 768w, /assets/brand/login-v5-scene-1024w.webp 1024w, /assets/brand/login-v5-scene.webp 1280w"
-          sizes="(max-width: 820px) 100vw, 57.45vw"
+          sizes="(max-width: 820px) 100vw, (max-width: 1236px) calc(100vw - 420px), 66vw"
           width={1280}
           height={853}
           alt=""
@@ -48,6 +49,7 @@ export function AuthLayout({
   labelledBy?: string;
 }) {
   const { t } = useTranslation();
+  const frameRef = useAuthViewport();
   useLayoutEffect(() => {
     mountedIdentityLayouts += 1;
     document.documentElement.dataset.authV5 = "true";
@@ -65,7 +67,7 @@ export function AuthLayout({
       data-ui-version="2"
       data-login-version="5"
     >
-      <div className="login-frame">
+      <div className="login-frame" ref={frameRef}>
         <AuthScene />
         <section
           className="login-access"

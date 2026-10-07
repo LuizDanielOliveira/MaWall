@@ -216,7 +216,10 @@ export function SetPasswordPage() {
                   maxLength={PASSWORD_MAX_LENGTH}
                   required
                   disabled={pending}
-                  autoFocus
+                  autoFocus={
+                    !window.matchMedia?.("(max-width: 820px)").matches &&
+                    !window.matchMedia?.("(pointer: coarse)").matches
+                  }
                   aria-describedby="identity-password-policy"
                   onChange={(event) => {
                     setPassword(event.target.value);
