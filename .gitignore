@@ -81,3 +81,6 @@ Thumbs.db
 # E artefato de execucao local: nao descreve o produto e muda a cada corrida.
 dump.rdb
 *.rdb
+
+# Supervisor de desenvolvimento: PIDs, logs e estado pertencem ao computador local.
+/restaurant-os/.local/dev/

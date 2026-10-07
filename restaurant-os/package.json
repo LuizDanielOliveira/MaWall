@@ -130,7 +130,10 @@
     "check:release:identity": "node ./scripts/check-release-identity.mjs",
     "check:published-sha": "node ./scripts/check-published-sha.mjs",
     "check:published-sha:strict": "node ./scripts/check-published-sha.mjs --strict",
-    "check:payment-live-evidence": "node ./scripts/check-payment-live-evidence.mjs"
+    "check:payment-live-evidence": "node ./scripts/check-payment-live-evidence.mjs",
+    "local:up": "node ./scripts/local-workspace.mjs start",
+    "local:status": "node ./scripts/local-workspace.mjs status",
+    "local:stop": "node ./scripts/local-workspace.mjs stop"
   },
   "devDependencies": {
     "prettier": "3.9.6",
