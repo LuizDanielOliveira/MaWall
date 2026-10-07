@@ -111,20 +111,23 @@ const loadSignupPage = withLocalePart("signup", () =>
  * operador autenticado, que abre o painel dezenas de vezes por turno, deixa
  * de baixar essas folhas em todas elas.
  */
-const loadLoginPage = () =>
-  import("../auth/LoginPage").then((module) => ({ default: module.LoginPage }));
-const loadSetPasswordPage = () =>
+const loadLoginPage = withLocalePart("authV5", () =>
+  import("../auth/LoginPage").then((module) => ({ default: module.LoginPage })),
+);
+const loadSetPasswordPage = withLocalePart("authV5", () =>
   import("../auth/SetPasswordPage").then((module) => ({
     default: module.SetPasswordPage,
-  }));
+  })),
+);
 const loadRecoveryCodesPage = () =>
   import("../auth/RecoveryCodesPage").then((module) => ({
     default: module.RecoveryCodesPage,
   }));
-const loadMustChangePasswordGate = () =>
+const loadMustChangePasswordGate = withLocalePart("authV5", () =>
   import("../auth/MustChangePasswordGate").then((module) => ({
     default: module.MustChangePasswordGate,
-  }));
+  })),
+);
 
 function LazyScreen<Props extends object>({
   loader,

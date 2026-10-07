@@ -317,7 +317,7 @@ const contracts = [
   ],
   [
     loginCss.includes(".login-visual-copy h2") &&
-      loginCss.includes("color: #f5f7f1;"),
+      loginCss.includes("color: #f8f5ef;"),
     "explicit accessible login hero heading color",
   ],
   [platform.includes('role="dialog"'), "tenant detail dialog semantics"],

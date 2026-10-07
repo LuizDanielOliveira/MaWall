@@ -4,37 +4,12 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-/*
- * A ILUSTRACAO DO LOGIN CABE NA TELA QUE A PEDE (17/09/2026).
- *
- * Medido: restaurant-service-illustration-v3.webp tinha 291.464 B em
- * 1536x1024 e era o UNICO arquivo servido para a cena do login. Sao 40 % do
- * orcamento de transferencia da pagina (716.800 B) e /login transferia
- * ~713 KB — 3 KB abaixo do teto. Num celular de 390 px a faixa tem 230 px de
- * altura (login.css, @media (max-width: 640px)) e mesmo assim baixava 1,5
- * milhao de pixels.
- *
- * A correcao e um `srcset` com cinco candidatos DERIVADOS do mesmo arquivo
- * (480w, 768w, 1024w, 1280w e o original de 1536w) e um `sizes` coerente
- * com a grade real de login.css. A 1280w existe por causa do desktop de
- * 1920 px: com o painel a 63 % (1210 px) a 1024w nao alcanca e o navegador
- * caia no original de 291 KB — a 3 KB do teto de transferencia da pagina. Nada disso aparece como erro de compilacao:
- * apagar uma variante do disco deixa o build verde e o navegador cai no
- * fallback de 291 KB em silencio; remover o `srcset` idem. Por isso o
- * contrato mora aqui.
- *
- * Perturbacoes registradas (cada uma reprova sozinha):
- *   - apagar restaurant-service-illustration-v3-480w.webp -> "existe";
- *   - remover `srcSet` ou `sizes` do <img> da cena -> "LoginPage";
- *   - trocar uma variante por um reencode maior que a seguinte -> "menor";
- *   - reencodar a 480w acima de 40 KB -> "< 40000 B";
- *   - gerar uma variante com outra largura -> "dimensoes".
- */
+/* A cena V5 tem quatro variantes locais: o navegador escolhe a largura sem baixar o original em celulares. */
 
 const lib = dirname(fileURLToPath(import.meta.url));
 const web = join(lib, "..", "..");
 const brand = join(web, "public", "assets", "brand");
-const base = "restaurant-service-illustration-v3";
+const base = "login-v5-scene";
 
 const semComentarios = (texto) =>
   texto
@@ -44,17 +19,13 @@ const semComentarios = (texto) =>
     .join("\n");
 
 const loginPage = semComentarios(
-  readFileSync(join(web, "src", "auth", "LoginPage.tsx"), "utf8").replace(
+  readFileSync(join(web, "src", "auth", "AuthLayout.tsx"), "utf8").replace(
     /\r\n/g,
     "\n",
   ),
 );
 
-/*
- * Os quatro candidatos, do menor para o maior. A largura e a que o `srcset`
- * declara; a altura segue o 3:2 do original (683 e o arredondamento do sharp
- * para 1024 * 1024 / 1536 = 682,67).
- */
+/* Quatro larguras derivadas da cena original de 1280 x 853. */
 const candidatos = [
   {
     arquivo: `${base}-480w.webp`,
@@ -72,15 +43,9 @@ const candidatos = [
     arquivo: `${base}-1024w.webp`,
     descritor: "1024w",
     largura: 1024,
-    altura: 683,
+    altura: 682,
   },
-  {
-    arquivo: `${base}-1280w.webp`,
-    descritor: "1280w",
-    largura: 1280,
-    altura: 853,
-  },
-  { arquivo: `${base}.webp`, descritor: "1536w", largura: 1536, altura: 1024 },
+  { arquivo: `${base}.webp`, descritor: "1280w", largura: 1280, altura: 853 },
 ];
 
 /*
@@ -121,7 +86,7 @@ const dimensoesWebp = (buffer) => {
   assert.fail(`chunk WebP desconhecido: ${JSON.stringify(chunk)}`);
 };
 
-test("LoginPage monta o srcset com os quatro candidatos e um sizes", () => {
+test("AuthLayout monta o srcset com os quatro candidatos e um sizes", () => {
   const img = loginPage.match(
     /<img\s+className="login-human-scene-image"[\s\S]*?\/>/,
   );
@@ -142,7 +107,7 @@ test("LoginPage monta o srcset com os quatro candidatos e um sizes", () => {
   assert.deepEqual(
     declarados,
     candidatos.map((c) => [`/assets/brand/${c.arquivo}`, c.descritor]),
-    "o srcset lista exatamente os cinco candidatos, do 480w ao 1536w",
+    "o srcset lista exatamente os quatro candidatos, do 480w ao 1280w",
   );
 
   const sizes = marcacao.match(/\ssizes="([^"]+)"/);
@@ -184,7 +149,7 @@ test("as quatro variantes existem e cada uma e menor que a seguinte", () => {
   );
 });
 
-test("as dimensoes reais dos webp sao 480x320, 768x512, 1024x683 e 1536x1024", () => {
+test("as dimensoes reais dos webp sao 480x320, 768x512, 1024x682 e 1280x853", () => {
   for (const c of candidatos) {
     const buffer = readFileSync(join(brand, c.arquivo));
     const { largura, altura } = dimensoesWebp(buffer);

@@ -19,7 +19,7 @@ const loginStyles = readFileSync(
   "utf8",
 );
 const loginSource = readFileSync(
-  new URL("../auth/LoginPage.tsx", import.meta.url),
+  new URL("../auth/AuthLayout.tsx", import.meta.url),
   "utf8",
 );
 const bellStyles = readFileSync(
@@ -193,7 +193,7 @@ test("desktop login and MFA own one viewport without page-level scrolling", () =
   );
   assert.match(
     loginSource,
-    /data-auth-stage=\{challenge \? "mfa" : "credentials"\}/,
+    /data-auth-stage=\{stage\}/,
   );
 });
 
@@ -216,14 +216,14 @@ test("mobile login and MFA keep page scroll locked while the access panel scroll
 
   assert.match(compactShell, /height:\s*100dvh/);
   assert.match(compactShell, /overflow:\s*hidden/);
-  assert.match(compactFrame, /grid-template-rows:\s*310px minmax\(0, 1fr\)/);
+  assert.match(compactFrame, /grid-template-rows:\s*240px minmax\(0, 1fr\)/);
   assert.match(compactFrame, /height:\s*100dvh/);
   assert.match(compactFrame, /overflow:\s*hidden/);
   assert.match(compactAccess, /height:\s*auto/);
   assert.match(compactAccess, /min-height:\s*0/);
   assert.match(compactAccess, /overflow:\s*hidden/);
   assert.match(compactInner, /max-height:\s*100%/);
-  assert.match(narrow, /grid-template-rows:\s*230px minmax\(0, 1fr\)/);
+  assert.match(narrow, /grid-template-rows:\s*200px minmax\(0, 1fr\)/);
   assert.match(landscape, /grid-template-rows:\s*minmax\(0, 1fr\)/);
   assert.match(input, /min-height:\s*24px/);
   assert.match(checkbox, /width:\s*24px/);

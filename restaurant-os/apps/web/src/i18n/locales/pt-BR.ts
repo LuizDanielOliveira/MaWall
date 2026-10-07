@@ -4062,47 +4062,6 @@ const ptBR = {
         "A sessão de suporte foi encerrada. Entre novamente.",
       tooEarly: "Aguarde um momento antes de tentar novamente.",
     },
-    login: {
-      title: "Entre no seu turno",
-      brandAria: "Restaurant OS, controle operacional para restaurantes",
-      heroTitle: "Pessoas no centro.",
-      heroTitleEm: "Operação no mesmo ritmo.",
-      heroLead:
-        "Salão, cozinha e gestão trabalhando como uma equipe só — com contexto para decidir e liberdade para servir melhor.",
-      flowAria: "Fluxo operacional",
-      flowReceive: "Recebe",
-      flowConnect: "Conecta",
-      flowCare: "Cuida",
-      footerTech: "Tecnologia que trabalha junto",
-      footerPeople: "Pessoas / serviço / inteligência",
-      secureLabel: "Identidade operacional",
-      emailLabel: "E-mail",
-      emailPlaceholder: "nome@empresa.com",
-      emailInvalid: "Informe um e-mail válido.",
-      passwordLabel: "Senha",
-      passwordPlaceholder: "Digite sua senha",
-      passwordMin: "A senha deve ter pelo menos 6 caracteres.",
-      forgot: "Esqueci a senha",
-      forgotInfo:
-        "Se a conta estiver ativa, as instruções de recuperação serão enviadas.",
-      forgotUnavailable:
-        "A recuperação por e-mail ainda não está ativa neste servidor. Peça ao dono ou ao gerente para redefinir sua senha em Configurações, na aba de usuários.",
-      forgotFailed:
-        "Não foi possível concluir o pedido agora. Tente de novo em instantes.",
-      forgotDevInfo: "Link de desenvolvimento: {{url}}",
-      recoveryEmailRequired:
-        "Informe o e-mail da conta para recuperar o acesso.",
-      recoverySending: "Enviando…",
-      hidePassword: "Ocultar senha",
-      showPassword: "Mostrar senha",
-      capsLock: "Caps Lock está ativado",
-      remember: "Manter conectado neste dispositivo",
-      verifying: "Verificando acesso",
-      submit: "Entrar",
-      success: "Entrando no seu turno",
-      failed: "Não foi possível entrar.",
-      securityNote: "Sessão protegida, acesso por perfil e ações registradas.",
-    },
     // Credencial entregue pela plataforma e ainda pendente de troca.
     mustChange: {
       title: "Escolha a sua senha",

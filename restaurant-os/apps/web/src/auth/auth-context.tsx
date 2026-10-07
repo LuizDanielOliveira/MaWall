@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -36,6 +38,9 @@ import { isLowPowerMode } from "../design-system/v2/theme";
  * sinalizar "logado" aos componentes que ainda recebem `token`.
  */
 const COOKIE_SESSION = "cookie";
+const LoginWelcome = lazy(() =>
+  import("./LoginWelcome").catch(() => ({ default: () => null })),
+);
 
 /** Cross-fade cinematografico entre login e dashboard (View Transitions API). */
 function withViewTransition(update: () => void) {
@@ -71,9 +76,12 @@ function withViewTransition(update: () => void) {
 }
 
 /** Visual feedback must never delay or reject an authenticated session. */
-function notifyLoginSuccess(callback?: () => Promise<void> | void) {
+function notifyLoginSuccess(
+  user: AuthUser,
+  callback?: (user: AuthUser) => Promise<void> | void,
+) {
   try {
-    void Promise.resolve(callback?.()).catch(() => undefined);
+    void Promise.resolve(callback?.(user)).catch(() => undefined);
   } catch {
     // The server already authenticated: an optional animation is best effort.
   }
@@ -119,13 +127,13 @@ export type AuthContextValue = {
     email: string,
     password: string,
     remember?: boolean,
-    beforeCommit?: () => Promise<void> | void,
+    beforeCommit?: (user: AuthUser) => Promise<void> | void,
   ) => Promise<LoginResponse>;
   completeMfaLogin: (
     challengeToken: string,
     type: MfaFactorType,
     code: string,
-    beforeCommit?: () => Promise<void> | void,
+    beforeCommit?: (user: AuthUser) => Promise<void> | void,
   ) => Promise<void>;
   presentRecoveryCodes: (
     codes: string[],
@@ -145,6 +153,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authorizationIdentity, setAuthorizationIdentity] = useState(0);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [loginWelcome, setLoginWelcome] = useState<AuthUser | null>(null);
+  const dismissLoginWelcome = useCallback(() => setLoginWelcome(null), []);
+  const presentLoginWelcome = useCallback((nextUser: AuthUser) => {
+    setLoginWelcome(
+      !nextUser.mustChangePassword &&
+        !isLowPowerMode() &&
+        !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        ? nextUser
+        : null,
+    );
+  }, []);
   const [loading, setLoading] = useState(true);
   const [initializing, setInitializing] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -387,7 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: string,
       password: string,
       remember = false,
-      beforeCommit?: () => Promise<void> | void,
+      beforeCommit?: (user: AuthUser) => Promise<void> | void,
     ) => {
       const transition = transitionCookies();
       isolateSessionQueries();
@@ -398,7 +417,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const response = await api.login(email, password, remember);
         if (!response.mfaRequired) {
-          notifyLoginSuccess(beforeCommit);
+          notifyLoginSuccess(response.user, beforeCommit);
+          presentLoginWelcome(response.user);
           advanceAuthorizationSession(response.user);
           authenticatedRef.current = true;
           withViewTransition(() => {
@@ -428,6 +448,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isolateSessionQueries,
       transitionCookies,
       reportAuthenticationError,
+      presentLoginWelcome,
     ],
   );
 
@@ -436,7 +457,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       challengeToken: string,
       type: MfaFactorType,
       code: string,
-      beforeCommit?: () => Promise<void> | void,
+      beforeCommit?: (user: AuthUser) => Promise<void> | void,
     ) => {
       const transition = transitionCookies();
       isolateSessionQueries();
@@ -445,7 +466,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setNotice(null);
       try {
         const response = await api.completeMfaLogin(challengeToken, type, code);
-        notifyLoginSuccess(beforeCommit);
+        notifyLoginSuccess(response.user, beforeCommit);
+        presentLoginWelcome(response.user);
         advanceAuthorizationSession(response.user);
         authenticatedRef.current = true;
         withViewTransition(() => {
@@ -473,6 +495,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isolateSessionQueries,
       transitionCookies,
       reportAuthenticationError,
+      presentLoginWelcome,
     ],
   );
 
@@ -640,5 +663,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {loginWelcome &&
+        user?.id === loginWelcome.id &&
+        !user.mustChangePassword && (
+          <Suspense fallback={null}>
+            <LoginWelcome
+              user={loginWelcome}
+              onComplete={dismissLoginWelcome}
+            />
+          </Suspense>
+        )}
+    </AuthContext.Provider>
+  );
 }

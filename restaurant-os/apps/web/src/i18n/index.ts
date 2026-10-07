@@ -60,6 +60,7 @@ export const LOCALE_PARTS = [
    * fronteira lazy de `/signup` o custo fica com quem abre a porta.
    */
   "signup",
+  "authV5",
   /*
    * "cash" e "customers" sairam do nucleo em 03/09/2026, e "admin" foi para a
    * parte "settings" (AdminCenter e importado por SettingsCenter, atras da
@@ -167,6 +168,7 @@ const partLoaders: Record<
     settings: () => import("./locales/parts/pt-BR.settings"),
     storefrontV5: () => import("./locales/parts/pt-BR.storefrontV5"),
     signup: () => import("./locales/parts/pt-BR.signup"),
+    authV5: () => import("./locales/parts/pt-BR.authV5"),
     cash: () => import("./locales/parts/pt-BR.cash"),
     customers: () => import("./locales/parts/pt-BR.customers"),
     reservations: () => import("./locales/parts/pt-BR.reservations"),
@@ -194,6 +196,7 @@ const partLoaders: Record<
     settings: () => import("./locales/parts/en-US.settings"),
     storefrontV5: () => import("./locales/parts/en-US.storefrontV5"),
     signup: () => import("./locales/parts/en-US.signup"),
+    authV5: () => import("./locales/parts/en-US.authV5"),
     cash: () => import("./locales/parts/en-US.cash"),
     customers: () => import("./locales/parts/en-US.customers"),
     reservations: () => import("./locales/parts/en-US.reservations"),

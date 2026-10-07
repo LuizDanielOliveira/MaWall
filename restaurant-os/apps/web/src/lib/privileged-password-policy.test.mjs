@@ -189,7 +189,7 @@ test("a tela de ativacao renderiza a politica antes do submit", () => {
   assert.doesNotMatch(setPasswordSource, /disabled=\{[^}]*evaluation\.level/);
 });
 
-test("o cartao de ativacao declara toda variavel --login-* que ele consome", () => {
+test("a ativacao compartilha a casca que declara todas as cores do formulario", () => {
   // A tela reusa as classes do formulario de login, mas nao nasce dentro de
   // `.login-shell` — onde essas variaveis sao declaradas. Faltando uma, o
   // `var()` fica invalido: era assim que `.login-submit` renderizava com fundo
@@ -197,7 +197,9 @@ test("o cartao de ativacao declara toda variavel --login-* que ele consome", () 
   // incidente. Este teste falha se `login.css` passar a consumir uma variavel
   // nova sem que `.identity-action-card` a declare.
   const loginCss = read("../login.css");
-  const mfaCss = read("../mfa.css");
+  const layout = read("../auth/AuthLayout.tsx");
+  assert.match(setPasswordSource, /<AuthLayout/);
+  assert.match(layout, /data-ui-version="2"/);
   const reusedClasses = [
     "login-access-form",
     "login-field-group",
@@ -208,22 +210,22 @@ test("o cartao de ativacao declara toda variavel --login-* que ele consome", () 
   ];
   const declared = new Set(
     (
-      mfaCss
-        .match(/\.identity-action-card \{[\s\S]*?\n\}/)?.[0]
-        ?.match(/--login-[a-z-]+(?=:)/g) ?? []
+      loginCss
+        .match(/\.login-shell \{[\s\S]*?\n\}/)?.[0]
+        ?.match(/--auth-[a-z-]+(?=:)/g) ?? []
     ).map((name) => name),
   );
-  assert.ok(declared.size > 0, "bloco .identity-action-card nao encontrado");
+  assert.ok(declared.size > 0, "paleta da casca nao encontrada");
 
   const consumed = new Set();
   for (const bloco of loginCss.split(/\n(?=\.)/)) {
     const seletor = bloco.slice(0, bloco.indexOf("{"));
     if (!reusedClasses.some((name) => seletor.includes(`.${name}`))) continue;
-    for (const usada of bloco.match(/var\(\s*(--login-[a-z-]+)/g) ?? []) {
+    for (const usada of bloco.match(/var\(\s*(--auth-[a-z-]+)/g) ?? []) {
       consumed.add(usada.replace(/var\(\s*/, ""));
     }
   }
-  assert.ok(consumed.size > 0, "nenhuma variavel --login-* consumida");
+  assert.ok(consumed.size > 0, "nenhuma cor da casca consumida");
   for (const variavel of consumed) {
     assert.ok(declared.has(variavel), `.identity-action-card sem ${variavel}`);
   }

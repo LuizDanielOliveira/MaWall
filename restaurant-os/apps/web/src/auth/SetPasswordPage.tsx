@@ -7,10 +7,11 @@ import {
   KeyRound,
   LockKeyhole,
 } from "lucide-react";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../lib/api";
 import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
+import { AuthLayout } from "./AuthLayout";
 import {
   evaluatePassword,
   isPrivilegedPasswordRejection,
@@ -19,11 +20,8 @@ import {
   PRIVILEGED_COMFORT_LENGTH,
   PRIVILEGED_MIN_WORDS,
 } from "../lib/privileged-password-policy.js";
-// As duas folhas de identidade sairam do entry em 03/09/2026 e viajam com o
-// chunk desta tela: ela reusa `.login-*` do formulario e `.identity-*`/
-// `.mfa-recovery-*` da casca de identidade.
+// A mesma folha V5 acompanha as telas de login e troca de senha.
 import "../login.css";
-import "../mfa.css";
 
 export function SetPasswordPage() {
   const { t } = useTranslation();
@@ -53,6 +51,16 @@ export function SetPasswordPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [complete, setComplete] = useState(false);
+  const [invalidLink, setInvalidLink] = useState(!token);
+  useLayoutEffect(() => {
+    if (complete || invalidLink)
+      document
+        .getElementById("identity-action-title")
+        ?.focus({ preventScroll: true });
+  }, [complete, invalidLink]);
+  const submitting = useRef(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmationRef = useRef<HTMLInputElement>(null);
   // Ligado quando o servidor RECUSA por politica de conta privilegiada. Todo
   // convite (OWNER_INVITE) e de dono e ja nasce com a lista aberta; um link de
   // recuperacao de admin/gerente cai na mesma politica e a tela so descobre
@@ -63,6 +71,11 @@ export function SetPasswordPage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting.current || complete) return;
+    const data = new FormData(event.currentTarget);
+    const password = String(data.get("password") ?? "");
+    const confirmation = String(data.get("confirmation") ?? "");
+    const evaluation = evaluatePassword(password, { privileged });
     setError(null);
     if (!token) {
       setError(t("auth.accountAction.invalidLink"));
@@ -82,81 +95,105 @@ export function SetPasswordPage() {
     }
     if (password !== confirmation) {
       setError(t("auth.accountAction.passwordMismatch"));
+      confirmationRef.current?.focus();
       return;
     }
     setPending(true);
+    submitting.current = true;
     try {
       await api.completeAccountAction(token, password);
       setComplete(true);
       setPassword("");
       setConfirmation("");
     } catch (cause) {
-      if (isPrivilegedPasswordRejection(cause)) setServerDemandsStrong(true);
+      const weakPassword = isPrivilegedPasswordRejection(cause);
+      if (weakPassword) setServerDemandsStrong(true);
+      const rejection = cause as {
+        status?: number;
+        payload?: { code?: string; message?: unknown };
+      };
+      // Legacy API tokens use an unstructured 400. DTO validation must remain editable.
+      const invalidToken =
+        (rejection?.status === 400 &&
+          rejection.payload?.message ===
+            "Link invalido, expirado ou ja utilizado.") ||
+        [401, 404, 409, 410].includes(rejection?.status ?? 0) ||
+        [
+          "ACCOUNT_ACTION_ALREADY_USED",
+          "ACCOUNT_ACTION_TOKEN_EXPIRED",
+          "ACCOUNT_ACTION_TOKEN_INVALID",
+        ].includes(rejection?.payload?.code ?? "");
+      if (invalidToken) setInvalidLink(true);
       setError(
-        safeAuthErrorMessage(cause, {
-          surface: "password-reset",
-          fallback: t("auth.accountAction.failed"),
-          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
-        }),
+        rejection?.status === 400 && !weakPassword && !invalidToken
+          ? t("auth.accountAction.failed")
+          : safeAuthErrorMessage(cause, {
+              surface: "password-reset",
+              fallback: t("auth.accountAction.failed"),
+              translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+            }),
       );
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
 
   return (
-    /*
-      `data-ui-version="2"` — O ATRIBUTO QUE FALTAVA, E ELE NAO E DECORACAO.
-      `tokens.css` declara TODO o vocabulario `--ros-*` sob esse seletor. Sem
-      ele, cada `var(--ros-...)` de `mfa.css` e de `login.css` resolve para
-      NADA, em silencio: nenhum erro de console, nenhum teste vermelho.
-      Medido nesta tela antes do atributo — `--ros-brand-strong` vazio,
-      `background` do botao `rgba(0,0,0,0)` e `color` branco: "Salvar senha"
-      era texto branco sobre o marfim do cartao, e os dois campos de senha
-      voltavam a desenhar a borda padrao do navegador dentro da moldura
-      arredondada.
-      Esta e a SEGUNDA porta do funil de cadastro: o convite do signup chega
-      aqui. `RecoveryCodesPage` ja carregava o atributo na mesma casca.
-    */
-    <main className="mfa-recovery-shell" data-ui-version="2">
-      <section
-        className="mfa-recovery-card identity-action-card"
-        aria-labelledby="identity-action-title"
+    <AuthLayout
+      stage={complete ? "reset-done" : invalidLink ? "invalid-link" : "reset"}
+      labelledBy="identity-action-title"
+    >
+      <div
+        className="login-step"
+        key={complete ? "complete" : invalidLink ? "invalid" : "form"}
       >
-        <header>
-          <span aria-hidden="true">
-            <KeyRound size={22} />
+        <header className="login-heading">
+          <span
+            className={`login-state-icon${complete ? " is-success" : ""}`}
+            aria-hidden="true"
+          >
+            {complete ? <CheckCircle2 size={22} /> : <KeyRound size={22} />}
           </span>
-          <div>
-            <h1 id="identity-action-title">
-              {invite
-                ? t("auth.accountAction.inviteTitle")
-                : t("auth.accountAction.resetTitle")}
+          <div className="login-heading">
+            <h1 id="identity-action-title" tabIndex={-1}>
+              {complete
+                ? t("auth.loginV5.resetDoneTitle")
+                : invalidLink
+                  ? t("auth.loginV5.invalidLinkTitle")
+                  : invite
+                    ? t("auth.accountAction.inviteTitle")
+                    : t("auth.accountAction.resetTitle")}
             </h1>
             <p>
-              {invite
-                ? t("auth.accountAction.inviteBody")
-                : t("auth.accountAction.resetBody")}
+              {complete
+                ? t("auth.accountAction.completeBody")
+                : invalidLink
+                  ? t("auth.loginV5.invalidLinkBody")
+                  : invite
+                    ? t("auth.accountAction.inviteBody")
+                    : t("auth.accountAction.resetBody")}
             </p>
           </div>
         </header>
 
         {complete ? (
-          /*
-            `.mfa-recovery-finish` tem nome de recipiente e e um BOTAO:
-            `mfa.css` a declara duas vezes e a declaracao que vence pinta fundo
-            terracota, altura de controle e `:disabled`. Enquanto os tokens
-            estavam mortos aqui (ver o comentario da casca acima) isso nao
-            aparecia — a cor simplesmente nao resolvia. Com os tokens vivos, o
-            aviso de "senha definida" viraria um retangulo laranja com os
-            paragrafos enfileirados em linha. `.identity-action-finish` e a
-            caixa de verdade, compartilhada com o funil de cadastro.
-          */
-          <div className="identity-action-finish">
-            <CheckCircle2 size={24} aria-hidden="true" />
-            <strong>{t("auth.accountAction.completeTitle")}</strong>
-            <p>{t("auth.accountAction.completeBody")}</p>
+          <div className="login-confirmation" role="status">
             <a className="login-submit" href="/">
+              {t("auth.accountAction.goToLogin")}
+            </a>
+          </div>
+        ) : invalidLink ? (
+          <div className="login-confirmation">
+            {error && (
+              <p className="login-message is-error" role="alert">
+                {error}
+              </p>
+            )}
+            <a className="login-submit" href="/?recover=1">
+              {t("auth.loginV5.requestNewLink")}
+            </a>
+            <a className="login-link is-muted" href="/">
               {t("auth.accountAction.goToLogin")}
             </a>
           </div>
@@ -169,21 +206,30 @@ export function SetPasswordPage() {
               <div className="login-field-control">
                 <LockKeyhole size={18} aria-hidden="true" />
                 <input
+                  ref={passwordRef}
                   id="new-password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   autoComplete="new-password"
                   minLength={PASSWORD_MIN_LENGTH}
                   maxLength={PASSWORD_MAX_LENGTH}
                   required
+                  disabled={pending}
                   autoFocus
                   aria-describedby="identity-password-policy"
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setError(null);
+                  }}
                 />
                 <button
                   type="button"
                   className="login-eye"
-                  onClick={() => setShowPassword((value) => !value)}
+                  onClick={() => {
+                    setShowPassword((value) => !value);
+                    passwordRef.current?.focus();
+                  }}
                   aria-label={
                     showPassword
                       ? t("auth.login.hidePassword")
@@ -204,7 +250,7 @@ export function SetPasswordPage() {
                   ? t("auth.accountAction.requirements.privilegedIntro")
                   : t("auth.accountAction.requirements.standardIntro")}
               </p>
-              {privileged && (
+              {password.length > 0 && (
                 <p className="identity-policy__level">
                   <span
                     className="identity-policy__meter"
@@ -270,30 +316,59 @@ export function SetPasswordPage() {
               <div className="login-field-control">
                 <LockKeyhole size={18} aria-hidden="true" />
                 <input
+                  ref={confirmationRef}
                   id="confirm-password"
+                  name="confirmation"
                   type="password"
                   value={confirmation}
                   autoComplete="new-password"
                   minLength={PASSWORD_MIN_LENGTH}
                   maxLength={PASSWORD_MAX_LENGTH}
                   required
-                  onChange={(event) => setConfirmation(event.target.value)}
+                  disabled={pending}
+                  aria-invalid={
+                    Boolean(confirmation) && confirmation !== password
+                  }
+                  aria-describedby={error ? "identity-action-error" : undefined}
+                  onChange={(event) => {
+                    setConfirmation(event.target.value);
+                    setError(null);
+                  }}
                 />
               </div>
             </div>
+            {confirmation && confirmation === password && (
+              <span className="login-confirm-match">
+                <CheckCircle2 size={15} aria-hidden="true" />
+                {t("auth.loginV5.passwordsMatch")}
+              </span>
+            )}
             {error && (
-              <div className="login-message is-error" role="alert">
+              <div
+                id="identity-action-error"
+                className="login-message is-error"
+                role="alert"
+              >
                 {error}
               </div>
             )}
-            <button className="login-submit" type="submit" disabled={pending}>
+            <button
+              className="login-submit"
+              type="submit"
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {pending && <span className="login-spinner" aria-hidden="true" />}
               {pending
                 ? t("auth.accountAction.saving")
                 : t("auth.accountAction.save")}
             </button>
+            <a className="login-link is-muted login-back" href="/">
+              {t("auth.loginV5.cancel")}
+            </a>
           </form>
         )}
-      </section>
-    </main>
+      </div>
+    </AuthLayout>
   );
 }

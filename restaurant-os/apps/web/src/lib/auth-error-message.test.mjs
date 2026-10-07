@@ -308,7 +308,7 @@ test("os catálogos de ambos os locales cobrem todas as chaves tipadas", async (
   ]) {
     const source = await readFile(new URL(relative, import.meta.url), "utf8");
     const start = source.indexOf("    safeErrors: {");
-    const end = source.indexOf("\n    login: {", start);
+    const end = source.indexOf("\n    },", start);
     assert.ok(
       start >= 0 && end > start,
       `${relative}: bloco safeErrors ausente`,

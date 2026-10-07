@@ -161,8 +161,11 @@ test("a troca pendente para a navegacao, e para logo depois de autenticar", () =
   );
 });
 
-test("a trava tem saida e nao promete e-mail que pode nao ter saido", () => {
-  assert.match(gate, /api\.requestPasswordReset\(user\.email\)/);
+test("a trava tem saida e nao promete e-mail que pode nao ter saido", async () => {
+  const recovery = await read("../auth/use-password-recovery.ts");
+  assert.match(gate, /recovery\.request\(user\.email\)/);
+  assert.match(recovery, /api\.requestPasswordReset\(email\)/);
+  assert.match(recovery, /if \(!result\.accepted\)/);
   assert.match(gate, /onClick=\{logout\}/, "a trava nao pode virar armadilha");
   assert.match(gate, /role="alert"/, "falha de pedido precisa ser anunciada");
   assert.ok(
