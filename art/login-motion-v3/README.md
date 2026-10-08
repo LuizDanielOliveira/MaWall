@@ -75,6 +75,10 @@ python3 -m http.server 8768 --bind 127.0.0.1
 
 O render retoma arquivos presentes. Use um diretório novo ao mudar a cena para não misturar quadros de revisões diferentes. A exportação mobile admite sequência própria; seu fallback preserva a cena com barras, mas **a composição mobile ainda precisa de revisão**, conforme o brief.
 
+## Salvamento posterior da janela Blender
+
+Depois do commit `9805339c`, a janela ainda aberta salvou uma versão anterior de 30 fps/1080 px sobre o caminho principal. Esse salvamento e seu backup foram preservados sem alterações em `checkpoints/`. O arquivo principal de 60 fps/2160 px foi recuperado do commit já verificado. Nenhum salvamento foi perdido. Para continuar a cena integrada mais recente, use o `.blend` principal; para comparar alterações da janela, abra o checkpoint de 30 fps.
+
 ## Git e escopo
 
 Branch de trabalho: `codex/login-v5-main-20261007`, criada neste Mac sobre `17796c58` (mesmo commit da captura recebida). Todo o trabalho desta sessão está sob `art/login-motion-v3/`; nenhum arquivo de autenticação ou asset de produção foi substituído. Três arquivos locais de desenvolvimento já existentes e não relacionados foram preservados fora do commit.

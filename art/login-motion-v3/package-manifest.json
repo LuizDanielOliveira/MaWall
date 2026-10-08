@@ -3,7 +3,7 @@
   "branch": "codex/login-v5-main-20261007",
   "base_commit": "17796c58",
   "date": "2026-10-07",
-  "total_bytes": 81729965,
+  "total_bytes": 104729696,
   "files": [
     {
       "path": ".gitattributes",
@@ -17,8 +17,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 8811,
-      "sha256": "ba35b5855609b1f9f8bfbab29f9f4ad361833e41d801fd43b45dd549a58dfe1f"
+      "bytes": 9311,
+      "sha256": "917c15bebc2913ccd97da8e0da38ee01be43fc2a676d3faafaa22a7e1be1cacd"
     },
     {
       "path": "animatic-frames/f_0001.png",
@@ -491,6 +491,21 @@
       "sha256": "68be644288fe4e788a344750f094b68f176b0929238266799da385a21149731c"
     },
     {
+      "path": "checkpoints/README.md",
+      "bytes": 528,
+      "sha256": "036bdafc01ec5d525e3ecf37c6305dda019fa5e5dd5c06aa7d6130fc3a4c3209"
+    },
+    {
+      "path": "checkpoints/v3-window-save-30fps-20261007-2130.blend",
+      "bytes": 8169491,
+      "sha256": "aff29ae94912eadab0a3d2cebf71479f6dcaa21c8f0469c49b8d33206664e84a"
+    },
+    {
+      "path": "checkpoints/v3-window-save-backup-20261007-2130.blend",
+      "bytes": 14829212,
+      "sha256": "e3331117b5612856b7c9d27421fecc779f1e83a6c7002330d0e0ec8c4f38bbc5"
+    },
+    {
       "path": "mawall-login-motion-v3-before-portability.blend",
       "bytes": 14812776,
       "sha256": "7da2fe65d203176dc786c215b7a9e0bc39b8cd976cd4335508cedd4894055663"
@@ -802,5 +817,6 @@
     }
   ],
   "final_render_complete": false,
-  "asset_portability": "Embedded font and procedural materials; no unpacked external assets or simulation caches, verified by reopening native Blender 4.5.14 file."
+  "asset_portability": "Embedded font and procedural materials; no unpacked external assets or simulation caches, verified by reopening native Blender 4.5.14 file.",
+  "post_commit_window_save_preserved": "checkpoints/"
 }
