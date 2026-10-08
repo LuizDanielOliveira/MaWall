@@ -1,0 +1,32 @@
+{
+  "reopened_in": "4.5.14 LTS",
+  "fps": 60,
+  "frames": [
+    1,
+    480
+  ],
+  "resolution": [
+    2160,
+    2160
+  ],
+  "objects": 324,
+  "fonts": [
+    {
+      "name": "Bfont Regular",
+      "path": "<builtin>",
+      "packed": false,
+      "builtin": true
+    },
+    {
+      "name": "Space Grotesk SemiBold Regular",
+      "path": "//references/SpaceGrotesk-Semibold.ttf",
+      "packed": true,
+      "builtin": false
+    }
+  ],
+  "file_images": [],
+  "unpacked_external_assets": [],
+  "has_external_simulation_cache": false,
+  "render_final_complete": false,
+  "stop_reason": "User requested stop and commit full handoff."
+}

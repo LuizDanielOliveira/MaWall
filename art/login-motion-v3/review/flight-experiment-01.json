@@ -1,0 +1,819 @@
+{
+  "blender_version": "4.5.14 LTS",
+  "blend": "/Users/luiz/Documents/GitHub/MaWall/art/login-motion-v3/mawall-login-motion-v3-blender-4.5.14.blend",
+  "blend_sha256": "ce69a351addcd5b6c35033e5300a6c7e580c3e95d4a005a9dcc628e4b8efbce3",
+  "fps": 60.0,
+  "duration_seconds": 82.18862676800018,
+  "method": "Final evaluated exterior slice meshes and solidified/beveled cloche. AABB rejection only as broadphase, then BVH triangle/triangle intersection and three-ray volume containment.",
+  "sampling": [
+    {
+      "logical_frame": 1.0,
+      "actual_frame": 1.0
+    },
+    {
+      "logical_frame": 50.0,
+      "actual_frame": 99.0
+    },
+    {
+      "logical_frame": 76.0,
+      "actual_frame": 151.0
+    },
+    {
+      "logical_frame": 76.25,
+      "actual_frame": 151.5
+    },
+    {
+      "logical_frame": 76.5,
+      "actual_frame": 152.0
+    },
+    {
+      "logical_frame": 76.75,
+      "actual_frame": 152.5
+    },
+    {
+      "logical_frame": 77.0,
+      "actual_frame": 153.0
+    },
+    {
+      "logical_frame": 77.25,
+      "actual_frame": 153.5
+    },
+    {
+      "logical_frame": 77.5,
+      "actual_frame": 154.0
+    },
+    {
+      "logical_frame": 77.75,
+      "actual_frame": 154.5
+    },
+    {
+      "logical_frame": 78.0,
+      "actual_frame": 155.0
+    },
+    {
+      "logical_frame": 78.25,
+      "actual_frame": 155.5
+    },
+    {
+      "logical_frame": 78.5,
+      "actual_frame": 156.0
+    },
+    {
+      "logical_frame": 78.75,
+      "actual_frame": 156.5
+    },
+    {
+      "logical_frame": 79.0,
+      "actual_frame": 157.0
+    },
+    {
+      "logical_frame": 79.25,
+      "actual_frame": 157.5
+    },
+    {
+      "logical_frame": 79.5,
+      "actual_frame": 158.0
+    },
+    {
+      "logical_frame": 79.75,
+      "actual_frame": 158.5
+    },
+    {
+      "logical_frame": 80.0,
+      "actual_frame": 159.0
+    },
+    {
+      "logical_frame": 80.25,
+      "actual_frame": 159.5
+    },
+    {
+      "logical_frame": 80.5,
+      "actual_frame": 160.0
+    },
+    {
+      "logical_frame": 80.75,
+      "actual_frame": 160.5
+    },
+    {
+      "logical_frame": 81.0,
+      "actual_frame": 161.0
+    },
+    {
+      "logical_frame": 81.25,
+      "actual_frame": 161.5
+    },
+    {
+      "logical_frame": 81.5,
+      "actual_frame": 162.0
+    },
+    {
+      "logical_frame": 81.75,
+      "actual_frame": 162.5
+    },
+    {
+      "logical_frame": 82.0,
+      "actual_frame": 163.0
+    },
+    {
+      "logical_frame": 82.25,
+      "actual_frame": 163.5
+    },
+    {
+      "logical_frame": 82.5,
+      "actual_frame": 164.0
+    },
+    {
+      "logical_frame": 82.75,
+      "actual_frame": 164.5
+    },
+    {
+      "logical_frame": 83.0,
+      "actual_frame": 165.0
+    },
+    {
+      "logical_frame": 83.25,
+      "actual_frame": 165.5
+    },
+    {
+      "logical_frame": 83.5,
+      "actual_frame": 166.0
+    },
+    {
+      "logical_frame": 83.75,
+      "actual_frame": 166.5
+    },
+    {
+      "logical_frame": 84.0,
+      "actual_frame": 167.0
+    },
+    {
+      "logical_frame": 84.25,
+      "actual_frame": 167.5
+    },
+    {
+      "logical_frame": 84.5,
+      "actual_frame": 168.0
+    },
+    {
+      "logical_frame": 84.75,
+      "actual_frame": 168.5
+    },
+    {
+      "logical_frame": 85.0,
+      "actual_frame": 169.0
+    },
+    {
+      "logical_frame": 85.25,
+      "actual_frame": 169.5
+    },
+    {
+      "logical_frame": 85.5,
+      "actual_frame": 170.0
+    },
+    {
+      "logical_frame": 85.75,
+      "actual_frame": 170.5
+    },
+    {
+      "logical_frame": 86.0,
+      "actual_frame": 171.0
+    },
+    {
+      "logical_frame": 86.25,
+      "actual_frame": 171.5
+    },
+    {
+      "logical_frame": 86.5,
+      "actual_frame": 172.0
+    },
+    {
+      "logical_frame": 86.75,
+      "actual_frame": 172.5
+    },
+    {
+      "logical_frame": 87.0,
+      "actual_frame": 173.0
+    },
+    {
+      "logical_frame": 87.25,
+      "actual_frame": 173.5
+    },
+    {
+      "logical_frame": 87.5,
+      "actual_frame": 174.0
+    },
+    {
+      "logical_frame": 87.75,
+      "actual_frame": 174.5
+    },
+    {
+      "logical_frame": 88.0,
+      "actual_frame": 175.0
+    },
+    {
+      "logical_frame": 88.25,
+      "actual_frame": 175.5
+    },
+    {
+      "logical_frame": 88.5,
+      "actual_frame": 176.0
+    },
+    {
+      "logical_frame": 88.75,
+      "actual_frame": 176.5
+    },
+    {
+      "logical_frame": 89.0,
+      "actual_frame": 177.0
+    },
+    {
+      "logical_frame": 89.25,
+      "actual_frame": 177.5
+    },
+    {
+      "logical_frame": 89.5,
+      "actual_frame": 178.0
+    },
+    {
+      "logical_frame": 89.75,
+      "actual_frame": 178.5
+    },
+    {
+      "logical_frame": 90.0,
+      "actual_frame": 179.0
+    },
+    {
+      "logical_frame": 90.25,
+      "actual_frame": 179.5
+    },
+    {
+      "logical_frame": 90.5,
+      "actual_frame": 180.0
+    },
+    {
+      "logical_frame": 90.75,
+      "actual_frame": 180.5
+    },
+    {
+      "logical_frame": 91.0,
+      "actual_frame": 181.0
+    },
+    {
+      "logical_frame": 91.25,
+      "actual_frame": 181.5
+    },
+    {
+      "logical_frame": 91.5,
+      "actual_frame": 182.0
+    },
+    {
+      "logical_frame": 91.75,
+      "actual_frame": 182.5
+    },
+    {
+      "logical_frame": 92.0,
+      "actual_frame": 183.0
+    },
+    {
+      "logical_frame": 92.25,
+      "actual_frame": 183.5
+    },
+    {
+      "logical_frame": 92.5,
+      "actual_frame": 184.0
+    },
+    {
+      "logical_frame": 92.75,
+      "actual_frame": 184.5
+    },
+    {
+      "logical_frame": 93.0,
+      "actual_frame": 185.0
+    },
+    {
+      "logical_frame": 93.25,
+      "actual_frame": 185.5
+    },
+    {
+      "logical_frame": 93.5,
+      "actual_frame": 186.0
+    },
+    {
+      "logical_frame": 93.75,
+      "actual_frame": 186.5
+    },
+    {
+      "logical_frame": 94.0,
+      "actual_frame": 187.0
+    },
+    {
+      "logical_frame": 94.25,
+      "actual_frame": 187.5
+    },
+    {
+      "logical_frame": 94.5,
+      "actual_frame": 188.0
+    },
+    {
+      "logical_frame": 94.75,
+      "actual_frame": 188.5
+    },
+    {
+      "logical_frame": 95.0,
+      "actual_frame": 189.0
+    },
+    {
+      "logical_frame": 95.25,
+      "actual_frame": 189.5
+    },
+    {
+      "logical_frame": 95.5,
+      "actual_frame": 190.0
+    },
+    {
+      "logical_frame": 95.75,
+      "actual_frame": 190.5
+    },
+    {
+      "logical_frame": 96.0,
+      "actual_frame": 191.0
+    },
+    {
+      "logical_frame": 96.25,
+      "actual_frame": 191.5
+    },
+    {
+      "logical_frame": 96.5,
+      "actual_frame": 192.0
+    },
+    {
+      "logical_frame": 96.75,
+      "actual_frame": 192.5
+    },
+    {
+      "logical_frame": 97.0,
+      "actual_frame": 193.0
+    },
+    {
+      "logical_frame": 97.25,
+      "actual_frame": 193.5
+    },
+    {
+      "logical_frame": 97.5,
+      "actual_frame": 194.0
+    },
+    {
+      "logical_frame": 97.75,
+      "actual_frame": 194.5
+    },
+    {
+      "logical_frame": 98.0,
+      "actual_frame": 195.0
+    },
+    {
+      "logical_frame": 98.25,
+      "actual_frame": 195.5
+    },
+    {
+      "logical_frame": 98.5,
+      "actual_frame": 196.0
+    },
+    {
+      "logical_frame": 98.75,
+      "actual_frame": 196.5
+    },
+    {
+      "logical_frame": 99.0,
+      "actual_frame": 197.0
+    },
+    {
+      "logical_frame": 99.25,
+      "actual_frame": 197.5
+    },
+    {
+      "logical_frame": 99.5,
+      "actual_frame": 198.0
+    },
+    {
+      "logical_frame": 99.75,
+      "actual_frame": 198.5
+    },
+    {
+      "logical_frame": 100.0,
+      "actual_frame": 199.0
+    },
+    {
+      "logical_frame": 100.25,
+      "actual_frame": 199.5
+    },
+    {
+      "logical_frame": 100.5,
+      "actual_frame": 200.0
+    },
+    {
+      "logical_frame": 100.75,
+      "actual_frame": 200.5
+    },
+    {
+      "logical_frame": 101.0,
+      "actual_frame": 201.0
+    },
+    {
+      "logical_frame": 101.25,
+      "actual_frame": 201.5
+    },
+    {
+      "logical_frame": 101.5,
+      "actual_frame": 202.0
+    },
+    {
+      "logical_frame": 101.75,
+      "actual_frame": 202.5
+    },
+    {
+      "logical_frame": 102.0,
+      "actual_frame": 203.0
+    },
+    {
+      "logical_frame": 102.25,
+      "actual_frame": 203.5
+    },
+    {
+      "logical_frame": 102.5,
+      "actual_frame": 204.0
+    },
+    {
+      "logical_frame": 102.75,
+      "actual_frame": 204.5
+    },
+    {
+      "logical_frame": 103.0,
+      "actual_frame": 205.0
+    },
+    {
+      "logical_frame": 103.25,
+      "actual_frame": 205.5
+    },
+    {
+      "logical_frame": 103.5,
+      "actual_frame": 206.0
+    },
+    {
+      "logical_frame": 103.75,
+      "actual_frame": 206.5
+    },
+    {
+      "logical_frame": 104.0,
+      "actual_frame": 207.0
+    },
+    {
+      "logical_frame": 104.25,
+      "actual_frame": 207.5
+    },
+    {
+      "logical_frame": 104.5,
+      "actual_frame": 208.0
+    },
+    {
+      "logical_frame": 104.75,
+      "actual_frame": 208.5
+    },
+    {
+      "logical_frame": 105.0,
+      "actual_frame": 209.0
+    },
+    {
+      "logical_frame": 105.25,
+      "actual_frame": 209.5
+    },
+    {
+      "logical_frame": 105.5,
+      "actual_frame": 210.0
+    },
+    {
+      "logical_frame": 105.75,
+      "actual_frame": 210.5
+    },
+    {
+      "logical_frame": 106.0,
+      "actual_frame": 211.0
+    },
+    {
+      "logical_frame": 106.25,
+      "actual_frame": 211.5
+    },
+    {
+      "logical_frame": 106.5,
+      "actual_frame": 212.0
+    },
+    {
+      "logical_frame": 106.75,
+      "actual_frame": 212.5
+    },
+    {
+      "logical_frame": 107.0,
+      "actual_frame": 213.0
+    },
+    {
+      "logical_frame": 107.25,
+      "actual_frame": 213.5
+    },
+    {
+      "logical_frame": 107.5,
+      "actual_frame": 214.0
+    },
+    {
+      "logical_frame": 107.75,
+      "actual_frame": 214.5
+    },
+    {
+      "logical_frame": 108.0,
+      "actual_frame": 215.0
+    },
+    {
+      "logical_frame": 108.25,
+      "actual_frame": 215.5
+    },
+    {
+      "logical_frame": 108.5,
+      "actual_frame": 216.0
+    },
+    {
+      "logical_frame": 108.75,
+      "actual_frame": 216.5
+    },
+    {
+      "logical_frame": 109.0,
+      "actual_frame": 217.0
+    },
+    {
+      "logical_frame": 109.25,
+      "actual_frame": 217.5
+    },
+    {
+      "logical_frame": 109.5,
+      "actual_frame": 218.0
+    },
+    {
+      "logical_frame": 109.75,
+      "actual_frame": 218.5
+    },
+    {
+      "logical_frame": 110.0,
+      "actual_frame": 219.0
+    },
+    {
+      "logical_frame": 110.25,
+      "actual_frame": 219.5
+    },
+    {
+      "logical_frame": 110.5,
+      "actual_frame": 220.0
+    },
+    {
+      "logical_frame": 110.75,
+      "actual_frame": 220.5
+    },
+    {
+      "logical_frame": 111.0,
+      "actual_frame": 221.0
+    },
+    {
+      "logical_frame": 111.25,
+      "actual_frame": 221.5
+    },
+    {
+      "logical_frame": 111.5,
+      "actual_frame": 222.0
+    },
+    {
+      "logical_frame": 111.75,
+      "actual_frame": 222.5
+    },
+    {
+      "logical_frame": 112.0,
+      "actual_frame": 223.0
+    },
+    {
+      "logical_frame": 112.25,
+      "actual_frame": 223.5
+    },
+    {
+      "logical_frame": 112.5,
+      "actual_frame": 224.0
+    },
+    {
+      "logical_frame": 112.75,
+      "actual_frame": 224.5
+    },
+    {
+      "logical_frame": 113.0,
+      "actual_frame": 225.0
+    },
+    {
+      "logical_frame": 113.25,
+      "actual_frame": 225.5
+    },
+    {
+      "logical_frame": 113.5,
+      "actual_frame": 226.0
+    },
+    {
+      "logical_frame": 113.75,
+      "actual_frame": 226.5
+    },
+    {
+      "logical_frame": 114.0,
+      "actual_frame": 227.0
+    },
+    {
+      "logical_frame": 114.25,
+      "actual_frame": 227.5
+    },
+    {
+      "logical_frame": 114.5,
+      "actual_frame": 228.0
+    },
+    {
+      "logical_frame": 114.75,
+      "actual_frame": 228.5
+    },
+    {
+      "logical_frame": 115.0,
+      "actual_frame": 229.0
+    },
+    {
+      "logical_frame": 115.25,
+      "actual_frame": 229.5
+    },
+    {
+      "logical_frame": 115.5,
+      "actual_frame": 230.0
+    },
+    {
+      "logical_frame": 115.75,
+      "actual_frame": 230.5
+    },
+    {
+      "logical_frame": 116.0,
+      "actual_frame": 231.0
+    },
+    {
+      "logical_frame": 116.25,
+      "actual_frame": 231.5
+    },
+    {
+      "logical_frame": 116.5,
+      "actual_frame": 232.0
+    },
+    {
+      "logical_frame": 116.75,
+      "actual_frame": 232.5
+    },
+    {
+      "logical_frame": 117.0,
+      "actual_frame": 233.0
+    },
+    {
+      "logical_frame": 117.25,
+      "actual_frame": 233.5
+    },
+    {
+      "logical_frame": 117.5,
+      "actual_frame": 234.0
+    },
+    {
+      "logical_frame": 117.75,
+      "actual_frame": 234.5
+    },
+    {
+      "logical_frame": 118.0,
+      "actual_frame": 235.0
+    },
+    {
+      "logical_frame": 118.25,
+      "actual_frame": 235.5
+    },
+    {
+      "logical_frame": 118.5,
+      "actual_frame": 236.0
+    },
+    {
+      "logical_frame": 118.75,
+      "actual_frame": 236.5
+    },
+    {
+      "logical_frame": 119.0,
+      "actual_frame": 237.0
+    },
+    {
+      "logical_frame": 119.25,
+      "actual_frame": 237.5
+    },
+    {
+      "logical_frame": 119.5,
+      "actual_frame": 238.0
+    },
+    {
+      "logical_frame": 119.75,
+      "actual_frame": 238.5
+    },
+    {
+      "logical_frame": 120.0,
+      "actual_frame": 239.0
+    },
+    {
+      "logical_frame": 120.25,
+      "actual_frame": 239.5
+    },
+    {
+      "logical_frame": 120.5,
+      "actual_frame": 240.0
+    },
+    {
+      "logical_frame": 120.75,
+      "actual_frame": 240.5
+    },
+    {
+      "logical_frame": 121.0,
+      "actual_frame": 241.0
+    },
+    {
+      "logical_frame": 121.25,
+      "actual_frame": 241.5
+    },
+    {
+      "logical_frame": 121.5,
+      "actual_frame": 242.0
+    },
+    {
+      "logical_frame": 121.75,
+      "actual_frame": 242.5
+    },
+    {
+      "logical_frame": 122.0,
+      "actual_frame": 243.0
+    },
+    {
+      "logical_frame": 122.25,
+      "actual_frame": 243.5
+    },
+    {
+      "logical_frame": 122.5,
+      "actual_frame": 244.0
+    },
+    {
+      "logical_frame": 122.75,
+      "actual_frame": 244.5
+    },
+    {
+      "logical_frame": 123.0,
+      "actual_frame": 245.0
+    }
+  ],
+  "ingredient_bodies": [
+    "Tomato 01 · peel and flesh",
+    "Zucchini 02 · peel and flesh",
+    "Squash 03 · peel and flesh",
+    "Aubergine 04 · peel and flesh",
+    "Tomato 05 · peel and flesh",
+    "Zucchini 06 · peel and flesh",
+    "Squash 07 · peel and flesh",
+    "Aubergine 08 · peel and flesh",
+    "Tomato 09 · peel and flesh",
+    "Zucchini 10 · peel and flesh",
+    "Squash 11 · peel and flesh",
+    "Aubergine 12 · peel and flesh",
+    "Tomato 13 · peel and flesh",
+    "Zucchini 14 · peel and flesh",
+    "Squash 15 · peel and flesh",
+    "Aubergine 16 · peel and flesh",
+    "Tomato 17 · peel and flesh",
+    "Zucchini 18 · peel and flesh",
+    "Squash 19 · peel and flesh",
+    "Aubergine 20 · peel and flesh",
+    "Tomato 21 · peel and flesh",
+    "Zucchini 22 · peel and flesh",
+    "Squash 23 · peel and flesh",
+    "Aubergine 24 · peel and flesh",
+    "Squash 25 · peel and flesh",
+    "Aubergine 26 · peel and flesh",
+    "Tomato 27 · peel and flesh",
+    "Zucchini 28 · peel and flesh",
+    "Squash 29 · peel and flesh",
+    "Aubergine 30 · peel and flesh",
+    "Tomato 31 · peel and flesh",
+    "Zucchini 32 · peel and flesh"
+  ],
+  "geometry_pair_tests_after_broadphase": 4647,
+  "broadphase_rejections": 96201,
+  "shell_colliding_pairs": 0,
+  "ingredient_colliding_pairs": 0,
+  "collisions": [],
+  "limitations": [
+    "Exterior slice bodies checked; seeds, juice, sauce and garnish construction are outside this audit.",
+    "Cloche shell checked with its modifiers; handle and rim are outside this audit.",
+    "No visibility exemptions: tray-contained source ingredients are still tested.",
+    "Finite quarter-logical-frame sampling, not continuous swept-volume proof."
+  ]
+}

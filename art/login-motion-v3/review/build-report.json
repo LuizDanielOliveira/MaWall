@@ -1,0 +1,19 @@
+{
+  "version": "4.5.14 LTS",
+  "devices": [
+    [
+      "Intel(R) Core(TM) i9-9880H CPU @ 2.30GHz",
+      "CPU"
+    ]
+  ],
+  "device": "CPU",
+  "resolution": [
+    2160,
+    2160
+  ],
+  "fps": 60,
+  "frames": 480,
+  "objects": 324,
+  "font": "/Users/luiz/Documents/GitHub/MaWall/restaurant-os/apps/desktop/assets/installer-space-grotesk-semibold.ttf",
+  "motion_blur": false
+}

@@ -1,0 +1,5069 @@
+{
+  "blender_version": "4.5.14 LTS",
+  "blend": "/Users/luiz/Documents/GitHub/MaWall/art/login-motion-v3/mawall-login-motion-v3-blender-4.5.14.blend",
+  "blend_sha256": "0a7ffb9968f055652657a2da386663f05084c59f55cf0fda2076b6adfffd93ac",
+  "duration_seconds": 5.357831592999901,
+  "sampling": {
+    "frames": [
+      1,
+      240
+    ],
+    "quarter_subframes": [
+      0.25,
+      0.5,
+      0.75
+    ],
+    "total": 960
+  },
+  "steam_validation": {
+    "method": "Evaluated full envelope meshes versus evaluated solidified/beveled cloche; BVH triangle intersections; three-ray parity containment; nearest signed distances; triangle distance including all edge-edge candidates.",
+    "support": "Conservative complete closed ellipsoidal mesh. Actual procedural density support is a subset; invisible envelopes at zero gain are not steam.",
+    "cloche_diameter_scene_units": 2.6,
+    "collision_samples": [],
+    "density_gate_violations": [],
+    "minimum_clearance": {
+      "frame": 117.25,
+      "envelope": "VAPOR • envelope 1",
+      "distance_scene_units": 1.1789999964355449,
+      "distance_meters": 0.11790000140040138,
+      "fraction_of_cloche_diameter": 0.45346153709059417
+    },
+    "unique_active_geometry_states": [
+      {
+        "first_sample_frame": 117.25,
+        "envelopes": {
+          "VAPOR • envelope 0": {
+            "triangle_intersection_count": 0,
+            "envelope_samples_inside_shell_material": [],
+            "shell_samples_inside_envelope": [],
+            "nearest_normal_signed_distance_range": [
+              1.3516201972961426,
+              1.9169588088989258
+            ],
+            "minimum_surface_distance_scene_units": 1.3516201120877152,
+            "margin_relative_to_cloche_diameter": 0.5198538892645058,
+            "collision": false
+          },
+          "VAPOR • envelope 1": {
+            "triangle_intersection_count": 0,
+            "envelope_samples_inside_shell_material": [],
+            "shell_samples_inside_envelope": [],
+            "nearest_normal_signed_distance_range": [
+              1.1790000200271606,
+              1.8971914052963257
+            ],
+            "minimum_surface_distance_scene_units": 1.1789999964355449,
+            "margin_relative_to_cloche_diameter": 0.45346153709059417,
+            "collision": false
+          },
+          "VAPOR • envelope 2": {
+            "triangle_intersection_count": 0,
+            "envelope_samples_inside_shell_material": [],
+            "shell_samples_inside_envelope": [],
+            "nearest_normal_signed_distance_range": [
+              1.6194387674331665,
+              2.297698736190796
+            ],
+            "minimum_surface_distance_scene_units": 1.618385066358899,
+            "margin_relative_to_cloche_diameter": 0.6224557947534227,
+            "collision": false
+          }
+        }
+      }
+    ],
+    "samples": [
+      {
+        "frame": 1.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 1.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 1.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 1.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 2.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 2.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 2.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 2.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 3.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 3.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 3.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 3.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 4.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 4.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 4.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 4.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 5.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 5.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 5.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 5.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 6.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 6.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 6.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 6.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 7.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 7.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 7.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 7.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 8.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 8.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 8.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 8.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 9.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 9.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 9.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 9.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 10.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 10.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 10.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 10.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 11.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 11.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 11.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 11.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 12.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 12.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 12.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 12.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 13.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 13.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 13.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 13.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 14.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 14.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 14.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 14.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 15.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 15.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 15.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 15.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 16.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 16.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 16.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 16.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 17.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 17.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 17.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 17.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 18.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 18.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 18.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 18.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 19.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 19.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 19.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 19.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 20.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 20.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 20.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 20.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 21.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 21.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 21.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 21.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 22.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 22.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 22.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 22.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 23.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 23.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 23.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 23.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 24.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 24.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 24.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 24.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 25.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 25.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 25.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 25.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 26.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 26.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 26.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 26.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 27.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 27.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 27.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 27.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 28.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 28.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 28.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 28.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 29.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 29.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 29.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 29.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 30.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 30.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 30.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 30.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 31.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 31.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 31.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 31.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 32.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 32.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 32.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 32.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 33.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 33.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 33.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 33.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 34.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 34.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 34.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 34.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 35.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 35.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 35.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 35.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 36.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 36.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 36.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 36.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 37.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 37.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 37.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 37.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 38.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 38.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 38.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 38.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 39.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 39.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 39.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 39.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 40.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 40.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 40.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 40.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 41.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 41.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 41.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 41.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 42.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 42.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 42.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 42.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 43.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 43.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 43.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 43.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 44.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 44.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 44.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 44.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 45.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 45.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 45.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 45.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 46.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 46.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 46.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 46.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 47.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 47.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 47.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 47.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 48.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 48.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 48.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 48.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 49.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 49.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 49.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 49.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 50.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 50.25,
+        "gain": 0.0,
+        "lid_angle": -2.531829068175284e-06
+      },
+      {
+        "frame": 50.5,
+        "gain": 0.0,
+        "lid_angle": -2.0254632545402274e-05
+      },
+      {
+        "frame": 50.75,
+        "gain": 0.0,
+        "lid_angle": -6.83593752910383e-05
+      },
+      {
+        "frame": 51.0,
+        "gain": 0.0,
+        "lid_angle": -0.0001620370603632182
+      },
+      {
+        "frame": 51.25,
+        "gain": 0.0,
+        "lid_angle": -0.0003164785448461771
+      },
+      {
+        "frame": 51.5,
+        "gain": 0.0,
+        "lid_angle": -0.0005468750023283064
+      },
+      {
+        "frame": 51.75,
+        "gain": 0.0,
+        "lid_angle": -0.0008684172062203288
+      },
+      {
+        "frame": 52.0,
+        "gain": 0.0,
+        "lid_angle": -0.0012962964829057455
+      },
+      {
+        "frame": 52.25,
+        "gain": 0.0,
+        "lid_angle": -0.0018457031110301614
+      },
+      {
+        "frame": 52.5,
+        "gain": 0.0,
+        "lid_angle": -0.002531828358769417
+      },
+      {
+        "frame": 52.75,
+        "gain": 0.0,
+        "lid_angle": -0.003369864309206605
+      },
+      {
+        "frame": 53.0,
+        "gain": 0.0,
+        "lid_angle": -0.0043750000186264515
+      },
+      {
+        "frame": 53.25,
+        "gain": 0.0,
+        "lid_angle": -0.005562427919358015
+      },
+      {
+        "frame": 53.5,
+        "gain": 0.0,
+        "lid_angle": -0.0069473376497626305
+      },
+      {
+        "frame": 53.75,
+        "gain": 0.0,
+        "lid_angle": -0.008544921875
+      },
+      {
+        "frame": 54.0,
+        "gain": 0.0,
+        "lid_angle": -0.010370371863245964
+      },
+      {
+        "frame": 54.25,
+        "gain": 0.0,
+        "lid_angle": -0.012438873760402203
+      },
+      {
+        "frame": 54.5,
+        "gain": 0.0,
+        "lid_angle": -0.014765624888241291
+      },
+      {
+        "frame": 54.75,
+        "gain": 0.0,
+        "lid_angle": -0.017365815117955208
+      },
+      {
+        "frame": 55.0,
+        "gain": 0.0,
+        "lid_angle": -0.020254626870155334
+      },
+      {
+        "frame": 55.25,
+        "gain": 0.0,
+        "lid_angle": -0.023447265848517418
+      },
+      {
+        "frame": 55.5,
+        "gain": 0.0,
+        "lid_angle": -0.02695891447365284
+      },
+      {
+        "frame": 55.75,
+        "gain": 0.0,
+        "lid_angle": -0.03080475889146328
+      },
+      {
+        "frame": 56.0,
+        "gain": 0.0,
+        "lid_angle": -0.03500000014901161
+      },
+      {
+        "frame": 56.25,
+        "gain": 0.0,
+        "lid_angle": -0.0401611328125
+      },
+      {
+        "frame": 56.5,
+        "gain": 0.0,
+        "lid_angle": -0.04686718434095383
+      },
+      {
+        "frame": 56.75,
+        "gain": 0.0,
+        "lid_angle": -0.055077146738767624
+      },
+      {
+        "frame": 57.0,
+        "gain": 0.0,
+        "lid_angle": -0.06474999338388443
+      },
+      {
+        "frame": 57.25,
+        "gain": 0.0,
+        "lid_angle": -0.07584472000598907
+      },
+      {
+        "frame": 57.5,
+        "gain": 0.0,
+        "lid_angle": -0.0883202999830246
+      },
+      {
+        "frame": 57.75,
+        "gain": 0.0,
+        "lid_angle": -0.10213572531938553
+      },
+      {
+        "frame": 58.0,
+        "gain": 0.0,
+        "lid_angle": -0.1172499805688858
+      },
+      {
+        "frame": 58.25,
+        "gain": 0.0,
+        "lid_angle": -0.13362205028533936
+      },
+      {
+        "frame": 58.5,
+        "gain": 0.0,
+        "lid_angle": -0.15121090412139893
+      },
+      {
+        "frame": 58.75,
+        "gain": 0.0,
+        "lid_angle": -0.16997554898262024
+      },
+      {
+        "frame": 59.0,
+        "gain": 0.0,
+        "lid_angle": -0.18987496197223663
+      },
+      {
+        "frame": 59.25,
+        "gain": 0.0,
+        "lid_angle": -0.21086812019348145
+      },
+      {
+        "frame": 59.5,
+        "gain": 0.0,
+        "lid_angle": -0.2329140156507492
+      },
+      {
+        "frame": 59.75,
+        "gain": 0.0,
+        "lid_angle": -0.25597161054611206
+      },
+      {
+        "frame": 60.0,
+        "gain": 0.0,
+        "lid_angle": -0.27999991178512573
+      },
+      {
+        "frame": 60.25,
+        "gain": 0.0,
+        "lid_angle": -0.30495792627334595
+      },
+      {
+        "frame": 60.5,
+        "gain": 0.0,
+        "lid_angle": -0.33080464601516724
+      },
+      {
+        "frame": 60.75,
+        "gain": 0.0,
+        "lid_angle": -0.3574989438056946
+      },
+      {
+        "frame": 61.0,
+        "gain": 0.0,
+        "lid_angle": -0.3849999010562897
+      },
+      {
+        "frame": 61.25,
+        "gain": 0.0,
+        "lid_angle": -0.41326653957366943
+      },
+      {
+        "frame": 61.5,
+        "gain": 0.0,
+        "lid_angle": -0.44225770235061646
+      },
+      {
+        "frame": 61.75,
+        "gain": 0.0,
+        "lid_angle": -0.4719325602054596
+      },
+      {
+        "frame": 62.0,
+        "gain": 0.0,
+        "lid_angle": -0.5022499561309814
+      },
+      {
+        "frame": 62.25,
+        "gain": 0.0,
+        "lid_angle": -0.5331688523292542
+      },
+      {
+        "frame": 62.5,
+        "gain": 0.0,
+        "lid_angle": -0.5646483898162842
+      },
+      {
+        "frame": 62.75,
+        "gain": 0.0,
+        "lid_angle": -0.596647322177887
+      },
+      {
+        "frame": 63.0,
+        "gain": 0.0,
+        "lid_angle": -0.6291248798370361
+      },
+      {
+        "frame": 63.25,
+        "gain": 0.0,
+        "lid_angle": -0.6620399951934814
+      },
+      {
+        "frame": 63.5,
+        "gain": 0.0,
+        "lid_angle": -0.6953514814376831
+      },
+      {
+        "frame": 63.75,
+        "gain": 0.0,
+        "lid_angle": -0.7290184497833252
+      },
+      {
+        "frame": 64.0,
+        "gain": 0.0,
+        "lid_angle": -0.7629998326301575
+      },
+      {
+        "frame": 64.25,
+        "gain": 0.0,
+        "lid_angle": -0.7972548007965088
+      },
+      {
+        "frame": 64.5,
+        "gain": 0.0,
+        "lid_angle": -0.8317420482635498
+      },
+      {
+        "frame": 64.75,
+        "gain": 0.0,
+        "lid_angle": -0.8664208650588989
+      },
+      {
+        "frame": 65.0,
+        "gain": 0.0,
+        "lid_angle": -0.9012499451637268
+      },
+      {
+        "frame": 65.25,
+        "gain": 0.0,
+        "lid_angle": -0.9361883401870728
+      },
+      {
+        "frame": 65.5,
+        "gain": 0.0,
+        "lid_angle": -0.9711951613426208
+      },
+      {
+        "frame": 65.75,
+        "gain": 0.0,
+        "lid_angle": -1.006229281425476
+      },
+      {
+        "frame": 66.0,
+        "gain": 0.0,
+        "lid_angle": -1.0412498712539673
+      },
+      {
+        "frame": 66.25,
+        "gain": 0.0,
+        "lid_angle": -1.0762157440185547
+      },
+      {
+        "frame": 66.5,
+        "gain": 0.0,
+        "lid_angle": -1.1110857725143433
+      },
+      {
+        "frame": 66.75,
+        "gain": 0.0,
+        "lid_angle": -1.1458191871643066
+      },
+      {
+        "frame": 67.0,
+        "gain": 0.0,
+        "lid_angle": -1.1803749799728394
+      },
+      {
+        "frame": 67.25,
+        "gain": 0.0,
+        "lid_angle": -1.2147119045257568
+      },
+      {
+        "frame": 67.5,
+        "gain": 0.0,
+        "lid_angle": -1.248788833618164
+      },
+      {
+        "frame": 67.75,
+        "gain": 0.0,
+        "lid_angle": -1.2825653553009033
+      },
+      {
+        "frame": 68.0,
+        "gain": 0.0,
+        "lid_angle": -1.3159998655319214
+      },
+      {
+        "frame": 68.25,
+        "gain": 0.0,
+        "lid_angle": -1.3490519523620605
+      },
+      {
+        "frame": 68.5,
+        "gain": 0.0,
+        "lid_angle": -1.3816797733306885
+      },
+      {
+        "frame": 68.75,
+        "gain": 0.0,
+        "lid_angle": -1.4138429164886475
+      },
+      {
+        "frame": 69.0,
+        "gain": 0.0,
+        "lid_angle": -1.4454998970031738
+      },
+      {
+        "frame": 69.25,
+        "gain": 0.0,
+        "lid_angle": -1.4766103029251099
+      },
+      {
+        "frame": 69.5,
+        "gain": 0.0,
+        "lid_angle": -1.5071327686309814
+      },
+      {
+        "frame": 69.75,
+        "gain": 0.0,
+        "lid_angle": -1.537026286125183
+      },
+      {
+        "frame": 70.0,
+        "gain": 0.0,
+        "lid_angle": -1.5662500858306885
+      },
+      {
+        "frame": 70.25,
+        "gain": 0.0,
+        "lid_angle": -1.5947628021240234
+      },
+      {
+        "frame": 70.5,
+        "gain": 0.0,
+        "lid_angle": -1.622523307800293
+      },
+      {
+        "frame": 70.75,
+        "gain": 0.0,
+        "lid_angle": -1.6494909524917603
+      },
+      {
+        "frame": 71.0,
+        "gain": 0.0,
+        "lid_angle": -1.675625205039978
+      },
+      {
+        "frame": 71.25,
+        "gain": 0.0,
+        "lid_angle": -1.7008836269378662
+      },
+      {
+        "frame": 71.5,
+        "gain": 0.0,
+        "lid_angle": -1.7252264022827148
+      },
+      {
+        "frame": 71.75,
+        "gain": 0.0,
+        "lid_angle": -1.748612642288208
+      },
+      {
+        "frame": 72.0,
+        "gain": 0.0,
+        "lid_angle": -1.7710002660751343
+      },
+      {
+        "frame": 72.25,
+        "gain": 0.0,
+        "lid_angle": -1.7923486232757568
+      },
+      {
+        "frame": 72.5,
+        "gain": 0.0,
+        "lid_angle": -1.8126174211502075
+      },
+      {
+        "frame": 72.75,
+        "gain": 0.0,
+        "lid_angle": -1.8317646980285645
+      },
+      {
+        "frame": 73.0,
+        "gain": 0.0,
+        "lid_angle": -1.84975004196167
+      },
+      {
+        "frame": 73.25,
+        "gain": 0.0,
+        "lid_angle": -1.866532325744629
+      },
+      {
+        "frame": 73.5,
+        "gain": 0.0,
+        "lid_angle": -1.882070779800415
+      },
+      {
+        "frame": 73.75,
+        "gain": 0.0,
+        "lid_angle": -1.8963236808776855
+      },
+      {
+        "frame": 74.0,
+        "gain": 0.0,
+        "lid_angle": -1.909250020980835
+      },
+      {
+        "frame": 74.25,
+        "gain": 0.0,
+        "lid_angle": -1.9208097457885742
+      },
+      {
+        "frame": 74.5,
+        "gain": 0.0,
+        "lid_angle": -1.9309608936309814
+      },
+      {
+        "frame": 74.75,
+        "gain": 0.0,
+        "lid_angle": -1.9396634101867676
+      },
+      {
+        "frame": 75.0,
+        "gain": 0.0,
+        "lid_angle": -1.9468753337860107
+      },
+      {
+        "frame": 75.25,
+        "gain": 0.0,
+        "lid_angle": -1.9525558948516846
+      },
+      {
+        "frame": 75.5,
+        "gain": 0.0,
+        "lid_angle": -1.9566643238067627
+      },
+      {
+        "frame": 75.75,
+        "gain": 0.0,
+        "lid_angle": -1.9591593742370605
+      },
+      {
+        "frame": 76.0,
+        "gain": 0.0,
+        "lid_angle": -1.9600000381469727
+      },
+      {
+        "frame": 76.25,
+        "gain": 0.0,
+        "lid_angle": -1.9597759246826172
+      },
+      {
+        "frame": 76.5,
+        "gain": 0.0,
+        "lid_angle": -1.9591253995895386
+      },
+      {
+        "frame": 76.75,
+        "gain": 0.0,
+        "lid_angle": -1.9580812454223633
+      },
+      {
+        "frame": 77.0,
+        "gain": 0.0,
+        "lid_angle": -1.9566764831542969
+      },
+      {
+        "frame": 77.25,
+        "gain": 0.0,
+        "lid_angle": -1.9549435377120972
+      },
+      {
+        "frame": 77.5,
+        "gain": 0.0,
+        "lid_angle": -1.9529155492782593
+      },
+      {
+        "frame": 77.75,
+        "gain": 0.0,
+        "lid_angle": -1.9506250619888306
+      },
+      {
+        "frame": 78.0,
+        "gain": 0.0,
+        "lid_angle": -1.948104977607727
+      },
+      {
+        "frame": 78.25,
+        "gain": 0.0,
+        "lid_angle": -1.9453881978988647
+      },
+      {
+        "frame": 78.5,
+        "gain": 0.0,
+        "lid_angle": -1.942507266998291
+      },
+      {
+        "frame": 78.75,
+        "gain": 0.0,
+        "lid_angle": -1.9394952058792114
+      },
+      {
+        "frame": 79.0,
+        "gain": 0.0,
+        "lid_angle": -1.9363847970962524
+      },
+      {
+        "frame": 79.25,
+        "gain": 0.0,
+        "lid_angle": -1.9332088232040405
+      },
+      {
+        "frame": 79.5,
+        "gain": 0.0,
+        "lid_angle": -1.9299999475479126
+      },
+      {
+        "frame": 79.75,
+        "gain": 0.0,
+        "lid_angle": -1.9267911911010742
+      },
+      {
+        "frame": 80.0,
+        "gain": 0.0,
+        "lid_angle": -1.9236152172088623
+      },
+      {
+        "frame": 80.25,
+        "gain": 0.0,
+        "lid_angle": -1.9205046892166138
+      },
+      {
+        "frame": 80.5,
+        "gain": 0.0,
+        "lid_angle": -1.9174927473068237
+      },
+      {
+        "frame": 80.75,
+        "gain": 0.0,
+        "lid_angle": -1.91461181640625
+      },
+      {
+        "frame": 81.0,
+        "gain": 0.0,
+        "lid_angle": -1.9118950366973877
+      },
+      {
+        "frame": 81.25,
+        "gain": 0.0,
+        "lid_angle": -1.9093749523162842
+      },
+      {
+        "frame": 81.5,
+        "gain": 0.0,
+        "lid_angle": -1.9070844650268555
+      },
+      {
+        "frame": 81.75,
+        "gain": 0.0,
+        "lid_angle": -1.9050564765930176
+      },
+      {
+        "frame": 82.0,
+        "gain": 0.0,
+        "lid_angle": -1.9033236503601074
+      },
+      {
+        "frame": 82.25,
+        "gain": 0.0,
+        "lid_angle": -1.901918649673462
+      },
+      {
+        "frame": 82.5,
+        "gain": 0.0,
+        "lid_angle": -1.9008746147155762
+      },
+      {
+        "frame": 82.75,
+        "gain": 0.0,
+        "lid_angle": -1.9002240896224976
+      },
+      {
+        "frame": 83.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 83.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 83.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 83.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 84.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 84.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 84.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 84.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 85.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 85.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 85.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 85.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 86.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 86.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 86.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 86.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 87.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 87.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 87.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 87.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 88.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 88.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 88.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 88.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 89.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 89.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 89.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 89.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 90.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 90.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 90.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 90.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 91.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 91.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 91.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 91.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 92.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 92.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 92.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 92.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 93.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 93.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 93.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 93.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 94.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 94.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 94.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 94.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 95.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 95.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 95.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 95.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 96.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 96.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 96.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 96.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 97.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 97.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 97.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 97.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 98.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 98.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 98.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 98.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 99.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 99.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 99.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 99.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 100.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 100.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 100.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 100.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 101.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 101.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 101.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 101.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 102.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 102.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 102.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 102.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 103.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 103.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 103.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 103.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 104.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 104.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 104.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 104.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 105.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 105.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 105.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 105.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 106.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 106.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 106.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 106.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 107.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 107.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 107.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 107.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 108.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 108.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 108.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 108.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 109.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 109.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 109.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 109.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 110.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 110.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 110.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 110.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 111.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 111.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 111.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 111.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 112.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 112.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 112.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 112.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 113.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 113.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 113.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 113.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 114.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 114.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 114.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 114.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 115.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 115.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 115.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 115.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 116.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 116.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 116.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 116.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 117.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 117.25,
+        "gain": 0.009499999694526196,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 117.5,
+        "gain": 0.01899999938905239,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 117.75,
+        "gain": 0.02850000001490116,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 118.0,
+        "gain": 0.03799999877810478,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 118.25,
+        "gain": 0.04749999940395355,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 118.5,
+        "gain": 0.05700000002980232,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 118.75,
+        "gain": 0.06650000065565109,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 119.0,
+        "gain": 0.07599999755620956,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 119.25,
+        "gain": 0.08550000190734863,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 119.5,
+        "gain": 0.0949999988079071,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 119.75,
+        "gain": 0.10449999570846558,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 120.0,
+        "gain": 0.11400000005960464,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 120.25,
+        "gain": 0.12349999696016312,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 120.5,
+        "gain": 0.13300000131130219,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 120.75,
+        "gain": 0.14249999821186066,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 121.0,
+        "gain": 0.15199999511241913,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 121.25,
+        "gain": 0.1614999920129776,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 121.5,
+        "gain": 0.17100000381469727,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 121.75,
+        "gain": 0.18050000071525574,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 122.0,
+        "gain": 0.1899999976158142,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 122.25,
+        "gain": 0.19949999451637268,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 122.5,
+        "gain": 0.20899999141693115,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 122.75,
+        "gain": 0.21850000321865082,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 123.0,
+        "gain": 0.2280000001192093,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 123.25,
+        "gain": 0.23749999701976776,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 123.5,
+        "gain": 0.24699999392032623,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 123.75,
+        "gain": 0.2565000057220459,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 124.0,
+        "gain": 0.26600000262260437,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 124.25,
+        "gain": 0.27549999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 124.5,
+        "gain": 0.2849999964237213,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 124.75,
+        "gain": 0.2944999933242798,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 125.0,
+        "gain": 0.30399999022483826,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 125.25,
+        "gain": 0.31349998712539673,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 125.5,
+        "gain": 0.3229999840259552,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 125.75,
+        "gain": 0.33249998092651367,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 126.0,
+        "gain": 0.34200000762939453,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 126.25,
+        "gain": 0.351500004529953,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 126.5,
+        "gain": 0.3610000014305115,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 126.75,
+        "gain": 0.37049999833106995,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 127.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 127.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 127.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 127.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 128.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 128.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 128.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 128.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 129.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 129.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 129.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 129.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 130.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 130.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 130.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 130.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 131.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 131.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 131.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 131.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 132.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 132.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 132.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 132.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 133.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 133.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 133.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 133.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 134.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 134.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 134.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 134.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 135.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 135.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 135.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 135.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 136.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 136.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 136.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 136.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 137.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 137.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 137.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 137.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 138.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 138.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 138.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 138.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 139.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 139.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 139.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 139.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 140.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 140.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 140.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 140.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 141.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 141.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 141.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 141.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 142.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 142.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 142.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 142.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 143.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 143.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 143.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 143.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 144.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 144.25,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 144.5,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 144.75,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 145.0,
+        "gain": 0.3799999952316284,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 145.25,
+        "gain": 0.3726923167705536,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 145.5,
+        "gain": 0.36538460850715637,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 145.75,
+        "gain": 0.35807693004608154,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 146.0,
+        "gain": 0.3507692217826843,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 146.25,
+        "gain": 0.3434615433216095,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 146.5,
+        "gain": 0.3361538350582123,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 146.75,
+        "gain": 0.32884615659713745,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 147.0,
+        "gain": 0.32153844833374023,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 147.25,
+        "gain": 0.3142307698726654,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 147.5,
+        "gain": 0.3069230616092682,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 147.75,
+        "gain": 0.29961538314819336,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 148.0,
+        "gain": 0.29230767488479614,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 148.25,
+        "gain": 0.2849999964237213,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 148.5,
+        "gain": 0.2776923179626465,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 148.75,
+        "gain": 0.27038460969924927,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 149.0,
+        "gain": 0.26307693123817444,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 149.25,
+        "gain": 0.2557692229747772,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 149.5,
+        "gain": 0.2484615296125412,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 149.75,
+        "gain": 0.24115383625030518,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 150.0,
+        "gain": 0.23384615778923035,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 150.25,
+        "gain": 0.22653846442699432,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 150.5,
+        "gain": 0.2192307710647583,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 150.75,
+        "gain": 0.21192307770252228,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 151.0,
+        "gain": 0.20461538434028625,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 151.25,
+        "gain": 0.19730769097805023,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 151.5,
+        "gain": 0.1899999976158142,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 151.75,
+        "gain": 0.18269230425357819,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 152.0,
+        "gain": 0.17538461089134216,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 152.25,
+        "gain": 0.16807691752910614,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 152.5,
+        "gain": 0.16076922416687012,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 152.75,
+        "gain": 0.1534615308046341,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 153.0,
+        "gain": 0.14615383744239807,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 153.25,
+        "gain": 0.13884615898132324,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 153.5,
+        "gain": 0.13153846561908722,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 153.75,
+        "gain": 0.1242307648062706,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 154.0,
+        "gain": 0.11692307889461517,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 154.25,
+        "gain": 0.10961538553237915,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 154.5,
+        "gain": 0.10230769217014313,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 154.75,
+        "gain": 0.0949999988079071,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 155.0,
+        "gain": 0.08769230544567108,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 155.25,
+        "gain": 0.08038461208343506,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 155.5,
+        "gain": 0.07307691872119904,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 155.75,
+        "gain": 0.06576923280954361,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 156.0,
+        "gain": 0.05846153944730759,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 156.25,
+        "gain": 0.051153846085071564,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 156.5,
+        "gain": 0.04384615272283554,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 156.75,
+        "gain": 0.03653845936059952,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 157.0,
+        "gain": 0.029230769723653793,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 157.25,
+        "gain": 0.02192307636141777,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 157.5,
+        "gain": 0.014615384861826897,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 157.75,
+        "gain": 0.007307692430913448,
+        "lid_angle": -1.899999976158142,
+        "geometry_state": 0
+      },
+      {
+        "frame": 158.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 158.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 158.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 158.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 159.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 159.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 159.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 159.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 160.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 160.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 160.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 160.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 161.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 161.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 161.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 161.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 162.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 162.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 162.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 162.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 163.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 163.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 163.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 163.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 164.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 164.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 164.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 164.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 165.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 165.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 165.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 165.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 166.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 166.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 166.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 166.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 167.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 167.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 167.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 167.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 168.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 168.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 168.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 168.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 169.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 169.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 169.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 169.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 170.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 170.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 170.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 170.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 171.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 171.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 171.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 171.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 172.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 172.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 172.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 172.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 173.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 173.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 173.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 173.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 174.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 174.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 174.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 174.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 175.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 175.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 175.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 175.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 176.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 176.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 176.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 176.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 177.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 177.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 177.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 177.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 178.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 178.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 178.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 178.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 179.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 179.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 179.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 179.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 180.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 180.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 180.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 180.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 181.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 181.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 181.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 181.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 182.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 182.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 182.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 182.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 183.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 183.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 183.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 183.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 184.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 184.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 184.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 184.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 185.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 185.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 185.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 185.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 186.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 186.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 186.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 186.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 187.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 187.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 187.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 187.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 188.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 188.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 188.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 188.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 189.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 189.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 189.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 189.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 190.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 190.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 190.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 190.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 191.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 191.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 191.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 191.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 192.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 192.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 192.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 192.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 193.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 193.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 193.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 193.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 194.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 194.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 194.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 194.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 195.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 195.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 195.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 195.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 196.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 196.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 196.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 196.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 197.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 197.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 197.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 197.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 198.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 198.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 198.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 198.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 199.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 199.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 199.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 199.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 200.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 200.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 200.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 200.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 201.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 201.25,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 201.5,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 201.75,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 202.0,
+        "gain": 0.0,
+        "lid_angle": -1.899999976158142
+      },
+      {
+        "frame": 202.25,
+        "gain": 0.0,
+        "lid_angle": -1.8979190587997437
+      },
+      {
+        "frame": 202.5,
+        "gain": 0.0,
+        "lid_angle": -1.8917843103408813
+      },
+      {
+        "frame": 202.75,
+        "gain": 0.0,
+        "lid_angle": -1.8817577362060547
+      },
+      {
+        "frame": 203.0,
+        "gain": 0.0,
+        "lid_angle": -1.8680016994476318
+      },
+      {
+        "frame": 203.25,
+        "gain": 0.0,
+        "lid_angle": -1.8506783246994019
+      },
+      {
+        "frame": 203.5,
+        "gain": 0.0,
+        "lid_angle": -1.8299498558044434
+      },
+      {
+        "frame": 203.75,
+        "gain": 0.0,
+        "lid_angle": -1.8059781789779663
+      },
+      {
+        "frame": 204.0,
+        "gain": 0.0,
+        "lid_angle": -1.7789256572723389
+      },
+      {
+        "frame": 204.25,
+        "gain": 0.0,
+        "lid_angle": -1.7489542961120605
+      },
+      {
+        "frame": 204.5,
+        "gain": 0.0,
+        "lid_angle": -1.7162264585494995
+      },
+      {
+        "frame": 204.75,
+        "gain": 0.0,
+        "lid_angle": -1.6809041500091553
+      },
+      {
+        "frame": 205.0,
+        "gain": 0.0,
+        "lid_angle": -1.643149495124817
+      },
+      {
+        "frame": 205.25,
+        "gain": 0.0,
+        "lid_angle": -1.603124737739563
+      },
+      {
+        "frame": 205.5,
+        "gain": 0.0,
+        "lid_angle": -1.5609921216964722
+      },
+      {
+        "frame": 205.75,
+        "gain": 0.0,
+        "lid_angle": -1.5169134140014648
+      },
+      {
+        "frame": 206.0,
+        "gain": 0.0,
+        "lid_angle": -1.4710512161254883
+      },
+      {
+        "frame": 206.25,
+        "gain": 0.0,
+        "lid_angle": -1.423567295074463
+      },
+      {
+        "frame": 206.5,
+        "gain": 0.0,
+        "lid_angle": -1.374624252319336
+      },
+      {
+        "frame": 206.75,
+        "gain": 0.0,
+        "lid_angle": -1.3243838548660278
+      },
+      {
+        "frame": 207.0,
+        "gain": 0.0,
+        "lid_angle": -1.2730084657669067
+      },
+      {
+        "frame": 207.25,
+        "gain": 0.0,
+        "lid_angle": -1.2206600904464722
+      },
+      {
+        "frame": 207.5,
+        "gain": 0.0,
+        "lid_angle": -1.1675009727478027
+      },
+      {
+        "frame": 207.75,
+        "gain": 0.0,
+        "lid_angle": -1.1136932373046875
+      },
+      {
+        "frame": 208.0,
+        "gain": 0.0,
+        "lid_angle": -1.0593990087509155
+      },
+      {
+        "frame": 208.25,
+        "gain": 0.0,
+        "lid_angle": -1.004780650138855
+      },
+      {
+        "frame": 208.5,
+        "gain": 0.0,
+        "lid_angle": -0.949999988079071
+      },
+      {
+        "frame": 208.75,
+        "gain": 0.0,
+        "lid_angle": -0.8952193260192871
+      },
+      {
+        "frame": 209.0,
+        "gain": 0.0,
+        "lid_angle": -0.8406009078025818
+      },
+      {
+        "frame": 209.25,
+        "gain": 0.0,
+        "lid_angle": -0.786306619644165
+      },
+      {
+        "frame": 209.5,
+        "gain": 0.0,
+        "lid_angle": -0.7324990034103394
+      },
+      {
+        "frame": 209.75,
+        "gain": 0.0,
+        "lid_angle": -0.6793398857116699
+      },
+      {
+        "frame": 210.0,
+        "gain": 0.0,
+        "lid_angle": -0.6269913911819458
+      },
+      {
+        "frame": 210.25,
+        "gain": 0.0,
+        "lid_angle": -0.5756159424781799
+      },
+      {
+        "frame": 210.5,
+        "gain": 0.0,
+        "lid_angle": -0.5253758430480957
+      },
+      {
+        "frame": 210.75,
+        "gain": 0.0,
+        "lid_angle": -0.4764324426651001
+      },
+      {
+        "frame": 211.0,
+        "gain": 0.0,
+        "lid_angle": -0.4289487600326538
+      },
+      {
+        "frame": 211.25,
+        "gain": 0.0,
+        "lid_angle": -0.3830864429473877
+      },
+      {
+        "frame": 211.5,
+        "gain": 0.0,
+        "lid_angle": -0.339008092880249
+      },
+      {
+        "frame": 211.75,
+        "gain": 0.0,
+        "lid_angle": -0.29687535762786865
+      },
+      {
+        "frame": 212.0,
+        "gain": 0.0,
+        "lid_angle": -0.25685036182403564
+      },
+      {
+        "frame": 212.25,
+        "gain": 0.0,
+        "lid_angle": -0.21909570693969727
+      },
+      {
+        "frame": 212.5,
+        "gain": 0.0,
+        "lid_angle": -0.18377363681793213
+      },
+      {
+        "frame": 212.75,
+        "gain": 0.0,
+        "lid_angle": -0.15104544162750244
+      },
+      {
+        "frame": 213.0,
+        "gain": 0.0,
+        "lid_angle": -0.12107443809509277
+      },
+      {
+        "frame": 213.25,
+        "gain": 0.0,
+        "lid_angle": -0.09402179718017578
+      },
+      {
+        "frame": 213.5,
+        "gain": 0.0,
+        "lid_angle": -0.07005000114440918
+      },
+      {
+        "frame": 213.75,
+        "gain": 0.0,
+        "lid_angle": -0.04932141304016113
+      },
+      {
+        "frame": 214.0,
+        "gain": 0.0,
+        "lid_angle": -0.031998395919799805
+      },
+      {
+        "frame": 214.25,
+        "gain": 0.0,
+        "lid_angle": -0.018242359161376953
+      },
+      {
+        "frame": 214.5,
+        "gain": 0.0,
+        "lid_angle": -0.008215665817260742
+      },
+      {
+        "frame": 214.75,
+        "gain": 0.0,
+        "lid_angle": -0.002080678939819336
+      },
+      {
+        "frame": 215.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 215.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 215.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 215.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 216.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 216.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 216.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 216.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 217.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 217.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 217.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 217.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 218.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 218.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 218.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 218.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 219.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 219.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 219.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 219.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 220.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 220.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 220.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 220.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 221.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 221.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 221.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 221.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 222.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 222.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 222.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 222.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 223.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 223.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 223.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 223.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 224.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 224.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 224.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 224.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 225.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 225.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 225.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 225.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 226.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 226.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 226.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 226.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 227.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 227.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 227.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 227.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 228.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 228.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 228.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 228.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 229.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 229.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 229.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 229.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 230.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 230.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 230.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 230.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 231.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 231.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 231.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 231.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 232.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 232.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 232.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 232.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 233.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 233.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 233.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 233.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 234.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 234.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 234.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 234.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 235.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 235.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 235.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 235.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 236.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 236.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 236.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 236.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 237.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 237.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 237.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 237.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 238.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 238.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 238.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 238.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 239.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 239.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 239.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 239.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 240.0,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 240.25,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 240.5,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      },
+      {
+        "frame": 240.75,
+        "gain": 0.0,
+        "lid_angle": 0.0
+      }
+    ]
+  },
+  "loop_continuity": {
+    "properties_compared": 2249,
+    "endpoint_frames": [
+      1,
+      241
+    ],
+    "endpoint_mismatches": [],
+    "velocity_mismatches": [
+      {
+        "property": "material/VAPOR • densidade vinculada a folga/Noise Texture/1/W",
+        "velocity_delta_per_frame": 0.000141143798828125
+      }
+    ],
+    "last_useful_240_to_first_1_changes": [
+      {
+        "property": "material/VAPOR • densidade vinculada a folga/Noise Texture/1/W",
+        "maximum_absolute_delta": 0.0005614757537841797
+      }
+    ],
+    "velocity_method": "one-sided finite difference over 0.25 frame; world matrices + shader sockets + camera/lights"
+  },
+  "targeted_physical_intersections": [],
+  "targeted_physical_triage_enabled": false,
+  "limitations": [
+    "No render or five-loop visual playback in this script.",
+    "Additional plate/printer checks are sampled triage, not a full all-object collision proof.",
+    "Signed nearest normals supplement parity; parity is the containment decision.",
+    "Scene has motion blur disabled; quarter-frame sampling is still included."
+  ]
+}

@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>MaWall · revisão do motion V3</title>
+  <style>
+    :root { color-scheme:dark; --bg:#151617; --panel:#1f2022; --line:#36383b; --muted:#a2a5a9; --text:#eeefef; --accent:#e6ad87; --good:#b8d2b9; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button,input,a { font:inherit; }
+    button,a.button { border:1px solid var(--line); border-radius:7px; background:#292b2e; color:var(--text); padding:8px 12px; cursor:pointer; text-decoration:none; }
+    button:hover:not(:disabled),a.button:hover { background:#36383d; border-color:#666970; }
+    button:focus-visible,input:focus-visible,a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+    button:disabled { opacity:.42; cursor:not-allowed; }
+    button[aria-pressed="true"] { border-color:var(--accent); background:#3a302a; }
+    input[type="range"] { accent-color:var(--accent); width:116px; vertical-align:middle; }
+    input[type="checkbox"] { accent-color:var(--accent); width:16px; height:16px; vertical-align:middle; }
+    a { color:#e7bc9f; }
+    [hidden] { display:none!important; }
+    .shell { max-width:1450px; margin:0 auto; padding:26px 28px 48px; }
+    header { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:24px; }
+    .eyebrow { color:var(--muted); font-size:11px; letter-spacing:.16em; text-transform:uppercase; }
+    h1 { font-size:27px; font-weight:550; letter-spacing:-.035em; margin:4px 0; }
+    h2 { font-size:15px; font-weight:550; margin:0; }
+    p { margin:5px 0; }
+    .muted { color:var(--muted); }
+    .small { font-size:12px; }
+    .badge { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); border-radius:30px; padding:5px 10px; font-size:12px; white-space:nowrap; }
+    .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:#82858c; }
+    .badge[data-kind="good"]::before { background:var(--good); }
+    .badge[data-kind="warn"]::before { background:var(--accent); }
+    .variants { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; margin-bottom:14px; }
+    .variant { text-align:left; padding:12px 15px; display:grid; gap:4px; }
+    .variant strong { font-weight:580; }
+    .variant small { color:var(--muted); font-size:11px; }
+    .variant .availability { font-size:11px; color:#b3b7bd; }
+    .variant[data-availability="available"] .availability { color:var(--good); }
+    .variant[data-availability="missing"] .availability { color:#c09983; }
+    .player-card { border:1px solid var(--line); border-radius:10px; background:var(--panel); overflow:hidden; }
+    .player-top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 18px; padding:12px 16px; border-bottom:1px solid var(--line); }
+    #stage { height:min(68vh,840px); min-height:330px; overflow:auto; position:relative; background:#0d0e0f; display:grid; align-items:center; }
+    #stage.native { align-items:start; }
+    #frame { position:relative; margin:auto; line-height:0; flex:none; }
+    #stage.native #frame { margin:0; }
+    #video { width:100%; height:auto; display:block; max-width:none; background:#0d0e0f; }
+    #posterOverlay { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none; opacity:.5; }
+    #empty { position:absolute; inset:0; display:grid; place-content:center; text-align:center; padding:30px; line-height:1.6; background:#131415; }
+    #empty strong { font-size:18px; font-weight:500; }
+    #empty code { color:var(--accent); display:block; word-break:break-all; margin:8px 0; font-size:12px; }
+    .toolbar { padding:13px 16px; display:flex; flex-wrap:wrap; align-items:center; gap:10px 19px; border-top:1px solid var(--line); }
+    .toolbar label { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+    .toolbar .divider { width:1px; align-self:stretch; background:var(--line); }
+    .transport { display:flex; align-items:center; gap:7px; }
+    .transport button { padding:5px 10px; }
+    .time { font-variant-numeric:tabular-nums; color:#d9dadd; min-width:140px; }
+    .footer-line { display:flex; flex-wrap:wrap; justify-content:space-between; gap:9px 20px; margin-top:12px; color:var(--muted); font-size:12px; }
+    .footer-line code { font-size:11px; }
+    .support { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:22px; }
+    .support section { border:1px solid var(--line); border-radius:10px; padding:17px; background:var(--panel); min-width:0; }
+    .row { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:11px 0; }
+    #captureCanvas { display:block; width:auto; max-width:100%; max-height:380px; margin-top:12px; background:#101112; }
+    #reportDetails { white-space:pre-wrap; overflow:auto; max-height:330px; padding:12px; background:#18191b; border-radius:6px; font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; color:#c6c9cc; }
+    #message { min-height:20px; margin-top:8px; font-size:12px; color:var(--accent); }
+    @media(max-width:780px) { .shell { padding:17px 13px 30px; } header { flex-direction:column; gap:10px; } .variants { grid-template-columns:repeat(2,1fr); } .support { grid-template-columns:1fr; } #stage { height:58vh; min-height:250px; } .toolbar .divider { display:none; } h1 { font-size:24px; } }
+  </style>
+</head>
+<body data-variant="animatic" data-playback-state="idle" data-current-time="0.000000" data-media-time="0.000000" data-loop-count="0" data-autoplay="pending">
+  <main class="shell" id="review">
+    <header>
+      <div>
+        <div class="eyebrow">Revisão local · Blender 4.5.14</div>
+        <h1>MaWall / motion V3</h1>
+        <p class="muted small">Oito segundos. Um pedido, da comanda ao serviço de mesa.</p>
+      </div>
+      <span class="badge" id="autoplayState" role="status">Autoplay: aguardando arquivo</span>
+    </header>
+
+    <nav class="variants" aria-label="Versão em revisão">
+      <button class="variant" data-variant="animatic" aria-pressed="true"><strong>Animatic</strong><small>Estudo de movimento · 30 fps de referência</small><span class="availability">Verificando arquivo…</span></button>
+      <button class="variant" data-variant="master" aria-pressed="false"><strong>Master</strong><small>2160 × 2160 · 60 fps previstos</small><span class="availability">Verificando arquivo…</span></button>
+      <button class="variant" data-variant="desktop" aria-pressed="false"><strong>Desktop</strong><small>1080 × 1080 · 30 fps</small><span class="availability">Verificando arquivo…</span></button>
+      <button class="variant" data-variant="mobile" aria-pressed="false"><strong>Mobile</strong><small>720 × 480 · 30 fps</small><span class="availability">Verificando arquivo…</span></button>
+    </nav>
+
+    <div class="player-card">
+      <div class="player-top">
+        <div><strong id="versionTitle">Animatic</strong> <span class="muted small" id="mediaInfo">· aguardando metadados</span></div>
+        <span class="badge" id="cycleBadge"><span id="cycles">0</span> / 5 ciclos observados</span>
+      </div>
+      <div id="stage">
+        <div id="frame">
+          <video id="video" controls muted playsinline loop preload="metadata" aria-label="Animação do login MaWall" data-frame-index="0"></video>
+          <img id="posterOverlay" alt="Pôster sobreposto ao primeiro quadro do vídeo" hidden>
+        </div>
+        <div id="empty" role="status"><strong id="emptyTitle">Verificando o animatic</strong><code id="emptyPath">review/animatic.mp4</code><span class="muted small" id="emptyHint">Os arquivos são lidos apenas deste diretório local.</span></div>
+      </div>
+      <div class="toolbar">
+        <div class="transport">
+          <button id="previousFrame" aria-label="Voltar um quadro" title="Voltar um quadro">−1 q</button>
+          <button id="nextFrame" aria-label="Avançar um quadro" title="Avançar um quadro">+1 q</button>
+          <output id="timeReadout" class="time">0,000 / — s</output>
+        </div>
+        <span class="divider"></span>
+        <label for="speed">Velocidade <input id="speed" type="range" min="0.5" max="1" step="0.5" value="1"><output id="speedValue">1×</output></label>
+        <label for="nativeSize"><input id="nativeSize" type="checkbox">Pixels nativos</label>
+        <button id="resetCycles">Zerar ciclos</button>
+      </div>
+      <div class="toolbar">
+        <button id="comparePoster" aria-pressed="false" disabled>Comparar pôster / quadro 0</button>
+        <label id="opacityControl" for="opacity" hidden>Opacidade do pôster <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.5"><output id="opacityValue">50%</output></label>
+        <span class="muted small" id="posterState">Pôster: verificando…</span>
+      </div>
+    </div>
+    <div class="footer-line">
+      <div><a id="mediaLink" href="review/animatic.mp4">Abrir arquivo de vídeo</a> · <code id="mediaPath">review/animatic.mp4</code></div>
+      <button id="refreshFiles">Verificar arquivos novamente</button>
+    </div>
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <div class="support">
+      <section aria-labelledby="captureTitle">
+        <h2 id="captureTitle">Inspeção de um quadro</h2>
+        <p class="muted small">A captura preserva a resolução do vídeo e exclui a sobreposição do pôster.</p>
+        <div class="row"><button id="captureFrame" disabled>Capturar quadro atual</button><a class="button" id="captureDownload" hidden>Salvar PNG</a></div>
+        <p id="captureInfo" class="muted small">Nenhum quadro capturado.</p>
+        <canvas id="captureCanvas" hidden data-time="" data-media-time="" data-variant="" data-frame-index=""></canvas>
+      </section>
+      <section aria-labelledby="reportTitle">
+        <h2 id="reportTitle">Relatório de exportação</h2>
+        <p class="muted small">Opcional. Os resultados técnicos e a avaliação visual são apresentados separadamente.</p>
+        <div class="row"><button id="loadLocalReport">Ler relatório local</button><button id="chooseReport">Abrir JSON…</button><input id="reportInput" type="file" accept=".json,application/json" hidden></div>
+        <p id="reportState" class="muted small">Nenhum relatório carregado.</p>
+        <pre id="reportDetails" hidden></pre>
+      </section>
+    </div>
+    <p class="muted small" style="margin-top:20px">Reprodução e contagem ficam nesta página. Sem bibliotecas externas, telemetria ou armazenamento persistente. Cinco ciclos observados não significam aprovação automática.</p>
+  </main>
+  <script>
+  (() => {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const variants = {
+      animatic: { title:'Animatic', video:'review/animatic.mp4', poster:'review/animatic-poster.png', fps:30 },
+      master: { title:'Master', video:'deliverables/login-motion-master.mp4', poster:'deliverables/login-motion-master-poster.png', fps:60 },
+      desktop: { title:'Desktop', video:'deliverables/login-motion.mp4', poster:'deliverables/login-motion-poster.png', fps:30 },
+      mobile: { title:'Mobile', video:'deliverables/login-motion-mobile.mp4', poster:'deliverables/login-motion-poster-720w.png', fps:30 }
+    };
+    const video = $('video'), poster = $('posterOverlay'), body = document.body;
+    const buttons = [...document.querySelectorAll('.variant')];
+    let current = 'animatic', token = 0, cycles = 0, lastMediaTime = null;
+    let manualSeekUntil = 0, posterReady = false, captureURL = null, autoplayAttempted = false;
+    const availability = new Map();
+    const decimal = n => Number.isFinite(n) ? n.toFixed(3).replace('.', ',') : '—';
+    const bytes = n => Number.isFinite(n) ? (n / 1048576).toFixed(2).replace('.', ',') + ' MiB' : 'não informado';
+    const announce = text => { $('message').textContent = text; };
+
+    function setPlayback(state) { body.dataset.playbackState = state; }
+    function autoplay(state, text) {
+      body.dataset.autoplay = state;
+      $('autoplayState').textContent = text;
+      $('autoplayState').dataset.kind = state === 'playing' ? 'good' : state === 'blocked' ? 'warn' : '';
+    }
+    function showEmpty(title, hint) {
+      $('emptyTitle').textContent = title;
+      $('emptyPath').textContent = variants[current].video;
+      $('emptyHint').textContent = hint;
+      $('empty').hidden = false;
+      $('captureFrame').disabled = true;
+      $('previousFrame').disabled = $('nextFrame').disabled = true;
+    }
+    function resetCycles() {
+      cycles = 0; lastMediaTime = null;
+      body.dataset.loopCount = '0'; $('cycles').textContent = '0'; $('cycleBadge').dataset.kind = '';
+    }
+    function compareOff() {
+      poster.hidden = true;
+      $('comparePoster').setAttribute('aria-pressed', 'false');
+      $('opacityControl').hidden = true;
+      body.dataset.posterComparison = 'off';
+    }
+    function fit() {
+      const width = video.videoWidth || 1, height = video.videoHeight || 1;
+      const native = $('nativeSize').checked;
+      $('stage').classList.toggle('native', native);
+      $('frame').style.width = (native ? width : Math.max(1, Math.min($('stage').clientWidth, $('stage').clientHeight * width / height))) + 'px';
+      body.dataset.displayMode = native ? 'native' : 'fit';
+    }
+    function posterDimensions() {
+      if (!posterReady || !video.videoWidth) return;
+      const matches = poster.naturalWidth === video.videoWidth && poster.naturalHeight === video.videoHeight;
+      $('comparePoster').disabled = !matches;
+      $('posterState').textContent = matches
+        ? `Pôster disponível · ${poster.naturalWidth} × ${poster.naturalHeight}`
+        : `Comparação indisponível: pôster ${poster.naturalWidth} × ${poster.naturalHeight}; vídeo ${video.videoWidth} × ${video.videoHeight}.`;
+      body.dataset.posterDimensionsMatch = String(matches);
+    }
+    async function checkFile(path) {
+      if (location.protocol === 'file:') return { state:'unknown', detail:'Abra por HTTP local para verificar' };
+      try {
+        const response = await fetch(path, { method:'HEAD', cache:'no-store', credentials:'same-origin' });
+        return response.ok ? { state:'available', detail:'Disponível', bytes:Number(response.headers.get('content-length')) || null }
+          : { state:response.status === 404 ? 'missing' : 'inaccessible', detail:response.status === 404 ? 'Indisponível · arquivo ausente' : `Não acessível · HTTP ${response.status}` };
+      } catch { return { state:'unknown', detail:'Não foi possível verificar' }; }
+    }
+    async function refreshFiles() {
+      $('refreshFiles').disabled = true;
+      await Promise.all(Object.entries(variants).map(async ([id, variant]) => {
+        const result = await checkFile(variant.video);
+        availability.set(id, result);
+        const button = buttons.find(item => item.dataset.variant === id);
+        button.dataset.availability = result.state;
+        button.querySelector('.availability').textContent = result.detail;
+      }));
+      $('refreshFiles').disabled = false;
+    }
+    async function select(id) {
+      const request = ++token;
+      current = id; body.dataset.variant = id; autoplayAttempted = false; posterReady = false;
+      video.pause(); video.removeAttribute('src'); video.load();
+      poster.removeAttribute('src'); compareOff(); resetCycles();
+      $('comparePoster').disabled = true; $('posterState').textContent = 'Pôster: verificando…';
+      $('versionTitle').textContent = variants[id].title;
+      $('mediaInfo').textContent = '· aguardando metadados';
+      $('mediaLink').href = variants[id].video; $('mediaPath').textContent = variants[id].video;
+      buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.variant === id)));
+      setPlayback('loading'); autoplay('pending', 'Autoplay: aguardando arquivo');
+      showEmpty('Carregando ' + variants[id].title.toLowerCase(), 'A resolução exibida será confirmada pelo próprio vídeo.');
+      announce('');
+      const known = availability.get(id);
+      if (known && ['missing','inaccessible'].includes(known.state)) {
+        setPlayback(known.state); autoplay('unavailable', 'Autoplay: arquivo indisponível');
+        showEmpty('Esta versão ainda não está disponível', known.detail + '. Use “Verificar arquivos novamente” depois da exportação.');
+      } else {
+        video.src = variants[id].video; video.muted = true; video.loop = true;
+        video.playbackRate = Number($('speed').value); video.load();
+      }
+      const posterResult = await checkFile(variants[id].poster);
+      if (request !== token) return;
+      if (['missing','inaccessible'].includes(posterResult.state)) {
+        $('posterState').textContent = 'Pôster indisponível · ' + variants[id].poster;
+      } else {
+        poster.onload = () => { if (request === token) { posterReady = true; posterDimensions(); } };
+        poster.onerror = () => { if (request === token) { posterReady = false; $('posterState').textContent = 'Pôster indisponível ou não decodificado.'; } };
+        poster.src = variants[id].poster;
+      }
+      updateTime(); fit();
+    }
+    async function attemptAutoplay() {
+      if (autoplayAttempted) return;
+      autoplayAttempted = true;
+      const request = token;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        autoplay('reduced-motion', 'Autoplay: movimento reduzido');
+        announce('A preferência de movimento reduzido está ativa. Use o controle do vídeo para iniciar a revisão.');
+        return;
+      }
+      try {
+        await video.play();
+        if (request === token) autoplay('playing', 'Autoplay: reprodução iniciada');
+      } catch (error) {
+        if (request !== token || error.name === 'AbortError') return;
+        autoplay('blocked', 'Autoplay: bloqueado pelo navegador');
+        announce('O arquivo está pronto. Inicie a reprodução pelo controle do vídeo.');
+      }
+    }
+    function updateTime(mediaTime = video.currentTime, presentedFrames = null) {
+      const time = Number.isFinite(mediaTime) ? mediaTime : 0;
+      body.dataset.currentTime = (video.currentTime || 0).toFixed(6);
+      body.dataset.mediaTime = time.toFixed(6);
+      video.dataset.frameIndex = String(Math.max(0, Math.floor(time * variants[current].fps + 0.0001)));
+      if (presentedFrames !== null) video.dataset.presentedFrames = String(presentedFrames);
+      $('timeReadout').textContent = `${decimal(video.currentTime)} / ${decimal(video.duration)} s`;
+      if (lastMediaTime !== null && Number.isFinite(video.duration) && !video.paused
+          && lastMediaTime > video.duration - .5 && time < .5 && performance.now() > manualSeekUntil) {
+        cycles += 1; body.dataset.loopCount = String(cycles); $('cycles').textContent = String(cycles);
+        $('cycleBadge').dataset.kind = cycles >= 5 ? 'good' : '';
+      }
+      lastMediaTime = time;
+    }
+    function seek(time) {
+      if (!Number.isFinite(video.duration)) return;
+      manualSeekUntil = performance.now() + 1500;
+      video.pause();
+      video.currentTime = Math.min(Math.max(0, time), Math.max(0, video.duration - 1 / variants[current].fps));
+      lastMediaTime = null;
+    }
+    video.addEventListener('loadedmetadata', () => {
+      const known = availability.get(current);
+      $('mediaInfo').textContent = `· ${video.videoWidth} × ${video.videoHeight} · ${decimal(video.duration)} s · ${variants[current].fps} fps de referência${known?.bytes ? ' · ' + bytes(known.bytes) : ''}`;
+      body.dataset.videoWidth = String(video.videoWidth); body.dataset.videoHeight = String(video.videoHeight);
+      body.dataset.duration = String(video.duration); body.dataset.fpsReference = String(variants[current].fps);
+      $('previousFrame').disabled = $('nextFrame').disabled = false;
+      fit(); posterDimensions(); updateTime();
+    });
+    video.addEventListener('loadeddata', () => { $('empty').hidden = true; $('captureFrame').disabled = false; setPlayback('ready'); attemptAutoplay(); });
+    video.addEventListener('play', () => { setPlayback('playing'); if (body.dataset.autoplay === 'reduced-motion') autoplay('manual', 'Reprodução iniciada manualmente'); });
+    video.addEventListener('pause', () => { if (video.readyState >= 2) setPlayback('paused'); });
+    video.addEventListener('error', () => {
+      if (!video.getAttribute('src')) return;
+      setPlayback('error'); autoplay('unavailable', 'Autoplay: vídeo indisponível');
+      showEmpty('Não foi possível reproduzir este arquivo', 'O arquivo pode estar ausente, incompleto ou em formato não reconhecido. Nenhuma outra versão foi usada em seu lugar.');
+    });
+    video.addEventListener('pointerdown', () => { manualSeekUntil = performance.now() + 1500; });
+    video.addEventListener('keydown', () => { manualSeekUntil = performance.now() + 1500; });
+    video.addEventListener('seeked', () => { updateTime(); });
+    if ('requestVideoFrameCallback' in video) {
+      const onFrame = (_now, metadata) => { updateTime(metadata.mediaTime, metadata.presentedFrames); video.requestVideoFrameCallback(onFrame); };
+      video.requestVideoFrameCallback(onFrame);
+    } else { video.addEventListener('timeupdate', () => updateTime()); }
+    buttons.forEach(button => button.addEventListener('click', () => select(button.dataset.variant)));
+    $('refreshFiles').addEventListener('click', async () => { await refreshFiles(); await select(current); });
+    $('resetCycles').addEventListener('click', resetCycles);
+    $('nativeSize').addEventListener('change', fit);
+    new ResizeObserver(fit).observe($('stage'));
+    $('speed').addEventListener('input', () => { video.playbackRate = Number($('speed').value); $('speedValue').textContent = $('speed').value.replace('.', ',') + '×'; body.dataset.playbackRate = $('speed').value; });
+    $('previousFrame').addEventListener('click', () => { compareOff(); seek(video.currentTime - 1 / variants[current].fps); });
+    $('nextFrame').addEventListener('click', () => { compareOff(); seek(video.currentTime + 1 / variants[current].fps); });
+    $('comparePoster').addEventListener('click', () => {
+      if ($('comparePoster').getAttribute('aria-pressed') === 'true') { compareOff(); return; }
+      seek(0); poster.hidden = false; $('opacityControl').hidden = false;
+      $('comparePoster').setAttribute('aria-pressed', 'true'); body.dataset.posterComparison = 'frame-zero';
+      announce('Vídeo pausado no início. Alterne a opacidade para comparar o pôster com o quadro 0.');
+    });
+    $('opacity').addEventListener('input', () => { poster.style.opacity = $('opacity').value; $('opacityValue').textContent = Math.round(Number($('opacity').value) * 100) + '%'; });
+    video.addEventListener('play', compareOff);
+    $('captureFrame').addEventListener('click', async () => {
+      if (video.readyState < 2) { announce('Não há quadro decodificado para capturar.'); return; }
+      video.pause();
+      const canvas = $('captureCanvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      const time = video.currentTime, mediaTime = Number(body.dataset.mediaTime || time);
+      try {
+        canvas.getContext('2d', { alpha:false }).drawImage(video, 0, 0);
+        canvas.hidden = false; canvas.dataset.time = time.toFixed(6); canvas.dataset.mediaTime = mediaTime.toFixed(6);
+        canvas.dataset.variant = current; canvas.dataset.frameIndex = video.dataset.frameIndex;
+        $('captureInfo').textContent = `${variants[current].title} · ${canvas.width} × ${canvas.height} · ${decimal(time)} s · quadro de referência ${Number(video.dataset.frameIndex) + 1}`;
+        canvas.toBlob(blob => {
+          if (!blob) { announce('O navegador não conseguiu gerar o PNG.'); return; }
+          if (captureURL) URL.revokeObjectURL(captureURL);
+          captureURL = URL.createObjectURL(blob);
+          $('captureDownload').href = captureURL; $('captureDownload').download = `mawall-${canvas.dataset.variant}-${canvas.dataset.time.replace('.', '-')}.png`;
+          $('captureDownload').hidden = false;
+        }, 'image/png');
+      } catch (error) { announce('Captura indisponível: ' + error.message); }
+    });
+    function showReport(report, source) {
+      if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('O JSON não contém um objeto de relatório.');
+      const outputs = Array.isArray(report.outputs) ? report.outputs : [];
+      outputs.forEach(item => { if (variants[item.variant] && Number.isFinite(item.fps) && item.fps > 0) variants[item.variant].fps = item.fps; });
+      const summary = {
+        arquivo:source, estado:report.status ?? 'não informado',
+        verificaçõesTécnicas:report.technicalChecksPassed === true ? 'aprovadas no relatório' : report.technicalChecksPassed === false ? 'não aprovadas' : 'não informadas',
+        avaliaçãoVisual:report.artisticLoopApproval ?? 'não informada',
+        composiçãoMobile:report.mobileComposition?.mode ?? 'não informada',
+        arquivos:outputs.map(item => ({ versão:item.variant, arquivo:item.file, fps:item.fps, quadros:item.frames, peso:bytes(item.bytes),
+          resolução:item.metadata ? `${item.metadata.width} × ${item.metadata.height}` : 'não informada',
+          pôsterIgualAoQuadroZero:item.posters?.png?.reopenedPixelEqualityToDecodedFrame1 ?? 'não informado',
+          avaliaçãoDaEmenda:item.loopReview?.assessment ?? 'não informada' })),
+        observações:report.warnings ?? [], erro:report.error ?? null
+      };
+      $('reportDetails').textContent = JSON.stringify(summary, null, 2); $('reportDetails').hidden = false;
+      $('reportState').textContent = 'Relatório carregado: ' + source;
+      body.dataset.reportStatus = String(report.status ?? 'unknown');
+      body.dataset.fpsReference = String(variants[current].fps);
+    }
+    $('loadLocalReport').addEventListener('click', async () => {
+      $('reportState').textContent = 'Lendo deliverables/export-report.json…';
+      try {
+        const response = await fetch('deliverables/export-report.json', { cache:'no-store', credentials:'same-origin' });
+        if (!response.ok) throw new Error('arquivo não disponível (HTTP ' + response.status + ')');
+        showReport(await response.json(), 'deliverables/export-report.json');
+      } catch (error) { $('reportState').textContent = 'Relatório indisponível: ' + error.message; }
+    });
+    $('chooseReport').addEventListener('click', () => $('reportInput').click());
+    $('reportInput').addEventListener('change', async () => {
+      const file = $('reportInput').files[0]; if (!file) return;
+      try {
+        if (file.size > 10 * 1024 * 1024) throw new Error('o arquivo excede 10 MiB');
+        showReport(JSON.parse(await file.text()), file.name);
+      } catch (error) { $('reportState').textContent = 'Não foi possível ler o JSON: ' + error.message; }
+    });
+    body.dataset.playbackRate = '1'; body.dataset.displayMode = 'fit'; body.dataset.posterComparison = 'off';
+    (async () => { await refreshFiles(); await select('animatic'); if (location.protocol === 'file:') announce('Abra esta página pelo servidor HTTP local para verificar a disponibilidade dos arquivos.'); })();
+  })();
+  </script>
+</body>
+</html>

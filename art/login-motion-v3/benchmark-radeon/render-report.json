@@ -1,0 +1,14 @@
+{
+  "version": "4.5.14 LTS",
+  "samples": 128,
+  "resolution": [
+    2160,
+    2160
+  ],
+  "timings": [
+    {
+      "frame": 135,
+      "seconds": 264.253
+    }
+  ]
+}
