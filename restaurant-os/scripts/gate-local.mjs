@@ -35,6 +35,8 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { delimiter, dirname } from "node:path";
 import process from "node:process";
 
+import { createGateLocalReport } from "./lib/gate-local-report.mjs";
+
 const args = process.argv.slice(2);
 
 const valueOf = (prefix) => {
@@ -1079,6 +1081,20 @@ console.log("[gate:local] toolchain exata: Node v22.23.3 + pnpm 11.26.0.");
 const comBanco = args.includes("--com-banco");
 const failFast = args.includes("--fail-fast");
 const requiredMode = args.includes("--required");
+// RELATORIO POR ETAPA, opt-in (09/10/2026). A atestacao local que substitui o
+// check-run do GitHub (`scripts/gate-attest.mjs`) le o resultado de cada etapa
+// daqui, e nao do log. Sem a flag nada e escrito; com a flag sem caminho, o
+// gate recusa em vez de rodar sem o relatorio que alguem pediu.
+const reportJsonPath = valueOf("--report-json");
+if (
+  args.some((entry) => entry === "--report-json") ||
+  reportJsonPath === ""
+) {
+  console.error(
+    "[gate:local] --report-json exige um caminho: --report-json=<arquivo>.",
+  );
+  process.exit(2);
+}
 const stepTimeoutMs = Number(
   process.env.GATE_LOCAL_STEP_TIMEOUT_MS ?? 15 * 60_000,
 );
@@ -1465,6 +1481,14 @@ if (comBanco || requiredMode) {
 // depois de todos os builds; e pula-las deixaria o gate verde sem ter tocado
 // banco. Entao a falta e medida ANTES da primeira etapa, e o gate sai com 2
 // sem executar nada. A checagem dentro do laco continua como defesa.
+const relatorio = reportJsonPath
+  ? createGateLocalReport(reportJsonPath, {
+      modo: requiredMode ? "required" : comBanco ? "com-banco" : "local",
+      failFast,
+      etapas,
+      node: process.version,
+    })
+  : null;
 const variaveisAusentes = new Map();
 for (const etapa of etapas) {
   for (const nome of etapa.exige ?? []) {
@@ -1485,6 +1509,7 @@ if (variaveisAusentes.size > 0) {
   console.error(
     "\nO gate required/--com-banco RECUSA em vez de pular: sem banco a integracao e a conta nova nao medem nada, e um verde assim seria falha aberta. Defina TEST_DATABASE_URL (Postgres local de teste) e REDIS_URL (Redis local) e rode de novo.",
   );
+  relatorio?.recusar([...variaveisAusentes.keys()]);
   process.exit(2);
 }
 
@@ -1499,11 +1524,13 @@ for (const [indice, etapa] of etapas.entries()) {
     const mensagem = `${etapa.nome}: ${ausentes.join(", ")} nao definida(s) - pular em silencio seria falha aberta.`;
     falhas.push(mensagem);
     console.error(`${rotulo}: ${mensagem}`);
+    relatorio?.registrar(indice, { status: "FALHA" });
     if (failFast) break;
     continue;
   }
 
   process.stdout.write(`${rotulo}...\n`);
+  relatorio?.iniciar(indice);
   const etapaInicio = Date.now();
   const resultado = spawnSync(executableForCommand(etapa.comando), etapa.args, {
     stdio: etapa.knownFailure ? "pipe" : "inherit",
@@ -1538,11 +1565,22 @@ for (const [indice, etapa] of etapas.entries()) {
       : `codigo ${resultado.status ?? "nulo"}`;
     if (indeterminada) indeterminadas.push(etapa.nome);
     falhas.push(`${etapa.nome}: ${detalhe} apos ${segundos}s`);
+    relatorio?.registrar(indice, {
+      status: indeterminada ? "INDETERMINADO" : "FALHA",
+      codigo: resultado.status,
+      sinal: resultado.signal,
+      segundos,
+    });
     if (failFast) break;
   } else {
     console.log(
       `${rotulo}: OK${knownFailureAccepted ? " (divida conhecida contida pelo ratchet)" : ""} (${segundos}s)`,
     );
+    relatorio?.registrar(indice, {
+      status: knownFailureAccepted ? "OK_DIVIDA_CONTIDA" : "OK",
+      codigo: resultado.status,
+      segundos,
+    });
   }
 }
 
@@ -1562,8 +1600,11 @@ if (falhas.length > 0) {
   console.error(
     "\nCorrija antes do push. O check automatico nao substitui o gate manual integral.",
   );
+  relatorio?.finalizar("FALHA");
   process.exit(1);
 }
+
+relatorio?.finalizar("OK");
 
 console.log(
   `\n[gate:local] OK - ${etapas.length} etapas verdes em ${minutos} min (${requiredMode ? "required" : comBanco ? "local com banco" : "local"}).`,
