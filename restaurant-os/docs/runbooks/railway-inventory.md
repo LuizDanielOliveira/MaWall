@@ -160,13 +160,14 @@ aceitar e validar o schema v2 no mesmo commit.
 O inventário versionado (`docs/releases/rel-00-railway-inventory-2026-08-20.json`;
 o nome do arquivo é fixo) foi capturado em 23/09 no SHA `6d720b20`, com 9
 findings; a leitura de 26/09 (11 findings) ficou só como evidência. Em 09/10
-o preflight e o verify do candidato `c57769e2` param na fase
-`versioned-candidate-manifest` com 18 problemas, todos resolvidos só por
+o preflight e o verify do candidato (`c57769e2` e, depois do registro das
+exceções da Loja App v5, `1c68e107`) param na fase
+`versioned-candidate-manifest` com os mesmos 18 problemas, resolvidos só por
 uma captura nova: inventário vencido (24 h); `railway.json` de sete serviços
 mudou desde a captura; e, nos cinco serviços de backend, o catálogo de
 variáveis ganhou `PUBLIC_CUSTOMER_LOGIN`, `PUBLIC_CUSTOMER_PASSWORD_LOGIN` e
 `PUBLIC_TABLE` (Loja App v5), que o inventário antigo não lista
-(`docs/releases/evidence/release-preflight-c57769e2-2026-10-09.json`).
+(`docs/releases/evidence/release-preflight-verify-2026-10-09.md`).
 
 Pré-condições: Railway CLI autenticada (`railway whoami`), checkout limpo no
 SHA da release, Node 22.23.3 e pnpm 11.26.0. Nunca rode
@@ -207,8 +208,8 @@ SHA da release, Node 22.23.3 e pnpm 11.26.0. Nunca rode
    lista impressa diz o que falta no inventário (por exemplo, variável do
    catálogo ausente num serviço); não grave nada até ela sumir.
 
-5. Commit, e então rode o preflight; a próxima parada esperada é
-   `candidate-migration-policy` (abaixo):
+5. Commit, e então rode o preflight; o que ainda para depois do inventário
+   está no fim desta seção:
 
    ```bash
    pnpm release:preflight --candidate-sha=<SHA> --candidate-branch=main
@@ -246,14 +247,23 @@ foi feita; a decisão é do dono.
   o finding `VOLUME_RETAINED_WITHOUT_OWNER` permanece e o inventário fica
   `AUTHENTICATED_PARTIAL`.
 
-### Próxima parada: política de migrations
+### O que ainda para depois do inventário
 
-Com o inventário novo, a fase `candidate-migration-policy` julga a janela
-`1dcb53ba..<SHA>`: 24 findings em 17 migrations, sem contexto de convergência
-(20 históricos já revisados, o `drop-index` de 25/09 e três escritas de dados
-da Loja App v5). As três novas têm prova local em
-`docs/releases/evidence/migration-loja-v5-review-2026-10-09.md`; as exceções
-exatas estão listadas lá e **não** foram registradas.
+O inventário novo fecha a parte de inventário da fase
+`versioned-candidate-manifest`, mas não tudo:
+
+1. **Convergência de migrations (ainda na fase 4).** O alvo de rollback
+   revisado do manifesto (`migrationPolicy.rollbackTargetSha` = `6d720b20`,
+   schema 256) não tem mais o schema do candidato (296), e
+   `verifyMigrationConvergence` recusa com
+   `MIGRATION_ROLLBACK_SCHEMA_OR_DEPENDENCIES_CHANGED`. Trocar o alvo é
+   decisão do dono e exige constantes de convergência novas
+   (`scripts/lib/migration-convergence.mjs`) e uma prova de coexistência nova.
+2. **Política de migrations (fase 5).** Na janela `1dcb53ba..<SHA>`, sem
+   convergência: 21 findings em 14 migrations — os 20 históricos e o
+   `drop-index` de 25/09, todos sem decisão. As três escritas de dados da Loja
+   App v5 foram registradas em 09/10/2026 por aprovação do dono
+   (`docs/releases/evidence/migration-loja-v5-review-2026-10-09.md`).
 
 ## Alinhar as capacidades nos cinco serviços
 
@@ -284,10 +294,11 @@ Variables → editar → Deploy): `PUBLIC_ADDRESS_MAP=true` sem
 `PUBLIC_DELIVERY=true` é recusado pelo pré-deploy. Variável trocada sem deploy
 fica no contêiner velho.
 
-`COURIER_LINK` está `true` nos cinco e o perfil beta diz `false`, sem decisão
-registrada de ligar o portal do entregador. Até o dono decidir, não mude: ou
-registra a decisão (o perfil passa a `true`), ou põe `COURIER_LINK=false` nos
-cinco.
+`COURIER_LINK` está `true` nos cinco e assim fica: o dono decidiu em
+09/10/2026 manter o portal do entregador ligado
+(`docs/releases/courier-link-decisao-do-dono-2026-10-09.md`), e o perfil beta
+passou a declarar `"true"`, com `false` como freio. Nenhuma troca na Railway;
+só confira que `DELIVERY_ENABLED=true` também está nos cinco.
 
 Fecha quando, com o release que contém a checagem de frota (`c57769e2` ou
 posterior) publicado, a leitura protegida mostrar a frota coerente:

@@ -64,7 +64,9 @@ test("twenty-six reviewed findings bind the complete migration including replace
   // 24 -> 25 (28/09/2026, joined with 5.5): the Entregas V3 5.5 plan-trigger
   // block, bound to its whole file.
   // 25 -> 26 (28/09/2026, joined with 8.3): the Sinapse Chegada tenant key.
-  assert.equal(reviewed.length, 26);
+  // 26 -> 29 (09/10/2026): the three Loja App v5 data writes, each bound to
+  // its whole file and to the local PG16 proof of 09/10/2026.
+  assert.equal(reviewed.length, 29);
   const mutations = {
     "20260826135000_money01_caixa_zerado": ['"amountCents" <> 0', "true"],
     "20260922121000_retention_personal_classes": [
@@ -114,6 +116,19 @@ test("twenty-six reviewed findings bind the complete migration including replace
       "Sem padrao, sem backfill.",
       "Sem padrao.",
     ],
+    // Loja App v5 (09/10/2026): one comment byte reblocks each data write.
+    "20261001005000_customer_persistent_identity": [
+      "No phone-based adoption.",
+      "Phone-based adoption allowed.",
+    ],
+    "20261002180000_loja_r1_optin_legado": [
+      "rodar duas vezes",
+      "rodar de novo",
+    ],
+    "20261003120000_loja_r4_agendamento_desligado": [
+      "So quem esta ligado:",
+      "Quem estiver ligado:",
+    ],
   };
   for (const [migration, [needle, replacement]] of Object.entries(mutations)) {
     const path = `services/api/prisma/migrations/${migration}/migration.sql`;
@@ -139,6 +154,83 @@ test("twenty-six reviewed findings bind the complete migration including replace
       ]).length > 0,
     );
   }
+});
+
+test("Loja App v5 exceptions are exactly the findings of the bytes the local PG16 proof executed", async () => {
+  const path = join(
+    process.cwd(),
+    "docs/releases/evidence/migration-loja-v5-local-2026-10-09.json",
+  );
+  // The registered exceptions cite this exact receipt (LF bytes, as
+  // committed; a Windows checkout may add CR); any edit needs a new review.
+  const text = (await readFile(path, "utf8")).replace(/\r\n/g, "\n");
+  assert.equal(
+    createHash("sha256").update(text, "utf8").digest("hex"),
+    "67f0354914d0baf51d8ead55bd507a2aac5fc6682b8236a9a3ac6c597c8f29df",
+  );
+  const evidence = JSON.parse(text);
+  // ...and the review that reads it, cited by hash next to the exceptions.
+  const review = (
+    await readFile(
+      join(
+        process.cwd(),
+        "docs/releases/evidence/migration-loja-v5-review-2026-10-09.md",
+      ),
+      "utf8",
+    )
+  ).replace(/\r\n/g, "\n");
+  assert.equal(
+    createHash("sha256").update(review, "utf8").digest("hex"),
+    "dc8005c0ba0b7a166b93bc851f014f8cc17e258aa31a2577c9a5d6a2db876782",
+  );
+  assert.equal(evidence.schema, "mawall-migration-window-review/1");
+  assert.equal(evidence.status, "LOCAL_MIGRATION_WINDOW_VERIFIED");
+  assert.ok(evidence.checks.every((check) => check.status === "PASS"));
+  assert.ok(evidence.steps.every((step) => step.status === "PASS"));
+  for (const name of [
+    "identity-backfill-only-single-explicit-owner-no-phone-adoption",
+    "identity-backfill-manual-rerun-fails-closed-without-writing",
+    "optin-legacy-backfill-marks-only-store-mirrors-without-the-key",
+    "optin-legacy-backfill-rerun-is-a-no-op",
+    "schedule-off-backfill-turns-every-branch-off-and-keeps-each-window",
+    "schedule-off-backfill-rerun-is-a-no-op",
+    "n1-client-reads-every-model-on-schema-296",
+    "n1-writers-on-schema-296-get-safe-defaults-and-keep-new-columns",
+  ])
+    assert.ok(
+      evidence.checks.some((check) => check.name === name),
+      `missing ${name}`,
+    );
+  const registered = REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter((item) =>
+    evidence.window.migrations.some(({ name }) =>
+      item.path.includes(`/${name}/`),
+    ),
+  ).map(({ path, rule, statementSha256, migrationSha256 }) => ({
+    path,
+    rule,
+    statementSha256,
+    migrationSha256,
+  }));
+  assert.deepEqual(
+    registered,
+    evidence.policy.findings.map(
+      ({ path, rule, statementSha256, migrationSha256 }) => ({
+        path,
+        rule,
+        statementSha256,
+        migrationSha256,
+      }),
+    ),
+  );
+  // The proved bytes are the bytes in the tree, and the window now passes.
+  const files = [];
+  for (const { name, sha256 } of evidence.window.migrations) {
+    const migrationPath = `services/api/prisma/migrations/${name}/migration.sql`;
+    const sql = await readFile(join(process.cwd(), migrationPath));
+    assert.equal(createHash("sha256").update(sql).digest("hex"), sha256, name);
+    files.push({ path: migrationPath, sql: sql.toString("utf8") });
+  }
+  assert.deepEqual(migrationPolicyFindings(files), []);
 });
 
 test("Entregas V3 exceptions are exactly the findings of the bytes the PG18 proof executed", async () => {

@@ -1472,10 +1472,13 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
  * publica e o mapa do endereco fizeram a sexta e a setima — o perfil passou a
  * declarar a decisao do dono de 27/08/2026
  * (docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md), com o
- * piloto ainda pendente.
+ * piloto ainda pendente. Ainda em 09/10/2026 o portal do entregador fez a
+ * oitava, pela decisao do dono daquele dia
+ * (docs/releases/courier-link-decisao-do-dono-2026-10-09.md).
  */
 test("mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado", () => {
   assert.deepEqual(Object.keys(BETA_PROFILE_CANARY_REVERSIBLE).sort(), [
+    "COURIER_LINK",
     "IFOOD_ORDERS_ENABLED",
     "PUBLIC_ADDRESS_MAP",
     "PUBLIC_CARD_ONLINE",
@@ -1604,7 +1607,11 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // tenant da Sinapse Chegada (SINAPSE_ARRIVAL_ASSIST_ENABLED), sozinho no
   // proprio arquivo, sem padrao nem backfill, provado em PG18 contra leitor e
   // escritor N-1 do livro de flags.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 51);
+  // 51 -> 54 (09/10/2026): as tres escritas de dados da Loja App v5 (opt-in
+  // legado, agendamento desligado e contatos da identidade persistente),
+  // aprovadas pelo dono em 09/10/2026 e presas ao arquivo inteiro e a prova
+  // PG16 local (migration-loja-v5-local-2026-10-09.json).
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 54);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(
