@@ -118,6 +118,14 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   // 24/08/2026: 71.347 varridos, 71.347 recusados, zero removidos.
   'dlq-drain-campaign': ['DeadLetterDrainCli.main'],
   /*
+   * DISPOSICAO DOS ESTORNOS MORTOS. Um humano rodando um comando: a descoberta
+   * lista so ids de `RefundIntent` em DEAD_LETTER e dos avisos de outbox nao
+   * publicados, atravessando tenants porque os estornos mortos da plataforma
+   * nao tem dono unico. Toda leitura de cobranca, razao e PSP, e toda
+   * conciliacao, roda depois no TenantScope da linha.
+   */
+  'refund-dead-letter-disposition': ['RefundDeadLetterDispositionCli.main'],
+  /*
    * A FAXINA da fila de mortos. Nome proprio, e nao `dlq-drain-campaign`, pela
    * mesma razao que separa `RetentionCli.main` de `RetentionMonitor.tick`: um
    * e um humano rodando um comando numa janela aprovada, o outro e o relogio
