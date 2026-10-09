@@ -121,7 +121,9 @@ const ruleBudgets = Object.freeze({
   // com as fontes da `main` no lugar e a contagem ja dava 299 la.
   '@typescript-eslint/require-await': 285,
   // 21/09/2026: medicao completa 162; preserva a reducao obtida no lote de midia.
-  '@typescript-eslint/no-unsafe-assignment': 155,
+  // 155 -> 154 em 09/10/2026: medicao completa na troca do adaptador da
+  // Anthropic (rollback -> provedor principal).
+  '@typescript-eslint/no-unsafe-assignment': 154,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em
   // catalog-publication.service.spec.ts ganharam FORMA, e `where.X.in.includes`
   // deixou de ser chamada sobre `any`.
