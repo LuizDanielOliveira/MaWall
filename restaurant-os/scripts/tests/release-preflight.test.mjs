@@ -7,7 +7,11 @@ import {
   executeReleasePreflight,
 } from "../lib/release-preflight.mjs";
 import { REL00_REQUIRED_PHASES } from "../lib/release-rehearsal.mjs";
-import { pgClientVersion } from "../lib/release-runner.mjs";
+import {
+  pgClientVersion,
+  runCaptured,
+  runCapturedBytes,
+} from "../lib/release-runner.mjs";
 
 const SHA = "a".repeat(40);
 const BASE_SHA = "b".repeat(40);
@@ -234,6 +238,28 @@ test("program truth reprovado encerra o preflight em NO_GO", async () => {
   assert.equal(evidence.result, "NO_GO");
   assert.equal(evidence.failedPhase, "program-truth");
   assert.match(evidence.phases.at(-1).failure, /documento defasado/u);
+});
+
+test("runCaptured e runCapturedBytes nunca devolvem stdout cortado com processos em paralelo", async () => {
+  // Regressao de 09/10/2026: a promessa resolvia no `exit` do processo, antes
+  // de os pipes terminarem. Com varios `git show` em paralelo
+  // (`candidateMigrationFiles`) o SQL chegava cortado e a politica de
+  // migrations perdia findings de forma intermitente — o gate falhava aberto.
+  // Saida grande + muitos filhos simultaneos e o formato que expunha a corrida.
+  const bytes = 768 * 1024;
+  const script = `process.stdout.write("x".repeat(${bytes}));process.stderr.write("e".repeat(4096));`;
+  const runs = await Promise.all(
+    Array.from({ length: 24 }, (_, index) =>
+      index % 2 === 0
+        ? runCaptured(process.execPath, ["-e", script])
+        : runCapturedBytes(process.execPath, ["-e", script]),
+    ),
+  );
+  for (const run of runs) {
+    assert.equal(run.code, 0);
+    assert.equal(run.stdout.length, bytes);
+    assert.equal(run.stderr.length, 4096);
+  }
 });
 
 test("pgClientVersion extrai a versao real do pg_dump quando presente", () => {

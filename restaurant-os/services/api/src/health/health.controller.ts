@@ -24,6 +24,7 @@ import { OutboxObservabilityService } from '../domain-events/outbox-observabilit
 import {
   FLEET_ROSTER,
   type FleetProblem,
+  fleetCapabilityFingerprint,
   fleetOperationalReady,
   fleetVerdict,
 } from '../observability/fleet-registry';
@@ -385,6 +386,16 @@ export class HealthController {
       commits: verdict.commits,
       migrationHeads: verdict.migrationHeads,
       schemaFingerprints: verdict.schemaFingerprints,
+      /*
+       * AS CAPACIDADES DE RELEASE QUE OS PROCESSOS DISCORDAM (09/10/2026).
+       * Vazio e a frota coerente. Cada item nomeia a chave e quem pede cada
+       * valor — `PUBLIC_DELIVERY` com `api=true` e os quatro workers em
+       * `false` foi a leitura de 26/09 que nada no sistema acusava. Os nomes
+       * de capacidade viajam como VALOR de `key`, nunca como chave JSON: o
+       * vigia externo trata chave com "address"/"customer" e valor texto como
+       * vazamento (`assertNoSensitiveKeys`).
+       */
+      capabilityDrift: verdict.capabilityDrift,
       expected: FLEET_ROSTER.map((entry) => entry.component),
       members: verdict.members.map((member) => ({
         component: member.component,
@@ -394,6 +405,11 @@ export class HealthController {
         commitSource: member.commitSource,
         builtAt: member.builtAt,
         configFingerprint: member.configFingerprint,
+        // Mesma impressao = mesmas capacidades pedidas; `null` = processo de
+        // build anterior, que ainda nao declara.
+        capabilityFingerprint: fleetCapabilityFingerprint(
+          member.releaseCapabilities,
+        ),
         migrationHead: member.migrationHead,
         schemaFingerprint: member.schemaFingerprint,
         /*

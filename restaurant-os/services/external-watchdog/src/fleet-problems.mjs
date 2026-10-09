@@ -32,7 +32,7 @@ const REMOTE_COMPONENTS = new Set([
   "background-jobs",
 ]);
 
-/** Os dez `kind` de `FleetProblem` em `fleet-registry.ts`. */
+/** Os onze `kind` de `FleetProblem` em `fleet-registry.ts`. */
 const REMOTE_KINDS = new Set([
   "missing",
   "stale",
@@ -43,6 +43,10 @@ const REMOTE_KINDS = new Set([
   "commit-drift",
   "schema-drift",
   "config-drift",
+  // 09/10/2026: a API passou a comparar as capacidades de release PEDIDAS
+  // pelos cinco processos (`fleetCapabilityDrift`). Sem esta linha o token
+  // viraria `unknown` e o dono leria "problema que o vigia nao reconhece".
+  "capability-drift",
   "unexpected",
 ]);
 
@@ -96,6 +100,7 @@ export const FLEET_PROBLEM_STATES = Object.freeze([
   "commit-drift",
   "schema-drift",
   "config-drift",
+  "capability-drift",
   "unknown",
 ]);
 

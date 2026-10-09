@@ -51,7 +51,7 @@
   ],
   "servicos": {
     "api": {
-      "railway": "MaWall",
+      "railway": "intelligent-charm",
       "perfil": "api",
       "capacidades": [
         "PUBLIC_STOREFRONT",

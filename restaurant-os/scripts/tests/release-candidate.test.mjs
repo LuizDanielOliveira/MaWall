@@ -16,6 +16,7 @@ import {
   assertValidRailwayInventoryProjection,
   canonicalCapabilityKeyProblems,
   candidateInventoryBindingProblems,
+  derivedPromotionBlockerCodes,
   candidateIdentityProblems,
   candidateManifestProblems,
   fullCapabilitySandboxProblems,
@@ -1467,13 +1468,19 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
  * e isso nao e freio, e porta. Este caso existe desde 24/09/2026 (tarefa 22),
  * quando cupom e vale entraram no mapa e o mapa passou de duas para quatro
  * chaves: quanto maior a lista, mais facil uma entrada invertida passar. Em
- * 25/09/2026 os pedidos do iFood fizeram a quinta.
+ * 25/09/2026 os pedidos do iFood fizeram a quinta. Em 09/10/2026 a entrega
+ * publica e o mapa do endereco fizeram a sexta e a setima — o perfil passou a
+ * declarar a decisao do dono de 27/08/2026
+ * (docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md), com o
+ * piloto ainda pendente.
  */
 test("mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado", () => {
   assert.deepEqual(Object.keys(BETA_PROFILE_CANARY_REVERSIBLE).sort(), [
     "IFOOD_ORDERS_ENABLED",
+    "PUBLIC_ADDRESS_MAP",
     "PUBLIC_CARD_ONLINE",
     "PUBLIC_COUPON",
+    "PUBLIC_DELIVERY",
     "PUBLIC_PIX_ONLINE",
     "PUBLIC_VOUCHER_ON_DELIVERY",
   ]);
@@ -1817,3 +1824,102 @@ function replaceOccurrence(value, search, replacement, occurrence) {
   assert.notEqual(cursor, -1, `ocorrencia ${occurrence} de ${search} ausente`);
   return `${value.slice(0, cursor)}${replacement}${value.slice(cursor + search.length)}`;
 }
+
+/*
+ * RELIGAR O MANIFESTO A UM INVENTARIO NOVO PELA REGRA DO GATE (09/10/2026).
+ *
+ * Ate aqui o dono recalculava `railwayInventoryBinding.sha256` e reescrevia
+ * `promotion.blockerCodes` a mao depois de cada captura autenticada. O modo
+ * `inventory-binding` do `release-manifest.mjs` faz isso com
+ * `derivedPromotionBlockerCodes` — a mesma derivacao que
+ * `candidateInventoryBindingProblems` confere — e nunca toca a decisao.
+ */
+test("release:manifest inventory-binding religa sha256, estado e bloqueios derivados sem tocar a decisao", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { rm, writeFile } = await import("node:fs/promises");
+  const directory = await mkdtemp(join(tmpdir(), "mawall-binding-"));
+  try {
+    const inventory = completeRailwayInventoryV2();
+    const manifest = structuredClone(VERSIONED_MANIFEST);
+    const bytes = bindManifestToInventory(manifest, inventory);
+    // Binding velho: outro hash e outro estado, como depois de uma captura nova.
+    manifest.railwayInventoryBinding.sha256 = `sha256:${"0".repeat(64)}`;
+    manifest.railwayInventoryBinding.state = "AUTHENTICATED_PARTIAL";
+    const manifestPath = join(directory, "manifest.json");
+    const inventoryPath = join(directory, "inventory.json");
+    const sandboxPath = join(directory, "sandbox.json");
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    await writeFile(inventoryPath, bytes);
+    await writeFile(sandboxPath, JSON.stringify(VERSIONED_SANDBOX));
+    const run = (...extra) =>
+      spawnSync(
+        process.execPath,
+        [
+          new URL("../release-manifest.mjs", import.meta.url).pathname,
+          "inventory-binding",
+          `--manifest=${manifestPath}`,
+          `--inventory=${inventoryPath}`,
+          `--sandbox=${sandboxPath}`,
+          `--candidate-sha=${CANDIDATE_SHA}`,
+          ...extra,
+        ],
+        { encoding: "utf8" },
+      );
+
+    const stale = run();
+    assert.equal(stale.status, 1, stale.stderr);
+    assert.equal(JSON.parse(stale.stdout).status, "INVENTORY_BINDING_STALE");
+
+    const written = run("--write");
+    assert.equal(written.status, 0, written.stderr);
+    assert.equal(
+      JSON.parse(written.stdout).status,
+      "INVENTORY_BINDING_WRITTEN",
+    );
+    const after = JSON.parse(await readFile(manifestPath, "utf8"));
+    assert.equal(
+      after.railwayInventoryBinding.sha256,
+      `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+    );
+    assert.equal(after.railwayInventoryBinding.state, inventory.state);
+    assert.deepEqual(
+      after.promotion.blockerCodes,
+      derivedPromotionBlockerCodes({
+        manifest: after,
+        inventory,
+        sandboxProfile: VERSIONED_SANDBOX,
+        candidateSha: CANDIDATE_SHA,
+      }),
+    );
+    assert.equal(after.promotion.decision, "NO_GO");
+    assert.equal(after.promotion.promotionEligible, false);
+    assert.deepEqual(after.promotion.waivers, []);
+    assert.deepEqual(
+      candidateInventoryBindingProblems({
+        manifest: after,
+        inventory,
+        inventoryText: bytes,
+        sandboxProfile: VERSIONED_SANDBOX,
+        candidateSha: CANDIDATE_SHA,
+      }),
+      [],
+    );
+    // So o binding e os bloqueios mudam.
+    assert.deepEqual(
+      { ...after, railwayInventoryBinding: null, promotion: null },
+      { ...manifest, railwayInventoryBinding: null, promotion: null },
+    );
+    assert.equal(run().status, 0);
+
+    // Inventario de catalogo velho continua NO_GO, com a lista impressa.
+    const old = structuredClone(inventory);
+    old.services.api.variables.requiredNames = ["DATABASE_URL"];
+    await writeFile(inventoryPath, inventoryBytes(old));
+    const invalid = run("--write");
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /INVENTORY_BINDING_INVALID/u);
+    assert.match(invalid.stderr, /requiredNames diverge do catalogo/u);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
