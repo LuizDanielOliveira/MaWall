@@ -42,9 +42,14 @@ export const CHAT_SYSTEM_PROMPT =
 
 /** Vai depois dos resultados das ferramentas, na rodada que fecha a resposta. */
 export const CHAT_CONCLUDE_INSTRUCTION =
-  'Conclua agora sem novas ferramentas. Em cada claim, declare apenas ' +
-  'refs existentes; cada claim precisa de uma figure ou entity. Toda ' +
-  'figure declara ref, JSON Pointer path, value exato, display literal, ' +
-  'kind e unit. Toda entity declara ref, path e label. Nao escreva refs ' +
-  'no texto; o servidor renderiza citacoes. uncertaintyReasons aceita ' +
-  'somente os codigos definidos pelo schema.';
+  'Conclua agora sem novas ferramentas, em no maximo 6 claims curtas (uma ' +
+  'ou duas frases cada). Em cada claim, declare apenas refs existentes; ' +
+  'cada claim precisa de uma figure ou entity. Toda figure declara ref, ' +
+  'JSON Pointer path, value exato, display literal, kind e unit. Todo ' +
+  'numero escrito no texto da claim, inclusive em titulos, precisa ser uma ' +
+  'figure; se nao puder declarar o numero, nao o escreva. Todo nome vindo ' +
+  'dos dados (prato, insumo, categoria) que aparecer no texto precisa da ' +
+  'sua entity, com ref, path e label, e o label aparece no texto exatamente ' +
+  'como no dado (nome completo). Nao escreva refs no texto; o servidor renderiza ' +
+  'citacoes. uncertaintyReasons aceita somente os codigos definidos pelo ' +
+  'schema.';

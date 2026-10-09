@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 17796c58151e8250780da48e8c3142d2e3b7825a
-generated_at: 2026-10-07
+baseline_sha: 759bd349547f29b2263960b11984acadf12c7c71
+generated_at: 2026-10-09
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 1048
+source_snapshot_drift: 1050
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 1048 commits atrás de `17796c58`.
+> O snapshot está 1050 commits atrás de `759bd349`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -771,6 +771,12 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   estruturada, ferramentas strict, thinking adaptativo, fallback de recusa),
   preços por modelo, flag neutra por tenant, teste ao vivo e eval com teto de
   custo.
+- **Observação 09/10:** teste ao vivo com a chave do dono (Claude Opus 5.5):
+  `ai:claude:smoke` 8/8 — briefing em 3,4 s, chat em 18,7 s nas duas rodadas com
+  6/6 claims verificadas, narração do dia sem nota extra — e `ai:claude:eval`
+  18/18 (duas rodadas do dataset, zero falha de segurança, p95 4,9 s); custo R$
+  0,27 e R$ 0,30. Falta abrir a parede de produção com aceite explícito e o
+  aviso LGPD.
 
 ### `BLK-AI-RETIRE-001` · Retirada controlada da OpenAI
 

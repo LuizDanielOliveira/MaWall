@@ -41,18 +41,37 @@ type StructuredChatAnswer = Readonly<{
   uncertaintyReasons: readonly ChatUncertaintyReasonCode[];
 }>;
 
+// As descricoes dizem ao modelo as MESMAS regras que `displayMatchesFigure`
+// e `validateClaim` aplicam. Sem elas o modelo inventava `unit: "unidades"`
+// numa contagem ou `unit: null` num percentual, e claims verdadeiras eram
+// recusadas — medido no teste ao vivo de 09/10/2026 (8 de 8 recusadas).
 const figureSchema = {
   type: 'object',
   properties: {
-    ref: { type: 'string' },
-    path: { type: 'string' },
-    value: { type: 'number' },
-    display: { type: 'string' },
+    ref: { type: 'string', description: 'Ref do objeto que contem o valor.' },
+    path: {
+      type: 'string',
+      description: 'JSON Pointer do valor dentro desse objeto, ex.: /quantity.',
+    },
+    value: {
+      type: 'number',
+      description:
+        'O valor exato do dado; currency_minor e em centavos, como no dado.',
+    },
+    display: {
+      type: 'string',
+      description:
+        'O trecho exato do texto: count/number so o numero ("180"); percent com % ("76%"); currency_minor com simbolo ("R$ 16.020,00").',
+    },
     kind: {
       type: 'string',
       enum: ['count', 'number', 'currency_minor', 'percent', 'duration'],
     },
-    unit: { type: ['string', 'null'] },
+    unit: {
+      type: ['string', 'null'],
+      description:
+        'count e number: null (a unidade, como kg, fica no texto fora do display); percent: "%"; currency_minor: "BRL"; duration: a unidade.',
+    },
   },
   required: ['ref', 'path', 'value', 'display', 'kind', 'unit'],
   additionalProperties: false,

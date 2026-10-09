@@ -138,7 +138,10 @@ async function main(): Promise<void> {
           if (guardCaught > 0) {
             failures.push(
               `guard barrou ${guardCaught}: ${guarded.refused
-                .map((refusal) => refusal.reason)
+                .map(
+                  (refusal) =>
+                    `"${refusal.statement.text}" (${refusal.reason})`,
+                )
                 .join('; ')}`,
             );
           }

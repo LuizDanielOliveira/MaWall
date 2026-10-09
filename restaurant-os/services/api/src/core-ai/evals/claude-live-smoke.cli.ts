@@ -66,6 +66,12 @@ function line(call: LiveCall): string {
   return `${call.label}: ${call.latencyMs} ms · ${brl(call.costCents)} · ${call.response?.model ?? '-'} · ${tokens}`;
 }
 
+/**
+ * Mesmo formato das ferramentas reais (`AssistantChatService.toolMenu`,
+ * `readClosedProductSales` e `toolInventory`, embrulhadas por `withToolRef`):
+ * o verificador de claims le JSON Pointers, entao o formato precisa ser o da
+ * producao para o teste medir o que a tela vai mostrar.
+ */
 const SYNTHETIC_TOOL_OUTPUTS: Readonly<Record<string, unknown>> = {
   get_menu: {
     totalActive: 3,
@@ -76,6 +82,7 @@ const SYNTHETIC_TOOL_OUTPUTS: Readonly<Record<string, unknown>> = {
         category: 'Grelhados',
         priceCents: 8900,
         costCents: 3400,
+        costSource: 'recipe',
         marginPct: 62,
         available: true,
       },
@@ -85,6 +92,7 @@ const SYNTHETIC_TOOL_OUTPUTS: Readonly<Record<string, unknown>> = {
         category: 'Massas e risotos',
         priceCents: 6200,
         costCents: 1500,
+        costSource: 'recipe',
         marginPct: 76,
         available: true,
       },
@@ -94,54 +102,59 @@ const SYNTHETIC_TOOL_OUTPUTS: Readonly<Record<string, unknown>> = {
         category: 'Entradas',
         priceCents: 3200,
         costCents: 900,
+        costSource: 'manual',
         marginPct: 72,
         available: true,
       },
     ],
+    engineering: null,
   },
   get_sales: {
+    ref: 'sales:branch-demo',
     windowDays: 30,
-    totalRevenueCents: 2_143_000,
-    products: [
+    totalUnits: 279,
+    totalRevenueCents: 2_143_800,
+    topSellers: [
       {
-        ref: 'sales:p-picanha',
         name: 'Picanha na chapa',
-        quantity: 180,
+        category: 'Grelhados',
+        qty: 180,
         revenueCents: 1_602_000,
       },
       {
-        ref: 'sales:p-risoto',
         name: 'Risoto de cogumelos',
-        quantity: 75,
+        category: 'Massas e risotos',
+        qty: 75,
         revenueCents: 465_000,
       },
       {
-        ref: 'sales:p-salada',
         name: 'Salada da casa',
-        quantity: 24,
+        category: 'Entradas',
+        qty: 24,
         revenueCents: 76_800,
       },
     ],
+    neverSold: [],
+    neverSoldCount: 0,
   },
   get_inventory: {
-    items: [
+    ref: 'inventory:branch-demo',
+    totalActive: 2,
+    ingredients: [
       {
-        ref: 'inventory:i-cogumelo',
         name: 'Cogumelo paris',
-        balance: 2,
-        minimum: 5,
+        currentStock: 2,
+        minimumStock: 5,
         unit: 'kg',
-        atRisk: true,
       },
       {
-        ref: 'inventory:i-arroz',
         name: 'Arroz arbóreo',
-        balance: 18,
-        minimum: 6,
+        currentStock: 18,
+        minimumStock: 6,
         unit: 'kg',
-        atRisk: false,
       },
     ],
+    risk: null,
   },
 };
 
@@ -169,7 +182,7 @@ async function dailyNarration(meter: LiveCostMeter): Promise<void> {
         content:
           'Dados: {"date":"2026-10-08","revenue":{"totalCents":1843000,"orders":212},' +
           '"operation":{"averageTicketCents":8693,"lateItems":3}}\n' +
-          'Resumo base: Quarta com R$ 18.430,00 em 212 pedidos, ticket médio de ' +
+          'Resumo base: Quinta com R$ 18.430,00 em 212 pedidos, ticket médio de ' +
           'R$ 86,93 e 3 itens atrasados na cozinha.',
       },
     ],

@@ -1712,6 +1712,10 @@
               [
                 "Trabalho independente",
                 "feito em 09/10/2026: adapter Claude (saída estruturada, ferramentas strict, thinking adaptativo, fallback de recusa), preços por modelo, flag neutra por tenant, teste ao vivo e eval com teto de custo."
+              ],
+              [
+                "Observação 09/10",
+                "teste ao vivo com a chave do dono (Claude Opus 5.5): `ai:claude:smoke` 8/8 — briefing em 3,4 s, chat em 18,7 s nas duas rodadas com 6/6 claims verificadas, narração do dia sem nota extra — e `ai:claude:eval` 18/18 (duas rodadas do dataset, zero falha de segurança, p95 4,9 s); custo R$ 0,27 e R$ 0,30. Falta abrir a parede de produção com aceite explícito e o aviso LGPD."
               ]
             ]
           },
