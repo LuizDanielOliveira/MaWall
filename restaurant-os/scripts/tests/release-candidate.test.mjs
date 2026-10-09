@@ -1607,7 +1607,11 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // tenant da Sinapse Chegada (SINAPSE_ARRIVAL_ASSIST_ENABLED), sozinho no
   // proprio arquivo, sem padrao nem backfill, provado em PG18 contra leitor e
   // escritor N-1 do livro de flags.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 51);
+  // 51 -> 54 (09/10/2026): as tres escritas de dados da Loja App v5 (opt-in
+  // legado, agendamento desligado e contatos da identidade persistente),
+  // aprovadas pelo dono em 09/10/2026 e presas ao arquivo inteiro e a prova
+  // PG16 local (migration-loja-v5-local-2026-10-09.json).
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 54);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

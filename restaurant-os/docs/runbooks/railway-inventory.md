@@ -207,8 +207,8 @@ SHA da release, Node 22.23.3 e pnpm 11.26.0. Nunca rode
    lista impressa diz o que falta no inventário (por exemplo, variável do
    catálogo ausente num serviço); não grave nada até ela sumir.
 
-5. Commit, e então rode o preflight; a próxima parada esperada é
-   `candidate-migration-policy` (abaixo):
+5. Commit, e então rode o preflight; o que ainda para depois do inventário
+   está no fim desta seção:
 
    ```bash
    pnpm release:preflight --candidate-sha=<SHA> --candidate-branch=main
@@ -246,14 +246,23 @@ foi feita; a decisão é do dono.
   o finding `VOLUME_RETAINED_WITHOUT_OWNER` permanece e o inventário fica
   `AUTHENTICATED_PARTIAL`.
 
-### Próxima parada: política de migrations
+### O que ainda para depois do inventário
 
-Com o inventário novo, a fase `candidate-migration-policy` julga a janela
-`1dcb53ba..<SHA>`: 24 findings em 17 migrations, sem contexto de convergência
-(20 históricos já revisados, o `drop-index` de 25/09 e três escritas de dados
-da Loja App v5). As três novas têm prova local em
-`docs/releases/evidence/migration-loja-v5-review-2026-10-09.md`; as exceções
-exatas estão listadas lá e **não** foram registradas.
+O inventário novo fecha a parte de inventário da fase
+`versioned-candidate-manifest`, mas não tudo:
+
+1. **Convergência de migrations (ainda na fase 4).** O alvo de rollback
+   revisado do manifesto (`migrationPolicy.rollbackTargetSha` = `6d720b20`,
+   schema 256) não tem mais o schema do candidato (296), e
+   `verifyMigrationConvergence` recusa com
+   `MIGRATION_ROLLBACK_SCHEMA_OR_DEPENDENCIES_CHANGED`. Trocar o alvo é
+   decisão do dono e exige constantes de convergência novas
+   (`scripts/lib/migration-convergence.mjs`) e uma prova de coexistência nova.
+2. **Política de migrations (fase 5).** Na janela `1dcb53ba..<SHA>`, sem
+   convergência: 21 findings em 14 migrations — os 20 históricos e o
+   `drop-index` de 25/09, todos sem decisão. As três escritas de dados da Loja
+   App v5 foram registradas em 09/10/2026 por aprovação do dono
+   (`docs/releases/evidence/migration-loja-v5-review-2026-10-09.md`).
 
 ## Alinhar as capacidades nos cinco serviços
 

@@ -102,8 +102,15 @@ O índice `CONCURRENTLY` de `20260929160000` aplica pelo Prisma sem erro.
 ## Política de migrations
 
 Na janela `df8bfda7..c57769e2` a política acha **3 findings** (`data-write`),
-um por migration de dados. Tuplas exatas para revisão — **não registradas** em
-`REVIEWED_BETA_MIGRATION_EXCEPTIONS`; registrar é decisão de revisão:
+um por migration de dados. Na primeira versão deste registro as tuplas abaixo
+ficaram só listadas, **não registradas**. Em 09/10/2026, na mesma sessão, o
+dono aprovou registrá-las; elas entraram em `REVIEWED_BETA_MIGRATION_EXCEPTIONS`
+(`scripts/lib/release-candidate.mjs`) exatamente como abaixo, cada uma presa ao
+arquivo inteiro (`migrationSha256`) e a esta prova — o recibo
+`migration-loja-v5-local-2026-10-09.json` tem sha256
+`67f0354914d0baf51d8ead55bd507a2aac5fc6682b8236a9a3ac6c597c8f29df`, e um
+teste confere que as tuplas registradas são as do recibo. Qualquer byte a mais
+no arquivo volta a bloquear.
 
 | Migration                                      | `statementSha256`                                                  | `migrationSha256`                                                  |
 | ---------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -111,10 +118,19 @@ um por migration de dados. Tuplas exatas para revisão — **não registradas** 
 | `20261002180000_loja_r1_optin_legado`          | `6907f51eb509005cd152304ece0b7df483ff8a5af207eaa51db7e140073fe6be` | `54a54cd5af6e28f333ffd915e0de8c9f126f1429f9d48049947ee3b9a8b21adc` |
 | `20261003120000_loja_r4_agendamento_desligado` | `d74fc8c80740d20d7ade62f4ac182654e9db10557369107f47d6fc2c67689a6b` | `dfc8bd709c604b8d7009c7b8a2a6d7e8ff454141d4774257d50d465d0c116764` |
 
-Na janela do manifesto (`1dcb53ba..c57769e2`, sem contexto de convergência):
-24 findings em 17 migrations — os 20 históricos já revisados em 23/09, o
-`drop-index` de 25/09 (`20260925140000_operational_snapshot_drop_short_index`,
-sem exceção) e estes três.
+Na janela do manifesto (`1dcb53ba..<candidato>`, sem contexto de
+convergência) eram 24 findings em 17 migrations — os 20 históricos revisados
+em 23/09, o `drop-index` de 25/09
+(`20260925140000_operational_snapshot_drop_short_index`) e estes três. Com o
+registro, ficam **21 em 14**. Os 20 históricos e o `drop-index` NÃO foram
+registrados: não há decisão para eles.
+
+O contexto de convergência que cobria os 20 históricos também não vale mais:
+`verifyMigrationConvergence` recusa com
+`MIGRATION_ROLLBACK_SCHEMA_OR_DEPENDENCIES_CHANGED`, porque o alvo de rollback
+revisado do manifesto (`6d720b20`, schema 256) não tem mais o schema do
+candidato (296). Trocar o alvo exige decisão do dono, constantes de
+convergência novas e uma prova de coexistência nova.
 
 ### Defeito do gate encontrado no caminho
 
@@ -130,16 +146,14 @@ paralelo, 768 KiB cada; falha 3/3 com o código antigo).
 
 ## Preflight e verify
 
-```bash
-node scripts/release-preflight.mjs --candidate-sha=c57769e2df0ea6957a655d0c3778fbad0e73932b --candidate-branch=worktree-agent-ad11f7a0e8db940df
-node scripts/release-verify.mjs   --candidate-sha=c57769e2df0ea6957a655d0c3778fbad0e73932b --candidate-branch=worktree-agent-ad11f7a0e8db940df
-```
-
-Os dois: `candidate-identity`, `exact-toolchain` e `clean-worktree` PASS;
-**NO_GO em `versioned-candidate-manifest`** (fase 4), sem executar as seguintes
-([preflight](./release-preflight-c57769e2-2026-10-09.json),
-[verify](./release-verify-c57769e2-2026-10-09.json)). O texto da falha é
-cortado em 500 caracteres; a lista inteira, recalculada pela mesma função:
+Primeira execução, em `c57769e2` (`node scripts/release-preflight.mjs` e
+`node scripts/release-verify.mjs` com `--candidate-sha` e `--candidate-branch`):
+os dois passaram `candidate-identity`, `exact-toolchain` e `clean-worktree` e
+deram **NO_GO em `versioned-candidate-manifest`** (fase 4), sem executar as
+seguintes. Os recibos e a execução depois do registro das exceções estão em
+[release-preflight-verify-2026-10-09.md](./release-preflight-verify-2026-10-09.md).
+O texto da falha é cortado em 500 caracteres; a lista inteira, recalculada
+pela mesma função:
 
 - 1× inventário Railway vencido (o versionado é de 23/09, SHA `6d720b20`; janela de 24 h);
 - 7× `manifest.repositorySha256` do inventário diverge do `railway.json` no
@@ -151,9 +165,10 @@ cortado em 500 caracteres; a lista inteira, recalculada pela mesma função:
 
 Todos exigem um inventário autenticado novo da produção — parede externa, sem
 credencial aqui. A sequência está em
-[railway-inventory.md](../../runbooks/railway-inventory.md). Com ele, a
-próxima parada é `candidate-migration-policy` (24 findings acima). A branch
-desta execução não é `main`; numa execução oficial ela é.
+[railway-inventory.md](../../runbooks/railway-inventory.md). Mesmo com ele, a
+fase 4 ainda recusa a convergência (alvo de rollback `6d720b20` no schema 256)
+e a fase 5 (`candidate-migration-policy`) ainda tem os 21 findings acima. A
+branch desta execução não é `main`; numa execução oficial ela é.
 
 ## Limites
 

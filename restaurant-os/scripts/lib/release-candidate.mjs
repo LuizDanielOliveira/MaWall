@@ -934,6 +934,49 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "DROP CONSTRAINT IF EXISTS de uma constraint que ainda nao existe em nenhum ambiente — e a metade idempotente de um par DROP+ADD que CRIA a exigencia de suspensionScheduledFor; nao remove garantia nenhuma porque nao havia garantia a remover",
   },
+  // LOJA APP V5 (09/10/2026): as tres escritas de dados da janela 278 -> 296.
+  // Aprovadas pelo dono em 09/10/2026, na sessao que produziu a prova, depois
+  // de ela passar. Prova: PostgreSQL 16.14 local sobre o historico N-1 exato
+  // de df8bfda7 aplicado pelo `prisma migrate deploy` instalado, linhas
+  // sinteticas, as 18 migrations uma a uma —
+  //   docs/releases/evidence/migration-loja-v5-local-2026-10-09.json
+  //     sha256 67f0354914d0baf51d8ead55bd507a2aac5fc6682b8236a9a3ac6c597c8f29df
+  //   docs/releases/evidence/migration-loja-v5-review-2026-10-09.md
+  //     sha256 dc8005c0ba0b7a166b93bc851f014f8cc17e258aa31a2577c9a5d6a2db876782
+  // Cada excecao prende o arquivo inteiro (`migrationSha256`), e
+  // scripts/tests/migration-review-local.test.mjs confere que estas tuplas
+  // sao exatamente as do recibo. NAO entram aqui: o drop-index de 25/09
+  // (20260925140000) e os 20 findings historicos — sem decisao.
+  {
+    path: "services/api/prisma/migrations/20261001005000_customer_persistent_identity/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "3ceb2d975444f1d61b386bcf0fde0b775ad0b489b53b7d5f40316aacd42a58bb",
+    migrationSha256:
+      "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+    rationale:
+      "INSERT SELECT de StoreCustomerBranchContact so para conta com dono unico e explicito do CRM, na filial do CRM e no proprio tenant, sem adocao por telefone; PG16 local prova a matriz (dono unico, CRM compartilhado, conta apagada, sem CRM, outro tenant) e que a reexecucao manual cai no indice unico (23505) sem escrever",
+  },
+  {
+    path: "services/api/prisma/migrations/20261002180000_loja_r1_optin_legado/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "6907f51eb509005cd152304ece0b7df483ff8a5af207eaa51db7e140073fe6be",
+    migrationSha256:
+      "54a54cd5af6e28f333ffd915e0de8c9f126f1429f9d48049947ee3b9a8b21adc",
+    rationale:
+      "UPDATE do espelho do CRM grava marketingOptInUsable=false so nos espelhos da loja (PUBLIC_CUSTOMER_ACCOUNT/PASSWORD) sem a chave, preservando as demais chaves; PG16 local prova PDV, sem origem, NULL, array, texto e chave ja gravada intactos e reexecucao com 0 linhas e digest igual",
+  },
+  {
+    path: "services/api/prisma/migrations/20261003120000_loja_r4_agendamento_desligado/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "d74fc8c80740d20d7ade62f4ac182654e9db10557369107f47d6fc2c67689a6b",
+    migrationSha256:
+      "dfc8bd709c604b8d7009c7b8a2a6d7e8ff454141d4774257d50d465d0c116764",
+    rationale:
+      "UPDATE desliga publicScheduleEnabled em toda filial junto com o default false (decisao do dono de 02/10/2026), sem tocar a janela de cada filial; PG16 local prova as filiais desligadas, janela intacta e reexecucao com 0 linhas; o estado anterior nao e restauravel, so religavel por escolha",
+  },
 ]);
 
 export const RELEASE_SERVICES = RAILWAY_RELEASE_SERVICES;
