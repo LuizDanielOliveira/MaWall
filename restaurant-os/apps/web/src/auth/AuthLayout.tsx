@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
 import { useAuthViewport } from "./use-auth-viewport";
+import { LoginMotion } from "./LoginMotion";
 import "../login.css";
 
 let mountedIdentityLayouts = 0;
@@ -10,7 +11,13 @@ let mountedIdentityLayouts = 0;
 const AuthScene = memo(function AuthScene() {
   const { t } = useTranslation();
   return (
-    <section className="login-visual" aria-label={t("auth.login.brandAria")}>
+    <section
+      className="login-visual"
+      data-auth-visual="cinematic-test"
+      aria-label={t("auth.login.brandAria")}
+    >
+      <LoginMotion />
+      {/* Experimento local: foto V5 preservada para restaurar depois da avaliação.
       <div className="login-human-scene" aria-hidden="true">
         <img
           className="login-human-scene-image"
@@ -26,6 +33,7 @@ const AuthScene = memo(function AuthScene() {
         />
         <span className="login-human-scene-grade" />
       </div>
+      */}
       <header className="login-brand">
         <RestaurantOsMark width={22} height={22} aria-hidden="true" />
         <strong>{t("auth.loginV5.brand")}</strong>

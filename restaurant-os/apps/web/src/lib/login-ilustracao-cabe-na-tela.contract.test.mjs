@@ -18,11 +18,14 @@ const semComentarios = (texto) =>
     .filter((linha) => !linha.trimStart().startsWith("//"))
     .join("\n");
 
-const loginPage = semComentarios(
-  readFileSync(join(web, "src", "auth", "AuthLayout.tsx"), "utf8").replace(
+// The Blender experiment comments the original JSX instead of deleting it.
+// Keep validating that exact rollback source and its unchanged image assets.
+const loginPage = readFileSync(
+  join(web, "src", "auth", "AuthLayout.tsx"),
+  "utf8",
+).replace(
     /\r\n/g,
     "\n",
-  ),
 );
 
 /* Quatro larguras derivadas da cena original de 1280 x 853. */
@@ -86,7 +89,9 @@ const dimensoesWebp = (buffer) => {
   assert.fail(`chunk WebP desconhecido: ${JSON.stringify(chunk)}`);
 };
 
-test("AuthLayout monta o srcset com os quatro candidatos e um sizes", () => {
+test("AuthLayout preserva a foto V5 com quatro candidatos e sizes durante o teste motion", () => {
+  assert.match(semComentarios(loginPage), /<LoginMotion\s*\/>/);
+  assert.match(semComentarios(loginPage), /data-auth-visual="cinematic-test"/);
   const img = loginPage.match(
     /<img\s+className="login-human-scene-image"[\s\S]*?\/>/,
   );

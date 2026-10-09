@@ -1,0 +1,137 @@
+PROMPT PARA CONTINUAR O MOTION DO LOGIN MAWALL NO BLENDER 4.5.14
+
+Atue como diretor de motion, artista 3D e technical artist experiente. Produza uma V3 substancialmente mais bem dirigida, detalhada e viva para o painel visual do login do MaWall. Trabalhe no Blender 4.5.14. Quero implementação real e arquivos editáveis, não apenas um plano, um script sem executar ou uma imagem bonita que esconda problemas na animação.
+
+CONTEXTO E CRÍTICA DO RESULTADO ANTERIOR
+
+Gostei da duração de oito segundos e da direção clara, acolhedora e gastronômica. Contudo, a V2 ficou pacata, com aparência simplificada, movimentos discretos e um fluxo operacional pouco perceptível. O vapor atravessa a tampa. A marca também diverge da original. Corrigir esses pontos é obrigatório; mais objetos ou mais frames, por si só, não comprovam melhoria.
+
+A referência de linguagem é https://motiondesign.school/courses/2d-to-3d/: composição gráfica, volumes táteis, animação com personalidade, acabamento de estúdio e integração entre 2D e 3D. Quero originalidade com atmosfera culinária acolhedora que lembra Ratatouille, sem copiar personagens, cenas ou assets protegidos.
+
+Receba o arquivo mawall-login-motion-v2.blend, um MP4 de referência, o SVG oficial da marca e a fonte TTF. Localize os arquivos recebidos no computador atual; os caminhos do computador anterior não são caminhos válidos automaticamente. Preserve os originais e trabalhe em um arquivo V3 separado. Se algo indispensável estiver ausente, identifique exatamente o arquivo e continue as partes independentes.
+
+O pacote de transferência acompanha esses arquivos e cópias das referências de marca em references/. Não sobrescreva projetos abertos ou alterações não salvas no computador de destino. As referências de código são material de consulta da V2, não scripts para executar cegamente na sessão do usuário.
+
+1. IDENTIDADE DA MARCA: REQUISITO CENTRAL
+
+Use a identidade existente, conferindo estas fontes no repositório, se ele estiver disponível:
+- restaurant-os/apps/web/src/design-system/v2/BrandMark.tsx
+- restaurant-os/apps/desktop/assets/icon.svg
+- restaurant-os/apps/desktop/assets/installer-space-grotesk-semibold.ttf
+- restaurant-os/apps/desktop/scripts/render-brand-assets.mjs
+- restaurant-os/apps/web/src/auth/AuthLayout.tsx
+- restaurant-os/apps/web/src/login.css
+
+O símbolo oficial tem quatro cantos abertos e direcionais, um círculo central e um anel. Não são quatro bolinhas, nem uma grade de quadrados genéricos. Preserve os paths, proporções, orientação, espaços negativos e hierarquia tonal do vetor. O SVG desktop contém também um fundo escuro arredondado: extraia o símbolo oficial para aplicações claras, sem incorporar esse fundo ao painel claro por acidente.
+
+Para o wordmark MaWall, use a fonte TTF fornecida: Space Grotesk Semibold/600. Confira o espaçamento e a composição com render-brand-assets.mjs; não use Bfont ou uma fonte aproximadamente parecida. O header atual do login usa o nome Restaurant OS em Sora 600 e o mesmo símbolo. Essa diferença de nomes já existe no produto: não faça um rebranding nem renomeie o frontend ao criar a animação.
+
+A cor do login claro é #c33c18; o asset desktop tem sua variante #ff643c. Escolha e documente a aplicação coerente com o login claro, preservando a geometria original. Não misture com o M branco sobre azul de apps/web/public/icons/icon.svg. Compare o resultado com as referências reais, não com a marca inventada na V2.
+
+A marca deve participar da direção da cena: coordenar o fluxo e ser reconhecível em tamanho útil, em vez de aparecer como um adesivo minúsculo perdido. Pode ganhar profundidade, relevo ou uma revelação animada, mantendo sua silhueta frontal. Evite deformar letras, esticar o símbolo ou engrossar seus espaços negativos com bevel excessivo. Não espalhe a logo por todos os objetos. Confira também a aparência final das cores após materiais, luzes e gerenciamento de cor.
+
+2. CONCEITO: A MARCA COORDENA UMA OPERAÇÃO VIVA
+
+Crie um diorama premium de operação de restaurante: pedido, cozinha, salão e expedição trabalhando de maneira coordenada. Os quatro cantos e o centro da marca podem orientar a organização espacial, sem transformar o símbolo em outro desenho. Preciso perceber uma história com início, resposta e conclusão.
+
+Cada movimento deve ter uma função: um pedido aciona uma comanda; a comanda desencadeia o preparo; a cozinha entrega um resultado; o destino correto recebe a confirmação. Não substitua isso por esferas orbitando, luzes piscando e todos os objetos flutuando simultaneamente.
+
+Defina um pedido protagonista. Se mostrar serviço de mesa e delivery no mesmo loop, são pedidos distintos, com identidades/destinos visualmente diferenciados. Não mostre a mesma refeição sendo servida e depois embalada. É aceitável manter uma estação como contexto e concentrar a narrativa principal em um destino, se isso produzir uma cena mais clara.
+
+3. COREOGRAFIA DE OITO SEGUNDOS
+
+Use esta sequência como base e ajuste os intervalos para uma coreografia convincente:
+
+0,0–1,0 s: a marca e o terminal iniciam um pedido. Faça uma resposta visual legível do sistema e uma antecipação mecânica sutil. O início já precisa ser bonito e útil como poster. Evite uma introdução vazia ou fade a partir do preto.
+
+1,0–2,0 s: a comanda avança por uma saída real de impressora, com espessura, curvatura e acomodação. O pedido chega à cozinha por uma transição espacial compreensível. Não use papel flutuando sem origem ou linhas abstratas que não chegam a nenhum módulo.
+
+2,0–3,8 s: a tampa libera o espaço da preparação. Ingredientes se organizam em arcos controlados, com timing escalonado, orientação e pouso sobre o prato. Um molho, acabamento ou folha final conclui o preparo. Varie os gestos; não aplique a mesma senoide a tudo. Não faça ingredientes atravessarem a tampa, o prato ou uns aos outros.
+
+3,8–5,2 s: o prato tem seu momento de revelação. O vapor aparece somente depois de existir espaço real para ele. Deixe tempo suficiente para apreciar comida, materiais e marca. A ação protagonista muda da cozinha para a confirmação do sistema ou o passe, sem um corte brusco.
+
+5,2–6,7 s: mostre a consequência operacional. Uma preparação vai ao destino correto; a embalagem fecha por abas/articulações reais, ou o serviço de mesa acomoda seu próprio prato. Uma confirmação discreta e clara termina a ação. A sacola não pode apenas quicar enquanto um check cresce: precisa haver um gesto de expedição compreensível.
+
+6,7–8,0 s: conclua e prepare naturalmente o ciclo seguinte. O vapor se dissipa antes da tampa voltar. Objetos podem ser repostos atrás de oclusões legítimas. Não rebobine o preparo, não teletransporte objetos expostos e não esconda a emenda com um fade para preto. O estado inicial e o final devem coincidir sem uma pausa perceptível.
+
+Uma ação principal por vez, com movimentos secundários menores e atrasados. Use antecipação, aceleração, desaceleração, arcos, sobreposição e acomodação. Materiais rígidos conservam rigidez; papel, tecido e alças respondem conforme sua construção. Quero personalidade e ritmo, não deformações de borracha em metal e porcelana.
+
+Mantenha aproximadamente oito segundos. Você pode produzir 240 quadros a 30 fps, 480 a 60 fps ou outra combinação justificada. Não imponho um teto de frames ou tempo de produção. Mais frames não substituem direção, modelagem e animação; priorize essas qualidades. Se usar master de 60 fps, avalie exportações de 30 fps para o login e mobile.
+
+4. MODELAGEM E MATERIAIS COM TRABALHO VISÍVEL
+
+Reveja proporções e silhuetas antes de adicionar microdetalhes. Aumente a qualidade percebida nas superfícies e nas construções: tampa com casca interna, borda, espessura e pegador corretamente fixado; prato com perfil e esmalte; terminal com bezel, suporte, juntas e acabamento; impressora com saída funcional; papel com dobra e impressão; embalagem com abas, vincos, alças e costuras coerentes.
+
+A comida deve ter variedade orgânica: cascas, polpa, sementes, espessura, diferenças entre vegetais, molho com volume, ervas e óleo discretos. Evite fatias idênticas de plástico, clipping entre sementes e pele ou detalhes microscópicos que custam render e desaparecem no tamanho final.
+
+Use materiais que se distinguem: cerâmica esmaltada, metal com reflexos amplos, vidro apenas onde houver função, tecido com trama na escala correta, papel e vegetais com acabamento próprio. Rugosidade, bump e variação de cor devem ser calibrados no render, sem ruído exagerado. Detalhe funcional é mais importante que contagem de objetos.
+
+5. VAPOR SEM ATRAVESSAR A TAMPA
+
+Na V2, o vapor foi feito como curvas/tubos opacos, com movimento e escala independentes da tampa. Essa abordagem causou o problema; não a preserve apenas mudando o material ou deslocando as linhas para o lado.
+
+Defina uma fonte real no alimento ou em uma abertura real. Com a tampa fechada, não há vapor visível atravessando a casca. A emissão só começa após a tampa sair do corredor de subida, considerando todo o volume do efeito, não apenas a posição do emissor. Antes do fechamento, encerre a emissão e dissipe o que já foi emitido.
+
+O vapor deve ser delicado, irregular e translúcido, com variação de densidade e desaparecimento gradual. Não use barras brancas sólidas, uma nuvem pesada ou fumaça de incêndio. Volume procedural ou uma solução leve e bem modelada são aceitáveis se o resultado funcionar. Não é obrigatório usar simulação física pesada; é obrigatório produzir um comportamento espacial correto e editável.
+
+Vincule explicitamente emissão/densidade ao estado de abertura e à folga geométrica. Se houver simulação, faça cache portátil e verifique sua disponibilidade no arquivo transferido. Se usar geometria, verifique os volumes efetivamente avaliados, com modifiers e transforms, incluindo o raio das curvas. Um emissor fora da tampa não prova que a pluma inteira está fora dela.
+
+Valide todos os quadros, com atenção às transições e a subframes se houver motion blur. Use verificações geométricas adequadas à representação escolhida, além da inspeção de renders. Sobreposição de bounding boxes serve como triagem, não como prova suficiente de colisão ou de ausência dela. Não aprove uma interpenetração só porque o ângulo de câmera esconde uma parte.
+
+Para curvas/malhas, avalie a geometria final e considere interseção de faces, distância e contenção; uma malha inteiramente dentro da tampa também pode estar errada sem suas superfícies se cruzarem. Nas transições, amostre pelo menos os subframes 0,25, 0,5 e 0,75, além dos quadros inteiros. Confira também em vistas frontal, lateral e superior. Não use uma margem absoluta sem relacioná-la à escala real da cena.
+
+6. CÂMERA, LUZ E COMPOSIÇÃO PARA LOGIN
+
+Mantenha tema claro, calor gastronômico e acabamento de estúdio. Fundo creme, terracota de marca e verdes de apoio, com contraste suficiente e sombras de contato. Iluminação suave, reflexos controlados e profundidade de campo que preserve os elementos que explicam o fluxo.
+
+Camera estável ou um movimento muito discreto e periódico. Evite rotação contínua, cortes, zooms dramáticos e mudança de enquadramento que comprometa a leitura do formulário.
+
+A cena deve preencher bem o painel, com elementos principais grandes, sem ficar espremida ou cercada por espaço morto. Reserve áreas calmas para a marca HTML no alto, o controle de reprodução e o texto na parte inferior. Logo sobre logo, ticket atrás do texto e prato cortado são problemas de composição.
+
+Faça revisões em desktop e mobile. Não presuma que o recorte central atual de 1080x720 resolve qualquer nova cena. Reposicione a câmera, os elementos ou produza uma composição mobile específica se necessário. Poster e vídeo de cada variante devem ter o mesmo enquadramento.
+
+7. COMPATIBILIDADE E ORGANIZAÇÃO NO BLENDER 4.5.14
+
+Confirme a versão real do executável antes de começar. Use a API e recursos dessa versão; não declare compatibilidade por ter funcionado em Blender 5.x. O arquivo anterior foi salvo no Blender 5.2.2: tente abri-lo como referência e revise possíveis diferenças, sem assumir nem incompatibilidade total nem equivalência perfeita. Reconstrua os elementos necessários em 4.5.14 e salve a V3 nativamente nessa versão.
+
+Use coleções claras, nomes úteis, rigs/controladores separados da geometria e materiais organizados. Exponha controles para duração, abertura da tampa, intensidade do vapor, timing de pedido, preparo e confirmação. Deixe keyframes/curvas editáveis. Evite depender de handlers Python ocultos para a reprodução do arquivo entregue.
+
+Descubra os dispositivos disponíveis no computador de destino. Use Cycles e GPU compatível, incluindo Metal quando houver suporte no Mac, sem pressupor uma NVIDIA. Configure o dispositivo para o processo, sem alterar preferências globais desnecessariamente. Teste materiais, shader nodes e importação vetorial na versão alvo.
+
+8. QUALIDADE E VERIFICAÇÃO: NÃO CONFUNDIR COM RENDER QUE TERMINOU
+
+Primeiro faça blocking e animatic, depois refine geometria, materiais e movimento. Inspecione renders dos momentos-chave: início, avanço da comanda, abertura, montagem, pico do vapor, saída, fechamento e emenda. Assista ao loop pelo menos cinco vezes no tempo real e no tamanho final. Corrija os problemas antes de gastar tempo no render definitivo.
+
+Escolha samples, resolução, denoising e motion blur a partir de resultados inspecionados. Um master de 1536 ou 1920 px pode ser útil; não aumente tudo cegamente. Observe noise temporal, flicker, fireflies, banding, textura tremendo, letras borradas, manchas do denoiser, normais incorretas, z-fighting e sombras sem contato.
+
+Verifique a continuidade de posição, orientação, escala, velocidades e estados de materiais, visibilidade, densidade do vapor, câmera e luzes. Igualdade de transforms no primeiro e último ponto não basta. Compare o último quadro útil com o primeiro em reprodução; avalie a velocidade da emenda. Renderize os quadros úteis sem duplicar o primeiro como um quadro final extra.
+
+Confira toda a trajetória da tampa, vapor, comida, papel, utensílios e embalagem. Interseções construtivas intencionais devem ser distinguidas de erros; nenhum erro visível de atravessamento é aceitável. Registre problemas encontrados e correções. Se algo não foi validado, diga qual verificação falta; não use a expressão sem erros apenas porque o processo terminou.
+
+9. ENTREGA EDITÁVEL E VERSÕES PARA O LOGIN
+
+Entregue:
+- mawall-login-motion-v3-blender-4.5.14.blend, salvo e reaberto no Blender alvo.
+- Assets externos empacotados, incluindo fonte e texturas; caches, se existirem, organizados e portáteis.
+- Script de geração/validação, se utilizado, e instruções de reprodução dos renders.
+- Renders de revisão, contact sheet e animatic que permitam avaliar o fluxo inteiro.
+- Master de qualidade e vídeos desktop/mobile otimizados, sem áudio e com início rápido.
+- Posters derivados do primeiro quadro decodificado de cada vídeo final, com o mesmo recorte.
+- Relatório de versão, FPS, duração, resolução, render, loop, interpenetrações e limites ainda não verificados.
+
+O login deve reproduzir vídeo nativo; não transforme essa cena em um runtime WebGL pesado. Preserve as regras já existentes de movimento reduzido, Save-Data, modo leve, pausa, aba oculta e teclado mobile. H.264/YUV420p com faststart é o ponto de partida existente. Preserve tratamento consistente de cor e não baixe a qualidade por uma meta arbitrária de tamanho: compare versões comprimidas e escolha o melhor equilíbrio visual e de reprodução.
+
+Para facilitar a substituição dos assets atuais, gere também entregas de 1080x1080 no desktop e 720x480 no mobile. A composição mobile pode ser própria, mantendo essa proporção. Informe resolução, FPS, duração e peso de cada arquivo. Compare o poster com o quadro zero em pixels nativos, evitando diferenças artificiais dos caminhos de redução de vídeo e bitmap.
+
+Neste trabalho, foque no Blender e nos assets. Não altere autenticação, não publique em produção e não faça push/merge em main sem instrução específica. Apresente o resultado final, os arquivos e o que foi de fato verificado.
+
+CRITÉRIOS PARA REPROVAR E VOLTAR A TRABALHAR
+
+Marca redesenhada ou fonte errada; vapor/tampa atravessando; movimento sem causa e efeito; cena visualmente tão pacata quanto a V2; ações importantes escondidas atrás de outros objetos; mesma comida servida e depois embalada; objetos rígidos derretendo; materiais indistintos; reset exposto; flicker; logo ou comida perdendo leitura no mobile; dependências ausentes no outro computador.
+
+Priorize um trabalho pensado, produzido e lapidado. Se a animação ainda parecer um conjunto de primitives com pulsações, ela não atingiu o objetivo. Continue a iteração até haver melhoria clara de identidade, fluxo, acabamento e movimento, demonstrada por renders e reprodução real.
+
+REFERÊNCIAS TÉCNICAS OFICIAIS
+https://docs.blender.org/api/4.5/bpy.app.html
+https://developer.blender.org/docs/release_notes/compatibility/
+https://docs.blender.org/manual/en/4.5/render/cycles/gpu_rendering.html
