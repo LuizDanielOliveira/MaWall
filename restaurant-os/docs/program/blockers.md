@@ -333,6 +333,18 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   `STORAGE_LIST_FAILED`/`ENOENT`). Não muda o estado. Para fechar: restore de um
   deles no schema atual, `backup:check` com credencial própria e atestação do
   cron.
+- **Observação 09/10 (ensaio LOCAL, sem produção):** Produção no schema 296. O
+  [ensaio local no 296](../releases/evidence/recovery-schema296-local-2026-10-09.md)
+  (`drill-recovery-schema-local.mjs`, PostgreSQL 16 de desenvolvimento, seed
+  demo, destino de objetos em disco) passou backup, watchdog, verify raso e
+  profundo, restore `VERIFIED`, API atual e anterior (93533cfd) sobre o
+  restaurado e rollback da migration 296 por restore + forward. Não é R2,
+  Railway nem RTO/RPO de produção; o estado não muda. O `ENOENT` de 26/09 é o
+  `aws` ausente na estação: o `backup:check` roda de dentro da imagem. O
+  `drill-recovery-fleet-local.mjs` deixou de ter o 256 escrito. Para fechar:
+  [roteiro do dono](../runbooks/blk-backup-001-fechamento.md) — três backups
+  do cron no 296 com IDs/hashes, `backup:check --latest daily` com credencial
+  somente leitura, restore de um deles, rollback na Railway com RTO medido.
 
 ## C — Plataforma e integrações
 
@@ -645,6 +657,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   (drill de migration, integração Postgres, `gate:local`) precisam repetir sobre
   a ponta; esta análise não as rodou. A leitura B4 (GET READ ONLY aos pagamentos
   180817615060 e 180561088968) continua não feita. Estado inalterado.
+- **Observação 09/10 (prova LOCAL da conciliação D+1):** O importador (#374)
+  nunca recebeu relatório real. Revisão ponta a ponta corrigiu dois defeitos:
+  "cobrança sem liberação" usava o dia do pagamento e acusava todo cartão com
+  recebimento em 14/30 dias (agora usa `settlementDate`, o
+  `money_release_date`), e `DATE` sem offset era lida no fuso do servidor.
+  A [prova local em PostgreSQL 16](../releases/evidence/mercadopago-settlement-reconciliation-local-2026-10-09.json)
+  importou setembro (casa com a leitura manual), reimportou (`duplicate`, nada
+  gravado), leu "sem divergência" por dia e acusou cada divergência injetada
+  em outubro. Sem Mercado Pago nem produção; o estado não muda. Para fechar:
+  [roteiro do dono](../runbooks/conciliacao-d1-mercadopago.md).
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 

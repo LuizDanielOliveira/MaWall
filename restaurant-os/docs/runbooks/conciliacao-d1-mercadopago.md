@@ -93,11 +93,11 @@ leitura por dia de até 92 dias.
 `Como fechou cada dia`, com o intervalo do relatório. Cada dia tem uma de três
 leituras — a mesma regra que a prova local usou:
 
-| Leitura              | Quando                                                                                                     | O que fazer                                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **sem divergência**  | nenhuma das colunas abaixo > 0                                                                             | nada                                                                                                           |
-| **divergência** (vermelho) | `Liberado sem cobrança`, `Cobrança sem liberação`, `Valor divergente` ou `Estorno divergente` > 0   | abrir a importação, filtrar pelo dia e ler o `mismatchDetail` de cada linha (`GROSS:<relatório>/<razão>`, `FEE:…`, `STATUS:…`, `DUPLICATE_RELEASE`) |
-| **atenção** (amarelo) | só linhas IGNORED (descrição desconhecida: chargeback, saque, mediação…)                                  | conferir a linha no Mercado Pago; ela não entra em "Liberado"/"Devolvido"                                       |
+| Leitura                    | Quando                                                                                            | O que fazer                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **sem divergência**        | nenhuma das colunas abaixo > 0                                                                    | nada                                                                                                                                                |
+| **divergência** (vermelho) | `Liberado sem cobrança`, `Cobrança sem liberação`, `Valor divergente` ou `Estorno divergente` > 0 | abrir a importação, filtrar pelo dia e ler o `mismatchDetail` de cada linha (`GROSS:<relatório>/<razão>`, `FEE:…`, `STATUS:…`, `DUPLICATE_RELEASE`) |
+| **atenção** (amarelo)      | só linhas IGNORED (descrição desconhecida: chargeback, saque, mediação…)                          | conferir a linha no Mercado Pago; ela não entra em "Liberado"/"Devolvido"                                                                           |
 
 Leitura dos códigos:
 
