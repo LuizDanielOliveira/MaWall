@@ -171,6 +171,49 @@ avaliação.
 
 ---
 
+### 5.1 Consulta ao vivo — o caminho da homologação (09/10/2026)
+
+A tela antiga de avaliações lê o **espelho** no nosso banco: sem filtro de
+data, com teto de 50 por página no iFood, detalhe só de avaliação já espelhada
+e validações que barravam o texto antes de chegar ao parceiro. Nenhum cenário
+do checklist rodava de ponta a ponta (tela → nossa API → iFood). Por isso
+existe a **Consulta ao vivo no iFood**, logo abaixo da lista na aba Avaliações
+da conexão:
+
+| Cenário | Tela | Rota nossa | Chamada ao iFood |
+| --- | --- | --- | --- |
+| Listar com filtros | Período (De/Até), Por página (10/20/50), Buscar no iFood, Anteriores/Próximas | `GET /api/channel-reviews/live?dateFrom&dateTo&page&pageSize` | `GET /review/v2.0/merchants/{m}/reviews?page&pageSize&addCount=true&dateFrom&dateTo` |
+| Detalhe | "Ler detalhe no iFood" na linha, ou "ID da avaliação no iFood" + Abrir | `GET /api/channel-reviews/live/:externalId` | `GET .../reviews/{id}` |
+| Responder | Responder → Publicar no iFood (síncrono) | `POST /api/channel-reviews/live/:externalId/answer` | `POST .../reviews/{id}/answers` com `{"text"}` |
+| Logs | Bloco "Requisições ao iFood" → Atualizar / Baixar JSON | `GET /api/channel-reviews/live/request-log` | — |
+
+Regras que esta tela respeita de propósito:
+
+- **Quem valida é o iFood.** O contador avisa da regra de 10 a 300
+  caracteres, mas deixa enviar; a janela de 90 dias também vai ao parceiro. A
+  recusa dele volta na tela com HTTP, código e mensagem originais, e fica no
+  log. Só texto vazio (ou acima de 2000) para no nosso lado.
+- **Resposta publicada deixa rastro**: linha do espelho respondida (quando
+  existe), `ANSWER_REVIEW SUCCEEDED` em Comandos enviados e auditoria
+  `channel.review.answered` com `via: live`.
+- **Log**: as últimas 200 requisições do módulo Review por conexão, em
+  memória da API (some num redeploy), com método, caminho com query, status,
+  duração, id de rastreio do iFood quando vier, corpo do POST e erro. A cópia
+  durável é a linha `ifood_review_request` no log do serviço `api-homologacao`
+  da Railway. **Baixar o JSON logo depois de cada cenário** — é a evidência.
+
+Roteiro sugerido, com avaliações recentes na loja de teste:
+
+1. Buscar os últimos 7 dias com 10 por página; depois 50 por página; depois
+   página 2 (se houver). Mostrar o total do iFood na linha de resumo.
+2. Período maior que 90 dias → mostrar a recusa do iFood na tela.
+3. Ler o detalhe de uma avaliação pela linha e pelo campo de id.
+4. Responder com menos de 10 caracteres → recusa do iFood na tela.
+5. Responder com texto válido → "Resposta publicada no iFood"; ler o detalhe
+   de novo e mostrar a resposta publicada.
+6. Responder de novo a mesma avaliação → 409 "já respondida".
+7. Baixar o JSON do log e anexar ao chamado junto com o print das telas.
+
 ## 6. Logistics — só se formos operador logístico
 
 **O que a homologação testa.** Critérios de **integradora logística que entrega

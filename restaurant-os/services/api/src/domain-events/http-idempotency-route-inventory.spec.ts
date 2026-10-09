@@ -11,6 +11,12 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
+  // +1 em `total` e `explicitSkip` (09/10/2026):
+  // `POST /channel-reviews/live/:externalId/answer`, a resposta SINCRONA ao
+  // iFood da homologacao do modulo Review. PROVIDER_CONVERGENCE: o parceiro
+  // aceita uma resposta por avaliacao (a segunda e 409) e o rastro local e um
+  // upsert pela chave derivada ANSWER_REVIEW — o recibo HTTP prenderia a
+  // chamada externa dentro da transacao do kernel.
   // +2 REQUIRED: product-uploads e product-uploads/confirm herdam o recibo
   // HTTP de mídia; somente product.manage autoriza essas duas rotas.
   // +2 em `total` e `required`: `POST /v1/media/uploads` e
@@ -487,7 +493,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // encontra a sessao revogada e responde 401, e um recibo guardaria a resposta
   // de uma conta que nao existe mais). Medido com a suite inteira: 355 + 2 =
   // 357 em `total`, 64 + 2 = 66 em `explicitSkip`, `required` igual.
-  total: 357,
+  total: 358,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -529,9 +535,9 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
   required: 291,
-  explicitSkip: 66,
+  explicitSkip: 67,
   legacy: 0,
-  sha256: '1384136c050ad2d921d9ea525b3055df558e54e8c57f0a4d721c476bc5316ba3',
+  sha256: 'ec0e4edf97b166b164bacab991b7796cd79c4b4eda65c43dc9415410e683ca08',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -568,6 +574,10 @@ const APPROVED_EXPLICIT_SKIPS = {
     'PROVIDER_CONVERGENCE',
   'POST /payments/charges/:id/refresh': 'PROVIDER_CONVERGENCE',
   'POST /payments/charges/reconcile': 'PROVIDER_CONVERGENCE',
+  // Resposta SINCRONA a avaliacao no iFood (homologacao do Review): o parceiro
+  // aceita uma resposta por avaliacao e o rastro local e upsert por chave
+  // derivada — repetir converge, nunca publica duas vezes.
+  'POST /channel-reviews/live/:externalId/answer': 'PROVIDER_CONVERGENCE',
   // O poll da maquininha enquanto o cliente esta com o cartao na mao. Mesma
   // razao do `refresh` do Pix logo acima — um recibo guardaria a PRIMEIRA
   // resposta —, com a janela encurtada: o garcom pergunta "e agora?" a cada

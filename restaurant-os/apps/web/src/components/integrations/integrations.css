@@ -5328,3 +5328,42 @@
     font-size: 0.6875rem;
   }
 }
+
+/* Consulta ao vivo do modulo Review: log das requisicoes ao iFood. */
+.channel-reviews-live .channel-review-filters input[type="date"],
+.channel-reviews-live .channel-review-filters input[type="text"] {
+  min-inline-size: 0;
+}
+.channel-review-requestlog {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.channel-review-requestlog-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.channel-review-requestlog table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+.channel-review-requestlog th,
+.channel-review-requestlog td {
+  padding: 6px 8px;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--ros-border);
+}
+.channel-review-requestlog td code {
+  word-break: break-all;
+}
+.channel-review-requestlog td small {
+  display: block;
+  margin-block-start: 4px;
+  word-break: break-word;
+}
+.channel-review-requestlog tr.is-failed td:nth-child(3) {
+  color: var(--ros-danger);
+  font-weight: 600;
+}

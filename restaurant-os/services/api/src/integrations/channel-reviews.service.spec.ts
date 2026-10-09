@@ -1,11 +1,14 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { ProviderCommandStatus, ProviderCommandType } from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
 import {
   IFOOD_REVIEW_ANSWER_MAX_LENGTH,
   IFOOD_REVIEW_ANSWER_MIN_LENGTH,
 } from './adapters/ifood.adapter';
+import { IntegrationAdapterError } from './contracts/integration-adapter';
 import {
   ChannelReviewsService,
+  liveHttpError,
   deliveryFromCommand,
   deliveryFromCommandStatus,
   isRecoverableDelivery,
@@ -39,6 +42,11 @@ const CONNECTION = {
  * Prisma de mentira com o pouco que o servico usa. Guardamos as CHAMADAS
  * porque metade do que este spec prova e "o upsert nao encostou na resposta".
  */
+/** `id` ausente no filtro casa qualquer linha (a consulta ao vivo nao manda id). */
+function sameIdOrAny(row: AnyRecord, id: unknown): boolean {
+  return id === undefined || row.id === id;
+}
+
 function buildPrisma(state: {
   reviews?: AnyRecord[];
   connections?: AnyRecord[];
@@ -96,7 +104,10 @@ function buildPrisma(state: {
       findFirst: jest.fn(
         async ({ where }: AnyRecord) =>
           connections.find(
-            (row) => row.tenantId === where.tenantId && row.id === where.id,
+            (row) =>
+              row.tenantId === where.tenantId &&
+              // A consulta ao vivo procura a conexao da filial SEM id.
+              sameIdOrAny(row, where.id),
           ) ?? null,
       ),
       findMany: jest.fn(async () => connections),
@@ -1147,6 +1158,238 @@ describe('deliveryFromCommandStatus', () => {
     );
     expect(deliveryFromCommandStatus(ProviderCommandStatus.PENDING)).toBe(
       'PENDING',
+    );
+  });
+});
+
+describe('consulta ao vivo (homologacao do modulo Review)', () => {
+  const LIVE_USER: JwtPayload = USER as JwtPayload;
+  const PARTNER_ITEM = {
+    id: 'ext-1',
+    rating: 2,
+    comment: 'Chegou frio',
+    customerName: 'Ana',
+    orderId: 'order-9',
+    createdAt: '2026-10-08T12:00:00.000Z',
+    answered: false,
+    answer: null,
+    raw: { id: 'ext-1', score: 2 },
+  };
+
+  it('lista: os filtros chegam ao parceiro, o espelho e alimentado e o total do parceiro volta', async () => {
+    const { prisma, calls } = buildPrisma({});
+    const fetchReviews = jest.fn().mockResolvedValue({
+      items: [PARTNER_ITEM],
+      page: 2,
+      size: 20,
+      hasNextPage: true,
+      total: 41,
+      pageCount: 3,
+    });
+    const { service } = buildService(prisma, { fetchReviews });
+
+    const result = await service.liveList(LIVE_USER, {
+      dateFrom: '2026-10-01T03:00:00.000Z',
+      dateTo: '2026-10-09T02:59:59.999Z',
+      page: 2,
+      pageSize: 20,
+    });
+
+    expect(fetchReviews).toHaveBeenCalledWith(expect.anything(), {
+      page: 2,
+      size: 20,
+      dateFrom: '2026-10-01T03:00:00.000Z',
+      dateTo: '2026-10-09T02:59:59.999Z',
+      partnerValidatesWindow: true,
+    });
+    expect(calls.created).toHaveLength(1);
+    expect(result).toMatchObject({
+      connectionId: 'conn-1',
+      page: 2,
+      pageSize: 20,
+      total: 41,
+      pageCount: 3,
+      hasNextPage: true,
+      items: [
+        {
+          externalId: 'ext-1',
+          mirrorId: 'review-1',
+          rating: 2,
+          answered: false,
+        },
+      ],
+    });
+  });
+
+  it('pageSize acima de 50 e capado antes do parceiro', async () => {
+    const { prisma } = buildPrisma({});
+    const fetchReviews = jest.fn().mockResolvedValue({
+      items: [],
+      page: 1,
+      size: 50,
+      hasNextPage: false,
+    });
+    const { service } = buildService(prisma, { fetchReviews });
+    await service.liveList(LIVE_USER, { pageSize: 500 });
+    expect(fetchReviews).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ size: 50 }),
+    );
+  });
+
+  it('recusa do parceiro vira erro HTTP com codigo, mensagem e status DELE', async () => {
+    const { prisma } = buildPrisma({});
+    const refusal = new IntegrationAdapterError(
+      'IFOOD_REVIEWS_FAILED',
+      "Avaliacoes recusadas com HTTP 400: date filters can't exceed 90 days ago",
+    );
+    refusal.httpStatus = 400;
+    const { service } = buildService(prisma, {
+      fetchReviews: jest.fn().mockRejectedValue(refusal),
+    });
+    await expect(service.liveList(LIVE_USER, {})).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'IFOOD_REVIEWS_FAILED',
+        partnerStatus: 400,
+        message: refusal.message,
+      },
+    });
+  });
+
+  it('detalhe pelo id do parceiro funciona sem linha no espelho', async () => {
+    const { prisma } = buildPrisma({});
+    const fetchReview = jest.fn().mockResolvedValue({
+      ...PARTNER_ITEM,
+      answered: true,
+      answer: { text: 'Sentimos muito, Ana!', createdAt: null },
+    });
+    const { service } = buildService(prisma, { fetchReview });
+    const detail = await service.liveDetail(LIVE_USER, ' ext-1 ');
+    expect(fetchReview).toHaveBeenCalledWith(expect.anything(), 'ext-1');
+    expect(detail.item).toMatchObject({
+      externalId: 'ext-1',
+      answered: true,
+      answer: { text: 'Sentimos muito, Ana!' },
+    });
+  });
+
+  it('resposta: texto curto VAI ao parceiro (ele cobra a regra) e o 400 dele volta', async () => {
+    const { prisma, calls } = buildPrisma({});
+    const refusal = new IntegrationAdapterError(
+      'IFOOD_REVIEW_ANSWER_FAILED',
+      'Resposta a avaliacao recusada com HTTP 400: reply should have a minimum of 10 and a max of 300 characters',
+    );
+    refusal.httpStatus = 400;
+    const answerReview = jest.fn().mockRejectedValue(refusal);
+    const { service } = buildService(prisma, { answerReview });
+    await expect(
+      service.liveAnswer(LIVE_USER, 'ext-1', 'valeu'),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { partnerStatus: 400 },
+    });
+    expect(answerReview).toHaveBeenCalledWith(
+      expect.anything(),
+      'ext-1',
+      'valeu',
+      undefined,
+      { partnerValidatesLength: true },
+    );
+    // Recusa nao deixa rastro de "respondida".
+    expect(calls.journal).toHaveLength(0);
+  });
+
+  it('resposta publicada marca o espelho, grava o diario SUCCEEDED e audita', async () => {
+    const { prisma, calls, reviews } = buildPrisma({
+      reviews: [
+        {
+          id: 'review-1',
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          connectionId: 'conn-1',
+          externalId: 'ext-1',
+          answered: false,
+        },
+      ],
+    });
+    const answerReview = jest.fn().mockResolvedValue({ ok: true });
+    const { service, audits } = buildService(prisma, { answerReview });
+    const result = await service.liveAnswer(
+      LIVE_USER,
+      'ext-1',
+      '  Obrigado pelo retorno, Ana!  ',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      externalId: 'ext-1',
+      length: 'Obrigado pelo retorno, Ana!'.length,
+    });
+    expect(reviews[0]).toMatchObject({
+      answered: true,
+      answerText: 'Obrigado pelo retorno, Ana!',
+      answeredByUserId: 'user-1',
+    });
+    const [journalCall] = calls.journal as Array<{ create: unknown }>;
+    expect(journalCall.create).toMatchObject({
+      type: ProviderCommandType.ANSWER_REVIEW,
+      status: ProviderCommandStatus.SUCCEEDED,
+      externalId: 'ext-1',
+    });
+    expect(audits[0]).toMatchObject({ action: 'channel.review.answered' });
+  });
+
+  it('texto vazio nao sai daqui', async () => {
+    const { prisma } = buildPrisma({});
+    const answerReview = jest.fn();
+    const { service } = buildService(prisma, { answerReview });
+    await expect(
+      service.liveAnswer(LIVE_USER, 'ext-1', '   '),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(answerReview).not.toHaveBeenCalled();
+  });
+
+  it('log de requisicoes vem do adaptador, por conexao', async () => {
+    const { prisma } = buildPrisma({});
+    const reviewRequestLog = jest.fn(() => [
+      {
+        at: '2026-10-09T10:00:00.000Z',
+        method: 'GET',
+        path: '/review/v2.0/merchants/merchant-1/reviews?page=1',
+        status: 200,
+        durationMs: 120,
+        partnerRequestId: null,
+        requestBody: null,
+        error: null,
+      },
+    ]);
+    const { service } = buildService(prisma, { reviewRequestLog });
+    const log = await service.requestLog(LIVE_USER);
+    expect(reviewRequestLog).toHaveBeenCalledWith('conn-1');
+    expect(log.entries).toHaveLength(1);
+  });
+
+  it('sem conexao iFood viva a consulta responde 404 com codigo proprio', async () => {
+    const { prisma } = buildPrisma({ connections: [] });
+    const { service } = buildService(prisma, { fetchReviews: jest.fn() });
+    await expect(service.liveList(LIVE_USER, {})).rejects.toMatchObject({
+      response: { code: 'CHANNEL_REVIEW_NO_CONNECTION' },
+    });
+  });
+});
+
+describe('liveHttpError', () => {
+  it('traduz os codigos do adaptador para o status certo', () => {
+    const make = (code: string) => new IntegrationAdapterError(code, 'x');
+    expect(liveHttpError(make('IFOOD_REVIEW_NOT_FOUND')).getStatus()).toBe(404);
+    expect(
+      liveHttpError(make('IFOOD_REVIEW_ALREADY_ANSWERED')).getStatus(),
+    ).toBe(409);
+    expect(liveHttpError(make('IFOOD_REVIEW_WINDOW_INVALID')).getStatus()).toBe(
+      400,
+    );
+    expect(liveHttpError(make('IFOOD_REVIEWS_FORBIDDEN')).getStatus()).toBe(
+      502,
     );
   });
 });

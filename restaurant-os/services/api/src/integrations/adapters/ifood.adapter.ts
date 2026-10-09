@@ -519,6 +519,24 @@ export type IfoodReviewsPage = {
   pageCount: number | null;
 };
 
+/** Uma requisicao do modulo Review, como a tela de homologacao a mostra. */
+export type IfoodReviewRequestLogEntry = {
+  at: string;
+  method: string;
+  /** Caminho + query, sem host. */
+  path: string;
+  /** 0 = sem resposta (timeout, rede). */
+  status: number;
+  durationMs: number;
+  /** Id de rastreio devolvido pelo parceiro, quando ele manda um. */
+  partnerRequestId: string | null;
+  requestBody: string | null;
+  error: string | null;
+};
+
+/** Teto do diario de requisicoes do Review, por conexao. */
+export const IFOOD_REVIEW_REQUEST_LOG_LIMIT = 200;
+
 export type IfoodReviewSummary = {
   average: number | null;
   count: number | null;
@@ -1934,6 +1952,17 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       slowestUrl: string | null;
       lastSlowAtMs: number | null;
     }
+  >();
+
+  /**
+   * Diario das requisicoes do modulo Review, por conexao (ver
+   * `recordReviewRequest`). Memoria do processo, com teto: e a evidencia que
+   * a homologacao do Review pede ("logs das requisicoes"), exibida e baixada
+   * pela tela. A copia duravel e a linha `ifood_review_request` do log.
+   */
+  private readonly reviewRequests = new Map<
+    string,
+    IfoodReviewRequestLogEntry[]
   >();
 
   private readonly logger = new Logger(IfoodAdapter.name);
@@ -3763,6 +3792,12 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       size?: number;
       dateFrom?: string;
       dateTo?: string;
+      /**
+       * true = a janela de 90 dias e cobrada pelo PARCEIRO (400 com a regra
+       * escrita), nao aqui. Caminho da consulta ao vivo da tela; a varredura
+       * do espelho continua recusando antes da rede.
+       */
+      partnerValidatesWindow?: boolean;
     } = {},
   ): Promise<IfoodReviewsPage> {
     const merchantId = this.merchantId(context);
@@ -3788,7 +3823,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     if (from) {
       const oldest =
         Date.now() - IFOOD_REVIEW_MAX_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-      if (Date.parse(from) < oldest) {
+      if (!options.partnerValidatesWindow && Date.parse(from) < oldest) {
         // Recusar aqui, com a regra do parceiro escrita, e melhor que gastar
         // a chamada para receber `date filters can't exceed 90 days ago` — e
         // MUITO melhor que encolher a janela em silencio, que devolveria
@@ -3825,10 +3860,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       };
     }
     if (response.status < 200 || response.status >= 300) {
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEWS_FAILED',
-        `Avaliacoes recusadas com HTTP ${response.status}: ${describeProviderError(response.body)}`,
-        response.status >= 500 || response.status === 429,
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEWS_FAILED',
+          `Avaliacoes recusadas com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+          response.status >= 500 || response.status === 429,
+        ),
+        response.status,
       );
     }
     if (
@@ -3913,10 +3951,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       );
     }
     if (response.status < 200 || response.status >= 300) {
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEW_FETCH_FAILED',
-        `Avaliacao recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
-        response.status >= 500 || response.status === 429,
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEW_FETCH_FAILED',
+          `Avaliacao recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+          response.status >= 500 || response.status === 429,
+        ),
+        response.status,
       );
     }
     const review = parseReview(response.body);
@@ -3984,6 +4025,16 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     reviewId: string,
     text: string,
     extra?: Record<string, unknown>,
+    options: {
+      /**
+       * true = o texto vai ao parceiro mesmo fora de 10..300 e quem recusa e
+       * ELE (400 com a regra escrita). E o caminho da tela ao vivo usada na
+       * homologacao: o avaliador confere que a regra e aplicada pelo iFood e
+       * que a recusa aparece na tela e no log de requisicoes. Texto vazio
+       * continua barrado aqui — nao ha o que enviar.
+       */
+      partnerValidatesLength?: boolean;
+    } = {},
   ): Promise<{ ok: boolean }> {
     const id = typeof reviewId === 'string' ? reviewId.trim() : '';
     if (!id) {
@@ -3993,13 +4044,25 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       );
     }
     const answer = typeof text === 'string' ? text.trim() : '';
-    if (answer.length < IFOOD_REVIEW_ANSWER_MIN_LENGTH) {
+    if (!answer) {
       throw new IntegrationAdapterError(
         'IFOOD_REVIEW_ANSWER_TOO_SHORT',
         `O iFood exige no minimo ${IFOOD_REVIEW_ANSWER_MIN_LENGTH} caracteres na resposta.`,
       );
     }
-    if (answer.length > IFOOD_REVIEW_ANSWER_MAX_LENGTH) {
+    if (
+      !options.partnerValidatesLength &&
+      answer.length < IFOOD_REVIEW_ANSWER_MIN_LENGTH
+    ) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_ANSWER_TOO_SHORT',
+        `O iFood exige no minimo ${IFOOD_REVIEW_ANSWER_MIN_LENGTH} caracteres na resposta.`,
+      );
+    }
+    if (
+      !options.partnerValidatesLength &&
+      answer.length > IFOOD_REVIEW_ANSWER_MAX_LENGTH
+    ) {
       throw new IntegrationAdapterError(
         'IFOOD_REVIEW_ANSWER_TOO_LONG',
         `O iFood aceita no maximo ${IFOOD_REVIEW_ANSWER_MAX_LENGTH} caracteres na resposta.`,
@@ -4046,10 +4109,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         false,
       );
     }
-    throw new IntegrationAdapterError(
-      'IFOOD_REVIEW_ANSWER_FAILED',
-      `Resposta a avaliacao recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
-      response.status >= 500 || response.status === 429,
+    throw withHttpStatus(
+      new IntegrationAdapterError(
+        'IFOOD_REVIEW_ANSWER_FAILED',
+        `Resposta a avaliacao recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      ),
+      response.status,
     );
   }
 
@@ -6749,6 +6815,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           Date.now() - startedAtMs,
           false,
         );
+        this.recordReviewRequest(
+          connectionId,
+          request,
+          response,
+          Date.now() - startedAtMs,
+          null,
+        );
         if (sink && connectionId) {
           this.observeMisuse(sink, {
             connectionId,
@@ -6770,6 +6843,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
             request,
             Date.now() - startedAtMs,
             isDeadlineExceeded(error),
+          );
+          this.recordReviewRequest(
+            connectionId,
+            request,
+            null,
+            Date.now() - startedAtMs,
+            error,
           );
           if (sink && connectionId) {
             this.observeMisuse(sink, {
@@ -6795,6 +6875,66 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         return send(withBearerToken(request, refreshed));
       },
     };
+  }
+
+  /**
+   * Registra UMA requisicao do modulo Review (lista, detalhe, resumo,
+   * resposta). So o modulo Review: o polling de 30 s afogaria o diario em
+   * linhas que a homologacao deste modulo nao pede.
+   *
+   * O que entra: metodo, caminho com a query (os filtros `page`, `pageSize`,
+   * `dateFrom`, `dateTo` SAO a prova pedida e nao carregam credencial), status,
+   * duracao, o id de rastreio que o parceiro devolver e, no erro, a mensagem
+   * dele. O corpo do POST de resposta entra porque e texto da LOJA, publicado
+   * em nome dela — e o que o avaliador quer ver chegar. O token nunca entra.
+   */
+  private recordReviewRequest(
+    connectionId: string | undefined,
+    request: HttpRequest,
+    response: HttpResponse | null,
+    durationMs: number,
+    error: unknown,
+  ) {
+    if (!connectionId) return;
+    let path: string;
+    try {
+      const url = new URL(request.url);
+      path = `${url.pathname}${url.search}`;
+    } catch {
+      return;
+    }
+    if (!path.startsWith('/review/')) return;
+    const status = response ? response.status : 0;
+    const entry: IfoodReviewRequestLogEntry = {
+      at: new Date().toISOString(),
+      method: request.method,
+      path,
+      status,
+      durationMs,
+      partnerRequestId: response ? partnerTraceId(response.headers) : null,
+      requestBody:
+        typeof request.body === 'string' ? request.body.slice(0, 2_000) : null,
+      error:
+        response && (status < 200 || status >= 300)
+          ? describeProviderError(response.body)
+          : !response
+            ? error instanceof Error
+              ? error.message.slice(0, 200)
+              : 'sem resposta do parceiro'
+            : null,
+    };
+    const list = this.reviewRequests.get(connectionId) ?? [];
+    list.push(entry);
+    if (list.length > IFOOD_REVIEW_REQUEST_LOG_LIMIT) list.shift();
+    this.reviewRequests.set(connectionId, list);
+    this.logger.log(
+      `ifood_review_request connection=${connectionId} method=${entry.method} path=${entry.path} status=${entry.status} durationMs=${entry.durationMs} partnerRequestId=${entry.partnerRequestId ?? '-'}${entry.error ? ` error=${JSON.stringify(entry.error)}` : ''}`,
+    );
+  }
+
+  /** As requisicoes do modulo Review desta conexao, da mais nova para a mais antiga. */
+  reviewRequestLog(connectionId: string): IfoodReviewRequestLogEntry[] {
+    return [...(this.reviewRequests.get(connectionId) ?? [])].reverse();
   }
 
   /**
@@ -7505,6 +7645,37 @@ function shippingUnavailableReason(body: unknown): {
       reason: 'ORDER_STATUS_INVALID',
       detail: describeProviderError(body),
     };
+  }
+  return null;
+}
+
+/** Anexa o status HTTP do parceiro ao erro (quem traduz para a tela usa). */
+function withHttpStatus(
+  error: IntegrationAdapterError,
+  status: number,
+): IntegrationAdapterError {
+  error.httpStatus = status;
+  return error;
+}
+
+/**
+ * O id de rastreio que o gateway do parceiro devolver. O nome do cabecalho
+ * nao esta documentado para o Review, entao os nomes usuais sao tentados em
+ * ordem; nenhum = null (nunca um id inventado).
+ */
+function partnerTraceId(
+  headers: Record<string, string> | undefined,
+): string | null {
+  for (const name of [
+    'x-request-id',
+    'x-ifood-request-id',
+    'x-trace-id',
+    'x-correlation-id',
+    'x-amzn-trace-id',
+    'traceparent',
+  ]) {
+    const value = headerValue(headers, name);
+    if (value) return value.slice(0, 200);
   }
   return null;
 }

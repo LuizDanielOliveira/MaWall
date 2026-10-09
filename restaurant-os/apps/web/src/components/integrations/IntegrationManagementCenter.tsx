@@ -91,6 +91,7 @@ import {
   isCatalogIssue,
 } from "../../lib/catalog-drift-ui";
 import { ChannelFinancePanel } from "./ChannelFinancePanel";
+import { ChannelReviewsLivePanel } from "./ChannelReviewsLivePanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
 import { IntegrationAuthorityPanel } from "./IntegrationAuthorityPanel";
@@ -1479,6 +1480,14 @@ export function IntegrationManagementCenter({
               {(!hubExperience || activeTab === "reviews") &&
                 selectedManifest.capabilities.has("reviews") && (
                   <ChannelReviewsPanel token={token as string} />
+                )}
+
+              {/* Consulta AO VIVO das avaliacoes: filtros, detalhe e resposta
+                  indo direto ao iFood, com o log das requisicoes — o caminho
+                  da homologacao do modulo Review. */}
+              {(!hubExperience || activeTab === "reviews") &&
+                selectedManifest.capabilities.has("reviews") && (
+                  <ChannelReviewsLivePanel token={token as string} />
                 )}
 
               {/* Financeiro do canal lido do parceiro (Financial v3): vendas,

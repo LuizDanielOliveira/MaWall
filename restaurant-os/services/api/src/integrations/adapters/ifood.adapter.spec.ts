@@ -6048,6 +6048,114 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_INVALID' });
       expect(request).not.toHaveBeenCalled();
     });
+
+    it('caminho ao vivo: texto curto VAI ao parceiro e a recusa dele volta com o status HTTP', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [
+          {
+            status: 400,
+            body: {
+              errorMessage:
+                'reply should have a minimum of 10 and a max of 300 characters',
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.answerReview(context, 'rev-1', 'valeu', undefined, {
+          partnerValidatesLength: true,
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_REVIEW_ANSWER_FAILED',
+        httpStatus: 400,
+      });
+      expect(JSON.parse(String(calls[calls.length - 1].body))).toEqual({
+        text: 'valeu',
+      });
+      // Texto vazio continua sem virar chamada, mesmo no caminho ao vivo.
+      const empty = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        empty.adapter.answerReview(context, 'rev-1', '   ', undefined, {
+          partnerValidatesLength: true,
+        }),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_TOO_SHORT' });
+      expect(empty.request).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Homologacao Review — log das requisicoes ao parceiro', () => {
+    it('registra lista (com filtros), detalhe e resposta; o polling e o token ficam fora', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'reviews?': [{ status: 200, body: { page: 1, size: 10, reviews: [] } }],
+        'reviews/rev-9/answers': [
+          { status: 400, body: { errorMessage: 'reply should not be blank' } },
+        ],
+        'reviews/rev-9': [{ status: 200, body: { id: 'rev-9', score: 4 } }],
+      });
+      await adapter.fetchReviews(context, {
+        page: 1,
+        size: 10,
+        dateFrom: '2026-10-01T00:00:00Z',
+      });
+      await adapter.fetchReview(context, 'rev-9');
+      await expect(
+        adapter.answerReview(context, 'rev-9', 'Obrigado pela visita!'),
+      ).rejects.toMatchObject({ httpStatus: 400 });
+
+      const log = adapter.reviewRequestLog('conn-1');
+      expect(log).toHaveLength(3);
+      // Mais nova primeiro.
+      expect(log[0]).toMatchObject({
+        method: 'POST',
+        path: '/review/v2.0/merchants/merchant-1/reviews/rev-9/answers',
+        status: 400,
+        requestBody: JSON.stringify({ text: 'Obrigado pela visita!' }),
+      });
+      expect(log[0].error).toContain('reply should not be blank');
+      expect(log[1]).toMatchObject({
+        method: 'GET',
+        path: '/review/v2.0/merchants/merchant-1/reviews/rev-9',
+        status: 200,
+        error: null,
+      });
+      expect(log[2].path).toContain('pageSize=10');
+      expect(log[2].path).toContain('addCount=true');
+      expect(log[2].path).toContain('dateFrom=2026-10-01T00%3A00%3A00.000Z');
+      // Nenhuma linha carrega o token.
+      expect(JSON.stringify(log)).not.toContain('tok');
+      expect(adapter.reviewRequestLog('outra-conexao')).toEqual([]);
+    });
+
+    it('janela alem de 90 dias: o caminho ao vivo deixa o PARCEIRO recusar', async () => {
+      const old = new Date(
+        Date.now() - 120 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const local = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        local.adapter.fetchReviews(context, { dateFrom: old }),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_WINDOW_TOO_OLD' });
+
+      const live = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'reviews?': [
+          {
+            status: 400,
+            body: { errorMessage: "date filters can't exceed 90 days ago" },
+          },
+        ],
+      });
+      await expect(
+        live.adapter.fetchReviews(context, {
+          dateFrom: old,
+          partnerValidatesWindow: true,
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_REVIEWS_FAILED',
+        httpStatus: 400,
+      });
+    });
   });
 
   /**

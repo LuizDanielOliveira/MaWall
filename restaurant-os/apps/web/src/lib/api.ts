@@ -4724,6 +4724,82 @@ export type ChannelReviewAnswerResult = {
 };
 
 /**
+ * CONSULTA AO VIVO NO IFOOD (homologacao do modulo Review).
+ *
+ * Diferente da lista acima (o ESPELHO no nosso banco), estas rotas falam com
+ * o parceiro a cada chamada: os filtros `page`/`pageSize`/`dateFrom`/`dateTo`
+ * chegam a ele, a resposta e publicada na hora e a recusa DELE volta na
+ * resposta de erro (`payload.code`, `payload.message`, `payload.partnerStatus`).
+ */
+export type ChannelReviewLiveItem = {
+  externalId: string;
+  /** Id da linha do espelho, quando ela ja existe. */
+  mirrorId: string | null;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  orderId: string | null;
+  createdAt: string | null;
+  answered: boolean;
+  answer: { text: string; createdAt: string | null } | null;
+};
+
+export type ChannelReviewLivePage = {
+  connectionId: string;
+  fetchedAt: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+  page: number;
+  pageSize: number;
+  /** Do `addCount=true`; null = o parceiro nao informou (nunca 0). */
+  total: number | null;
+  pageCount: number | null;
+  hasNextPage: boolean;
+  items: ChannelReviewLiveItem[];
+};
+
+export type ChannelReviewLiveQuery = {
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type ChannelReviewLiveDetail = {
+  connectionId: string;
+  fetchedAt: string;
+  item: ChannelReviewLiveItem;
+};
+
+export type ChannelReviewLiveAnswerResult = {
+  ok: true;
+  connectionId: string;
+  externalId: string;
+  answeredAt: string;
+  length: number;
+};
+
+/** Uma requisicao do modulo Review feita pela nossa API ao iFood. */
+export type ChannelReviewRequestLogEntry = {
+  at: string;
+  method: string;
+  path: string;
+  /** 0 = sem resposta (timeout, rede). */
+  status: number;
+  durationMs: number;
+  partnerRequestId: string | null;
+  requestBody: string | null;
+  error: string | null;
+};
+
+export type ChannelReviewRequestLog = {
+  connectionId: string;
+  generatedAt: string;
+  limit: number;
+  entries: ChannelReviewRequestLogEntry[];
+};
+
+/**
  * Cotacao do Sob Demanda: entregador do iFood para um pedido do NOSSO canal.
  *
  * `unavailable` e resposta legitima (sem cobertura, fora de horario, modulo
@@ -9860,6 +9936,41 @@ export const api = {
   channelReviewPartner(token: string, id: string) {
     return apiFetch<ChannelReviewPartnerView>(
       `/channel-reviews/${id}/partner`,
+      { token },
+    );
+  },
+
+  /** Lista de avaliacoes lida AGORA no iFood, com os filtros do parceiro. */
+  channelReviewsLive(token: string, query?: ChannelReviewLiveQuery) {
+    return apiFetch<ChannelReviewLivePage>("/channel-reviews/live", {
+      token,
+      query,
+    });
+  },
+
+  /** Uma avaliacao lida AGORA no iFood pelo id dele. */
+  channelReviewLiveDetail(token: string, externalId: string) {
+    return apiFetch<ChannelReviewLiveDetail>(
+      `/channel-reviews/live/${encodeURIComponent(externalId)}`,
+      { token },
+    );
+  },
+
+  /**
+   * Responde AGORA no iFood. O tamanho 10..300 e cobrado pelo parceiro: a
+   * recusa dele volta como erro com a mensagem original.
+   */
+  answerChannelReviewLive(token: string, externalId: string, text: string) {
+    return apiFetch<ChannelReviewLiveAnswerResult>(
+      `/channel-reviews/live/${encodeURIComponent(externalId)}/answer`,
+      { method: "POST", token, body: { text } },
+    );
+  },
+
+  /** Requisicoes do modulo Review feitas pela API ao iFood (evidencia). */
+  channelReviewRequestLog(token: string) {
+    return apiFetch<ChannelReviewRequestLog>(
+      "/channel-reviews/live/request-log",
       { token },
     );
   },

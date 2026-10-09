@@ -41,6 +41,36 @@ describe('ChannelReviewsController', () => {
     expect(permissionFor('answer')).toEqual(['report.view', 'settings.manage']);
   });
 
+  it('consulta ao vivo: leitura com report.view, resposta com o par de permissoes', () => {
+    expect(permissionFor('liveList')).toEqual(['report.view']);
+    expect(permissionFor('liveDetail')).toEqual(['report.view']);
+    expect(permissionFor('requestLog')).toEqual(['report.view']);
+    expect(permissionFor('liveAnswer')).toEqual([
+      'report.view',
+      'settings.manage',
+    ]);
+    const route = (method: keyof ChannelReviewsController) => ({
+      method: Reflect.getMetadata(METHOD_METADATA, handler(method)) as number,
+      path: Reflect.getMetadata(PATH_METADATA, handler(method)) as string,
+    });
+    expect(route('liveList')).toEqual({
+      method: RequestMethod.GET,
+      path: 'live',
+    });
+    expect(route('requestLog')).toEqual({
+      method: RequestMethod.GET,
+      path: 'live/request-log',
+    });
+    expect(route('liveDetail')).toEqual({
+      method: RequestMethod.GET,
+      path: 'live/:externalId',
+    });
+    expect(route('liveAnswer')).toEqual({
+      method: RequestMethod.POST,
+      path: 'live/:externalId/answer',
+    });
+  });
+
   it('as rotas sao exatamente as do contrato com a tela', () => {
     expect(Reflect.getMetadata(PATH_METADATA, ChannelReviewsController)).toBe(
       'channel-reviews',

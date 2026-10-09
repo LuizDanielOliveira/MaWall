@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import {
+  IsISO8601,
   IsIn,
   IsInt,
   IsOptional,
@@ -25,6 +26,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
@@ -34,6 +36,8 @@ import {
   REVIEW_ANSWER_MAX_LENGTH,
   REVIEW_ANSWER_MIN_LENGTH,
   REVIEW_LIST_MAX_SIZE,
+  REVIEW_LIVE_ANSWER_HARD_MAX,
+  REVIEW_LIVE_PAGE_SIZE_MAX,
 } from './channel-reviews.service';
 
 /** `?answered=true|false`. Ausente = todas — o filtro e opcional de verdade. */
@@ -87,6 +91,53 @@ export class AnswerChannelReviewDto {
   text!: string;
 }
 
+/** Conexao opcional: sem ela vale a conexao iFood ativa mais antiga da filial. */
+export class LiveReviewConnectionQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(191)
+  connectionId?: string;
+}
+
+/**
+ * Filtros da consulta AO VIVO, com os nomes e limites do parceiro: `page`
+ * minimo 1, `pageSize` 1..50, `dateFrom`/`dateTo` em ISO 8601 (o adapter poe
+ * o fuso; a janela de 90 dias e cobrada pelo iFood).
+ */
+export class LiveReviewsQueryDto extends LiveReviewConnectionQueryDto {
+  @IsOptional()
+  @IsISO8601()
+  dateFrom?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  dateTo?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => toOptionalInt(value))
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => toOptionalInt(value))
+  @IsInt()
+  @Min(1)
+  @Max(REVIEW_LIVE_PAGE_SIZE_MAX)
+  pageSize?: number;
+}
+
+/**
+ * Resposta AO VIVO. Sem `MinLength(10)`/`MaxLength(300)` DE PROPOSITO: a regra
+ * do texto e cobrada pelo iFood e a recusa dele volta para a tela — e o que a
+ * homologacao confere. So o teto de seguranca fica aqui.
+ */
+export class LiveAnswerChannelReviewDto {
+  @IsString()
+  @MaxLength(REVIEW_LIVE_ANSWER_HARD_MAX)
+  text!: string;
+}
+
 /**
  * Avaliacoes do canal.
  *
@@ -104,6 +155,71 @@ export class AnswerChannelReviewDto {
 @RequireTransactionalMutations('channel-review')
 export class ChannelReviewsController {
   constructor(private readonly reviews: ChannelReviewsService) {}
+
+  /*
+   * CONSULTA AO VIVO NO IFOOD — declarada ANTES de `:id/partner` para que
+   * `live/...` nunca seja lido como id de avaliacao.
+   */
+
+  /** Lista lida AGORA no iFood com page/pageSize/dateFrom/dateTo. */
+  @Get('live')
+  @RequirePermissions('report.view')
+  liveList(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: LiveReviewsQueryDto,
+  ) {
+    return this.reviews.liveList(user, {
+      connectionId: query.connectionId,
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+  }
+
+  /** Requisicoes do modulo Review feitas por esta API (evidencia). */
+  @Get('live/request-log')
+  @RequirePermissions('report.view')
+  requestLog(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: LiveReviewConnectionQueryDto,
+  ) {
+    return this.reviews.requestLog(user, query.connectionId);
+  }
+
+  /** Uma avaliacao lida AGORA no iFood pelo id DELE. */
+  @Get('live/:externalId')
+  @RequirePermissions('report.view')
+  liveDetail(
+    @CurrentUser() user: JwtPayload,
+    @Param('externalId') externalId: string,
+    @Query() query: LiveReviewConnectionQueryDto,
+  ) {
+    return this.reviews.liveDetail(user, externalId, query.connectionId);
+  }
+
+  /** Responde AGORA no iFood (sincrono): a resposta do parceiro volta na hora. */
+  @Post('live/:externalId/answer')
+  @HttpCode(200)
+  @RequirePermissions('report.view', 'settings.manage')
+  @SkipHttpIdempotency({
+    reason: 'PROVIDER_CONVERGENCE',
+    justification:
+      'Resposta publicada direto no iFood, que aceita UMA resposta por avaliacao (a segunda volta 409 e vira ConflictException); o rastro local e um upsert pela chave derivada ANSWER_REVIEW da avaliacao. Repetir converge, nunca publica duas vezes.',
+  })
+  liveAnswer(
+    @CurrentUser() user: JwtPayload,
+    @Param('externalId') externalId: string,
+    @Query() query: LiveReviewConnectionQueryDto,
+    @Body() body: LiveAnswerChannelReviewDto,
+  ) {
+    return this.reviews.liveAnswer(
+      user,
+      externalId,
+      body.text,
+      query.connectionId,
+    );
+  }
 
   @Get()
   @RequirePermissions('report.view')
