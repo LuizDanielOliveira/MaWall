@@ -90,7 +90,20 @@
      pela arvore desde o Chrome 134, e casar com todo descendente fazia o
      Blink resolver um estilo de destaque por elemento (theme-ember.css).
      O `background` que morava aqui nunca valeu: a regra sem camada de
-     theme-ember.css sempre venceu esta camada. */
+     theme-ember.css sempre venceu esta camada.
+
+     A COR DA SELECAO MORA NA RAIZ (o comentario saiu de theme-ember.css, que
+     e substrato legado e so encolhe; a regra continua la, sem camada, porque
+     le `--accent-soft-2` do vocabulario legado). Era `::selection` solto:
+     casava com TODO elemento, e o Blink resolvia um estilo de destaque a mais
+     para cada um — metade dos estilos recalculados numa troca de tela
+     (3.524 -> 1.827 em Pedidos, medido). Desde o Chrome 134 o destaque HERDA
+     pela arvore (inclusive o fundo): a regra na raiz e em cada raiz V2 (onde
+     `--accent-soft-2` e redefinida) pinta a mesma cor em todo descendente.
+     Provado com o estilo computado de `::selection` das 6 telas
+     (rodada3/B.md); contrato em lib/css-style-cost-contract.test.mjs. A gemea
+     de styles.css (mesmos seletores, `color-mix` do accent) saiu: vinha antes
+     e sempre perdia para a de theme-ember.css. */
   [data-ui-version="2"] > *::selection {
     color: var(--ros-color-graphite-950);
   }

@@ -4243,10 +4243,11 @@ html::view-transition-group(.rd-queue-row) {
 }
 
 /* O VEU DOS MODAIS DE ENTREGAS SEM DESFOQUE (04/10/2026). A linguagem comum
-   dos modais (design-100.css) poe `blur(4px)` no veu; aqui ele cobre o mapa,
-   que repinta com moto andando, e cada repaint refazia o desfoque da tela
-   inteira — mais o fade de entrada, que o refaz a cada quadro. O veu continua
-   com o mesmo tom (`--ros-overlay`); so o mapa por baixo deixa de borrar. */
+   dos modais (fim de ui/components.css) poe `blur(4px)` no veu; aqui ele
+   cobre o mapa, que repinta com moto andando, e cada repaint refazia o
+   desfoque da tela inteira — mais o fade de entrada, que o refaz a cada
+   quadro. O veu continua com o mesmo tom (`--ros-overlay`); so o mapa por
+   baixo deixa de borrar. */
 [data-ui-version="2"] .rd-modal-backdrop,
 [data-ui-version="2"] .rd-new-delivery-backdrop {
   backdrop-filter: none;
