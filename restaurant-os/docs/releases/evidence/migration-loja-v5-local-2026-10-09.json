@@ -1,0 +1,909 @@
+{
+  "schema": "mawall-migration-window-review/1",
+  "status": "LOCAL_MIGRATION_WINDOW_VERIFIED",
+  "startedAt": "2026-10-09T23:20:12.315Z",
+  "finishedAt": "2026-10-09T23:20:49.830Z",
+  "scope": "LOCAL_POSTGRES_SYNTHETIC_ROWS_NOT_PRODUCTION_DATA_NOT_PROMOTION_PROOF",
+  "runner": {
+    "node": "22.23.3",
+    "platform": "linux-x64",
+    "prisma": "7.10.0",
+    "postgresServer": "16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+    "script": "scripts/drill-migration-loja-v5-local.mjs",
+    "scriptSha256": "ab4a1f9cbf74cfb3ce1e1cc13dab22c05353f8283c18cda815fa4c2b470e16d3"
+  },
+  "window": {
+    "n1Sha": "df8bfda7c70db3a18a1f089b885421d70597cbf3",
+    "n1Head": "20260929020000_payment_settlement_reconciliation",
+    "n1Count": 278,
+    "candidateSha": "c57769e2df0ea6957a655d0c3778fbad0e73932b",
+    "candidateHead": "20261003120000_loja_r4_agendamento_desligado",
+    "candidateCount": 296,
+    "historyIdenticalBytes": true,
+    "migrations": [
+      {
+        "name": "20260929100000_loja_app_v5_vitrine",
+        "sha256": "5f5ba9c781ca61e458a05a747aa9f95c2543f86f2800aa7c5f2faccd0f762348"
+      },
+      {
+        "name": "20260929110000_vitrine_banners_e_stories",
+        "sha256": "c5a52a8810318660604169fd8fc797a83a9d9fab74fc256fe2057f43f5ff21d4"
+      },
+      {
+        "name": "20260929120000_conta_do_cliente",
+        "sha256": "e30008d70b92b9d4e29745fa2fb2119ba2682a3ce87ade8ce12ecdd575b55784"
+      },
+      {
+        "name": "20260929130000_avaliacao_do_pedido",
+        "sha256": "ae4735f5eedc38b2eea847d26afadc9bc9cfe5ed45c2a685231063cc19eb99a5"
+      },
+      {
+        "name": "20260929140000_clube_de_pontos",
+        "sha256": "13351365a737ebbb78a1d3aaaa6fa841a54c85f7a30b67908f9fe98a5fff2b08"
+      },
+      {
+        "name": "20260929150000_mesa_por_qr",
+        "sha256": "1f04e1375ba43f574233a192a91ce3e517e01af971b56fe5c819dd1b02ad2489"
+      },
+      {
+        "name": "20260929160000_indice_telefone_do_ticket",
+        "sha256": "a27d52e7dc70fe17ca490a1f4c701d88610fc9d9f1cbd0bf83de2ad4ffd996d3"
+      },
+      {
+        "name": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "sha256": "f2a62c1e734911910b231b58b7bea2bbbfc8406537fd3b019c4c0c6cb2c22373"
+      },
+      {
+        "name": "20260930230000_customer_verify_provider",
+        "sha256": "6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f"
+      },
+      {
+        "name": "20261001000500_customer_password_auth",
+        "sha256": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+      },
+      {
+        "name": "20261001002000_builder_size_pricing",
+        "sha256": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+      },
+      {
+        "name": "20261001003000_loyalty_reward_product",
+        "sha256": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+      },
+      {
+        "name": "20261001004000_customer_payment_profile",
+        "sha256": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+      },
+      {
+        "name": "20261001005000_customer_persistent_identity",
+        "sha256": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80"
+      },
+      {
+        "name": "20261001010000_loyalty_teaser_presentation",
+        "sha256": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+      },
+      {
+        "name": "20261002120000_loja_r1_conta_e_capa",
+        "sha256": "101a5dbf7fc76476daaefecd6b545b9e165729827489565028ab81498a68e82a"
+      },
+      {
+        "name": "20261002180000_loja_r1_optin_legado",
+        "sha256": "54a54cd5af6e28f333ffd915e0de8c9f126f1429f9d48049947ee3b9a8b21adc"
+      },
+      {
+        "name": "20261003120000_loja_r4_agendamento_desligado",
+        "sha256": "dfc8bd709c604b8d7009c7b8a2a6d7e8ff454141d4774257d50d465d0c116764"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "migration": "20260929100000_loja_app_v5_vitrine",
+      "status": "PASS",
+      "durationMs": 1319,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5
+      }
+    },
+    {
+      "migration": "20260929110000_vitrine_banners_e_stories",
+      "status": "PASS",
+      "durationMs": 1273,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5
+      }
+    },
+    {
+      "migration": "20260929120000_conta_do_cliente",
+      "status": "PASS",
+      "durationMs": 1356,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20260929130000_avaliacao_do_pedido",
+      "status": "PASS",
+      "durationMs": 1254,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20260929140000_clube_de_pontos",
+      "status": "PASS",
+      "durationMs": 1242,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20260929150000_mesa_por_qr",
+      "status": "PASS",
+      "durationMs": 1250,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20260929160000_indice_telefone_do_ticket",
+      "status": "PASS",
+      "durationMs": 1265,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+      "status": "PASS",
+      "durationMs": 1240,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20260930230000_customer_verify_provider",
+      "status": "PASS",
+      "durationMs": 1236,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20261001000500_customer_password_auth",
+      "status": "PASS",
+      "durationMs": 1222,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20261001002000_builder_size_pricing",
+      "status": "PASS",
+      "durationMs": 1296,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20261001003000_loyalty_reward_product",
+      "status": "PASS",
+      "durationMs": 1296,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20261001004000_customer_payment_profile",
+      "status": "PASS",
+      "durationMs": 1260,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 0
+      }
+    },
+    {
+      "migration": "20261001005000_customer_persistent_identity",
+      "status": "PASS",
+      "durationMs": 1396,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 6,
+        "StoreCustomerBranchContact": 2
+      }
+    },
+    {
+      "migration": "20261001010000_loyalty_teaser_presentation",
+      "status": "PASS",
+      "durationMs": 1316,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 6,
+        "StoreCustomerBranchContact": 2
+      }
+    },
+    {
+      "migration": "20261002120000_loja_r1_conta_e_capa",
+      "status": "PASS",
+      "durationMs": 1437,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 6,
+        "StoreCustomerBranchContact": 2
+      }
+    },
+    {
+      "migration": "20261002180000_loja_r1_optin_legado",
+      "status": "PASS",
+      "durationMs": 1361,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 6,
+        "StoreCustomerBranchContact": 2
+      }
+    },
+    {
+      "migration": "20261003120000_loja_r4_agendamento_desligado",
+      "status": "PASS",
+      "durationMs": 1435,
+      "prismaChecksumMatchesFile": true,
+      "rowsLost": [],
+      "constraintsLeftNotValid": [],
+      "rowCountsAfter": {
+        "Tenant": 2,
+        "Branch": 3,
+        "BranchSettings": 3,
+        "Category": 2,
+        "Product": 3,
+        "ModifierGroup": 2,
+        "Modifier": 2,
+        "Courier": 1,
+        "Coupon": 3,
+        "Customer": 13,
+        "PublicOrderTicket": 5,
+        "StoreCustomerAccount": 6,
+        "StoreCustomerBranchContact": 2
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "n1-history-applied-by-prisma",
+      "status": "PASS",
+      "details": {
+        "applied": 278,
+        "head": "20260929020000_payment_settlement_reconciliation"
+      }
+    },
+    {
+      "name": "n1-fixture-seeded",
+      "status": "PASS",
+      "details": {
+        "rowCounts": {
+          "Tenant": 2,
+          "Branch": 3,
+          "BranchSettings": 3,
+          "Category": 2,
+          "Product": 3,
+          "ModifierGroup": 2,
+          "Modifier": 2,
+          "Courier": 1,
+          "Coupon": 3,
+          "Customer": 13,
+          "PublicOrderTicket": 5
+        }
+      }
+    },
+    {
+      "name": "vitrine-existing-rows-take-declared-defaults",
+      "status": "PASS",
+      "details": {
+        "branchSettings": {
+          "n": 3,
+          "schedule": true,
+          "home": true
+        },
+        "productsDefaults": true
+      }
+    },
+    {
+      "name": "identity-backfill-only-single-explicit-owner-no-phone-adoption",
+      "status": "PASS",
+      "details": {
+        "contacts": [
+          {
+            "tenantId": "lv5-t1",
+            "accountId": "lv5-a1",
+            "branchId": "lv5-b2",
+            "customerId": "lv5-c-crm1"
+          },
+          {
+            "tenantId": "lv5-t2",
+            "accountId": "lv5-a6",
+            "branchId": "lv5-b3",
+            "customerId": "lv5-c-crm4"
+          }
+        ],
+        "matrix": {
+          "singleOwner": "contato criado com a filial do CRM",
+          "sharedCrm": "nenhum dos dois donos ganha contato",
+          "erased": "conta apagada nao ganha contato",
+          "noCrm": "conta sem CRM nao ganha contato",
+          "otherTenant": "contato criado no proprio tenant"
+        }
+      }
+    },
+    {
+      "name": "optin-legacy-backfill-marks-only-store-mirrors-without-the-key",
+      "status": "PASS",
+      "details": {
+        "changed": [
+          "lv5-c-acc",
+          "lv5-c-acc-optout",
+          "lv5-c-pwd"
+        ],
+        "untouched": [
+          "lv5-c-acc-usable",
+          "lv5-c-array",
+          "lv5-c-crm1",
+          "lv5-c-crm2",
+          "lv5-c-crm3",
+          "lv5-c-crm4",
+          "lv5-c-nosource",
+          "lv5-c-null",
+          "lv5-c-pdv",
+          "lv5-c-string"
+        ],
+        "keptExplicitTrue": true,
+        "otherKeysPreserved": true
+      }
+    },
+    {
+      "name": "schedule-off-backfill-turns-every-branch-off-and-keeps-each-window",
+      "status": "PASS",
+      "details": {
+        "before": [
+          {
+            "id": "lv5-s1",
+            "enabled": true
+          },
+          {
+            "id": "lv5-s2",
+            "enabled": false
+          },
+          {
+            "id": "lv5-s3",
+            "enabled": true
+          }
+        ],
+        "after": [
+          {
+            "id": "lv5-s1",
+            "enabled": false
+          },
+          {
+            "id": "lv5-s2",
+            "enabled": false
+          },
+          {
+            "id": "lv5-s3",
+            "enabled": false
+          }
+        ],
+        "windowColumnsUnchanged": true,
+        "columnDefault": "false",
+        "reversalInformationLost": "lv5-s2 ja estava false e lv5-s1/lv5-s3 estavam true; depois da R4 as tres sao false e o banco nao guarda quem estava ligado — o SQL de volta documentado na migration religa por escolha, nao restaura o estado anterior"
+      }
+    },
+    {
+      "name": "candidate-deploy-rerun-applies-nothing",
+      "status": "PASS",
+      "details": {
+        "applied": 296
+      }
+    },
+    {
+      "name": "optin-legacy-backfill-rerun-is-a-no-op",
+      "status": "PASS",
+      "details": {
+        "statementsExecuted": 1,
+        "rowsUpdatedOnRerun": [
+          0
+        ],
+        "tableDigestUnchanged": true
+      }
+    },
+    {
+      "name": "schedule-off-backfill-rerun-is-a-no-op",
+      "status": "PASS",
+      "details": {
+        "statementsExecuted": 2,
+        "rowsUpdatedOnRerun": [
+          0
+        ],
+        "tableDigestUnchanged": true
+      }
+    },
+    {
+      "name": "identity-backfill-manual-rerun-fails-closed-without-writing",
+      "status": "PASS",
+      "details": {
+        "sqlstate": "23505",
+        "tableDigestUnchanged": true
+      }
+    },
+    {
+      "name": "n1-client-reads-every-model-on-schema-296",
+      "status": "PASS",
+      "details": {
+        "models": 177,
+        "failures": []
+      }
+    },
+    {
+      "name": "n1-writers-on-schema-296-get-safe-defaults-and-keep-new-columns",
+      "status": "PASS",
+      "details": {
+        "newBranchScheduleOff": false,
+        "newBranchHomeVariant": "CAPA",
+        "newBranchAccountGate": false,
+        "productBuilderKind": "NONE",
+        "groupPricingMode": "ADDITIVE",
+        "migratedBranchLeadKept": 45
+      }
+    },
+    {
+      "name": "candidate-client-reads-every-model-on-schema-296",
+      "status": "PASS",
+      "details": {
+        "models": 192,
+        "failures": [],
+        "installedClientFromCandidateSchema": true
+      }
+    },
+    {
+      "name": "window-statements-are-additive-except-reviewed-data-writes",
+      "status": "PASS",
+      "details": {
+        "rules": "nenhum DROP, RENAME, ALTER TYPE, ADD VALUE de enum, funcao ou bloco DO na janela"
+      }
+    },
+    {
+      "name": "published-sha-expects-the-same-schema-296",
+      "status": "PASS",
+      "details": {
+        "sha": "d706326356b77591fa6f98be336cec7a7c2583ff",
+        "ancestorOfCandidate": true,
+        "prismaTreeDiffFiles": [],
+        "apiAndPackagesDiffFiles": [
+          "restaurant-os/services/api/src/health/health.controller.spec.ts",
+          "restaurant-os/services/api/src/health/health.controller.ts",
+          "restaurant-os/services/api/src/observability/fleet-registry.service.ts",
+          "restaurant-os/services/api/src/observability/fleet-registry.spec.ts",
+          "restaurant-os/services/api/src/observability/fleet-registry.ts"
+        ],
+        "migrationCount": 296,
+        "migrationHead": "20261003120000_loja_r4_agendamento_desligado",
+        "note": "Mesma arvore prisma/ do candidato (296 migrations, mesmo datamodel): voltar a API para este SHA nao muda o schema esperado. As diferencas de API listadas nao tocam schema."
+      }
+    }
+  ],
+  "policy": {
+    "window": "df8bfda7c70db3a18a1f089b885421d70597cbf3..c57769e2df0ea6957a655d0c3778fbad0e73932b",
+    "filesInspected": 18,
+    "findingCount": 3,
+    "findings": [
+      {
+        "path": "services/api/prisma/migrations/20261001005000_customer_persistent_identity/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "3ceb2d975444f1d61b386bcf0fde0b775ad0b489b53b7d5f40316aacd42a58bb",
+        "migrationSha256": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20261002180000_loja_r1_optin_legado/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "6907f51eb509005cd152304ece0b7df483ff8a5af207eaa51db7e140073fe6be",
+        "migrationSha256": "54a54cd5af6e28f333ffd915e0de8c9f126f1429f9d48049947ee3b9a8b21adc",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      },
+      {
+        "path": "services/api/prisma/migrations/20261003120000_loja_r4_agendamento_desligado/migration.sql",
+        "rule": "data-write",
+        "statementSha256": "d74fc8c80740d20d7ade62f4ac182654e9db10557369107f47d6fc2c67689a6b",
+        "migrationSha256": "dfc8bd709c604b8d7009c7b8a2a6d7e8ff454141d4774257d50d465d0c116764",
+        "reason": "escrita de dados exige excecao exata e revisada no candidato beta"
+      }
+    ],
+    "exceptionsRegistered": false,
+    "note": "Tuplas exatas prontas para revisao; nenhuma excecao foi registrada em scripts/lib/release-candidate.mjs por este ensaio."
+  },
+  "rollback": {
+    "versionedRollbackSql": [
+      "20260810034000_tenant_feature_flag_events",
+      "20260810120000_courier_pay_model"
+    ],
+    "windowHasRollbackSql": false,
+    "derivedPlans": [
+      {
+        "migration": "20260929100000_loja_app_v5_vitrine",
+        "verdict": "REVERSIVEL",
+        "statements": 66,
+        "blockers": [],
+        "lossy": 43
+      },
+      {
+        "migration": "20260929110000_vitrine_banners_e_stories",
+        "verdict": "REVERSIVEL",
+        "statements": 14,
+        "blockers": [],
+        "lossy": 0
+      },
+      {
+        "migration": "20260929120000_conta_do_cliente",
+        "verdict": "REVERSIVEL",
+        "statements": 36,
+        "blockers": [],
+        "lossy": 2
+      },
+      {
+        "migration": "20260929130000_avaliacao_do_pedido",
+        "verdict": "REVERSIVEL",
+        "statements": 13,
+        "blockers": [],
+        "lossy": 0
+      },
+      {
+        "migration": "20260929140000_clube_de_pontos",
+        "verdict": "REVERSIVEL",
+        "statements": 22,
+        "blockers": [],
+        "lossy": 0
+      },
+      {
+        "migration": "20260929150000_mesa_por_qr",
+        "verdict": "REVERSIVEL",
+        "statements": 16,
+        "blockers": [],
+        "lossy": 2
+      },
+      {
+        "migration": "20260929160000_indice_telefone_do_ticket",
+        "verdict": "REVERSIVEL",
+        "statements": 5,
+        "blockers": [],
+        "lossy": 0
+      },
+      {
+        "migration": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "verdict": "REVERSIVEL",
+        "statements": 3,
+        "blockers": [],
+        "lossy": 1
+      },
+      {
+        "migration": "20260930230000_customer_verify_provider",
+        "verdict": "REVERSIVEL",
+        "statements": 5,
+        "blockers": [],
+        "lossy": 4
+      },
+      {
+        "migration": "20261001000500_customer_password_auth",
+        "verdict": "REVERSIVEL",
+        "statements": 20,
+        "blockers": [],
+        "lossy": 5
+      },
+      {
+        "migration": "20261001002000_builder_size_pricing",
+        "verdict": "REVERSIVEL",
+        "statements": 8,
+        "blockers": [],
+        "lossy": 2
+      },
+      {
+        "migration": "20261001003000_loyalty_reward_product",
+        "verdict": "REVERSIVEL",
+        "statements": 5,
+        "blockers": [],
+        "lossy": 1
+      },
+      {
+        "migration": "20261001004000_customer_payment_profile",
+        "verdict": "REVERSIVEL",
+        "statements": 9,
+        "blockers": [],
+        "lossy": 0
+      },
+      {
+        "migration": "20261001005000_customer_persistent_identity",
+        "verdict": "IRREVERSIVEL",
+        "statements": 36,
+        "blockers": [
+          "data-write"
+        ],
+        "lossy": 9
+      },
+      {
+        "migration": "20261001010000_loyalty_teaser_presentation",
+        "verdict": "REVERSIVEL",
+        "statements": 3,
+        "blockers": [],
+        "lossy": 1
+      },
+      {
+        "migration": "20261002120000_loja_r1_conta_e_capa",
+        "verdict": "REVERSIVEL",
+        "statements": 8,
+        "blockers": [],
+        "lossy": 4
+      },
+      {
+        "migration": "20261002180000_loja_r1_optin_legado",
+        "verdict": "IRREVERSIVEL",
+        "statements": 1,
+        "blockers": [
+          "data-write"
+        ],
+        "lossy": 0
+      },
+      {
+        "migration": "20261003120000_loja_r4_agendamento_desligado",
+        "verdict": "IRREVERSIVEL",
+        "statements": 2,
+        "blockers": [
+          "set-default",
+          "data-write"
+        ],
+        "lossy": 0
+      }
+    ]
+  },
+  "publishedSha": {
+    "sha": "d706326356b77591fa6f98be336cec7a7c2583ff",
+    "ancestorOfCandidate": true,
+    "prismaTreeDiffFiles": [],
+    "apiAndPackagesDiffFiles": [
+      "restaurant-os/services/api/src/health/health.controller.spec.ts",
+      "restaurant-os/services/api/src/health/health.controller.ts",
+      "restaurant-os/services/api/src/observability/fleet-registry.service.ts",
+      "restaurant-os/services/api/src/observability/fleet-registry.spec.ts",
+      "restaurant-os/services/api/src/observability/fleet-registry.ts"
+    ],
+    "migrationCount": 296,
+    "migrationHead": "20261003120000_loja_r4_agendamento_desligado",
+    "note": "Mesma arvore prisma/ do candidato (296 migrations, mesmo datamodel): voltar a API para este SHA nao muda o schema esperado. As diferencas de API listadas nao tocam schema."
+  },
+  "failure": null
+}

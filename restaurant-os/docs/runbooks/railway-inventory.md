@@ -21,12 +21,25 @@ serializados nem incluídos em mensagens de erro.
 No diretório `restaurant-os`:
 
 ```powershell
-pnpm release:railway-inventory -- `
-  --project=zoological-energy `
-  --environment=production `
+pnpm release:railway-inventory `
   --expected-deployment-sha=<SHA_COMPLETO> `
+  --retained-volume=fb3de47d-ff31-4bad-8906-c2912a402935 `
   --output=artifacts/railway-inventory/production-inventory.json
 ```
+
+Atualizado em 09/10/2026. O projeto é identificado pelo UUID
+`e479532f-934b-48c4-a03b-e4fb52b685e2` (default de `--project`) e o ambiente
+`production` pelo UUID `462e1f50-6a07-4673-8e63-d3251d91eb78`; o antigo
+`--project=zoological-energy` não é mais o nome do projeto
+(`Mawall Tecnology Sistems`) e não deve ser usado. O `--` depois do nome do
+script não é necessário; o pnpm 11 o repassa e o coletor o ignora.
+
+`--retained-volume` só existe enquanto o volume desanexado
+`postgres-volume-gYAq` (`fb3de47d-ff31-4bad-8906-c2912a402935`) existir. Sem
+ele, um volume sem dono derruba a captura com
+`RAILWAY_INVENTORY_PROJECTION_INVALID` (foi o que aconteceu em 26/09). Depois de
+o volume ser apagado, a flag precisa sair: um id declarado que não existe
+derruba a captura com `RAILWAY_RETAINED_VOLUME_NOT_FOUND`.
 
 O `repositoryHead` é o `HEAD` local. `--captured-at=<ISO_UTC>` existe apenas
 para prender a mesma hora usada por uma captura ao vivo e deve ficar dentro de
@@ -141,3 +154,153 @@ usuário. Para fechar P1.2 ainda é obrigatório:
 
 Não sobrescreva o inventário canônico de release até o binding correspondente
 aceitar e validar o schema v2 no mesmo commit.
+
+## Sequência do dono para um inventário novo (09/10/2026)
+
+O inventário versionado (`docs/releases/rel-00-railway-inventory-2026-08-20.json`;
+o nome do arquivo é fixo) foi capturado em 23/09 no SHA `6d720b20`, com 9
+findings; a leitura de 26/09 (11 findings) ficou só como evidência. Em 09/10
+o preflight e o verify do candidato `c57769e2` param na fase
+`versioned-candidate-manifest` com 18 problemas, todos resolvidos só por
+uma captura nova: inventário vencido (24 h); `railway.json` de sete serviços
+mudou desde a captura; e, nos cinco serviços de backend, o catálogo de
+variáveis ganhou `PUBLIC_CUSTOMER_LOGIN`, `PUBLIC_CUSTOMER_PASSWORD_LOGIN` e
+`PUBLIC_TABLE` (Loja App v5), que o inventário antigo não lista
+(`docs/releases/evidence/release-preflight-c57769e2-2026-10-09.json`).
+
+Pré-condições: Railway CLI autenticada (`railway whoami`), checkout limpo no
+SHA da release, Node 22.23.3 e pnpm 11.26.0. Nunca rode
+`railway variable list --json` à mão: imprime valores crus.
+
+1. Publique o SHA da release em TODOS os serviços que vão entrar no
+   inventário (os que não mudaram de arquivo ficam em SHAs antigos pelo
+   `watchPatterns` e voltam como `DEPLOYMENT_SHA_DIVERGES`): na Railway,
+   serviço → Deployments → deploy do commit da release, para `web` (MaWall),
+   `menu` (storefront), `db-backup` (mawall-backup), `db-backup-watchdog` e
+   `synthetic-monitor`. `redpanda` (restaurant-os-kafka) tem estratégia
+   `RETAIN`: só redeploy em janela de manutenção; sem isso o finding dele
+   continua e o inventário fica `AUTHENTICATED_PARTIAL`.
+2. Decida o volume desanexado (próxima seção) antes de capturar.
+3. Capture, no diretório `restaurant-os`:
+
+   ```bash
+   pnpm release:railway-inventory \
+     --expected-deployment-sha=<SHA_DA_RELEASE> \
+     [--retained-volume=fb3de47d-ff31-4bad-8906-c2912a402935] \
+     --output=docs/releases/rel-00-railway-inventory-2026-08-20.json \
+     --replace-versioned
+   cp docs/releases/rel-00-railway-inventory-2026-08-20.json \
+     docs/releases/evidence/railway-inventory-<sha8>-<AAAA-MM-DD>.json
+   ```
+
+   (`--retained-volume` só se o volume ainda existir.)
+
+4. Religue o manifesto aos bytes novos pela regra do gate (nada à mão):
+
+   ```bash
+   pnpm release:manifest inventory-binding           # confere; sai 1 se defasado
+   pnpm release:manifest inventory-binding --write   # grava sha256, estado e bloqueios derivados
+   pnpm release:manifest schema-actual               # confere o schemaActual (296)
+   ```
+
+   Se o modo `inventory-binding` responder `INVENTORY_BINDING_INVALID`, a
+   lista impressa diz o que falta no inventário (por exemplo, variável do
+   catálogo ausente num serviço); não grave nada até ela sumir.
+
+5. Commit, e então rode o preflight; a próxima parada esperada é
+   `candidate-migration-policy` (abaixo):
+
+   ```bash
+   pnpm release:preflight --candidate-sha=<SHA> --candidate-branch=main
+   ```
+
+### Fechar cada finding da leitura de 26/09 (`railway-inventory-76f89a87-2026-09-26.json`)
+
+| Finding                                | Serviço                                                     | Como fecha                                                                                                                                                    |
+| -------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEPLOYMENT_SHA_DIVERGES`              | db-backup, db-backup-watchdog, menu, synthetic-monitor, web | passo 1: deploy do SHA da release em cada um                                                                                                                  |
+| `DEPLOYMENT_SHA_DIVERGES`              | redpanda                                                    | redeploy em janela de manutenção, ou fica como finding conhecido (estratégia `RETAIN`; o inventário segue parcial)                                            |
+| `ROLLBACK_DEPLOYMENT_UNPROVEN`         | db-backup, db-backup-watchdog                               | o deploy do passo 1 cria um deployment atual; o de `4a38744e` passa a ser o anterior bem-sucedido                                                             |
+| `CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE`  | synthetic-monitor                                           | deploy novo no passo 1; se a Railway seguir devolvendo `canRedeploy: false` para o deployment novo, registre como propriedade do serviço e mantenha o finding |
+| `ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE` | synthetic-monitor                                           | o anterior (`7c892f88`) está `REMOVED`; com o deploy do passo 1 o anterior passa a ser `61bbf814` — mesma ressalva da linha de cima                           |
+| `VOLUME_RETAINED_WITHOUT_OWNER`        | platform (`postgres-volume-gYAq`)                           | apagar o volume, ou justificativa escrita (próxima seção)                                                                                                     |
+
+### Volume desanexado `postgres-volume-gYAq`
+
+Fatos lidos em 26/09: id `fb3de47d-ff31-4bad-8906-c2912a402935`, sem serviço,
+136 MB usados de 5.000 MB, `READY`, não é o volume do Postgres ativo
+(`postgres-volume`, 3.832 MB) nem backup. O commit `99f1e225` (20/08) registra
+que o dono decidiu guardá-lo "para o futuro" (era do antigo `Postgres-GuDM`);
+o plano de recuperação de 23/09 manda preservá-lo até decisão específica, e o
+relato de 26/09 pede apagar ou justificar por escrito. Nenhuma das duas coisas
+foi feita; a decisão é do dono.
+
+- **Apagar:** confirme na Railway (projeto → Volumes, ou `railway status`) que
+  o volume não está montado em serviço nenhum; se quiser guardar o conteúdo,
+  monte-o num Postgres temporário em ambiente separado, faça `pg_dumpall` e
+  guarde o dump cifrado fora da Railway; então apague pelo painel (volume →
+  Settings → Delete; a CLI 5.29.0 tem `railway volume`, confira a sintaxe com
+  `railway volume --help`). Depois, capture SEM `--retained-volume`.
+- **Manter:** escreva a justificativa (finalidade, dono, prazo de revisão) num
+  arquivo em `docs/releases/` e continue capturando COM `--retained-volume`;
+  o finding `VOLUME_RETAINED_WITHOUT_OWNER` permanece e o inventário fica
+  `AUTHENTICATED_PARTIAL`.
+
+### Próxima parada: política de migrations
+
+Com o inventário novo, a fase `candidate-migration-policy` julga a janela
+`1dcb53ba..<SHA>`: 24 findings em 17 migrations, sem contexto de convergência
+(20 históricos já revisados, o `drop-index` de 25/09 e três escritas de dados
+da Loja App v5). As três novas têm prova local em
+`docs/releases/evidence/migration-loja-v5-review-2026-10-09.md`; as exceções
+exatas estão listadas lá e **não** foram registradas.
+
+## Alinhar as capacidades nos cinco serviços
+
+Leitura de 26/09 (`docs/releases/evidence/owner-reports-2026-09-26-sessao-local.md`,
+A6): `PUBLIC_DELIVERY`, `PUBLIC_ADDRESS_MAP`, `PUBLIC_CARD_ONLINE` e
+`PUBLIC_PIX_ONLINE` em `true` na API e `false` nos quatro workers. O valor
+decidido é `true` nas quatro (delivery público 27/08, Pix 18/08 e 25/08, cartão
+26/08; ver `docs/releases/evidence/capacidades-publicas-divergencia-frota-2026-10-09.md`).
+A API já está certa; mudam só os workers.
+
+Antes de mudar, confira em CADA worker abaixo que `PUBLIC_STOREFRONT=true`,
+`PUBLIC_STORE_ENABLED=true` e `DELIVERY_ENABLED=true` (sem as três o pré-deploy
+recusa com `PUBLIC_DELIVERY_DEPENDENCY_REQUIRED` ou
+`PUBLIC_STOREFRONT_LEGACY_GATE_REQUIRED` e o worker fica no deployment antigo),
+e que `PUBLIC_CUSTOMER_LOGIN`, `PUBLIC_CUSTOMER_PASSWORD_LOGIN` e `PUBLIC_TABLE`
+existem (valor `false`).
+
+| Serviço Railway                  | Variável                                                                           | Valor novo |
+| -------------------------------- | ---------------------------------------------------------------------------------- | ---------- |
+| `restaurant-os-worker`           | `PUBLIC_DELIVERY`, `PUBLIC_ADDRESS_MAP`, `PUBLIC_CARD_ONLINE`, `PUBLIC_PIX_ONLINE` | `true`     |
+| `restaurant-os-worker-analytics` | as mesmas quatro                                                                   | `true`     |
+| `restaurant-os-worker-outbound`  | as mesmas quatro                                                                   | `true`     |
+| `restaurant-os-kafka-consumer`   | as mesmas quatro                                                                   | `true`     |
+| `intelligent-charm` (API)        | nenhuma                                                                            | —          |
+
+As quatro de cada serviço entram na MESMA alteração (painel → serviço →
+Variables → editar → Deploy): `PUBLIC_ADDRESS_MAP=true` sem
+`PUBLIC_DELIVERY=true` é recusado pelo pré-deploy. Variável trocada sem deploy
+fica no contêiner velho.
+
+`COURIER_LINK` está `true` nos cinco e o perfil beta diz `false`, sem decisão
+registrada de ligar o portal do entregador. Até o dono decidir, não mude: ou
+registra a decisão (o perfil passa a `true`), ou põe `COURIER_LINK=false` nos
+cinco.
+
+Fecha quando, com o release que contém a checagem de frota (`c57769e2` ou
+posterior) publicado, a leitura protegida mostrar a frota coerente:
+
+```bash
+curl -sS -H "Authorization: Bearer $METRICS_TOKEN" \
+  "<ORIGEM_DA_API>/api/health/fleet" | jq '{ok, capabilityDrift, problems}'
+```
+
+`capabilityDrift` vazio e nenhum problema `capability-drift`. Enquanto houver
+divergência, a rota responde 503 e o vigia externo avisa "discorda sobre quais
+recursos estão ligados". Por isso, alinhe os workers na mesma janela em que
+publicar `c57769e2` ou posterior: publicado com os workers ainda em `false`, o
+aviso dispara até a troca. A checagem compara todas as capacidades do catálogo
+e `PUBLIC_STORE_ENABLED`; qualquer outra diferença entre os cinco (por exemplo
+`DELIVERY_ENABLED`) aparece do mesmo jeito.
