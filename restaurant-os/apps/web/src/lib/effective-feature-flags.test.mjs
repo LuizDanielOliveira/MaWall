@@ -16,7 +16,7 @@ import {
 test("normalizes only literal true for every known effective flag", () => {
   const normalized = normalizeEffectiveFeatureFlagsResponse({
     flags: {
-      AI_OPENAI_ENABLED: true,
+      AI_LLM_ENABLED: true,
       AI_CONVERSATIONS_V2_ENABLED: "true",
       AI_CONTEXTUAL_DRAWER_ENABLED: 1,
       INTEGRATION_HUB_V2_ENABLED: false,
@@ -33,7 +33,7 @@ test("normalizes only literal true for every known effective flag", () => {
   });
 
   assert.deepEqual(normalized.flags, {
-    AI_OPENAI_ENABLED: true,
+    AI_LLM_ENABLED: true,
     AI_CONVERSATIONS_V2_ENABLED: false,
     AI_CONTEXTUAL_DRAWER_ENABLED: false,
     INTEGRATION_HUB_V2_ENABLED: false,

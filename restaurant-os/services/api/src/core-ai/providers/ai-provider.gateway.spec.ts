@@ -40,6 +40,7 @@ function success(id: AiProviderId): AiProviderResponse {
     usage: {
       inputTokens: 20,
       cachedInputTokens: 5,
+      cacheWriteInputTokens: 0,
       outputTokens: 3,
     },
   };
@@ -51,7 +52,9 @@ function harness(
   options: {
     safetySecret?: string;
     budget?: boolean;
-    openAiFlag?: boolean | Error;
+    tenantFlag?: boolean | Error;
+    structuredOutput?: boolean;
+    billableAttempts?: number;
   } = {},
 ) {
   const events: string[] = [];
@@ -60,10 +63,11 @@ function harness(
     enabled: true,
     capabilities: {
       toolUse: true,
-      structuredOutput: id === 'openai',
+      structuredOutput: options.structuredOutput ?? true,
       cancellation: true,
     },
     modelFor: jest.fn(() => `${id}-model`),
+    billableAttempts: jest.fn(() => options.billableAttempts ?? 1),
     createResponse: jest.fn((input: AiProviderInvocation) => {
       events.push('network');
       return createResponse(input);
@@ -97,9 +101,9 @@ function harness(
   };
   const featureFlags = {
     isEnabled: jest.fn(() =>
-      options.openAiFlag instanceof Error
-        ? Promise.reject(options.openAiFlag)
-        : Promise.resolve(options.openAiFlag ?? true),
+      options.tenantFlag instanceof Error
+        ? Promise.reject(options.tenantFlag)
+        : Promise.resolve(options.tenantFlag ?? true),
     ),
   };
   const config = {
@@ -143,8 +147,14 @@ describe('AiProviderGateway contract and fault handling', () => {
     expect(h.provider.createResponse).not.toHaveBeenCalled();
   });
 
-  it('blocks strict structured output on Anthropic before quota or network', async () => {
-    const h = harness('anthropic', () => Promise.resolve(success('anthropic')));
+  it('blocks strict structured output on a provider without it, before quota or network', async () => {
+    const h = harness(
+      'anthropic',
+      () => Promise.resolve(success('anthropic')),
+      {
+        structuredOutput: false,
+      },
+    );
 
     await expect(
       h.gateway.run(
@@ -200,35 +210,67 @@ describe('AiProviderGateway contract and fault handling', () => {
       expect(h.telemetry.success).toHaveBeenCalledWith(
         expect.objectContaining({ quotaReconciled: true }),
       );
-      expect(invocation?.safetyIdentifier).toEqual(
-        id === 'openai' ? expect.stringMatching(/^[a-f0-9]{64}$/) : '',
-      );
+      // Hashed, non-identifying subject for both providers' abuse detection.
+      expect(invocation?.safetyIdentifier).toMatch(/^[a-f0-9]{64}$/);
       expect(invocation?.signal).toBe(signal);
-      if (id === 'openai') {
-        expect(h.featureFlags.isEnabled).toHaveBeenCalledWith(
-          'tenant-1',
-          'AI_OPENAI_ENABLED',
-        );
-      } else {
-        expect(h.featureFlags.isEnabled).not.toHaveBeenCalled();
-      }
+      // The tenant kill switch governs every network provider.
+      expect(h.featureFlags.isEnabled).toHaveBeenCalledWith(
+        'tenant-1',
+        'AI_LLM_ENABLED',
+      );
     },
   );
 
+  it('sends Claude without a safety identifier when no secret is configured', async () => {
+    let invocation: AiProviderInvocation | undefined;
+    const h = harness('anthropic', (input) => {
+      invocation = input;
+      return Promise.resolve(success('anthropic'));
+    });
+
+    await expect(
+      h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
+    ).resolves.toMatchObject({ provider: 'anthropic' });
+    expect(invocation?.safetyIdentifier).toBe('');
+  });
+
+  it('reserves every billable attempt when a refusal fallback may run', async () => {
+    const single = harness('anthropic', () =>
+      Promise.resolve(success('anthropic')),
+    );
+    const withFallback = harness(
+      'anthropic',
+      () => Promise.resolve(success('anthropic')),
+      { billableAttempts: 2 },
+    );
+    const context = { tenantId: 'tenant-1', branchId: 'branch-1' };
+    await single.gateway.run(context, request);
+    await withFallback.gateway.run(context, request);
+
+    const reserved = (h: typeof single) =>
+      (h.costGuard.withinBudget.mock.calls[0] as unknown[])[1] as number;
+    expect(reserved(withFallback)).toBe(reserved(single) * 2);
+    expect(withFallback.quota.reserveCall).toHaveBeenCalledWith(
+      expect.objectContaining({ maximumCostCents: reserved(single) * 2 }),
+    );
+  });
+
   it.each([
-    ['disabled', false],
-    ['unavailable', new Error('feature store unavailable')],
+    ['openai', 'disabled', false],
+    ['openai', 'unavailable', new Error('feature store unavailable')],
+    ['anthropic', 'disabled', false],
+    ['anthropic', 'unavailable', new Error('feature store unavailable')],
   ] as const)(
-    'fails closed when the OpenAI tenant flag is %s, before cost, quota and network',
-    async (_label, openAiFlag) => {
-      const h = harness('openai', () => Promise.resolve(success('openai')), {
+    'fails closed when the %s tenant flag is %s, before cost, quota and network',
+    async (id, _label, tenantFlag) => {
+      const h = harness(id, () => Promise.resolve(success(id)), {
         safetySecret: 's'.repeat(32),
-        openAiFlag,
+        tenantFlag,
       });
 
       await expect(
         h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
-      ).rejects.toMatchObject({ code: 'disabled', provider: 'openai' });
+      ).rejects.toMatchObject({ code: 'disabled', provider: id });
       expect(h.costGuard.withinBudget).not.toHaveBeenCalled();
       expect(h.quota.reserveCall).not.toHaveBeenCalled();
       expect(h.provider.modelFor).not.toHaveBeenCalled();

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AI_PROVIDER_ERROR_CODES } from '../providers/ai-provider.errors';
 import { MOTIVO_DO_FALLBACK } from './assistant-chat.service';
+import { ONDE_CONSERTAR } from '../providers/ai-fallback-reason';
 
 /**
  * A Sinapse responde sem LLM em varias situacoes diferentes. Ate 10/08/2026
@@ -40,8 +41,18 @@ describe('motivo do fallback da Sinapse', () => {
       MOTIVO_DO_FALLBACK.misconfigured,
     );
     expect(MOTIVO_DO_FALLBACK.disabled).toMatch(/Administração/);
-    expect(MOTIVO_DO_FALLBACK.disabled).not.toMatch(/OPENAI_API_KEY/);
-    expect(MOTIVO_DO_FALLBACK.misconfigured).toMatch(/OPENAI_API_KEY/);
+    expect(MOTIVO_DO_FALLBACK.disabled).not.toMatch(/API_KEY/);
+    expect(MOTIVO_DO_FALLBACK.misconfigured).toMatch(/ANTHROPIC_API_KEY/);
+  });
+
+  it('manda repor credito no provedor que esta no ar, e nao no antigo', () => {
+    // A frase de saldo zerado e a unica que manda o dono para FORA do sistema.
+    // Apontar para a conta do fornecedor errado e pior que nao apontar nada.
+    expect(MOTIVO_DO_FALLBACK.credit_exhausted).toMatch(/Claude/);
+    expect(MOTIVO_DO_FALLBACK.credit_exhausted).not.toMatch(/OpenAI/);
+    expect(ONDE_CONSERTAR.credit_exhausted?.href).toMatch(
+      /^https:\/\/platform\.claude\.com\//,
+    );
   });
 
   it('aponta para uma aba e um item que existem no catalogo pt-BR', () => {
@@ -73,7 +84,7 @@ describe('motivo do fallback da Sinapse', () => {
 
     // Guarda contra teste vazio: se o caminho mudar e a leitura devolver algo
     // inesperado, as buscas abaixo passariam por acidente em string vazia.
-    expect(catalogo).toContain('AI_OPENAI_ENABLED');
+    expect(catalogo).toContain('AI_LLM_ENABLED');
 
     const caminho = MOTIVO_DO_FALLBACK.disabled;
     const [, aba, item] =

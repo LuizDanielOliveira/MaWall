@@ -64,10 +64,11 @@ const REGISTRO = Object.freeze({
   SUP_01_NOT_CERTIFIED: "BLK-SUPPORT-ACCESS-001",
   // Teto de AI_MODE: shadow e autonomous. Mecanismo proprio, mesmo arquivo.
   AI_01_AI_02_NOT_CERTIFIED: "BLK-AI-MODES-001",
-  // Recusa de provider e de chave externa no preflight. O blocker do OpenAI
-  // e exatamente isso: "preflight sanitizado" e a chave no secret store.
-  AI_EXTERNAL_PROVIDER_NOT_CERTIFIED: "BLK-OPENAI-001",
-  AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED: "BLK-OPENAI-001",
+  // Recusa de provider e de chave externa no preflight. Desde 09/10/2026 o
+  // provedor principal e o Claude; o blocker dele e exatamente abrir esta
+  // parede com aviso LGPD, teto de custo e canary.
+  AI_EXTERNAL_PROVIDER_NOT_CERTIFIED: "BLK-AI-CLAUDE-001",
+  AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED: "BLK-AI-CLAUDE-001",
 });
 
 const fonte = await readFile(resolve(ROOT, CAPABILITIES), "utf8");

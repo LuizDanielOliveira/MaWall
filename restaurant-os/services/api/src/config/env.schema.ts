@@ -1261,6 +1261,8 @@ export const envSchema = z
 
     // CoreAI/Sinapse. O modo sem chave é explícito e determinístico. Selecionar
     // um provider de rede sem sua credencial faz o processo recusar o boot.
+    // O Claude (`anthropic`) é o provedor principal; a OpenAI está em retirada.
+    // Em produção o preflight ainda recusa qualquer provedor de rede.
     AI_PROVIDER: z
       .enum(['deterministic', 'openai', 'anthropic'])
       .default('deterministic'),
@@ -1291,12 +1293,30 @@ export const envSchema = z
     // é aceito até existir uma decisão de retenção separada.
     OPENAI_STORE_RESPONSES: z.literal('false').default('false'),
     AI_SAFETY_IDENTIFIER_SECRET: optionalLongSecret,
-    AI_ANTHROPIC_ROLLBACK_ENABLED: z.enum(['true', 'false']).default('false'),
     ANTHROPIC_API_KEY: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.string().min(20).optional(),
     ),
-    ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-6'),
+    // Um modelo por classe de carga. Só entram modelos com preço revisado em
+    // `core-ai/common/ai-cost.ts`; trocar a narração do dia para o Haiku é
+    // uma variável, não um deploy de código.
+    ANTHROPIC_DEFAULT_MODEL: z
+      .enum(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
+      .default('claude-opus-5-5'),
+    ANTHROPIC_COMPLEX_MODEL: z
+      .enum(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
+      .default('claude-opus-5-5'),
+    ANTHROPIC_FAST_MODEL: z
+      .enum(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
+      .default('claude-opus-5-5'),
+    // Esforço usado quando a rota não pede um. No Claude o thinking é sempre
+    // ligado; o esforço é o controle de profundidade, latência e custo.
+    ANTHROPIC_DEFAULT_EFFORT: z
+      .enum(['low', 'medium', 'high', 'xhigh', 'max'])
+      .default('medium'),
+    // `default`: numa recusa por política, a própria API refaz o pedido no
+    // modelo recomendado (mesma chamada). `off` desliga o fallback.
+    ANTHROPIC_REFUSAL_FALLBACK: z.enum(['default', 'off']).default('default'),
     // O default do SDK é 10 min / 2 retries. Numa rota HTTP síncrona com laço
     // de tool-use, isso vira uma requisição de dezenas de minutos.
     ANTHROPIC_TIMEOUT_MS: z.coerce
@@ -1991,14 +2011,6 @@ export const envSchema = z
       }
     }
     if (env.AI_PROVIDER === 'anthropic') {
-      if (env.AI_ANTHROPIC_ROLLBACK_ENABLED !== 'true') {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['AI_ANTHROPIC_ROLLBACK_ENABLED'],
-          message:
-            'AI_PROVIDER=anthropic exige rollback explicito em AI_ANTHROPIC_ROLLBACK_ENABLED=true',
-        });
-      }
       if (!env.ANTHROPIC_API_KEY) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

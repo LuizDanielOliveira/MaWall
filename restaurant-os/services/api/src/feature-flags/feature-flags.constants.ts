@@ -1,5 +1,5 @@
 export const TENANT_FEATURE_FLAG_KEYS = [
-  'AI_OPENAI_ENABLED',
+  'AI_LLM_ENABLED',
   'AI_CONVERSATIONS_V2_ENABLED',
   'AI_CONTEXTUAL_DRAWER_ENABLED',
   'INTEGRATION_HUB_V2_ENABLED',
@@ -26,7 +26,7 @@ export const BETA_BLOCKED_TENANT_FEATURE_FLAGS = {
 
 export function disabledFeatureFlags(): EffectiveFeatureFlags {
   return {
-    AI_OPENAI_ENABLED: false,
+    AI_LLM_ENABLED: false,
     AI_CONVERSATIONS_V2_ENABLED: false,
     AI_CONTEXTUAL_DRAWER_ENABLED: false,
     INTEGRATION_HUB_V2_ENABLED: false,
@@ -49,7 +49,7 @@ export function defaultFeatureFlags(ambiente: {
   void ambiente;
 
   return {
-    AI_OPENAI_ENABLED: false,
+    AI_LLM_ENABLED: false,
     AI_CONVERSATIONS_V2_ENABLED: false,
     AI_CONTEXTUAL_DRAWER_ENABLED: false,
     INTEGRATION_HUB_V2_ENABLED: false,

@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 86b042057d81434c52d392582343ff734851966e
-generated_at: 2026-09-29
+baseline_sha: 17796c58151e8250780da48e8c3142d2e3b7825a
+generated_at: 2026-10-07
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 929
+source_snapshot_drift: 1048
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 929 commits atrás de `86b04205`.
+> O snapshot está 1048 commits atrás de `17796c58`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -754,27 +754,35 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   `retention-policy.ts:347-353`) — cabe aceite do dono por escrito ou redação na
   escrita. Estado inalterado.
 
-### `BLK-OPENAI-001` · Contrato, segredo, custo e canary OpenAI
+### `BLK-AI-CLAUDE-001` · Contrato, segredo, custo e canary do Claude
 
-- **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/AI Platform/Privacy/FinOps ·
+- **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Privacy/FinOps ·
   readiness `D2_DISCOVERED`
-- **Destrava:** `AI-PROVIDER-001`, `AI-COST-001`, `AI-EVAL-001`; gates G5/G6.
-- **Ação humana:** aprovar DPA, budget e model allowlist; colocar
-  `OPENAI_API_KEY` no secret store da API.
-- **Evidência que fecha:** preflight sanitizado, sandbox autorizado,
-  custo/latência e canary tenant-scoped sob scope LIVE.
-- **Trabalho independente:** porta/adapter/fake, quota concorrente e eval
-  offline default-off.
+- **Destrava:** `AI_PROVIDER=anthropic` em produção (hoje o preflight recusa
+  provedor de rede e `ANTHROPIC_API_KEY`); gates G5/G6.
+- **Ação humana:** avisar os clientes da troca de suboperador com 15 dias
+  (cláusula 6, `docs/lgpd/suboperadores.md`), aprovar budget
+  (`AI_DAILY_COST_CAP_CENTS`) e modelos, colocar `ANTHROPIC_API_KEY` no secret
+  store da API e registrar a decisão de abrir a parede.
+- **Evidência que fecha:** `ai:claude:smoke` e `ai:claude:eval` verdes com a
+  chave de produção, custo/latência medidos e canary tenant-scoped
+  (`AI_LLM_ENABLED`) sob scope LIVE.
+- **Trabalho independente:** feito em 09/10/2026: adapter Claude (saída
+  estruturada, ferramentas strict, thinking adaptativo, fallback de recusa),
+  preços por modelo, flag neutra por tenant, teste ao vivo e eval com teto de
+  custo.
 
-### `BLK-AI-RETIRE-001` · Retirada controlada do Anthropic
+### `BLK-AI-RETIRE-001` · Retirada controlada da OpenAI
 
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security/Release
-- **Destrava:** `AI-ANTHROPIC-RETIRE-001`; gate G6.
-- **Ação humana:** após janela aprovada, assinar decisão de remoção e nomear
-  observer do rollback por artefato.
-- **Evidência que fecha:** janela sem incidente, rollback por digest ensaiado e
-  aprovação independente.
-- **Trabalho independente:** scan de imports e runbook de rollback.
+- **Destrava:** remoção de `core-ai/providers/openai/*`, das variáveis
+  `OPENAI_*` e da dependência `openai`; gate G6.
+- **Ação humana:** depois de uma janela do Claude em produção sem incidente,
+  assinar a remoção e nomear o observer do rollback por artefato.
+- **Evidência que fecha:** janela sem incidente com o Claude, rollback por
+  digest ensaiado e aprovação independente.
+- **Trabalho independente:** scan de imports e runbook de rollback. Até lá o
+  preflight de produção recusa `AI_PROVIDER=openai` e `OPENAI_API_KEY`.
 
 ### `BLK-HELP-CONTENT-001` · Conteúdo da ajuda sem revisão de domínio
 
@@ -808,7 +816,7 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   `read-only`).
 - **Ação humana:** aprovar AI-01 completo com provedor real e AI-02 — é o que a
   própria trava declara esperar.
-- **Evidência que fecha:** **não definida.** Depende de `BLK-OPENAI-001`: sem
+- **Evidência que fecha:** **não definida.** Depende de `BLK-AI-CLAUDE-001`: sem
   provedor real não existe AI-01 completo. `read-only` foi certificado em
   14/08/2026 somente sobre o adapter determinístico
   (`docs/releases/ai01-readonly-certification-2026-08-14.md`).

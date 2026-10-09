@@ -1690,51 +1690,54 @@
             ]
           },
           {
-            "id": "BLK-OPENAI-001",
-            "title": "Contrato, segredo, custo e canary OpenAI",
+            "id": "BLK-AI-CLAUDE-001",
+            "title": "Contrato, segredo, custo e canary do Claude",
             "bullets": [
               [
                 "Estado/dono",
-                "`BLOCKED_EXTERNAL_TOKEN` · Owner/AI Platform/Privacy/FinOps · readiness `D2_DISCOVERED`"
+                "`BLOCKED_DECISION` · Owner/AI Platform/Privacy/FinOps · readiness `D2_DISCOVERED`"
               ],
               [
                 "Destrava",
-                "`AI-PROVIDER-001`, `AI-COST-001`, `AI-EVAL-001`; gates G5/G6."
+                "`AI_PROVIDER=anthropic` em produção (hoje o preflight recusa provedor de rede e `ANTHROPIC_API_KEY`); gates G5/G6."
               ],
               [
                 "Ação humana",
-                "aprovar DPA, budget e model allowlist; colocar `OPENAI_API_KEY` no secret store da API."
+                "avisar os clientes da troca de suboperador com 15 dias (cláusula 6, `docs/lgpd/suboperadores.md`), aprovar budget (`AI_DAILY_COST_CAP_CENTS`) e modelos, colocar `ANTHROPIC_API_KEY` no secret store da API e registrar a decisão de abrir a parede."
               ],
               [
                 "Evidência que fecha",
-                "preflight sanitizado, sandbox autorizado, custo/latência e canary tenant-scoped sob scope LIVE."
+                "`ai:claude:smoke` e `ai:claude:eval` verdes com a chave de produção, custo/latência medidos e canary tenant-scoped (`AI_LLM_ENABLED`) sob scope LIVE."
               ],
               [
                 "Trabalho independente",
-                "porta/adapter/fake, quota concorrente e eval offline default-off."
+                "feito em 09/10/2026: adapter Claude (saída estruturada, ferramentas strict, thinking adaptativo, fallback de recusa), preços por modelo, flag neutra por tenant, teste ao vivo e eval com teto de custo."
               ]
             ]
           },
           {
             "id": "BLK-AI-RETIRE-001",
-            "title": "Retirada controlada do Anthropic",
+            "title": "Retirada controlada da OpenAI",
             "bullets": [
               [
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Owner/AI Platform/Security/Release"
               ],
-              ["Destrava", "`AI-ANTHROPIC-RETIRE-001`; gate G6."],
+              [
+                "Destrava",
+                "remoção de `core-ai/providers/openai/*`, das variáveis `OPENAI_*` e da dependência `openai`; gate G6."
+              ],
               [
                 "Ação humana",
-                "após janela aprovada, assinar decisão de remoção e nomear observer do rollback por artefato."
+                "depois de uma janela do Claude em produção sem incidente, assinar a remoção e nomear o observer do rollback por artefato."
               ],
               [
                 "Evidência que fecha",
-                "janela sem incidente, rollback por digest ensaiado e aprovação independente."
+                "janela sem incidente com o Claude, rollback por digest ensaiado e aprovação independente."
               ],
               [
                 "Trabalho independente",
-                "scan de imports e runbook de rollback."
+                "scan de imports e runbook de rollback. Até lá o preflight de produção recusa `AI_PROVIDER=openai` e `OPENAI_API_KEY`."
               ]
             ]
           },
@@ -1808,7 +1811,7 @@
               ],
               [
                 "Evidência que fecha",
-                "**não definida.** Depende de `BLK-OPENAI-001`: sem provedor real não existe AI-01 completo. `read-only` foi certificado em 14/08/2026 somente sobre o adapter determinístico (`docs/releases/ai01-readonly-certification-2026-08-14.md`)."
+                "**não definida.** Depende de `BLK-AI-CLAUDE-001`: sem provedor real não existe AI-01 completo. `read-only` foi certificado em 14/08/2026 somente sobre o adapter determinístico (`docs/releases/ai01-readonly-certification-2026-08-14.md`)."
               ],
               [
                 "Estado medido",

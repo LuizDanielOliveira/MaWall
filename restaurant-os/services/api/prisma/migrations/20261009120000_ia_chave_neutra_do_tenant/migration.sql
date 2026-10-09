@@ -1,0 +1,12 @@
+-- IA COM MODELO DE LINGUAGEM: CHAVE NEUTRA DO TENANT (troca para o Claude).
+--
+-- A chave antiga se chamava `AI_OPENAI_ENABLED` e governava so a OpenAI; a
+-- Anthropic passava por fora do interruptor da conta. A chave nova vale para
+-- qualquer provedor de rede.
+--
+-- Valor NOVO, e nao RENAME: a versao N-1 da aplicacao continua lendo a chave
+-- dela e um rollback por artefato nao quebra. Sem backfill de proposito — a
+-- troca de fornecedor muda o suboperador que recebe os dados, entao cada
+-- tenant religa a IA de forma consciente. O valor antigo fica no enum (o
+-- PostgreSQL nao remove valor de enum) e as linhas antigas seguem validas.
+ALTER TYPE "TenantFeatureFlagKey" ADD VALUE IF NOT EXISTS 'AI_LLM_ENABLED';
