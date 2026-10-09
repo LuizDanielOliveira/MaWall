@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 86b042057d81434c52d392582343ff734851966e
-generated_at: 2026-09-29
+baseline_sha: 9f78745a8509e44f0253f593991375b12668b801
+generated_at: 2026-10-09
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 929
+source_snapshot_drift: 1050
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 929 commits atrás de `86b04205`.
+> O snapshot está 1050 commits atrás de `9f78745a`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -86,6 +86,15 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   main anterior à #311 retornou protected=false e as PRs #304/#306/#307 estavam
   sem status checks. O titular autorizou merge; isso não restabelece proteção de
   branch nem equivale a CI verde.
+- **Observação 09/10/2026 (decisão do dono):** Sem GitHub Actions
+  ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)), uma ruleset
+  que exija `Static checks and test suites` e `Portable Semgrep SAST` prenderia
+  todo merge. A ação do dono passa a ser a ruleset `main-sem-actions` descrita
+  em `CONTRIBUTING.md` (PR obrigatório, sem force-push, sem exclusão, sem status
+  check); em repositório privado de conta pessoal ela só é aplicada em plano
+  pago. Até lá, a barreira é o `pre-push` do cliente (`pnpm hooks:install`) e a
+  auditoria `pnpm gate:audit-main`. Não muda o estado deste blocker nem de
+  `PGM-GIT-GOV-001`.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
@@ -184,6 +193,16 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   1.7.12 e shellcheck 0.11.0 no passo de 6.209 bytes de `security.yml`, e
   `ENOTEMPTY` na limpeza da pasta temporária dos testes do desktop, corrigido na
   #370). Não muda o estado: testes locais não substituem os gates oficiais.
+- **Observação 09/10/2026 (decisão do dono):** Esta é a decisão separada que o
+  item "Evidência que fecha" exigia, restrita ao gate de merge: o dono decidiu
+  operar sem GitHub Actions
+  ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)). Para o merge,
+  a evidência deixa de ser um run de `ci.yml`/`security.yml` e passa a ser a
+  atestação local versionada em `docs/releases/evidence/gate/`, conferida por
+  `pnpm gate:verify-attestation`. Não muda o estado deste blocker nem das
+  capabilities que ele trava: a promoção GO continua exigindo executor
+  protegido, OIDC e CodeQL, sem equivalente local, e as lacunas listadas na
+  decisão não viram waiver.
 
 ## B — Operação e infraestrutura
 

@@ -347,6 +347,15 @@ pnpm gate:local
 
 ## Política do branch principal
 
+**Desde 09/10/2026 o projeto funciona sem GitHub Actions** (decisão do dono:
+[`releases/ci-local-decisao-do-dono-2026-10-09.md`](releases/ci-local-decisao-do-dono-2026-10-09.md)).
+O gate de merge passa a ser a atestação local (`pnpm gate:attest`, verificada
+por `pnpm gate:verify-attestation` e guardada pelo `pre-push` de
+`pnpm hooks:install`); o protocolo está em `CONTRIBUTING.md`, na raiz. O texto
+abaixo descreve o CI antigo, que continua versionado como especificação: as
+faixas locais de segurança reproduzem as mesmas imagens, regras e flags, e a
+decisão lista o que ficou sem cobertura.
+
 O workflow `restaurant-os-ci` executa instalação com lockfile imutável, geração
 do Prisma Client, contrato multitenant/operacional, validação da observabilidade,
 lint sem `--fix`, typecheck, build, unitários, provas multiprocesso, integração

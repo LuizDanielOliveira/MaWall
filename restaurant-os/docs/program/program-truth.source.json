@@ -10,7 +10,7 @@
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
-      "GitHub Actions, CodeQL e segurança oficial continuam pendentes por decisão de orçamento. Provas locais não equivalem ao gate oficial nem constituem waiver.",
+      "Em 09/10/2026 o dono decidiu operar sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)): o gate de merge passa a ser a atestação local verificável (`pnpm gate:attest` e `pnpm gate:verify-attestation`). CodeQL, o job integral de banco/broker/E2E, a ronda diária de segurança e o executor GO protegido seguem sem equivalente; a decisão lista essas lacunas, que não constituem waiver.",
       "Executar preflight/verify no SHA final, observar publicação e gerar receipt assinado quando todas as fontes exigidas existirem. Os três ensaios de processo passaram localmente com PostgreSQL/Redis/Kafka isolados, removendo o impedimento técnico da rodada anterior.",
       "Recuperação cloud e RTO/RPO integrais: acesso executável à imagem Railway original e isolamento de saída no Hobby não comprovados. Restore local do backup schema 256 e rollback276→efc→276 passaram. Três backups naturais no schema atual ainda não existem; primeira possibilidade 25/09 se as próximas execuções e a origem automática forem comprovadas.",
       "Frota: nove findings preservados no inventário atual. Cinco SHAs auxiliares têm inputs declarados iguais; isso não dispensa o gate. Redeploy sintético, rollback backup-watchdog e volume retido exigem solução operacional. Escopo das flags produtivas continua separado do inventário de nomes.",
@@ -1056,6 +1056,10 @@
               [
                 "Observação de 22/09/2026",
                 "A resolução acima é histórica. A consulta da main anterior à #311 retornou protected=false e as PRs #304/#306/#307 estavam sem status checks. O titular autorizou merge; isso não restabelece proteção de branch nem equivale a CI verde."
+              ],
+              [
+                "Observação 09/10/2026 (decisão do dono)",
+                "Sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)), uma ruleset que exija `Static checks and test suites` e `Portable Semgrep SAST` prenderia todo merge. A ação do dono passa a ser a ruleset `main-sem-actions` descrita em `CONTRIBUTING.md` (PR obrigatório, sem force-push, sem exclusão, sem status check); em repositório privado de conta pessoal ela só é aplicada em plano pago. Até lá, a barreira é o `pre-push` do cliente (`pnpm hooks:install`) e a auditoria `pnpm gate:audit-main`. Não muda o estado deste blocker nem de `PGM-GIT-GOV-001`."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1146,6 +1150,10 @@
               [
                 "Observação 26/09 (leitura da sessão local)",
                 "Leitura de 26/09 (revisor do item A3, API do GitHub): o commit 6dfcae92 (#365) tem 0 check-runs; nenhum run de `ci.yml` ou `security.yml` com jobs concluídos no SHA. O portão local `pnpm gate:local -- --required` na mesma main fechou 51/53 em Windows em 36,8 min ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)); as duas vermelhas são do ambiente (deadlock do pipe de 4 KiB entre actionlint 1.7.12 e shellcheck 0.11.0 no passo de 6.209 bytes de `security.yml`, e `ENOTEMPTY` na limpeza da pasta temporária dos testes do desktop, corrigido na #370). Não muda o estado: testes locais não substituem os gates oficiais."
+              ],
+              [
+                "Observação 09/10/2026 (decisão do dono)",
+                "Esta é a decisão separada que o item \"Evidência que fecha\" exigia, restrita ao gate de merge: o dono decidiu operar sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)). Para o merge, a evidência deixa de ser um run de `ci.yml`/`security.yml` e passa a ser a atestação local versionada em `docs/releases/evidence/gate/`, conferida por `pnpm gate:verify-attestation`. Não muda o estado deste blocker nem das capabilities que ele trava: a promoção GO continua exigindo executor protegido, OIDC e CodeQL, sem equivalente local, e as lacunas listadas na decisão não viram waiver."
               ]
             ]
           }

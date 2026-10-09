@@ -8,6 +8,11 @@
   },
   "scripts": {
     "gate:local": "node ./scripts/gate-local.mjs",
+    "gate:attest": "node ./scripts/gate-attest.mjs",
+    "gate:verify-attestation": "node ./scripts/gate-verify-attestation.mjs",
+    "gate:audit-main": "node ./scripts/gate-audit-main.mjs",
+    "security:local": "node ./scripts/security-local.mjs",
+    "hooks:install": "node ./scripts/hooks-install.mjs",
     "build:packages": "pnpm -r --filter \"./packages/*\" run build",
     "release:preflight": "node ./scripts/release-preflight.mjs",
     "release:verify": "node ./scripts/release-verify.mjs",
