@@ -71,6 +71,11 @@ manifesto nem nos smokes.
    declara `"true"`; no ambiente, `false` (freio) e `true` são aceitos. O
    piloto do dono continua pendente e o critério de reversão está naquele
    arquivo.
+
+   **`COURIER_LINK` entrou na mesma folga em 09/10/2026**, quando o dono
+   decidiu manter ligado o portal do entregador que já estava `true` nos cinco
+   serviços (`docs/releases/courier-link-decisao-do-dono-2026-10-09.md`). O
+   perfil declara `"true"`; no ambiente, `false` (freio) e `true` são aceitos.
 6. Confirme o pré-requisito N-1 `PUBLIC_STORE_ENABLED=true`; ele é separado
    das flags públicas e precisa coincidir no snapshot, no evidence REL-00 e no
    manifesto REL-01.

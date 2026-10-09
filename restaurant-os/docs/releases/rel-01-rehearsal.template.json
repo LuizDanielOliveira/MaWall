@@ -22,7 +22,7 @@
     "DELIVERY_ENABLED": "true",
     "PUBLIC_COUPON": "true",
     "PUBLIC_ADDRESS_MAP": "true",
-    "COURIER_LINK": "false",
+    "COURIER_LINK": "true",
     "PUBLIC_CUSTOMER_LOGIN": "false",
     "PUBLIC_CUSTOMER_PASSWORD_LOGIN": "false",
     "PUBLIC_TABLE": "false"

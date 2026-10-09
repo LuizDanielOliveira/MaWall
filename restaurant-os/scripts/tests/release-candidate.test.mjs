@@ -1472,10 +1472,13 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
  * publica e o mapa do endereco fizeram a sexta e a setima — o perfil passou a
  * declarar a decisao do dono de 27/08/2026
  * (docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md), com o
- * piloto ainda pendente.
+ * piloto ainda pendente. Ainda em 09/10/2026 o portal do entregador fez a
+ * oitava, pela decisao do dono daquele dia
+ * (docs/releases/courier-link-decisao-do-dono-2026-10-09.md).
  */
 test("mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado", () => {
   assert.deepEqual(Object.keys(BETA_PROFILE_CANARY_REVERSIBLE).sort(), [
+    "COURIER_LINK",
     "IFOOD_ORDERS_ENABLED",
     "PUBLIC_ADDRESS_MAP",
     "PUBLIC_CARD_ONLINE",

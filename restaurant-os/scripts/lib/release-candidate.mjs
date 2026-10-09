@@ -130,6 +130,14 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * está escrito lá; por isso as duas chaves entram aqui com o freio `"false"`,
  * e desligar a entrega na Railway continua não custando evidência.
  *
+ * O PORTAL DO ENTREGADOR (`COURIER_LINK`) ENTROU EM 09/10/2026, por decisão do
+ * dono naquele dia: manter ligado em produção, onde já estava `true` nos cinco
+ * serviços (leitura de 26/09, A6) sem registro nenhum
+ * (`docs/releases/courier-link-decisao-do-dono-2026-10-09.md`). Nunca foi
+ * parede de certificação; o perfil dizia `"false"` só porque ninguém tinha
+ * decidido. Mesmo tratamento das outras: o perfil declara `"true"` e o freio
+ * `"false"` fica aqui, porque desligar o portal precisa continuar barato.
+ *
  * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar cada
  * chave (leia antes de acrescentar mais uma):
  *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
@@ -159,6 +167,7 @@ export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   IFOOD_ORDERS_ENABLED: "false",
   PUBLIC_DELIVERY: "false",
   PUBLIC_ADDRESS_MAP: "false",
+  COURIER_LINK: "false",
 });
 
 /**
@@ -274,10 +283,14 @@ export const BETA_PROFILE = Object.freeze({
   // Mesma decisao e mesma folga da entrega acima (27/08/2026): o mapa so
   // resolve true com PUBLIC_DELIVERY, e o preflight recusa o contrario.
   PUBLIC_ADDRESS_MAP: "true",
-  // O portal do entregador por link (18/09/2026). Nasce desligado no beta:
-  // ligar e decisao do dono (`COURIER_LINK=true` na Railway), nao parede de
-  // certificacao — por isso NAO esta em BETA_BLOCKED_CONDITIONAL_CAPABILITIES.
-  COURIER_LINK: "false",
+  // O portal do entregador por link (18/09/2026). Nao e parede de
+  // certificacao — por isso NAO esta em BETA_BLOCKED_CONDITIONAL_CAPABILITIES —
+  // e ligar e decisao do dono. Ate 09/10/2026 a linha dizia "false" enquanto a
+  // producao rodava `true` nos cinco servicos sem registro; o dono decidiu
+  // manter ligado (docs/releases/courier-link-decisao-do-dono-2026-10-09.md).
+  // Freio "false" em BETA_PROFILE_CANARY_REVERSIBLE. Continua dependente de
+  // DELIVERY_ENABLED no runtime e no preflight.
+  COURIER_LINK: "true",
   // LOJA APP V5 (29/09/2026, D29). As duas nascem desligadas no beta e sao
   // decisao do dono, nao parede de certificacao. O login do cliente, alem da
   // env, exige captcha ativo + canal real (whatsapp|sms) + credencial do cofre

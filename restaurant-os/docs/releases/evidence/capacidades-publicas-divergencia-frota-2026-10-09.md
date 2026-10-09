@@ -71,6 +71,11 @@ serviços (leitura de 26/09) e o perfil diz `false`. Não há decisão registrad
 de ligar o portal do entregador; o manifesto não foi mudado. O dono decide:
 registrar a decisão (e então o perfil vira `true`) ou desligar nos cinco.
 
+**Atualização no mesmo dia:** o dono decidiu manter `COURIER_LINK` ligado
+([decisão de 09/10](../courier-link-decisao-do-dono-2026-10-09.md)); perfil,
+manifesto e template REL-01 passaram a `"true"`, com `false` como freio. O
+parágrafo acima fica como o estado antes da decisão.
+
 ## 4. O que impede a próxima divergência
 
 - `/health/fleet` compara as capacidades **pedidas** (env crua) pelos cinco

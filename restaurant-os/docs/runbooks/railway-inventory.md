@@ -284,10 +284,11 @@ Variables → editar → Deploy): `PUBLIC_ADDRESS_MAP=true` sem
 `PUBLIC_DELIVERY=true` é recusado pelo pré-deploy. Variável trocada sem deploy
 fica no contêiner velho.
 
-`COURIER_LINK` está `true` nos cinco e o perfil beta diz `false`, sem decisão
-registrada de ligar o portal do entregador. Até o dono decidir, não mude: ou
-registra a decisão (o perfil passa a `true`), ou põe `COURIER_LINK=false` nos
-cinco.
+`COURIER_LINK` está `true` nos cinco e assim fica: o dono decidiu em
+09/10/2026 manter o portal do entregador ligado
+(`docs/releases/courier-link-decisao-do-dono-2026-10-09.md`), e o perfil beta
+passou a declarar `"true"`, com `false` como freio. Nenhuma troca na Railway;
+só confira que `DELIVERY_ENABLED=true` também está nos cinco.
 
 Fecha quando, com o release que contém a checagem de frota (`c57769e2` ou
 posterior) publicado, a leitura protegida mostrar a frota coerente:
