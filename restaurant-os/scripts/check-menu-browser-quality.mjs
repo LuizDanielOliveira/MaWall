@@ -2179,6 +2179,31 @@ const MESSAGE_STATES = [
     expectCta: /^Pedir de novo$/,
     forbid: /Pix|prazo de pagamento terminou|A loja não pôde aceitar|R\$ 0,00|Copiar link do pedido|Compartilhar pedido|Guarde este link|Cancelar pedido/,
   },
+  {
+    // "NADA FOI COBRADO" SO QUANDO E VERDADE (N1 da revisao de pagamento da
+    // R5): o ticket PAGO que expira ganha a devolucao, e o corpo do desfecho
+    // dizia "Nada foi cobrado" com o bloco de pagamento, logo abaixo, falando
+    // em devolucao. Agora o corpo aponta para o bloco, em ate 2 linhas.
+    id: "acompanhamento-expirado-pago",
+    owner: true,
+    route: "/p/quality-tracking-token",
+    tracking: { journeyStep: "EXPIRADO", paymentStatus: "REFUND_PENDING", totalCents: 3_200, displayCode: "A12" },
+    ready: "[data-screen='tracking'] .shop-order__ending",
+    expectIn: "[data-screen='tracking'] .shop-order__ending",
+    expect: /^O pedido expirou ?O valor pago volta pela mesma forma\. Veja abaixo\.$/,
+    forbid: /Nada foi cobrado|sem cobrança/i,
+  },
+  {
+    // O mesmo desfecho quando a tela NAO sabe (`PENDING`: o Pix pode ter saido
+    // do banco agora): a frase nao afirma cobranca nenhuma, nem a nega.
+    id: "acompanhamento-recusado-cobranca-incerta",
+    route: "/p/quality-tracking-token",
+    tracking: { journeyStep: "RECUSADO", paymentStatus: "PENDING", totalCents: 3_200, displayCode: "A12" },
+    ready: "[data-screen='tracking'] .shop-order__ending",
+    expectIn: "[data-screen='tracking'] .shop-order__ending",
+    expect: /^A loja não pôde aceitar ?Se houve cobrança, o valor volta\. Veja abaixo\.$/,
+    forbid: /Nada foi cobrado|sem cobrança/i,
+  },
   /*
    * AS TELAS QUE A GALERIA FINAL ACHOU SEM GUARDA (onda R5, achados A1-A5 de
    * 03/10/2026). Nenhum percurso do gate passava por elas, e por isso o gate

@@ -223,3 +223,63 @@ test("a refused card (CARD_REFUSED, R4) titles the ending by the card and drops 
   assert.equal(racing.canCancel, false);
   assert.equal(racing.shareActions, null);
 });
+
+/*
+ * "NADA FOI COBRADO" SO QUANDO E VERDADE (N1 da revisao de pagamento da R5).
+ *
+ * O ticket PAGO que a loja recusa ou que expira ganha a devolucao, e o corpo
+ * do desfecho dizia "Nada foi cobrado" enquanto o bloco de pagamento, logo
+ * abaixo, falava em devolucao. A matriz e a do acompanhamento: cada estado
+ * que `publicPaymentStatus` devolve, nos dois desfechos que diziam isso, pelo
+ * motor de verdade (DoneScreen) desenhado pela tela de verdade (TrackingScreen)
+ * — quem reabriu o link, sem memoria da forma de pagamento.
+ */
+const NOTHING_CHARGED_BODY: Record<string, string> = {
+  RECUSADO: "Nada foi cobrado. Fale com o restaurante para entender.",
+  EXPIRADO: "Nada foi cobrado. Se ainda quiser, faça um novo pedido.",
+};
+const REFUND_BODY = "O valor pago volta pela mesma forma. Veja abaixo.";
+const UNSURE_BODY = "Se houve cobrança, o valor volta. Veja abaixo.";
+const endingCases: Array<[string | null, { body: (step: string) => string; title?: string; note: RegExp | null }]> = [
+  // Sem cobranca online (dinheiro, maquininha): nao ha bloco de pagamento.
+  [null, { body: (step) => NOTHING_CHARGED_BODY[step], note: null }],
+  // Venceu, falhou ou foi cancelada sem `paidAt`: nada capturado.
+  ["EXPIRED", { body: (step) => NOTHING_CHARGED_BODY[step], note: /./ }],
+  // O emissor recusou na hora: o desfecho e do cartao, e diz isso.
+  ["CARD_REFUSED", { body: () => "Nada foi cobrado. Peça de novo com outro cartão.", title: "Cartão recusado", note: null }],
+  // A tela nao sabe: o Pix pode ter saido do banco agora.
+  ["PENDING", { body: () => UNSURE_BODY, note: /se (houve cobrança|você já pagou)/i }],
+  // Dinheiro que entrou — antes da intencao de estorno, voltando, ou devolvido.
+  ["PAID", { body: () => REFUND_BODY, note: /./ }],
+  ["REFUND_PENDING", { body: () => REFUND_BODY, note: /devolução pendente/ }],
+  ["REFUNDED", { body: () => REFUND_BODY, note: /devolvido pela mesma forma/ }],
+];
+for (const journeyStep of ["RECUSADO", "EXPIRADO"]) {
+  for (const [paymentStatus, expected] of endingCases) {
+    test(`the ${journeyStep} ending says "nothing was charged" only when nothing was captured (${paymentStatus})`, async () => {
+      trackReply = { journeyStep, fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null,
+        placedAt: new Date().toISOString(), serverNow: new Date().toISOString(),
+        rejectReason: null, paymentStatus, awaitingPayment: false };
+      const screen = await receipt({ initialStep: null, fulfillment: null, paymentLabel: null });
+      try {
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        const ending = screen.element.querySelector(".shop-order__ending");
+        assert.ok(ending, "the bad ending card is drawn");
+        if (expected.title) assert.equal(ending.querySelector("h2")?.textContent, expected.title);
+        assert.equal(ending.querySelector("h2 + p")?.textContent, expected.body(journeyStep));
+        const note = screen.element.querySelector(".shop-pix[role='note']");
+        if (expected.note) {
+          // O corpo aponta para o bloco ("Veja abaixo"), e o bloco existe.
+          assert.ok(note, "the payment block the body points to is on screen");
+          assert.match(note.textContent ?? "", expected.note);
+        } else {
+          assert.equal(note, null);
+        }
+        if (!["EXPIRED", "CARD_REFUSED", null].includes(paymentStatus)) {
+          // Em lugar NENHUM da tela: nem no corpo, nem no bloco, nem no rodape.
+          assert.doesNotMatch(screen.element.textContent ?? "", /nada foi cobrado|sem cobrança/i);
+        }
+      } finally { await screen.unmount(); trackReply = null; }
+    });
+  }
+}
