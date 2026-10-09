@@ -24,9 +24,11 @@ manifesto nem nos smokes.
    projeto, ambiente e serviço e ter sido capturado entre uma hora antes e o
    instante `startedAt` do ensaio. Estado parcial, captura futura/velha,
    `BUILD_ONLY` ou serviço ausente continua `NO_GO`.
-5. Mantenha `PUBLIC_DELIVERY=false`, integrações de escrita, impersonação e
-   onboarding self-service desligados; preserve `AI_MODE=read-only` e
-   `DELIVERY_ENABLED=true` exatamente como no perfil beta.
+5. Mantenha integrações de escrita, impersonação e onboarding self-service
+   desligados; preserve `AI_MODE=read-only` e `DELIVERY_ENABLED=true`
+   exatamente como no perfil beta. Os valores valem nos **cinco** serviços de
+   backend (API e quatro workers): `/health/fleet` reprova com
+   `capability-drift` quando dois processos pedem capacidades diferentes.
 
    **`PUBLIC_PIX_ONLINE` mudou de lado em 25/08/2026 e este passo dizia o
    contrário.** Ele saiu da parede como canário (o motivo e o critério de
@@ -60,6 +62,15 @@ manifesto nem nos smokes.
    `IFOOD_ENABLED` e `INTEGRATION_WRITES_ENABLED` continuam `false`: ligar
    qualquer uma das duas reprova. Isso NÃO fecha `BLK-IFOOD-001`. Ver
    `docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md`.
+
+   **`PUBLIC_DELIVERY` e `PUBLIC_ADDRESS_MAP` entraram na mesma folga em
+   09/10/2026.** Este passo dizia "mantenha `PUBLIC_DELIVERY=false`", e isso
+   descrevia a parede `DL_01_NOT_CERTIFIED`, que o dono derrubou em 27/08/2026
+   mandando ligar as duas em produção
+   (`docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md`). O perfil
+   declara `"true"`; no ambiente, `false` (freio) e `true` são aceitos. O
+   piloto do dono continua pendente e o critério de reversão está naquele
+   arquivo.
 6. Confirme o pré-requisito N-1 `PUBLIC_STORE_ENABLED=true`; ele é separado
    das flags públicas e precisa coincidir no snapshot, no evidence REL-00 e no
    manifesto REL-01.

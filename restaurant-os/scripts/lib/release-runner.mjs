@@ -130,7 +130,15 @@ export function runCaptured(
       stderr += chunk;
     });
     child.once("error", rejectPromise);
-    child.once("exit", (code) =>
+    // `close`, NUNCA `exit` (09/10/2026). `exit` dispara quando o processo
+    // termina, e os pipes de stdout/stderr podem ainda ter bytes por ler: com
+    // varios `git show` em paralelo (`candidateMigrationFiles`), a promessa
+    // resolvia com o SQL CORTADO e a politica de migrations perdia findings
+    // de forma intermitente — medido: 0, 1, 2 ou 3 findings para a mesma
+    // janela de 18 migrations, 11 arquivos truncados em 10 rodadas. Um gate
+    // que deixa de ver a instrucao por corrida e um gate que falha aberto.
+    // `close` so dispara depois de os streams terminarem.
+    child.once("close", (code) =>
       resolvePromise({ code: code ?? 1, stdout, stderr }),
     );
   });
@@ -157,7 +165,9 @@ export function runCapturedBytes(
       stderr.push(Buffer.from(chunk));
     });
     child.once("error", rejectPromise);
-    child.once("exit", (code) =>
+    // `close` pelo mesmo motivo de `runCaptured`: blob truncado aqui vira hash
+    // de proveniencia errado ou JSON invalido, conforme a sorte.
+    child.once("close", (code) =>
       resolvePromise({
         code: code ?? 1,
         stdout: Buffer.concat(stdout),

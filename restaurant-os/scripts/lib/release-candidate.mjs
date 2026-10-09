@@ -117,6 +117,19 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * evidência continuam pendentes. Decisão, passos e reversão em
  * `docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md`.
  *
+ * DELIVERY PÚBLICO E MAPA DO ENDEREÇO ENTRARAM EM 09/10/2026, e a decisão é de
+ * 27/08/2026: `docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md`
+ * tirou `PUBLIC_DELIVERY` de `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` e mandou,
+ * como passo operacional 1, `PUBLIC_DELIVERY=true` e `PUBLIC_ADDRESS_MAP=true`
+ * na produção. O perfil nunca acompanhou: continuou `"false"` com o motivo da
+ * parede que já tinha caído, e a leitura de 26/09/2026
+ * (`docs/releases/evidence/owner-reports-2026-09-26-sessao-local.md`, A6)
+ * achou a API em `true` — o valor decidido — contra o manifesto. O perfil
+ * passa a declarar a decisão registrada. É CANÁRIO, não certificado: o piloto
+ * do dono (critério 1 daquele arquivo) segue pendente e o critério de reversão
+ * está escrito lá; por isso as duas chaves entram aqui com o freio `"false"`,
+ * e desligar a entrega na Railway continua não custando evidência.
+ *
  * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar cada
  * chave (leia antes de acrescentar mais uma):
  *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
@@ -144,6 +157,8 @@ export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   PUBLIC_VOUCHER_ON_DELIVERY: "false",
   PUBLIC_COUPON: "false",
   IFOOD_ORDERS_ENABLED: "false",
+  PUBLIC_DELIVERY: "false",
+  PUBLIC_ADDRESS_MAP: "false",
 });
 
 /**
@@ -181,7 +196,16 @@ export function flagsAcceptedAgainst(observed, declared) {
 export const BETA_PROFILE = Object.freeze({
   PUBLIC_STOREFRONT: "true",
   PUBLIC_PICKUP: "true",
-  PUBLIC_DELIVERY: "false",
+  // DELIVERY PUBLICO (decisao do dono de 27/08/2026, perfil alinhado em
+  // 09/10/2026). Ate esta data a linha dizia "false" — era CONSEQUENCIA da
+  // parede `DL_01_NOT_CERTIFIED`, que saiu do catalogo em 27/08 por decisao
+  // registrada em docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md
+  // ("Env de producao: PUBLIC_DELIVERY=true, PUBLIC_ADDRESS_MAP=true"). O
+  // perfil passa a declarar a decisao; o freio "false" esta em
+  // BETA_PROFILE_CANARY_REVERSIBLE porque o piloto do dono ainda nao fechou.
+  // Continua valendo a cascata do runtime: so resolve true com
+  // PUBLIC_STOREFRONT e DELIVERY_ENABLED, e cada filial liga a entrega dela.
+  PUBLIC_DELIVERY: "true",
   // CANARIO DO PIX (25/08/2026). Esta linha nao e so uma expectativa de
   // manifesto: `release-rehearsal.mjs` compara RELEASE_FEATURE_FLAGS do
   // ambiente REAL contra este perfil, entao virar "true" aqui OBRIGA a variavel
@@ -247,7 +271,9 @@ export const BETA_PROFILE = Object.freeze({
   DELIVERY_ENABLED: "true",
   // Mesmo motivo e mesma folga do vale acima (tarefa 22, 24/09/2026).
   PUBLIC_COUPON: "true",
-  PUBLIC_ADDRESS_MAP: "false",
+  // Mesma decisao e mesma folga da entrega acima (27/08/2026): o mapa so
+  // resolve true com PUBLIC_DELIVERY, e o preflight recusa o contrario.
+  PUBLIC_ADDRESS_MAP: "true",
   // O portal do entregador por link (18/09/2026). Nasce desligado no beta:
   // ligar e decisao do dono (`COURIER_LINK=true` na Railway), nao parede de
   // certificacao — por isso NAO esta em BETA_BLOCKED_CONDITIONAL_CAPABILITIES.
@@ -1853,6 +1879,50 @@ export function exactRailwayInventoryBytesProblems({
 }
 
 /**
+ * Os codigos de bloqueio que o estado observado IMPOE ao manifesto — a mesma
+ * derivacao que `candidateInventoryBindingProblems` confere contra
+ * `promotion.blockerCodes`. Exportada para que religar o manifesto a um
+ * inventario novo (`release-manifest.mjs inventory-binding`) use a regra do
+ * gate, e nao uma copia dela.
+ */
+export function derivedPromotionBlockerCodes({
+  manifest,
+  inventory,
+  sandboxProfile,
+  candidateSha = null,
+}) {
+  const derivedBlockers = new Set([
+    "PROGRAM_GATES_INCONCLUSIVE",
+    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+  ]);
+  if ((sandboxProfile?.blockingAdapters ?? []).length > 0) {
+    derivedBlockers.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
+  }
+  if (inventory?.state === "AUTHENTICATED_PARTIAL") {
+    derivedBlockers.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
+  }
+  for (const service of RELEASE_SERVICES) {
+    const observed = inventory?.services?.[service];
+    const rollback = manifest?.services?.[service]?.rollback;
+    if (rollback?.strategy === "RETAIN") continue;
+    if (observed?.observationState === "ABSENT") {
+      derivedBlockers.add("REQUIRED_SERVICE_ABSENT");
+    }
+    if (
+      railwayRollbackTargetProblems({
+        inventory,
+        service,
+        targetRef: rollback?.targetRef,
+        candidateSha,
+      }).length > 0
+    ) {
+      derivedBlockers.add("ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE");
+    }
+  }
+  return [...derivedBlockers].sort();
+}
+
+/**
  * Prende candidato, bytes do inventario e perfil full-capability sem confundir
  * integridade local com elegibilidade de promocao. Estados bloqueados sao
  * aceitos somente quando aparecem nominalmente em promotion.blockerCodes.
@@ -1921,46 +1991,26 @@ export function candidateInventoryBindingProblems({
     }
   }
 
-  const derivedBlockers = new Set([
-    "PROGRAM_GATES_INCONCLUSIVE",
-    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
-  ]);
-  if ((sandboxProfile?.blockingAdapters ?? []).length > 0) {
-    derivedBlockers.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
-  }
-  if (inventory?.state === "AUTHENTICATED_PARTIAL") {
-    derivedBlockers.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
-  }
   for (const service of RELEASE_SERVICES) {
     const observed = inventory?.services?.[service];
     const rollback = manifest?.services?.[service]?.rollback;
-    if (rollback?.strategy === "RETAIN") {
-      if (
-        rollback.targetRef !== null ||
-        service !== "redpanda" ||
-        !railwayRetainedServiceIsStable(observed)
-      ) {
-        problems.push(
-          `services.${service}.rollback RETAIN diverge do inventario Railway`,
-        );
-      }
-      continue;
-    }
-    if (observed?.observationState === "ABSENT") {
-      derivedBlockers.add("REQUIRED_SERVICE_ABSENT");
-    }
     if (
-      railwayRollbackTargetProblems({
-        inventory,
-        service,
-        targetRef: rollback?.targetRef,
-        candidateSha,
-      }).length > 0
+      rollback?.strategy === "RETAIN" &&
+      (rollback.targetRef !== null ||
+        service !== "redpanda" ||
+        !railwayRetainedServiceIsStable(observed))
     ) {
-      derivedBlockers.add("ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE");
+      problems.push(
+        `services.${service}.rollback RETAIN diverge do inventario Railway`,
+      );
     }
   }
-  const expected = [...derivedBlockers].sort();
+  const expected = derivedPromotionBlockerCodes({
+    manifest,
+    inventory,
+    sandboxProfile,
+    candidateSha,
+  });
   const declared = Array.isArray(manifest?.promotion?.blockerCodes)
     ? manifest.promotion.blockerCodes
     : [];

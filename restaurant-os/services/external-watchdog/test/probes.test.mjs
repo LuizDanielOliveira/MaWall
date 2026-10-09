@@ -707,6 +707,11 @@ test("cada estado que a API publica vira o texto dele", async () => {
     ["config-drift", "api", /cópias com configurações diferentes/u],
     ["commit-drift", "*", /o conjunto das peças roda versões diferentes/u],
     ["schema-drift", "*", /o conjunto das peças discorda sobre a versão do banco/u],
+    [
+      "capability-drift",
+      "*",
+      /o conjunto das peças discorda sobre quais recursos estão ligados/u,
+    ],
     ["unexpected", "worker-critical", /apareceu fora do esperado/u],
   ]) {
     const { messages } = await fleetThroughChain(

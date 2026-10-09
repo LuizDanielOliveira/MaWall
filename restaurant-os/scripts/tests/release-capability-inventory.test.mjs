@@ -158,3 +158,25 @@ test("a lista de servicos e DERIVADA dos railway.json, nao escrita a mao", async
   assert.equal(code, 1, "servico novo sem declaracao tem de reprovar sozinho");
   assert.match(saida, /worker-novo/);
 });
+
+test("o nome Railway de cada servico do inventario e o mesmo que o coletor autentica", async () => {
+  /*
+   * 09/10/2026: a entrada `api` dizia `"railway": "MaWall"` — e `MaWall` e o
+   * PAINEL (web) na Railway; a API e `intelligent-charm` (inventario
+   * autenticado de 26/09). Este arquivo e a lista de conferencia do dono no
+   * dia de criar uma capacidade nova: com o nome errado, a variavel iria
+   * para o servico estatico e a API reprovaria o pre-deploy. A fonte do nome
+   * e uma so: RAILWAY_RELEASE_SERVICE_DEFINITIONS, a mesma que o coletor usa
+   * para achar o servico pelo `configFile`.
+   */
+  const { RAILWAY_RELEASE_SERVICE_DEFINITIONS } =
+    await import("../lib/railway-inventory.mjs");
+  const inventario = JSON.parse(await readFile(join(raiz, INVENTARIO), "utf8"));
+  for (const [servico, dados] of Object.entries(inventario.servicos)) {
+    assert.equal(
+      dados.railway,
+      RAILWAY_RELEASE_SERVICE_DEFINITIONS[servico]?.railwayName,
+      `${servico}: nome Railway diverge do coletor`,
+    );
+  }
+});
