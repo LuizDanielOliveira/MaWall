@@ -1,0 +1,200 @@
+{
+  "d1440c20 | g60 (encoder hoje)": {
+    "iframes_18s": 9,
+    "I_mean": 129781,
+    "I_all": [
+      78436,
+      193727,
+      98942,
+      148020
+    ],
+    "PB_mean_encaixe": 4148,
+    "PB_mean_giro_pico": 6438,
+    "mb_18s_teto": 4.283,
+    "mb_18s_meio": 3.827,
+    "target_mb": 3.2,
+    "pump": {
+      "encaixe": {
+        "floor_dY_median": 0.182,
+        "floor_dY_max": 1.317,
+        "max_at_frame_index": 60
+      },
+      "giro_pico": {
+        "floor_dY_median": 0.671,
+        "floor_dY_max": 1.593,
+        "max_at_frame_index": 88
+      }
+    }
+  },
+  "d1440c20 | g180": {
+    "iframes_18s": 3,
+    "I_mean": 88689,
+    "I_all": [
+      78436,
+      98942
+    ],
+    "PB_mean_encaixe": 4425,
+    "PB_mean_giro_pico": 6675,
+    "mb_18s_teto": 3.549,
+    "mb_18s_meio": 3.096,
+    "target_mb": 3.2,
+    "pump": {
+      "encaixe": {
+        "floor_dY_median": 0.182,
+        "floor_dY_max": 0.409,
+        "max_at_frame_index": 3
+      },
+      "giro_pico": {
+        "floor_dY_median": 0.668,
+        "floor_dY_max": 1.523,
+        "max_at_frame_index": 88
+      }
+    }
+  },
+  "d1440c20 | g540 (1 quadro-chave por volta)": {
+    "iframes_18s": 1,
+    "I_mean": 88690,
+    "I_all": [
+      78437,
+      98943
+    ],
+    "PB_mean_encaixe": 4425,
+    "PB_mean_giro_pico": 6675,
+    "mb_18s_teto": 3.383,
+    "mb_18s_meio": 2.929,
+    "target_mb": 3.2,
+    "pump": {
+      "encaixe": {
+        "floor_dY_median": 0.182,
+        "floor_dY_max": 0.409,
+        "max_at_frame_index": 3
+      },
+      "giro_pico": {
+        "floor_dY_median": 0.668,
+        "floor_dY_max": 1.523,
+        "max_at_frame_index": 88
+      }
+    }
+  },
+  "d1440c22 | g60 (encoder hoje)": {
+    "iframes_18s": 9,
+    "I_mean": 86255,
+    "I_all": [
+      47201,
+      131968,
+      62253,
+      103601
+    ],
+    "PB_mean_encaixe": 2575,
+    "PB_mean_giro_pico": 4584,
+    "mb_18s_teto": 2.944,
+    "mb_18s_meio": 2.544,
+    "target_mb": 3.2,
+    "pump": {
+      "encaixe": {
+        "floor_dY_median": 0.123,
+        "floor_dY_max": 1.386,
+        "max_at_frame_index": 60
+      },
+      "giro_pico": {
+        "floor_dY_median": 0.648,
+        "floor_dY_max": 1.557,
+        "max_at_frame_index": 87
+      }
+    }
+  },
+  "d1440c22 | g180": {
+    "iframes_18s": 3,
+    "I_mean": 54727,
+    "I_all": [
+      47201,
+      62253
+    ],
+    "PB_mean_encaixe": 2697,
+    "PB_mean_giro_pico": 4675,
+    "mb_18s_teto": 2.409,
+    "mb_18s_meio": 2.011,
+    "target_mb": 3.2,
+    "pump": {
+      "encaixe": {
+        "floor_dY_median": 0.122,
+        "floor_dY_max": 0.407,
+        "max_at_frame_index": 1
+      },
+      "giro_pico": {
+        "floor_dY_median": 0.647,
+        "floor_dY_max": 1.531,
+        "max_at_frame_index": 88
+      }
+    }
+  },
+  "d1440c22 | g540 (1 quadro-chave por volta)": {
+    "iframes_18s": 1,
+    "I_mean": 54728,
+    "I_all": [
+      47202,
+      62254
+    ],
+    "PB_mean_encaixe": 2697,
+    "PB_mean_giro_pico": 4675,
+    "mb_18s_teto": 2.308,
+    "mb_18s_meio": 1.909,
+    "target_mb": 3.2,
+    "pump": {
+      "encaixe": {
+        "floor_dY_median": 0.122,
+        "floor_dY_max": 0.407,
+        "max_at_frame_index": 1
+      },
+      "giro_pico": {
+        "floor_dY_median": 0.647,
+        "floor_dY_max": 1.531,
+        "max_at_frame_index": 88
+      }
+    }
+  },
+  "m720c22 | g60 (encoder hoje)": {
+    "iframes_18s": 9,
+    "I_mean": 13613,
+    "I_all": [
+      10459,
+      16166,
+      12130,
+      15700
+    ],
+    "PB_mean_encaixe": 381,
+    "PB_mean_giro_pico": 1080,
+    "mb_18s_teto": 0.603,
+    "mb_18s_meio": 0.464,
+    "target_mb": 0.8,
+    "pump": {}
+  },
+  "m720c22 | g180": {
+    "iframes_18s": 3,
+    "I_mean": 11294,
+    "I_all": [
+      10459,
+      12130
+    ],
+    "PB_mean_encaixe": 377,
+    "PB_mean_giro_pico": 1104,
+    "mb_18s_teto": 0.53,
+    "mb_18s_meio": 0.383,
+    "target_mb": 0.8,
+    "pump": {}
+  },
+  "m720c22 | g540 (1 quadro-chave por volta)": {
+    "iframes_18s": 1,
+    "I_mean": 11295,
+    "I_all": [
+      10460,
+      12131
+    ],
+    "PB_mean_encaixe": 377,
+    "PB_mean_giro_pico": 1104,
+    "mb_18s_teto": 0.509,
+    "mb_18s_meio": 0.362,
+    "target_mb": 0.8,
+    "pump": {}
+  }
+}

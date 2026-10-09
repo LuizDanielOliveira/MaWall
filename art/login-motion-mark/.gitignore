@@ -1,0 +1,5 @@
+*.blend
+*.blend1
+.gpu.lock
+render/
+animatic/

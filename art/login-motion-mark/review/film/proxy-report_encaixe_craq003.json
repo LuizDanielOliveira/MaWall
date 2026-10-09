@@ -1,0 +1,172 @@
+{
+  "frames_dir": "render/film/frames_craq003",
+  "window": [
+    470,
+    539
+  ],
+  "window_seconds": 2.3333333333333335,
+  "source_size": [
+    1920,
+    1920
+  ],
+  "extrapolation": "bytes x 7.7 (540/70); janela = pico do giro -> teto",
+  "x264_params_extra": null,
+  "encoder_flags": "slow, Main, CRF, level 4.0/3.1, -g 60, -keyint_min 30, yuv420p, BT.709 tv, faststart",
+  "targets": {
+    "desktop_18s": 3200000,
+    "mobile_18s": 800000
+  },
+  "source_flicker_calm_crop": {
+    "mean_abs_dY": 0.0941,
+    "mean_Y": 22.69,
+    "box": [
+      0.04,
+      0.06,
+      0.3,
+      0.28
+    ]
+  },
+  "calibration": null,
+  "variants": [
+    {
+      "variant": "d1440c20",
+      "kind": "desktop",
+      "size": [
+        1440,
+        1440
+      ],
+      "crf": 20,
+      "level": "4.0",
+      "bytes_window": 575462,
+      "seconds_window": 2.3333333333333335,
+      "bytes_18s_extrapolated": 4439278,
+      "mb_18s": 4.439,
+      "target_bytes": 3200000,
+      "within_target": false,
+      "ssim": 0.989033,
+      "ssim_ok": true,
+      "decoded_frames": 70,
+      "decode_ok": true,
+      "kbps": 1973.0,
+      "gop": {
+        "iframes_in_window": 2,
+        "iframe_bytes": [
+          82346,
+          190680
+        ],
+        "pb_mean_bytes": 4422,
+        "pb_max_bytes": 16753,
+        "iframes_18s": 9,
+        "bytes_18s_gop_aware": 3576793,
+        "iframe_share_window": 0.476
+      },
+      "mb_18s_gop_aware": 3.577,
+      "within_target_gop_aware": false,
+      "flicker_calm_crop": {
+        "mean_abs_dY": 0.0208,
+        "mean_Y": 22.43
+      },
+      "banding_luma_dark": {
+        "mean_abs_dY": 0.712,
+        "p99_abs_dY": 3.0,
+        "unique_levels_src_dark": 36,
+        "unique_levels_dec_dark": 46
+      },
+      "banding_note": "luma Y: esquerda fonte (cadeia do encoder), direita decodificado; (Y-24)x7"
+    },
+    {
+      "variant": "d1440c22",
+      "kind": "desktop",
+      "size": [
+        1440,
+        1440
+      ],
+      "crf": 22,
+      "level": "4.0",
+      "bytes_window": 364312,
+      "seconds_window": 2.3333333333333335,
+      "bytes_18s_extrapolated": 2810407,
+      "mb_18s": 2.81,
+      "target_bytes": 3200000,
+      "within_target": true,
+      "ssim": 0.987304,
+      "ssim_ok": true,
+      "decoded_frames": 70,
+      "decode_ok": true,
+      "kbps": 1249.1,
+      "gop": {
+        "iframes_in_window": 2,
+        "iframe_bytes": [
+          50361,
+          130096
+        ],
+        "pb_mean_bytes": 2678,
+        "pb_max_bytes": 9241,
+        "iframes_18s": 9,
+        "bytes_18s_gop_aware": 2234254,
+        "iframe_share_window": 0.498
+      },
+      "mb_18s_gop_aware": 2.234,
+      "within_target_gop_aware": true,
+      "flicker_calm_crop": {
+        "mean_abs_dY": 0.0077,
+        "mean_Y": 22.4
+      }
+    },
+    {
+      "variant": "m720c22",
+      "kind": "mobile",
+      "size": [
+        720,
+        480
+      ],
+      "crf": 22,
+      "level": "3.1",
+      "bytes_window": 55126,
+      "seconds_window": 2.3333333333333335,
+      "bytes_18s_extrapolated": 425258,
+      "mb_18s": 0.425,
+      "target_bytes": 800000,
+      "within_target": true,
+      "ssim": 0.989369,
+      "ssim_ok": true,
+      "decoded_frames": 70,
+      "decode_ok": true,
+      "kbps": 189.0,
+      "gop": {
+        "iframes_in_window": 2,
+        "iframe_bytes": [
+          10847,
+          16344
+        ],
+        "pb_mean_bytes": 385,
+        "pb_max_bytes": 1840,
+        "iframes_18s": 9,
+        "bytes_18s_gop_aware": 327013,
+        "iframe_share_window": 0.509
+      },
+      "mb_18s_gop_aware": 0.327,
+      "within_target_gop_aware": true,
+      "crop_y_h": [
+        320,
+        1280
+      ]
+    }
+  ],
+  "summary": {
+    "desktop_1440_crf20": {
+      "mb_18s_upper": 4.439,
+      "ok_upper": false,
+      "mb_18s_gop_aware": 3.577,
+      "mb_18s_calibrated": null,
+      "ok_calibrated": null
+    },
+    "mobile_crf22": {
+      "mb_18s_upper": 0.425,
+      "ok_upper": true,
+      "mb_18s_gop_aware": 0.327,
+      "mb_18s_calibrated": null,
+      "ok_calibrated": null
+    }
+  }
+}

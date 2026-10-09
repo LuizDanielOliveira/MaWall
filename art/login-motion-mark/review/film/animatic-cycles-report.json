@@ -1,0 +1,335 @@
+{
+  "blend": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\render\\film\\giro.blend",
+  "blend_sha256": "3bdce927dc3f9840b0a4c93866bc5fc89c1db0987002e439948ba3a9f5b1a06e",
+  "engine": "cycles",
+  "size": 512,
+  "motion_blur": "on",
+  "device": {
+    "backend": "OPTIX",
+    "device": "GPU",
+    "devices": [
+      {
+        "name": "NVIDIA GeForce RTX 3070 Ti",
+        "type": "OPTIX"
+      }
+    ],
+    "cpuFallback": false,
+    "denoiser": "OPENIMAGEDENOISE",
+    "denoiserGPURequested": true,
+    "denoiserGPUSupported": true,
+    "denoiserGPU": true,
+    "denoisingQuality": "HIGH",
+    "denoisingPrefilter": "ACCURATE",
+    "denoisingInputPasses": "RGB_ALBEDO_NORMAL",
+    "attempts": []
+  },
+  "samples": 16,
+  "frames": [
+    1,
+    541
+  ],
+  "count": 541,
+  "rendered_now": 541,
+  "wall_seconds": 561.7,
+  "lock_wait_seconds": 417.1,
+  "seconds_per_frame": {
+    "median": 0.257,
+    "first": 0.895,
+    "max": 0.895,
+    "mean_after_first": 0.258
+  },
+  "mp4": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\animatic\\giro-animatic.mp4",
+  "mp4_bytes": 518139,
+  "seam_mp4": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\animatic\\giro-animatic-seam.mp4",
+  "seam_mp4_bytes": 69020,
+  "contact_sheet": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\animatic\\giro-animatic-contact.png",
+  "seam_sheet": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\animatic\\giro-animatic-seam.png",
+  "brightness": {
+    "rest_frame1": {
+      "mean_L": 0.02155,
+      "pct_L_over_0.6": 0.0889,
+      "pct_over_FFE6D6": 0.0
+    },
+    "max_pct_L_over_0.6": {
+      "frame": 527,
+      "pct": 0.0973
+    },
+    "max_pct_over_FFE6D6": {
+      "frame": 201,
+      "pct": 0.0004,
+      "cap_pct": 0.1
+    },
+    "frames_over_cap_FFE6D6": 0,
+    "max_markbox_mean_L": {
+      "frame": 299,
+      "value": 0.0461,
+      "x_rest": 1.053
+    },
+    "max_markbox_rel_change_per_s": 0.337,
+    "every_15": [
+      [
+        1,
+        0.02155,
+        0.089,
+        0.0,
+        0.0438
+      ],
+      [
+        16,
+        0.02157,
+        0.095,
+        0.0,
+        0.04385
+      ],
+      [
+        31,
+        0.0216,
+        0.091,
+        0.0,
+        0.04396
+      ],
+      [
+        46,
+        0.0216,
+        0.074,
+        0.0,
+        0.04394
+      ],
+      [
+        61,
+        0.02165,
+        0.081,
+        0.0,
+        0.04411
+      ],
+      [
+        76,
+        0.0217,
+        0.087,
+        0.0,
+        0.04424
+      ],
+      [
+        91,
+        0.02176,
+        0.053,
+        0.0,
+        0.04439
+      ],
+      [
+        106,
+        0.02173,
+        0.006,
+        0.0,
+        0.04425
+      ],
+      [
+        121,
+        0.02184,
+        0.002,
+        0.0,
+        0.04455
+      ],
+      [
+        136,
+        0.02197,
+        0.001,
+        0.0,
+        0.04495
+      ],
+      [
+        151,
+        0.02211,
+        0.003,
+        0.0,
+        0.04537
+      ],
+      [
+        166,
+        0.02203,
+        0.003,
+        0.0,
+        0.04505
+      ],
+      [
+        181,
+        0.02172,
+        0.001,
+        0.0,
+        0.04399
+      ],
+      [
+        196,
+        0.02147,
+        0.002,
+        0.0,
+        0.04316
+      ],
+      [
+        211,
+        0.02167,
+        0.008,
+        0.0,
+        0.04381
+      ],
+      [
+        226,
+        0.02166,
+        0.004,
+        0.0,
+        0.04379
+      ],
+      [
+        241,
+        0.02155,
+        0.003,
+        0.0,
+        0.04346
+      ],
+      [
+        256,
+        0.02169,
+        0.0,
+        0.0,
+        0.04394
+      ],
+      [
+        271,
+        0.02201,
+        0.001,
+        0.0,
+        0.04496
+      ],
+      [
+        286,
+        0.02225,
+        0.005,
+        0.0,
+        0.0457
+      ],
+      [
+        301,
+        0.02232,
+        0.004,
+        0.0,
+        0.04591
+      ],
+      [
+        316,
+        0.02214,
+        0.0,
+        0.0,
+        0.04535
+      ],
+      [
+        331,
+        0.02192,
+        0.001,
+        0.0,
+        0.04466
+      ],
+      [
+        346,
+        0.02146,
+        0.005,
+        0.0,
+        0.04319
+      ],
+      [
+        361,
+        0.02147,
+        0.005,
+        0.0,
+        0.04322
+      ],
+      [
+        376,
+        0.02129,
+        0.002,
+        0.0,
+        0.04264
+      ],
+      [
+        391,
+        0.02129,
+        0.001,
+        0.0,
+        0.04265
+      ],
+      [
+        406,
+        0.02149,
+        0.0,
+        0.0,
+        0.04335
+      ],
+      [
+        421,
+        0.02185,
+        0.004,
+        0.0,
+        0.04458
+      ],
+      [
+        436,
+        0.02181,
+        0.006,
+        0.0,
+        0.0445
+      ],
+      [
+        451,
+        0.02179,
+        0.002,
+        0.0,
+        0.04445
+      ],
+      [
+        466,
+        0.0217,
+        0.007,
+        0.0,
+        0.04417
+      ],
+      [
+        481,
+        0.02163,
+        0.006,
+        0.0,
+        0.04398
+      ],
+      [
+        496,
+        0.02161,
+        0.024,
+        0.0,
+        0.04395
+      ],
+      [
+        511,
+        0.02163,
+        0.09,
+        0.0,
+        0.04403
+      ],
+      [
+        526,
+        0.02159,
+        0.095,
+        0.0,
+        0.0439
+      ]
+    ],
+    "columns": [
+      "frame",
+      "mean_L",
+      "pct_L>0.6",
+      "pct>#FFE6D6",
+      "markbox_mean_L"
+    ]
+  },
+  "seam_541_vs_1": {
+    "max": 1,
+    "frac_pixels_differ": 0.02187
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "title": "MaWall · Restaurant OS · login · A Giro (a meia-volta da operacao)",
+  "concept": "A-giro",
+  "delivery_profile": "mark-30fps-18s",
+  "fps": 30,
+  "frames": 540,
+  "endpoint": 541,
+  "duration_seconds": 18.0,
+  "resolution": [
+    1920,
+    1920
+  ],
+  "loop_transform_error": 0.0,
+  "loop_permutation": {
+    "estacao_salao": "estacao_entrega",
+    "estacao_entrega": "estacao_salao",
+    "estacao_cozinha": "estacao_caixa",
+    "estacao_caixa": "estacao_cozinha",
+    "q0": "q2",
+    "q2": "q0",
+    "q1": "q3",
+    "q3": "q1"
+  },
+  "editable_project": "giro.blend",
+  "motion_rois": {
+    "mark": [
+      0.3108,
+      0.2901,
+      0.8493,
+      0.7729
+    ]
+  },
+  "composition_rois": {
+    "brand_top_left": [
+      0.0,
+      0.0,
+      0.4,
+      0.34
+    ],
+    "copy_bottom_left": [
+      0.0,
+      0.77,
+      0.52,
+      1.0
+    ],
+    "control_top_right": [
+      0.86,
+      0.0,
+      1.0,
+      0.16
+    ]
+  },
+  "look_module": "look_A",
+  "look_cfg_overrides": {},
+  "framing": {
+    "name": "film",
+    "dist": 2.277,
+    "shift_x": -0.08,
+    "shift_y": 0.01
+  },
+  "render": {
+    "engine": "CYCLES",
+    "samples": 256,
+    "motion_blur": {
+      "shutter": 0.5,
+      "position": "CENTER"
+    },
+    "denoiser": "OPENIMAGEDENOISE",
+    "seed": 0,
+    "animated_seed": false
+  },
+  "assets": "Geometria, materiais, luz e animacao procedurais; nenhum asset externo."
+}

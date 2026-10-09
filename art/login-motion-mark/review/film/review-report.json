@@ -1,0 +1,1056 @@
+{
+  "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\render\\film\\giro.blend",
+  "sourceSHA256": "a5d2554ba36a7edc554c03d25b1bbcf268b96c27d0e06c3fa572ebafee30bf96",
+  "settings": {
+    "engine": "CYCLES",
+    "res": [
+      768,
+      768,
+      100
+    ],
+    "samples": 64,
+    "adaptive": [
+      true,
+      0.01,
+      0
+    ],
+    "denoise": [
+      true,
+      "OPENIMAGEDENOISE",
+      "gpu",
+      "RGB_ALBEDO_NORMAL",
+      "ACCURATE",
+      "HIGH"
+    ],
+    "seed": [
+      0,
+      false
+    ],
+    "bounces": [
+      12,
+      4,
+      6,
+      8,
+      8
+    ],
+    "clamp": [
+      0.0,
+      10.0
+    ],
+    "filter": 1.5,
+    "light_tree": true,
+    "blur_glossy": 0.5,
+    "motion_blur": [
+      true,
+      0.5,
+      "CENTER"
+    ],
+    "view": [
+      "Standard",
+      "None",
+      0.0,
+      "sRGB"
+    ],
+    "dither": 1.0,
+    "image": [
+      "PNG",
+      "RGB",
+      "8",
+      15
+    ],
+    "compositor": "70df68f3ce3d0932e4ac56b6a1b394455d2791c3ea3bce8d805aaf8f06f79789"
+  },
+  "device": {
+    "backend": "OPTIX",
+    "device": "GPU",
+    "devices": [
+      {
+        "name": "NVIDIA GeForce RTX 3070 Ti",
+        "type": "OPTIX"
+      }
+    ],
+    "cpuFallback": false,
+    "denoiser": "OPENIMAGEDENOISE",
+    "denoiserGPURequested": true,
+    "denoiserGPUSupported": true,
+    "denoiserGPU": true,
+    "denoisingQuality": "HIGH",
+    "denoisingPrefilter": "ACCURATE",
+    "denoisingInputPasses": "RGB_ALBEDO_NORMAL",
+    "attempts": []
+  },
+  "session": {
+    "startedAt": "2026-10-09T01:00:24+00:00",
+    "frames": "1,181",
+    "rendered": [
+      {
+        "frame": 1,
+        "seconds": 2.029
+      },
+      {
+        "frame": 181,
+        "seconds": 1.634
+      }
+    ],
+    "skipped": 0,
+    "denoise": "gpu",
+    "settingsHash": "c391b7a9cd556ac2da05153592b0cbd129ad4a789ceb80d0830d5ff0d6432feb",
+    "device": "OPTIX",
+    "pid": 43104,
+    "endedAt": "2026-10-09T01:00:37+00:00",
+    "renderSeconds": 12.34,
+    "lockWaitSeconds": 0.0,
+    "secondsPerFrame": {
+      "median": 1.831,
+      "mean": 1.831,
+      "first": 2.029,
+      "max": 2.029,
+      "median_after_first": 1.634
+    }
+  },
+  "frames": {
+    "1": {
+      "seconds": 2.029,
+      "measure": {
+        "ruler": "medir_A_v3",
+        "result": {
+          "file": "frame-0001.png",
+          "res": [
+            768,
+            768
+          ],
+          "frame": 1,
+          "dot": "a",
+          "L": {
+            "top_tl": {
+              "n": 5470,
+              "p05": 0.1512,
+              "p50": 0.2352,
+              "p95": 0.6025,
+              "mean": 0.328,
+              "p95_p05": 3.98
+            },
+            "top_tr": {
+              "n": 6100,
+              "p05": 0.1042,
+              "p50": 0.1153,
+              "p95": 0.1242,
+              "mean": 0.115,
+              "p95_p05": 1.19
+            },
+            "top_br": {
+              "n": 6350,
+              "p05": 0.1521,
+              "p50": 0.2046,
+              "p95": 0.5991,
+              "mean": 0.3085,
+              "p95_p05": 3.94
+            },
+            "top_bl": {
+              "n": 6934,
+              "p05": 0.0626,
+              "p50": 0.0736,
+              "p95": 0.084,
+              "mean": 0.0736,
+              "p95_p05": 1.34
+            },
+            "top_glazed": {
+              "n": 11820,
+              "p05": 0.1518,
+              "p50": 0.2127,
+              "p95": 0.6021,
+              "mean": 0.3175,
+              "p95_p05": 3.97
+            },
+            "top_raw": {
+              "n": 13034,
+              "p05": 0.0649,
+              "p50": 0.0837,
+              "p95": 0.1216,
+              "mean": 0.093,
+              "p95_p05": 1.87
+            },
+            "chamfer_glazed": {
+              "n": 1090,
+              "p05": 0.0881,
+              "p50": 0.3618,
+              "p95": 0.5383,
+              "mean": 0.3413,
+              "p95_p05": 6.11
+            },
+            "front_glazed": {
+              "n": 1321,
+              "p05": 0.0328,
+              "p50": 0.0863,
+              "p95": 0.1401,
+              "mean": 0.0873,
+              "p95_p05": 4.27
+            },
+            "front_raw": {
+              "n": 1332,
+              "p05": 0.0318,
+              "p50": 0.0563,
+              "p95": 0.0634,
+              "mean": 0.0515,
+              "p95_p05": 1.99
+            },
+            "inner": {
+              "n": 1258,
+              "p05": 0.0278,
+              "p50": 0.0519,
+              "p95": 0.1845,
+              "mean": 0.0673,
+              "p95_p05": 6.65
+            },
+            "dot": {
+              "n": 5680,
+              "p05": 0.0063,
+              "p50": 0.0479,
+              "p95": 0.4677,
+              "mean": 0.1004,
+              "p95_p05": 74.5
+            },
+            "dot_top": {
+              "n": 3343,
+              "p05": 0.0239,
+              "p50": 0.0731,
+              "p95": 0.447,
+              "mean": 0.1154,
+              "p95_p05": 18.68
+            },
+            "ring": {
+              "n": 3961,
+              "p05": 0.0063,
+              "p50": 0.0666,
+              "p95": 0.2102,
+              "mean": 0.0785,
+              "p95_p05": 33.27
+            },
+            "floor": {
+              "n": 546221,
+              "p05": 0.007,
+              "p50": 0.0126,
+              "p95": 0.0222,
+              "mean": 0.0133,
+              "p95_p05": 3.15
+            },
+            "mark_obj": {
+              "n": 39642,
+              "p05": 0.026,
+              "p50": 0.1152,
+              "p95": 0.5629,
+              "mean": 0.172,
+              "p95_p05": 21.64
+            }
+          },
+          "brand": {
+            "px_pct": 5.55,
+            "sat_mean": 0.685,
+            "median": "#885037",
+            "p998": "#E79874",
+            "p998_L": 0.407,
+            "p98_p02": 6.17,
+            "obj_p98_p02": 67.54,
+            "obj_p998_L": 0.667,
+            "obj_sat_mean": 0.607,
+            "obj_sat_gt085_pct": 7.36,
+            "brand_sat_gt085_pct": 10.49
+          },
+          "frame_L06_pct": 0.137,
+          "frame_L06_outside_center_pct": 0.0,
+          "frame_over_FFE6D6_pct": 0.0,
+          "px_at_255": 0,
+          "dot_vs_glazed_EV": -1.54,
+          "band": {
+            "top_tl": {
+              "frac_L040": 0.389,
+              "peak_p995": 0.614
+            },
+            "top_br": {
+              "frac_L040": 0.32,
+              "peak_p995": 0.611
+            },
+            "dot_top_frac_L030": 0.101,
+            "collinear_angle_deg": 2.0,
+            "dot_offset_px": 2.0,
+            "band_dir_deg": 44.4
+          },
+          "raw_top_median": "#7D422D",
+          "raw_top_hue_sat": [
+            15.8,
+            0.64
+          ],
+          "anchor_tl": {
+            "hex": "#C44120",
+            "dE76": 3.18,
+            "sat": 0.837,
+            "frac_in_band": 0.249
+          },
+          "chamfer_glazed": {
+            "p995": 0.618,
+            "p99": 0.603,
+            "frac_L055": 0.0404
+          },
+          "front_glazed_p05": 0.0328,
+          "bg_hf_std": {
+            "esquerda": 0.582,
+            "direita": 0.388,
+            "fundo_todo": 0.534
+          },
+          "left_levels": {
+            "x<0.30_ge0.1pct": 12,
+            "all": 14,
+            "range": [
+              18,
+              31
+            ]
+          },
+          "below_floor_pct": 0.007,
+          "at_floor_pct": 0.18,
+          "floor_p995": 0.0254,
+          "support": {
+            "bronze": 0.0565,
+            "osso": 0.0079
+          },
+          "mark_box": {
+            "x": [
+              0.3997,
+              0.7591
+            ],
+            "y": [
+              0.3581,
+              0.6862
+            ]
+          },
+          "corner_tl": "#18130E",
+          "corner_bl": "#19130E",
+          "corner_tr": "#291F18",
+          "corner_br": "#261D16",
+          "left_mid": "#1C150F",
+          "calm": {
+            "sup_esq": {
+              "p999_L": 0.0142,
+              "max_hex": "#292018"
+            },
+            "inf_esq": {
+              "p999_L": 0.0151,
+              "max_hex": "#2A2018"
+            },
+            "sup_dir": {
+              "p999_L": 0.0183,
+              "max_hex": "#2E241B"
+            }
+          },
+          "blue_px": 0,
+          "checks": [
+            {
+              "id": "P0-1a",
+              "desc": "ponto: L>0,6 em <= 0,02 % do quadro",
+              "value": 0.0192,
+              "target": "<= 0,02 %",
+              "ok": true
+            },
+            {
+              "id": "P0-1b",
+              "desc": "mediana do ponto <= 0,75 x a do topo esmaltado",
+              "value": 0.344,
+              "target": "<= 0,75",
+              "ok": true
+            },
+            {
+              "id": "P0-2-sup-esq",
+              "desc": "faixa no sup-esq: 25-40 % da face, pico L 0,40-0,62",
+              "value": [
+                0.389,
+                0.614
+              ],
+              "target": "0,25-0,40 / 0,40-0,62",
+              "ok": true
+            },
+            {
+              "id": "P0-2-inf-dir",
+              "desc": "faixa no inf-dir: 25-40 % da face, pico L 0,40-0,62",
+              "value": [
+                0.32,
+                0.611
+              ],
+              "target": "0,25-0,40 / 0,40-0,62",
+              "ok": true
+            },
+            {
+              "id": "P0-2c",
+              "desc": "faixa continua nas 3 pecas da diagonal (centroides colineares <= 20 graus, passa no ponto)",
+              "value": [
+                2.0,
+                0.101
+              ],
+              "target": "<= 20 graus / >= 5 %",
+              "ok": true
+            },
+            {
+              "id": "P0-2d",
+              "desc": "topo do sup-esq p95/p05 >= 2,5",
+              "value": 3.98,
+              "target": ">= 2,5",
+              "ok": true
+            },
+            {
+              "id": "P0-3a",
+              "desc": "L(topo inf-esq)/L(topo sup-dir) >= 0,6",
+              "value": 0.638,
+              "target": ">= 0,6",
+              "ok": true
+            },
+            {
+              "id": "P0-3b",
+              "desc": "topo do inf-esq L p50 >= 0,06",
+              "value": 0.0736,
+              "target": ">= 0,06",
+              "ok": true
+            },
+            {
+              "id": "P0-3c",
+              "desc": "topo cru p95/p05 >= 1,6",
+              "value": 1.87,
+              "target": ">= 1,6",
+              "ok": true
+            },
+            {
+              "id": "P0-3d",
+              "desc": "topo cru matiz 13-16 graus e saturacao 0,60-0,68",
+              "value": [
+                15.8,
+                0.64
+              ],
+              "target": "13-16 / 0,60-0,68",
+              "ok": true
+            },
+            {
+              "id": "P0-3e",
+              "desc": "esmaltados a +-0,5 EV um do outro",
+              "value": 0.2,
+              "target": "|EV| <= 0,5",
+              "ok": true
+            },
+            {
+              "id": "P0-4a",
+              "desc": "< 2 % dos pixels da marca com saturacao > 0,85 (objeto; regua entre parenteses)",
+              "value": [
+                7.36,
+                10.49
+              ],
+              "target": "< 2 %",
+              "ok": false
+            },
+            {
+              "id": "P0-4b",
+              "desc": "faces internas L <= 0,12 (p50; p95 no recibo)",
+              "value": [
+                0.0519,
+                0.1845
+              ],
+              "target": "<= 0,12",
+              "ok": true
+            },
+            {
+              "id": "P0-4c",
+              "desc": "saturacao media da marca 0,68-0,75 (regua)",
+              "value": 0.685,
+              "target": "0,68-0,75",
+              "ok": true
+            },
+            {
+              "id": "P0-4d",
+              "desc": "ancora do sup-esq (terco iluminado, fora da faixa) dE76 <= 4 contra #C33C18",
+              "value": 3.18,
+              "target": "<= 4",
+              "ok": true
+            },
+            {
+              "id": "P1-5a",
+              "desc": "marca p98/p02 >= 9 (regua; objeto entre parenteses)",
+              "value": [
+                6.17,
+                67.54
+              ],
+              "target": ">= 9",
+              "ok": false
+            },
+            {
+              "id": "P1-5b",
+              "desc": "marca p99,8 >= L 0,55 (regua; objeto entre parenteses)",
+              "value": [
+                0.407,
+                0.667
+              ],
+              "target": ">= 0,55",
+              "ok": false
+            },
+            {
+              "id": "P1-5c",
+              "desc": "fio do chanfro esmaltado L 0,6-0,7 (p99,5 do chanfro)",
+              "value": 0.618,
+              "target": "0,6-0,7",
+              "ok": true
+            },
+            {
+              "id": "P1-5d",
+              "desc": "quadro com L > 0,6 em 0,15-0,3 %, tudo na elipse central",
+              "value": [
+                0.137,
+                0.0
+              ],
+              "target": "0,15-0,3 % / 0 fora",
+              "ok": false
+            },
+            {
+              "id": "P1-5e",
+              "desc": "nada acima de #FFE6D6 em > 0,1 % e nenhum pixel a 255",
+              "value": [
+                0.0,
+                0
+              ],
+              "target": "<= 0,1 % / 0",
+              "ok": true
+            },
+            {
+              "id": "P1-6a",
+              "desc": "desvio de alta frequencia do fundo >= 0,8 nivel (sigma 1 px)",
+              "value": {
+                "esquerda": 0.582,
+                "direita": 0.388,
+                "fundo_todo": 0.534
+              },
+              "target": ">= 0,8",
+              "ok": false
+            },
+            {
+              "id": "P1-6b",
+              "desc": "regiao esquerda (x < 0,30) com >= 20 niveis de cinza (>= 0,1 % cada)",
+              "value": 12,
+              "target": ">= 20",
+              "ok": false
+            },
+            {
+              "id": "P1-6c",
+              "desc": "piso nunca abaixo de #120E0A",
+              "value": 0.007,
+              "target": "~0 %",
+              "ok": true
+            },
+            {
+              "id": "P1-6d",
+              "desc": "poca p99,5 <= 0,040",
+              "value": 0.0254,
+              "target": "<= 0,040",
+              "ok": true
+            },
+            {
+              "id": "P1-7a",
+              "desc": "luminancia media do anel ~0,25 x a do topo esmaltado",
+              "value": 0.247,
+              "target": "~0,25",
+              "ok": true
+            },
+            {
+              "id": "P1-7b",
+              "desc": "estria do bronze (anel L > 0,30) <= 0,1 % do quadro",
+              "value": 0.0,
+              "target": "<= 0,1 %",
+              "ok": true
+            },
+            {
+              "id": "P1-7c",
+              "desc": "bronze + osso = 3-8 % da caixa da marca",
+              "value": 0.0644,
+              "target": "3-8 %",
+              "ok": true
+            }
+          ],
+          "passed": "21/27"
+        }
+      }
+    },
+    "181": {
+      "seconds": 1.634,
+      "measure": {
+        "ruler": "medir_A_v3",
+        "result": {
+          "file": "frame-0181.png",
+          "res": [
+            768,
+            768
+          ],
+          "frame": 181,
+          "dot": "a",
+          "L": {
+            "top_tl": {
+              "n": 5510,
+              "p05": 0.1459,
+              "p50": 0.1574,
+              "p95": 0.5994,
+              "mean": 0.2383,
+              "p95_p05": 4.11
+            },
+            "top_tr": {
+              "n": 6046,
+              "p05": 0.1141,
+              "p50": 0.129,
+              "p95": 0.1414,
+              "mean": 0.1284,
+              "p95_p05": 1.24
+            },
+            "top_br": {
+              "n": 6715,
+              "p05": 0.1476,
+              "p50": 0.1616,
+              "p95": 0.6005,
+              "mean": 0.2633,
+              "p95_p05": 4.07
+            },
+            "top_bl": {
+              "n": 7276,
+              "p05": 0.0626,
+              "p50": 0.074,
+              "p95": 0.085,
+              "mean": 0.0741,
+              "p95_p05": 1.36
+            },
+            "top_glazed": {
+              "n": 12225,
+              "p05": 0.147,
+              "p50": 0.1587,
+              "p95": 0.6005,
+              "mean": 0.252,
+              "p95_p05": 4.08
+            },
+            "top_raw": {
+              "n": 13322,
+              "p05": 0.0648,
+              "p50": 0.0837,
+              "p95": 0.1379,
+              "mean": 0.0987,
+              "p95_p05": 2.13
+            },
+            "chamfer_glazed": {
+              "n": 1154,
+              "p05": 0.1442,
+              "p50": 0.3384,
+              "p95": 0.5429,
+              "mean": 0.3423,
+              "p95_p05": 3.76
+            },
+            "front_glazed": {
+              "n": 1598,
+              "p05": 0.0362,
+              "p50": 0.0848,
+              "p95": 0.1671,
+              "mean": 0.0928,
+              "p95_p05": 4.62
+            },
+            "front_raw": {
+              "n": 1610,
+              "p05": 0.0382,
+              "p50": 0.0548,
+              "p95": 0.071,
+              "mean": 0.0534,
+              "p95_p05": 1.86
+            },
+            "inner": {
+              "n": 1576,
+              "p05": 0.0328,
+              "p50": 0.0587,
+              "p95": 0.2055,
+              "mean": 0.0767,
+              "p95_p05": 6.26
+            },
+            "dot": {
+              "n": 5918,
+              "p05": 0.0067,
+              "p50": 0.049,
+              "p95": 0.4573,
+              "mean": 0.0973,
+              "p95_p05": 68.05
+            },
+            "dot_top": {
+              "n": 3438,
+              "p05": 0.03,
+              "p50": 0.0612,
+              "p95": 0.4363,
+              "mean": 0.111,
+              "p95_p05": 14.54
+            },
+            "ring": {
+              "n": 4109,
+              "p05": 0.0061,
+              "p50": 0.086,
+              "p95": 0.2438,
+              "mean": 0.0985,
+              "p95_p05": 39.69
+            },
+            "floor": {
+              "n": 544151,
+              "p05": 0.007,
+              "p50": 0.0128,
+              "p95": 0.0247,
+              "mean": 0.0139,
+              "p95_p05": 3.51
+            },
+            "mark_obj": {
+              "n": 41564,
+              "p05": 0.029,
+              "p50": 0.1273,
+              "p95": 0.5225,
+              "mean": 0.1545,
+              "p95_p05": 18.02
+            }
+          },
+          "brand": {
+            "px_pct": 6.23,
+            "sat_mean": 0.703,
+            "median": "#8E553B",
+            "p998": "#EB966F",
+            "p998_L": 0.406,
+            "p98_p02": 6.03,
+            "obj_p98_p02": 61.27,
+            "obj_p998_L": 0.677,
+            "obj_sat_mean": 0.644,
+            "obj_sat_gt085_pct": 12.2,
+            "brand_sat_gt085_pct": 15.25
+          },
+          "frame_L06_pct": 0.131,
+          "frame_L06_outside_center_pct": 0.0,
+          "frame_over_FFE6D6_pct": 0.0,
+          "px_at_255": 0,
+          "dot_vs_glazed_EV": -1.37,
+          "band": {
+            "top_tl": {
+              "frac_L040": 0.176,
+              "peak_p995": 0.614
+            },
+            "top_br": {
+              "frac_L040": 0.232,
+              "peak_p995": 0.612
+            },
+            "dot_top_frac_L030": 0.102,
+            "collinear_angle_deg": 17.6,
+            "dot_offset_px": 23.1,
+            "band_dir_deg": 42.0
+          },
+          "raw_top_median": "#7B432E",
+          "raw_top_hue_sat": [
+            16.4,
+            0.626
+          ],
+          "anchor_tl": {
+            "hex": "#C24221",
+            "dE76": 4.35,
+            "sat": 0.83,
+            "frac_in_band": 0.0
+          },
+          "chamfer_glazed": {
+            "p995": 0.625,
+            "p99": 0.613,
+            "frac_L055": 0.0451
+          },
+          "front_glazed_p05": 0.0362,
+          "bg_hf_std": {
+            "esquerda": 0.577,
+            "direita": 0.391,
+            "fundo_todo": 0.538
+          },
+          "left_levels": {
+            "x<0.30_ge0.1pct": 13,
+            "all": 16,
+            "range": [
+              18,
+              33
+            ]
+          },
+          "below_floor_pct": 0.006,
+          "at_floor_pct": 0.21,
+          "floor_p995": 0.0319,
+          "support": {
+            "bronze": 0.0427,
+            "osso": 0.0056
+          },
+          "mark_box": {
+            "x": [
+              0.3646,
+              0.7891
+            ],
+            "y": [
+              0.3346,
+              0.7161
+            ]
+          },
+          "leak_6h_L": 0.02359,
+          "leak_energy_vs_v2_EV": -1.59,
+          "corner_tl": "#18130E",
+          "corner_bl": "#19130E",
+          "corner_tr": "#292018",
+          "corner_br": "#251D16",
+          "left_mid": "#1C1510",
+          "calm": {
+            "sup_esq": {
+              "p999_L": 0.0142,
+              "max_hex": "#2A2018"
+            },
+            "inf_esq": {
+              "p999_L": 0.0161,
+              "max_hex": "#31231A"
+            },
+            "sup_dir": {
+              "p999_L": 0.0192,
+              "max_hex": "#2E241B"
+            }
+          },
+          "blue_px": 0,
+          "checks": [
+            {
+              "id": "P0-1a",
+              "desc": "ponto: L>0,6 em <= 0,02 % do quadro",
+              "value": 0.021,
+              "target": "<= 0,02 %",
+              "ok": false
+            },
+            {
+              "id": "P0-1b",
+              "desc": "mediana do ponto <= 0,75 x a do topo esmaltado",
+              "value": 0.386,
+              "target": "<= 0,75",
+              "ok": true
+            },
+            {
+              "id": "P0-2-sup-esq",
+              "desc": "faixa no sup-esq: 25-40 % da face, pico L 0,40-0,62",
+              "value": [
+                0.176,
+                0.614
+              ],
+              "target": "0,25-0,40 / 0,40-0,62",
+              "ok": false
+            },
+            {
+              "id": "P0-2-inf-dir",
+              "desc": "faixa no inf-dir: 25-40 % da face, pico L 0,40-0,62",
+              "value": [
+                0.232,
+                0.612
+              ],
+              "target": "0,25-0,40 / 0,40-0,62",
+              "ok": false
+            },
+            {
+              "id": "P0-2c",
+              "desc": "faixa continua nas 3 pecas da diagonal (centroides colineares <= 20 graus, passa no ponto)",
+              "value": [
+                17.6,
+                0.102
+              ],
+              "target": "<= 20 graus / >= 5 %",
+              "ok": true
+            },
+            {
+              "id": "P0-2d",
+              "desc": "topo do sup-esq p95/p05 >= 2,5",
+              "value": 4.11,
+              "target": ">= 2,5",
+              "ok": true
+            },
+            {
+              "id": "P0-3a",
+              "desc": "L(topo inf-esq)/L(topo sup-dir) >= 0,6",
+              "value": 0.574,
+              "target": ">= 0,6",
+              "ok": false
+            },
+            {
+              "id": "P0-3b",
+              "desc": "topo do inf-esq L p50 >= 0,06",
+              "value": 0.074,
+              "target": ">= 0,06",
+              "ok": true
+            },
+            {
+              "id": "P0-3c",
+              "desc": "topo cru p95/p05 >= 1,6",
+              "value": 2.13,
+              "target": ">= 1,6",
+              "ok": true
+            },
+            {
+              "id": "P0-3d",
+              "desc": "topo cru matiz 13-16 graus e saturacao 0,60-0,68",
+              "value": [
+                16.4,
+                0.626
+              ],
+              "target": "13-16 / 0,60-0,68",
+              "ok": false
+            },
+            {
+              "id": "P0-3e",
+              "desc": "esmaltados a +-0,5 EV um do outro",
+              "value": -0.04,
+              "target": "|EV| <= 0,5",
+              "ok": true
+            },
+            {
+              "id": "P0-4a",
+              "desc": "< 2 % dos pixels da marca com saturacao > 0,85 (objeto; regua entre parenteses)",
+              "value": [
+                12.2,
+                15.25
+              ],
+              "target": "< 2 %",
+              "ok": false
+            },
+            {
+              "id": "P0-4b",
+              "desc": "faces internas L <= 0,12 (p50; p95 no recibo)",
+              "value": [
+                0.0587,
+                0.2055
+              ],
+              "target": "<= 0,12",
+              "ok": true
+            },
+            {
+              "id": "P0-4c",
+              "desc": "saturacao media da marca 0,68-0,75 (regua)",
+              "value": 0.703,
+              "target": "0,68-0,75",
+              "ok": true
+            },
+            {
+              "id": "P0-4d",
+              "desc": "ancora do sup-esq (terco iluminado, fora da faixa) dE76 <= 4 contra #C33C18",
+              "value": 4.35,
+              "target": "<= 4",
+              "ok": false
+            },
+            {
+              "id": "P1-5a",
+              "desc": "marca p98/p02 >= 9 (regua; objeto entre parenteses)",
+              "value": [
+                6.03,
+                61.27
+              ],
+              "target": ">= 9",
+              "ok": false
+            },
+            {
+              "id": "P1-5b",
+              "desc": "marca p99,8 >= L 0,55 (regua; objeto entre parenteses)",
+              "value": [
+                0.406,
+                0.677
+              ],
+              "target": ">= 0,55",
+              "ok": false
+            },
+            {
+              "id": "P1-5c",
+              "desc": "fio do chanfro esmaltado L 0,6-0,7 (p99,5 do chanfro)",
+              "value": 0.625,
+              "target": "0,6-0,7",
+              "ok": true
+            },
+            {
+              "id": "P1-5d",
+              "desc": "quadro com L > 0,6 em 0,15-0,3 %, tudo na elipse central",
+              "value": [
+                0.131,
+                0.0
+              ],
+              "target": "0,15-0,3 % / 0 fora",
+              "ok": false
+            },
+            {
+              "id": "P1-5e",
+              "desc": "nada acima de #FFE6D6 em > 0,1 % e nenhum pixel a 255",
+              "value": [
+                0.0,
+                0
+              ],
+              "target": "<= 0,1 % / 0",
+              "ok": true
+            },
+            {
+              "id": "P1-6a",
+              "desc": "desvio de alta frequencia do fundo >= 0,8 nivel (sigma 1 px)",
+              "value": {
+                "esquerda": 0.577,
+                "direita": 0.391,
+                "fundo_todo": 0.538
+              },
+              "target": ">= 0,8",
+              "ok": false
+            },
+            {
+              "id": "P1-6b",
+              "desc": "regiao esquerda (x < 0,30) com >= 20 niveis de cinza (>= 0,1 % cada)",
+              "value": 13,
+              "target": ">= 20",
+              "ok": false
+            },
+            {
+              "id": "P1-6c",
+              "desc": "piso nunca abaixo de #120E0A",
+              "value": 0.006,
+              "target": "~0 %",
+              "ok": true
+            },
+            {
+              "id": "P1-6d",
+              "desc": "poca p99,5 <= 0,040",
+              "value": 0.0319,
+              "target": "<= 0,040",
+              "ok": true
+            },
+            {
+              "id": "P1-7a",
+              "desc": "luminancia media do anel ~0,25 x a do topo esmaltado",
+              "value": 0.391,
+              "target": "~0,25",
+              "ok": false
+            },
+            {
+              "id": "P1-7b",
+              "desc": "estria do bronze (anel L > 0,30) <= 0,1 % do quadro",
+              "value": 0.001,
+              "target": "<= 0,1 %",
+              "ok": true
+            },
+            {
+              "id": "P1-7c",
+              "desc": "bronze + osso = 3-8 % da caixa da marca",
+              "value": 0.0484,
+              "target": "3-8 %",
+              "ok": true
+            },
+            {
+              "id": "P2-9a",
+              "desc": "poca aberta p99,5 <= 0,040",
+              "value": 0.0319,
+              "target": "<= 0,040",
+              "ok": true
+            },
+            {
+              "id": "P2-9c",
+              "desc": "vazamento das 6 h a -1 EV do v2 (energia do vazamento; total do piso no recibo)",
+              "value": [
+                -1.59,
+                null
+              ],
+              "target": "<= -1 EV",
+              "ok": true
+            }
+          ],
+          "passed": "16/29"
+        }
+      }
+    }
+  }
+}

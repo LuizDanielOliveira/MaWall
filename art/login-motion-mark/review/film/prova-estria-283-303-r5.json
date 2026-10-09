@@ -1,0 +1,235 @@
+{
+  "frames": [
+    283,
+    303
+  ],
+  "z_crown_m": 0.02,
+  "hi": 150.0,
+  "rows": [
+    {
+      "pair": [
+        283,
+        284
+      ],
+      "ring_lit_px": 975,
+      "ring_lit_d_p50": 1.8,
+      "ring_lit_d_p95": 5.9,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 5.2
+    },
+    {
+      "pair": [
+        284,
+        285
+      ],
+      "ring_lit_px": 868,
+      "ring_lit_d_p50": 1.9,
+      "ring_lit_d_p95": 5.2,
+      "ring_lit_gt24": 1,
+      "tops_d_p95": 5.3
+    },
+    {
+      "pair": [
+        285,
+        286
+      ],
+      "ring_lit_px": 828,
+      "ring_lit_d_p50": 1.7,
+      "ring_lit_d_p95": 5.9,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 5.4
+    },
+    {
+      "pair": [
+        286,
+        287
+      ],
+      "ring_lit_px": 803,
+      "ring_lit_d_p50": 1.5,
+      "ring_lit_d_p95": 5.6,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 5.3
+    },
+    {
+      "pair": [
+        287,
+        288
+      ],
+      "ring_lit_px": 849,
+      "ring_lit_d_p50": 1.9,
+      "ring_lit_d_p95": 6.2,
+      "ring_lit_gt24": 1,
+      "tops_d_p95": 5.2
+    },
+    {
+      "pair": [
+        288,
+        289
+      ],
+      "ring_lit_px": 766,
+      "ring_lit_d_p50": 1.7,
+      "ring_lit_d_p95": 6.1,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 4.9
+    },
+    {
+      "pair": [
+        289,
+        290
+      ],
+      "ring_lit_px": 788,
+      "ring_lit_d_p50": 2.1,
+      "ring_lit_d_p95": 5.7,
+      "ring_lit_gt24": 4,
+      "tops_d_p95": 4.8
+    },
+    {
+      "pair": [
+        290,
+        291
+      ],
+      "ring_lit_px": 737,
+      "ring_lit_d_p50": 1.9,
+      "ring_lit_d_p95": 5.2,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 4.9
+    },
+    {
+      "pair": [
+        291,
+        292
+      ],
+      "ring_lit_px": 766,
+      "ring_lit_d_p50": 2.2,
+      "ring_lit_d_p95": 6.4,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 4.9
+    },
+    {
+      "pair": [
+        292,
+        293
+      ],
+      "ring_lit_px": 758,
+      "ring_lit_d_p50": 2.1,
+      "ring_lit_d_p95": 5.7,
+      "ring_lit_gt24": 1,
+      "tops_d_p95": 5.2
+    },
+    {
+      "pair": [
+        293,
+        294
+      ],
+      "ring_lit_px": 694,
+      "ring_lit_d_p50": 1.9,
+      "ring_lit_d_p95": 5.9,
+      "ring_lit_gt24": 1,
+      "tops_d_p95": 5.0
+    },
+    {
+      "pair": [
+        294,
+        295
+      ],
+      "ring_lit_px": 739,
+      "ring_lit_d_p50": 1.8,
+      "ring_lit_d_p95": 6.0,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 4.9
+    },
+    {
+      "pair": [
+        295,
+        296
+      ],
+      "ring_lit_px": 746,
+      "ring_lit_d_p50": 1.9,
+      "ring_lit_d_p95": 5.3,
+      "ring_lit_gt24": 1,
+      "tops_d_p95": 5.2
+    },
+    {
+      "pair": [
+        296,
+        297
+      ],
+      "ring_lit_px": 736,
+      "ring_lit_d_p50": 1.8,
+      "ring_lit_d_p95": 4.9,
+      "ring_lit_gt24": 1,
+      "tops_d_p95": 5.2
+    },
+    {
+      "pair": [
+        297,
+        298
+      ],
+      "ring_lit_px": 725,
+      "ring_lit_d_p50": 2.3,
+      "ring_lit_d_p95": 6.0,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 5.4
+    },
+    {
+      "pair": [
+        298,
+        299
+      ],
+      "ring_lit_px": 715,
+      "ring_lit_d_p50": 2.0,
+      "ring_lit_d_p95": 5.6,
+      "ring_lit_gt24": 2,
+      "tops_d_p95": 5.6
+    },
+    {
+      "pair": [
+        299,
+        300
+      ],
+      "ring_lit_px": 730,
+      "ring_lit_d_p50": 1.9,
+      "ring_lit_d_p95": 6.3,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 5.3
+    },
+    {
+      "pair": [
+        300,
+        301
+      ],
+      "ring_lit_px": 726,
+      "ring_lit_d_p50": 2.0,
+      "ring_lit_d_p95": 6.1,
+      "ring_lit_gt24": 2,
+      "tops_d_p95": 5.4
+    },
+    {
+      "pair": [
+        301,
+        302
+      ],
+      "ring_lit_px": 735,
+      "ring_lit_d_p50": 1.7,
+      "ring_lit_d_p95": 5.9,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 5.5
+    },
+    {
+      "pair": [
+        302,
+        303
+      ],
+      "ring_lit_px": 736,
+      "ring_lit_d_p50": 1.8,
+      "ring_lit_d_p95": 6.1,
+      "ring_lit_gt24": 0,
+      "tops_d_p95": 5.0
+    }
+  ],
+  "ring_lit_d_p95_max": 6.4,
+  "ring_lit_d_p95_median": 5.9,
+  "ring_lit_gt24_total": 14,
+  "ring_lit_px_mean": 771.0,
+  "tops_d_p95_median": 5.2
+}

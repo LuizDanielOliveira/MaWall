@@ -1,0 +1,241 @@
+{
+  "blender_version": "5.2.2 LTS",
+  "blend": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\render\\film\\giro.blend",
+  "blend_sha256": "3bdce927dc3f9840b0a4c93866bc5fc89c1db0987002e439948ba3a9f5b1a06e",
+  "fingerprint": "2f6c942166bb29e7d972891f3b96f870296839cfc680f9b1ca8d78d19e496b69",
+  "brandmark_sha256": "1b62242119e96172ad62e48727e4d130b02bea6f63292ad6874aae9a12122ece",
+  "scripts_sha256": {
+    "film/motion.py": "659202c8934e0062795d7bc5483bfb3cf11ca76cb918a56a24ec9e6fb18d2ffc",
+    "film/common.py": "d03076222c66a4363da6cb7e7b634335ab95123700c5bff93ce7d28745d9f491",
+    "film/build.py": "703e407d4fb80892fc1ed1b050153cdf5abe930515b34064a604fa58916755f2",
+    "film/look_stub.py": "9140842209f7b330577079c860fa7e94dfd89df628fa2a4164c3cf71bccfee34",
+    "film/grade.py": "7764b9b2fe7a4924e421966a13ae8ac72ffda3a1953b7d8e60c24fc93aafd1b0",
+    "film/checks.py": "fd55b37698acbfb10aff8209aaed0f4ffb6e30610c5373529d075c84fa301aeb",
+    "film/validate.py": "1d224f47f53038ca9bf9203b2645382e568fd44c4d5406f19c5a26dbf780de28",
+    "film/animatic.py": "c5e111dc37328fb3d26b0827b94de49eed4d0a17faf54095993b0d3094411018",
+    "film/render.py": "1b6a7a93a8b36bdef056957aa27551a27381c4978136a5d22d5888b72eb3e7ff",
+    "film/proxy_encode.py": "38a8fc5f6ecee6db9c5a5dec8aa2eb7ccd21f12f638a8932c9476053fbe641ad",
+    "film/mask_pass.py": "6ccd4c886a516b4d9c6ce68eccbba74b0954bc4261d2d09e5ab4764f8c903bf7",
+    "film/prova.py": "cb675e266cceaf0a0b19db16525f1f723faaa0fe2508772c08b5aa33637ba8a7",
+    "film/sf5_macro.py": "c0d22f96afae566cda3b17b45dea6ece2d9ea28c32b4cf1ca6bd71363acdf5e4",
+    "film/style_frames.py": "9c246603789cd6d2fb9967ab2843f205739e1672b87d758946af1e52bc00bf89",
+    "markgeo.py": "57ac53234f7d9e3a9204a0fb490756f4b9816880df880246f512bb8510c28ffc",
+    "prancha_A_v2.py": "4c3d05c3b839446fba242ae0f0d37939dc1a4832815251ddec21cf6e524d5d13",
+    "look_A.py": "00ab7622dd9d5a49f2c03ec6a5af4628951f0a96c2b3aea59fb2e443f2edd670",
+    "medir_A_v3.py": "7f10678de82aa989b92912d66717116f1f09ff38998fe8aff4999d2814398210",
+    "folhas_A_v3.py": "db601241311740273fd63784aba3c826cb990d222432c4c07f1322d6fcd66f13",
+    "medir_A_v4.py": "f332fff1eb1d86c630c1265cb0843cab50b8d0cf5adad4423d8b87c037445223",
+    "folhas_A_v4.py": "3771f36e14427dc6e93412975330add9f09d8994233a9464b1318a7e6f937f94"
+  },
+  "look": {
+    "module": "look_A",
+    "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\scripts\\look_A.py",
+    "notes": "look_A rodada 4 (painel da rodada 3: cru terracota, ponto plano, faixa estreita + cue, cartao macio, anel com estria, pedra sem grao); ponto variante g",
+    "cfg_overrides": {},
+    "seconds": 7.43,
+    "grade_params": {
+      "look": "AgX - Medium High Contrast",
+      "exposure": 0.0,
+      "left_ev": -0.5,
+      "corner_ev": -0.35,
+      "desat": 0.2,
+      "desat_below": 0.12,
+      "floor_hex": "#120E0A"
+    },
+    "dot_mesh": "look.build_dot_mesh"
+  },
+  "framing": {
+    "name": "film",
+    "dist": 2.277,
+    "shift_x": -0.08,
+    "shift_y": 0.01
+  },
+  "keyed": {
+    "mode": "drive() do look",
+    "lantern": {
+      "light": "lanterna",
+      "min": 0.20250000059604645,
+      "max": 0.5224999785423279
+    },
+    "leak": {
+      "light": "lanterna_vazamento",
+      "min": 1.7955000400543213,
+      "max": 6.656650066375732
+    },
+    "dot_emission": {
+      "path": "nodes[\"lanterna_forca\"].outputs[0].default_value",
+      "min": 0.0,
+      "max": 0.0
+    },
+    "card_cue": {
+      "path": "nodes[\"cartao_cue\"].outputs[0].default_value",
+      "min": 0.8500000238418579,
+      "max": 1.0,
+      "changes_in_frames": [
+        80,
+        511
+      ]
+    }
+  },
+  "dot_top_m": 0.035999998450279236,
+  "key_range": [
+    0,
+    542
+  ],
+  "interpolation": "LINEAR",
+  "objects": 37,
+  "meshes": {
+    "anel_tl": [
+      25875,
+      25762
+    ],
+    "anel_tr": [
+      25875,
+      25762
+    ],
+    "brilho_ombro_0430": [
+      4,
+      1
+    ],
+    "brilho_ombro_1030": [
+      4,
+      1
+    ],
+    "cartao_faixa": [
+      4,
+      1
+    ],
+    "cartao_lustro_cru": [
+      4,
+      1
+    ],
+    "cartao_macio": [
+      4,
+      1
+    ],
+    "cartao_ponto": [
+      4,
+      1
+    ],
+    "cartao_ponto_macio": [
+      4,
+      1
+    ],
+    "dot_g": [
+      67202,
+      67584
+    ],
+    "estacao_tl": [
+      2672,
+      2550
+    ],
+    "estacao_tr": [
+      2400,
+      2278
+    ],
+    "faixa_bronze": [
+      4,
+      1
+    ],
+    "faixa_bronze_giro": [
+      4,
+      1
+    ],
+    "piso": [
+      4,
+      1
+    ]
+  },
+  "crosscheck_v2_motion": {
+    "offset_cm": 0.0,
+    "lantern": 0.0,
+    "cam_dev": 0.0,
+    "rot_deg": 0.3549136078570214,
+    "identical_except_rotation": true,
+    "rotation_note": "giro = senoide exata (01: 'senoidal', 29,8 graus/s); v2 usa o bezier CSS (30,08 graus/s > teto)"
+  },
+  "seam_selfcheck": {
+    "loop_transform_error": 0.0,
+    "velocity_continuous": true,
+    "pairs": [
+      {
+        "end": 541.0,
+        "start": 1.0,
+        "stations_perm": 0.0,
+        "rings_perm": 0.0,
+        "camera": 0.0,
+        "scalars_rel_max": 0.0,
+        "stations_same_object_for_reference": 2.0
+      },
+      {
+        "end": 540.75,
+        "start": 0.75,
+        "stations_perm": 0.0,
+        "rings_perm": 0.0,
+        "camera": 0.0,
+        "scalars_rel_max": 0.0,
+        "stations_same_object_for_reference": 2.0
+      },
+      {
+        "end": 541.25,
+        "start": 1.25,
+        "stations_perm": 0.0,
+        "rings_perm": 0.0,
+        "camera": 0.0,
+        "scalars_rel_max": 0.0,
+        "stations_same_object_for_reference": 2.0
+      },
+      {
+        "end": 540.5,
+        "start": 0.5,
+        "stations_perm": 0.0,
+        "rings_perm": 0.0,
+        "camera": 0.0,
+        "scalars_rel_max": 0.0,
+        "stations_same_object_for_reference": 2.0
+      },
+      {
+        "end": 542.0,
+        "start": 2.0,
+        "stations_perm": 0.0,
+        "rings_perm": 0.0,
+        "camera": 0.0,
+        "scalars_rel_max": 0.0,
+        "stations_same_object_for_reference": 2.0
+      }
+    ],
+    "same_object_error_for_reference": 2.0
+  },
+  "envelope_selfcheck": {
+    "envelope_bbox": [
+      0.3108,
+      0.2901,
+      0.8493,
+      0.7729
+    ],
+    "calm_zone_intrusions": {
+      "brand_top_left": {
+        "max_frac": 0.0,
+        "frames": [],
+        "n_samples": 0
+      },
+      "copy_bottom_left": {
+        "max_frac": 0.0,
+        "frames": [],
+        "n_samples": 0
+      },
+      "control_top_right": {
+        "max_frac": 0.0,
+        "frames": [],
+        "n_samples": 0
+      }
+    },
+    "speed": {
+      "mark_px_s_2048": 291.5454642888827,
+      "at": 278.25,
+      "floor_px_s_2048": 95.27370712408194,
+      "floor_at": 142.0
+    }
+  },
+  "seconds": 29.86
+}

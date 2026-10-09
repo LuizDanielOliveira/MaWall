@@ -1,0 +1,114 @@
+{
+  "tail": [
+    471,
+    540
+  ],
+  "head": [
+    1,
+    30
+  ],
+  "size": 1440,
+  "crf": 20,
+  "x264": "",
+  "K": {
+    "0": {
+      "calm_median": {
+        "floor_ge2_pct": 0.035,
+        "floor_mean": 0.012,
+        "mark_mean": 0.041
+      },
+      "seam_540_to_1": {
+        "floor_ge2_pct": 1.55,
+        "floor_mean": 0.336,
+        "mark_mean": 0.681
+      },
+      "next_steps": [
+        {
+          "floor_ge2_pct": 0.02,
+          "floor_mean": 0.012,
+          "mark_mean": 0.018
+        },
+        {
+          "floor_ge2_pct": 0.0,
+          "floor_mean": 0.002,
+          "mark_mean": 0.003
+        }
+      ],
+      "worst_step": {
+        "floor_ge2_pct": 1.55,
+        "floor_mean": 0.336,
+        "mark_mean": 0.681
+      },
+      "worst_over_calm_mark": 16.6,
+      "bytes": null,
+      "fidelity_after_K_meanabs": 0.537
+    },
+    "8": {
+      "calm_median": {
+        "floor_ge2_pct": 0.025,
+        "floor_mean": 0.011,
+        "mark_mean": 0.036
+      },
+      "seam_540_to_1": {
+        "floor_ge2_pct": 0.93,
+        "floor_mean": 0.233,
+        "mark_mean": 0.567
+      },
+      "next_steps": [
+        {
+          "floor_ge2_pct": 0.04,
+          "floor_mean": 0.019,
+          "mark_mean": 0.018
+        },
+        {
+          "floor_ge2_pct": 0.0,
+          "floor_mean": 0.011,
+          "mark_mean": 0.004
+        },
+        {
+          "floor_ge2_pct": 0.0,
+          "floor_mean": 0.013,
+          "mark_mean": 0.002
+        },
+        {
+          "floor_ge2_pct": 0.02,
+          "floor_mean": 0.052,
+          "mark_mean": 0.014
+        },
+        {
+          "floor_ge2_pct": 0.34,
+          "floor_mean": 0.075,
+          "mark_mean": 0.154
+        },
+        {
+          "floor_ge2_pct": 0.1,
+          "floor_mean": 0.017,
+          "mark_mean": 0.018
+        },
+        {
+          "floor_ge2_pct": 0.01,
+          "floor_mean": 0.012,
+          "mark_mean": 0.015
+        },
+        {
+          "floor_ge2_pct": 0.02,
+          "floor_mean": 0.015,
+          "mark_mean": 0.015
+        },
+        {
+          "floor_ge2_pct": 0.15,
+          "floor_mean": 0.042,
+          "mark_mean": 0.066
+        }
+      ],
+      "worst_step": {
+        "floor_ge2_pct": 0.93,
+        "floor_mean": 0.233,
+        "mark_mean": 0.567
+      },
+      "worst_over_calm_mark": 15.8,
+      "bytes": 358521,
+      "fidelity_after_K_meanabs": 0.599
+    }
+  }
+}

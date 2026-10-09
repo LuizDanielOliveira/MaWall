@@ -1,0 +1,31 @@
+{
+  "geometry_s": 3.9,
+  "verts": {
+    "corner_tl": 401002,
+    "corner_br": 402104,
+    "corner_tr": 420308,
+    "corner_bl": 420316
+  },
+  "eye": [
+    1.600000023841858,
+    0.6000000238418579,
+    -0.5
+  ],
+  "focus_m": 35.0,
+  "fstop": 3.2,
+  "path_out": 1.0,
+  "fog_lin": [
+    0.013770196666795733,
+    0.012617647269800844,
+    0.00855621851274213
+  ],
+  "exposure": 0.4,
+  "backend": "OPTIX",
+  "devices": [
+    "NVIDIA GeForce RTX 3070 Ti"
+  ],
+  "res": 1440,
+  "samples": 256,
+  "frame": 271,
+  "render_s": 5.93
+}

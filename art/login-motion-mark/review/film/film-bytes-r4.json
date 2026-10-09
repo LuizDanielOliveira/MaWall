@@ -1,0 +1,95 @@
+{
+ "method": "filme inteiro por GOP: quadros-chave x media dos I das duas janelas + quadros 76-480 x P/B do pico do giro (teto) + os demais x P/B do encaixe; 'meio' usa a media das duas janelas para 76-150 e 436-480 (abre/fecha)",
+ "variants": {
+  "d1440c20": {
+   "gop60": {
+    "MB_teto": 2.926,
+    "MB_meio": 2.788,
+    "I_bytes": [
+     50108,
+     74592,
+     36174,
+     92444
+    ],
+    "PB_giro": 5087,
+    "PB_encaixe": 2488,
+    "ssim_giro": 0.994369,
+    "ssim_encaixe": 0.995382
+   },
+   "gop540": {
+    "MB_teto": 2.506,
+    "MB_meio": 2.348,
+    "I_bytes": [
+     50109,
+     36175
+    ],
+    "PB_giro": 5238,
+    "PB_encaixe": 2566,
+    "ssim_giro": 0.994278,
+    "ssim_encaixe": 0.995287
+   }
+  },
+  "d1440c22": {
+   "gop60": {
+    "MB_teto": 2.132,
+    "MB_meio": 2.014,
+    "I_bytes": [
+     37182,
+     51764,
+     27231,
+     57844
+    ],
+    "PB_giro": 3831,
+    "PB_encaixe": 1615,
+    "ssim_giro": 0.993846,
+    "ssim_encaixe": 0.9951
+   },
+   "gop540": {
+    "MB_teto": 1.845,
+    "MB_meio": 1.707,
+    "I_bytes": [
+     37183,
+     27232
+    ],
+    "PB_giro": 3943,
+    "PB_encaixe": 1623,
+    "ssim_giro": 0.993708,
+    "ssim_encaixe": 0.99501
+   }
+  },
+  "m720c22": {
+   "gop60": {
+    "MB_teto": 0.627,
+    "MB_meio": 0.587,
+    "I_bytes": [
+     11980,
+     14198,
+     10426,
+     13526
+    ],
+    "PB_giro": 1152,
+    "PB_encaixe": 415,
+    "ssim_giro": 0.992304,
+    "ssim_encaixe": 0.995024
+   },
+   "gop540": {
+    "MB_teto": 0.545,
+    "MB_meio": 0.499,
+    "I_bytes": [
+     11981,
+     10427
+    ],
+    "PB_giro": 1182,
+    "PB_encaixe": 412,
+    "ssim_giro": 0.992112,
+    "ssim_encaixe": 0.994887
+   }
+  }
+ },
+ "round3_for_comparison": {
+  "d1440c20_gop60": "3,83 (meio) - 4,28 (teto) MB",
+  "m720c22": "0,46-0,60 MB",
+  "still_2s_SF1": "186 KB"
+ },
+ "still_2s_SF1_r4_bytes": 108137
+}

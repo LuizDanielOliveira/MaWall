@@ -1,0 +1,211 @@
+{
+  "frames_dir": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\render\\film\\frames",
+  "window": [
+    241,
+    330
+  ],
+  "window_seconds": 3.0,
+  "source_size": [
+    1920,
+    1920
+  ],
+  "extrapolation": "bytes x 6.0 (540/90); janela = pico do giro -> teto",
+  "x264_params_extra": null,
+  "encoder_flags": "slow, Main, CRF, level 4.0/3.1, -g 60, -keyint_min 30, yuv420p, BT.709 tv, faststart",
+  "targets": {
+    "desktop_18s": 3200000,
+    "mobile_18s": 800000
+  },
+  "source_flicker_calm_crop": {
+    "mean_abs_dY": 0.0,
+    "mean_Y": 15.0,
+    "box": [
+      0.04,
+      0.06,
+      0.3,
+      0.28
+    ]
+  },
+  "calibration": {
+    "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\render\\film\\animatic\\cycles",
+    "size": 512,
+    "crf20": {
+      "full_540": 437764,
+      "window_x_scale": 594576,
+      "ratio": 0.7363
+    },
+    "crf22": {
+      "full_540": 330672,
+      "window_x_scale": 456330,
+      "ratio": 0.7246
+    },
+    "crf23": {
+      "full_540": 290164,
+      "window_x_scale": 407442,
+      "ratio": 0.7122
+    }
+  },
+  "variants": [
+    {
+      "variant": "d1440c20",
+      "kind": "desktop",
+      "size": [
+        1440,
+        1440
+      ],
+      "crf": 20,
+      "level": "4.0",
+      "bytes_window": 660978,
+      "seconds_window": 3.0,
+      "bytes_18s_extrapolated": 3965868,
+      "mb_18s": 3.966,
+      "target_bytes": 3200000,
+      "within_target": false,
+      "ssim": 0.996141,
+      "ssim_ok": true,
+      "decoded_frames": 90,
+      "decode_ok": true,
+      "kbps": 1762.6,
+      "flicker_calm_crop": {
+        "mean_abs_dY": 0.0029,
+        "mean_Y": 14.32
+      },
+      "banding_luma_dark": {
+        "mean_abs_dY": 0.258,
+        "p99_abs_dY": 1.0,
+        "unique_levels_src_dark": 34,
+        "unique_levels_dec_dark": 50
+      },
+      "banding_note": "luma Y: esquerda fonte (cadeia do encoder), direita decodificado; (Y-24)x7",
+      "bytes_18s_calibrated": 2920069,
+      "mb_18s_calibrated": 2.92,
+      "within_target_calibrated": true
+    },
+    {
+      "variant": "d1440c22",
+      "kind": "desktop",
+      "size": [
+        1440,
+        1440
+      ],
+      "crf": 22,
+      "level": "4.0",
+      "bytes_window": 470953,
+      "seconds_window": 3.0,
+      "bytes_18s_extrapolated": 2825718,
+      "mb_18s": 2.826,
+      "target_bytes": 3200000,
+      "within_target": true,
+      "ssim": 0.995428,
+      "ssim_ok": true,
+      "decoded_frames": 90,
+      "decode_ok": true,
+      "kbps": 1255.9,
+      "flicker_calm_crop": {
+        "mean_abs_dY": 0.0037,
+        "mean_Y": 14.3
+      },
+      "bytes_18s_calibrated": 2047515,
+      "mb_18s_calibrated": 2.048,
+      "within_target_calibrated": true
+    },
+    {
+      "variant": "d1080c20",
+      "kind": "desktop",
+      "size": [
+        1080,
+        1080
+      ],
+      "crf": 20,
+      "level": "4.0",
+      "bytes_window": 367251,
+      "seconds_window": 3.0,
+      "bytes_18s_extrapolated": 2203506,
+      "mb_18s": 2.204,
+      "target_bytes": 3200000,
+      "within_target": true,
+      "ssim": 0.995812,
+      "ssim_ok": true,
+      "decoded_frames": 90,
+      "decode_ok": true,
+      "kbps": 979.3,
+      "flicker_calm_crop": {
+        "mean_abs_dY": 0.0047,
+        "mean_Y": 14.64
+      },
+      "bytes_18s_calibrated": 1622441,
+      "mb_18s_calibrated": 1.622,
+      "within_target_calibrated": true
+    },
+    {
+      "variant": "m720c22",
+      "kind": "mobile",
+      "size": [
+        720,
+        480
+      ],
+      "crf": 22,
+      "level": "3.1",
+      "bytes_window": 127360,
+      "seconds_window": 3.0,
+      "bytes_18s_extrapolated": 764160,
+      "mb_18s": 0.764,
+      "target_bytes": 800000,
+      "within_target": true,
+      "ssim": 0.993746,
+      "ssim_ok": true,
+      "decoded_frames": 90,
+      "decode_ok": true,
+      "kbps": 339.6,
+      "crop_y_h": [
+        320,
+        1280
+      ],
+      "bytes_18s_calibrated": 553710,
+      "mb_18s_calibrated": 0.554,
+      "within_target_calibrated": true
+    },
+    {
+      "variant": "m720c23",
+      "kind": "mobile",
+      "size": [
+        720,
+        480
+      ],
+      "crf": 23,
+      "level": "3.1",
+      "bytes_window": 112793,
+      "seconds_window": 3.0,
+      "bytes_18s_extrapolated": 676758,
+      "mb_18s": 0.677,
+      "target_bytes": 800000,
+      "within_target": true,
+      "ssim": 0.993211,
+      "ssim_ok": true,
+      "decoded_frames": 90,
+      "decode_ok": true,
+      "kbps": 300.8,
+      "crop_y_h": [
+        320,
+        1280
+      ],
+      "bytes_18s_calibrated": 481987,
+      "mb_18s_calibrated": 0.482,
+      "within_target_calibrated": true
+    }
+  ],
+  "summary": {
+    "desktop_1440_crf20": {
+      "mb_18s_upper": 3.966,
+      "ok_upper": false,
+      "mb_18s_calibrated": 2.92,
+      "ok_calibrated": true
+    },
+    "mobile_crf22": {
+      "mb_18s_upper": 0.764,
+      "ok_upper": true,
+      "mb_18s_calibrated": 0.554,
+      "ok_calibrated": true
+    }
+  }
+}

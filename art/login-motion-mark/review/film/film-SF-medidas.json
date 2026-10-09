@@ -1,0 +1,5359 @@
+{
+  "frames": {
+    "SF1": {
+      "frame": 1,
+      "passed": "15/27",
+      "passed_r4": "6/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8A4328",
+          "hue": 16.5,
+          "sat": 0.71,
+          "val": 0.541,
+          "dE_choc": 12.9,
+          "p95_p05": 1.69,
+          "hp_std": 1.81,
+          "twins_bl_tr": 0.787,
+          "tr": {
+            "hex": "#8E4A30",
+            "hue": 16.6,
+            "sat": 0.662,
+            "val": 0.557,
+            "dE_choc": 10.8
+          },
+          "bl": {
+            "hex": "#863D24",
+            "hue": 15.3,
+            "sat": 0.731,
+            "val": 0.525,
+            "dE_choc": 14.0
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 7.35,
+            "band_frac": 0.146,
+            "off_band_L_p50": 0.1259
+          },
+          "br": {
+            "p95_p05": 6.12,
+            "band_frac": 0.153,
+            "off_band_L_p50": 0.1296
+          }
+        },
+        "glazed_side": {
+          "hex": "#602518",
+          "hue": 10.8,
+          "sat": 0.75,
+          "val": 0.376,
+          "dE_choc": 15.3,
+          "sat_mean": 0.75,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#854E3A",
+          "hue": 16.0,
+          "sat": 0.564,
+          "val": 0.522,
+          "dE_choc": 3.5,
+          "top": {
+            "hex": "#874F3C",
+            "hue": 15.2,
+            "sat": 0.556,
+            "val": 0.529,
+            "dE_choc": 4.2
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              164.8,
+              43.3
+            ],
+            [
+              162.2,
+              67.8
+            ]
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              164.8,
+              43.3
+            ],
+            "minor_over_major": 0.26
+          },
+          "br": {
+            "axes": [
+              162.2,
+              67.8
+            ],
+            "minor_over_major": 0.42
+          }
+        },
+        "ring": {
+          "hex": "#503A26",
+          "hue": 28.6,
+          "sat": 0.525,
+          "val": 0.314,
+          "dE_choc": 16.4,
+          "streak_pct_frame": 0.0829
+        },
+        "floor": {
+          "sat_median": 0.311,
+          "right_edge": "#2B2520",
+          "right_edge_sat": 0.256,
+          "corner_tr": "#251F1B"
+        },
+        "line": {
+          "bright_frac": 0.105,
+          "bright_frac_020": 0.113
+        },
+        "frame_L06_pct": 0.108,
+        "markbox_mean_L": 0.08615
+      },
+      "passed_r5": "12/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#AC422A",
+          "hue": 11.1,
+          "sat": 0.756,
+          "val": 0.675,
+          "L_p50": 0.1283,
+          "dE_cta": 16.8,
+          "p95_p05": 2.22,
+          "lit_third_hex": "#BC4F35",
+          "lit_third_dE_cta": 16.2,
+          "top_sat_gt085_pct": 1.6,
+          "body_frac_of_top": 0.83
+        },
+        "raw_top": {
+          "hex": "#8A4328",
+          "hue": 16.5,
+          "sat": 0.71,
+          "val": 0.541,
+          "dE_choc": 12.9,
+          "L_p50": 0.0953,
+          "L_p95_p05": 1.69
+        },
+        "raw_over_glazed_body": 0.743,
+        "dLstar_piece_mean": 13.4,
+        "Lstar_pieces": {
+          "tl": 50.4,
+          "tr": 39.6,
+          "br": 51.5,
+          "bl": 35.4
+        },
+        "mini64_glazed_over_raw": 1.947,
+        "dot": {
+          "mean": 0.0818,
+          "p50": 0.1066,
+          "p995": 0.13,
+          "side_p50": 0.0165,
+          "frame_L06_pct": 0.0003,
+          "hex": "#854E3A",
+          "bar": {
+            "top_p50": 0.1112,
+            "top_p99": 0.1246,
+            "contrast_p99_p50": 1.12,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.638,
+          "p50_over_body": 0.831
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              164.8,
+              43.3
+            ],
+            "minor_over_major": 0.26,
+            "edges": {
+              "w50_px": 20.0,
+              "rise_px": 8.0,
+              "fall_px": 9.0,
+              "rise_rel": 0.4,
+              "fall_rel": 0.45,
+              "peak": 0.603
+            }
+          },
+          "br": {
+            "axes": [
+              162.2,
+              67.8
+            ],
+            "minor_over_major": 0.42,
+            "edges": {
+              "w50_px": 24.1,
+              "rise_px": 9.0,
+              "fall_px": 10.0,
+              "rise_rel": 0.38,
+              "fall_rel": 0.42,
+              "peak": 0.599
+            }
+          }
+        },
+        "ring": {
+          "hex": "#503A26",
+          "hue": 28.6,
+          "sat": 0.525,
+          "val": 0.314,
+          "dE_choc": 16.4,
+          "streak_pct_frame": 0.0829
+        },
+        "frame": {
+          "L06_pct": 0.108,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#AC422A",
+            0.756,
+            0.675
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 16.8,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.6,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 2.22,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 16.2,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.0953,
+          "target": "0,085-0,10",
+          "ok": true
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8A4328",
+            16.5,
+            0.71
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 0.743,
+          "target": "<= 0,75",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 13.4,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.947,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.12,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.13,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.638,
+            0.831
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0165,
+          "target": ">= 0,02",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0003,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.42,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 0.45,
+          "target": "<= 0,45",
+          "ok": true
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#503A26",
+            28.6,
+            0.525,
+            0.0829
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.108,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": true
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8A4328",
+            16.5,
+            0.71,
+            0.541
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 12.9,
+          "target": ">= 12",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.69,
+          "target": ">= 1,8",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.81,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 0.787,
+          "target": ">= 0,85",
+          "ok": false
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 6.12,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#602518",
+            0.75,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#854E3A",
+            16.0,
+            0.564,
+            3.5
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.42,
+          "target": "<= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#503A26",
+            28.6,
+            0.525,
+            0.0829
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.311,
+            0.256
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ],
+      "checks": [
+        {
+          "id": "P0-1a",
+          "value": 0.0003,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "P0-1b",
+          "value": 0.816,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "P0-2-sup-esq",
+          "value": [
+            0.124,
+            0.618
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2-inf-dir",
+          "value": [
+            0.132,
+            0.611
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2c",
+          "value": [
+            null,
+            0.0
+          ],
+          "target": "<= 20 graus / >= 5 %",
+          "ok": false
+        },
+        {
+          "id": "P0-2d",
+          "value": 7.41,
+          "target": ">= 2,5",
+          "ok": true
+        },
+        {
+          "id": "P0-3a",
+          "value": 0.788,
+          "target": ">= 0,6",
+          "ok": true
+        },
+        {
+          "id": "P0-3b",
+          "value": 0.0856,
+          "target": ">= 0,06",
+          "ok": true
+        },
+        {
+          "id": "P0-3c",
+          "value": 1.68,
+          "target": ">= 1,6",
+          "ok": true
+        },
+        {
+          "id": "P0-3d",
+          "value": [
+            16.1,
+            0.703
+          ],
+          "target": "13-16 / 0,60-0,68",
+          "ok": false
+        },
+        {
+          "id": "P0-3e",
+          "value": -0.05,
+          "target": "|EV| <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "P0-4a",
+          "value": [
+            1.38,
+            1.51
+          ],
+          "target": "< 2 %",
+          "ok": true
+        },
+        {
+          "id": "P0-4b",
+          "value": [
+            0.0399,
+            0.1455
+          ],
+          "target": "<= 0,12",
+          "ok": true
+        },
+        {
+          "id": "P0-4c",
+          "value": 0.701,
+          "target": "0,68-0,75",
+          "ok": true
+        },
+        {
+          "id": "P0-4d",
+          "value": 16.15,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "P1-5a",
+          "value": [
+            5.81,
+            40.77
+          ],
+          "target": ">= 9",
+          "ok": false
+        },
+        {
+          "id": "P1-5b",
+          "value": [
+            0.331,
+            0.631
+          ],
+          "target": ">= 0,55",
+          "ok": false
+        },
+        {
+          "id": "P1-5c",
+          "value": 0.691,
+          "target": "0,6-0,7",
+          "ok": true
+        },
+        {
+          "id": "P1-5d",
+          "value": [
+            0.108,
+            0.0
+          ],
+          "target": "0,15-0,3 % / 0 fora",
+          "ok": false
+        },
+        {
+          "id": "P1-5e",
+          "value": [
+            0.0,
+            0
+          ],
+          "target": "<= 0,1 % / 0",
+          "ok": true
+        },
+        {
+          "id": "P1-6a",
+          "value": {
+            "esquerda": 0.42,
+            "direita": 0.478,
+            "fundo_todo": 0.439
+          },
+          "target": ">= 0,8",
+          "ok": false
+        },
+        {
+          "id": "P1-6b",
+          "value": 12,
+          "target": ">= 20",
+          "ok": false
+        },
+        {
+          "id": "P1-6c",
+          "value": 0.009,
+          "target": "~0 %",
+          "ok": true
+        },
+        {
+          "id": "P1-6d",
+          "value": 0.0246,
+          "target": "<= 0,040",
+          "ok": true
+        },
+        {
+          "id": "P1-7a",
+          "value": 0.567,
+          "target": "~0,25",
+          "ok": false
+        },
+        {
+          "id": "P1-7b",
+          "value": 0.0829,
+          "target": "<= 0,1 %",
+          "ok": true
+        },
+        {
+          "id": "P1-7c",
+          "value": 0.058,
+          "target": "3-8 %",
+          "ok": true
+        }
+      ],
+      "calm": {
+        "sup_esq": {
+          "p999_L": 0.0137,
+          "max_hex": "#26201B"
+        },
+        "inf_esq": {
+          "p999_L": 0.0137,
+          "max_hex": "#26201B"
+        },
+        "sup_dir": {
+          "p999_L": 0.0185,
+          "max_hex": "#2C2520"
+        }
+      },
+      "corners": {
+        "corner_tl": "#17130E",
+        "corner_bl": "#18130F",
+        "corner_tr": "#241F1A",
+        "corner_br": "#221C18",
+        "left_mid": "#1A1511"
+      },
+      "blue_px": 0,
+      "mark_box": {
+        "x": [
+          0.4,
+          0.759
+        ],
+        "y": [
+          0.3576,
+          0.6868
+        ]
+      }
+    },
+    "SF2": {
+      "frame": 181,
+      "passed": "18/30",
+      "passed_r4": "6/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8B452A",
+          "hue": 16.7,
+          "sat": 0.698,
+          "val": 0.545,
+          "dE_choc": 12.3,
+          "p95_p05": 1.87,
+          "hp_std": 1.74,
+          "twins_bl_tr": 0.732,
+          "tr": {
+            "hex": "#915034",
+            "hue": 18.1,
+            "sat": 0.641,
+            "val": 0.569,
+            "dE_choc": 10.2
+          },
+          "bl": {
+            "hex": "#873E25",
+            "hue": 15.3,
+            "sat": 0.726,
+            "val": 0.529,
+            "dE_choc": 13.8
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 9.78,
+            "band_frac": 0.108,
+            "off_band_L_p50": 0.1024
+          },
+          "br": {
+            "p95_p05": 8.07,
+            "band_frac": 0.136,
+            "off_band_L_p50": 0.0975
+          }
+        },
+        "glazed_side": {
+          "hex": "#5F2517",
+          "hue": 11.7,
+          "sat": 0.758,
+          "val": 0.373,
+          "dE_choc": 15.3,
+          "sat_mean": 0.753,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#86513D",
+          "hue": 16.4,
+          "sat": 0.545,
+          "val": 0.525,
+          "dE_choc": 3.7,
+          "top": {
+            "hex": "#89533F",
+            "hue": 16.2,
+            "sat": 0.54,
+            "val": 0.537,
+            "dE_choc": 4.7
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              142.4,
+              88.6
+            ],
+            [
+              183.1,
+              25.2
+            ]
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              142.4,
+              88.6
+            ],
+            "minor_over_major": 0.62
+          },
+          "br": {
+            "axes": [
+              183.1,
+              25.2
+            ],
+            "minor_over_major": 0.14
+          }
+        },
+        "ring": {
+          "hex": "#523B26",
+          "hue": 28.6,
+          "sat": 0.537,
+          "val": 0.322,
+          "dE_choc": 15.6,
+          "streak_pct_frame": 0.0464
+        },
+        "floor": {
+          "sat_median": 0.321,
+          "right_edge": "#2B2520",
+          "right_edge_sat": 0.256,
+          "corner_tr": "#26201B"
+        },
+        "line": {
+          "bright_frac": 0.0,
+          "bright_frac_020": 0.018
+        },
+        "frame_L06_pct": 0.015,
+        "markbox_mean_L": 0.06726
+      },
+      "passed_r5": "9/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#983A26",
+          "hue": 10.5,
+          "sat": 0.75,
+          "val": 0.596,
+          "L_p50": 0.0994,
+          "dE_cta": 23.57,
+          "p95_p05": 2.83,
+          "lit_third_hex": "#AD472D",
+          "lit_third_dE_cta": 18.13,
+          "top_sat_gt085_pct": 1.2,
+          "body_frac_of_top": 0.861
+        },
+        "raw_top": {
+          "hex": "#8B452A",
+          "hue": 16.7,
+          "sat": 0.698,
+          "val": 0.545,
+          "dE_choc": 12.3,
+          "L_p50": 0.0997,
+          "L_p95_p05": 1.87
+        },
+        "raw_over_glazed_body": 1.003,
+        "dLstar_piece_mean": 7.8,
+        "Lstar_pieces": {
+          "tl": 46.2,
+          "tr": 41.5,
+          "br": 46.7,
+          "bl": 35.8
+        },
+        "mini64_glazed_over_raw": 1.508,
+        "dot": {
+          "mean": 0.0861,
+          "p50": 0.1124,
+          "p995": 0.132,
+          "side_p50": 0.0242,
+          "frame_L06_pct": 0.0005,
+          "hex": "#86513D",
+          "bar": {
+            "top_p50": 0.1178,
+            "top_p99": 0.1297,
+            "contrast_p99_p50": 1.1,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.866,
+          "p50_over_body": 1.131
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              142.4,
+              88.6
+            ],
+            "minor_over_major": 0.62,
+            "edges": {
+              "w50_px": 14.1,
+              "rise_px": 6.0,
+              "fall_px": 17.1,
+              "rise_rel": 0.43,
+              "fall_rel": 1.21,
+              "peak": 0.486
+            }
+          },
+          "br": {
+            "axes": [
+              183.1,
+              25.2
+            ],
+            "minor_over_major": 0.14,
+            "edges": {
+              "w50_px": 22.1,
+              "rise_px": 10.0,
+              "fall_px": 7.0,
+              "rise_rel": 0.45,
+              "fall_rel": 0.32,
+              "peak": 0.555
+            }
+          }
+        },
+        "ring": {
+          "hex": "#523B26",
+          "hue": 28.6,
+          "sat": 0.537,
+          "val": 0.322,
+          "dE_choc": 15.6,
+          "streak_pct_frame": 0.0464
+        },
+        "frame": {
+          "L06_pct": 0.015,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#983A26",
+            0.75,
+            0.596
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": false
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 23.57,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.2,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 2.83,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 18.13,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.0997,
+          "target": "0,085-0,10",
+          "ok": true
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8B452A",
+            16.7,
+            0.698
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 1.003,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 7.8,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.508,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.1,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.132,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.866,
+            1.131
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0242,
+          "target": ">= 0,02",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0005,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.62,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 1.21,
+          "target": "<= 0,45",
+          "ok": false
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#523B26",
+            28.6,
+            0.537,
+            0.0464
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.015,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8B452A",
+            16.7,
+            0.698,
+            0.545
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 12.3,
+          "target": ">= 12",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.87,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.74,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 0.732,
+          "target": ">= 0,85",
+          "ok": false
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 8.07,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#5F2517",
+            0.753,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#86513D",
+            16.4,
+            0.545,
+            3.7
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.62,
+          "target": "<= 0,5",
+          "ok": false
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#523B26",
+            28.6,
+            0.537,
+            0.0464
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.321,
+            0.256
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ],
+      "checks": [
+        {
+          "id": "P0-1a",
+          "value": 0.0005,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "P0-1b",
+          "value": 1.111,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "P0-2-sup-esq",
+          "value": [
+            0.093,
+            0.568
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2-inf-dir",
+          "value": [
+            0.117,
+            0.566
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2c",
+          "value": [
+            null,
+            0.0
+          ],
+          "target": "<= 20 graus / >= 5 %",
+          "ok": false
+        },
+        {
+          "id": "P0-2d",
+          "value": 9.85,
+          "target": ">= 2,5",
+          "ok": true
+        },
+        {
+          "id": "P0-3a",
+          "value": 0.733,
+          "target": ">= 0,6",
+          "ok": true
+        },
+        {
+          "id": "P0-3b",
+          "value": 0.0875,
+          "target": ">= 0,06",
+          "ok": true
+        },
+        {
+          "id": "P0-3c",
+          "value": 1.87,
+          "target": ">= 1,6",
+          "ok": true
+        },
+        {
+          "id": "P0-3d",
+          "value": [
+            16.7,
+            0.698
+          ],
+          "target": "13-16 / 0,60-0,68",
+          "ok": false
+        },
+        {
+          "id": "P0-3e",
+          "value": 0.11,
+          "target": "|EV| <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "P0-4a",
+          "value": [
+            1.55,
+            1.67
+          ],
+          "target": "< 2 %",
+          "ok": true
+        },
+        {
+          "id": "P0-4b",
+          "value": [
+            0.0482,
+            0.1676
+          ],
+          "target": "<= 0,12",
+          "ok": true
+        },
+        {
+          "id": "P0-4c",
+          "value": 0.694,
+          "target": "0,68-0,75",
+          "ok": true
+        },
+        {
+          "id": "P0-4d",
+          "value": 24.52,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "P1-5a",
+          "value": [
+            5.52,
+            30.11
+          ],
+          "target": ">= 9",
+          "ok": false
+        },
+        {
+          "id": "P1-5b",
+          "value": [
+            0.321,
+            0.606
+          ],
+          "target": ">= 0,55",
+          "ok": false
+        },
+        {
+          "id": "P1-5c",
+          "value": 0.683,
+          "target": "0,6-0,7",
+          "ok": true
+        },
+        {
+          "id": "P1-5d",
+          "value": [
+            0.015,
+            0.0
+          ],
+          "target": "0,15-0,3 % / 0 fora",
+          "ok": false
+        },
+        {
+          "id": "P1-5e",
+          "value": [
+            0.0,
+            0
+          ],
+          "target": "<= 0,1 % / 0",
+          "ok": true
+        },
+        {
+          "id": "P1-6a",
+          "value": {
+            "esquerda": 0.418,
+            "direita": 0.557,
+            "fundo_todo": 0.477
+          },
+          "target": ">= 0,8",
+          "ok": false
+        },
+        {
+          "id": "P1-6b",
+          "value": 12,
+          "target": ">= 20",
+          "ok": false
+        },
+        {
+          "id": "P1-6c",
+          "value": 0.009,
+          "target": "~0 %",
+          "ok": true
+        },
+        {
+          "id": "P1-6d",
+          "value": 0.0317,
+          "target": "<= 0,040",
+          "ok": true
+        },
+        {
+          "id": "P1-7a",
+          "value": 0.641,
+          "target": "~0,25",
+          "ok": false
+        },
+        {
+          "id": "P1-7b",
+          "value": 0.0464,
+          "target": "<= 0,1 %",
+          "ok": true
+        },
+        {
+          "id": "P1-7c",
+          "value": 0.0443,
+          "target": "3-8 %",
+          "ok": true
+        },
+        {
+          "id": "P2-9a",
+          "value": 0.0317,
+          "target": "<= 0,040",
+          "ok": true
+        },
+        {
+          "id": "P2-9c",
+          "value": [
+            -1.58,
+            null
+          ],
+          "target": "<= -1 EV",
+          "ok": true
+        },
+        {
+          "id": "P2-9b",
+          "value": 1.21,
+          "target": "<= 1,5",
+          "ok": true
+        }
+      ],
+      "calm": {
+        "sup_esq": {
+          "p999_L": 0.0137,
+          "max_hex": "#26201A"
+        },
+        "inf_esq": {
+          "p999_L": 0.0149,
+          "max_hex": "#2B221B"
+        },
+        "sup_dir": {
+          "p999_L": 0.0185,
+          "max_hex": "#2C2621"
+        }
+      },
+      "corners": {
+        "corner_tl": "#17130E",
+        "corner_bl": "#18140F",
+        "corner_tr": "#25201B",
+        "corner_br": "#221D18",
+        "left_mid": "#1B1611"
+      },
+      "blue_px": 0,
+      "mark_box": {
+        "x": [
+          0.3646,
+          0.7896
+        ],
+        "y": [
+          0.3354,
+          0.7167
+        ]
+      }
+    },
+    "SF3": {
+      "frame": 293,
+      "passed": "13/30",
+      "passed_r4": "4/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8A462D",
+          "hue": 16.1,
+          "sat": 0.674,
+          "val": 0.541,
+          "dE_choc": 10.6,
+          "p95_p05": 1.57,
+          "hp_std": 1.55,
+          "twins_bl_tr": 1.192,
+          "tr": {
+            "hex": "#86422A",
+            "hue": 15.7,
+            "sat": 0.687,
+            "val": 0.525,
+            "dE_choc": 10.7
+          },
+          "bl": {
+            "hex": "#8E4A30",
+            "hue": 16.6,
+            "sat": 0.662,
+            "val": 0.557,
+            "dE_choc": 10.8
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 1.74,
+            "band_frac": 0.245,
+            "off_band_L_p50": 0.2262
+          },
+          "br": {
+            "p95_p05": 2.06,
+            "band_frac": 0.0,
+            "off_band_L_p50": 0.0916
+          }
+        },
+        "glazed_side": {
+          "hex": "#4F1F14",
+          "hue": 11.2,
+          "sat": 0.747,
+          "val": 0.31,
+          "dE_choc": 18.4,
+          "sat_mean": 0.693,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#87523E",
+          "hue": 16.4,
+          "sat": 0.541,
+          "val": 0.529,
+          "dE_choc": 4.0,
+          "top": {
+            "hex": "#895440",
+            "hue": 16.4,
+            "sat": 0.533,
+            "val": 0.537,
+            "dE_choc": 4.8
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              177.5,
+              106.8
+            ],
+            null
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              177.5,
+              106.8
+            ],
+            "minor_over_major": 0.6
+          }
+        },
+        "ring": {
+          "hex": "#513A25",
+          "hue": 28.6,
+          "sat": 0.543,
+          "val": 0.318,
+          "dE_choc": 15.8,
+          "streak_pct_frame": 0.0323
+        },
+        "floor": {
+          "sat_median": 0.321,
+          "right_edge": "#2B251F",
+          "right_edge_sat": 0.279,
+          "corner_tr": "#27211C"
+        },
+        "line": {
+          "bright_frac": 0.045,
+          "bright_frac_020": 0.095
+        },
+        "frame_L06_pct": 0.022,
+        "markbox_mean_L": 0.06607
+      },
+      "passed_r5": "9/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#96402A",
+          "hue": 12.2,
+          "sat": 0.72,
+          "val": 0.588,
+          "L_p50": 0.1074,
+          "dE_cta": 26.58,
+          "p95_p05": 3.59,
+          "lit_third_hex": "#C75F46",
+          "lit_third_dE_cta": 21.49,
+          "top_sat_gt085_pct": 1.1,
+          "body_frac_of_top": 0.713
+        },
+        "raw_top": {
+          "hex": "#8A462D",
+          "hue": 16.1,
+          "sat": 0.674,
+          "val": 0.541,
+          "dE_choc": 10.6,
+          "L_p50": 0.1007,
+          "L_p95_p05": 1.57
+        },
+        "raw_over_glazed_body": 0.938,
+        "dLstar_piece_mean": 9.7,
+        "Lstar_pieces": {
+          "tl": 58.3,
+          "tr": 36.7,
+          "br": 37.5,
+          "bl": 39.7
+        },
+        "mini64_glazed_over_raw": 1.65,
+        "dot": {
+          "mean": 0.089,
+          "p50": 0.1146,
+          "p995": 0.133,
+          "side_p50": 0.0353,
+          "frame_L06_pct": 0.0005,
+          "hex": "#87523E",
+          "bar": {
+            "top_p50": 0.1196,
+            "top_p99": 0.1314,
+            "contrast_p99_p50": 1.1,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.829,
+          "p50_over_body": 1.067
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              177.5,
+              106.8
+            ],
+            "minor_over_major": 0.6,
+            "edges": {
+              "w50_px": 73.3,
+              "rise_px": 0.0,
+              "fall_px": 111.5,
+              "rise_rel": 0.0,
+              "fall_rel": 1.52,
+              "peak": 0.321
+            }
+          }
+        },
+        "ring": {
+          "hex": "#513A25",
+          "hue": 28.6,
+          "sat": 0.543,
+          "val": 0.318,
+          "dE_choc": 15.8,
+          "streak_pct_frame": 0.0323
+        },
+        "frame": {
+          "L06_pct": 0.022,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#96402A",
+            0.72,
+            0.588
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": false
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 26.58,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.1,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 3.59,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 21.49,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.1007,
+          "target": "0,085-0,10",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8A462D",
+            16.1,
+            0.674
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 0.938,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 9.7,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.65,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.1,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.133,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.829,
+            1.067
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0353,
+          "target": ">= 0,02",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0005,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.6,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 1.52,
+          "target": "<= 0,45",
+          "ok": false
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#513A25",
+            28.6,
+            0.543,
+            0.0323
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.022,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8A462D",
+            16.1,
+            0.674,
+            0.541
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 10.6,
+          "target": ">= 12",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.57,
+          "target": ">= 1,8",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.55,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 1.192,
+          "target": ">= 0,85",
+          "ok": true
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 1.74,
+          "target": ">= 1,8 em todo quadro",
+          "ok": false
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#4F1F14",
+            0.693,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#87523E",
+            16.4,
+            0.541,
+            4.0
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.6,
+          "target": "<= 0,5",
+          "ok": false
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#513A25",
+            28.6,
+            0.543,
+            0.0323
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.321,
+            0.279
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ],
+      "checks": [
+        {
+          "id": "P0-1a",
+          "value": 0.0005,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "P0-1b",
+          "value": 0.904,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "P0-2-sup-esq",
+          "value": [
+            0.0,
+            0.349
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2-inf-dir",
+          "value": [
+            0.0,
+            0.146
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2c",
+          "value": [
+            null,
+            0.0
+          ],
+          "target": "<= 20 graus / >= 5 %",
+          "ok": false
+        },
+        {
+          "id": "P0-2d",
+          "value": 1.75,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "P0-3a",
+          "value": 1.193,
+          "target": ">= 0,6",
+          "ok": true
+        },
+        {
+          "id": "P0-3b",
+          "value": 0.1094,
+          "target": ">= 0,06",
+          "ok": true
+        },
+        {
+          "id": "P0-3c",
+          "value": 1.57,
+          "target": ">= 1,6",
+          "ok": false
+        },
+        {
+          "id": "P0-3d",
+          "value": [
+            16.8,
+            0.674
+          ],
+          "target": "13-16 / 0,60-0,68",
+          "ok": false
+        },
+        {
+          "id": "P0-3e",
+          "value": 1.51,
+          "target": "|EV| <= 0,5",
+          "ok": false
+        },
+        {
+          "id": "P0-4a",
+          "value": [
+            1.49,
+            1.55
+          ],
+          "target": "< 2 %",
+          "ok": true
+        },
+        {
+          "id": "P0-4b",
+          "value": [
+            0.0503,
+            0.126
+          ],
+          "target": "<= 0,12",
+          "ok": true
+        },
+        {
+          "id": "P0-4c",
+          "value": 0.662,
+          "target": "0,68-0,75",
+          "ok": false
+        },
+        {
+          "id": "P0-4d",
+          "value": 22.47,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "P1-5a",
+          "value": [
+            7.37,
+            23.85
+          ],
+          "target": ">= 9",
+          "ok": false
+        },
+        {
+          "id": "P1-5b",
+          "value": [
+            0.376,
+            0.628
+          ],
+          "target": ">= 0,55",
+          "ok": false
+        },
+        {
+          "id": "P1-5c",
+          "value": 0.722,
+          "target": "0,6-0,7",
+          "ok": false
+        },
+        {
+          "id": "P1-5d",
+          "value": [
+            0.022,
+            0.0
+          ],
+          "target": "0,15-0,3 % / 0 fora",
+          "ok": false
+        },
+        {
+          "id": "P1-5e",
+          "value": [
+            0.0,
+            0
+          ],
+          "target": "<= 0,1 % / 0",
+          "ok": true
+        },
+        {
+          "id": "P1-6a",
+          "value": {
+            "esquerda": 0.418,
+            "direita": 0.593,
+            "fundo_todo": 0.498
+          },
+          "target": ">= 0,8",
+          "ok": false
+        },
+        {
+          "id": "P1-6b",
+          "value": 12,
+          "target": ">= 20",
+          "ok": false
+        },
+        {
+          "id": "P1-6c",
+          "value": 0.016,
+          "target": "~0 %",
+          "ok": true
+        },
+        {
+          "id": "P1-6d",
+          "value": 0.0341,
+          "target": "<= 0,040",
+          "ok": true
+        },
+        {
+          "id": "P1-7a",
+          "value": 0.555,
+          "target": "~0,25",
+          "ok": false
+        },
+        {
+          "id": "P1-7b",
+          "value": 0.0323,
+          "target": "<= 0,1 %",
+          "ok": true
+        },
+        {
+          "id": "P1-7c",
+          "value": 0.041,
+          "target": "3-8 %",
+          "ok": true
+        },
+        {
+          "id": "P2-9a",
+          "value": 0.0341,
+          "target": "<= 0,040",
+          "ok": true
+        },
+        {
+          "id": "P2-9c",
+          "value": [
+            -1.59,
+            null
+          ],
+          "target": "<= -1 EV",
+          "ok": true
+        },
+        {
+          "id": "P2-9b",
+          "value": 1.26,
+          "target": "<= 1,5",
+          "ok": true
+        }
+      ],
+      "calm": {
+        "sup_esq": {
+          "p999_L": 0.0137,
+          "max_hex": "#26201B"
+        },
+        "inf_esq": {
+          "p999_L": 0.0149,
+          "max_hex": "#28211B"
+        },
+        "sup_dir": {
+          "p999_L": 0.0194,
+          "max_hex": "#2C2520"
+        }
+      },
+      "corners": {
+        "corner_tl": "#17130F",
+        "corner_bl": "#18130F",
+        "corner_tr": "#26201B",
+        "corner_br": "#221D18",
+        "left_mid": "#1B1611"
+      },
+      "blue_px": 0,
+      "mark_box": {
+        "x": [
+          0.3639,
+          0.8076
+        ],
+        "y": [
+          0.3278,
+          0.7271
+        ]
+      }
+    },
+    "SF4": {
+      "frame": 496,
+      "passed": "15/27",
+      "passed_r4": "7/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8A4329",
+          "hue": 16.1,
+          "sat": 0.703,
+          "val": 0.541,
+          "dE_choc": 12.6,
+          "p95_p05": 1.69,
+          "hp_std": 1.8,
+          "twins_bl_tr": 1.269,
+          "tr": {
+            "hex": "#863D24",
+            "hue": 15.3,
+            "sat": 0.731,
+            "val": 0.525,
+            "dE_choc": 14.0
+          },
+          "bl": {
+            "hex": "#8E4B30",
+            "hue": 17.2,
+            "sat": 0.662,
+            "val": 0.557,
+            "dE_choc": 10.6
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 5.96,
+            "band_frac": 0.145,
+            "off_band_L_p50": 0.1298
+          },
+          "br": {
+            "p95_p05": 7.17,
+            "band_frac": 0.145,
+            "off_band_L_p50": 0.127
+          }
+        },
+        "glazed_side": {
+          "hex": "#612618",
+          "hue": 11.5,
+          "sat": 0.753,
+          "val": 0.38,
+          "dE_choc": 15.0,
+          "sat_mean": 0.75,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#854E3B",
+          "hue": 15.4,
+          "sat": 0.556,
+          "val": 0.522,
+          "dE_choc": 3.6,
+          "top": {
+            "hex": "#87503C",
+            "hue": 16.0,
+            "sat": 0.556,
+            "val": 0.529,
+            "dE_choc": 4.1
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              166.1,
+              71.8
+            ],
+            [
+              163.1,
+              50.1
+            ]
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              166.1,
+              71.8
+            ],
+            "minor_over_major": 0.43
+          },
+          "br": {
+            "axes": [
+              163.1,
+              50.1
+            ],
+            "minor_over_major": 0.31
+          }
+        },
+        "ring": {
+          "hex": "#503A26",
+          "hue": 28.6,
+          "sat": 0.525,
+          "val": 0.314,
+          "dE_choc": 16.4,
+          "streak_pct_frame": 0.0816
+        },
+        "floor": {
+          "sat_median": 0.312,
+          "right_edge": "#2B2520",
+          "right_edge_sat": 0.256,
+          "corner_tr": "#25201B"
+        },
+        "line": {
+          "bright_frac": 0.105,
+          "bright_frac_020": 0.145
+        },
+        "frame_L06_pct": 0.03,
+        "markbox_mean_L": 0.08555
+      },
+      "passed_r5": "11/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#AC422A",
+          "hue": 11.1,
+          "sat": 0.756,
+          "val": 0.675,
+          "L_p50": 0.1285,
+          "dE_cta": 16.8,
+          "p95_p05": 2.22,
+          "lit_third_hex": "#BC4F36",
+          "lit_third_dE_cta": 16.59,
+          "top_sat_gt085_pct": 1.6,
+          "body_frac_of_top": 0.834
+        },
+        "raw_top": {
+          "hex": "#8A4329",
+          "hue": 16.1,
+          "sat": 0.703,
+          "val": 0.541,
+          "dE_choc": 12.6,
+          "L_p50": 0.0958,
+          "L_p95_p05": 1.69
+        },
+        "raw_over_glazed_body": 0.746,
+        "dLstar_piece_mean": 13.0,
+        "Lstar_pieces": {
+          "tl": 50.9,
+          "tr": 35.5,
+          "br": 50.3,
+          "bl": 39.8
+        },
+        "mini64_glazed_over_raw": 1.931,
+        "dot": {
+          "mean": 0.0821,
+          "p50": 0.1067,
+          "p995": 0.13,
+          "side_p50": 0.0168,
+          "frame_L06_pct": 0.0003,
+          "hex": "#854E3B",
+          "bar": {
+            "top_p50": 0.1114,
+            "top_p99": 0.1253,
+            "contrast_p99_p50": 1.12,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.639,
+          "p50_over_body": 0.83
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              166.1,
+              71.8
+            ],
+            "minor_over_major": 0.43,
+            "edges": {
+              "w50_px": 21.1,
+              "rise_px": 8.0,
+              "fall_px": 8.0,
+              "rise_rel": 0.38,
+              "fall_rel": 0.38,
+              "peak": 0.585
+            }
+          },
+          "br": {
+            "axes": [
+              163.1,
+              50.1
+            ],
+            "minor_over_major": 0.31,
+            "edges": {
+              "w50_px": 18.0,
+              "rise_px": 8.0,
+              "fall_px": 11.0,
+              "rise_rel": 0.44,
+              "fall_rel": 0.61,
+              "peak": 0.59
+            }
+          }
+        },
+        "ring": {
+          "hex": "#503A26",
+          "hue": 28.6,
+          "sat": 0.525,
+          "val": 0.314,
+          "dE_choc": 16.4,
+          "streak_pct_frame": 0.0816
+        },
+        "frame": {
+          "L06_pct": 0.03,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#AC422A",
+            0.756,
+            0.675
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 16.8,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.6,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 2.22,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 16.59,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.0958,
+          "target": "0,085-0,10",
+          "ok": true
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8A4329",
+            16.1,
+            0.703
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 0.746,
+          "target": "<= 0,75",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 13.0,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.931,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.12,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.13,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.639,
+            0.83
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0168,
+          "target": ">= 0,02",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0003,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.43,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 0.61,
+          "target": "<= 0,45",
+          "ok": false
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#503A26",
+            28.6,
+            0.525,
+            0.0816
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.03,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8A4329",
+            16.1,
+            0.703,
+            0.541
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 12.6,
+          "target": ">= 12",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.69,
+          "target": ">= 1,8",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.8,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 1.269,
+          "target": ">= 0,85",
+          "ok": true
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 5.96,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#612618",
+            0.75,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#854E3B",
+            15.4,
+            0.556,
+            3.6
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.43,
+          "target": "<= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#503A26",
+            28.6,
+            0.525,
+            0.0816
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.312,
+            0.256
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ],
+      "checks": [
+        {
+          "id": "P0-1a",
+          "value": 0.0003,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "P0-1b",
+          "value": 0.822,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "P0-2-sup-esq",
+          "value": [
+            0.124,
+            0.596
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2-inf-dir",
+          "value": [
+            0.123,
+            0.604
+          ],
+          "target": "0,25-0,40 / 0,40-0,62",
+          "ok": false
+        },
+        {
+          "id": "P0-2c",
+          "value": [
+            null,
+            0.0
+          ],
+          "target": "<= 20 graus / >= 5 %",
+          "ok": false
+        },
+        {
+          "id": "P0-2d",
+          "value": 5.99,
+          "target": ">= 2,5",
+          "ok": true
+        },
+        {
+          "id": "P0-3a",
+          "value": 1.271,
+          "target": ">= 0,6",
+          "ok": true
+        },
+        {
+          "id": "P0-3b",
+          "value": 0.1092,
+          "target": ">= 0,06",
+          "ok": true
+        },
+        {
+          "id": "P0-3c",
+          "value": 1.69,
+          "target": ">= 1,6",
+          "ok": true
+        },
+        {
+          "id": "P0-3d",
+          "value": [
+            16.1,
+            0.703
+          ],
+          "target": "13-16 / 0,60-0,68",
+          "ok": false
+        },
+        {
+          "id": "P0-3e",
+          "value": 0.04,
+          "target": "|EV| <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "P0-4a",
+          "value": [
+            1.42,
+            1.55
+          ],
+          "target": "< 2 %",
+          "ok": true
+        },
+        {
+          "id": "P0-4b",
+          "value": [
+            0.0401,
+            0.1508
+          ],
+          "target": "<= 0,12",
+          "ok": true
+        },
+        {
+          "id": "P0-4c",
+          "value": 0.701,
+          "target": "0,68-0,75",
+          "ok": true
+        },
+        {
+          "id": "P0-4d",
+          "value": 16.01,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "P1-5a",
+          "value": [
+            5.77,
+            39.74
+          ],
+          "target": ">= 9",
+          "ok": false
+        },
+        {
+          "id": "P1-5b",
+          "value": [
+            0.334,
+            0.622
+          ],
+          "target": ">= 0,55",
+          "ok": false
+        },
+        {
+          "id": "P1-5c",
+          "value": 0.686,
+          "target": "0,6-0,7",
+          "ok": true
+        },
+        {
+          "id": "P1-5d",
+          "value": [
+            0.03,
+            0.0
+          ],
+          "target": "0,15-0,3 % / 0 fora",
+          "ok": false
+        },
+        {
+          "id": "P1-5e",
+          "value": [
+            0.0,
+            0
+          ],
+          "target": "<= 0,1 % / 0",
+          "ok": true
+        },
+        {
+          "id": "P1-6a",
+          "value": {
+            "esquerda": 0.42,
+            "direita": 0.483,
+            "fundo_todo": 0.443
+          },
+          "target": ">= 0,8",
+          "ok": false
+        },
+        {
+          "id": "P1-6b",
+          "value": 12,
+          "target": ">= 20",
+          "ok": false
+        },
+        {
+          "id": "P1-6c",
+          "value": 0.008,
+          "target": "~0 %",
+          "ok": true
+        },
+        {
+          "id": "P1-6d",
+          "value": 0.0256,
+          "target": "<= 0,040",
+          "ok": true
+        },
+        {
+          "id": "P1-7a",
+          "value": 0.574,
+          "target": "~0,25",
+          "ok": false
+        },
+        {
+          "id": "P1-7b",
+          "value": 0.0816,
+          "target": "<= 0,1 %",
+          "ok": true
+        },
+        {
+          "id": "P1-7c",
+          "value": 0.0577,
+          "target": "3-8 %",
+          "ok": true
+        }
+      ],
+      "calm": {
+        "sup_esq": {
+          "p999_L": 0.0137,
+          "max_hex": "#26201A"
+        },
+        "inf_esq": {
+          "p999_L": 0.0137,
+          "max_hex": "#26201B"
+        },
+        "sup_dir": {
+          "p999_L": 0.0185,
+          "max_hex": "#2D2620"
+        }
+      },
+      "corners": {
+        "corner_tl": "#17130E",
+        "corner_bl": "#18130F",
+        "corner_tr": "#241F1A",
+        "corner_br": "#221C18",
+        "left_mid": "#1A1511"
+      },
+      "blue_px": 0,
+      "mark_box": {
+        "x": [
+          0.4,
+          0.7604
+        ],
+        "y": [
+          0.3569,
+          0.6882
+        ]
+      }
+    },
+    "F241": {
+      "frame": 241,
+      "passed": "15/30",
+      "passed_r4": "5/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8A452B",
+          "hue": 16.4,
+          "sat": 0.688,
+          "val": 0.541,
+          "dE_choc": 11.5,
+          "p95_p05": 1.66,
+          "hp_std": 1.7,
+          "twins_bl_tr": 0.86,
+          "tr": {
+            "hex": "#8C4A30",
+            "hue": 17.0,
+            "sat": 0.657,
+            "val": 0.549,
+            "dE_choc": 9.8
+          },
+          "bl": {
+            "hex": "#894128",
+            "hue": 15.5,
+            "sat": 0.708,
+            "val": 0.537,
+            "dE_choc": 12.9
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 3.01,
+            "band_frac": 0.081,
+            "off_band_L_p50": 0.1713
+          },
+          "br": {
+            "p95_p05": 6.21,
+            "band_frac": 0.061,
+            "off_band_L_p50": 0.0838
+          }
+        },
+        "glazed_side": {
+          "hex": "#4C1E14",
+          "hue": 10.7,
+          "sat": 0.737,
+          "val": 0.298,
+          "dE_choc": 19.3,
+          "sat_mean": 0.699,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#87523E",
+          "hue": 16.4,
+          "sat": 0.541,
+          "val": 0.529,
+          "dE_choc": 4.0,
+          "top": {
+            "hex": "#89543F",
+            "hue": 17.0,
+            "sat": 0.54,
+            "val": 0.537,
+            "dE_choc": 4.7
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              102.8,
+              59.8
+            ],
+            [
+              108.1,
+              21.3
+            ]
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              102.8,
+              59.8
+            ],
+            "minor_over_major": 0.58
+          },
+          "br": {
+            "axes": [
+              108.1,
+              21.3
+            ],
+            "minor_over_major": 0.2
+          }
+        },
+        "ring": {
+          "hex": "#493421",
+          "hue": 28.5,
+          "sat": 0.548,
+          "val": 0.286,
+          "dE_choc": 18.5,
+          "streak_pct_frame": 0.0394
+        },
+        "floor": {
+          "sat_median": 0.317,
+          "right_edge": "#2B251F",
+          "right_edge_sat": 0.279,
+          "corner_tr": "#27211C"
+        },
+        "line": {
+          "bright_frac": 0.0,
+          "bright_frac_020": 0.037
+        },
+        "frame_L06_pct": 0.013,
+        "markbox_mean_L": 0.04859
+      },
+      "passed_r5": "8/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#983A25",
+          "hue": 11.0,
+          "sat": 0.757,
+          "val": 0.596,
+          "L_p50": 0.0994,
+          "dE_cta": 23.2,
+          "p95_p05": 3.23,
+          "lit_third_hex": "#BD563D",
+          "lit_third_dE_cta": 20.06,
+          "top_sat_gt085_pct": 1.2,
+          "body_frac_of_top": 0.87
+        },
+        "raw_top": {
+          "hex": "#8A452B",
+          "hue": 16.4,
+          "sat": 0.688,
+          "val": 0.541,
+          "dE_choc": 11.5,
+          "L_p50": 0.0988,
+          "L_p95_p05": 1.66
+        },
+        "raw_over_glazed_body": 0.994,
+        "dLstar_piece_mean": 7.3,
+        "Lstar_pieces": {
+          "tl": 50.9,
+          "tr": 39.5,
+          "br": 40.0,
+          "bl": 36.7
+        },
+        "mini64_glazed_over_raw": 1.438,
+        "dot": {
+          "mean": 0.0862,
+          "p50": 0.1145,
+          "p995": 0.133,
+          "side_p50": 0.0162,
+          "frame_L06_pct": 0.0005,
+          "hex": "#87523E",
+          "bar": {
+            "top_p50": 0.1195,
+            "top_p99": 0.1314,
+            "contrast_p99_p50": 1.1,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.867,
+          "p50_over_body": 1.152
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              102.8,
+              59.8
+            ],
+            "minor_over_major": 0.58,
+            "edges": {
+              "w50_px": 61.2,
+              "rise_px": 7.0,
+              "fall_px": 101.3,
+              "rise_rel": 0.11,
+              "fall_rel": 1.66,
+              "peak": 0.309
+            }
+          },
+          "br": {
+            "axes": [
+              108.1,
+              21.3
+            ],
+            "minor_over_major": 0.2,
+            "edges": {
+              "w50_px": 13.0,
+              "rise_px": 8.0,
+              "fall_px": 6.0,
+              "rise_rel": 0.62,
+              "fall_rel": 0.46,
+              "peak": 0.537
+            }
+          }
+        },
+        "ring": {
+          "hex": "#493421",
+          "hue": 28.5,
+          "sat": 0.548,
+          "val": 0.286,
+          "dE_choc": 18.5,
+          "streak_pct_frame": 0.0394
+        },
+        "frame": {
+          "L06_pct": 0.013,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#983A25",
+            0.757,
+            0.596
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": false
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 23.2,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.2,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 3.23,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 20.06,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.0988,
+          "target": "0,085-0,10",
+          "ok": true
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8A452B",
+            16.4,
+            0.688
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 0.994,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 7.3,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.438,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.1,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.133,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.867,
+            1.152
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0162,
+          "target": ">= 0,02",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0005,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.58,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 1.66,
+          "target": "<= 0,45",
+          "ok": false
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#493421",
+            28.5,
+            0.548,
+            0.0394
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.013,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8A452B",
+            16.4,
+            0.688,
+            0.541
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 11.5,
+          "target": ">= 12",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.66,
+          "target": ">= 1,8",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.7,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 0.86,
+          "target": ">= 0,85",
+          "ok": true
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 3.01,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#4C1E14",
+            0.699,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#87523E",
+            16.4,
+            0.541,
+            4.0
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.58,
+          "target": "<= 0,5",
+          "ok": false
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#493421",
+            28.5,
+            0.548,
+            0.0394
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.317,
+            0.279
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ]
+    },
+    "F330": {
+      "frame": 330,
+      "passed": "14/30",
+      "passed_r4": "7/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8C462B",
+          "hue": 16.7,
+          "sat": 0.693,
+          "val": 0.549,
+          "dE_choc": 12.2,
+          "p95_p05": 1.84,
+          "hp_std": 1.6,
+          "twins_bl_tr": 1.383,
+          "tr": {
+            "hex": "#864027",
+            "hue": 15.8,
+            "sat": 0.709,
+            "val": 0.525,
+            "dE_choc": 12.2
+          },
+          "bl": {
+            "hex": "#935034",
+            "hue": 17.7,
+            "sat": 0.646,
+            "val": 0.576,
+            "dE_choc": 11.2
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 1.98,
+            "band_frac": 0.074,
+            "off_band_L_p50": 0.212
+          },
+          "br": {
+            "p95_p05": 2.37,
+            "band_frac": 0.0,
+            "off_band_L_p50": 0.0833
+          }
+        },
+        "glazed_side": {
+          "hex": "#20110C",
+          "hue": 15.0,
+          "sat": 0.625,
+          "val": 0.125,
+          "dE_choc": 36.1,
+          "sat_mean": 0.628,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#86523E",
+          "hue": 16.7,
+          "sat": 0.537,
+          "val": 0.525,
+          "dE_choc": 3.8,
+          "top": {
+            "hex": "#89533F",
+            "hue": 16.2,
+            "sat": 0.54,
+            "val": 0.537,
+            "dE_choc": 4.7
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              151.7,
+              122.6
+            ],
+            null
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              151.7,
+              122.6
+            ],
+            "minor_over_major": 0.81
+          }
+        },
+        "ring": {
+          "hex": "#4C3623",
+          "hue": 27.8,
+          "sat": 0.539,
+          "val": 0.298,
+          "dE_choc": 17.5,
+          "streak_pct_frame": 0.0466
+        },
+        "floor": {
+          "sat_median": 0.321,
+          "right_edge": "#2B2520",
+          "right_edge_sat": 0.256,
+          "corner_tr": "#27211C"
+        },
+        "line": {
+          "bright_frac": 0.0,
+          "bright_frac_020": 0.102
+        },
+        "frame_L06_pct": 0.016,
+        "markbox_mean_L": 0.05107
+      },
+      "passed_r5": "7/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#97412D",
+          "hue": 11.3,
+          "sat": 0.702,
+          "val": 0.592,
+          "L_p50": 0.1063,
+          "dE_cta": 27.32,
+          "p95_p05": 4.37,
+          "lit_third_hex": "#C8634B",
+          "lit_third_dE_cta": 23.74,
+          "top_sat_gt085_pct": 1.3,
+          "body_frac_of_top": 0.847
+        },
+        "raw_top": {
+          "hex": "#8C462B",
+          "hue": 16.7,
+          "sat": 0.693,
+          "val": 0.549,
+          "dE_choc": 12.2,
+          "L_p50": 0.1021,
+          "L_p95_p05": 1.84
+        },
+        "raw_over_glazed_body": 0.96,
+        "dLstar_piece_mean": 6.2,
+        "Lstar_pieces": {
+          "tl": 55.1,
+          "tr": 36.0,
+          "br": 35.1,
+          "bl": 41.9
+        },
+        "mini64_glazed_over_raw": 1.537,
+        "dot": {
+          "mean": 0.0843,
+          "p50": 0.1138,
+          "p995": 0.132,
+          "side_p50": 0.0123,
+          "frame_L06_pct": 0.0005,
+          "hex": "#86523E",
+          "bar": {
+            "top_p50": 0.1187,
+            "top_p99": 0.1306,
+            "contrast_p99_p50": 1.1,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.793,
+          "p50_over_body": 1.071
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              151.7,
+              122.6
+            ],
+            "minor_over_major": 0.81,
+            "edges": {
+              "w50_px": 119.6,
+              "rise_px": 142.7,
+              "fall_px": 0.0,
+              "rise_rel": 1.19,
+              "fall_rel": 0.0,
+              "peak": 0.289
+            }
+          }
+        },
+        "ring": {
+          "hex": "#4C3623",
+          "hue": 27.8,
+          "sat": 0.539,
+          "val": 0.298,
+          "dE_choc": 17.5,
+          "streak_pct_frame": 0.0466
+        },
+        "frame": {
+          "L06_pct": 0.016,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#97412D",
+            0.702,
+            0.592
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": false
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 27.32,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.3,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 4.37,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 23.74,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.1021,
+          "target": "0,085-0,10",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8C462B",
+            16.7,
+            0.693
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 0.96,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 6.2,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.537,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.1,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.132,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.793,
+            1.071
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0123,
+          "target": ">= 0,02",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0005,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.81,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 1.19,
+          "target": "<= 0,45",
+          "ok": false
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#4C3623",
+            27.8,
+            0.539,
+            0.0466
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.016,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8C462B",
+            16.7,
+            0.693,
+            0.549
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 12.2,
+          "target": ">= 12",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.84,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.6,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 1.383,
+          "target": ">= 0,85",
+          "ok": true
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 1.98,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#20110C",
+            0.628,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#86523E",
+            16.7,
+            0.537,
+            3.8
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.81,
+          "target": "<= 0,5",
+          "ok": false
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#4C3623",
+            27.8,
+            0.539,
+            0.0466
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.321,
+            0.256
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ]
+    },
+    "F391": {
+      "frame": 391,
+      "passed": "17/30",
+      "passed_r4": "8/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8B4429",
+          "hue": 16.5,
+          "sat": 0.705,
+          "val": 0.545,
+          "dE_choc": 12.8,
+          "p95_p05": 1.9,
+          "hp_std": 1.7,
+          "twins_bl_tr": 1.4,
+          "tr": {
+            "hex": "#863E24",
+            "hue": 15.9,
+            "sat": 0.731,
+            "val": 0.525,
+            "dE_choc": 13.7
+          },
+          "bl": {
+            "hex": "#925034",
+            "hue": 17.9,
+            "sat": 0.644,
+            "val": 0.573,
+            "dE_choc": 10.7
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 5.81,
+            "band_frac": 0.066,
+            "off_band_L_p50": 0.1118
+          },
+          "br": {
+            "p95_p05": 10.96,
+            "band_frac": 0.131,
+            "off_band_L_p50": 0.0817
+          }
+        },
+        "glazed_side": {
+          "hex": "#6E2A1A",
+          "hue": 11.4,
+          "sat": 0.764,
+          "val": 0.431,
+          "dE_choc": 15.1,
+          "sat_mean": 0.758,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#87503D",
+          "hue": 15.4,
+          "sat": 0.548,
+          "val": 0.529,
+          "dE_choc": 4.1,
+          "top": {
+            "hex": "#88523E",
+            "hue": 16.2,
+            "sat": 0.544,
+            "val": 0.533,
+            "dE_choc": 4.3
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              153.1,
+              75.4
+            ],
+            [
+              151.4,
+              28.1
+            ]
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              153.1,
+              75.4
+            ],
+            "minor_over_major": 0.49
+          },
+          "br": {
+            "axes": [
+              151.4,
+              28.1
+            ],
+            "minor_over_major": 0.19
+          }
+        },
+        "ring": {
+          "hex": "#523C26",
+          "hue": 30.0,
+          "sat": 0.537,
+          "val": 0.322,
+          "dE_choc": 15.8,
+          "streak_pct_frame": 0.0548
+        },
+        "floor": {
+          "sat_median": 0.316,
+          "right_edge": "#2B2520",
+          "right_edge_sat": 0.256,
+          "corner_tr": "#26201B"
+        },
+        "line": {
+          "bright_frac": 0.0,
+          "bright_frac_020": 0.025
+        },
+        "frame_L06_pct": 0.014,
+        "markbox_mean_L": 0.05572
+      },
+      "passed_r5": "10/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#983A26",
+          "hue": 10.5,
+          "sat": 0.75,
+          "val": 0.596,
+          "L_p50": 0.0983,
+          "dE_cta": 23.57,
+          "p95_p05": 3.16,
+          "lit_third_hex": "#AF462C",
+          "lit_third_dE_cta": 16.74,
+          "top_sat_gt085_pct": 1.1,
+          "body_frac_of_top": 0.89
+        },
+        "raw_top": {
+          "hex": "#8B4429",
+          "hue": 16.5,
+          "sat": 0.705,
+          "val": 0.545,
+          "dE_choc": 12.8,
+          "L_p50": 0.0992,
+          "L_p95_p05": 1.9
+        },
+        "raw_over_glazed_body": 1.009,
+        "dLstar_piece_mean": 6.2,
+        "Lstar_pieces": {
+          "tl": 44.8,
+          "tr": 35.5,
+          "br": 44.8,
+          "bl": 41.7
+        },
+        "mini64_glazed_over_raw": 1.412,
+        "dot": {
+          "mean": 0.0911,
+          "p50": 0.1114,
+          "p995": 0.131,
+          "side_p50": 0.055,
+          "frame_L06_pct": 0.0006,
+          "hex": "#87503D",
+          "bar": {
+            "top_p50": 0.1163,
+            "top_p99": 0.1287,
+            "contrast_p99_p50": 1.11,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.927,
+          "p50_over_body": 1.133
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              153.1,
+              75.4
+            ],
+            "minor_over_major": 0.49,
+            "edges": {
+              "w50_px": 60.1,
+              "rise_px": 96.2,
+              "fall_px": 8.0,
+              "rise_rel": 1.6,
+              "fall_rel": 0.13,
+              "peak": 0.172
+            }
+          },
+          "br": {
+            "axes": [
+              151.4,
+              28.1
+            ],
+            "minor_over_major": 0.19,
+            "edges": {
+              "w50_px": 22.0,
+              "rise_px": 8.0,
+              "fall_px": 8.0,
+              "rise_rel": 0.36,
+              "fall_rel": 0.36,
+              "peak": 0.558
+            }
+          }
+        },
+        "ring": {
+          "hex": "#523C26",
+          "hue": 30.0,
+          "sat": 0.537,
+          "val": 0.322,
+          "dE_choc": 15.8,
+          "streak_pct_frame": 0.0548
+        },
+        "frame": {
+          "L06_pct": 0.014,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#983A26",
+            0.75,
+            0.596
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": false
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 23.57,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.1,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 3.16,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 16.74,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.0992,
+          "target": "0,085-0,10",
+          "ok": true
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8B4429",
+            16.5,
+            0.705
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 1.009,
+          "target": "<= 0,75",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 6.2,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.412,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.11,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.131,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.927,
+            1.133
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.055,
+          "target": ">= 0,02",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0006,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.49,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 1.6,
+          "target": "<= 0,45",
+          "ok": false
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#523C26",
+            30.0,
+            0.537,
+            0.0548
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.014,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8B4429",
+            16.5,
+            0.705,
+            0.545
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 12.8,
+          "target": ">= 12",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.9,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.7,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 1.4,
+          "target": ">= 0,85",
+          "ok": true
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 5.81,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#6E2A1A",
+            0.758,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#87503D",
+            15.4,
+            0.548,
+            4.1
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.49,
+          "target": "<= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#523C26",
+            30.0,
+            0.537,
+            0.0548
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.316,
+            0.256
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ]
+    },
+    "F470": {
+      "frame": 470,
+      "passed": "15/27",
+      "passed_r4": "7/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8A4329",
+          "hue": 16.1,
+          "sat": 0.703,
+          "val": 0.541,
+          "dE_choc": 12.6,
+          "p95_p05": 1.72,
+          "hp_std": 1.79,
+          "twins_bl_tr": 1.282,
+          "tr": {
+            "hex": "#863D24",
+            "hue": 15.3,
+            "sat": 0.731,
+            "val": 0.525,
+            "dE_choc": 14.0
+          },
+          "bl": {
+            "hex": "#8F4B31",
+            "hue": 16.6,
+            "sat": 0.657,
+            "val": 0.561,
+            "dE_choc": 10.8
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 5.84,
+            "band_frac": 0.132,
+            "off_band_L_p50": 0.1284
+          },
+          "br": {
+            "p95_p05": 6.82,
+            "band_frac": 0.148,
+            "off_band_L_p50": 0.1283
+          }
+        },
+        "glazed_side": {
+          "hex": "#612618",
+          "hue": 11.5,
+          "sat": 0.753,
+          "val": 0.38,
+          "dE_choc": 15.0,
+          "sat_mean": 0.751,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#854E3B",
+          "hue": 15.4,
+          "sat": 0.556,
+          "val": 0.522,
+          "dE_choc": 3.6,
+          "top": {
+            "hex": "#87503C",
+            "hue": 16.0,
+            "sat": 0.556,
+            "val": 0.529,
+            "dE_choc": 4.1
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              172.4,
+              68.5
+            ],
+            [
+              155.7,
+              55.9
+            ]
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              172.4,
+              68.5
+            ],
+            "minor_over_major": 0.4
+          },
+          "br": {
+            "axes": [
+              155.7,
+              55.9
+            ],
+            "minor_over_major": 0.36
+          }
+        },
+        "ring": {
+          "hex": "#4F3925",
+          "hue": 28.6,
+          "sat": 0.532,
+          "val": 0.31,
+          "dE_choc": 16.6,
+          "streak_pct_frame": 0.0797
+        },
+        "floor": {
+          "sat_median": 0.312,
+          "right_edge": "#2B2520",
+          "right_edge_sat": 0.256,
+          "corner_tr": "#25201B"
+        },
+        "line": {
+          "bright_frac": 0.09,
+          "bright_frac_020": 0.133
+        },
+        "frame_L06_pct": 0.02,
+        "markbox_mean_L": 0.08287
+      },
+      "passed_r5": "12/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#AC422A",
+          "hue": 11.1,
+          "sat": 0.756,
+          "val": 0.675,
+          "L_p50": 0.1283,
+          "dE_cta": 16.8,
+          "p95_p05": 2.2,
+          "lit_third_hex": "#BC4F36",
+          "lit_third_dE_cta": 16.59,
+          "top_sat_gt085_pct": 1.7,
+          "body_frac_of_top": 0.841
+        },
+        "raw_top": {
+          "hex": "#8A4329",
+          "hue": 16.1,
+          "sat": 0.703,
+          "val": 0.541,
+          "dE_choc": 12.6,
+          "L_p50": 0.0962,
+          "L_p95_p05": 1.72
+        },
+        "raw_over_glazed_body": 0.75,
+        "dLstar_piece_mean": 12.4,
+        "Lstar_pieces": {
+          "tl": 49.9,
+          "tr": 35.5,
+          "br": 50.3,
+          "bl": 39.9
+        },
+        "mini64_glazed_over_raw": 1.811,
+        "dot": {
+          "mean": 0.0827,
+          "p50": 0.1075,
+          "p995": 0.13,
+          "side_p50": 0.0186,
+          "frame_L06_pct": 0.0005,
+          "hex": "#854E3B",
+          "bar": {
+            "top_p50": 0.1123,
+            "top_p99": 0.1254,
+            "contrast_p99_p50": 1.12,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.645,
+          "p50_over_body": 0.838
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              172.4,
+              68.5
+            ],
+            "minor_over_major": 0.4,
+            "edges": {
+              "w50_px": 20.1,
+              "rise_px": 8.0,
+              "fall_px": 9.0,
+              "rise_rel": 0.4,
+              "fall_rel": 0.45,
+              "peak": 0.563
+            }
+          },
+          "br": {
+            "axes": [
+              155.7,
+              55.9
+            ],
+            "minor_over_major": 0.36,
+            "edges": {
+              "w50_px": 19.1,
+              "rise_px": 7.0,
+              "fall_px": 8.0,
+              "rise_rel": 0.37,
+              "fall_rel": 0.42,
+              "peak": 0.568
+            }
+          }
+        },
+        "ring": {
+          "hex": "#4F3925",
+          "hue": 28.6,
+          "sat": 0.532,
+          "val": 0.31,
+          "dE_choc": 16.6,
+          "streak_pct_frame": 0.0797
+        },
+        "frame": {
+          "L06_pct": 0.02,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#AC422A",
+            0.756,
+            0.675
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 16.8,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.7,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 2.2,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 16.59,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.0962,
+          "target": "0,085-0,10",
+          "ok": true
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8A4329",
+            16.1,
+            0.703
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 0.75,
+          "target": "<= 0,75",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 12.4,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.811,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.12,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.13,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.645,
+            0.838
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0186,
+          "target": ">= 0,02",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0005,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.4,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 0.45,
+          "target": "<= 0,45",
+          "ok": true
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#4F3925",
+            28.6,
+            0.532,
+            0.0797
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.02,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8A4329",
+            16.1,
+            0.703,
+            0.541
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 12.6,
+          "target": ">= 12",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.72,
+          "target": ">= 1,8",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.79,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 1.282,
+          "target": ">= 0,85",
+          "ok": true
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 5.84,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#612618",
+            0.751,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#854E3B",
+            15.4,
+            0.556,
+            3.6
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.4,
+          "target": "<= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#4F3925",
+            28.6,
+            0.532,
+            0.0797
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.312,
+            0.256
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ]
+    },
+    "F511": {
+      "frame": 511,
+      "passed": "15/27",
+      "passed_r4": "7/11",
+      "r4": {
+        "raw_top": {
+          "hex": "#8A4329",
+          "hue": 16.1,
+          "sat": 0.703,
+          "val": 0.541,
+          "dE_choc": 12.6,
+          "p95_p05": 1.69,
+          "hp_std": 1.83,
+          "twins_bl_tr": 1.268,
+          "tr": {
+            "hex": "#863D24",
+            "hue": 15.3,
+            "sat": 0.731,
+            "val": 0.525,
+            "dE_choc": 14.0
+          },
+          "bl": {
+            "hex": "#8E4A30",
+            "hue": 16.6,
+            "sat": 0.662,
+            "val": 0.557,
+            "dE_choc": 10.8
+          }
+        },
+        "glazed_top": {
+          "tl": {
+            "p95_p05": 6.14,
+            "band_frac": 0.148,
+            "off_band_L_p50": 0.1296
+          },
+          "br": {
+            "p95_p05": 7.33,
+            "band_frac": 0.145,
+            "off_band_L_p50": 0.1261
+          }
+        },
+        "glazed_side": {
+          "hex": "#612518",
+          "hue": 10.7,
+          "sat": 0.753,
+          "val": 0.38,
+          "dE_choc": 15.4,
+          "sat_mean": 0.75,
+          "sat_gt085_pct": 0.0
+        },
+        "dot": {
+          "hex": "#854E3B",
+          "hue": 15.4,
+          "sat": 0.556,
+          "val": 0.522,
+          "dE_choc": 3.6,
+          "top": {
+            "hex": "#87503C",
+            "hue": 16.0,
+            "sat": 0.556,
+            "val": 0.529,
+            "dE_choc": 4.1
+          },
+          "band_axes_dot": null,
+          "band_axes_stations": [
+            [
+              164.7,
+              55.1
+            ],
+            [
+              162.8,
+              46.5
+            ]
+          ]
+        },
+        "band_shape": {
+          "tl": {
+            "axes": [
+              164.7,
+              55.1
+            ],
+            "minor_over_major": 0.33
+          },
+          "br": {
+            "axes": [
+              162.8,
+              46.5
+            ],
+            "minor_over_major": 0.29
+          }
+        },
+        "ring": {
+          "hex": "#503A26",
+          "hue": 28.6,
+          "sat": 0.525,
+          "val": 0.314,
+          "dE_choc": 16.4,
+          "streak_pct_frame": 0.0823
+        },
+        "floor": {
+          "sat_median": 0.311,
+          "right_edge": "#2B2520",
+          "right_edge_sat": 0.256,
+          "corner_tr": "#25201B"
+        },
+        "line": {
+          "bright_frac": 0.107,
+          "bright_frac_020": 0.115
+        },
+        "frame_L06_pct": 0.098,
+        "markbox_mean_L": 0.08618
+      },
+      "passed_r5": "11/19",
+      "r5": {
+        "glazed_body": {
+          "hex": "#AC422A",
+          "hue": 11.1,
+          "sat": 0.756,
+          "val": 0.675,
+          "L_p50": 0.1284,
+          "dE_cta": 16.8,
+          "p95_p05": 2.23,
+          "lit_third_hex": "#BC4F36",
+          "lit_third_dE_cta": 16.59,
+          "top_sat_gt085_pct": 1.7,
+          "body_frac_of_top": 0.833
+        },
+        "raw_top": {
+          "hex": "#8A4329",
+          "hue": 16.1,
+          "sat": 0.703,
+          "val": 0.541,
+          "dE_choc": 12.6,
+          "L_p50": 0.0954,
+          "L_p95_p05": 1.69
+        },
+        "raw_over_glazed_body": 0.743,
+        "dLstar_piece_mean": 13.3,
+        "Lstar_pieces": {
+          "tl": 51.4,
+          "tr": 35.5,
+          "br": 50.5,
+          "bl": 39.7
+        },
+        "mini64_glazed_over_raw": 1.946,
+        "dot": {
+          "mean": 0.082,
+          "p50": 0.1067,
+          "p995": 0.13,
+          "side_p50": 0.0165,
+          "frame_L06_pct": 0.0004,
+          "hex": "#854E3B",
+          "bar": {
+            "top_p50": 0.1114,
+            "top_p99": 0.1252,
+            "contrast_p99_p50": 1.12,
+            "bar_frac": 0.0,
+            "bar_angle_deg": null
+          },
+          "mean_over_body": 0.639,
+          "p50_over_body": 0.831
+        },
+        "band": {
+          "tl": {
+            "axes": [
+              164.7,
+              55.1
+            ],
+            "minor_over_major": 0.33,
+            "edges": {
+              "w50_px": 22.1,
+              "rise_px": 9.0,
+              "fall_px": 8.0,
+              "rise_rel": 0.41,
+              "fall_rel": 0.36,
+              "peak": 0.599
+            }
+          },
+          "br": {
+            "axes": [
+              162.8,
+              46.5
+            ],
+            "minor_over_major": 0.29,
+            "edges": {
+              "w50_px": 20.1,
+              "rise_px": 9.0,
+              "fall_px": 9.0,
+              "rise_rel": 0.45,
+              "fall_rel": 0.45,
+              "peak": 0.604
+            }
+          }
+        },
+        "ring": {
+          "hex": "#503A26",
+          "hue": 28.6,
+          "sat": 0.525,
+          "val": 0.314,
+          "dE_choc": 16.4,
+          "streak_pct_frame": 0.0823
+        },
+        "frame": {
+          "L06_pct": 0.098,
+          "px_255": 0
+        }
+      },
+      "checks_r5": [
+        {
+          "id": "R5-esm-a",
+          "value": [
+            "#AC422A",
+            0.756,
+            0.675
+          ],
+          "target": "S 0,74-0,80 / V 0,62-0,68",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-b",
+          "value": 16.8,
+          "target": ">= 8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-c",
+          "value": 1.7,
+          "target": "< 5 %",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-d",
+          "value": 2.23,
+          "target": ">= 1,8",
+          "ok": true
+        },
+        {
+          "id": "R5-esm-e",
+          "value": 16.59,
+          "target": "<= 4",
+          "ok": false
+        },
+        {
+          "id": "R5-cru-a",
+          "value": 0.0954,
+          "target": "0,085-0,10",
+          "ok": true
+        },
+        {
+          "id": "R5-cru-b",
+          "value": [
+            "#8A4329",
+            16.1,
+            0.703
+          ],
+          "target": "14-17 / 0,64-0,74",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-a",
+          "value": 0.743,
+          "target": "<= 0,75",
+          "ok": true
+        },
+        {
+          "id": "R5-hier-b",
+          "value": 13.3,
+          "target": "9-13 (lente 2: 9-11)",
+          "ok": false
+        },
+        {
+          "id": "R5-hier-c",
+          "value": 1.946,
+          "target": ">= 1,25",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-a",
+          "value": [
+            1.12,
+            0.0
+          ],
+          "target": "<= 1,5 / <= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R5-ponto-b",
+          "value": 0.13,
+          "target": "0,30-0,42 (lente 1 0,33-0,40)",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-c",
+          "value": [
+            0.639,
+            0.831
+          ],
+          "target": ">= 0,8 / <= 0,81",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-d",
+          "value": 0.0165,
+          "target": ">= 0,02",
+          "ok": false
+        },
+        {
+          "id": "R5-ponto-e",
+          "value": 0.0004,
+          "target": "<= 0,02 %",
+          "ok": true
+        },
+        {
+          "id": "R5-faixa-a",
+          "value": 0.33,
+          "target": "<= 0,30",
+          "ok": false
+        },
+        {
+          "id": "R5-faixa-b",
+          "value": 0.45,
+          "target": "<= 0,45",
+          "ok": true
+        },
+        {
+          "id": "R5-anel",
+          "value": [
+            "#503A26",
+            28.6,
+            0.525,
+            0.0823
+          ],
+          "target": "30-36 / <= 0,55 / 0,05-0,10 %",
+          "ok": false
+        },
+        {
+          "id": "R5-quadro",
+          "value": [
+            0.098,
+            0
+          ],
+          "target": "0,10-0,30 % / 0",
+          "ok": false
+        }
+      ],
+      "checks_r4": [
+        {
+          "id": "R4-cru-a",
+          "value": [
+            "#8A4329",
+            16.1,
+            0.703,
+            0.541
+          ],
+          "target": "matiz 14-21 / S 0,55-0,70 / V >= 0,55 (meio-termo das tres lentes)",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-b",
+          "value": 12.6,
+          "target": ">= 12",
+          "ok": true
+        },
+        {
+          "id": "R4-cru-c",
+          "value": 1.69,
+          "target": ">= 1,8",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-d",
+          "value": 1.83,
+          "target": ">= 2,5",
+          "ok": false
+        },
+        {
+          "id": "R4-cru-e",
+          "value": 1.268,
+          "target": ">= 0,85",
+          "ok": true
+        },
+        {
+          "id": "R4-esm-a",
+          "value": 6.14,
+          "target": ">= 1,8 em todo quadro",
+          "ok": true
+        },
+        {
+          "id": "R4-lat",
+          "value": [
+            "#612518",
+            0.75,
+            0.0
+          ],
+          "target": "<= 0,78 / <= 5 %",
+          "ok": true
+        },
+        {
+          "id": "R4-ponto-a",
+          "value": [
+            "#854E3B",
+            15.4,
+            0.556,
+            3.6
+          ],
+          "target": "matiz 10-15 / S >= 0,70 / dE >= 15",
+          "ok": false
+        },
+        {
+          "id": "R4-faixa",
+          "value": 0.33,
+          "target": "<= 0,5",
+          "ok": true
+        },
+        {
+          "id": "R4-anel",
+          "value": [
+            "#503A26",
+            28.6,
+            0.525,
+            0.0823
+          ],
+          "target": "S <= 0,55 / 26-36 / 0,02-0,10 %",
+          "ok": true
+        },
+        {
+          "id": "R4-pedra",
+          "value": [
+            0.311,
+            0.256
+          ],
+          "target": "<= 0,35 / <= 0,30",
+          "ok": true
+        }
+      ]
+    }
+  },
+  "files": [
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF1.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF2.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF3.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF4.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF5.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-1920x1080.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-1440x900.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-1000x800-pos40.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-1000x800-pos60.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-821x800-pos40.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-821x800-pos62.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-390x200.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-430x200.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-375x140.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-700x240.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-mobile-390x200.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-mobile-430x200.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-mobile-375x140.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-mobile-390x140.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-mobile-390x200-f293.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6-SF3-envelope-1920x1080.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF6.png",
+    "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\prancha\\film-SF-miniaturas.png"
+  ],
+  "mobile_collision_master_crop": {
+    "390x200": {
+      "object_px_in_brand_box_master": 2136,
+      "brand_box_src": [
+        0.046153846153846156,
+        0.3025641025641026,
+        0.4051282051282052,
+        0.3897435897435898
+      ]
+    },
+    "430x200": {
+      "object_px_in_brand_box_master": 342,
+      "brand_box_src": [
+        0.04186046511627907,
+        0.3248062015503876,
+        0.3674418604651163,
+        0.40387596899224804
+      ]
+    },
+    "375x140": {
+      "object_px_in_brand_box_master": 12861,
+      "brand_box_src": [
+        0.047999999999999994,
+        0.3853333333333333,
+        0.4213333333333333,
+        0.476
+      ]
+    },
+    "700x240": {
+      "object_px_in_brand_box_master": 0,
+      "brand_box_src": [
+        0.025714285714285717,
+        0.38095238095238093,
+        0.2257142857142857,
+        0.42952380952380953
+      ]
+    }
+  },
+  "mobile_pass": {
+    "frames": [
+      1,
+      241,
+      263,
+      293,
+      345,
+      470,
+      496
+    ],
+    "mobile-390x200": {
+      "object_px_in_brand_box": 0,
+      "brand_box_src": [
+        0.046153846153846156,
+        0.20384615384615387,
+        0.4051282051282052,
+        0.3346153846153846
+      ],
+      "envelope_src": [
+        0.428,
+        0.285,
+        0.811,
+        0.804
+      ],
+      "visible_src_y": [
+        0.135,
+        0.904
+      ],
+      "envelope_inside_strip": true
+    },
+    "mobile-430x200": {
+      "object_px_in_brand_box": 0,
+      "brand_box_src": [
+        0.04186046511627907,
+        0.2372093023255814,
+        0.3674418604651163,
+        0.3558139534883721
+      ],
+      "envelope_src": [
+        0.428,
+        0.285,
+        0.811,
+        0.804
+      ],
+      "visible_src_y": [
+        0.174,
+        0.872
+      ],
+      "envelope_inside_strip": true
+    },
+    "mobile-375x140": {
+      "object_px_in_brand_box": 0,
+      "brand_box_src": [
+        0.047999999999999994,
+        0.328,
+        0.4213333333333333,
+        0.4639999999999999
+      ],
+      "envelope_src": [
+        0.428,
+        0.285,
+        0.811,
+        0.804
+      ],
+      "visible_src_y": [
+        0.256,
+        0.816
+      ],
+      "envelope_inside_strip": true
+    },
+    "mobile-390x140": {
+      "object_px_in_brand_box": 0,
+      "brand_box_src": [
+        0.046153846153846156,
+        0.3384615384615385,
+        0.4051282051282052,
+        0.4692307692307693
+      ],
+      "envelope_src": [
+        0.428,
+        0.285,
+        0.811,
+        0.804
+      ],
+      "visible_src_y": [
+        0.269,
+        0.808
+      ],
+      "envelope_inside_strip": true
+    }
+  },
+  "login_visible": {
+    "1920x1080": {
+      "panel": [
+        1267,
+        1080
+      ],
+      "master_x": [
+        0.0,
+        1.0
+      ],
+      "master_y": [
+        0.08129439621152329,
+        0.9337016574585635
+      ],
+      "cta": [
+        1383,
+        620,
+        1803,
+        672
+      ],
+      "file": "film-SF6-1920x1080.png"
+    },
+    "1440x900": {
+      "panel": [
+        950,
+        900
+      ],
+      "master_x": [
+        0.0,
+        1.0
+      ],
+      "master_y": [
+        0.029473684210526315,
+        0.9768421052631578
+      ],
+      "cta": [
+        985,
+        530,
+        1405,
+        582
+      ],
+      "file": "film-SF6-1440x900.png"
+    },
+    "1000x800-pos40": {
+      "panel": [
+        580,
+        800
+      ],
+      "master_x": [
+        0.11,
+        0.835
+      ],
+      "master_y": [
+        0.0,
+        1.0
+      ],
+      "cta": [
+        580,
+        480,
+        1000,
+        532
+      ],
+      "file": "film-SF6-1000x800-pos40.png"
+    },
+    "1000x800-pos60": {
+      "panel": [
+        580,
+        800
+      ],
+      "master_x": [
+        0.165,
+        0.89
+      ],
+      "master_y": [
+        0.0,
+        1.0
+      ],
+      "cta": [
+        580,
+        480,
+        1000,
+        532
+      ],
+      "file": "film-SF6-1000x800-pos60.png"
+    },
+    "821x800-pos40": {
+      "panel": [
+        401,
+        800
+      ],
+      "master_x": [
+        0.2,
+        0.70125
+      ],
+      "master_y": [
+        0.0,
+        1.0
+      ],
+      "cta": [
+        401,
+        480,
+        821,
+        532
+      ],
+      "file": "film-SF6-821x800-pos40.png"
+    },
+    "821x800-pos62": {
+      "panel": [
+        401,
+        800
+      ],
+      "master_x": [
+        0.30875,
+        0.81
+      ],
+      "master_y": [
+        0.0,
+        1.0
+      ],
+      "cta": [
+        401,
+        480,
+        821,
+        532
+      ],
+      "file": "film-SF6-821x800-pos62.png"
+    },
+    "390x200": {
+      "strip": [
+        390,
+        200
+      ],
+      "master_y": [
+        0.2564102564102564,
+        0.7692307692307692
+      ],
+      "master_x": [
+        0.0,
+        1.0
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.046153846153846156,
+        0.3025641025641026,
+        0.4051282051282052,
+        0.3897435897435898
+      ],
+      "file": "film-SF6-390x200.png"
+    },
+    "430x200": {
+      "strip": [
+        430,
+        200
+      ],
+      "master_y": [
+        0.28294573643410853,
+        0.7480620155038761
+      ],
+      "master_x": [
+        0.0,
+        1.0
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.04186046511627907,
+        0.3248062015503876,
+        0.3674418604651163,
+        0.40387596899224804
+      ],
+      "file": "film-SF6-430x200.png"
+    },
+    "375x140": {
+      "strip": [
+        375,
+        140
+      ],
+      "master_y": [
+        0.3373333333333333,
+        0.7106666666666666
+      ],
+      "master_x": [
+        0.0,
+        1.0
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.047999999999999994,
+        0.3853333333333333,
+        0.4213333333333333,
+        0.476
+      ],
+      "file": "film-SF6-375x140.png"
+    },
+    "700x240": {
+      "strip": [
+        700,
+        240
+      ],
+      "master_y": [
+        0.35523809523809524,
+        0.6980952380952381
+      ],
+      "master_x": [
+        0.0,
+        1.0
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.025714285714285717,
+        0.38095238095238093,
+        0.2257142857142857,
+        0.42952380952380953
+      ],
+      "file": "film-SF6-700x240.png"
+    },
+    "mobile-390x200": {
+      "strip": [
+        390,
+        200
+      ],
+      "master_y": [
+        0.1346153846153846,
+        0.9038461538461539
+      ],
+      "master_x": [
+        0.0,
+        1.5
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.046153846153846156,
+        0.20384615384615387,
+        0.4051282051282052,
+        0.3346153846153846
+      ],
+      "file": "film-SF6-mobile-390x200.png"
+    },
+    "mobile-430x200": {
+      "strip": [
+        430,
+        200
+      ],
+      "master_y": [
+        0.1744186046511628,
+        0.8720930232558141
+      ],
+      "master_x": [
+        0.0,
+        1.5
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.04186046511627907,
+        0.2372093023255814,
+        0.3674418604651163,
+        0.3558139534883721
+      ],
+      "file": "film-SF6-mobile-430x200.png"
+    },
+    "mobile-375x140": {
+      "strip": [
+        375,
+        140
+      ],
+      "master_y": [
+        0.256,
+        0.816
+      ],
+      "master_x": [
+        0.0,
+        1.5
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.047999999999999994,
+        0.328,
+        0.4213333333333333,
+        0.4639999999999999
+      ],
+      "file": "film-SF6-mobile-375x140.png"
+    },
+    "mobile-390x140": {
+      "strip": [
+        390,
+        140
+      ],
+      "master_y": [
+        0.2692307692307692,
+        0.8076923076923078
+      ],
+      "master_x": [
+        0.0,
+        1.5
+      ],
+      "brand_box_px": [
+        18,
+        18,
+        158,
+        52
+      ],
+      "brand_box_src": [
+        0.046153846153846156,
+        0.3384615384615385,
+        0.4051282051282052,
+        0.4692307692307693
+      ],
+      "file": "film-SF6-mobile-390x140.png"
+    },
+    "SF3-envelope": {
+      "panel": [
+        1267,
+        1080
+      ],
+      "master_x": [
+        0.0,
+        1.0
+      ],
+      "master_y": [
+        0.08129439621152329,
+        0.9337016574585635
+      ],
+      "cta": [
+        1383,
+        620,
+        1803,
+        672
+      ],
+      "file": "film-SF6-SF3-envelope-1920x1080.png"
+    }
+  }
+}

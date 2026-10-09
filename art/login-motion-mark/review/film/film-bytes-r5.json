@@ -1,0 +1,89 @@
+{
+ "method": "filme inteiro por GOP (igual a rodada 4): quadros-chave x media dos I das duas janelas + quadros 76-480 x P/B do pico do giro (teto) + os demais x P/B do encaixe; 'meio' usa a media das duas janelas para 76-150 e 436-480. Janelas: 241-330 e 470-541 renderizadas a 1920/256 com o look da rodada 5.",
+ "variants": {
+  "d1440c20": {
+   "gop60": {
+    "MB_teto": 2.936,
+    "MB_meio": 2.786,
+    "I_bytes": [
+     49572,
+     71267,
+     34442,
+     93886
+    ],
+    "PB_giro": 5067,
+    "PB_encaixe": 2567,
+    "ssim_giro": 0.99437,
+    "ssim_encaixe": 0.995355
+   },
+   "gop540": {
+    "MB_teto": 2.506,
+    "MB_meio": 2.353,
+    "I_bytes": [
+     49573,
+     34443
+    ],
+    "PB_giro": 5204,
+    "PB_encaixe": 2658,
+    "ssim_giro": 0.994265,
+    "ssim_encaixe": 0.995245
+   }
+  },
+  "d1440c22": {
+   "gop60": {
+    "MB_teto": 2.096,
+    "MB_meio": 1.972,
+    "I_bytes": [
+     33634,
+     47828,
+     24878,
+     56665
+    ],
+    "PB_giro": 3748,
+    "PB_encaixe": 1678,
+    "ssim_giro": 0.993882,
+    "ssim_encaixe": 0.995074
+   },
+   "gop540": {
+    "MB_teto": 1.836,
+    "MB_meio": 1.706,
+    "I_bytes": [
+     33635,
+     24879
+    ],
+    "PB_giro": 3889,
+    "PB_encaixe": 1726,
+    "ssim_giro": 0.993735,
+    "ssim_encaixe": 0.99497
+   }
+  },
+  "m720c22": {
+   "gop60": {
+    "MB_teto": 0.612,
+    "MB_meio": 0.568,
+    "I_bytes": [
+     10992,
+     13018,
+     9435,
+     13444
+    ],
+    "PB_giro": 1125,
+    "PB_encaixe": 400,
+    "ssim_giro": 0.992165,
+    "ssim_encaixe": 0.995006
+   },
+   "gop540": {
+    "MB_teto": 0.53,
+    "MB_meio": 0.485,
+    "I_bytes": [
+     10993,
+     9436
+    ],
+    "PB_giro": 1151,
+    "PB_encaixe": 403,
+    "ssim_giro": 0.991987,
+    "ssim_encaixe": 0.994843
+   }
+  }
+ }
+}

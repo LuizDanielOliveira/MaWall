@@ -1,0 +1,1109 @@
+{
+ "generatedAt": "2026-10-08",
+ "machine": {
+  "gpu": "NVIDIA GeForce RTX 3070 Ti 8 GB, driver 616.92",
+  "cpu": "AMD Ryzen 7 5700G 8C/16T",
+  "ramGiB": 15,
+  "os": "Windows 11 Pro 10.0.26200"
+ },
+ "blender": {
+  "executable": "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe",
+  "version": "5.2.2 LTS",
+  "hash": "d13f752e3b9c",
+  "buildDate": "2026-09-15"
+ },
+ "ffmpeg": {
+  "path": "restaurant-os/.local/dev/tools/python/imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v7.1.exe",
+  "version": "7.1-essentials_build-www.gyan.dev",
+  "onPath": false,
+  "FFMPEG_BIN": null
+ },
+ "probe1": {
+  "version_string": "5.2.2 LTS",
+  "python": "3.13.13 (main, May  8 2026, 12:37:03) [MSC v.1944 64 bit (AMD64)]",
+  "engine_enum": [
+   "BLENDER_EEVEE"
+  ],
+  "cycles_devices": {
+   "OPTIX": [
+    [
+     "NVIDIA GeForce RTX 3070 Ti",
+     "OPTIX"
+    ]
+   ],
+   "CUDA": [
+    [
+     "NVIDIA GeForce RTX 3070 Ti",
+     "CUDA"
+    ]
+   ],
+   "HIP": [],
+   "ONEAPI": [],
+   "METAL": "ERR TypeError: bpy_struct: item.attr = val: enum \"METAL\" not found in ('NONE', 'CUDA', 'OPTIX', 'HIP', 'ONEAPI')"
+  },
+  "cycles_defaults": {
+   "samples": 4096,
+   "adaptive_threshold": 0.009999999776482582,
+   "use_adaptive_sampling": true,
+   "max_bounces": 12,
+   "diffuse_bounces": 4,
+   "glossy_bounces": 4,
+   "transmission_bounces": 12,
+   "volume_bounces": 0,
+   "transparent_max_bounces": 8,
+   "sample_clamp_indirect": 10,
+   "blur_glossy": 1,
+   "use_light_tree": true,
+   "seed": 0,
+   "use_animated_seed": false,
+   "caustics_reflective": true,
+   "caustics_refractive": true
+  },
+  "eevee_engine_set_ok": [
+   "BLENDER_EEVEE"
+  ],
+  "eevee_engine_set_err": {
+   "BLENDER_EEVEE_NEXT": "TypeError: bpy_struct: item.attr = val: enum \"BLENDER_EEVEE_NEXT\" not found in ('BLENDER_EEVEE', 'BLENDER_WORKBENCH', 'CYCLES')"
+  },
+  "view_transform_default": "AgX",
+  "look_default": "None",
+  "display_device_default": "sRGB",
+  "media_type_enum": [
+   "IMAGE",
+   "MULTI_LAYER_IMAGE",
+   "VIDEO"
+  ],
+  "file_format_enum": [
+   "AVIF",
+   "JPEG",
+   "OPEN_EXR",
+   "PNG",
+   "WEBP",
+   "BMP",
+   "CINEON",
+   "DPX",
+   "IRIS",
+   "JPEG2000",
+   "HDR",
+   "TARGA",
+   "TARGA_RAW",
+   "TIFF",
+   "OPEN_EXR_MULTILAYER",
+   "FFMPEG"
+  ],
+  "scene_has_node_tree": false,
+  "scene_has_compositing_node_group": true,
+  "geometry_node_count": 274,
+  "gn_wanted": {
+   "GeometryNodeCurveToMesh": true,
+   "GeometryNodeFilletCurve": true,
+   "GeometryNodeCurvePrimitiveCircle": true,
+   "GeometryNodeInstanceOnPoints": true,
+   "GeometryNodeRealizeInstances": true,
+   "GeometryNodeRepeatInput": true,
+   "GeometryNodeRepeatOutput": true,
+   "GeometryNodeBake": true,
+   "GeometryNodeSimulationInput": true,
+   "GeometryNodeMeshToVolume": true,
+   "GeometryNodeVolumeToMesh": true,
+   "GeometryNodeVolumeCube": true,
+   "GeometryNodeDistributePointsInVolume": true,
+   "GeometryNodeDistributePointsOnFaces": true,
+   "GeometryNodeForeachGeometryElementInput": true,
+   "GeometryNodeExtrudeMesh": true,
+   "GeometryNodeSubdivisionSurface": true,
+   "GeometryNodeSetShadeSmooth": true,
+   "GeometryNodeStoreNamedAttribute": true,
+   "GeometryNodeCurveFill": false,
+   "GeometryNodeFillCurve": true,
+   "GeometryNodeSetCurveRadius": true,
+   "GeometryNodeSampleCurve": true,
+   "GeometryNodeCurveSplineType": true,
+   "GeometryNodeResampleCurve": true,
+   "GeometryNodeMeshBoolean": true,
+   "GeometryNodeSDFGridBoolean": true,
+   "GeometryNodeGridToMesh": true,
+   "GeometryNodeStringToCurves": true,
+   "GeometryNodeImportSVG": false,
+   "GeometryNodeImportOBJ": true,
+   "GeometryNodeBevel": false,
+   "GeometryNodeMeshBevel": true,
+   "GeometryNodeWarning": true,
+   "GeometryNodeMenuSwitch": true,
+   "GeometryNodeClosureInput": false,
+   "GeometryNodeEvaluateClosure": false,
+   "GeometryNodeBundle": false,
+   "GeometryNodeCombineBundle": false,
+   "GeometryNodeSetMeshNormal": true,
+   "GeometryNodeFieldToGrid": true,
+   "GeometryNodeGridDilateAndErode": true,
+   "GeometryNodeSampleGrid": true
+  },
+  "shader_node_count": 102,
+  "sh_wanted": {
+   "ShaderNodeBsdfPrincipled": true,
+   "ShaderNodeBevel": true,
+   "ShaderNodeAmbientOcclusion": true,
+   "ShaderNodeTexGabor": true,
+   "ShaderNodeTexNoise": true,
+   "ShaderNodeTexVoronoi": true,
+   "ShaderNodeTexWave": true,
+   "ShaderNodeVolumePrincipled": true,
+   "ShaderNodeBsdfMetallic": true,
+   "ShaderNodeBsdfHair": true,
+   "ShaderNodeBsdfRayPortal": true,
+   "ShaderNodeRaycast": true,
+   "ShaderNodeBsdfSheen": true,
+   "ShaderNodeOutputAOV": true,
+   "ShaderNodeVolumeCoefficients": true,
+   "ShaderNodeTexMagic": true,
+   "ShaderNodeBsdfDiffuse": true,
+   "ShaderNodeRadialTiling": true,
+   "ShaderNodeBump": true,
+   "ShaderNodeMix": true,
+   "ShaderNodeFloatCurve": true,
+   "ShaderNodeLightPath": true,
+   "ShaderNodeAttribute": true
+  },
+  "principled_inputs": [
+   "Base Color",
+   "Metallic",
+   "Roughness",
+   "IOR",
+   "Alpha",
+   "Thin Wall",
+   "Normal",
+   "Weight",
+   "Diffuse Roughness",
+   "Subsurface Weight",
+   "Subsurface Radius",
+   "Subsurface Scale",
+   "Subsurface IOR",
+   "Subsurface Anisotropy",
+   "Specular IOR Level",
+   "Specular Tint",
+   "Anisotropic",
+   "Anisotropic Rotation",
+   "Tangent",
+   "Transmission Weight",
+   "Coat Weight",
+   "Coat Roughness",
+   "Coat IOR",
+   "Coat Tint",
+   "Coat Normal",
+   "Sheen Weight",
+   "Sheen Roughness",
+   "Sheen Tint",
+   "Emission Color",
+   "Emission Strength",
+   "Thin Film Thickness",
+   "Thin Film IOR"
+  ],
+  "metallic_inputs": [
+   "Base Color",
+   "Edge Tint",
+   "IOR",
+   "Extinction",
+   "Roughness",
+   "Anisotropy",
+   "Rotation",
+   "Normal",
+   "Tangent",
+   "Weight",
+   "Thin Film Thickness",
+   "Thin Film IOR"
+  ],
+  "addon_modules_svg_like": {
+   "io_curve_svg": "Scalable Vector Graphics (SVG) 1.1 format"
+  },
+  "import_curve_svg_poll": true,
+  "animation": {
+   "action_name": "probe_objAction",
+   "action_has_fcurves_attr": false,
+   "action_fcurves_err": "AttributeError: 'Action' object has no attribute 'fcurves'",
+   "has_slots": true,
+   "slots": [
+    [
+     "OBprobe_obj",
+     "OBJECT"
+    ]
+   ],
+   "anim_data_slot": "OBprobe_obj",
+   "layers": 1,
+   "channelbag_fcurves": [
+    [
+     "location",
+     0,
+     2
+    ],
+    [
+     "location",
+     1,
+     2
+    ],
+    [
+     "location",
+     2,
+     2
+    ]
+   ],
+   "fmodifier_cycles_ok": "CYCLES",
+   "keyframe_interp_default": "BEZIER",
+   "keyframe_easing_default": "AUTO",
+   "handle_type_default": "AUTO_CLAMPED",
+   "anim_utils_funcs": [
+    "action_ensure_channelbag_for_slot",
+    "action_get_channelbag_for_slot",
+    "action_get_first_suitable_slot",
+    "animdata_get_channelbag_for_assigned_slot"
+   ],
+   "loc_at_51_5": [
+    0.5049998760223389,
+    0,
+    0
+   ]
+  },
+  "use_scripts_auto_execute": false,
+  "mesh_has_use_auto_smooth": false,
+  "object_has_light_linking": true
+ },
+ "probe2": {
+  "view_transform_values": [
+   "Standard",
+   "ACES 1.3",
+   "ACES 2.0",
+   "Khronos PBR Neutral",
+   "AgX",
+   "Filmic",
+   "Filmic Log",
+   "False Color",
+   "Raw"
+  ],
+  "look_values_for_AgX": [
+   "None",
+   "AgX - Punchy",
+   "AgX - Greyscale",
+   "AgX - Very High Contrast",
+   "AgX - High Contrast",
+   "AgX - Medium High Contrast",
+   "AgX - Base Contrast",
+   "AgX - Medium Low Contrast",
+   "AgX - Low Contrast",
+   "AgX - Very Low Contrast"
+  ],
+  "display_device_values": [
+   "sRGB",
+   "Display P3",
+   "Rec.1886",
+   "Rec.2020",
+   "Rec.2100-PQ",
+   "Rec.2100-HLG"
+  ],
+  "sequencer_cs_values": [
+   "ACES 1.3 sRGB",
+   "ACES 2.0 sRGB",
+   "ACES2065-1",
+   "ACEScc",
+   "ACEScct",
+   "ACEScg",
+   "ADX10",
+   "ADX16",
+   "ARRI LogC3 (EI800)",
+   "ARRI LogC4",
+   "AgX Base sRGB",
+   "AgX Log",
+   "Apple Log",
+   "Apple Log 2",
+   "BMDFilm WideGamut Gen5",
+   "CanonLog2 CinemaGamut D55",
+   "CanonLog3 CinemaGamut D55",
+   "D-Log D-Gamut",
+   "DaVinci Intermediate WideGamut",
+   "Display P3",
+   "Filmic Log",
+   "Filmic sRGB",
+   "Gamma 1.8 Encoded Rec.709",
+   "Gamma 2.2 Encoded AP1",
+   "Gamma 2.2 Encoded AdobeRGB",
+   "Gamma 2.2 Encoded Rec.709",
+   "Gamma 2.4 Encoded Rec.709",
+   "Khronos PBR Neutral sRGB",
+   "Linear ARRI Wide Gamut 3",
+   "Linear ARRI Wide Gamut 4",
+   "Linear Adobe RGB",
+   "Linear Apple Wide Gamut",
+   "Linear BMD WideGamut Gen5",
+   "Linear CIE-XYZ D65",
+   "Linear CIE-XYZ E",
+   "Linear CinemaGamut D55",
+   "Linear D-Gamut",
+   "Linear DCI-P3 D65",
+   "Linear DaVinci WideGamut",
+   "Linear FilmLight E-Gamut",
+   "Linear REDWideGamutRGB",
+   "Linear Rec.2020",
+   "Linear Rec.709",
+   "Linear S-Gamut3",
+   "Linear S-Gamut3.Cine",
+   "Linear V-Gamut",
+   "Linear Venice S-Gamut3",
+   "Linear Venice S-Gamut3.Cine",
+   "Log3G10 REDWideGamutRGB",
+   "Non-Color",
+   "Rec.1886",
+   "Rec.2020",
+   "Rec.2100-HLG",
+   "Rec.2100-PQ",
+   "S-Log3 S-Gamut3",
+   "S-Log3 S-Gamut3.Cine",
+   "S-Log3 Venice S-Gamut3",
+   "S-Log3 Venice S-Gamut3.Cine",
+   "V-Log V-Gamut",
+   "sRGB",
+   "sRGB Encoded AP1",
+   "sRGB Encoded P3-D65",
+   "scene_linear"
+  ],
+  "look_values_for_PBR_Neutral": [
+   "None",
+   "Very High Contrast",
+   "High Contrast",
+   "Medium High Contrast",
+   "Medium Contrast",
+   "Medium Low Contrast",
+   "Low Contrast",
+   "Very Low Contrast"
+  ],
+  "has_oidn_gpu_devices_with_optix": true,
+  "compute_device_type_values": [
+   "NONE",
+   "CUDA",
+   "OPTIX",
+   "HIP",
+   "ONEAPI"
+  ],
+  "denoiser_values": [
+   "OPTIX",
+   "OPENIMAGEDENOISE"
+  ],
+  "denoising_prefilter_values": [
+   "NONE",
+   "FAST",
+   "ACCURATE"
+  ],
+  "device_values": [
+   "CPU",
+   "GPU"
+  ],
+  "glass_inputs": [
+   "Color",
+   "Roughness",
+   "IOR",
+   "Normal",
+   "Weight",
+   "Thin Film Thickness",
+   "Thin Film IOR"
+  ],
+  "glass_distribution_values": [
+   "BECKMANN",
+   "GGX",
+   "MULTI_GGX"
+  ],
+  "principled_has_dispersion": false,
+  "principled_hidden_or_all_inputs": [
+   [
+    "Base Color",
+    true
+   ],
+   [
+    "Metallic",
+    true
+   ],
+   [
+    "Roughness",
+    true
+   ],
+   [
+    "IOR",
+    true
+   ],
+   [
+    "Alpha",
+    true
+   ],
+   [
+    "Thin Wall",
+    true
+   ],
+   [
+    "Normal",
+    true
+   ],
+   [
+    "Weight",
+    false
+   ],
+   [
+    "Diffuse Roughness",
+    true
+   ],
+   [
+    "Subsurface Weight",
+    true
+   ],
+   [
+    "Subsurface Radius",
+    true
+   ],
+   [
+    "Subsurface Scale",
+    true
+   ],
+   [
+    "Subsurface IOR",
+    false
+   ],
+   [
+    "Subsurface Anisotropy",
+    true
+   ],
+   [
+    "Specular IOR Level",
+    true
+   ],
+   [
+    "Specular Tint",
+    true
+   ],
+   [
+    "Anisotropic",
+    true
+   ],
+   [
+    "Anisotropic Rotation",
+    true
+   ],
+   [
+    "Tangent",
+    true
+   ],
+   [
+    "Transmission Weight",
+    true
+   ],
+   [
+    "Coat Weight",
+    true
+   ],
+   [
+    "Coat Roughness",
+    true
+   ],
+   [
+    "Coat IOR",
+    true
+   ],
+   [
+    "Coat Tint",
+    true
+   ],
+   [
+    "Coat Normal",
+    true
+   ],
+   [
+    "Sheen Weight",
+    true
+   ],
+   [
+    "Sheen Roughness",
+    true
+   ],
+   [
+    "Sheen Tint",
+    true
+   ],
+   [
+    "Emission Color",
+    true
+   ],
+   [
+    "Emission Strength",
+    true
+   ],
+   [
+    "Thin Film Thickness",
+    true
+   ],
+   [
+    "Thin Film IOR",
+    true
+   ]
+  ],
+  "ShaderNodeRaycast": {
+   "inputs": [
+    "Position",
+    "Direction",
+    "Length",
+    ""
+   ],
+   "outputs": [
+    "Is Hit",
+    "Self Hit",
+    "Hit Distance",
+    "Hit Position",
+    "Hit Normal",
+    ""
+   ]
+  },
+  "ShaderNodeTexGabor": {
+   "inputs": [
+    "Vector",
+    "Scale",
+    "Frequency",
+    "Anisotropy",
+    "Orientation",
+    "Orientation"
+   ],
+   "outputs": [
+    "Value",
+    "Phase",
+    "Intensity"
+   ]
+  },
+  "ShaderNodeRadialTiling": {
+   "inputs": [
+    "Vector",
+    "Sides",
+    "Roundness"
+   ],
+   "outputs": [
+    "Segment Coordinates",
+    "Segment ID",
+    "Segment Width",
+    "Segment Rotation"
+   ]
+  },
+  "ShaderNodeVolumeCoefficients": {
+   "inputs": [
+    "Weight",
+    "Absorption Coefficients",
+    "Scatter Coefficients",
+    "Anisotropy",
+    "IOR",
+    "Backscatter",
+    "Alpha",
+    "Diameter",
+    "Emission Coefficients"
+   ],
+   "outputs": [
+    "Volume"
+   ]
+  },
+  "ShaderNodeBevel": {
+   "inputs": [
+    "Radius",
+    "Normal"
+   ],
+   "outputs": [
+    "Normal"
+   ]
+  },
+  "GeometryNodeMeshBevel": {
+   "inputs": [
+    "Mesh",
+    "Selection",
+    "Affect Kind",
+    "Start Left Offset",
+    "Start Right Offset",
+    "End Left Offset",
+    "End Right Offset",
+    "Offset",
+    "Miter",
+    "Spread",
+    "Segments",
+    "Shape",
+    "Profile"
+   ],
+   "outputs": [
+    "Mesh",
+    "Vertex Face",
+    "Edge Face",
+    "Outer Edge",
+    "Mid Edge"
+   ],
+   "props": []
+  },
+  "GeometryNodeFillCurve_inputs": [
+   [
+    "Curve",
+    "NodeSocketGeometry"
+   ],
+   [
+    "Group ID",
+    "NodeSocketInt"
+   ],
+   [
+    "Mode",
+    "NodeSocketMenu"
+   ],
+   [
+    "Fill Rule",
+    "NodeSocketMenu"
+   ]
+  ],
+  "ng_interface_api": true,
+  "seam_delta_1_vs_N+1": 1.7484555314695172e-7,
+  "seam_delta_0.75_vs_N+0.75": 1.7462298274040222e-7,
+  "seam_delta_1.25_vs_N+1.25": 8.707866072654724e-8,
+  "seam_frame_set_subframe_ok": true,
+  "gpu_err": "SystemError: GPU functions for drawing requires the gpu module to be initialized. See gpu.init.",
+  "pref_gpu_backend": "OPENGL",
+  "compositor_group_ok": true,
+  "compositor_nodes_glare_lens": [
+   "CompositorNodeDefocus",
+   "CompositorNodeDenoise",
+   "CompositorNodeGlare",
+   "CompositorNodeKuwahara",
+   "CompositorNodeLensdist"
+  ],
+  "color_depth_values_png": [
+   "8",
+   "16"
+  ],
+  "exr_codec_values": [
+   "NONE",
+   "ZIP",
+   "PIZ",
+   "DWAA",
+   "DWAB",
+   "HTJ2K",
+   "ZIPS",
+   "RLE",
+   "PXR24"
+  ]
+ },
+ "probe3": {
+  "numpy": "2.3.4",
+  "dither_intensity": 1,
+  "fill_mode_set_err": "TypeError: bpy_struct: item.attr = val: enum \"NGONS\" not found in ('Triangles', 'N-gons')",
+  "shade_auto_smooth": [
+   [
+    "FINISHED"
+   ],
+   [
+    [
+     "NODES",
+     "Smooth by Angle"
+    ]
+   ]
+  ],
+  "simple_expr_driver_x_at_270": 0.4999999403953552,
+  "driver_is_simple_expression": true,
+  "python_driver_y": 0,
+  "python_driver_valid": false,
+  "python_driver_is_simple": false
+ },
+ "svgImport": {
+  "import_result": [
+   "FINISHED"
+  ],
+  "objects": [
+   [
+    "bl",
+    1,
+    [
+     "BEZIER"
+    ],
+    "BOTH",
+    "2D",
+    [
+     "SVGMat"
+    ]
+   ],
+   [
+    "br",
+    1,
+    [
+     "BEZIER"
+    ],
+    "BOTH",
+    "2D",
+    [
+     "SVGMat"
+    ]
+   ],
+   [
+    "dot",
+    1,
+    [
+     "BEZIER"
+    ],
+    "BOTH",
+    "2D",
+    [
+     "SVGMat"
+    ]
+   ],
+   [
+    "ring",
+    1,
+    [
+     "BEZIER"
+    ],
+    "FULL",
+    "3D",
+    []
+   ],
+   [
+    "tl",
+    1,
+    [
+     "BEZIER"
+    ],
+    "BOTH",
+    "2D",
+    [
+     "SVGMat"
+    ]
+   ],
+   [
+    "tr",
+    1,
+    [
+     "BEZIER"
+    ],
+    "BOTH",
+    "2D",
+    [
+     "SVGMat"
+    ]
+   ]
+  ],
+  "bbox_world": [
+   0.0019755959510803223,
+   0.0019751787185668945,
+   0.011571347713470459,
+   0.011568903923034668
+  ],
+  "meters_per_svg_unit": 0.0002822279930114746,
+  "deviation": {
+   "bl": {
+    "verts": 388,
+    "closest_path": "corner_bl",
+    "max_dev_svg_units": 0.00718,
+    "radius_min_max": [
+     9.8438,
+     21.5515
+    ]
+   },
+   "br": {
+    "verts": 388,
+    "closest_path": "corner_br",
+    "max_dev_svg_units": 0.00718,
+    "radius_min_max": [
+     9.8438,
+     21.5515
+    ]
+   },
+   "dot": {
+    "verts": 256,
+    "closest_path": "corner_tr",
+    "max_dev_svg_units": 15.10722,
+    "radius_min_max": [
+     5.4952,
+     5.5035
+    ]
+   },
+   "ring": {
+    "verts": 256,
+    "closest_path": "corner_tr",
+    "max_dev_svg_units": 20.98622,
+    "radius_min_max": [
+     11.494,
+     11.5037
+    ]
+   },
+   "tl": {
+    "verts": 388,
+    "closest_path": "corner_tl",
+    "max_dev_svg_units": 0.00173,
+    "radius_min_max": [
+     9.8504,
+     21.5566
+    ]
+   },
+   "tr": {
+    "verts": 388,
+    "closest_path": "corner_tr",
+    "max_dev_svg_units": 0.00173,
+    "radius_min_max": [
+     9.85,
+     21.5566
+    ]
+   }
+  }
+ },
+ "benchCube512": {
+  "devices_used": [
+   [
+    "NVIDIA GeForce RTX 3070 Ti",
+    "OPTIX"
+   ]
+  ],
+  "cold_oidn_gpu": [
+   1.17,
+   [
+    "FINISHED"
+   ]
+  ],
+  "warm_oidn_gpu": [
+   0.085,
+   [
+    "FINISHED"
+   ]
+  ],
+  "warm_optix_denoiser": [
+   0.184,
+   [
+    "FINISHED"
+   ]
+  ],
+  "warm_no_denoise": [
+   0.06,
+   [
+    "FINISHED"
+   ]
+  ],
+  "warm_256spp_oidn_gpu": [
+   0.211,
+   [
+    "FINISHED"
+   ]
+  ],
+  "eevee_cold_64": [
+   1.57,
+   [
+    "FINISHED"
+   ]
+  ],
+  "eevee_warm_64": [
+   0.239,
+   [
+    "FINISHED"
+   ]
+  ],
+  "eevee_warm_64_raytracing": [
+   20.813,
+   [
+    "FINISHED"
+   ]
+  ],
+  "gpu_backend_after_eevee": "OPENGL",
+  "gpu_renderer_after_eevee": "NVIDIA GeForce RTX 3070 Ti/PCIe/SSE2"
+ },
+ "benchMark": {
+  "units": "1 SVG unit = 0.01 m",
+  "geometry_build_seconds": 0.052,
+  "cy_720_16_coldstart": 0.841,
+  "cy_720_16_animatic": 0.536,
+  "cy_1080_128": 2.66,
+  "cy_1440_128": 4.604,
+  "cy_1440_256": 7.514,
+  "cy_2048_256": 14.924,
+  "cy_1440_256_noadaptive": 8.479,
+  "cy_1440_256_motionblur": 9.088,
+  "cy_1440_256_plainglass": 7.626,
+  "ee_1440_64_cold": 10.554,
+  "ee_1440_64_warm": 0.952,
+  "ee_1440_64_rt_cold": 1.397,
+  "ee_1440_64_rt_warm": 1.191,
+  "ee_720_16_rt_animatic": 0.254,
+  "mesh_stats": {
+   "corner_tl": {
+    "verts_eval": 720,
+    "tris_eval": 1436
+   },
+   "corner_tr": {
+    "verts_eval": 720,
+    "tris_eval": 1436
+   },
+   "corner_br": {
+    "verts_eval": 720,
+    "tris_eval": 1436
+   },
+   "corner_bl": {
+    "verts_eval": 720,
+    "tris_eval": 1436
+   },
+   "dot": {
+    "verts_eval": 1792,
+    "tris_eval": 3580
+   },
+   "ring": {
+    "verts_eval": 4608,
+    "tris_eval": 9216
+   },
+   "floor": {
+    "verts_eval": 4,
+    "tris_eval": 2
+   }
+  },
+  "total_tris": 18542,
+  "total_seconds": 71.769
+ },
+ "benchHeavy": {
+  "dust_instances": 2500,
+  "dust_loop_max_delta_m": 5.960464477539063e-8,
+  "heavy_nohaze_1440_256_cold": 6.736,
+  "heavy_nohaze_1440_256": 6.75,
+  "heavy_haze_1440_256": 15.847,
+  "heavy_haze_2048_256": 32.063,
+  "heavy_haze_biased_1440_256": 16.322,
+  "heavy_haze_mblur_1440_256": 17.783,
+  "heavy_eevee_rt_1440_64_cold": 3.83,
+  "heavy_eevee_rt_1440_64": 1.307,
+  "heavy_eevee_rt_1440_128": 2.26
+ },
+ "sequence1440_128spp": {
+  "frames": 120,
+  "size": 1440,
+  "spp": 128,
+  "total": 466.7,
+  "median": 3.867,
+  "min": 3.751,
+  "max": 4.539,
+  "first": 4.539
+ },
+ "seedVsSamples1080": [
+  {
+   "variant": "anim_128",
+   "frames": 40,
+   "size": 1080,
+   "spp": 128,
+   "total": 89.2,
+   "median": 2.213,
+   "min": 2.146,
+   "max": 2.799,
+   "first": 2.799
+  },
+  {
+   "variant": "static_128",
+   "frames": 40,
+   "size": 1080,
+   "spp": 128,
+   "total": 90,
+   "median": 2.212,
+   "min": 2.163,
+   "max": 2.986,
+   "first": 2.986
+  },
+  {
+   "variant": "anim_256",
+   "frames": 40,
+   "size": 1080,
+   "spp": 256,
+   "total": 134.6,
+   "median": 3.328,
+   "min": 3.23,
+   "max": 3.887,
+   "first": 3.887
+  }
+ ],
+ "seedFlickerTopLeftMeanAbsLumaDiff": {
+  "anim_128": 0.038,
+  "static_128": 0.027,
+  "anim_256": 0.04
+ },
+ "seedBytesCRF20_60fps_40frames": {
+  "anim_128": 135741,
+  "static_128": 126288,
+  "anim_256": 125945
+ },
+ "encodeProfiles2sOrbit": [
+  {
+   "profile": "d1080_30_crf20",
+   "bytesFor2s": 288613,
+   "extrapolated18s": 2597517,
+   "ssim": 0.994764
+  },
+  {
+   "profile": "d1440_30_crf20_l40",
+   "bytesFor2s": 467652,
+   "extrapolated18s": 4208868,
+   "ssim": 0.994741
+  },
+  {
+   "profile": "d1440_30_crf20_l40_ref4",
+   "bytesFor2s": 467652,
+   "extrapolated18s": 4208868,
+   "ssim": 0.994741
+  },
+  {
+   "profile": "d1440_30_crf22_ref4",
+   "bytesFor2s": 341961,
+   "extrapolated18s": 3077649,
+   "ssim": 0.994231
+  },
+  {
+   "profile": "d1440_30_crf24_ref4",
+   "bytesFor2s": 259073,
+   "extrapolated18s": 2331657,
+   "ssim": 0.993636
+  },
+  {
+   "profile": "d1440_60_qp6",
+   "bytesFor2s": 15056059,
+   "extrapolated18s": 135504531,
+   "ssim": 0.997265
+  },
+  {
+   "profile": "d1440_60_crf20",
+   "bytesFor2s": 549645,
+   "extrapolated18s": 4946805,
+   "ssim": 0.994289
+  },
+  {
+   "profile": "m720_30_crf22",
+   "bytesFor2s": 99900,
+   "extrapolated18s": 899100,
+   "ssim": 0.992469
+  },
+  {
+   "profile": "m720_30_crf24",
+   "bytesFor2s": 77506,
+   "extrapolated18s": 697554,
+   "ssim": 0.991085
+  },
+  {
+   "profile": "m720_60_qp4",
+   "bytesFor2s": 5382980,
+   "extrapolated18s": 48446820,
+   "ssim": 0.998697
+  }
+ ],
+ "blendDeterminism": {
+  "run1": "ca0dbe34ef5356a7",
+  "run2": "9b2c98a3801d67aa",
+  "bytes": 585666,
+  "geometryFingerprint": "d8756928b2678b90 (identical in both runs)"
+ },
+ "notes": [
+  "Timings are Blender wall-clock seconds around bpy.ops.render.render; EEVEE first render includes shader compilation.",
+  "Bench scene is a stand-in: final scene complexity assumed 1.5x."
+ ],
+ "halfTurnSeam": {
+  "method": "pivot 0->180deg keys at 1 and 541, BEZIER AUTO_CLAMPED, CYCLES REPEAT_OFFSET; twins share one mesh rotated 180deg",
+  "same_object_1_vs_541_m": 0.48083261342575995,
+  "perm_tl541_vs_br1_m": 0,
+  "perm_br541_vs_tl1_m": 4.2146848510894035e-8,
+  "perm_tl540_75_vs_br0_75_m": 0,
+  "perm_tl541_25_vs_br1_25_m": 2.1073424255447017e-8
+ },
+ "twinCongruence": {
+  "method": "two-sided Hausdorff of exact outlines (markgeo, 32/8 seg per quarter)",
+  "tl_rot180_vs_br": 7.105427357601002e-15,
+  "tr_rot180_vs_bl": 7.944109290391274e-15,
+  "tl_rot90_vs_tr": 1
+ }
+}

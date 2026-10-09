@@ -1,0 +1,718 @@
+{
+  "status": "passed",
+  "blend": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\render\\film\\giro.blend",
+  "blend_sha256": "3bdce927dc3f9840b0a4c93866bc5fc89c1db0987002e439948ba3a9f5b1a06e",
+  "blend_sha256_after_audit": "3bdce927dc3f9840b0a4c93866bc5fc89c1db0987002e439948ba3a9f5b1a06e",
+  "source_file_stable_during_audit": true,
+  "sampling": {
+    "useful_frames": [
+      1,
+      540
+    ],
+    "exclusive_endpoint": 541,
+    "fps": 30,
+    "duration_seconds": 18.0,
+    "full_cycle_samples": 2160,
+    "subframes": [
+      0.0,
+      0.25,
+      0.5,
+      0.75
+    ]
+  },
+  "gates_ok": {
+    "0_encoder_contract": true,
+    "1_seam_permutation": true,
+    "2_pixel_seam": true,
+    "3_composition": true,
+    "4_speed_ceilings": true,
+    "5_rhythm": true,
+    "6_twins_and_footprints": true,
+    "7_fidelity": true
+  },
+  "gates": {
+    "1_seam_permutation": {
+      "loop_transform_error": 0.0,
+      "pairs": [
+        {
+          "end": 541.0,
+          "start": 1.0,
+          "stations_perm": 0.0,
+          "rings_perm": 0.0,
+          "camera": 0.0,
+          "scalars_rel_max": 0.0,
+          "stations_same_object_for_reference": 2.0
+        },
+        {
+          "end": 540.75,
+          "start": 0.75,
+          "stations_perm": 0.0,
+          "rings_perm": 0.0,
+          "camera": 0.0,
+          "scalars_rel_max": 0.0,
+          "stations_same_object_for_reference": 2.0
+        },
+        {
+          "end": 541.25,
+          "start": 1.25,
+          "stations_perm": 0.0,
+          "rings_perm": 0.0,
+          "camera": 0.0,
+          "scalars_rel_max": 0.0,
+          "stations_same_object_for_reference": 2.0
+        },
+        {
+          "end": 540.5,
+          "start": 0.5,
+          "stations_perm": 0.0,
+          "rings_perm": 0.0,
+          "camera": 0.0,
+          "scalars_rel_max": 0.0,
+          "stations_same_object_for_reference": 2.0
+        },
+        {
+          "end": 542.0,
+          "start": 2.0,
+          "stations_perm": 0.0,
+          "rings_perm": 0.0,
+          "camera": 0.0,
+          "scalars_rel_max": 0.0,
+          "stations_same_object_for_reference": 2.0
+        }
+      ],
+      "velocity_second_difference": {
+        "st:tl": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "st:tr": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "st:br": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "st:bl": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "ring:q0": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "ring:q1": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "ring:q2": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "ring:q3": {
+          "seam": 0.0,
+          "interior_max": 0.00029975175857543945
+        },
+        "camera": {
+          "seam": 9.5367431640625e-06,
+          "interior_max": 1.0013580322265625e-05
+        }
+      },
+      "velocity_continuous": true,
+      "same_object_error_for_reference": 2.0,
+      "ok": true,
+      "seconds": 0.09
+    },
+    "3_composition": {
+      "samples": 2161,
+      "envelope_bbox": [
+        0.3108,
+        0.2901,
+        0.8493,
+        0.7729
+      ],
+      "calm_zone_intrusions": {
+        "brand_top_left": {
+          "max_frac": 0.0,
+          "frames": [],
+          "n_samples": 0
+        },
+        "copy_bottom_left": {
+          "max_frac": 0.0,
+          "frames": [],
+          "n_samples": 0
+        },
+        "control_top_right": {
+          "max_frac": 0.0,
+          "frames": [],
+          "n_samples": 0
+        }
+      },
+      "subject_zone": {
+        "zone": [
+          0.3,
+          0.29,
+          0.85,
+          0.78
+        ],
+        "count": 0,
+        "worst": 0.0,
+        "frames": []
+      },
+      "mobile_band": {
+        "band": [
+          0.0,
+          0.2,
+          1.0,
+          0.81
+        ],
+        "count": 0,
+        "frames": []
+      },
+      "narrow_821_info": {
+        "window_x": [
+          0.2,
+          0.7
+        ],
+        "envelope_x": [
+          0.3108,
+          0.8493
+        ]
+      },
+      "speed": {
+        "mark_px_s_2048": 291.5454642888827,
+        "at": 278.25,
+        "floor_px_s_2048": 95.27370712408194,
+        "floor_at": 142.0
+      },
+      "per_frame_bbox_every_30": [
+        [
+          1.0,
+          0.40008605805492825,
+          0.3576559030345903,
+          0.7598559119099537,
+          0.6873416132256183
+        ],
+        [
+          31.0,
+          0.4001719546924171,
+          0.3574290020370158,
+          0.7603647036768155,
+          0.6877409378107339
+        ],
+        [
+          61.0,
+          0.40042696280962,
+          0.3567834797267545,
+          0.7618279104431245,
+          0.6889027913026635
+        ],
+        [
+          91.0,
+          0.400537930513702,
+          0.35582282907827945,
+          0.7640642640819424,
+          0.6906676056421376
+        ],
+        [
+          121.0,
+          0.37932063069152433,
+          0.3422707128601554,
+          0.7696276919771072,
+          0.6928223041804483
+        ],
+        [
+          151.0,
+          0.37258336907291756,
+          0.33177271641469674,
+          0.794674696657848,
+          0.7088283614830759
+        ],
+        [
+          181.0,
+          0.3645728970812043,
+          0.33523856945750685,
+          0.7906264439110151,
+          0.7176021364406613
+        ],
+        [
+          211.0,
+          0.33488482200660286,
+          0.3126133820171645,
+          0.8147702944349108,
+          0.745448675553517
+        ],
+        [
+          241.0,
+          0.3119680751029896,
+          0.2927817957715315,
+          0.8444066488707156,
+          0.7703736532602418
+        ],
+        [
+          271.0,
+          0.32425887007072013,
+          0.2985826403311205,
+          0.8426457067308211,
+          0.7634411236173648
+        ],
+        [
+          301.0,
+          0.35837191621552483,
+          0.33250238167413704,
+          0.7891038849842138,
+          0.7218086050130367
+        ],
+        [
+          331.0,
+          0.3150184943751865,
+          0.29449361974790067,
+          0.8398671674738967,
+          0.7671841050191279
+        ],
+        [
+          361.0,
+          0.3203202097731632,
+          0.2935130954617231,
+          0.8442946935616384,
+          0.767355130373671
+        ],
+        [
+          391.0,
+          0.34905723251277054,
+          0.31279772019841,
+          0.8208496873902655,
+          0.7428041848440401
+        ],
+        [
+          421.0,
+          0.37643455322525654,
+          0.3365235772812837,
+          0.7982776849798184,
+          0.7211296456319255
+        ],
+        [
+          451.0,
+          0.38150462730525037,
+          0.3538023218924702,
+          0.7715826284462921,
+          0.7086894925892213
+        ],
+        [
+          481.0,
+          0.3979496004308847,
+          0.3567834797267545,
+          0.7623511198323389,
+          0.691170506212619
+        ],
+        [
+          511.0,
+          0.4001719546924171,
+          0.3574290020370158,
+          0.7603647036768155,
+          0.6877409378107339
+        ],
+        [
+          541.0,
+          0.40008605805492825,
+          0.3576559030345903,
+          0.7598559119099537,
+          0.6873416132256183
+        ]
+      ],
+      "ok": true,
+      "subject_zone_warning": false,
+      "seconds": 22.8
+    },
+    "4_speed_ceilings": {
+      "rotation_peak_deg_s": 29.76227802610427,
+      "rotation_cap": 30.0,
+      "mark_peak_px_s_2048": 291.5454642888827,
+      "mark_peak_at": 278.25,
+      "floor_peak_px_s_2048": 95.27370712408194,
+      "speed_cap_px_s_2048": 320.0,
+      "light_energy_rates_info": {
+        "light:lanterna:energy": {
+          "peak_dlnE_dt": 0.4495,
+          "min": 0.2025,
+          "max": 0.5225
+        },
+        "light:lanterna_vazamento:energy": {
+          "peak_dlnE_dt": 1.5933,
+          "min": 1.7955,
+          "max": 6.65665
+        },
+        "mat:cartao_faixa_em:nodes[\"cartao_cue\"].outputs[0].default_value": {
+          "peak_dlnE_dt": 0.2038,
+          "min": 0.85,
+          "max": 1.0
+        },
+        "mat:ponto_torneado:nodes[\"lanterna_forca\"].outputs[0].default_value": {
+          "min": 0.0,
+          "max": 0.0
+        }
+      },
+      "ok_motion": true,
+      "light_probe": {
+        "res": 256,
+        "samples": 64,
+        "frames_sampled": 90,
+        "step": 6,
+        "dt_frames": 15,
+        "lmin": 0.01,
+        "max_flagged_area": 0.01811,
+        "worst": {
+          "frame": 103,
+          "flagged_area": 0.01811,
+          "p99_rate": 0.1345,
+          "window2pct_max_rate": 0.0517,
+          "window2pct_at": [
+            0.562,
+            0.633
+          ],
+          "max_rate": 0.459,
+          "frame_mean_rate": 0.00452,
+          "calm_zone_max_rate": {
+            "brand_top_left": 0.0111,
+            "copy_bottom_left": 0.0181,
+            "control_top_right": 0.0173
+          }
+        },
+        "top5": [
+          {
+            "frame": 103,
+            "flagged_area": 0.01811,
+            "p99_rate": 0.1345,
+            "window2pct_max_rate": 0.0517,
+            "window2pct_at": [
+              0.562,
+              0.633
+            ],
+            "max_rate": 0.459,
+            "frame_mean_rate": 0.00452,
+            "calm_zone_max_rate": {
+              "brand_top_left": 0.0111,
+              "copy_bottom_left": 0.0181,
+              "control_top_right": 0.0173
+            }
+          },
+          {
+            "frame": 97,
+            "flagged_area": 0.01566,
+            "p99_rate": 0.1273,
+            "window2pct_max_rate": 0.0498,
+            "window2pct_at": [
+              0.562,
+              0.633
+            ],
+            "max_rate": 0.4089,
+            "frame_mean_rate": 0.00077,
+            "calm_zone_max_rate": {
+              "brand_top_left": 0.0162,
+              "copy_bottom_left": 0.0155,
+              "control_top_right": 0.0186
+            }
+          },
+          {
+            "frame": 109,
+            "flagged_area": 0.01451,
+            "p99_rate": 0.1223,
+            "window2pct_max_rate": 0.0493,
+            "window2pct_at": [
+              0.562,
+              0.633
+            ],
+            "max_rate": 0.4024,
+            "frame_mean_rate": 0.00634,
+            "calm_zone_max_rate": {
+              "brand_top_left": 0.0125,
+              "copy_bottom_left": 0.0193,
+              "control_top_right": 0.0154
+            }
+          },
+          {
+            "frame": 91,
+            "flagged_area": 0.01259,
+            "p99_rate": 0.1117,
+            "window2pct_max_rate": 0.0461,
+            "window2pct_at": [
+              0.422,
+              0.352
+            ],
+            "max_rate": 0.4229,
+            "frame_mean_rate": 0.0011,
+            "calm_zone_max_rate": {
+              "brand_top_left": 0.009,
+              "copy_bottom_left": 0.0152,
+              "control_top_right": 0.0191
+            }
+          },
+          {
+            "frame": 85,
+            "flagged_area": 0.01047,
+            "p99_rate": 0.1023,
+            "window2pct_max_rate": 0.0393,
+            "window2pct_at": [
+              0.422,
+              0.352
+            ],
+            "max_rate": 0.3316,
+            "frame_mean_rate": 0.0016,
+            "calm_zone_max_rate": {
+              "brand_top_left": 0.0106,
+              "copy_bottom_left": 0.0133,
+              "control_top_right": 0.0201
+            }
+          }
+        ],
+        "heatmap": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-mark\\render\\film\\validate\\light_probe_worst_rate.png",
+        "window2pct_max_rate": 0.0517,
+        "window2pct_worst_frame": 103,
+        "window2pct_worst_at": [
+          0.562,
+          0.633
+        ],
+        "window2pct_top5": [
+          [
+            103,
+            0.0517
+          ],
+          [
+            97,
+            0.0498
+          ],
+          [
+            109,
+            0.0493
+          ],
+          [
+            91,
+            0.0461
+          ],
+          [
+            487,
+            0.0438
+          ]
+        ],
+        "window2pct_ok": true,
+        "ok": true,
+        "seconds": 116.94
+      },
+      "ok": true
+    },
+    "5_rhythm": {
+      "onsets": {
+        "open_tl": 76,
+        "close_tl": 421,
+        "open_tr": 91,
+        "close_tr": 436,
+        "open_br": 106,
+        "close_br": 391,
+        "open_bl": 121,
+        "close_bl": 406,
+        "rotation": 151
+      },
+      "onsets_on_half_second_grid": true,
+      "rest_window": {
+        "frames": "511..542 e 0..76 (3,5 s atravessando a emenda)",
+        "max_offset_cm": 0.0,
+        "max_rotation_step_deg": 0.0
+      },
+      "rest_ok": true,
+      "rotation_range_deg": [
+        -0.0,
+        180.0
+      ],
+      "rotation_monotonic": true,
+      "offset_range_cm": [
+        0.0,
+        3.5000001587382936
+      ],
+      "no_overshoot": true,
+      "ok": true
+    },
+    "6_twins_and_footprints": {
+      "twins": {
+        "ok": true,
+        "problems": []
+      },
+      "footprints": {
+        "ok": true,
+        "images": {
+          "footprints": {
+            "size": [
+              1024,
+              1024
+            ],
+            "max_abs_diff_rot180": 0.0,
+            "max": 1.0
+          },
+          "footprint_halo": {
+            "size": [
+              1024,
+              1024
+            ],
+            "max_abs_diff_rot180": 0.0,
+            "max": 1.0
+          }
+        }
+      },
+      "ok": true
+    },
+    "7_fidelity": {
+      "problems": [],
+      "paths_equal_brandmark": true,
+      "circles": [
+        "5.5",
+        "11.5"
+      ],
+      "brandmark_sha256": "1b62242119e96172ad62e48727e4d130b02bea6f63292ad6874aae9a12122ece",
+      "brandmark_same_as_build": true,
+      "warnings": [],
+      "geometry": {
+        "tl": {
+          "iou_top_silhouette": 0.99936,
+          "max_outside_svg_units": 0.000434,
+          "bbox_delta_svg_units": [
+            -0.0,
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "worst_outside": null
+        },
+        "tr": {
+          "iou_top_silhouette": 0.99951,
+          "max_outside_svg_units": 0.000434,
+          "bbox_delta_svg_units": [
+            -0.0,
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "worst_outside": null
+        },
+        "br": {
+          "iou_top_silhouette": 0.99936,
+          "max_outside_svg_units": 0.000434,
+          "bbox_delta_svg_units": [
+            -0.0,
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "worst_outside": null
+        },
+        "bl": {
+          "iou_top_silhouette": 0.99951,
+          "max_outside_svg_units": 0.000434,
+          "bbox_delta_svg_units": [
+            -0.0,
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "worst_outside": null
+        },
+        "dot": {
+          "radius_max": 5.48876,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "iou_circle": 0.99592
+        },
+        "ring": {
+          "r_min": 10.7499,
+          "r_max": 12.25
+        }
+      },
+      "ok": true,
+      "fingerprint": "2f6c942166bb29e7d972891f3b96f870296839cfc680f9b1ca8d78d19e496b69",
+      "fingerprint_same_as_build": true
+    },
+    "0_encoder_contract": {
+      "ok": true,
+      "problems": [],
+      "current_encoder": {
+        "approved_durations_30fps": [
+          8.0
+        ],
+        "accepts_18s_today": false,
+        "note": "o encoder de hoje so aceita 8 s a 30 fps; precisa do perfil mark-30fps-18s (02 sec. 3.7)"
+      }
+    },
+    "2_pixel_seam": {
+      "res": 768,
+      "samples": 64,
+      "cpu_oidn_541_vs_1": {
+        "max": 1,
+        "frac_pixels_differ": 5e-05,
+        "mean": 2e-05
+      },
+      "cpu_seconds": [
+        3.89,
+        3.18
+      ],
+      "gpu_oidn_noise_floor_1_vs_1": {
+        "max": 1,
+        "frac_pixels_differ": 0.02284,
+        "mean": 0.00781
+      },
+      "gpu_oidn_541_vs_1": {
+        "max": 1,
+        "frac_pixels_differ": 0.02307,
+        "mean": 0.0079
+      },
+      "ok_cpu": true,
+      "ok_gpu": true,
+      "ok": true,
+      "note": "O OIDN da GPU nao e deterministico (o mesmo quadro duas vezes difere ate ~1 LSB); por isso a emenda e julgada com OIDN na CPU e o da GPU so contra o proprio ruido.",
+      "seconds": 189.14,
+      "device": {
+        "backend": "OPTIX",
+        "device": "GPU",
+        "devices": [
+          {
+            "name": "NVIDIA GeForce RTX 3070 Ti",
+            "type": "OPTIX"
+          }
+        ],
+        "cpuFallback": false,
+        "denoiser": "OPENIMAGEDENOISE",
+        "denoiserGPURequested": true,
+        "denoiserGPUSupported": true,
+        "denoiserGPU": true,
+        "denoisingQuality": "HIGH",
+        "denoisingPrefilter": "ACCURATE",
+        "denoisingInputPasses": "RGB_ALBEDO_NORMAL",
+        "attempts": []
+      }
+    }
+  },
+  "blender_version": "5.2.2 LTS",
+  "scripts_sha256": {
+    "film/motion.py": "aa61964e68950f57ba75e7c21ef6e60889faef76070fc5c326585646a833cfeb",
+    "film/common.py": "d03076222c66a4363da6cb7e7b634335ab95123700c5bff93ce7d28745d9f491",
+    "film/build.py": "703e407d4fb80892fc1ed1b050153cdf5abe930515b34064a604fa58916755f2",
+    "film/look_stub.py": "9140842209f7b330577079c860fa7e94dfd89df628fa2a4164c3cf71bccfee34",
+    "film/grade.py": "7764b9b2fe7a4924e421966a13ae8ac72ffda3a1953b7d8e60c24fc93aafd1b0",
+    "film/checks.py": "fd55b37698acbfb10aff8209aaed0f4ffb6e30610c5373529d075c84fa301aeb",
+    "film/validate.py": "59f242dfb6aa1b8e8a7a101c8ca9786fe44fdb04509da5063bcbafc5aed2b85d",
+    "film/animatic.py": "c5e111dc37328fb3d26b0827b94de49eed4d0a17faf54095993b0d3094411018",
+    "film/render.py": "1b6a7a93a8b36bdef056957aa27551a27381c4978136a5d22d5888b72eb3e7ff",
+    "film/proxy_encode.py": "38a8fc5f6ecee6db9c5a5dec8aa2eb7ccd21f12f638a8932c9476053fbe641ad",
+    "film/mask_pass.py": "6ccd4c886a516b4d9c6ce68eccbba74b0954bc4261d2d09e5ab4764f8c903bf7",
+    "film/prova.py": "277f587937c62cd1d39338a7abe1284f98d1f37de6f81f81bfdbcee8961c2770",
+    "film/sf5_macro.py": "c0d22f96afae566cda3b17b45dea6ece2d9ea28c32b4cf1ca6bd71363acdf5e4",
+    "film/style_frames.py": "31a8bded9f923154bd20a966c00ad91024f50be2726ef17918791604c20c5d7e",
+    "markgeo.py": "57ac53234f7d9e3a9204a0fb490756f4b9816880df880246f512bb8510c28ffc",
+    "prancha_A_v2.py": "4c3d05c3b839446fba242ae0f0d37939dc1a4832815251ddec21cf6e524d5d13",
+    "look_A.py": "00ab7622dd9d5a49f2c03ec6a5af4628951f0a96c2b3aea59fb2e443f2edd670",
+    "medir_A_v3.py": "7f10678de82aa989b92912d66717116f1f09ff38998fe8aff4999d2814398210",
+    "folhas_A_v3.py": "e8cf8cdb3fe5648785134f4a46d50ed5f64568bb52e1e0f587410cdb721c8851",
+    "medir_A_v4.py": "f332fff1eb1d86c630c1265cb0843cab50b8d0cf5adad4423d8b87c037445223",
+    "folhas_A_v4.py": "3771f36e14427dc6e93412975330add9f09d8994233a9464b1318a7e6f937f94"
+  },
+  "seconds": 331.12
+}

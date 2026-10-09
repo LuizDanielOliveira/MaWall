@@ -1,0 +1,276 @@
+{
+  "frames": [
+    511,
+    525
+  ],
+  "dt": 15,
+  "window_frac": 0.02,
+  "lmin": 0.01,
+  "size": 480,
+  "max_rate": 0.0641,
+  "worst": {
+    "frame": 514,
+    "max_rate": 0.0641,
+    "at": [
+      0.527,
+      0.316
+    ],
+    "windows_over_10pct": 0,
+    "windows": 625
+  },
+  "frames_over_10pct": 0,
+  "top10": [
+    {
+      "frame": 514,
+      "max_rate": 0.0641,
+      "at": [
+        0.527,
+        0.316
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 515,
+      "max_rate": 0.0607,
+      "at": [
+        0.527,
+        0.316
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 516,
+      "max_rate": 0.0527,
+      "at": [
+        0.527,
+        0.316
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 512,
+      "max_rate": 0.0512,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 513,
+      "max_rate": 0.0498,
+      "at": [
+        0.598,
+        0.633
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 511,
+      "max_rate": 0.049,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 517,
+      "max_rate": 0.0396,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 519,
+      "max_rate": 0.0385,
+      "at": [
+        0.598,
+        0.633
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 518,
+      "max_rate": 0.0383,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 522,
+      "max_rate": 0.0288,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    }
+  ],
+  "rows": [
+    {
+      "frame": 511,
+      "max_rate": 0.049,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 512,
+      "max_rate": 0.0512,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 513,
+      "max_rate": 0.0498,
+      "at": [
+        0.598,
+        0.633
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 514,
+      "max_rate": 0.0641,
+      "at": [
+        0.527,
+        0.316
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 515,
+      "max_rate": 0.0607,
+      "at": [
+        0.527,
+        0.316
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 516,
+      "max_rate": 0.0527,
+      "at": [
+        0.527,
+        0.316
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 517,
+      "max_rate": 0.0396,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 518,
+      "max_rate": 0.0383,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 519,
+      "max_rate": 0.0385,
+      "at": [
+        0.598,
+        0.633
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 520,
+      "max_rate": 0.0259,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 521,
+      "max_rate": 0.0283,
+      "at": [
+        0.598,
+        0.633
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 522,
+      "max_rate": 0.0288,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 523,
+      "max_rate": 0.0277,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 524,
+      "max_rate": 0.0251,
+      "at": [
+        0.773,
+        0.492
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    },
+    {
+      "frame": 525,
+      "max_rate": 0.0177,
+      "at": [
+        0.422,
+        0.316
+      ],
+      "windows_over_10pct": 0,
+      "windows": 625
+    }
+  ]
+}

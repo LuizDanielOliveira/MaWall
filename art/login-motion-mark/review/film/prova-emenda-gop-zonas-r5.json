@@ -1,0 +1,77 @@
+{
+  "sequence": [
+    471,
+    540,
+    541
+  ],
+  "frames": 71,
+  "size": 1440,
+  "variants": {
+    "crf20_zones16": {
+      "crf": 20,
+      "x264": "zones=55,69,q=16/70,70,q=16",
+      "grain": 0.0,
+      "bytes_chain": 958843,
+      "decoded": 71,
+      "seam": {
+        "floor_mean": 0.299,
+        "floor_ge2_pct": 4.43,
+        "edges_p999": 8.0,
+        "mark_mean": 0.576
+      },
+      "calm_median": {
+        "floor_mean": 0.008,
+        "floor_ge2_pct": 0.11,
+        "edges_p999": 3.0,
+        "mark_mean": 0.036
+      },
+      "seam_over_calm_mark_mean": 16.0,
+      "ok_lens1": false,
+      "ok_lens3": false
+    },
+    "crf20_zones_i14": {
+      "crf": 20,
+      "x264": "zones=62,69,q=17/70,70,q=14",
+      "grain": 0.0,
+      "bytes_chain": 571022,
+      "decoded": 71,
+      "seam": {
+        "floor_mean": 0.305,
+        "floor_ge2_pct": 4.62,
+        "edges_p999": 9.0,
+        "mark_mean": 0.657
+      },
+      "calm_median": {
+        "floor_mean": 0.007,
+        "floor_ge2_pct": 0.1,
+        "edges_p999": 4.0,
+        "mark_mean": 0.037
+      },
+      "seam_over_calm_mark_mean": 17.8,
+      "ok_lens1": false,
+      "ok_lens3": false
+    },
+    "crf20_ionly14": {
+      "crf": 20,
+      "x264": "zones=70,70,q=14",
+      "grain": 0.0,
+      "bytes_chain": 248539,
+      "decoded": 71,
+      "seam": {
+        "floor_mean": 0.189,
+        "floor_ge2_pct": 2.86,
+        "edges_p999": 18.8,
+        "mark_mean": 0.672
+      },
+      "calm_median": {
+        "floor_mean": 0.007,
+        "floor_ge2_pct": 0.09,
+        "edges_p999": 4.0,
+        "mark_mean": 0.037
+      },
+      "seam_over_calm_mark_mean": 18.2,
+      "ok_lens1": false,
+      "ok_lens3": false
+    }
+  }
+}

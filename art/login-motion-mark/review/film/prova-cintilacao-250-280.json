@@ -1,0 +1,1920 @@
+{
+  "summary": {
+    "pairs": 30,
+    "hp_sigma_px": 2.5,
+    "band_L_gt": 0.3,
+    "out_L_lt": 0.2,
+    "hp_band_rms": {
+      "median": 4.697,
+      "max": 5.839
+    },
+    "hp_out_of_band_rms": {
+      "median": 0.601,
+      "max": 0.633
+    },
+    "hp_floor_noise_rms": {
+      "median": 0.935,
+      "max": 1.126
+    },
+    "lp_band_rms": {
+      "median": 3.151,
+      "max": 4.196
+    },
+    "naive_band_rms": {
+      "median": 34.617,
+      "max": 36.315
+    },
+    "hp_signal_band_rms": {
+      "median": 20.485,
+      "max": 22.313
+    },
+    "hp_signal_out_rms": {
+      "median": 1.823,
+      "max": 1.896
+    },
+    "band_change_fraction": {
+      "median": 0.239
+    },
+    "raw_control_change_fraction": {
+      "median": 0.673
+    },
+    "hp_raw_control_rms": {
+      "median": 0.565,
+      "max": 0.577
+    },
+    "hp_signal_raw_rms": {
+      "median": 0.841,
+      "max": 0.898
+    },
+    "out_change_fraction": {
+      "median": 0.33
+    },
+    "crawl_ratio_band_vs_out": {
+      "median": 7.809,
+      "max": 9.372
+    },
+    "shift_px_median": 2.51
+  },
+  "rows": [
+    {
+      "frame": 250,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.35,
+      "band_px_br": 853,
+      "shift_px_br": 2.58,
+      "hp_band": {
+        "n": 853,
+        "rms": 4.778,
+        "p95_abs": 10.166
+      },
+      "hp_out_of_band": {
+        "n": 10496,
+        "rms": 0.613,
+        "p95_abs": 1.184
+      },
+      "lp_band": {
+        "n": 853,
+        "rms": 4.196,
+        "p95_abs": 7.34
+      },
+      "lp_out_of_band": {
+        "n": 10496,
+        "rms": 0.448,
+        "p95_abs": 0.923
+      },
+      "naive_band": {
+        "n": 853,
+        "rms": 28.748,
+        "p95_abs": 70.239
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.857,
+        "p95_abs": 0.653
+      },
+      "hp_signal_band": {
+        "n": 853,
+        "rms": 17.428,
+        "p95_abs": 31.795
+      },
+      "hp_signal_out": {
+        "n": 10496,
+        "rms": 1.79,
+        "p95_abs": 4.4
+      },
+      "hp_raw_control": {
+        "n": 13125,
+        "rms": 0.574,
+        "p95_abs": 1.088
+      },
+      "hp_signal_raw": {
+        "n": 13125,
+        "rms": 0.885,
+        "p95_abs": 1.795
+      },
+      "raw_change_fraction": 0.649,
+      "band_change_fraction": 0.274,
+      "out_change_fraction": 0.342,
+      "crawl_ratio_band_vs_out": 7.794,
+      "band_vs_render_noise": 5.575
+    },
+    {
+      "frame": 251,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.37,
+      "band_px_br": 803,
+      "shift_px_br": 2.59,
+      "hp_band": {
+        "n": 803,
+        "rms": 4.471,
+        "p95_abs": 8.539
+      },
+      "hp_out_of_band": {
+        "n": 10554,
+        "rms": 0.61,
+        "p95_abs": 1.151
+      },
+      "lp_band": {
+        "n": 803,
+        "rms": 3.862,
+        "p95_abs": 6.721
+      },
+      "lp_out_of_band": {
+        "n": 10554,
+        "rms": 0.533,
+        "p95_abs": 1.091
+      },
+      "naive_band": {
+        "n": 803,
+        "rms": 30.387,
+        "p95_abs": 72.411
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.878,
+        "p95_abs": 0.652
+      },
+      "hp_signal_band": {
+        "n": 803,
+        "rms": 18.344,
+        "p95_abs": 32.816
+      },
+      "hp_signal_out": {
+        "n": 10554,
+        "rms": 1.803,
+        "p95_abs": 4.373
+      },
+      "hp_raw_control": {
+        "n": 13131,
+        "rms": 0.577,
+        "p95_abs": 1.096
+      },
+      "hp_signal_raw": {
+        "n": 13131,
+        "rms": 0.882,
+        "p95_abs": 1.772
+      },
+      "raw_change_fraction": 0.654,
+      "band_change_fraction": 0.244,
+      "out_change_fraction": 0.338,
+      "crawl_ratio_band_vs_out": 7.33,
+      "band_vs_render_noise": 5.092
+    },
+    {
+      "frame": 252,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.38,
+      "band_px_br": 759,
+      "shift_px_br": 2.61,
+      "hp_band": {
+        "n": 759,
+        "rms": 4.442,
+        "p95_abs": 9.534
+      },
+      "hp_out_of_band": {
+        "n": 10642,
+        "rms": 0.606,
+        "p95_abs": 1.153
+      },
+      "lp_band": {
+        "n": 759,
+        "rms": 3.615,
+        "p95_abs": 6.655
+      },
+      "lp_out_of_band": {
+        "n": 10642,
+        "rms": 0.468,
+        "p95_abs": 0.957
+      },
+      "naive_band": {
+        "n": 759,
+        "rms": 30.93,
+        "p95_abs": 73.699
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.89,
+        "p95_abs": 0.652
+      },
+      "hp_signal_band": {
+        "n": 759,
+        "rms": 19.177,
+        "p95_abs": 34.454
+      },
+      "hp_signal_out": {
+        "n": 10642,
+        "rms": 1.823,
+        "p95_abs": 4.391
+      },
+      "hp_raw_control": {
+        "n": 13132,
+        "rms": 0.565,
+        "p95_abs": 1.081
+      },
+      "hp_signal_raw": {
+        "n": 13132,
+        "rms": 0.868,
+        "p95_abs": 1.786
+      },
+      "raw_change_fraction": 0.651,
+      "band_change_fraction": 0.232,
+      "out_change_fraction": 0.332,
+      "crawl_ratio_band_vs_out": 7.33,
+      "band_vs_render_noise": 4.991
+    },
+    {
+      "frame": 253,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.39,
+      "band_px_br": 724,
+      "shift_px_br": 2.62,
+      "hp_band": {
+        "n": 724,
+        "rms": 4.753,
+        "p95_abs": 10.927
+      },
+      "hp_out_of_band": {
+        "n": 10701,
+        "rms": 0.621,
+        "p95_abs": 1.163
+      },
+      "lp_band": {
+        "n": 724,
+        "rms": 3.711,
+        "p95_abs": 6.88
+      },
+      "lp_out_of_band": {
+        "n": 10701,
+        "rms": 0.419,
+        "p95_abs": 0.841
+      },
+      "naive_band": {
+        "n": 724,
+        "rms": 32.639,
+        "p95_abs": 73.753
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.971,
+        "p95_abs": 0.648
+      },
+      "hp_signal_band": {
+        "n": 724,
+        "rms": 19.813,
+        "p95_abs": 33.599
+      },
+      "hp_signal_out": {
+        "n": 10701,
+        "rms": 1.81,
+        "p95_abs": 4.415
+      },
+      "hp_raw_control": {
+        "n": 13140,
+        "rms": 0.561,
+        "p95_abs": 1.063
+      },
+      "hp_signal_raw": {
+        "n": 13140,
+        "rms": 0.87,
+        "p95_abs": 1.721
+      },
+      "raw_change_fraction": 0.645,
+      "band_change_fraction": 0.24,
+      "out_change_fraction": 0.343,
+      "crawl_ratio_band_vs_out": 7.654,
+      "band_vs_render_noise": 4.895
+    },
+    {
+      "frame": 254,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.41,
+      "band_px_br": 680,
+      "shift_px_br": 2.64,
+      "hp_band": {
+        "n": 680,
+        "rms": 5.337,
+        "p95_abs": 12.708
+      },
+      "hp_out_of_band": {
+        "n": 10758,
+        "rms": 0.606,
+        "p95_abs": 1.149
+      },
+      "lp_band": {
+        "n": 680,
+        "rms": 3.621,
+        "p95_abs": 6.661
+      },
+      "lp_out_of_band": {
+        "n": 10758,
+        "rms": 0.462,
+        "p95_abs": 0.948
+      },
+      "naive_band": {
+        "n": 680,
+        "rms": 33.136,
+        "p95_abs": 76.393
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.935,
+        "p95_abs": 0.644
+      },
+      "hp_signal_band": {
+        "n": 680,
+        "rms": 20.876,
+        "p95_abs": 38.577
+      },
+      "hp_signal_out": {
+        "n": 10758,
+        "rms": 1.816,
+        "p95_abs": 4.411
+      },
+      "hp_raw_control": {
+        "n": 13121,
+        "rms": 0.566,
+        "p95_abs": 1.081
+      },
+      "hp_signal_raw": {
+        "n": 13121,
+        "rms": 0.859,
+        "p95_abs": 1.724
+      },
+      "raw_change_fraction": 0.659,
+      "band_change_fraction": 0.256,
+      "out_change_fraction": 0.334,
+      "crawl_ratio_band_vs_out": 8.807,
+      "band_vs_render_noise": 5.708
+    },
+    {
+      "frame": 255,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.42,
+      "band_px_br": 652,
+      "shift_px_br": 2.65,
+      "hp_band": {
+        "n": 652,
+        "rms": 5.003,
+        "p95_abs": 10.573
+      },
+      "hp_out_of_band": {
+        "n": 10825,
+        "rms": 0.593,
+        "p95_abs": 1.139
+      },
+      "lp_band": {
+        "n": 652,
+        "rms": 3.383,
+        "p95_abs": 6.235
+      },
+      "lp_out_of_band": {
+        "n": 10825,
+        "rms": 0.398,
+        "p95_abs": 0.777
+      },
+      "naive_band": {
+        "n": 652,
+        "rms": 34.475,
+        "p95_abs": 77.065
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.936,
+        "p95_abs": 0.642
+      },
+      "hp_signal_band": {
+        "n": 652,
+        "rms": 20.998,
+        "p95_abs": 36.229
+      },
+      "hp_signal_out": {
+        "n": 10825,
+        "rms": 1.784,
+        "p95_abs": 4.372
+      },
+      "hp_raw_control": {
+        "n": 13132,
+        "rms": 0.569,
+        "p95_abs": 1.078
+      },
+      "hp_signal_raw": {
+        "n": 13132,
+        "rms": 0.885,
+        "p95_abs": 1.807
+      },
+      "raw_change_fraction": 0.643,
+      "band_change_fraction": 0.238,
+      "out_change_fraction": 0.332,
+      "crawl_ratio_band_vs_out": 8.437,
+      "band_vs_render_noise": 5.345
+    },
+    {
+      "frame": 256,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.43,
+      "band_px_br": 643,
+      "shift_px_br": 2.66,
+      "hp_band": {
+        "n": 643,
+        "rms": 5.485,
+        "p95_abs": 11.555
+      },
+      "hp_out_of_band": {
+        "n": 10872,
+        "rms": 0.607,
+        "p95_abs": 1.13
+      },
+      "lp_band": {
+        "n": 643,
+        "rms": 3.458,
+        "p95_abs": 6.33
+      },
+      "lp_out_of_band": {
+        "n": 10872,
+        "rms": 0.417,
+        "p95_abs": 0.832
+      },
+      "naive_band": {
+        "n": 643,
+        "rms": 35.433,
+        "p95_abs": 76.41
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.986,
+        "p95_abs": 0.645
+      },
+      "hp_signal_band": {
+        "n": 643,
+        "rms": 22.313,
+        "p95_abs": 39.684
+      },
+      "hp_signal_out": {
+        "n": 10872,
+        "rms": 1.799,
+        "p95_abs": 4.42
+      },
+      "hp_raw_control": {
+        "n": 13135,
+        "rms": 0.574,
+        "p95_abs": 1.106
+      },
+      "hp_signal_raw": {
+        "n": 13135,
+        "rms": 0.872,
+        "p95_abs": 1.728
+      },
+      "raw_change_fraction": 0.658,
+      "band_change_fraction": 0.246,
+      "out_change_fraction": 0.337,
+      "crawl_ratio_band_vs_out": 9.036,
+      "band_vs_render_noise": 5.563
+    },
+    {
+      "frame": 257,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.44,
+      "band_px_br": 619,
+      "shift_px_br": 2.68,
+      "hp_band": {
+        "n": 619,
+        "rms": 5.839,
+        "p95_abs": 12.917
+      },
+      "hp_out_of_band": {
+        "n": 10894,
+        "rms": 0.623,
+        "p95_abs": 1.189
+      },
+      "lp_band": {
+        "n": 619,
+        "rms": 3.402,
+        "p95_abs": 5.936
+      },
+      "lp_out_of_band": {
+        "n": 10894,
+        "rms": 0.396,
+        "p95_abs": 0.833
+      },
+      "naive_band": {
+        "n": 619,
+        "rms": 35.075,
+        "p95_abs": 74.091
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.982,
+        "p95_abs": 0.648
+      },
+      "hp_signal_band": {
+        "n": 619,
+        "rms": 22.217,
+        "p95_abs": 39.888
+      },
+      "hp_signal_out": {
+        "n": 10894,
+        "rms": 1.831,
+        "p95_abs": 4.527
+      },
+      "hp_raw_control": {
+        "n": 13122,
+        "rms": 0.572,
+        "p95_abs": 1.089
+      },
+      "hp_signal_raw": {
+        "n": 13122,
+        "rms": 0.898,
+        "p95_abs": 1.791
+      },
+      "raw_change_fraction": 0.637,
+      "band_change_fraction": 0.263,
+      "out_change_fraction": 0.34,
+      "crawl_ratio_band_vs_out": 9.372,
+      "band_vs_render_noise": 5.946
+    },
+    {
+      "frame": 258,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.45,
+      "band_px_br": 590,
+      "shift_px_br": 2.69,
+      "hp_band": {
+        "n": 590,
+        "rms": 5.509,
+        "p95_abs": 13.341
+      },
+      "hp_out_of_band": {
+        "n": 10952,
+        "rms": 0.62,
+        "p95_abs": 1.178
+      },
+      "lp_band": {
+        "n": 590,
+        "rms": 3.042,
+        "p95_abs": 5.728
+      },
+      "lp_out_of_band": {
+        "n": 10952,
+        "rms": 0.39,
+        "p95_abs": 0.737
+      },
+      "naive_band": {
+        "n": 590,
+        "rms": 35.605,
+        "p95_abs": 75.254
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.958,
+        "p95_abs": 0.651
+      },
+      "hp_signal_band": {
+        "n": 590,
+        "rms": 21.532,
+        "p95_abs": 36.641
+      },
+      "hp_signal_out": {
+        "n": 10952,
+        "rms": 1.803,
+        "p95_abs": 4.404
+      },
+      "hp_raw_control": {
+        "n": 13106,
+        "rms": 0.566,
+        "p95_abs": 1.089
+      },
+      "hp_signal_raw": {
+        "n": 13106,
+        "rms": 0.886,
+        "p95_abs": 1.783
+      },
+      "raw_change_fraction": 0.639,
+      "band_change_fraction": 0.256,
+      "out_change_fraction": 0.344,
+      "crawl_ratio_band_vs_out": 8.885,
+      "band_vs_render_noise": 5.751
+    },
+    {
+      "frame": 259,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.47,
+      "band_px_br": 557,
+      "shift_px_br": 2.7,
+      "hp_band": {
+        "n": 557,
+        "rms": 4.957,
+        "p95_abs": 10.382
+      },
+      "hp_out_of_band": {
+        "n": 10975,
+        "rms": 0.633,
+        "p95_abs": 1.196
+      },
+      "lp_band": {
+        "n": 557,
+        "rms": 3.122,
+        "p95_abs": 5.281
+      },
+      "lp_out_of_band": {
+        "n": 10975,
+        "rms": 0.373,
+        "p95_abs": 0.705
+      },
+      "naive_band": {
+        "n": 557,
+        "rms": 35.627,
+        "p95_abs": 75.361
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.98,
+        "p95_abs": 0.637
+      },
+      "hp_signal_band": {
+        "n": 557,
+        "rms": 21.065,
+        "p95_abs": 34.561
+      },
+      "hp_signal_out": {
+        "n": 10975,
+        "rms": 1.799,
+        "p95_abs": 4.421
+      },
+      "hp_raw_control": {
+        "n": 13092,
+        "rms": 0.573,
+        "p95_abs": 1.107
+      },
+      "hp_signal_raw": {
+        "n": 13092,
+        "rms": 0.867,
+        "p95_abs": 1.738
+      },
+      "raw_change_fraction": 0.661,
+      "band_change_fraction": 0.235,
+      "out_change_fraction": 0.352,
+      "crawl_ratio_band_vs_out": 7.831,
+      "band_vs_render_noise": 5.058
+    },
+    {
+      "frame": 260,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.48,
+      "band_px_br": 528,
+      "shift_px_br": 2.71,
+      "hp_band": {
+        "n": 528,
+        "rms": 4.99,
+        "p95_abs": 10.602
+      },
+      "hp_out_of_band": {
+        "n": 10996,
+        "rms": 0.632,
+        "p95_abs": 1.187
+      },
+      "lp_band": {
+        "n": 528,
+        "rms": 3.005,
+        "p95_abs": 5.262
+      },
+      "lp_out_of_band": {
+        "n": 10996,
+        "rms": 0.399,
+        "p95_abs": 0.798
+      },
+      "naive_band": {
+        "n": 528,
+        "rms": 34.973,
+        "p95_abs": 71.815
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.948,
+        "p95_abs": 0.63
+      },
+      "hp_signal_band": {
+        "n": 528,
+        "rms": 20.823,
+        "p95_abs": 34.918
+      },
+      "hp_signal_out": {
+        "n": 10996,
+        "rms": 1.794,
+        "p95_abs": 4.382
+      },
+      "hp_raw_control": {
+        "n": 13068,
+        "rms": 0.563,
+        "p95_abs": 1.076
+      },
+      "hp_signal_raw": {
+        "n": 13068,
+        "rms": 0.858,
+        "p95_abs": 1.732
+      },
+      "raw_change_fraction": 0.656,
+      "band_change_fraction": 0.24,
+      "out_change_fraction": 0.352,
+      "crawl_ratio_band_vs_out": 7.896,
+      "band_vs_render_noise": 5.264
+    },
+    {
+      "frame": 261,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.49,
+      "band_px_br": 497,
+      "shift_px_br": 2.72,
+      "hp_band": {
+        "n": 497,
+        "rms": 4.662,
+        "p95_abs": 9.276
+      },
+      "hp_out_of_band": {
+        "n": 11030,
+        "rms": 0.62,
+        "p95_abs": 1.155
+      },
+      "lp_band": {
+        "n": 497,
+        "rms": 2.857,
+        "p95_abs": 4.987
+      },
+      "lp_out_of_band": {
+        "n": 11030,
+        "rms": 0.349,
+        "p95_abs": 0.691
+      },
+      "naive_band": {
+        "n": 497,
+        "rms": 36.088,
+        "p95_abs": 74.299
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.98,
+        "p95_abs": 0.64
+      },
+      "hp_signal_band": {
+        "n": 497,
+        "rms": 20.693,
+        "p95_abs": 34.597
+      },
+      "hp_signal_out": {
+        "n": 11030,
+        "rms": 1.789,
+        "p95_abs": 4.435
+      },
+      "hp_raw_control": {
+        "n": 13061,
+        "rms": 0.565,
+        "p95_abs": 1.082
+      },
+      "hp_signal_raw": {
+        "n": 13061,
+        "rms": 0.864,
+        "p95_abs": 1.714
+      },
+      "raw_change_fraction": 0.654,
+      "band_change_fraction": 0.225,
+      "out_change_fraction": 0.347,
+      "crawl_ratio_band_vs_out": 7.519,
+      "band_vs_render_noise": 4.757
+    },
+    {
+      "frame": 262,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.5,
+      "band_px_br": 471,
+      "shift_px_br": 2.73,
+      "hp_band": {
+        "n": 471,
+        "rms": 4.732,
+        "p95_abs": 10.408
+      },
+      "hp_out_of_band": {
+        "n": 11042,
+        "rms": 0.589,
+        "p95_abs": 1.116
+      },
+      "lp_band": {
+        "n": 471,
+        "rms": 2.966,
+        "p95_abs": 4.595
+      },
+      "lp_out_of_band": {
+        "n": 11042,
+        "rms": 0.378,
+        "p95_abs": 0.742
+      },
+      "naive_band": {
+        "n": 471,
+        "rms": 35.285,
+        "p95_abs": 67.295
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.907,
+        "p95_abs": 0.615
+      },
+      "hp_signal_band": {
+        "n": 471,
+        "rms": 20.568,
+        "p95_abs": 33.431
+      },
+      "hp_signal_out": {
+        "n": 11042,
+        "rms": 1.798,
+        "p95_abs": 4.41
+      },
+      "hp_raw_control": {
+        "n": 13047,
+        "rms": 0.567,
+        "p95_abs": 1.099
+      },
+      "hp_signal_raw": {
+        "n": 13047,
+        "rms": 0.848,
+        "p95_abs": 1.704
+      },
+      "raw_change_fraction": 0.669,
+      "band_change_fraction": 0.23,
+      "out_change_fraction": 0.328,
+      "crawl_ratio_band_vs_out": 8.034,
+      "band_vs_render_noise": 5.217
+    },
+    {
+      "frame": 263,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.51,
+      "band_px_br": 440,
+      "shift_px_br": 2.74,
+      "hp_band": {
+        "n": 440,
+        "rms": 3.928,
+        "p95_abs": 8.29
+      },
+      "hp_out_of_band": {
+        "n": 11072,
+        "rms": 0.598,
+        "p95_abs": 1.132
+      },
+      "lp_band": {
+        "n": 440,
+        "rms": 3.068,
+        "p95_abs": 5.42
+      },
+      "lp_out_of_band": {
+        "n": 11072,
+        "rms": 0.364,
+        "p95_abs": 0.729
+      },
+      "naive_band": {
+        "n": 440,
+        "rms": 35.9,
+        "p95_abs": 67.444
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 1.081,
+        "p95_abs": 0.616
+      },
+      "hp_signal_band": {
+        "n": 440,
+        "rms": 20.635,
+        "p95_abs": 33.872
+      },
+      "hp_signal_out": {
+        "n": 11072,
+        "rms": 1.805,
+        "p95_abs": 4.45
+      },
+      "hp_raw_control": {
+        "n": 13023,
+        "rms": 0.566,
+        "p95_abs": 1.084
+      },
+      "hp_signal_raw": {
+        "n": 13023,
+        "rms": 0.854,
+        "p95_abs": 1.727
+      },
+      "raw_change_fraction": 0.663,
+      "band_change_fraction": 0.19,
+      "out_change_fraction": 0.331,
+      "crawl_ratio_band_vs_out": 6.569,
+      "band_vs_render_noise": 3.634
+    },
+    {
+      "frame": 264,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.51,
+      "band_px_br": 416,
+      "shift_px_br": 2.75,
+      "hp_band": {
+        "n": 416,
+        "rms": 4.304,
+        "p95_abs": 9.018
+      },
+      "hp_out_of_band": {
+        "n": 11085,
+        "rms": 0.589,
+        "p95_abs": 1.105
+      },
+      "lp_band": {
+        "n": 416,
+        "rms": 2.912,
+        "p95_abs": 4.893
+      },
+      "lp_out_of_band": {
+        "n": 11085,
+        "rms": 0.346,
+        "p95_abs": 0.738
+      },
+      "naive_band": {
+        "n": 416,
+        "rms": 36.075,
+        "p95_abs": 65.849
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 1.076,
+        "p95_abs": 0.627
+      },
+      "hp_signal_band": {
+        "n": 416,
+        "rms": 20.584,
+        "p95_abs": 33.124
+      },
+      "hp_signal_out": {
+        "n": 11085,
+        "rms": 1.803,
+        "p95_abs": 4.439
+      },
+      "hp_raw_control": {
+        "n": 13020,
+        "rms": 0.562,
+        "p95_abs": 1.069
+      },
+      "hp_signal_raw": {
+        "n": 13020,
+        "rms": 0.843,
+        "p95_abs": 1.672
+      },
+      "raw_change_fraction": 0.667,
+      "band_change_fraction": 0.209,
+      "out_change_fraction": 0.327,
+      "crawl_ratio_band_vs_out": 7.307,
+      "band_vs_render_noise": 4.0
+    },
+    {
+      "frame": 265,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.52,
+      "band_px_br": 385,
+      "shift_px_br": 2.76,
+      "hp_band": {
+        "n": 385,
+        "rms": 3.925,
+        "p95_abs": 7.931
+      },
+      "hp_out_of_band": {
+        "n": 11125,
+        "rms": 0.606,
+        "p95_abs": 1.137
+      },
+      "lp_band": {
+        "n": 385,
+        "rms": 3.409,
+        "p95_abs": 5.873
+      },
+      "lp_out_of_band": {
+        "n": 11125,
+        "rms": 0.342,
+        "p95_abs": 0.697
+      },
+      "naive_band": {
+        "n": 385,
+        "rms": 36.315,
+        "p95_abs": 65.167
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 1.126,
+        "p95_abs": 0.59
+      },
+      "hp_signal_band": {
+        "n": 385,
+        "rms": 21.252,
+        "p95_abs": 33.536
+      },
+      "hp_signal_out": {
+        "n": 11125,
+        "rms": 1.83,
+        "p95_abs": 4.438
+      },
+      "hp_raw_control": {
+        "n": 13001,
+        "rms": 0.573,
+        "p95_abs": 1.089
+      },
+      "hp_signal_raw": {
+        "n": 13001,
+        "rms": 0.839,
+        "p95_abs": 1.635
+      },
+      "raw_change_fraction": 0.683,
+      "band_change_fraction": 0.185,
+      "out_change_fraction": 0.331,
+      "crawl_ratio_band_vs_out": 6.477,
+      "band_vs_render_noise": 3.486
+    },
+    {
+      "frame": 266,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.53,
+      "band_px_br": 357,
+      "shift_px_br": 2.76,
+      "hp_band": {
+        "n": 357,
+        "rms": 4.362,
+        "p95_abs": 8.846
+      },
+      "hp_out_of_band": {
+        "n": 11143,
+        "rms": 0.584,
+        "p95_abs": 1.119
+      },
+      "lp_band": {
+        "n": 357,
+        "rms": 2.602,
+        "p95_abs": 4.777
+      },
+      "lp_out_of_band": {
+        "n": 11143,
+        "rms": 0.305,
+        "p95_abs": 0.591
+      },
+      "naive_band": {
+        "n": 357,
+        "rms": 35.34,
+        "p95_abs": 58.045
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.892,
+        "p95_abs": 0.585
+      },
+      "hp_signal_band": {
+        "n": 357,
+        "rms": 21.67,
+        "p95_abs": 33.168
+      },
+      "hp_signal_out": {
+        "n": 11143,
+        "rms": 1.823,
+        "p95_abs": 4.485
+      },
+      "hp_raw_control": {
+        "n": 12990,
+        "rms": 0.569,
+        "p95_abs": 1.09
+      },
+      "hp_signal_raw": {
+        "n": 12990,
+        "rms": 0.831,
+        "p95_abs": 1.661
+      },
+      "raw_change_fraction": 0.685,
+      "band_change_fraction": 0.201,
+      "out_change_fraction": 0.32,
+      "crawl_ratio_band_vs_out": 7.469,
+      "band_vs_render_noise": 4.89
+    },
+    {
+      "frame": 267,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.54,
+      "band_px_br": 332,
+      "shift_px_br": 2.77,
+      "hp_band": {
+        "n": 332,
+        "rms": 4.246,
+        "p95_abs": 8.745
+      },
+      "hp_out_of_band": {
+        "n": 11165,
+        "rms": 0.609,
+        "p95_abs": 1.171
+      },
+      "lp_band": {
+        "n": 332,
+        "rms": 2.759,
+        "p95_abs": 4.496
+      },
+      "lp_out_of_band": {
+        "n": 11165,
+        "rms": 0.345,
+        "p95_abs": 0.648
+      },
+      "naive_band": {
+        "n": 332,
+        "rms": 35.264,
+        "p95_abs": 60.845
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 1.043,
+        "p95_abs": 0.585
+      },
+      "hp_signal_band": {
+        "n": 332,
+        "rms": 21.11,
+        "p95_abs": 31.838
+      },
+      "hp_signal_out": {
+        "n": 11165,
+        "rms": 1.856,
+        "p95_abs": 4.539
+      },
+      "hp_raw_control": {
+        "n": 12974,
+        "rms": 0.555,
+        "p95_abs": 1.067
+      },
+      "hp_signal_raw": {
+        "n": 12974,
+        "rms": 0.817,
+        "p95_abs": 1.613
+      },
+      "raw_change_fraction": 0.679,
+      "band_change_fraction": 0.201,
+      "out_change_fraction": 0.328,
+      "crawl_ratio_band_vs_out": 6.972,
+      "band_vs_render_noise": 4.071
+    },
+    {
+      "frame": 268,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.54,
+      "band_px_br": 313,
+      "shift_px_br": 2.78,
+      "hp_band": {
+        "n": 313,
+        "rms": 3.935,
+        "p95_abs": 7.59
+      },
+      "hp_out_of_band": {
+        "n": 11187,
+        "rms": 0.604,
+        "p95_abs": 1.162
+      },
+      "lp_band": {
+        "n": 313,
+        "rms": 2.893,
+        "p95_abs": 4.843
+      },
+      "lp_out_of_band": {
+        "n": 11187,
+        "rms": 0.342,
+        "p95_abs": 0.661
+      },
+      "naive_band": {
+        "n": 313,
+        "rms": 33.907,
+        "p95_abs": 55.854
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.949,
+        "p95_abs": 0.61
+      },
+      "hp_signal_band": {
+        "n": 313,
+        "rms": 20.893,
+        "p95_abs": 32.622
+      },
+      "hp_signal_out": {
+        "n": 11187,
+        "rms": 1.805,
+        "p95_abs": 4.376
+      },
+      "hp_raw_control": {
+        "n": 12967,
+        "rms": 0.57,
+        "p95_abs": 1.092
+      },
+      "hp_signal_raw": {
+        "n": 12967,
+        "rms": 0.827,
+        "p95_abs": 1.638
+      },
+      "raw_change_fraction": 0.689,
+      "band_change_fraction": 0.188,
+      "out_change_fraction": 0.335,
+      "crawl_ratio_band_vs_out": 6.515,
+      "band_vs_render_noise": 4.146
+    },
+    {
+      "frame": 269,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.55,
+      "band_px_br": 293,
+      "shift_px_br": 2.78,
+      "hp_band": {
+        "n": 293,
+        "rms": 4.096,
+        "p95_abs": 8.297
+      },
+      "hp_out_of_band": {
+        "n": 11187,
+        "rms": 0.591,
+        "p95_abs": 1.124
+      },
+      "lp_band": {
+        "n": 293,
+        "rms": 3.179,
+        "p95_abs": 5.286
+      },
+      "lp_out_of_band": {
+        "n": 11187,
+        "rms": 0.322,
+        "p95_abs": 0.62
+      },
+      "naive_band": {
+        "n": 293,
+        "rms": 33.667,
+        "p95_abs": 56.237
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.891,
+        "p95_abs": 0.526
+      },
+      "hp_signal_band": {
+        "n": 293,
+        "rms": 20.402,
+        "p95_abs": 31.291
+      },
+      "hp_signal_out": {
+        "n": 11187,
+        "rms": 1.85,
+        "p95_abs": 4.538
+      },
+      "hp_raw_control": {
+        "n": 12952,
+        "rms": 0.561,
+        "p95_abs": 1.075
+      },
+      "hp_signal_raw": {
+        "n": 12952,
+        "rms": 0.83,
+        "p95_abs": 1.651
+      },
+      "raw_change_fraction": 0.676,
+      "band_change_fraction": 0.201,
+      "out_change_fraction": 0.319,
+      "crawl_ratio_band_vs_out": 6.931,
+      "band_vs_render_noise": 4.597
+    },
+    {
+      "frame": 270,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.56,
+      "band_px_br": 262,
+      "shift_px_br": 2.79,
+      "hp_band": {
+        "n": 262,
+        "rms": 4.849,
+        "p95_abs": 9.976
+      },
+      "hp_out_of_band": {
+        "n": 11204,
+        "rms": 0.595,
+        "p95_abs": 1.124
+      },
+      "lp_band": {
+        "n": 262,
+        "rms": 3.123,
+        "p95_abs": 5.21
+      },
+      "lp_out_of_band": {
+        "n": 11204,
+        "rms": 0.294,
+        "p95_abs": 0.624
+      },
+      "naive_band": {
+        "n": 262,
+        "rms": 33.254,
+        "p95_abs": 56.436
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.864,
+        "p95_abs": 0.489
+      },
+      "hp_signal_band": {
+        "n": 262,
+        "rms": 20.317,
+        "p95_abs": 32.148
+      },
+      "hp_signal_out": {
+        "n": 11204,
+        "rms": 1.869,
+        "p95_abs": 4.614
+      },
+      "hp_raw_control": {
+        "n": 12949,
+        "rms": 0.563,
+        "p95_abs": 1.076
+      },
+      "hp_signal_raw": {
+        "n": 12949,
+        "rms": 0.813,
+        "p95_abs": 1.596
+      },
+      "raw_change_fraction": 0.692,
+      "band_change_fraction": 0.239,
+      "out_change_fraction": 0.318,
+      "crawl_ratio_band_vs_out": 8.15,
+      "band_vs_render_noise": 5.612
+    },
+    {
+      "frame": 271,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.56,
+      "band_px_br": 242,
+      "shift_px_br": 2.79,
+      "hp_band": {
+        "n": 242,
+        "rms": 4.462,
+        "p95_abs": 8.289
+      },
+      "hp_out_of_band": {
+        "n": 11218,
+        "rms": 0.599,
+        "p95_abs": 1.16
+      },
+      "lp_band": {
+        "n": 242,
+        "rms": 3.071,
+        "p95_abs": 4.482
+      },
+      "lp_out_of_band": {
+        "n": 11218,
+        "rms": 0.331,
+        "p95_abs": 0.703
+      },
+      "naive_band": {
+        "n": 242,
+        "rms": 34.362,
+        "p95_abs": 56.524
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.852,
+        "p95_abs": 0.456
+      },
+      "hp_signal_band": {
+        "n": 242,
+        "rms": 19.718,
+        "p95_abs": 31.627
+      },
+      "hp_signal_out": {
+        "n": 11218,
+        "rms": 1.835,
+        "p95_abs": 4.458
+      },
+      "hp_raw_control": {
+        "n": 12923,
+        "rms": 0.557,
+        "p95_abs": 1.072
+      },
+      "hp_signal_raw": {
+        "n": 12923,
+        "rms": 0.81,
+        "p95_abs": 1.607
+      },
+      "raw_change_fraction": 0.688,
+      "band_change_fraction": 0.226,
+      "out_change_fraction": 0.326,
+      "crawl_ratio_band_vs_out": 7.449,
+      "band_vs_render_noise": 5.237
+    },
+    {
+      "frame": 272,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.57,
+      "band_px_br": 220,
+      "shift_px_br": 2.79,
+      "hp_band": {
+        "n": 220,
+        "rms": 4.897,
+        "p95_abs": 9.391
+      },
+      "hp_out_of_band": {
+        "n": 11241,
+        "rms": 0.587,
+        "p95_abs": 1.125
+      },
+      "lp_band": {
+        "n": 220,
+        "rms": 2.984,
+        "p95_abs": 4.397
+      },
+      "lp_out_of_band": {
+        "n": 11241,
+        "rms": 0.308,
+        "p95_abs": 0.638
+      },
+      "naive_band": {
+        "n": 220,
+        "rms": 33.942,
+        "p95_abs": 58.164
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 1.035,
+        "p95_abs": 0.514
+      },
+      "hp_signal_band": {
+        "n": 220,
+        "rms": 19.287,
+        "p95_abs": 31.928
+      },
+      "hp_signal_out": {
+        "n": 11241,
+        "rms": 1.871,
+        "p95_abs": 4.629
+      },
+      "hp_raw_control": {
+        "n": 12919,
+        "rms": 0.558,
+        "p95_abs": 1.069
+      },
+      "hp_signal_raw": {
+        "n": 12919,
+        "rms": 0.821,
+        "p95_abs": 1.618
+      },
+      "raw_change_fraction": 0.68,
+      "band_change_fraction": 0.254,
+      "out_change_fraction": 0.314,
+      "crawl_ratio_band_vs_out": 8.342,
+      "band_vs_render_noise": 4.731
+    },
+    {
+      "frame": 273,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.57,
+      "band_px_br": 192,
+      "shift_px_br": 2.8,
+      "hp_band": {
+        "n": 192,
+        "rms": 4.491,
+        "p95_abs": 8.715
+      },
+      "hp_out_of_band": {
+        "n": 11264,
+        "rms": 0.603,
+        "p95_abs": 1.161
+      },
+      "lp_band": {
+        "n": 192,
+        "rms": 3.727,
+        "p95_abs": 6.022
+      },
+      "lp_out_of_band": {
+        "n": 11264,
+        "rms": 0.33,
+        "p95_abs": 0.644
+      },
+      "naive_band": {
+        "n": 192,
+        "rms": 34.286,
+        "p95_abs": 60.017
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.902,
+        "p95_abs": 0.542
+      },
+      "hp_signal_band": {
+        "n": 192,
+        "rms": 18.739,
+        "p95_abs": 31.95
+      },
+      "hp_signal_out": {
+        "n": 11264,
+        "rms": 1.863,
+        "p95_abs": 4.607
+      },
+      "hp_raw_control": {
+        "n": 12902,
+        "rms": 0.567,
+        "p95_abs": 1.076
+      },
+      "hp_signal_raw": {
+        "n": 12902,
+        "rms": 0.818,
+        "p95_abs": 1.591
+      },
+      "raw_change_fraction": 0.693,
+      "band_change_fraction": 0.24,
+      "out_change_fraction": 0.324,
+      "crawl_ratio_band_vs_out": 7.448,
+      "band_vs_render_noise": 4.979
+    },
+    {
+      "frame": 274,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.58,
+      "band_px_br": 184,
+      "shift_px_br": 2.8,
+      "hp_band": {
+        "n": 184,
+        "rms": 4.288,
+        "p95_abs": 7.68
+      },
+      "hp_out_of_band": {
+        "n": 11253,
+        "rms": 0.589,
+        "p95_abs": 1.102
+      },
+      "lp_band": {
+        "n": 184,
+        "rms": 2.948,
+        "p95_abs": 5.856
+      },
+      "lp_out_of_band": {
+        "n": 11253,
+        "rms": 0.322,
+        "p95_abs": 0.663
+      },
+      "naive_band": {
+        "n": 184,
+        "rms": 34.601,
+        "p95_abs": 60.387
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.927,
+        "p95_abs": 0.603
+      },
+      "hp_signal_band": {
+        "n": 184,
+        "rms": 18.54,
+        "p95_abs": 31.531
+      },
+      "hp_signal_out": {
+        "n": 11253,
+        "rms": 1.846,
+        "p95_abs": 4.557
+      },
+      "hp_raw_control": {
+        "n": 12888,
+        "rms": 0.555,
+        "p95_abs": 1.071
+      },
+      "hp_signal_raw": {
+        "n": 12888,
+        "rms": 0.805,
+        "p95_abs": 1.568
+      },
+      "raw_change_fraction": 0.689,
+      "band_change_fraction": 0.231,
+      "out_change_fraction": 0.319,
+      "crawl_ratio_band_vs_out": 7.28,
+      "band_vs_render_noise": 4.626
+    },
+    {
+      "frame": 275,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.58,
+      "band_px_br": 157,
+      "shift_px_br": 2.8,
+      "hp_band": {
+        "n": 157,
+        "rms": 5.307,
+        "p95_abs": 9.57
+      },
+      "hp_out_of_band": {
+        "n": 11279,
+        "rms": 0.598,
+        "p95_abs": 1.14
+      },
+      "lp_band": {
+        "n": 157,
+        "rms": 4.017,
+        "p95_abs": 6.097
+      },
+      "lp_out_of_band": {
+        "n": 11279,
+        "rms": 0.309,
+        "p95_abs": 0.651
+      },
+      "naive_band": {
+        "n": 157,
+        "rms": 34.98,
+        "p95_abs": 58.871
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.962,
+        "p95_abs": 0.606
+      },
+      "hp_signal_band": {
+        "n": 157,
+        "rms": 17.104,
+        "p95_abs": 28.989
+      },
+      "hp_signal_out": {
+        "n": 11279,
+        "rms": 1.896,
+        "p95_abs": 4.652
+      },
+      "hp_raw_control": {
+        "n": 12884,
+        "rms": 0.564,
+        "p95_abs": 1.075
+      },
+      "hp_signal_raw": {
+        "n": 12884,
+        "rms": 0.808,
+        "p95_abs": 1.575
+      },
+      "raw_change_fraction": 0.698,
+      "band_change_fraction": 0.31,
+      "out_change_fraction": 0.315,
+      "crawl_ratio_band_vs_out": 8.875,
+      "band_vs_render_noise": 5.517
+    },
+    {
+      "frame": 276,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.58,
+      "band_px_br": 132,
+      "shift_px_br": 2.8,
+      "hp_band": {
+        "n": 132,
+        "rms": 4.593,
+        "p95_abs": 8.86
+      },
+      "hp_out_of_band": {
+        "n": 11292,
+        "rms": 0.576,
+        "p95_abs": 1.089
+      },
+      "lp_band": {
+        "n": 132,
+        "rms": 3.23,
+        "p95_abs": 5.522
+      },
+      "lp_out_of_band": {
+        "n": 11292,
+        "rms": 0.304,
+        "p95_abs": 0.663
+      },
+      "naive_band": {
+        "n": 132,
+        "rms": 34.836,
+        "p95_abs": 57.898
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.858,
+        "p95_abs": 0.61
+      },
+      "hp_signal_band": {
+        "n": 132,
+        "rms": 16.932,
+        "p95_abs": 30.29
+      },
+      "hp_signal_out": {
+        "n": 11292,
+        "rms": 1.887,
+        "p95_abs": 4.633
+      },
+      "hp_raw_control": {
+        "n": 12876,
+        "rms": 0.558,
+        "p95_abs": 1.087
+      },
+      "hp_signal_raw": {
+        "n": 12876,
+        "rms": 0.79,
+        "p95_abs": 1.585
+      },
+      "raw_change_fraction": 0.706,
+      "band_change_fraction": 0.271,
+      "out_change_fraction": 0.305,
+      "crawl_ratio_band_vs_out": 7.974,
+      "band_vs_render_noise": 5.353
+    },
+    {
+      "frame": 277,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.59,
+      "band_px_br": 115,
+      "shift_px_br": 2.8,
+      "hp_band": {
+        "n": 115,
+        "rms": 4.617,
+        "p95_abs": 9.52
+      },
+      "hp_out_of_band": {
+        "n": 11305,
+        "rms": 0.59,
+        "p95_abs": 1.097
+      },
+      "lp_band": {
+        "n": 115,
+        "rms": 3.223,
+        "p95_abs": 4.644
+      },
+      "lp_out_of_band": {
+        "n": 11305,
+        "rms": 0.319,
+        "p95_abs": 0.669
+      },
+      "naive_band": {
+        "n": 115,
+        "rms": 34.508,
+        "p95_abs": 54.748
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.902,
+        "p95_abs": 0.63
+      },
+      "hp_signal_band": {
+        "n": 115,
+        "rms": 16.126,
+        "p95_abs": 28.984
+      },
+      "hp_signal_out": {
+        "n": 11305,
+        "rms": 1.879,
+        "p95_abs": 4.57
+      },
+      "hp_raw_control": {
+        "n": 12868,
+        "rms": 0.56,
+        "p95_abs": 1.076
+      },
+      "hp_signal_raw": {
+        "n": 12868,
+        "rms": 0.797,
+        "p95_abs": 1.527
+      },
+      "raw_change_fraction": 0.703,
+      "band_change_fraction": 0.286,
+      "out_change_fraction": 0.314,
+      "crawl_ratio_band_vs_out": 7.825,
+      "band_vs_render_noise": 5.119
+    },
+    {
+      "frame": 278,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.59,
+      "band_px_br": 103,
+      "shift_px_br": 2.8,
+      "hp_band": {
+        "n": 103,
+        "rms": 5.054,
+        "p95_abs": 8.618
+      },
+      "hp_out_of_band": {
+        "n": 11293,
+        "rms": 0.586,
+        "p95_abs": 1.122
+      },
+      "lp_band": {
+        "n": 103,
+        "rms": 3.518,
+        "p95_abs": 5.567
+      },
+      "lp_out_of_band": {
+        "n": 11293,
+        "rms": 0.308,
+        "p95_abs": 0.668
+      },
+      "naive_band": {
+        "n": 103,
+        "rms": 34.633,
+        "p95_abs": 57.618
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.866,
+        "p95_abs": 0.626
+      },
+      "hp_signal_band": {
+        "n": 103,
+        "rms": 15.898,
+        "p95_abs": 28.835
+      },
+      "hp_signal_out": {
+        "n": 11293,
+        "rms": 1.874,
+        "p95_abs": 4.711
+      },
+      "hp_raw_control": {
+        "n": 12857,
+        "rms": 0.562,
+        "p95_abs": 1.082
+      },
+      "hp_signal_raw": {
+        "n": 12857,
+        "rms": 0.795,
+        "p95_abs": 1.561
+      },
+      "raw_change_fraction": 0.707,
+      "band_change_fraction": 0.318,
+      "out_change_fraction": 0.313,
+      "crawl_ratio_band_vs_out": 8.625,
+      "band_vs_render_noise": 5.836
+    },
+    {
+      "frame": 279,
+      "band_px_tl": 0,
+      "shift_px_tl": 2.59,
+      "band_px_br": 78,
+      "shift_px_br": 2.8,
+      "hp_band": {
+        "n": 78,
+        "rms": 5.162,
+        "p95_abs": 8.884
+      },
+      "hp_out_of_band": {
+        "n": 11325,
+        "rms": 0.572,
+        "p95_abs": 1.092
+      },
+      "lp_band": {
+        "n": 78,
+        "rms": 2.344,
+        "p95_abs": 3.553
+      },
+      "lp_out_of_band": {
+        "n": 11325,
+        "rms": 0.348,
+        "p95_abs": 0.75
+      },
+      "naive_band": {
+        "n": 78,
+        "rms": 34.454,
+        "p95_abs": 55.396
+      },
+      "hp_floor_noise": {
+        "n": 60000,
+        "rms": 0.803,
+        "p95_abs": 0.631
+      },
+      "hp_signal_band": {
+        "n": 78,
+        "rms": 15.847,
+        "p95_abs": 26.904
+      },
+      "hp_signal_out": {
+        "n": 11325,
+        "rms": 1.866,
+        "p95_abs": 4.589
+      },
+      "hp_raw_control": {
+        "n": 12848,
+        "rms": 0.568,
+        "p95_abs": 1.076
+      },
+      "hp_signal_raw": {
+        "n": 12848,
+        "rms": 0.791,
+        "p95_abs": 1.523
+      },
+      "raw_change_fraction": 0.718,
+      "band_change_fraction": 0.326,
+      "out_change_fraction": 0.307,
+      "crawl_ratio_band_vs_out": 9.024,
+      "band_vs_render_noise": 6.428
+    }
+  ]
+}
