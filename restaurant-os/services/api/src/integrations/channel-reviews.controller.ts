@@ -100,9 +100,11 @@ export class LiveReviewConnectionQueryDto {
 }
 
 /**
- * Filtros da consulta AO VIVO, com os nomes e limites do parceiro: `page`
- * minimo 1, `pageSize` 1..50, `dateFrom`/`dateTo` em ISO 8601 (o adapter poe
- * o fuso; a janela de 90 dias e cobrada pelo iFood).
+ * Filtros da consulta AO VIVO, com os nomes do parceiro: `page` minimo 1,
+ * `dateFrom`/`dateTo` em ISO 8601 (o adapter poe o fuso; a janela de 90 dias
+ * e cobrada pelo iFood). `pageSize` vai ate 100 DE PROPOSITO: o iFood aceita
+ * no maximo 50 e o cenario "teste de limite (100)" da homologacao precisa
+ * mostrar o 400 DELE na tela — capar aqui escondia a recusa.
  */
 export class LiveReviewsQueryDto extends LiveReviewConnectionQueryDto {
   @IsOptional()
@@ -175,16 +177,6 @@ export class ChannelReviewsController {
       page: query.page,
       pageSize: query.pageSize,
     });
-  }
-
-  /** Requisicoes do modulo Review feitas por esta API (evidencia). */
-  @Get('live/request-log')
-  @RequirePermissions('report.view')
-  requestLog(
-    @CurrentUser() user: JwtPayload,
-    @Query() query: LiveReviewConnectionQueryDto,
-  ) {
-    return this.reviews.requestLog(user, query.connectionId);
   }
 
   /** Uma avaliacao lida AGORA no iFood pelo id DELE. */

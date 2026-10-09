@@ -26,6 +26,8 @@ const USER = {
   tenantId: 'tenant-1',
   branchId: 'branch-1',
 } as any;
+/** O mesmo usuario, tipado: testes novos nao passam `any` como argumento. */
+const TYPED_USER = USER as JwtPayload;
 
 const CONNECTION = {
   id: 'conn-1',
@@ -205,6 +207,16 @@ describe('normalizePartnerReview', () => {
     ).toBeNull();
   });
 
+  it('sem `orderId` achatado, o pedido vem de `order.id` do Review v2', () => {
+    expect(
+      normalizePartnerReview({
+        id: 'r1',
+        orderId: null,
+        order: { id: 'order-9', shortId: '1234', createdAt: null },
+      })?.orderId,
+    ).toBe('order-9');
+  });
+
   it('o payload guarda o objeto CRU do parceiro, nao a versao ja interpretada', () => {
     // O shape dos campos de avaliacao ainda nao esta confirmado (loja de teste
     // sem avaliacoes): guardar o cru e o que vai permitir ajustar o parser com
@@ -248,6 +260,20 @@ describe('normalizePartnerSummary', () => {
       }),
     ).toEqual({ average: 4.5, count: 10, distribution: { '1': 0, '5': 10 } });
   });
+
+  it('validReviewsCount do parceiro sobrevive como validCount (e ausente nao vira zero)', () => {
+    expect(
+      normalizePartnerSummary({
+        average: 4.2,
+        count: 30,
+        distribution: null,
+        validCount: 25,
+      }),
+    ).toEqual({ average: 4.2, count: 30, distribution: null, validCount: 25 });
+    expect(
+      normalizePartnerSummary({ average: 4.2, count: 30, distribution: null }),
+    ).not.toHaveProperty('validCount');
+  });
 });
 
 describe('mergeSummaries', () => {
@@ -267,6 +293,21 @@ describe('mergeSummaries', () => {
         { average: 1, count: 10, distribution: null },
       ]),
     ).toEqual({ average: null, count: null, distribution: null });
+  });
+
+  it('validCount so soma quando TODAS as partes trazem o numero', () => {
+    expect(
+      mergeSummaries([
+        { average: 5, count: 90, distribution: null, validCount: 80 },
+        { average: 1, count: 10, distribution: null, validCount: 7 },
+      ]),
+    ).toMatchObject({ count: 100, validCount: 87 });
+    expect(
+      mergeSummaries([
+        { average: 5, count: 90, distribution: null, validCount: 80 },
+        { average: 1, count: 10, distribution: null },
+      ]),
+    ).not.toHaveProperty('validCount');
   });
 });
 
@@ -770,6 +811,41 @@ describe('ChannelReviewsService.answer', () => {
     });
   });
 
+  it('estado da avaliacao no iFood nao aceita resposta (NOT_ANSWERABLE): 409 proprio, sem reenvio, e a lista mostra o motivo', async () => {
+    // O 409 do ESTADO (so NOT_REPLIED aceita resposta) nao e "ja respondida":
+    // a tela precisa dizer o motivo do parceiro, e reenviar so repetiria a
+    // recusa.
+    const lastError =
+      'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE: O iFood nao aceita resposta nesta avaliacao (HTTP 409): Review must have status NOT_REPLIED to receive an answer';
+    const { prisma, calls } = buildPrisma({
+      reviews: [{ ...review(), answered: true, answeredAt: new Date() }],
+      commands: [
+        {
+          connectionId: 'conn-1',
+          externalId: 'ext-1',
+          status: ProviderCommandStatus.REJECTED,
+          lastError,
+        },
+      ],
+    });
+    const h = buildService(prisma, {});
+
+    await expect(
+      h.service.answer(TYPED_USER, 'review-1', 'resposta valida do lojista'),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'CHANNEL_REVIEW_STATUS_NOT_ANSWERABLE' },
+    });
+    expect(calls.updated).toHaveLength(0);
+    expect(calls.journal).toHaveLength(0);
+
+    const page = await h.service.list(TYPED_USER, {});
+    expect(page.items[0]).toMatchObject({
+      answerDelivery: 'NOT_ANSWERABLE',
+      answerError: lastError,
+    });
+  });
+
   it('resposta ainda EM VOO continua sendo 409 (reenviar geraria duas)', async () => {
     const { prisma } = buildPrisma({
       reviews: [{ ...review(), answered: true, answeredAt: new Date() }],
@@ -1046,6 +1122,24 @@ describe('deliveryFromCommand (status + lastError)', () => {
     expect(isRecoverableDelivery('ALREADY_ANSWERED')).toBe(false);
     expect(isRecoverableDelivery('REJECTED')).toBe(true);
   });
+
+  it('REJECTED com IFOOD_REVIEW_STATUS_NOT_ANSWERABLE vira NOT_ANSWERABLE, final e NAO recuperavel', () => {
+    expect(
+      deliveryFromCommand({
+        status: ProviderCommandStatus.REJECTED,
+        lastError:
+          'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE: O iFood nao aceita resposta nesta avaliacao (HTTP 422): Review must have status NOT_REPLIED to receive an answer',
+      }),
+    ).toBe('NOT_ANSWERABLE');
+    // So em REJECTED: um FAILED com o mesmo texto continua FAILED.
+    expect(
+      deliveryFromCommand({
+        status: ProviderCommandStatus.FAILED,
+        lastError: 'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE',
+      }),
+    ).toBe('FAILED');
+    expect(isRecoverableDelivery('NOT_ANSWERABLE')).toBe(false);
+  });
 });
 
 describe('ChannelReviewsService.fetchPartnerReview', () => {
@@ -1163,7 +1257,7 @@ describe('deliveryFromCommandStatus', () => {
 });
 
 describe('consulta ao vivo (homologacao do modulo Review)', () => {
-  const LIVE_USER: JwtPayload = USER as JwtPayload;
+  const LIVE_USER: JwtPayload = TYPED_USER;
   const PARTNER_ITEM = {
     id: 'ext-1',
     rating: 2,
@@ -1174,6 +1268,16 @@ describe('consulta ao vivo (homologacao do modulo Review)', () => {
     answered: false,
     answer: null,
     raw: { id: 'ext-1', score: 2 },
+  };
+  /** Recusa do parceiro como o adapter a lanca: codigo + status + texto DELE. */
+  const partnerRefusal = (
+    code: string,
+    httpStatus: number,
+    message: string,
+  ) => {
+    const refusal = new IntegrationAdapterError(code, message);
+    refusal.httpStatus = httpStatus;
+    return refusal;
   };
 
   it('lista: os filtros chegam ao parceiro, o espelho e alimentado e o total do parceiro volta', async () => {
@@ -1201,12 +1305,16 @@ describe('consulta ao vivo (homologacao do modulo Review)', () => {
       dateFrom: '2026-10-01T03:00:00.000Z',
       dateTo: '2026-10-09T02:59:59.999Z',
       partnerValidatesWindow: true,
+      partnerValidatesPageSize: true,
     });
     expect(calls.created).toHaveLength(1);
     expect(result).toMatchObject({
       connectionId: 'conn-1',
       page: 2,
       pageSize: 20,
+      // Adapter que nao informa o que mandou: vale o que pedimos.
+      requestedPageSize: 20,
+      returnedCount: 1,
       total: 41,
       pageCount: 3,
       hasNextPage: true,
@@ -1216,41 +1324,87 @@ describe('consulta ao vivo (homologacao do modulo Review)', () => {
           mirrorId: 'review-1',
           rating: 2,
           answered: false,
+          // Adapter que ainda nao le os campos do Review v2: null/[], nunca
+          // um valor inventado.
+          status: null,
+          visibility: null,
+          version: null,
+          replies: [],
+          order: null,
+          questions: [],
+          surveyId: null,
         },
       ],
     });
   });
 
-  it('pageSize acima de 50 e capado antes do parceiro', async () => {
+  it('pageSize 100 VAI cru ao parceiro (o teto de 50 e DELE) e a pagina diz o que pedimos e o que voltou', async () => {
+    // Cenario "teste de limite (100)": capar em 50 aqui escondia o 400 que o
+    // avaliador precisa ver.
     const { prisma } = buildPrisma({});
     const fetchReviews = jest.fn().mockResolvedValue({
-      items: [],
+      items: [PARTNER_ITEM],
       page: 1,
       size: 50,
       hasNextPage: false,
+      requestedSize: 100,
     });
     const { service } = buildService(prisma, { fetchReviews });
-    await service.liveList(LIVE_USER, { pageSize: 500 });
-    expect(fetchReviews).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ size: 50 }),
-    );
+
+    const result = await service.liveList(LIVE_USER, { pageSize: 100 });
+
+    expect(fetchReviews).toHaveBeenCalledWith(expect.anything(), {
+      page: 1,
+      size: 100,
+      partnerValidatesWindow: true,
+      partnerValidatesPageSize: true,
+    });
+    expect(result).toMatchObject({
+      pageSize: 50,
+      requestedPageSize: 100,
+      returnedCount: 1,
+    });
   });
 
-  it('recusa do parceiro vira erro HTTP com codigo, mensagem e status DELE', async () => {
+  it('teste de limite: o 400 "pageSize must be <= 50" do iFood volta 400 com codigo proprio e o texto DELE', async () => {
     const { prisma } = buildPrisma({});
-    const refusal = new IntegrationAdapterError(
+    const refusal = partnerRefusal(
       'IFOOD_REVIEWS_FAILED',
+      400,
+      'Avaliacoes recusadas com HTTP 400: pageSize must be <= 50',
+    );
+    const { service } = buildService(prisma, {
+      fetchReviews: jest.fn().mockRejectedValue(refusal),
+    });
+
+    await expect(
+      service.liveList(LIVE_USER, { pageSize: 100 }),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'CHANNEL_REVIEW_PAGE_SIZE_REJECTED',
+        partnerCode: 'IFOOD_REVIEWS_FAILED',
+        partnerStatus: 400,
+        message: refusal.message,
+      },
+    });
+  });
+
+  it('outra recusa 400 do parceiro (janela de 90 dias) vira CHANNEL_REVIEW_PARTNER_REJECTED com o texto dele', async () => {
+    const { prisma } = buildPrisma({});
+    const refusal = partnerRefusal(
+      'IFOOD_REVIEWS_FAILED',
+      400,
       "Avaliacoes recusadas com HTTP 400: date filters can't exceed 90 days ago",
     );
-    refusal.httpStatus = 400;
     const { service } = buildService(prisma, {
       fetchReviews: jest.fn().mockRejectedValue(refusal),
     });
     await expect(service.liveList(LIVE_USER, {})).rejects.toMatchObject({
       status: 400,
       response: {
-        code: 'IFOOD_REVIEWS_FAILED',
+        code: 'CHANNEL_REVIEW_PARTNER_REJECTED',
+        partnerCode: 'IFOOD_REVIEWS_FAILED',
         partnerStatus: 400,
         message: refusal.message,
       },
@@ -1274,30 +1428,167 @@ describe('consulta ao vivo (homologacao do modulo Review)', () => {
     });
   });
 
-  it('resposta: texto curto VAI ao parceiro (ele cobra a regra) e o 400 dele volta', async () => {
-    const { prisma, calls } = buildPrisma({});
-    const refusal = new IntegrationAdapterError(
-      'IFOOD_REVIEW_ANSWER_FAILED',
-      'Resposta a avaliacao recusada com HTTP 400: reply should have a minimum of 10 and a max of 300 characters',
+  it('item ao vivo carrega os campos obrigatorios do Review v2 (status, visibility, version, replies, order, questions)', async () => {
+    const { prisma } = buildPrisma({});
+    const replies = [
+      {
+        text: 'Chegou frio',
+        from: 'CUSTOMER',
+        createdAt: '2026-10-08T12:00:00.000Z',
+      },
+      {
+        text: 'Sentimos muito, Ana! Vamos rever a embalagem.',
+        from: 'MERCHANT',
+        createdAt: '2026-10-08T13:00:00.000Z',
+      },
+    ];
+    const order = {
+      id: 'order-9',
+      shortId: '1234',
+      createdAt: '2026-10-08T11:00:00.000Z',
+    };
+    const questions = [
+      {
+        id: 'q-1',
+        type: 'CHOICE',
+        title: 'Como estava a comida?',
+        answers: [{ id: 'a-1', title: 'Fria' }],
+      },
+    ];
+    const fetchReview = jest.fn().mockResolvedValue({
+      ...PARTNER_ITEM,
+      // Sem `orderId` achatado: o pedido sai de `order.id`.
+      orderId: null,
+      status: 'REPLIED',
+      visibility: 'PUBLIC',
+      version: '3',
+      surveyId: 'survey-1',
+      replies,
+      order,
+      questions,
+    });
+    const { service } = buildService(prisma, { fetchReview });
+
+    const detail = await service.liveDetail(LIVE_USER, 'ext-1');
+
+    expect(detail.item).toMatchObject({
+      externalId: 'ext-1',
+      orderId: 'order-9',
+      status: 'REPLIED',
+      visibility: 'PUBLIC',
+      version: '3',
+      surveyId: 'survey-1',
+      replies,
+      order,
+      questions,
+      // Sem `answer` do adapter, a resposta da loja e a ULTIMA MERCHANT.
+      answered: true,
+      answer: {
+        text: 'Sentimos muito, Ana! Vamos rever a embalagem.',
+        createdAt: '2026-10-08T13:00:00.000Z',
+      },
+    });
+  });
+
+  it('detalhe com id inexistente (000...): o 404 do iFood volta como CHANNEL_REVIEW_PARTNER_NOT_FOUND', async () => {
+    const { prisma } = buildPrisma({});
+    const missing = partnerRefusal(
+      'IFOOD_REVIEW_NOT_FOUND',
+      404,
+      'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
     );
-    refusal.httpStatus = 400;
+    const { service } = buildService(prisma, {
+      fetchReview: jest.fn().mockRejectedValue(missing),
+    });
+    await expect(
+      service.liveDetail(LIVE_USER, '00000000-0000-0000-0000-000000000000'),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: {
+        code: 'CHANNEL_REVIEW_PARTNER_NOT_FOUND',
+        partnerCode: 'IFOOD_REVIEW_NOT_FOUND',
+        partnerStatus: 404,
+        message: missing.message,
+      },
+    });
+  });
+
+  it('resposta: "Obrigado" VAI ao parceiro (ele cobra a regra) e o 400 dele volta legivel', async () => {
+    const { prisma, calls } = buildPrisma({});
+    const refusal = partnerRefusal(
+      'IFOOD_REVIEW_ANSWER_FAILED',
+      400,
+      'Resposta a avaliacao recusada com HTTP 400: text must be between 10 and 300 characters',
+    );
     const answerReview = jest.fn().mockRejectedValue(refusal);
     const { service } = buildService(prisma, { answerReview });
     await expect(
-      service.liveAnswer(LIVE_USER, 'ext-1', 'valeu'),
+      service.liveAnswer(LIVE_USER, 'ext-1', 'Obrigado'),
     ).rejects.toMatchObject({
       status: 400,
-      response: { partnerStatus: 400 },
+      response: {
+        code: 'CHANNEL_REVIEW_PARTNER_REJECTED',
+        partnerCode: 'IFOOD_REVIEW_ANSWER_FAILED',
+        partnerStatus: 400,
+        message: refusal.message,
+      },
     });
     expect(answerReview).toHaveBeenCalledWith(
       expect.anything(),
       'ext-1',
-      'valeu',
+      'Obrigado',
       undefined,
       { partnerValidatesLength: true },
     );
     // Recusa nao deixa rastro de "respondida".
     expect(calls.journal).toHaveLength(0);
+  });
+
+  it('responder avaliacao PUBLISHED: o 409 do ESTADO volta 409 com codigo proprio, distinto de "ja respondida"', async () => {
+    const { prisma, calls } = buildPrisma({});
+    const refusal = partnerRefusal(
+      'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE',
+      409,
+      'O iFood nao aceita resposta nesta avaliacao (HTTP 409): Review must have status NOT_REPLIED to receive an answer',
+    );
+    const { service } = buildService(prisma, {
+      answerReview: jest.fn().mockRejectedValue(refusal),
+    });
+    await expect(
+      service.liveAnswer(LIVE_USER, 'ext-1', 'Obrigado pelo retorno, Ana!'),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'CHANNEL_REVIEW_STATUS_NOT_ANSWERABLE',
+        partnerCode: 'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE',
+        partnerStatus: 409,
+        message: refusal.message,
+      },
+    });
+    expect(calls.journal).toHaveLength(0);
+  });
+
+  it('conteudo improprio: o 422 do iFood volta 422 com o texto dele', async () => {
+    const { prisma } = buildPrisma({});
+    const refusal = partnerRefusal(
+      'IFOOD_REVIEW_ANSWER_UNPROCESSABLE',
+      422,
+      'O iFood recusou o conteudo da resposta (HTTP 422): improper content',
+    );
+    const { service } = buildService(prisma, {
+      answerReview: jest.fn().mockRejectedValue(refusal),
+    });
+    await expect(
+      service.liveAnswer(LIVE_USER, 'ext-1', 'Obrigado pelo retorno, Ana!'),
+    ).rejects.toMatchObject({
+      status: 422,
+      response: {
+        code: 'CHANNEL_REVIEW_ANSWER_UNPROCESSABLE',
+        partnerCode: 'IFOOD_REVIEW_ANSWER_UNPROCESSABLE',
+        partnerStatus: 422,
+        message: refusal.message,
+      },
+    });
   });
 
   it('resposta publicada marca o espelho, grava o diario SUCCEEDED e audita', async () => {
@@ -1349,24 +1640,10 @@ describe('consulta ao vivo (homologacao do modulo Review)', () => {
     expect(answerReview).not.toHaveBeenCalled();
   });
 
-  it('log de requisicoes vem do adaptador, por conexao', async () => {
-    const { prisma } = buildPrisma({});
-    const reviewRequestLog = jest.fn(() => [
-      {
-        at: '2026-10-09T10:00:00.000Z',
-        method: 'GET',
-        path: '/review/v2.0/merchants/merchant-1/reviews?page=1',
-        status: 200,
-        durationMs: 120,
-        partnerRequestId: null,
-        requestBody: null,
-        error: null,
-      },
-    ]);
-    const { service } = buildService(prisma, { reviewRequestLog });
-    const log = await service.requestLog(LIVE_USER);
-    expect(reviewRequestLog).toHaveBeenCalledWith('conn-1');
-    expect(log.entries).toHaveLength(1);
+  it('o diario de requisicoes proprio SAIU: os logs vem do Portal do iFood', () => {
+    expect(
+      Object.getOwnPropertyNames(ChannelReviewsService.prototype),
+    ).not.toContain('requestLog');
   });
 
   it('sem conexao iFood viva a consulta responde 404 com codigo proprio', async () => {
@@ -1379,17 +1656,91 @@ describe('consulta ao vivo (homologacao do modulo Review)', () => {
 });
 
 describe('liveHttpError', () => {
-  it('traduz os codigos do adaptador para o status certo', () => {
-    const make = (code: string) => new IntegrationAdapterError(code, 'x');
-    expect(liveHttpError(make('IFOOD_REVIEW_NOT_FOUND')).getStatus()).toBe(404);
-    expect(
-      liveHttpError(make('IFOOD_REVIEW_ALREADY_ANSWERED')).getStatus(),
-    ).toBe(409);
-    expect(liveHttpError(make('IFOOD_REVIEW_WINDOW_INVALID')).getStatus()).toBe(
+  const make = (code: string, httpStatus?: number, message = 'texto') => {
+    const error = new IntegrationAdapterError(code, message);
+    if (httpStatus !== undefined) error.httpStatus = httpStatus;
+    return error;
+  };
+
+  it.each<[string, IntegrationAdapterError, number, string]>([
+    [
+      '404 do parceiro',
+      make('IFOOD_REVIEW_NOT_FOUND', 404),
+      404,
+      'CHANNEL_REVIEW_PARTNER_NOT_FOUND',
+    ],
+    [
+      '409 do estado',
+      make('IFOOD_REVIEW_STATUS_NOT_ANSWERABLE', 409),
+      409,
+      'CHANNEL_REVIEW_STATUS_NOT_ANSWERABLE',
+    ],
+    [
+      '422 do estado tambem e 409 (mesma recusa)',
+      make('IFOOD_REVIEW_STATUS_NOT_ANSWERABLE', 422),
+      409,
+      'CHANNEL_REVIEW_STATUS_NOT_ANSWERABLE',
+    ],
+    [
+      'ja respondida',
+      make('IFOOD_REVIEW_ALREADY_ANSWERED', 409),
+      409,
+      'CHANNEL_REVIEW_ALREADY_ANSWERED',
+    ],
+    [
+      '422 de conteudo',
+      make('IFOOD_REVIEW_ANSWER_UNPROCESSABLE', 422),
+      422,
+      'CHANNEL_REVIEW_ANSWER_UNPROCESSABLE',
+    ],
+    [
+      '400 do teto de pagina',
+      make('IFOOD_REVIEWS_FAILED', 400, 'HTTP 400: pageSize must be <= 50'),
       400,
-    );
-    expect(liveHttpError(make('IFOOD_REVIEWS_FORBIDDEN')).getStatus()).toBe(
+      'CHANNEL_REVIEW_PAGE_SIZE_REJECTED',
+    ],
+    [
+      'outro 400 do parceiro',
+      make(
+        'IFOOD_REVIEW_ANSWER_FAILED',
+        400,
+        'HTTP 400: text must be between 10 and 300 characters',
+      ),
+      400,
+      'CHANNEL_REVIEW_PARTNER_REJECTED',
+    ],
+    [
+      'validacao local da janela',
+      make('IFOOD_REVIEW_WINDOW_INVALID'),
+      400,
+      'IFOOD_REVIEW_WINDOW_INVALID',
+    ],
+    [
+      'janela velha (local)',
+      make('IFOOD_REVIEW_WINDOW_TOO_OLD'),
+      400,
+      'IFOOD_REVIEW_WINDOW_TOO_OLD',
+    ],
+    [
+      'resto (403 do modulo)',
+      make('IFOOD_REVIEWS_FORBIDDEN', 403),
       502,
-    );
+      'IFOOD_REVIEWS_FORBIDDEN',
+    ],
+  ])('%s', (_label, error, status, code) => {
+    const http = liveHttpError(error);
+    expect(http.getStatus()).toBe(status);
+    // O corpo carrega o NOSSO codigo, o do adaptador e o texto do parceiro.
+    expect(http.getResponse()).toEqual({
+      code,
+      partnerCode: error.code,
+      message: error.message,
+      partnerStatus: error.httpStatus ?? null,
+    });
+  });
+
+  it('HttpException ja pronta passa intacta', () => {
+    const ready = new BadRequestException({ code: 'X' });
+    expect(liveHttpError(ready)).toBe(ready);
   });
 });

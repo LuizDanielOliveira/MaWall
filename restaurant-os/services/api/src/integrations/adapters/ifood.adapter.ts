@@ -483,18 +483,45 @@ export type IfoodReviewAnswer = {
 };
 
 /**
+ * Uma mensagem da conversa da avaliacao (`replies[]` do contrato do Review
+ * v2): `from` e MERCHANT (a loja) ou CUSTOMER (o cliente), cru como veio.
+ */
+export type IfoodReviewReply = {
+  text: string;
+  from: string | null;
+  createdAt: string | null;
+};
+
+/** Pedido avaliado (`order{id, shortId, createdAt}` do contrato). */
+export type IfoodReviewOrderRef = {
+  id: string | null;
+  shortId: string | null;
+  createdAt: string | null;
+};
+
+/** Pergunta da pesquisa (`questions[]{id,type,title,answers[]{id,title}}`). */
+export type IfoodReviewQuestion = {
+  id: string | null;
+  type: string | null;
+  title: string | null;
+  answers: { id: string | null; title: string | null }[];
+};
+
+/**
  * Uma avaliacao da loja (modulo Review v2.0).
  *
  * `raw` carrega o objeto CRU do parceiro porque o espelho guarda `payload`
  * Json: sem ele, quem persiste teria que refazer a chamada para gravar o que
  * ja veio nesta pagina.
  *
- * ATENCAO ao shape dos campos: a loja de teste tem ZERO avaliacoes (sonda de
- * 2026-07-31: `total: 0` em toda a janela de 90 dias), entao o NOME de cada
- * campo do item nao esta confirmado contra dado real — so a rota, a
- * paginacao e o envelope estao. Por isso o parser aceita as variantes
- * plausiveis (`score`/`rating`, `comment`/`text`, ...) e devolve `null` no
- * que nao reconhecer, em vez de inventar. Ver `IFOOD_REVIEW_ITEM_SHAPE`.
+ * Shape do item: o contrato oficial (lido pelo dono em 06/10/2026 no portal
+ * do desenvolvedor) traz `id`, `status`, `replies[]`, `version`, `visibility`,
+ * `score`, `comment`, `createdAt`, `order{id, shortId, createdAt}`,
+ * `questions[]`, `surveyId` e `customerName`. A loja de teste continua com
+ * ZERO avaliacoes, entao nenhum desses nomes foi visto em dado real: o parser
+ * le os nomes do contrato PRIMEIRO, mantem as variantes plausiveis como
+ * reserva e devolve `null` no que nao reconhecer, em vez de inventar. Ver
+ * `IFOOD_REVIEW_ITEM_SHAPE`.
  */
 export type IfoodReview = {
   id: string;
@@ -506,6 +533,18 @@ export type IfoodReview = {
   answered: boolean;
   answer: IfoodReviewAnswer | null;
   surveyId: string | null;
+  /**
+   * Estado CRU do parceiro (CREATED, NOT_REPLIED, REPLIED, PUBLISHED,
+   * DISCARDED, INVALID). Cru de proposito: e ele que diz se o POST de
+   * resposta vai ser aceito, e traduzir aqui esconderia um estado novo.
+   */
+  status: string | null;
+  visibility: string | null;
+  /** Numero do parceiro vira texto: e versao, nao quantidade. */
+  version: string | null;
+  replies: IfoodReviewReply[];
+  order: IfoodReviewOrderRef | null;
+  questions: IfoodReviewQuestion[];
   raw: Record<string, unknown>;
 };
 
@@ -513,33 +552,24 @@ export type IfoodReviewsPage = {
   items: IfoodReview[];
   page: number;
   size: number;
+  /**
+   * O `pageSize` que FOI ENVIADO ao parceiro. Difere de `size` (o ecoado)
+   * quando o parceiro capa a pagina — e e a prova, na tela, de que o pedido
+   * de 100 saiu como 100.
+   */
+  requestedSize: number;
   hasNextPage: boolean;
   /** Do `addCount=true`; ausente vira null (nunca 0, que seria "loja sem avaliacao"). */
   total: number | null;
   pageCount: number | null;
 };
 
-/** Uma requisicao do modulo Review, como a tela de homologacao a mostra. */
-export type IfoodReviewRequestLogEntry = {
-  at: string;
-  method: string;
-  /** Caminho + query, sem host. */
-  path: string;
-  /** 0 = sem resposta (timeout, rede). */
-  status: number;
-  durationMs: number;
-  /** Id de rastreio devolvido pelo parceiro, quando ele manda um. */
-  partnerRequestId: string | null;
-  requestBody: string | null;
-  error: string | null;
-};
-
-/** Teto do diario de requisicoes do Review, por conexao. */
-export const IFOOD_REVIEW_REQUEST_LOG_LIMIT = 200;
-
 export type IfoodReviewSummary = {
   average: number | null;
+  /** `totalReviewsCount` do contrato: todas as avaliacoes. */
   count: number | null;
+  /** `validReviewsCount`: so as que contam na nota (sem moderadas). */
+  validCount: number | null;
   distribution: Record<string, number> | null;
 };
 
@@ -1234,11 +1264,18 @@ const REVIEW_ANSWER_PATH = (merchantId: string, reviewId: string) =>
 const REVIEW_DETAIL_PATH = (merchantId: string, reviewId: string) =>
   `/review/v2.0/merchants/${merchantId}/reviews/${reviewId}`;
 /**
- * Teto de `pageSize` do Review v2. A doc publica o maximo em 50; pedir mais
- * e ser capado em silencio pelo parceiro (a resposta ecoa `size` menor e
- * quem pagina achando que leu 100 PULA avaliacoes).
+ * Teto de `pageSize` do Review v2. O contrato publica o maximo em 50 e pedir
+ * mais e RECUSADO: `pageSize=100` -> 400 `{"error":"pageSize must be <= 50"}`.
+ * A varredura do espelho capa aqui para nunca gastar a chamada; a consulta ao
+ * vivo da tela manda o pedido cru (`partnerValidatesPageSize`) porque o
+ * cenario "teste de limite (100)" da homologacao e ver o 400 do parceiro.
  */
 export const IFOOD_REVIEW_PAGE_SIZE_MAX = 50;
+/**
+ * Teto de SANIDADE do caminho ao vivo (nao e regra do parceiro): impede que
+ * um numero absurdo vire URL, sem esconder o 400 do pedido de 100.
+ */
+const IFOOD_REVIEW_PAGE_SIZE_SANITY_MAX = 1000;
 /**
  * Regras do modulo Review publicadas pelo parceiro e mostradas na tela:
  * - a loja tem 5 dias corridos a partir da publicacao para responder;
@@ -1952,17 +1989,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       slowestUrl: string | null;
       lastSlowAtMs: number | null;
     }
-  >();
-
-  /**
-   * Diario das requisicoes do modulo Review, por conexao (ver
-   * `recordReviewRequest`). Memoria do processo, com teto: e a evidencia que
-   * a homologacao do Review pede ("logs das requisicoes"), exibida e baixada
-   * pela tela. A copia duravel e a linha `ifood_review_request` do log.
-   */
-  private readonly reviewRequests = new Map<
-    string,
-    IfoodReviewRequestLogEntry[]
   >();
 
   private readonly logger = new Logger(IfoodAdapter.name);
@@ -3798,6 +3824,14 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
        * do espelho continua recusando antes da rede.
        */
       partnerValidatesWindow?: boolean;
+      /**
+       * true = o `size` vai CRU ao parceiro (inteiro >= 1, so com o teto de
+       * sanidade) e quem recusa acima de 50 e ELE: `pageSize=100` -> 400
+       * `pageSize must be <= 50`. E o cenario "teste de limite (100)" da
+       * homologacao. Sem a opcao (varredura do espelho) o teto de 50 segue
+       * aplicado aqui.
+       */
+      partnerValidatesPageSize?: boolean;
     } = {},
   ): Promise<IfoodReviewsPage> {
     const merchantId = this.merchantId(context);
@@ -3805,11 +3839,14 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       Number.isFinite(options.page) && Number(options.page) >= 1
         ? Math.floor(Number(options.page))
         : 1;
-    // Capado em 50 ANTES da rede: acima disso o parceiro ecoa um `size`
-    // menor e o chamador que confiasse no pedido pularia avaliacoes.
+    // Capado em 50 ANTES da rede no caminho do espelho: acima disso o
+    // parceiro recusa com 400 e a varredura perderia a rodada inteira.
+    const sizeCap = options.partnerValidatesPageSize
+      ? IFOOD_REVIEW_PAGE_SIZE_SANITY_MAX
+      : IFOOD_REVIEW_PAGE_SIZE_MAX;
     const size =
       Number.isFinite(options.size) && Number(options.size) >= 1
-        ? Math.min(IFOOD_REVIEW_PAGE_SIZE_MAX, Math.floor(Number(options.size)))
+        ? Math.min(sizeCap, Math.floor(Number(options.size)))
         : 10;
     const params = new URLSearchParams({
       page: String(page),
@@ -3844,9 +3881,12 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (response.status === 403) {
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEWS_FORBIDDEN',
-        'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEWS_FORBIDDEN',
+          'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+        ),
+        403,
       );
     }
     if (response.status === 204) {
@@ -3854,12 +3894,16 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         items: [],
         page,
         size,
+        requestedSize: size,
         hasNextPage: false,
         total: null,
         pageCount: null,
       };
     }
     if (response.status < 200 || response.status >= 300) {
+      // 400 aqui carrega o texto do parceiro (`pageSize must be <= 50`,
+      // `date filters can't exceed 90 days ago`) e o status: a tela ao vivo
+      // mostra a recusa dele, nao uma traducao nossa.
       throw withHttpStatus(
         new IntegrationAdapterError(
           'IFOOD_REVIEWS_FAILED',
@@ -3900,6 +3944,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       // O `size` ECOADO manda: se o parceiro capar a pagina, quem pagina
       // precisa saber do tamanho real, nao do que foi pedido.
       size: echoedSize,
+      requestedSize: size,
       hasNextPage:
         pageCount !== null
           ? echoedPage < pageCount
@@ -3939,15 +3984,24 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (response.status === 404) {
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEW_NOT_FOUND',
-        'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+      // Com o status anexado: o id inexistente da homologacao
+      // (00000000-0000-0000-0000-000000000000) tem que chegar a tela como o
+      // 404 do parceiro, legivel.
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEW_NOT_FOUND',
+          'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+        ),
+        404,
       );
     }
     if (response.status === 403) {
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEWS_FORBIDDEN',
-        'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEWS_FORBIDDEN',
+          'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+        ),
+        403,
       );
     }
     if (response.status < 200 || response.status >= 300) {
@@ -4030,8 +4084,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
        * true = o texto vai ao parceiro mesmo fora de 10..300 e quem recusa e
        * ELE (400 com a regra escrita). E o caminho da tela ao vivo usada na
        * homologacao: o avaliador confere que a regra e aplicada pelo iFood e
-       * que a recusa aparece na tela e no log de requisicoes. Texto vazio
-       * continua barrado aqui — nao ha o que enviar.
+       * que a recusa dele aparece na tela. Texto vazio continua barrado
+       * aqui — nao ha o que enviar.
        */
       partnerValidatesLength?: boolean;
     } = {},
@@ -4085,28 +4139,70 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     if (response.status >= 200 && response.status < 300) {
       return { ok: true };
     }
+    // Toda recusa abaixo leva o status do parceiro (`httpStatus`): a tela ao
+    // vivo mostra o 400/404/409/422 dele, nao uma traducao nossa.
     if (response.status === 403) {
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEW_ANSWER_FORBIDDEN',
-        'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEW_ANSWER_FORBIDDEN',
+          'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+        ),
+        403,
       );
     }
     if (response.status === 404) {
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEW_NOT_FOUND',
-        'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEW_NOT_FOUND',
+          'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+        ),
+        404,
       );
     }
     if (response.status === 409 || response.status === 422) {
-      // O parceiro aceita UMA resposta por avaliacao. 409/422 aqui e "ja
-      // existe resposta publicada" — repetir o POST nunca vai mudar isso, e
-      // o consumidor do comando precisa marcar a avaliacao como respondida em
-      // vez de oferecer "envie de novo". Por isso NAO repetivel e com codigo
-      // proprio (o generico viraria REJECTED recuperavel na tela).
-      throw new IntegrationAdapterError(
-        'IFOOD_REVIEW_ALREADY_ANSWERED',
-        `O iFood ja tem uma resposta publicada para esta avaliacao (HTTP ${response.status}).`,
-        false,
+      const partnerMessage = describeProviderError(response.body);
+      // Contrato do Review v2: avaliacao fora de NOT_REPLIED (PUBLISHED,
+      // DISCARDED, ...) responde 409 OU 422 com `Review must have status
+      // NOT_REPLIED to receive an answer`. Isso NAO e "ja respondida": a
+      // avaliacao PUBLISHED nunca teve resposta e nunca vai aceitar uma.
+      // Codigo proprio para a tela dizer a verdade; nao repetivel porque o
+      // estado so muda pelo lado do parceiro.
+      if (/NOT_REPLIED|status/i.test(partnerMessage)) {
+        throw withHttpStatus(
+          new IntegrationAdapterError(
+            'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE',
+            `O iFood nao aceita resposta nesta avaliacao (HTTP ${response.status}): ${partnerMessage}`,
+            false,
+          ),
+          response.status,
+        );
+      }
+      if (response.status === 409) {
+        // O parceiro aceita UMA resposta por avaliacao. 409 sem a regra de
+        // status e "ja existe resposta publicada" — repetir o POST nunca vai
+        // mudar isso, e o consumidor do comando precisa marcar a avaliacao
+        // como respondida em vez de oferecer "envie de novo". Por isso NAO
+        // repetivel e com codigo proprio (o generico viraria REJECTED
+        // recuperavel na tela).
+        throw withHttpStatus(
+          new IntegrationAdapterError(
+            'IFOOD_REVIEW_ALREADY_ANSWERED',
+            `O iFood ja tem uma resposta publicada para esta avaliacao (HTTP 409): ${partnerMessage}`,
+            false,
+          ),
+          409,
+        );
+      }
+      // 422 sem a regra de status: o parceiro recusou o CONTEUDO (texto
+      // improprio). Repetir o mesmo texto da o mesmo 422; quem resolve e o
+      // operador reescrevendo.
+      throw withHttpStatus(
+        new IntegrationAdapterError(
+          'IFOOD_REVIEW_ANSWER_UNPROCESSABLE',
+          `O iFood recusou o conteudo da resposta (HTTP 422): ${partnerMessage}`,
+          false,
+        ),
+        422,
       );
     }
     throw withHttpStatus(
@@ -6815,13 +6911,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           Date.now() - startedAtMs,
           false,
         );
-        this.recordReviewRequest(
-          connectionId,
-          request,
-          response,
-          Date.now() - startedAtMs,
-          null,
-        );
         if (sink && connectionId) {
           this.observeMisuse(sink, {
             connectionId,
@@ -6843,13 +6932,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
             request,
             Date.now() - startedAtMs,
             isDeadlineExceeded(error),
-          );
-          this.recordReviewRequest(
-            connectionId,
-            request,
-            null,
-            Date.now() - startedAtMs,
-            error,
           );
           if (sink && connectionId) {
             this.observeMisuse(sink, {
@@ -6875,66 +6957,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         return send(withBearerToken(request, refreshed));
       },
     };
-  }
-
-  /**
-   * Registra UMA requisicao do modulo Review (lista, detalhe, resumo,
-   * resposta). So o modulo Review: o polling de 30 s afogaria o diario em
-   * linhas que a homologacao deste modulo nao pede.
-   *
-   * O que entra: metodo, caminho com a query (os filtros `page`, `pageSize`,
-   * `dateFrom`, `dateTo` SAO a prova pedida e nao carregam credencial), status,
-   * duracao, o id de rastreio que o parceiro devolver e, no erro, a mensagem
-   * dele. O corpo do POST de resposta entra porque e texto da LOJA, publicado
-   * em nome dela — e o que o avaliador quer ver chegar. O token nunca entra.
-   */
-  private recordReviewRequest(
-    connectionId: string | undefined,
-    request: HttpRequest,
-    response: HttpResponse | null,
-    durationMs: number,
-    error: unknown,
-  ) {
-    if (!connectionId) return;
-    let path: string;
-    try {
-      const url = new URL(request.url);
-      path = `${url.pathname}${url.search}`;
-    } catch {
-      return;
-    }
-    if (!path.startsWith('/review/')) return;
-    const status = response ? response.status : 0;
-    const entry: IfoodReviewRequestLogEntry = {
-      at: new Date().toISOString(),
-      method: request.method,
-      path,
-      status,
-      durationMs,
-      partnerRequestId: response ? partnerTraceId(response.headers) : null,
-      requestBody:
-        typeof request.body === 'string' ? request.body.slice(0, 2_000) : null,
-      error:
-        response && (status < 200 || status >= 300)
-          ? describeProviderError(response.body)
-          : !response
-            ? error instanceof Error
-              ? error.message.slice(0, 200)
-              : 'sem resposta do parceiro'
-            : null,
-    };
-    const list = this.reviewRequests.get(connectionId) ?? [];
-    list.push(entry);
-    if (list.length > IFOOD_REVIEW_REQUEST_LOG_LIMIT) list.shift();
-    this.reviewRequests.set(connectionId, list);
-    this.logger.log(
-      `ifood_review_request connection=${connectionId} method=${entry.method} path=${entry.path} status=${entry.status} durationMs=${entry.durationMs} partnerRequestId=${entry.partnerRequestId ?? '-'}${entry.error ? ` error=${JSON.stringify(entry.error)}` : ''}`,
-    );
-  }
-
-  /** As requisicoes do modulo Review desta conexao, da mais nova para a mais antiga. */
-  reviewRequestLog(connectionId: string): IfoodReviewRequestLogEntry[] {
-    return [...(this.reviewRequests.get(connectionId) ?? [])].reverse();
   }
 
   /**
@@ -7658,28 +7680,6 @@ function withHttpStatus(
   return error;
 }
 
-/**
- * O id de rastreio que o gateway do parceiro devolver. O nome do cabecalho
- * nao esta documentado para o Review, entao os nomes usuais sao tentados em
- * ordem; nenhum = null (nunca um id inventado).
- */
-function partnerTraceId(
-  headers: Record<string, string> | undefined,
-): string | null {
-  for (const name of [
-    'x-request-id',
-    'x-ifood-request-id',
-    'x-trace-id',
-    'x-correlation-id',
-    'x-amzn-trace-id',
-    'traceparent',
-  ]) {
-    const value = headerValue(headers, name);
-    if (value) return value.slice(0, 200);
-  }
-  return null;
-}
-
 /** Header sem depender de caixa nem de valor repetido. */
 function headerValue(
   headers: Record<string, string | string[] | undefined> | undefined,
@@ -7695,36 +7695,113 @@ function headerValue(
   return null;
 }
 
+/** Objeto JSON (nao lista, nao primitivo) ou null. */
+function plainObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * `replies[]{text, from, createdAt}` do contrato. Entrada sem texto e
+ * descartada: uma "resposta" vazia na tela afirmaria que a loja disse algo.
+ * `from` segue CRU (MERCHANT/CUSTOMER) — quem compara ignora a caixa.
+ */
+function parseReviewReplies(value: unknown): IfoodReviewReply[] {
+  if (!Array.isArray(value)) return [];
+  const replies: IfoodReviewReply[] = [];
+  for (const item of value as unknown[]) {
+    const reply = plainObject(item);
+    if (!reply) continue;
+    const text = nullableText(reply.text) ?? nullableText(reply.message);
+    if (!text) continue;
+    replies.push({
+      text,
+      from: nullableText(reply.from),
+      createdAt: flexibleText(reply.createdAt),
+    });
+  }
+  return replies;
+}
+
+/** `order{id, shortId, createdAt}`; objeto sem nenhum dos tres vira null. */
+function parseReviewOrder(
+  order: Record<string, unknown> | null,
+): IfoodReviewOrderRef | null {
+  if (!order) return null;
+  const ref: IfoodReviewOrderRef = {
+    id: flexibleText(order.id),
+    // `shortId` e o numero que o cliente ve no app ("#1234"): pode vir
+    // numerico, entao vira texto sem perder o zero a esquerda de uma string.
+    shortId: flexibleText(order.shortId),
+    createdAt: flexibleText(order.createdAt),
+  };
+  return ref.id || ref.shortId || ref.createdAt ? ref : null;
+}
+
+/** `questions[]{id, type, title, answers[]{id, title}}` do contrato. */
+function parseReviewQuestions(value: unknown): IfoodReviewQuestion[] {
+  if (!Array.isArray(value)) return [];
+  const questions: IfoodReviewQuestion[] = [];
+  for (const item of value as unknown[]) {
+    const question = plainObject(item);
+    if (!question) continue;
+    const answers = Array.isArray(question.answers)
+      ? (question.answers as unknown[])
+          .map((answer) => plainObject(answer))
+          .filter((answer): answer is Record<string, unknown> => !!answer)
+          .map((answer) => ({
+            id: flexibleText(answer.id),
+            title: nullableText(answer.title),
+          }))
+      : [];
+    questions.push({
+      id: flexibleText(question.id),
+      type: nullableText(question.type),
+      title: nullableText(question.title),
+      answers,
+    });
+  }
+  return questions;
+}
+
 /**
  * Uma avaliacao crua do parceiro, lida com tolerancia.
  *
- * Por que tanta variante: a loja de teste tem ZERO avaliacoes, entao os nomes
- * dos campos do item nao puderam ser confirmados contra dado real (ver
- * `IFOOD_REVIEW_ITEM_SHAPE`). O que este parser NAO faz e inventar: campo nao
- * reconhecido vira `null`, e o objeto inteiro segue em `raw` para que a
- * primeira avaliacao de verdade sirva de evidencia.
+ * Os nomes do CONTRATO oficial (`status`, `visibility`, `version`,
+ * `replies[]`, `order{id, shortId, createdAt}`, `questions[]`, `score`,
+ * `comment`, `customerName`, `surveyId`) sao lidos primeiro. As variantes
+ * antigas ficam como reserva porque a loja de teste tem ZERO avaliacoes e
+ * nenhum nome foi visto em dado real (ver `IFOOD_REVIEW_ITEM_SHAPE`). O que
+ * este parser NAO faz e inventar: campo nao reconhecido vira `null` (ou lista
+ * vazia), e o objeto inteiro segue em `raw` para que a primeira avaliacao de
+ * verdade sirva de evidencia.
  *
  * Entrada sem id e DESCARTADA: sem identificador nao ha como deduplicar por
  * `(connectionId, externalId)` nem como responder — guardar viraria uma
  * avaliacao fantasma que se duplica a cada sync.
  */
 export function parseReview(entry: unknown): IfoodReview | null {
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-  const review = entry as Record<string, unknown>;
+  const review = plainObject(entry);
+  if (!review) return null;
   const id =
     nullableText(review.id) ??
     nullableText(review.reviewId) ??
     nullableText(review.uuid);
   if (!id) return null;
 
-  const nested = (key: string): Record<string, unknown> | null => {
-    const value = review[key];
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  };
+  const nested = (key: string) => plainObject(review[key]);
   const customer = nested('customer') ?? nested('consumer');
   const order = nested('order');
+  const orderRef = parseReviewOrder(order);
+  const replies = parseReviewReplies(review.replies);
+  // A resposta da loja e a ULTIMA mensagem MERCHANT da conversa (a edicao
+  // dentro dos 10 minutos chega como mensagem nova, na ordem do parceiro).
+  const merchantReply =
+    [...replies]
+      .reverse()
+      .find((reply) => reply.from?.toUpperCase() === 'MERCHANT') ?? null;
+  const status = nullableText(review.status);
   const answerRaw = nested('answer') ?? nested('reply');
   const answerText =
     nullableText(answerRaw?.text) ??
@@ -7739,9 +7816,23 @@ export function parseReview(entry: unknown): IfoodReview | null {
       ? review.answered
       : typeof review.hasAnswer === 'boolean'
         ? review.hasAnswer
-        : // Sem flag: a existencia do texto e a unica evidencia. Assumir
-          // "nao respondida" ofereceria responder de novo por cima.
+        : // Sem flag: mensagem MERCHANT, estado REPLIED ou o texto da
+          // resposta sao a evidencia. Assumir "nao respondida" ofereceria
+          // responder de novo por cima.
+          merchantReply !== null ||
+          status?.toUpperCase() === 'REPLIED' ||
           answerText !== null;
+  const answer: IfoodReviewAnswer | null = merchantReply
+    ? { text: merchantReply.text, createdAt: merchantReply.createdAt }
+    : answerText
+      ? {
+          text: answerText,
+          createdAt:
+            flexibleText(answerRaw?.createdAt) ??
+            flexibleText(answerRaw?.moment) ??
+            flexibleText(review.answeredAt),
+        }
+      : null;
 
   return {
     id,
@@ -7761,7 +7852,7 @@ export function parseReview(entry: unknown): IfoodReview | null {
       nullableText(review.author),
     orderId:
       nullableText(review.orderId) ??
-      nullableText(order?.id) ??
+      orderRef?.id ??
       nullableText(review.orderUuid),
     createdAt:
       flexibleText(review.createdAt) ??
@@ -7769,33 +7860,37 @@ export function parseReview(entry: unknown): IfoodReview | null {
       flexibleText(review.moment) ??
       flexibleText(review.createdDate),
     answered,
-    answer: answerText
-      ? {
-          text: answerText,
-          createdAt:
-            flexibleText(answerRaw?.createdAt) ??
-            flexibleText(answerRaw?.moment) ??
-            flexibleText(review.answeredAt),
-        }
-      : null,
+    answer,
     surveyId:
       nullableText(review.surveyId) ?? nullableText(review.questionnaireId),
+    status,
+    visibility:
+      typeof review.visibility === 'boolean'
+        ? String(review.visibility)
+        : flexibleText(review.visibility),
+    version: flexibleText(review.version),
+    replies,
+    order: orderRef,
+    questions: parseReviewQuestions(review.questions),
     raw: review,
   };
 }
 
 /**
- * Resumo das notas, tambem com shape nao confirmado (a loja de teste responde
- * 404 `Summary not found`).
+ * Resumo das notas. O contrato oficial e `{totalReviewsCount,
+ * validReviewsCount, score}`; a loja de teste ainda responde 404 `Summary not
+ * found`, entao os nomes do contrato sao lidos primeiro e as variantes
+ * antigas ficam como reserva.
  *
- * A distribuicao aceita as duas formas plausiveis — mapa `{"5": 12}` e lista
- * `[{score: 5, count: 12}]` — e vira `null` quando nao reconhece. `null` aqui
- * significa "nao sei", e a tela nao pode desenhar um grafico zerado por cima
- * disso: grafico zerado afirma que ninguem deu nota, o que e outra coisa.
+ * A distribuicao (fora do contrato) aceita as duas formas plausiveis — mapa
+ * `{"5": 12}` e lista `[{score: 5, count: 12}]` — e vira `null` quando nao
+ * reconhece. `null` aqui significa "nao sei", e a tela nao pode desenhar um
+ * grafico zerado por cima disso: grafico zerado afirma que ninguem deu nota,
+ * o que e outra coisa.
  */
 export function parseReviewSummary(body: unknown): IfoodReviewSummary {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return { average: null, count: null, distribution: null };
+    return { average: null, count: null, validCount: null, distribution: null };
   }
   const source = body as Record<string, unknown>;
   const rawDistribution =
@@ -7832,15 +7927,17 @@ export function parseReviewSummary(body: unknown): IfoodReviewSummary {
   }
   return {
     average:
+      finiteNumber(source.score) ??
       finiteNumber(source.average) ??
       finiteNumber(source.averageScore) ??
-      finiteNumber(source.score) ??
       finiteNumber(source.rating),
     count:
+      finiteNumber(source.totalReviewsCount) ??
       finiteNumber(source.count) ??
       finiteNumber(source.total) ??
       finiteNumber(source.totalReviews) ??
       finiteNumber(source.reviewsCount),
+    validCount: finiteNumber(source.validReviewsCount),
     distribution,
   };
 }
@@ -8247,6 +8344,13 @@ export function describeProviderError(body: unknown): string {
   // errorMessage, path}`) e `detail` a do Spring (`{title, detail}`): sem
   // estes dois fallbacks, um 400 explicadissimo do parceiro chegava ao
   // operador como "erro sem mensagem".
+  //
+  // `error` como STRING e a outra forma do Review v2 (`{"error": "pageSize
+  // must be <= 50"}`, `{"error": "text must be between 10 and 300
+  // characters"}`). Ela entra por ultimo, no lugar do "erro sem mensagem":
+  // no corpo padrao do Spring (`{error: "Bad Request", message: "..."}`) o
+  // `error` e so a frase do status, e o `message` continua mandando.
+  const stringError = typeof error === 'string' ? error.trim() : '';
   const message =
     typeof source.message === 'string'
       ? source.message
@@ -8254,7 +8358,7 @@ export function describeProviderError(body: unknown): string {
         ? source.errorMessage
         : typeof source.detail === 'string'
           ? source.detail
-          : 'erro sem mensagem';
+          : stringError || 'erro sem mensagem';
   const details = Array.isArray(source.details)
     ? (source.details as unknown[])
         .map((detail) =>

@@ -1,4 +1,6 @@
 import { RequestMethod } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import {
   GUARDS_METADATA,
   METHOD_METADATA,
@@ -9,7 +11,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { handlerOf } from '../testing/controller-metadata';
-import { ChannelReviewsController } from './channel-reviews.controller';
+import {
+  ChannelReviewsController,
+  LiveReviewsQueryDto,
+} from './channel-reviews.controller';
+import { REVIEW_LIVE_PAGE_SIZE_MAX } from './channel-reviews.service';
 
 /**
  * O que este spec prende:
@@ -44,7 +50,6 @@ describe('ChannelReviewsController', () => {
   it('consulta ao vivo: leitura com report.view, resposta com o par de permissoes', () => {
     expect(permissionFor('liveList')).toEqual(['report.view']);
     expect(permissionFor('liveDetail')).toEqual(['report.view']);
-    expect(permissionFor('requestLog')).toEqual(['report.view']);
     expect(permissionFor('liveAnswer')).toEqual([
       'report.view',
       'settings.manage',
@@ -57,10 +62,6 @@ describe('ChannelReviewsController', () => {
       method: RequestMethod.GET,
       path: 'live',
     });
-    expect(route('requestLog')).toEqual({
-      method: RequestMethod.GET,
-      path: 'live/request-log',
-    });
     expect(route('liveDetail')).toEqual({
       method: RequestMethod.GET,
       path: 'live/:externalId',
@@ -69,6 +70,24 @@ describe('ChannelReviewsController', () => {
       method: RequestMethod.POST,
       path: 'live/:externalId/answer',
     });
+  });
+
+  it('o diario de requisicoes proprio SAIU: os logs vem do Portal do iFood', () => {
+    expect(
+      Object.getOwnPropertyNames(ChannelReviewsController.prototype),
+    ).not.toContain('requestLog');
+  });
+
+  it('pageSize ao vivo aceita 100 (o teste de limite) e recusa acima disso', () => {
+    // O teto do iFood (50) e cobrado POR ELE: capar aqui escondia o 400 que o
+    // cenario "teste de limite (100)" da homologacao precisa mostrar.
+    expect(REVIEW_LIVE_PAGE_SIZE_MAX).toBe(100);
+    const errorsFor = (pageSize: string) =>
+      validateSync(plainToInstance(LiveReviewsQueryDto, { pageSize }));
+    expect(errorsFor('100')).toEqual([]);
+    expect(errorsFor('101').map((error) => error.property)).toEqual([
+      'pageSize',
+    ]);
   });
 
   it('as rotas sao exatamente as do contrato com a tela', () => {

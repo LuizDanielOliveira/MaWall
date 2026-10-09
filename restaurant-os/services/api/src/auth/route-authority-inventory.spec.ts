@@ -286,7 +286,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /channel-reviews/:id/partner | report.view | ReleaseCapabilityGuard',
   'GET /channel-reviews/live | report.view | ReleaseCapabilityGuard',
   'GET /channel-reviews/live/:externalId | report.view | ReleaseCapabilityGuard',
-  'GET /channel-reviews/live/request-log | report.view | ReleaseCapabilityGuard',
   'GET /channel-shipping/external-order/:deliveryOrderId | delivery.view | ReleaseCapabilityGuard',
   'GET /channel-shipping/requests/:deliveryOrderId | delivery.view | ReleaseCapabilityGuard',
   'GET /commercial/entitlements | settings.manage',
