@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# Reproducible local outputs; editable source and review receipts stay tracked.
+frames/
+encoded/
+

@@ -1,0 +1,149 @@
+{
+  "fps": 30,
+  "frames": 240,
+  "durationSeconds": 8,
+  "sourceResolution": [
+    1536,
+    1536
+  ],
+  "sourceSHA256": "f7d939e2bfa09b8e5590a1ad80392805f95e2fd5d149368236c1b9087c4d33a4",
+  "validation": {
+    "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\validation-report.json",
+    "sourceSHA256": "f7d939e2bfa09b8e5590a1ad80392805f95e2fd5d149368236c1b9087c4d33a4",
+    "sourceStableDuringAudit": true,
+    "status": "passed",
+    "sampling": {
+      "useful_frames": [
+        1,
+        240
+      ],
+      "exclusive_endpoint": 241,
+      "fps": 30,
+      "duration_seconds": 8,
+      "subframes": [
+        0,
+        0.25,
+        0.5,
+        0.75
+      ],
+      "full_cycle_samples": 960
+    }
+  },
+  "renderEngine": "CYCLES",
+  "samples": 128,
+  "device": {
+    "backend": "OPTIX",
+    "device": "GPU",
+    "devices": [
+      {
+        "name": "NVIDIA GeForce RTX 3070 Ti",
+        "type": "OPTIX"
+      }
+    ],
+    "cpuFallback": false,
+    "denoiser": "OPENIMAGEDENOISE",
+    "denoiserGPURequested": true,
+    "denoiserGPUSupported": true,
+    "denoiserGPU": true,
+    "denoisingQuality": "HIGH",
+    "denoisingPrefilter": "ACCURATE",
+    "denoisingInputPasses": "RGB_ALBEDO_NORMAL",
+    "attempts": []
+  },
+  "mobileCrop": {
+    "y": 256,
+    "height": 1024
+  },
+  "motionRois": {
+    "steam": [
+      0.5522178912162781,
+      0.015163829326629638,
+      0.6440010762214661,
+      0.3831832504272461
+    ],
+    "flame": [
+      0.5256205701828003,
+      0.4288178586959839,
+      0.6365843510627747,
+      0.48866886854171754
+    ],
+    "curtain": [
+      0.7128675484657288,
+      0.05773525476455688,
+      0.8683029508590698,
+      0.4311410880088806
+    ]
+  },
+  "compositionRois": {
+    "plate": [
+      0.11231278151273727,
+      0.3373241376876831,
+      0.6521805572509766,
+      0.8417477357387543
+    ],
+    "pot": [
+      0.4845631968975067,
+      0.34015827894210815,
+      0.6760717678070068,
+      0.4861401963233948
+    ]
+  },
+  "stagedDirectory": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\encoded",
+  "warnings": [],
+  "outputs": [
+    {
+      "name": "login-motion.mp4",
+      "bytes": 761412,
+      "width": 1080,
+      "height": 1080,
+      "fps": 30,
+      "frames": 240,
+      "durationSeconds": 8,
+      "codec": "H.264 Main / YUV420p",
+      "colorSpace": "BT.709 / limited range",
+      "level": "4.0",
+      "crf": 20,
+      "downloadBudgetBytes": 2000000,
+      "audio": false,
+      "faststart": true,
+      "fullDecodePassed": true,
+      "decodedFrames": 240,
+      "ssim": 0.995725
+    },
+    {
+      "name": "login-motion-mobile.mp4",
+      "bytes": 271208,
+      "width": 720,
+      "height": 480,
+      "fps": 30,
+      "frames": 240,
+      "durationSeconds": 8,
+      "codec": "H.264 Main / YUV420p",
+      "colorSpace": "BT.709 / limited range",
+      "level": "3.1",
+      "crf": 22,
+      "downloadBudgetBytes": 700000,
+      "audio": false,
+      "faststart": true,
+      "fullDecodePassed": true,
+      "decodedFrames": 240,
+      "ssim": 0.99372
+    },
+    {
+      "name": "login-motion-poster.webp",
+      "width": 1080,
+      "height": 1080,
+      "bytes": 82888,
+      "sourceVideo": "login-motion.mp4",
+      "sourceFrame": 0
+    },
+    {
+      "name": "login-motion-poster-720w.webp",
+      "width": 720,
+      "height": 480,
+      "bytes": 39812,
+      "sourceVideo": "login-motion-mobile.mp4",
+      "sourceFrame": 0
+    }
+  ]
+}

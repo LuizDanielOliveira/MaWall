@@ -1,0 +1,215 @@
+{
+  "fps": 60,
+  "frames": 480,
+  "durationSeconds": 8,
+  "sourceResolution": [
+    2048,
+    2048
+  ],
+  "sourceSHA256": "21d2a2369d1ad8438a80c0cfbe173bfec461433a37b7b7f6eb5914333b8ec4a0",
+  "validation": {
+    "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2\\validation-report.json",
+    "sourceSHA256": "21d2a2369d1ad8438a80c0cfbe173bfec461433a37b7b7f6eb5914333b8ec4a0",
+    "sourceStableDuringAudit": true,
+    "status": "passed",
+    "sampling": {
+      "useful_frames": [
+        1,
+        480
+      ],
+      "exclusive_endpoint": 481,
+      "fps": 60,
+      "duration_seconds": 8,
+      "subframes": [
+        0,
+        0.25,
+        0.5,
+        0.75
+      ],
+      "full_cycle_samples": 1920
+    }
+  },
+  "renderEngine": "CYCLES",
+  "samples": 256,
+  "device": {
+    "backend": "OPTIX",
+    "device": "GPU",
+    "devices": [
+      {
+        "name": "NVIDIA GeForce RTX 3070 Ti",
+        "type": "OPTIX"
+      }
+    ],
+    "cpuFallback": false,
+    "denoiser": "OPENIMAGEDENOISE",
+    "denoiserGPURequested": true,
+    "denoiserGPUSupported": true,
+    "denoiserGPU": true,
+    "denoisingQuality": "HIGH",
+    "denoisingPrefilter": "ACCURATE",
+    "denoisingInputPasses": "RGB_ALBEDO_NORMAL",
+    "attempts": []
+  },
+  "mobileCrop": {
+    "y": 341,
+    "height": 1366
+  },
+  "motionRois": {
+    "steam": [
+      0.5334412956237793,
+      0.012858798503875732,
+      0.626734504699707,
+      0.38397485971450807
+    ],
+    "flame": [
+      0.5257387661933899,
+      0.42881845474243163,
+      0.6364715790748596,
+      0.48862446308135987
+    ],
+    "curtain": [
+      0.7115816974639892,
+      0.05760388612747192,
+      0.8691333031654358,
+      0.43303866147994996
+    ]
+  },
+  "compositionRois": {
+    "plate": [
+      0.11231278151273727,
+      0.3418453288078308,
+      0.6521805572509766,
+      0.8477533358335495
+    ],
+    "pot": [
+      0.4845631968975067,
+      0.34015827894210815,
+      0.6760717678070068,
+      0.4861401963233948
+    ]
+  },
+  "stagedDirectory": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2\\encoded",
+  "frontend": {
+    "module": "login-motion-assets.ts",
+    "assets": {
+      "desktop": {
+        "video": "/assets/brand/login-motion.mp4?v=a72349ae74b64a3d",
+        "poster": "/assets/brand/login-motion-poster.webp?v=c05f9a4af5879250",
+        "width": 1440,
+        "height": 1440
+      },
+      "mobile": {
+        "video": "/assets/brand/login-motion-mobile.mp4?v=b2b778c7776e5e2b",
+        "poster": "/assets/brand/login-motion-poster-720w.webp?v=c7a8484f4c63c472",
+        "width": 720,
+        "height": 480
+      }
+    }
+  },
+  "warnings": [],
+  "outputs": [
+    {
+      "name": "login-motion.mp4",
+      "bytes": 7906112,
+      "width": 1440,
+      "height": 1440,
+      "fps": 60,
+      "frames": 480,
+      "durationSeconds": 8,
+      "codec": "H.264 Main / YUV420p",
+      "colorSpace": "BT.709 / limited range",
+      "sampleAspectRatio": "1:1",
+      "decodedMetadata": {
+        "width": 1440,
+        "height": 1440,
+        "pixelFormat": "yuv420p",
+        "sampleAspectRatio": "1:1",
+        "colorRange": "tv",
+        "colorSpace": "bt709",
+        "colorPrimaries": "bt709",
+        "colorTransfer": "bt709",
+        "evidence": {
+          "method": "FFmpeg showinfo on decoded frame 0",
+          "frameLine": "[Parsed_showinfo_0 @ 0000020845ace500] n:   0 pts:      0 pts_time:0       duration:    256 duration_time:0.0166667 fmt:yuv420p cl:left sar:1/1 s:1440x1440 i:P iskey:1 type:I checksum:CE011233 plane_checksum:[00D8BBE4 78C88EEF 4C8FC742] mean:[64 120 133] stdev:[41.1 6.7 8.3]",
+          "colorLine": "[Parsed_showinfo_0 @ 0000020845ace500] color_range:tv color_space:bt709 color_primaries:bt709 color_trc:bt709"
+        }
+      },
+      "level": "4.2",
+      "qp": 6,
+      "rateControl": "CQP",
+      "ipRatio": 1,
+      "pbRatio": 1,
+      "encodingThreads": 2,
+      "references": 4,
+      "downloadBudgetBytes": 9000000,
+      "audio": false,
+      "faststart": true,
+      "fullDecodePassed": true,
+      "decodedFrames": 480,
+      "ssim": 0.998259,
+      "sha256": "a72349ae74b64a3d547c33e421e47d2e0f5d5c5381851bf302621af195d9fb6b",
+      "url": "/assets/brand/login-motion.mp4?v=a72349ae74b64a3d"
+    },
+    {
+      "name": "login-motion-mobile.mp4",
+      "bytes": 2636248,
+      "width": 720,
+      "height": 480,
+      "fps": 60,
+      "frames": 480,
+      "durationSeconds": 8,
+      "codec": "H.264 Main / YUV420p",
+      "colorSpace": "BT.709 / limited range",
+      "sampleAspectRatio": "1:1",
+      "decodedMetadata": {
+        "width": 720,
+        "height": 480,
+        "pixelFormat": "yuv420p",
+        "sampleAspectRatio": "1:1",
+        "colorRange": "tv",
+        "colorSpace": "bt709",
+        "colorPrimaries": "bt709",
+        "colorTransfer": "bt709",
+        "evidence": {
+          "method": "FFmpeg showinfo on decoded frame 0",
+          "frameLine": "[Parsed_showinfo_0 @ 000001d64d54bb00] n:   0 pts:      0 pts_time:0       duration:    256 duration_time:0.0166667 fmt:yuv420p cl:left sar:1/1 s:720x480 i:P iskey:1 type:I checksum:C2DF50F0 plane_checksum:[02BC7B86 D0C39682 82BE3ED9] mean:[68 119 134] stdev:[41.7 6.7 9.0]",
+          "colorLine": "[Parsed_showinfo_0 @ 000001d64d54bb00] color_range:tv color_space:bt709 color_primaries:bt709 color_trc:bt709"
+        }
+      },
+      "level": "3.1",
+      "qp": 4,
+      "rateControl": "CQP",
+      "ipRatio": 1,
+      "pbRatio": 1,
+      "encodingThreads": 2,
+      "downloadBudgetBytes": 3000000,
+      "audio": false,
+      "faststart": true,
+      "fullDecodePassed": true,
+      "decodedFrames": 480,
+      "ssim": 0.999149,
+      "sha256": "b2b778c7776e5e2bed2f11b1de4624759b8006c995838465a56f62d3bdb49215",
+      "url": "/assets/brand/login-motion-mobile.mp4?v=b2b778c7776e5e2b"
+    },
+    {
+      "name": "login-motion-poster.webp",
+      "width": 1440,
+      "height": 1440,
+      "bytes": 137010,
+      "sourceVideo": "login-motion.mp4",
+      "sourceFrame": 0,
+      "sha256": "c05f9a4af58792507f1c9c6c4c74b6c9af62db1283f8bb6136083c9cf589bc91",
+      "url": "/assets/brand/login-motion-poster.webp?v=c05f9a4af5879250"
+    },
+    {
+      "name": "login-motion-poster-720w.webp",
+      "width": 720,
+      "height": 480,
+      "bytes": 47474,
+      "sourceVideo": "login-motion-mobile.mp4",
+      "sourceFrame": 0,
+      "sha256": "c7a8484f4c63c472d1e7820f8a3aa553a7e0f086bb91ead03c32dc471b79558e",
+      "url": "/assets/brand/login-motion-poster-720w.webp?v=c7a8484f4c63c472"
+    }
+  ]
+}

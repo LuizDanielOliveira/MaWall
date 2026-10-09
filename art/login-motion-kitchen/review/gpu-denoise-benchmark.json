@@ -1,0 +1,64 @@
+{
+  "algorithm": "OPENIMAGEDENOISE",
+  "quality": "HIGH",
+  "prefilter": "ACCURATE",
+  "inputPasses": "RGB_ALBEDO_NORMAL",
+  "sourceSHA256": "f7d939e2bfa09b8e5590a1ad80392805f95e2fd5d149368236c1b9087c4d33a4",
+  "sourceUnchanged": true,
+  "cpuFrames": [
+    {
+      "frame": 1,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\review\\frame-001.png",
+      "bytes": 2411975,
+      "seconds": 14.605
+    },
+    {
+      "frame": 61,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\review\\frame-061.png",
+      "bytes": 2411348,
+      "seconds": 12.614
+    },
+    {
+      "frame": 151,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\review\\frame-151.png",
+      "bytes": 2411586,
+      "seconds": 12.66
+    }
+  ],
+  "gpuFrames": [
+    {
+      "frame": 1,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\review\\frame-001.png",
+      "bytes": 2413232,
+      "seconds": 7.894
+    },
+    {
+      "frame": 61,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\review\\frame-061.png",
+      "bytes": 2412446,
+      "seconds": 5.698
+    },
+    {
+      "frame": 151,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen\\review\\frame-151.png",
+      "bytes": 2417494,
+      "seconds": 5.631
+    }
+  ],
+  "rgbSSIM": [
+    {
+      "frame": 1,
+      "ssim": 0.999597
+    },
+    {
+      "frame": 61,
+      "ssim": 0.999597
+    },
+    {
+      "frame": 151,
+      "ssim": 0.99962
+    }
+  ],
+  "visualReview": "All three reviewed; no relevant visible change observed",
+  "fullSequenceRestarted": true
+}

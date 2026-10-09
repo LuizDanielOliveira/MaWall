@@ -1,0 +1,74 @@
+{
+  "status": "complete",
+  "mode": "review",
+  "startedAt": "2026-10-08T11:38:23+00:00",
+  "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v3\\mawall-login-kitchen-v3-blender45.blend",
+  "sourceSHA256": "e08a5ee334f29417564618c11beef69105f1d68927e7df73a71c88a2a1f90d9d",
+  "helperSHA256": "90f54f23bec001396acbe200107830820d937cf4e4f9e6e194959f6e5a44f2e7",
+  "blenderVersion": "4.5.14 LTS",
+  "renderEngine": "CYCLES",
+  "samples": 256,
+  "device": {
+    "backend": "OPTIX",
+    "device": "GPU",
+    "devices": [
+      {
+        "name": "NVIDIA GeForce RTX 3070 Ti",
+        "type": "OPTIX"
+      }
+    ],
+    "cpuFallback": false,
+    "denoiser": "OPENIMAGEDENOISE",
+    "denoiserGPURequested": true,
+    "denoiserGPUSupported": true,
+    "denoiserGPU": true,
+    "denoisingQuality": "HIGH",
+    "denoisingPrefilter": "ACCURATE",
+    "denoisingInputPasses": "RGB_ALBEDO_NORMAL",
+    "attempts": []
+  },
+  "persistentData": true,
+  "resolution": [
+    2048,
+    2048
+  ],
+  "resolutionPercentage": 100,
+  "fps": 60.0,
+  "fpsBase": 1.0,
+  "frameStart": 1,
+  "frameEnd": 600,
+  "framesRequested": [
+    1,
+    121,
+    301
+  ],
+  "frames": [
+    {
+      "frame": 1,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v3\\review\\frame-001.png",
+      "bytes": 4042688,
+      "seconds": 24.513
+    },
+    {
+      "frame": 121,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v3\\review\\frame-121.png",
+      "bytes": 4044429,
+      "seconds": 22.845
+    },
+    {
+      "frame": 301,
+      "file": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v3\\review\\frame-301.png",
+      "bytes": 4047884,
+      "seconds": 22.491
+    }
+  ],
+  "startupSeconds": 1.047,
+  "elapsedIncludesStartup": true,
+  "overwritesExistingFrames": true,
+  "outputDirectory": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v3\\review",
+  "renderElapsedSeconds": 69.855,
+  "scriptElapsedSeconds": 70.298,
+  "elapsedSeconds": 71.345,
+  "completedAt": "2026-10-08T11:39:34+00:00",
+  "sourceUnchanged": true
+}

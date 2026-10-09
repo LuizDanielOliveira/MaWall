@@ -1,0 +1,168 @@
+[
+  {
+    "name": "crf8",
+    "quality": [
+      "-crf",
+      "8"
+    ],
+    "bytes": 939517,
+    "ssim": 0.998953,
+    "summary": {
+      "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2\\seam-variants-mobile\\crf8-loop.json",
+      "status": "REVIEW_RECOMMENDED",
+      "frames": 480,
+      "regions": {
+        "fullFrame": {
+          "seamRGBMAE": 0.2820502387152778,
+          "adjacentP99": 0.02647949218749999,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        },
+        "steam": {
+          "seamRGBMAE": 0.5221386800334169,
+          "adjacentP99": 0.2156641604010023,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        },
+        "flame": {
+          "seamRGBMAE": 0.2584541062801932,
+          "adjacentP99": 0.050169082125603615,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        },
+        "curtain": {
+          "seamRGBMAE": 0.6385442514474773,
+          "adjacentP99": 0.15494210090984276,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        }
+      }
+    },
+    "diagnostics": ""
+  },
+  {
+    "name": "crf4",
+    "quality": [
+      "-crf",
+      "4"
+    ],
+    "bytes": 1723158,
+    "ssim": 0.999454,
+    "summary": {
+      "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2\\seam-variants-mobile\\crf4-loop.json",
+      "status": "REVIEW_RECOMMENDED",
+      "frames": 480,
+      "regions": {
+        "fullFrame": {
+          "seamRGBMAE": 0.17030164930555555,
+          "adjacentP99": 0.028808322482638885,
+          "seamPercentile": 100,
+          "reviewRecommended": false
+        },
+        "steam": {
+          "seamRGBMAE": 0.3588137009189641,
+          "adjacentP99": 0.22666666666666652,
+          "seamPercentile": 99.79123173277662,
+          "reviewRecommended": false
+        },
+        "flame": {
+          "seamRGBMAE": 0.1956521739130435,
+          "adjacentP99": 0.057028985507246346,
+          "seamPercentile": 100,
+          "reviewRecommended": false
+        },
+        "curtain": {
+          "seamRGBMAE": 0.4851116625310174,
+          "adjacentP99": 0.16868486352357315,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        }
+      }
+    },
+    "diagnostics": ""
+  },
+  {
+    "name": "qp8-uniform",
+    "quality": [
+      "-qp",
+      "8",
+      "-x264-params",
+      "ipratio=1:pbratio=1"
+    ],
+    "bytes": 961431,
+    "ssim": 0.997841,
+    "summary": {
+      "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2\\seam-variants-mobile\\qp8-uniform-loop.json",
+      "status": "REVIEW_RECOMMENDED",
+      "frames": 480,
+      "regions": {
+        "fullFrame": {
+          "seamRGBMAE": 0.3103841145833333,
+          "adjacentP99": 0.02733100043402775,
+          "seamPercentile": 99.79123173277662,
+          "reviewRecommended": true
+        },
+        "steam": {
+          "seamRGBMAE": 0.4114452798663325,
+          "adjacentP99": 0.21312447786131994,
+          "seamPercentile": 99.58246346555325,
+          "reviewRecommended": true
+        },
+        "flame": {
+          "seamRGBMAE": 0.29106280193236717,
+          "adjacentP99": 0.05004830917874389,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        },
+        "curtain": {
+          "seamRGBMAE": 0.4989660876757651,
+          "adjacentP99": 0.1831844499586435,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        }
+      }
+    },
+    "diagnostics": ""
+  },
+  {
+    "name": "crf1",
+    "quality": [
+      "-crf",
+      "1"
+    ],
+    "bytes": 2438902,
+    "ssim": 0.99958,
+    "summary": {
+      "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2\\seam-variants-mobile\\crf1-loop.json",
+      "status": "REVIEW_RECOMMENDED",
+      "frames": 480,
+      "regions": {
+        "fullFrame": {
+          "seamRGBMAE": 0.1355251736111111,
+          "adjacentP99": 0.02980305989583333,
+          "seamPercentile": 100,
+          "reviewRecommended": false
+        },
+        "steam": {
+          "seamRGBMAE": 0.33709273182957394,
+          "adjacentP99": 0.22457811194653285,
+          "seamPercentile": 100,
+          "reviewRecommended": false
+        },
+        "flame": {
+          "seamRGBMAE": 0.11835748792270531,
+          "adjacentP99": 0.04830917874396135,
+          "seamPercentile": 100,
+          "reviewRecommended": false
+        },
+        "curtain": {
+          "seamRGBMAE": 0.38937138130686516,
+          "adjacentP99": 0.1525062034739453,
+          "seamPercentile": 100,
+          "reviewRecommended": true
+        }
+      }
+    },
+    "diagnostics": ""
+  }
+]

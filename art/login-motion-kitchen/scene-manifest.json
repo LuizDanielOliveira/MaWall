@@ -1,0 +1,75 @@
+{
+  "title": "Original Parisian kitchen · quiet evening",
+  "editable_project": "mawall-login-kitchen-blender45.blend",
+  "resolution": [1536, 1536],
+  "fps": 30,
+  "frames": 240,
+  "seconds": 8.0,
+  "endpoint": 241,
+  "loop_transform_error": 0.0,
+  "engine": "CYCLES",
+  "samples": 128,
+  "device": "OPTIX: NVIDIA GeForce RTX 3070 Ti",
+  "blender_version": "4.5.14 LTS",
+  "objects": 577,
+  "motion_rois": {
+    "steam": [
+      0.5522178912162781, 0.015163829326629638, 0.6440010762214661,
+      0.3831832504272461
+    ],
+    "flame": [
+      0.5256205701828003, 0.4288178586959839, 0.6365843510627747,
+      0.48866886854171754
+    ],
+    "curtain": [
+      0.7128675484657288, 0.05773525476455688, 0.8683029508590698,
+      0.4311410880088806
+    ]
+  },
+  "composition_rois": {
+    "plate": [
+      0.11231278151273727, 0.3373241376876831, 0.6521805572509766,
+      0.8417477357387543
+    ],
+    "pot": [
+      0.4845631968975067, 0.34015827894210815, 0.6760717678070068,
+      0.4861401963233948
+    ]
+  },
+  "steam_envelope": {
+    "min": [0.19520829617977142, 1.4042611122131348, 2.3449997901916504],
+    "max": [0.604828417301178, 1.7265918254852295, 4.774714469909668],
+    "opening_ref": "POT_OPENING_REF"
+  },
+  "pot_opening": {
+    "center": [0.3499999940395355, 1.5499999523162842, 2.3549997806549072],
+    "radius": 0.479,
+    "rim_z": 2.355
+  },
+  "curtain_anchor": {
+    "ref": "CURTAIN_ANCHOR_REF",
+    "center": [1.6050000190734863, 2.7899999618530273, 4.440000057220459],
+    "pinned_vertices": 49
+  },
+  "food_provenance": {
+    "source_commit": "417c1cde7fb6f1c4821f209263aaf8fd671e8313",
+    "source_file": "art/login-motion-v3/scripts/food.py",
+    "reused_file": "scripts/mac_food.py",
+    "sha256": "5fa32e702122336d434dd63a70add843a6f0da26830dd2f6c1b5a00a1e0525f1",
+    "geometry_changed": false,
+    "finish": "Subtle static roast mottling in build.py."
+  },
+  "motion_roles": {
+    "STATIC": 556,
+    "STEAM": 7,
+    "FLAME": 12,
+    "CURTAIN": 1,
+    "FIRE_LIGHT": 1
+  },
+  "fixed_camera": true,
+  "no_text_or_logos": true,
+  "all_food_static": true,
+  "animation_rendered": false,
+  "preview_render_seconds": 14.969,
+  "build_seconds": 23.346
+}

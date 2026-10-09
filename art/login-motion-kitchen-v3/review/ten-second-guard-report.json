@@ -1,0 +1,293 @@
+{
+  "passed": true,
+  "cases": 47,
+  "results": [
+    {
+      "suite": "harness metadata",
+      "name": "real-eight-second-v2",
+      "passed": true,
+      "expected": "metadata accepted"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "legacy-eight-second-receipt",
+      "passed": true,
+      "expected": "metadata accepted"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "synthetic-ten-second-receipt",
+      "passed": true,
+      "expected": "metadata accepted"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "duration-nine",
+      "passed": true,
+      "expected": "explicitly approved"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "duration-string",
+      "passed": true,
+      "expected": "explicitly approved"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "missing-duration",
+      "passed": true,
+      "expected": "explicitly approved"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "ten-seconds-at-thirty-fps",
+      "passed": true,
+      "expected": "explicitly approved"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "frame-599",
+      "passed": true,
+      "expected": "every useful frame"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "endpoint-601-delivered",
+      "passed": true,
+      "expected": "every useful frame"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "fractional-frame-count",
+      "passed": true,
+      "expected": "integer frame count"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "stale-render-duration",
+      "passed": true,
+      "expected": "render duration"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "stale-saved-render-end",
+      "passed": true,
+      "expected": "excludes the loop endpoint"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "missing-render-timeline",
+      "passed": true,
+      "expected": "verified render timeline"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "requested-sequence-unverified",
+      "passed": true,
+      "expected": "requested each useful frame"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "stale-validator-range",
+      "passed": true,
+      "expected": "useful frame range"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "stale-validator-endpoint",
+      "passed": true,
+      "expected": "endpoint is excluded"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "stale-validator-duration",
+      "passed": true,
+      "expected": "validated source duration"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "validator-duration-string",
+      "passed": true,
+      "expected": "validated source duration"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "stale-audit-coverage",
+      "passed": true,
+      "expected": "quarter-frame intervals"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "wrong-audit-subframes",
+      "passed": true,
+      "expected": "four required subframes"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "wrong-audit-source-hash",
+      "passed": true,
+      "expected": "same source"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "mobile-timeline-stale",
+      "passed": true,
+      "expected": "frame count matches"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "mobile-partial-decode",
+      "passed": true,
+      "expected": "every rendered frame fully decoded"
+    },
+    {
+      "suite": "harness metadata",
+      "name": "decode-not-passed",
+      "passed": true,
+      "expected": "decoded the entire clip"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-ten-second-metadata",
+      "passed": true,
+      "expected": "metadata accepted; deliberately missing first PNG stops before encoding"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-eight-second-v2-metadata",
+      "passed": true,
+      "expected": "metadata accepted; deliberately missing first PNG stops before encoding"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-legacy-24-fps",
+      "passed": true,
+      "expected": "metadata accepted; deliberately missing first PNG stops before encoding"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-legacy-30-fps",
+      "passed": true,
+      "expected": "metadata accepted; deliberately missing first PNG stops before encoding"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-duration-nine",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-ten-at-thirty",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-declared-duration-eight",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-declared-seconds-stale",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-manifest-endpoint-wrong",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-fractional-frames",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-unapproved-fps",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-loop-error",
+      "passed": true,
+      "expected": "Invalid scene timing"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-render-endpoint-duplicated",
+      "passed": true,
+      "expected": "complete render receipt"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-render-requested-range-stale",
+      "passed": true,
+      "expected": "complete render receipt"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-render-missing-saved-range",
+      "passed": true,
+      "expected": "complete render receipt"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-render-duplicate-frame",
+      "passed": true,
+      "expected": "complete render receipt"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-render-declared-duration-stale",
+      "passed": true,
+      "expected": "complete render receipt"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-audit-range-stale",
+      "passed": true,
+      "expected": "passed validation report"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-audit-endpoint-stale",
+      "passed": true,
+      "expected": "passed validation report"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-audit-duration-string",
+      "passed": true,
+      "expected": "passed validation report"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-audit-coverage-stale",
+      "passed": true,
+      "expected": "passed validation report"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-audit-subframes-wrong",
+      "passed": true,
+      "expected": "passed validation report"
+    },
+    {
+      "suite": "encoder CLI preflight",
+      "name": "encoder-audit-source-sha-stale",
+      "passed": true,
+      "expected": "passed validation report"
+    }
+  ],
+  "limitations": [
+    "Synthetic ten-second receipts exercise metadata guards against existing eight-second asset bytes; they do not certify a ten-second video.",
+    "Encoder positive metadata fixtures stop at the deliberately absent first PNG before mkdir(outputs) or any FFmpeg invocation.",
+    "No Blender, browser, GPU render, video encoding or database action was performed."
+  ]
+}

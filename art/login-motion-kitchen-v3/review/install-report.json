@@ -1,0 +1,34 @@
+{
+  "status": "installed",
+  "branch": "codex/login-v5-main-20261007",
+  "head": "417c1cde7fb6f1c4821f209263aaf8fd671e8313",
+  "frames": 600,
+  "durationSeconds": 10,
+  "assets": [
+    {
+      "name": "login-motion.mp4",
+      "bytes": 8603601,
+      "sha256": "3fa8810da11e80348ba939748c49c3b1c2e7bfb2c3ee200fe04526fdaa017a57",
+      "url": "/assets/brand/login-motion.mp4?v=3fa8810da11e8034"
+    },
+    {
+      "name": "login-motion-mobile.mp4",
+      "bytes": 2963654,
+      "sha256": "13986c62cbb447a04ca76e77c912bf530dbe931d921407c6d55310ce8fd122bc",
+      "url": "/assets/brand/login-motion-mobile.mp4?v=13986c62cbb447a0"
+    },
+    {
+      "name": "login-motion-poster.webp",
+      "bytes": 124252,
+      "sha256": "cbac5a60b88c15d21ef4937be65138c97ae9eac1eb8d92aea22dfbadb94e3e17",
+      "url": "/assets/brand/login-motion-poster.webp?v=cbac5a60b88c15d2"
+    },
+    {
+      "name": "login-motion-poster-720w.webp",
+      "bytes": 43758,
+      "sha256": "adb0d9db2a152c6846d00f6db4675129c2ab43f6f4b697dd7b6e7081d6ab2f1f",
+      "url": "/assets/brand/login-motion-poster-720w.webp?v=adb0d9db2a152c68"
+    }
+  ],
+  "moduleSHA256": "aaf619126be8d954d755b56d68352fdbccb2f0fe636481c60e5a5bf8070ffc34"
+}

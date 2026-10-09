@@ -1,0 +1,22 @@
+{
+  "status": "passed",
+  "blenderVersion": "4.5.14 LTS",
+  "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\art\\login-motion-kitchen-v2\\mawall-login-kitchen-v2-blender45.blend",
+  "sourceSHA256": "21d2a2369d1ad8438a80c0cfbe173bfec461433a37b7b7f6eb5914333b8ec4a0",
+  "objects": 675,
+  "fps": 60.0,
+  "frameRange": [
+    1,
+    480
+  ],
+  "resolution": [
+    2048,
+    2048
+  ],
+  "renderPath": "//frames\\frame_",
+  "unpackedExternalFiles": [],
+  "linkedLibraries": [],
+  "drivers": [],
+  "autorunTextModules": [],
+  "mode": "Read-only reopen in Blender 4.5.14 with autoexec disabled; no rendering or save"
+}

@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: AuthLayout preserva a foto V5 com quatro candidatos e sizes durante o teste motion
+ok 1 - AuthLayout preserva a foto V5 com quatro candidatos e sizes durante o teste motion
+  ---
+  duration_ms: 3.8618
+  type: 'test'
+  ...
+# Subtest: as quatro variantes existem e cada uma e menor que a seguinte
+ok 2 - as quatro variantes existem e cada uma e menor que a seguinte
+  ---
+  duration_ms: 2.5221
+  type: 'test'
+  ...
+# Subtest: as dimensoes reais dos webp sao 480x320, 768x512, 1024x682 e 1280x853
+ok 3 - as dimensoes reais dos webp sao 480x320, 768x512, 1024x682 e 1280x853
+  ---
+  duration_ms: 11.4264
+  type: 'test'
+  ...
+# Subtest: installed video and poster bytes match their immutable cache versions
+ok 4 - installed video and poster bytes match their immutable cache versions
+  ---
+  duration_ms: 12.1912
+  type: 'test'
+  ...
+# Subtest: the poster and form precede video loading and mobile downloads one small source
+ok 5 - the poster and form precede video loading and mobile downloads one small source
+  ---
+  duration_ms: 259.2501
+  type: 'test'
+  ...
+# Subtest: reduced motion, Save-Data and the existing lite mode download no video
+ok 6 - reduced motion, Save-Data and the existing lite mode download no video
+  ---
+  duration_ms: 162.3751
+  type: 'test'
+  ...
+# Subtest: the canonical device policy must settle before any video can load
+ok 7 - the canonical device policy must settle before any video can load
+  ---
+  duration_ms: 102.3778
+  type: 'test'
+  ...
+# Subtest: hidden tabs, offscreen scenes and the mobile keyboard pause; explicit pause persists
+ok 8 - hidden tabs, offscreen scenes and the mobile keyboard pause; explicit pause persists
+  ---
+  duration_ms: 175.4481
+  type: 'test'
+  ...
+# Subtest: autoplay rejection offers gesture playback and a media error restores the poster
+ok 9 - autoplay rejection offers gesture playback and a media error restores the poster
+  ---
+  duration_ms: 62.7744
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9632.3001

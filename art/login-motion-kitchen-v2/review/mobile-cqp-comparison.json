@@ -1,0 +1,45 @@
+[
+  {
+    "name": "qp4-uniform",
+    "quality": [
+      "-qp",
+      "4",
+      "-x264-params",
+      "ipratio=1:pbratio=1"
+    ],
+    "bytes": 2636248,
+    "ssim": 0.999149,
+    "summary": {
+      "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2\\seam-variants-mobile-cqp\\qp4-uniform-loop.json",
+      "status": "NO_OUTLIER_FLAGGED",
+      "frames": 480,
+      "regions": {
+        "fullFrame": {
+          "seamRGBMAE": 0.1813422309027778,
+          "adjacentP99": 0.03986870659722222,
+          "seamPercentile": 99.79123173277662,
+          "reviewRecommended": false
+        },
+        "steam": {
+          "seamRGBMAE": 0.2869674185463659,
+          "adjacentP99": 0.21312447786131994,
+          "seamPercentile": 99.79123173277662,
+          "reviewRecommended": false
+        },
+        "flame": {
+          "seamRGBMAE": 0.17028985507246377,
+          "adjacentP99": 0.060507246376811416,
+          "seamPercentile": 100,
+          "reviewRecommended": false
+        },
+        "curtain": {
+          "seamRGBMAE": 0.3143093465674111,
+          "adjacentP99": 0.2297105045492142,
+          "seamPercentile": 99.79123173277662,
+          "reviewRecommended": false
+        }
+      }
+    },
+    "diagnostics": ""
+  }
+]

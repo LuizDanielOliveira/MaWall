@@ -1,0 +1,125 @@
+{
+  "purpose": "Actual encoder run() and parser extracted in memory; real existing tagged/untagged one-frame MP4s; no source render/encoding or GPU",
+  "encoderSHA256": "71d9e40841b4e24e06f229f92beba8aa65dcdc5192fdc79e7f9aa52b681020c9",
+  "cases": [
+    {
+      "name": "desktop-current.mp4",
+      "expectedPass": false,
+      "passed": false,
+      "diagnosticCharacters": 3681,
+      "args": [
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        "-i",
+        "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2-sar-probe\\color-metadata\\desktop-current.mp4",
+        "-vf",
+        "showinfo",
+        "-frames:v",
+        "1",
+        "-an",
+        "-f",
+        "null",
+        "-"
+      ],
+      "error": "desktop-current.mp4 decoded metadata must match delivery dimensions, YUV420p, SAR 1:1 and BT.709 limited range: {\"width\":1440,\"height\":1440,\"pixelFormat\":\"yuv420p\",\"sampleAspectRatio\":\"1:1\",\"colorRange\":\"tv\",\"colorSpace\":\"bt709\",\"colorPrimaries\":\"unknown\",\"colorTransfer\":\"unknown\"}"
+    },
+    {
+      "name": "desktop-setparams.mp4",
+      "expectedPass": true,
+      "passed": true,
+      "diagnosticCharacters": 3647,
+      "args": [
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        "-i",
+        "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2-sar-probe\\color-metadata\\desktop-setparams.mp4",
+        "-vf",
+        "showinfo",
+        "-frames:v",
+        "1",
+        "-an",
+        "-f",
+        "null",
+        "-"
+      ],
+      "metadata": {
+        "width": 1440,
+        "height": 1440,
+        "pixelFormat": "yuv420p",
+        "sampleAspectRatio": "1:1",
+        "colorRange": "tv",
+        "colorSpace": "bt709",
+        "colorPrimaries": "bt709",
+        "colorTransfer": "bt709",
+        "evidence": {
+          "method": "FFmpeg showinfo on decoded frame 0",
+          "frameLine": "[Parsed_showinfo_0 @ 0000019be7c85f40] n:   0 pts:      0 pts_time:0       duration:    256 duration_time:0.0166667 fmt:yuv420p cl:left sar:1/1 s:1440x1440 i:P iskey:1 type:I checksum:9AE5C262 plane_checksum:[2468F6B4 DA45D2FD 21FEF893] mean:[64 120 133] stdev:[41.1 6.6 8.3]",
+          "colorLine": "[Parsed_showinfo_0 @ 0000019be7c85f40] color_range:tv color_space:bt709 color_primaries:bt709 color_trc:bt709"
+        }
+      }
+    },
+    {
+      "name": "mobile-current.mp4",
+      "expectedPass": false,
+      "passed": false,
+      "diagnosticCharacters": 3673,
+      "args": [
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        "-i",
+        "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2-sar-probe\\color-metadata\\mobile-current.mp4",
+        "-vf",
+        "showinfo",
+        "-frames:v",
+        "1",
+        "-an",
+        "-f",
+        "null",
+        "-"
+      ],
+      "error": "mobile-current.mp4 decoded metadata must match delivery dimensions, YUV420p, SAR 1:1 and BT.709 limited range: {\"width\":720,\"height\":480,\"pixelFormat\":\"yuv420p\",\"sampleAspectRatio\":\"1:1\",\"colorRange\":\"tv\",\"colorSpace\":\"bt709\",\"colorPrimaries\":\"unknown\",\"colorTransfer\":\"unknown\"}"
+    },
+    {
+      "name": "mobile-setparams.mp4",
+      "expectedPass": true,
+      "passed": true,
+      "diagnosticCharacters": 3639,
+      "args": [
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        "-i",
+        "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.local\\dev\\design\\login-motion-kitchen-v2-sar-probe\\color-metadata\\mobile-setparams.mp4",
+        "-vf",
+        "showinfo",
+        "-frames:v",
+        "1",
+        "-an",
+        "-f",
+        "null",
+        "-"
+      ],
+      "metadata": {
+        "width": 720,
+        "height": 480,
+        "pixelFormat": "yuv420p",
+        "sampleAspectRatio": "1:1",
+        "colorRange": "tv",
+        "colorSpace": "bt709",
+        "colorPrimaries": "bt709",
+        "colorTransfer": "bt709",
+        "evidence": {
+          "method": "FFmpeg showinfo on decoded frame 0",
+          "frameLine": "[Parsed_showinfo_0 @ 000001e9bf36ee80] n:   0 pts:      0 pts_time:0       duration:    256 duration_time:0.0166667 fmt:yuv420p cl:left sar:1/1 s:720x480 i:P iskey:1 type:I checksum:C3B8834B plane_checksum:[02368C86 B671A7FF 58844EB7] mean:[68 119 134] stdev:[41.7 6.6 8.9]",
+          "colorLine": "[Parsed_showinfo_0 @ 000001e9bf36ee80] color_range:tv color_space:bt709 color_primaries:bt709 color_trc:bt709"
+        }
+      }
+    }
+  ],
+  "invalidDimensionsRejected": true,
+  "missingEvidenceRejected": true,
+  "status": "passed"
+}
