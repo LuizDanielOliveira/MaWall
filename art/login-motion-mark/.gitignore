@@ -1,9 +1,0 @@
-*.blend
-*.blend1
-.gpu.lock
-render/
-animatic/
-# Generated boards and measurement receipts stay local; docs, notes and scripts stay tracked.
-prancha/*
-!prancha/*.md
-review/
