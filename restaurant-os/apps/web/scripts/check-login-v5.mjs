@@ -362,7 +362,7 @@ try {
         .querySelector(".login-submit")
         ?.getBoundingClientRect().bottom,
       stage: document.querySelector(".login-access")?.dataset.authStage,
-      scene: document.querySelector(".login-human-scene-image")?.currentSrc,
+      scene: document.querySelector(".login-motion-poster")?.currentSrc,
       fonts: [
         document.fonts.check('600 16px "Auth Sora"'),
         document.fonts.check('500 16px "Auth Jakarta"'),

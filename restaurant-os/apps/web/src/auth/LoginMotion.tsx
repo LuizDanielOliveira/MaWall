@@ -25,6 +25,8 @@ export function LoginMotion() {
     const shell = scene.closest<HTMLElement>(".login-shell");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const mobile = window.matchMedia("(max-width: 820px), (pointer: coarse)");
+    // The 140 px phone band keeps the still poster: pause would cover the art.
+    const lowBand = window.matchMedia("(max-width: 820px) and (max-height: 700px)");
     const connection = (
       navigator as Navigator & { connection?: DataConnection }
     ).connection;
@@ -48,6 +50,7 @@ export function LoginMotion() {
     const restricted = () =>
       !policyReady ||
       reducedMotion.matches ||
+      lowBand.matches ||
       connection?.saveData === true ||
       document.documentElement.dataset.rosPower === "lite";
     const visible = () =>
@@ -158,6 +161,7 @@ export function LoginMotion() {
           );
     intersection?.observe(scene);
     reducedMotion.addEventListener("change", refresh);
+    lowBand.addEventListener("change", refresh);
     document.addEventListener("visibilitychange", refresh);
     connection?.addEventListener("change", refresh);
     sync();
@@ -182,6 +186,7 @@ export function LoginMotion() {
       intersection?.disconnect();
       policyObserver.disconnect();
       reducedMotion.removeEventListener("change", refresh);
+      lowBand.removeEventListener("change", refresh);
       document.removeEventListener("visibilitychange", refresh);
       connection?.removeEventListener("change", refresh);
       video.removeEventListener("playing", onPlaying);

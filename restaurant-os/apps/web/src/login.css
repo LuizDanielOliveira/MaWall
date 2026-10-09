@@ -69,34 +69,6 @@ html[data-auth-v5] {
   color: #f8f5ef;
   background: #1a160f;
 }
-.login-human-scene,
-.login-human-scene-grade {
-  position: absolute;
-  inset: 0;
-}
-.login-human-scene {
-  z-index: -1;
-  overflow: hidden;
-  contain: strict;
-}
-.login-human-scene-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 58% center;
-  transform: scale(1.035);
-  transform-origin: 58% 48%;
-  animation: login-scene-settle 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.login-human-scene-grade {
-  background: linear-gradient(
-    180deg,
-    rgb(20 14 8 / 0.6),
-    rgb(20 14 8 / 0.13) 32%,
-    rgb(20 14 8 / 0.15) 55%,
-    rgb(20 14 8 / 0.82)
-  );
-}
 .login-brand {
   display: flex;
   align-items: center;
@@ -133,25 +105,22 @@ html[data-auth-v5] {
   font-weight: 400;
   color: #ff9a72;
 }
-/* Local cinematic kitchen experiment; the original V5 photograph stays intact. */
-.login-visual[data-auth-visual="cinematic-test"] {
-  --auth-brand: #ff9a72;
-  color: #f8f5ef;
-  background: #181610;
+/* Brand motion: flat illustration of the four stations on paper; the original
+   V5 photograph stays intact in AuthLayout. Paper shows before the poster too. */
+.login-visual[data-auth-visual="brand-motion"] {
+  --auth-brand: #c33c18;
+  color: #211b1c;
+  background: #fbf9f5;
 }
-.login-visual[data-auth-visual="cinematic-test"] .login-motion-scene::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(90deg, rgb(14 12 8 / 0.24), transparent 55%),
-    linear-gradient(
-      180deg,
-      rgb(17 12 8 / 0.48),
-      rgb(17 12 8 / 0.06) 34%,
-      rgb(17 12 8 / 0.08) 56%,
-      rgb(17 12 8 / 0.7)
-    );
+.login-visual[data-auth-visual="brand-motion"] .login-brand > svg {
+  color: #c33c18;
+}
+.login-visual[data-auth-visual="brand-motion"] .login-visual-copy h2 {
+  color: #211b1c;
+  text-shadow: none;
+}
+.login-visual[data-auth-visual="brand-motion"] .login-visual-copy em {
+  color: #c33c18;
 }
 .login-motion-scene {
   position: absolute;
@@ -194,15 +163,6 @@ html[data-auth-v5] {
   cursor: pointer;
 }
 .login-motion-control:hover {
-  color: var(--auth-brand);
-  border-color: var(--auth-brand);
-}
-.login-visual[data-auth-visual="cinematic-test"] .login-motion-control {
-  color: #f8f5ef;
-  background: rgb(18 15 11 / 0.7);
-  border-color: rgb(248 245 239 / 0.32);
-}
-.login-visual[data-auth-visual="cinematic-test"] .login-motion-control:hover {
   color: var(--auth-brand);
   border-color: var(--auth-brand);
 }
@@ -690,9 +650,6 @@ html[data-auth-v5] {
   width: 52px;
   height: 52px;
 }
-.login-welcome .login-human-scene-image {
-  animation: login-welcome-scene 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
 .login-welcome .login-link {
   pointer-events: auto;
 }
@@ -741,14 +698,6 @@ html.ros-auth-transition::view-transition-new(root) {
     transform: scale(1);
   }
 }
-@keyframes login-scene-settle {
-  from {
-    transform: scale(1.065);
-  }
-  to {
-    transform: scale(1.035);
-  }
-}
 @keyframes login-auth-out {
   to {
     opacity: 0;
@@ -760,11 +709,6 @@ html.ros-auth-transition::view-transition-new(root) {
   }
   to {
     transform: scaleX(1);
-  }
-}
-@keyframes login-welcome-scene {
-  to {
-    transform: scale(1.025);
   }
 }
 @keyframes login-welcome-away {
@@ -793,16 +737,34 @@ html.ros-auth-transition::view-transition-new(root) {
     padding-right: max(24px, env(safe-area-inset-right));
     padding-top: max(24px, env(safe-area-inset-top));
   }
-  .login-human-scene-image {
-    object-position: 58% 48%;
-  }
+  /* The mobile video is the full-width master crop from y 8 (1440x960 -> 720x480).
+     Keep master row 830 on the band's bottom edge so the mark, the door nodes and
+     the poster duo stay whole at every phone width. */
   .login-motion-poster,
   .login-motion-video {
-    object-position: center 58%;
+    object-position: 50% calc(240px - 57.08vw);
   }
-  /* Keep the compact kitchen header calm; the form remains the mobile focus. */
-  .login-visual[data-auth-visual="cinematic-test"] .login-visual-copy {
+  /* Keep the compact header calm; the form remains the mobile focus. */
+  .login-visual[data-auth-visual="brand-motion"] .login-visual-copy {
     display: none;
+  }
+  /* A paper disc with the symbol only, twin of the pause control: the full
+     "Restaurant OS" pill would cover the Salao bracket from ~412 px up. */
+  .login-visual[data-auth-visual="brand-motion"] .login-brand {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--auth-line);
+    border-radius: 50%;
+    background: var(--auth-paper);
+  }
+  .login-visual[data-auth-visual="brand-motion"] .login-brand strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .login-visual-copy {
     max-width: 350px;
@@ -848,6 +810,10 @@ html.ros-auth-transition::view-transition-new(root) {
   .login-brand strong {
     font-size: 13px;
   }
+  .login-motion-poster,
+  .login-motion-video {
+    object-position: 50% calc(200px - 57.08vw);
+  }
   .login-visual-copy h2 {
     font-size: 24px;
   }
@@ -862,9 +828,16 @@ html.ros-auth-transition::view-transition-new(root) {
   }
 }
 @media (min-width: 821px) and (max-width: 1100px) {
-  .login-visual[data-auth-visual="cinematic-test"]
+  .login-visual[data-auth-visual="brand-motion"]
     :is(.login-motion-poster, .login-motion-video) {
-    object-position: 60% 55%;
+    object-position: 70% 55%;
+  }
+}
+/* Upright tablets keep the desktop layout with a narrow panel: centre the cluster. */
+@media (min-width: 821px) and (orientation: portrait) {
+  .login-visual[data-auth-visual="brand-motion"]
+    :is(.login-motion-poster, .login-motion-video) {
+    object-position: 50% 55%;
   }
 }
 @media (max-width: 820px) and (max-height: 700px) {
@@ -876,7 +849,7 @@ html.ros-auth-transition::view-transition-new(root) {
   }
   .login-motion-poster,
   .login-motion-video {
-    object-position: center 58%;
+    object-position: 50% calc(140px - 57.08vw);
   }
   .login-access {
     padding-top: 20px;
@@ -915,7 +888,6 @@ html.ros-auth-transition::view-transition-new(root) {
     grid-template-rows: minmax(0, 1fr);
   }
 }
-html[data-ros-power="lite"] .login-human-scene-image,
 html[data-ros-power="lite"] .login-step,
 html[data-ros-power="lite"] .login-visual-copy {
   animation: none;

@@ -32,6 +32,7 @@ test("installed video and poster bytes match their immutable cache versions", ()
 
 async function fixture({
   mobile = false,
+  lowBand = false,
   reduced = false,
   saveData = false,
   lite = false,
@@ -75,7 +76,11 @@ async function fixture({
   window.matchMedia = (query) => {
     if (!queries.has(query)) {
       const result = new window.EventTarget();
-      result.matches = query.includes("reduced-motion") ? reduced : mobile;
+      result.matches = query.includes("reduced-motion")
+        ? reduced
+        : query.includes("max-height")
+          ? lowBand
+          : mobile;
       queries.set(query, result);
     }
     return queries.get(query);
@@ -207,8 +212,19 @@ test("the poster and form precede video loading and mobile downloads one small s
       mobilePoster.getAttribute("srcset"),
       loginMotionAssets.mobile.poster,
     );
-    assert.equal(mobilePoster.getAttribute("width"), "720");
-    assert.equal(mobilePoster.getAttribute("height"), "480");
+    assert.equal(
+      mobilePoster.getAttribute("width"),
+      String(loginMotionAssets.mobile.width),
+    );
+    assert.equal(
+      mobilePoster.getAttribute("height"),
+      String(loginMotionAssets.mobile.height),
+    );
+    // The mobile band crops a 3:2 strip of the square master.
+    assert.equal(
+      loginMotionAssets.mobile.width * 2,
+      loginMotionAssets.mobile.height * 3,
+    );
     await f.idle();
     assert.equal(f.playCalls.length, 0);
     await f.poster();
@@ -225,11 +241,13 @@ test("the poster and form precede video loading and mobile downloads one small s
   }
 });
 
-test("reduced motion, Save-Data and the existing lite mode download no video", async () => {
+test("reduced motion, Save-Data, lite mode and the 140 px phone band download no video", async () => {
   for (const settings of [
     { reduced: true },
     { saveData: true },
     { lite: true },
+    // The 140 px phone band shows the still poster: pause would cover the art.
+    { mobile: true, lowBand: true },
   ]) {
     const f = await fixture(settings);
     try {
