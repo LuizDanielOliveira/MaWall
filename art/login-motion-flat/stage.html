@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palco do motion</title>
+<style>
+  :root {
+    --papel: #fbf9f5; --carvao: #211b1c; --terracota: #c33c18; --linha: rgba(33, 27, 28, .14);
+    --mesa: #e9e5dd; --texto: #211b1c; --suave: rgba(33, 27, 28, .62);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--mesa); color: var(--texto); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  body.capture { background: var(--papel); overflow: hidden; }
+  body.capture #stage { position: fixed; left: 0; top: 0; }
+  body.capture #stage svg { display: block; }
+  #ui { display: none; }
+  body.preview #ui { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; height: 100vh; padding: 16px; }
+  .viewport { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; }
+  .frame { position: relative; background: var(--papel); box-shadow: 0 1px 0 var(--linha), 0 0 0 1px var(--linha); overflow: hidden; }
+  .frame svg { display: block; width: 100%; height: 100%; }
+  .overlay { position: absolute; inset: 0; pointer-events: none; }
+  .overlay svg { width: 100%; height: 100%; }
+  /* simulação do login */
+  .login { position: relative; display: flex; background: #fff; box-shadow: 0 0 0 1px var(--linha); overflow: hidden; transform-origin: top left; }
+  .login .panel { position: relative; height: 100%; overflow: hidden; background: var(--papel); }
+  .login .panel .video { position: absolute; }
+  .login .panel .video svg { width: 100%; height: 100%; display: block; }
+  .login .brand { position: absolute; left: 40px; top: 36px; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; color: var(--carvao); }
+  .login .pause { position: absolute; right: 32px; top: 32px; width: 44px; height: 44px; border-radius: 22px; border: 1px solid rgba(33,27,28,.18); display: grid; place-items: center; background: rgba(251,249,245,.7); }
+  .login .copy { position: absolute; left: 40px; bottom: 44px; max-width: 440px; color: var(--carvao); }
+  .login .copy h1 { font-size: 34px; line-height: 1.12; margin: 0 0 12px; font-weight: 650; letter-spacing: -.01em; }
+  .login .copy p { margin: 0; font-size: 15.5px; line-height: 1.5; color: rgba(33,27,28,.72); }
+  .login .form { flex: 1; display: grid; place-items: center; }
+  .login .card { width: 340px; } .login .card div { height: 44px; border: 1px solid #e3ddd3; border-radius: 10px; margin: 14px 0; } .login .card .b { background: var(--terracota); border: 0; }
+  .login.mobile { flex-direction: column; }
+  /* painel lateral */
+  aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 0 0 6px; font-weight: 600; }
+  .box { background: var(--papel); border: 1px solid var(--linha); border-radius: 10px; padding: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button, select { font: inherit; color: inherit; background: #fff; border: 1px solid var(--linha); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  button.primary { background: var(--carvao); color: var(--papel); border-color: var(--carvao); min-width: 44px; }
+  input[type=range] { width: 100%; accent-color: var(--terracota); }
+  label.chk { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
+  .readout { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; }
+  .scene { color: var(--suave); }
+  .bottom { position: absolute; left: 0; right: 0; bottom: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; } td { padding: 2px 4px; border-top: 1px solid var(--linha); } td:last-child { color: var(--suave); text-align: right; word-break: break-all; }
+  .err { color: var(--terracota); font-size: 12px; white-space: pre-wrap; }
+  kbd { font: 11px Consolas, monospace; border: 1px solid var(--linha); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="ui">
+  <div class="viewport" id="viewport"></div>
+  <aside>
+    <div class="box">
+      <h2>Tempo</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button class="primary" id="play" title="Tocar/pausar (espaço)">▶</button>
+        <span class="readout" id="readout">q 0</span>
+      </div>
+      <input type="range" id="scrub" min="0" max="509" step="1" value="0">
+      <div class="scene" id="scene">—</div>
+      <div class="row" style="margin-top:8px">
+        <select id="speed"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option></select>
+        <button id="prev" title="Quadro anterior (←)">‹</button><button id="next" title="Próximo quadro (→)">›</button>
+      </div>
+      <div style="margin-top:8px;color:var(--suave);font-size:12px"><kbd>espaço</kbd> toca · <kbd>←</kbd><kbd>→</kbd> quadro (<kbd>shift</kbd> 10) · <kbd>Home</kbd><kbd>End</kbd></div>
+    </div>
+    <div class="box">
+      <h2>Vista</h2>
+      <select id="view" style="width:100%">
+        <option value="frame">Quadro 1440 × 1440</option>
+        <option value="login1440">Login 1440 × 900 (painel 66 %)</option>
+        <option value="login1920">Login 1920 × 1080</option>
+        <option value="login1024">Login 1024 × 768 (60 % 55 %)</option>
+        <option value="mobile">Celular 390 × 240 (recorte 720 × 480)</option>
+      </select>
+      <div style="margin-top:8px">
+        <label class="chk"><input type="checkbox" id="ovZones"> Zonas calmas (validate + style.js)</label>
+        <label class="chk"><input type="checkbox" id="ovBand"> Faixa sempre visível</label>
+        <label class="chk"><input type="checkbox" id="ovCrop"> Recortes do celular</label>
+        <label class="chk"><input type="checkbox" id="ovGrid"> Grade m = 48</label>
+      </div>
+    </div>
+    <div class="box">
+      <h2>Arte</h2>
+      <table id="art"></table>
+      <div class="err" id="errs"></div>
+    </div>
+  </aside>
+</div>
+<script type="module">
+import { createRenderer, FPS } from "./src/engine.js";
+import { buildFilm, SCENES as FILM_SCENES } from "./src/film.js";
+import { loadArt } from "./src/art-loader.js";
+import { MARK, PALETTE, CALM_ZONES, ALWAYS_VISIBLE, FRAME } from "./src/style.js";
+import { mobileBoxes, mobileView } from "./src/mobile-boxes.mjs";
+
+const params = new URLSearchParams(location.search);
+const CAPTURE = params.has("capture");
+const RES = Math.max(64, Math.min(4096, Number(params.get("res")) || 1440));
+const PLACEHOLDERS_ONLY = params.get("art") === "placeholders";
+document.body.classList.add(CAPTURE ? "capture" : "preview");
+
+// ---------- arte ----------
+let list = [];
+try { list = await (await fetch("./__art", { cache: "no-store" })).json(); } catch { list = []; }
+const art = await loadArt({ list, importer: (rel) => import(`./${rel}`), placeholdersOnly: PLACEHOLDERS_ONLY });
+const score = buildFilm({ art });
+const renderer = createRenderer(score, { size: RES });
+const FRAMES = renderer.frames;
+
+const stage = document.getElementById("stage");
+window.DURATION = score.duration;
+window.FPS = FPS;
+window.FRAMES = FRAMES;
+window.__artReport = { source: art.source, ...art.report };
+window.__artErrors = () => Object.fromEntries(score.errors);
+/** Monta o quadro do instante t (s) no palco. Puro: nada de relógio. */
+window.renderAt = (t, wrap = false) => {
+  stage.innerHTML = renderer.render(t, { wrap });
+  return renderer.frameAt(t, wrap);
+};
+window.svgAt = (t, wrap = false) => renderer.render(t, { wrap });
+
+if (CAPTURE) {
+  stage.style.width = stage.style.height = `${RES}px`;
+  window.renderAt(0);
+  window.__ready = true;
+} else {
+  initPreview();
+  window.__ready = true;
+}
+
+// ---------- prévia ----------
+function initPreview() {
+  const $ = (id) => document.getElementById(id);
+  const viewport = $("viewport");
+  const scrub = $("scrub");
+  scrub.max = String(FRAMES - 1);
+  let frame = Number((location.hash.match(/q=(\d+)/) || [])[1] || 0) % FRAMES;
+  let playing = false;
+  let last = 0;
+  let acc = frame;
+
+  const SCENES = FILM_SCENES;
+
+  // marca pequena para a simulação do login
+  const smallMark = `<svg viewBox="0 0 48 48" width="30" height="30">${["tl", "tr", "br", "bl"].map((k) => `<path d="${MARK.corners[k].d}" fill="${PALETTE.terracota}" opacity="${MARK.corners[k].opacity}"/>`).join("")}<circle cx="24" cy="24" r="5.5" fill="${PALETTE.terracota}"/><circle cx="24" cy="24" r="11.5" fill="none" stroke="${PALETTE.terracota}" stroke-width="1.5" opacity=".25"/></svg>`;
+
+  function overlaySvg() {
+    let s = "";
+    if ($("ovGrid").checked) {
+      for (let x = 760 - 48 * 9; x <= 760 + 48 * 10; x += 48) s += `<path d="M${x} 0V1440" stroke="#211b1c" stroke-opacity=".08"/>`;
+      for (let y = 650 - 48 * 7; y <= 650 + 48 * 8; y += 48) s += `<path d="M0 ${y}H1440" stroke="#211b1c" stroke-opacity=".08"/>`;
+    }
+    if ($("ovZones").checked) {
+      const z = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" fill-opacity=".07" stroke="${c}" stroke-opacity=".6" stroke-dasharray="10 8" stroke-width="2"/>`;
+      // zonas do validate.mjs (fração do master)
+      s += z(0, 0, 0.4 * 1440, 0.34 * 1440, "#c33c18") + z(0, 0.77 * 1440, 0.52 * 1440, 0.23 * 1440, "#c33c18") + z(0.86 * 1440, 0, 0.14 * 1440, 0.16 * 1440, "#c33c18");
+      for (const r of Object.values(CALM_ZONES)) s += z(r.x, r.y, r.w, r.h, "#933116");
+    }
+    if ($("ovBand").checked) s += `<rect x="${ALWAYS_VISIBLE.x}" y="${ALWAYS_VISIBLE.y}" width="${ALWAYS_VISIBLE.w}" height="${ALWAYS_VISIBLE.h}" fill="none" stroke="#46604a" stroke-opacity=".7" stroke-dasharray="4 10" stroke-width="2"/>`;
+    if ($("ovCrop").checked) {
+      // recorte do celular (style.js FRAME.mobile) e as caixas do HTML em três tamanhos reais
+      const c = FRAME.mobile.crop;
+      s += `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="none" stroke="#211b1c" stroke-opacity=".6" stroke-dasharray="14 6" stroke-width="2"/>`;
+      [[390, 200], [820, 240], [375, 140]].forEach(([W, H], i) => {
+        const b = mobileBoxes(W, H);
+        const col = ["#46604a", "#e9b23a", "#c33c18"][i];
+        for (const r of [b.visible, b.marca, b.pausar]) s += `<rect x="${r.x0}" y="${r.y0}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}" fill="none" stroke="${col}" stroke-opacity=".8" stroke-width="2"/>`;
+      });
+    }
+    return s ? `<svg viewBox="0 0 1440 1440" preserveAspectRatio="none">${s}</svg>` : "";
+  }
+
+  function layout() {
+    const view = $("view").value;
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    viewport.innerHTML = "";
+    if (view === "frame") {
+      const side = Math.max(200, Math.min(vw, vh));
+      viewport.innerHTML = `<div class="frame" style="width:${side}px;height:${side}px"><div id="video" style="width:100%;height:100%"></div><div class="overlay" id="ov"></div></div>`;
+      return;
+    }
+    if (view === "mobile") {
+      const W = 390, H = 200;
+      const scale = Math.min((vw - 20) / W, (vh - 20) / (H + 520), 2.2);
+      viewport.innerHTML = `<div style="width:${W * scale}px;height:${(H + 520) * scale}px"><div class="login mobile" style="width:${W}px;height:${H + 520}px;transform:scale(${scale})"><div class="panel" style="width:${W}px;height:${H}px;flex:none"><div class="video" id="video" style="left:0;top:0;width:${W}px;height:${H}px"></div><div class="brand" style="left:24px;top:24px;width:44px;height:44px;border-radius:50%;background:#fbf9f5;border:1px solid #d9d4d2;display:grid;place-items:center">${smallMark}</div><div class="pause" style="top:24px;right:24px"><svg width="14" height="14"><rect x="2" y="1" width="3.5" height="12" fill="#211b1c"/><rect x="8.5" y="1" width="3.5" height="12" fill="#211b1c"/></svg></div></div><div class="form"><div class="card" style="width:330px"><div></div><div></div><div class="b"></div></div></div></div></div>`;
+      return;
+    }
+    const [W, H, pos] = view === "login1920" ? [1920, 1080, [0.5, 0.55]] : view === "login1024" ? [1024, 768, [0.7, 0.55]] : [1440, 900, [0.5, 0.55]];
+    const panelW = Math.round(W * 0.66);
+    const side = Math.max(panelW, H);
+    const left = (panelW - side) * pos[0];
+    const top = (H - side) * pos[1];
+    const scale = Math.min(vw / W, vh / H);
+    viewport.innerHTML = `<div style="width:${W * scale}px;height:${H * scale}px"><div class="login" style="width:${W}px;height:${H}px;transform:scale(${scale})">
+      <div class="panel" style="width:${panelW}px"><div class="video" style="left:${left}px;top:${top}px;width:${side}px;height:${side}px"><div id="video" style="width:100%;height:100%"></div><div class="overlay" id="ov"></div></div>
+      <div class="brand">${smallMark}<span>Restaurant OS</span></div>
+      <div class="pause"><svg width="14" height="14"><rect x="2" y="1" width="3.5" height="12" fill="#211b1c"/><rect x="8.5" y="1" width="3.5" height="12" fill="#211b1c"/></svg></div>
+      <div class="copy"><h1>Pessoas no centro. Operação no mesmo ritmo.</h1><p>Recebe, conecta e cuida: salão, cozinha, entrega e caixa no mesmo sistema.</p></div></div>
+      <div class="form"><div class="card"><div></div><div></div><div class="b"></div></div></div></div></div>`;
+  }
+
+  function paint() {
+    const v = document.getElementById("video");
+    if (!v) return;
+    v.innerHTML = renderer.render(frame / FPS, { wrap: true });
+    const svg = v.firstElementChild;
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "100%");
+    if ($("view").value === "mobile") {
+      // a regra de enquadramento do celular (src/mobile-boxes.mjs), em 390 × 200
+      const mv = mobileView(390, 200);
+      svg.setAttribute("viewBox", `0 ${mv.top} 1440 ${mv.bottom - mv.top}`);
+      svg.setAttribute("preserveAspectRatio", "none");
+    }
+    const ov = document.getElementById("ov");
+    if (ov) ov.innerHTML = overlaySvg();
+    scrub.value = String(frame);
+    $("readout").textContent = `q ${frame} · ${(frame / FPS).toFixed(2).replace(".", ",")} s`;
+    $("scene").textContent = SCENES.filter(([q]) => q <= frame).pop()[1];
+    history.replaceState(null, "", `#q=${frame}`);
+    const lines = [...art.report.errors.map((e) => `${e.file}: ${e.error}`), ...art.report.warnings, ...[...score.errors].map(([k, e]) => `${k}: ${e}`)];
+    $("errs").textContent = lines.join("\n");
+  }
+
+  function tick(now) {
+    if (!playing) return;
+    const dt = last ? (now - last) / 1000 : 0;
+    last = now;
+    acc = (acc + dt * FPS * Number($("speed").value)) % FRAMES;
+    const nf = Math.floor(acc);
+    if (nf !== frame) { frame = nf; paint(); }
+    requestAnimationFrame(tick);
+  }
+  function setPlaying(p) {
+    playing = p;
+    $("play").textContent = p ? "❚❚" : "▶";
+    last = 0;
+    acc = frame;
+    if (p) requestAnimationFrame(tick);
+  }
+  const go = (f) => { frame = ((f % FRAMES) + FRAMES) % FRAMES; acc = frame; paint(); };
+
+  $("play").onclick = () => setPlaying(!playing);
+  $("prev").onclick = () => go(frame - 1);
+  $("next").onclick = () => go(frame + 1);
+  scrub.oninput = () => { setPlaying(false); go(Number(scrub.value)); };
+  for (const id of ["ovZones", "ovBand", "ovCrop", "ovGrid"]) $(id).onchange = paint;
+  $("view").onchange = () => { layout(); paint(); };
+  addEventListener("resize", () => { layout(); paint(); });
+  addEventListener("keydown", (e) => {
+    if (e.target.tagName === "SELECT") return;
+    if (e.code === "Space") { e.preventDefault(); setPlaying(!playing); }
+    else if (e.key === "ArrowLeft") { setPlaying(false); go(frame - (e.shiftKey ? 10 : 1)); }
+    else if (e.key === "ArrowRight") { setPlaying(false); go(frame + (e.shiftKey ? 10 : 1)); }
+    else if (e.key === "Home") { setPlaying(false); go(0); }
+    else if (e.key === "End") { setPlaying(false); go(FRAMES - 1); }
+  });
+
+  // vista e camadas de ajuda pela URL: ?view=login1440&ov=zones,band,crop,grid
+  const v0 = params.get("view");
+  if (v0 && [...$("view").options].some((o) => o.value === v0)) $("view").value = v0;
+  const ovMap = { zones: "ovZones", band: "ovBand", crop: "ovCrop", grid: "ovGrid" };
+  for (const k of (params.get("ov") || "").split(",")) if (ovMap[k]) $(ovMap[k]).checked = true;
+
+  // estado da arte
+  const rows = Object.entries(art.source).map(([id, src]) => `<tr><td>${id}</td><td>${src === "placeholder" ? "marcador" : src}</td></tr>`).join("");
+  $("art").innerHTML = rows;
+  layout();
+  paint();
+}
+</script>
+</body>
+</html>
