@@ -81,6 +81,41 @@ describe('relatorio de liberacoes do Mercado Pago: parser', () => {
     expect(payment.settlementDay).toBe('2026-09-21');
   });
 
+  it('DATE sem offset e lida no fuso do relatorio (-03:00), nunca no fuso do servidor', () => {
+    // O mesmo pagamento da linha acima, com a hora impressa sem `-03:00`. Na
+    // Railway (UTC) `new Date('2026-09-21T23:02:28')` seria 23:02 UTC — tres
+    // horas fora da janela — e o processo de teste pode ter qualquer TZ.
+    const naive = PAYMENT.replaceAll(
+      '2026-09-21T23:02:28.000-03:00',
+      '2026-09-21T23:02:28',
+    );
+    const report = parseReleasedMoneyCsv(csv([OPENING, naive, CLOSING]));
+    const payment = report.rows[1];
+    expect(payment.occurredAt?.toISOString()).toBe('2026-09-22T02:02:28.000Z');
+    expect(payment.approvedAt?.toISOString()).toBe('2026-09-22T02:02:28.000Z');
+    expect(payment.settlementDay).toBe('2026-09-21');
+    // So a data: meia-noite de Brasilia.
+    const dateOnly = PAYMENT.replace(
+      '2026-09-21T23:02:28.000-03:00',
+      '2026-09-21',
+    );
+    expect(
+      parseReleasedMoneyCsv(
+        csv([OPENING, dateOnly, CLOSING]),
+      ).rows[1].occurredAt?.toISOString(),
+    ).toBe('2026-09-21T03:00:00.000Z');
+    // Com offset impresso, o offset impresso vale (inclusive outro).
+    const utc = PAYMENT.replace(
+      '2026-09-21T23:02:28.000-03:00',
+      '2026-09-21T23:02:28.000Z',
+    );
+    expect(
+      parseReleasedMoneyCsv(
+        csv([OPENING, utc, CLOSING]),
+      ).rows[1].occurredAt?.toISOString(),
+    ).toBe('2026-09-21T23:02:28.000Z');
+  });
+
   it('linhas de saldo: sem SOURCE_ID e sem DESCRIPTION viram BALANCE_ROW, descricao `balance`, fora do razao', () => {
     const report = parseReleasedMoneyCsv(csv([OPENING, PAYMENT, CLOSING]));
     const [opening, , closing] = report.rows;

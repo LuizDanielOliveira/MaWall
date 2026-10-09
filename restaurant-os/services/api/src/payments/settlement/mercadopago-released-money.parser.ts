@@ -215,10 +215,27 @@ function textOrNull(value: string): string | null {
   return trimmed.length > 0 ? trimmed.slice(0, SETTLEMENT_MAX_TEXT_CELL) : null;
 }
 
+const LOCAL_DATE_TIME =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/u;
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
+/**
+ * Instante de uma celula de data. SEM offset impresso, a hora e lida no fuso
+ * do relatorio (Brasilia), nunca no fuso do SERVIDOR: `new Date('2026-09-21T23:02:28')`
+ * e hora local do processo, e na Railway (UTC) viraria 23:02 UTC — tres horas
+ * de diferenca na janela da conciliacao — enquanto `settlementDay` (o prefixo
+ * do texto) continuaria dizendo 21/09. So data, sem hora, vira meia-noite no
+ * mesmo fuso, pelo mesmo motivo.
+ */
 function parseInstant(value: string): Date | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  const parsed = new Date(trimmed);
+  const normalized = LOCAL_DATE_TIME.test(trimmed)
+    ? `${trimmed}${DEFAULT_UTC_OFFSET}`
+    : LOCAL_DATE.test(trimmed)
+      ? `${trimmed}T00:00:00.000${DEFAULT_UTC_OFFSET}`
+      : trimmed;
+  const parsed = new Date(normalized);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 

@@ -300,3 +300,97 @@ describe('PaymentSettlementService: o que a gravacao recusa vira resposta, nunca
     }
   });
 });
+
+describe('PaymentSettlementService.listDays: cobranca sem liberacao pela liberacao ESPERADA', () => {
+  type ChargeRow = {
+    id: string;
+    providerChargeId: string | null;
+    paidAt: Date | null;
+    settlementDate: Date | null;
+  };
+  type FindManyArgs = { where: Record<string, unknown> };
+
+  function fakeDays(charges: ChargeRow[], releasedSourceIds: string[] = []) {
+    const chargeFindMany = jest.fn<Promise<ChargeRow[]>, [FindManyArgs]>(() =>
+      Promise.resolve(charges),
+    );
+    const entryFindMany = jest
+      .fn<Promise<unknown[]>, [FindManyArgs]>()
+      // 1a chamada: linhas do razao no intervalo (nenhuma neste caso).
+      .mockResolvedValueOnce([])
+      // 2a chamada: quais candidatas ja tem linha `payment`.
+      .mockResolvedValueOnce(
+        releasedSourceIds.map((sourceId) => ({ sourceId })),
+      );
+    const prisma = {
+      paymentSettlementImport: {
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            {
+              id: 'import-1',
+              periodStart: new Date('2026-09-01T03:00:00.000Z'),
+              periodEnd: new Date('2026-09-30T23:00:00.000Z'),
+              importedAt: new Date('2026-10-01T12:00:00.000Z'),
+            },
+          ]),
+        ),
+      },
+      paymentSettlementEntry: { findMany: entryFindMany },
+      paymentCharge: { findMany: chargeFindMany },
+    };
+    return {
+      chargeFindMany,
+      service: new PaymentSettlementService(prisma as unknown as PrismaService),
+    };
+  }
+
+  it('consulta pela liberacao prevista (settlementDate) e, sem ela, pelo pagamento', async () => {
+    const { service, chargeFindMany } = fakeDays([]);
+    await service.listDays(USER, { from: '2026-09-01', to: '2026-09-30' });
+    expect(chargeFindMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      paidAt: { not: null },
+      OR: [
+        { settlementDate: expect.any(Object) as unknown },
+        { settlementDate: null, paidAt: expect.any(Object) as unknown },
+      ],
+    });
+  });
+
+  it('cartao pago em setembro com liberacao em outubro nao acusa setembro; liberacao prevista em setembro e ausente acusa o DIA previsto', async () => {
+    const { service } = fakeDays([
+      {
+        id: 'c-30d',
+        providerChargeId: 'cartao-30d',
+        paidAt: new Date('2026-09-10T15:00:00.000Z'),
+        settlementDate: new Date('2026-10-10T15:00:00.000Z'),
+      },
+      {
+        id: 'c-agosto',
+        providerChargeId: 'agosto',
+        paidAt: new Date('2026-08-21T15:00:00.000Z'),
+        settlementDate: new Date('2026-09-20T16:00:00.000Z'),
+      },
+      {
+        id: 'c-pix',
+        providerChargeId: 'pix-na-hora',
+        paidAt: new Date('2026-09-11T02:30:00.000Z'),
+        settlementDate: null,
+      },
+    ]);
+    const view = await service.listDays(USER, {
+      from: '2026-09-01',
+      to: '2026-09-30',
+    });
+    expect(
+      view.days.map(({ day, chargesWithoutRelease }) => ({
+        day,
+        chargesWithoutRelease,
+      })),
+    ).toEqual([
+      { day: '2026-09-10', chargesWithoutRelease: 1 },
+      { day: '2026-09-20', chargesWithoutRelease: 1 },
+    ]);
+  });
+});

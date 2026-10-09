@@ -953,6 +953,13 @@ Marcar apenas com evidência atual:
 
 Sem qualquer item, BKP-01 está preparado em código, mas não aprovado ao vivo.
 
+O passo a passo do dono para os itens "três execuções automáticas", "restore
+completo do schema atual", "RPO/RTO medidos" e o ensaio de rollback na Railway,
+com o schema 296 de produção (09/10/2026), está em
+[`blk-backup-001-fechamento.md`](blk-backup-001-fechamento.md). Lá também está
+por que `pnpm backup:check` precisa rodar de dentro da imagem (a estação sem
+AWS CLI falha com `STORAGE_LIST_FAILED`/`ENOENT`).
+
 ## Rollback do pacote
 
 Desabilitar o Cron sem apagar bucket, manifests ou ciphertext. Preservar a

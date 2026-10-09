@@ -10,11 +10,24 @@ const apiPort = Number(process.env.RESTORE_PROOF_API_PORT);
 const adminUrl = process.env.DATABASE_URL;
 const pgPort = Number(new URL(adminUrl).port);
 const diagnostic = false;
+// Servidor PostgreSQL COMPARTILHADO (estacao sem cluster proprio): o banco
+// descartavel pode carregar outro prefixo curto e o papel somente-leitura,
+// que e global ao servidor, pode ter nome proprio para ser apagado depois.
+// Os padroes continuam os de sempre; o marcador `_drill_` + 32 hex e o
+// loopback continuam obrigatorios.
+const databasePrefix =
+  process.env.RESTORE_PROOF_DATABASE_PREFIX ?? "mawall_test";
+const readonlyRole =
+  process.env.RESTORE_PROOF_READONLY_ROLE ?? "restore_app_readonly";
 if (
   !source ||
   !/^[a-f0-9]{40}$/.test(process.env.RESTORE_PROOF_SOURCE_SHA ?? "") ||
+  !/^[a-z][a-z0-9_]{0,15}$/.test(databasePrefix) ||
+  !/^[a-z][a-z0-9_]{0,40}$/.test(readonlyRole) ||
   new URL(adminUrl).hostname !== "127.0.0.1" ||
-  !/^\/mawall_test_drill_[a-f0-9]{32}$/.test(new URL(adminUrl).pathname) ||
+  new URL(adminUrl).pathname !==
+    `/${databasePrefix}_drill_${new URL(adminUrl).pathname.slice(-32)}` ||
+  !/^[a-f0-9]{32}$/.test(new URL(adminUrl).pathname.slice(-32)) ||
   !path.basename(privateCwd).startsWith("mawall-artifact-rollback-")
 )
   throw new Error("ISOLATED_ARTIFACT_TARGET_REFUSED");
@@ -337,17 +350,17 @@ async function get(label, pathname, expected, headers = {}) {
       pg = new Client({ connectionString: adminUrl });
       await pg.connect();
       await pg.query(
-        "DO $$ BEGIN CREATE ROLE restore_app_readonly LOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+        `DO $$ BEGIN CREATE ROLE ${readonlyRole} LOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
       );
       await pg.query(
-        `ALTER ROLE restore_app_readonly LOGIN PASSWORD '${readonlyPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION`,
+        `ALTER ROLE ${readonlyRole} LOGIN PASSWORD '${readonlyPassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION`,
       );
-      await pg.query("GRANT USAGE ON SCHEMA public TO restore_app_readonly");
+      await pg.query(`GRANT USAGE ON SCHEMA public TO ${readonlyRole}`);
       await pg.query(
-        "GRANT SELECT ON ALL TABLES IN SCHEMA public TO restore_app_readonly",
+        `GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${readonlyRole}`,
       );
       await pg.query(
-        "ALTER ROLE restore_app_readonly SET default_transaction_read_only = on",
+        `ALTER ROLE ${readonlyRole} SET default_transaction_read_only = on`,
       );
       const candidates = await pg.query(
         'SELECT s.slug,s."tenantId",s."branchId" FROM "BranchStorefrontSlug" s JOIN "Branch" b ON b.id=s."branchId" AND b."tenantId"=s."tenantId" WHERE s.status=\'ACTIVE\' AND b."publicOrderingEnabled"=true AND EXISTS (SELECT 1 FROM "Product" p WHERE p."tenantId"=s."tenantId" AND p."branchId"=s."branchId") ORDER BY s.slug LIMIT 1',
@@ -364,7 +377,7 @@ async function get(label, pathname, expected, headers = {}) {
       pg = null;
     }
     const localUrl = new URL(adminUrl);
-    localUrl.username = "restore_app_readonly";
+    localUrl.username = readonlyRole;
     localUrl.password = readonlyPassword;
     if (!diagnostic) {
       const readProbe = new Client({ connectionString: localUrl.toString() });
@@ -376,7 +389,7 @@ async function get(label, pathname, expected, headers = {}) {
           )
         ).rows[0];
         ensure(
-          privileges.role === "restore_app_readonly" &&
+          privileges.role === readonlyRole &&
             privileges.read_only === "on" &&
             !privileges.insert_payment &&
             !privileges.update_order,
