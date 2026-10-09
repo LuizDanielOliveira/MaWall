@@ -21,6 +21,7 @@ import {
   canCancel,
   isBadEnding,
   isTerminal,
+  nothingCharged,
   settlesActiveOrder,
   stepFromTracked,
 } from "../state/journey";
@@ -112,6 +113,30 @@ const COPY: Record<JourneyStep, { title: string; body: string }> = {
   EXPIRADO: { title: t.track.expiredTitle, body: t.track.expiredBody },
   CANCELADO: { title: t.track.cancelledTitle, body: t.track.cancelledBody },
 };
+
+/**
+ * O TITULO E O CORPO DE CADA DEGRAU — e o corpo do recusado e do expirado
+ * depende do DINHEIRO (N1 da revisao de pagamento da R5).
+ *
+ * `rejectedBody` e `expiredBody` comecam por "Nada foi cobrado", e isso so vale
+ * quando o acompanhamento prova que nada foi capturado (`nothingCharged`). O
+ * ticket pago que a loja recusa ou que expira ganha a devolucao, e ali o corpo
+ * aponta para o bloco de pagamento, que diz o trilho e o andamento — em vez de
+ * negar uma cobranca que o proprio bloco, logo abaixo, manda acompanhar.
+ */
+export function stepCopy(
+  step: JourneyStep,
+  paymentStatus: TrackedPaymentStatus | null,
+): { title: string; body: string } {
+  const copy = COPY[step];
+  if ((step !== "RECUSADO" && step !== "EXPIRADO") || nothingCharged(paymentStatus)) {
+    return copy;
+  }
+  return {
+    title: copy.title,
+    body: paymentStatus === "PENDING" ? to.tracking.endedUnsureBody : to.tracking.endedRefundBody,
+  };
+}
 
 /**
  * A TELA PODE PARAR DE PERGUNTAR?
@@ -706,7 +731,7 @@ export function DoneScreen({
     ? { title: to.tracking.refusedTitle, body: to.tracking.refusedBody(pixOnline) }
     : awaitingPayment && step === 'PENDING_REVIEW'
       ? awaitingPaymentCopy(onlineMethod, Boolean(charge))
-      : COPY[step];
+      : stepCopy(step, paymentStatus);
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
   const hasOnlinePayment = awaitingOnlinePayment || paymentStatus !== null;
   /** A frase do bloco de pagamento; `null` = quem entra ali é o código. */

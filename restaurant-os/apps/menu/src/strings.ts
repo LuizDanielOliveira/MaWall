@@ -645,6 +645,10 @@ export const t = {
     // caminho para reclamar continua no rodape (contato ou avaliacao).
     deliveredBody: "Bom apetite!",
     rejectedTitle: "A loja não pôde aceitar",
+    // "Nada foi cobrado" SO quando e verdade (N1 da revisao de pagamento da
+    // R5): este corpo e o do expirado valem quando o acompanhamento prova que
+    // nada foi capturado (`nothingCharged`). Com dinheiro no meio o corpo
+    // aponta para o bloco de pagamento (`stepCopy` no `DoneScreen`).
     rejectedBody: "Nada foi cobrado. Fale com o restaurante para entender.",
     // Cancelado depois do aceite. Nada de "nada foi cobrado" aqui: no
     // cancelamento pós-aceite o dinheiro pode já ter mudado de lugar, e a tela
@@ -656,7 +660,8 @@ export const t = {
     // (revisao de pagamento da R5, N1): o ticket com Pix NAO pago tambem expira
     // em 6 h, e a loja nunca o recebeu — "Sem resposta da loja" punha na conta
     // dela um silencio que nao era dela. E o texto que ja estava no ar, sem o
-    // "sem resposta". O desfecho fica no corpo, abaixo.
+    // "sem resposta". O desfecho fica no corpo, abaixo — e o corpo abaixo so
+    // vale sem cobranca capturada, como o `rejectedBody`.
     expiredTitle: "O pedido expirou",
     expiredBody: "Nada foi cobrado. Se ainda quiser, faça um novo pedido.",
     // Reabrir o link busca o pedido no servidor: existe um instante entre
