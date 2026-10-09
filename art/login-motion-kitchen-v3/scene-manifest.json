@@ -1,0 +1,113 @@
+{
+  "title": "Original Parisian kitchen III · ten seconds of quiet life",
+  "editable_project": "mawall-login-kitchen-v3-blender45.blend",
+  "resolution": [
+    2048,
+    2048
+  ],
+  "fps": 60,
+  "frames": 600,
+  "seconds": 10.0,
+  "endpoint": 601,
+  "loop_transform_error": 0.0,
+  "engine": "CYCLES",
+  "samples": 256,
+  "device": "OPTIX: NVIDIA GeForce RTX 3070 Ti",
+  "blender_version": "4.5.14 LTS",
+  "objects": 729,
+  "motion_rois": {
+    "steam": [
+      0.5275920534133911,
+      0.10718517541885376,
+      0.6299949979782105,
+      0.3817314600944519
+    ],
+    "flame": [
+      0.5257387661933899,
+      0.4288189911842346,
+      0.6364718174934387,
+      0.48862446308135987
+    ],
+    "curtain": [
+      0.7115809226036072,
+      0.05760388612747192,
+      0.8691324090957642,
+      0.43303776741027833
+    ]
+  },
+  "composition_rois": {
+    "plate": [
+      0.08606205403804779,
+      0.3775426697731018,
+      0.6742237257957459,
+      0.7997733551263809
+    ],
+    "pot": [
+      0.4845631968975067,
+      0.34015827894210815,
+      0.6760717678070068,
+      0.4861401963233948
+    ]
+  },
+  "steam_envelope": {
+    "min": [
+      0.033073876053094864,
+      1.3387480974197388,
+      2.365000009536743
+    ],
+    "max": [
+      0.5794089436531067,
+      1.7538589239120483,
+      4.1672210693359375
+    ],
+    "opening_ref": "POT_OPENING_REF"
+  },
+  "pot_opening": {
+    "center": [
+      0.3499999940395355,
+      1.5499999523162842,
+      2.3549997806549072
+    ],
+    "radius": 0.479,
+    "rim_z": 2.355
+  },
+  "curtain_anchor": {
+    "ref": "CURTAIN_ANCHOR_REF",
+    "center": [
+      1.6050000190734863,
+      2.7899999618530273,
+      4.440000057220459
+    ],
+    "pinned_vertices": 65
+  },
+  "food_provenance": {
+    "source_commit": "417c1cde7fb6f1c4821f209263aaf8fd671e8313",
+    "source_file": "art/login-motion-v3/scripts/food.py",
+    "reused_file": "scripts/mac_food.py",
+    "sha256": "5fa32e702122336d434dd63a70add843a6f0da26830dd2f6c1b5a00a1e0525f1",
+    "geometry_changed": true,
+    "finish": "V3 lower roasted slices, reduced garnish, relaxed edges shared by skin/pulp/seeds; static irregular sauce/oil; materials after the exact Mac builder."
+  },
+  "revision": 3,
+  "ambient_only": true,
+  "denoising": {
+    "algorithm": "OPENIMAGEDENOISE",
+    "quality": "HIGH",
+    "prefilter": "ACCURATE",
+    "gpu": true
+  },
+  "motion_roles": {
+    "STATIC": 701,
+    "STEAM": 14,
+    "FLAME": 12,
+    "CURTAIN": 1,
+    "FIRE_LIGHT": 1
+  },
+  "fixed_camera": true,
+  "no_text_or_logos": true,
+  "all_food_static": true,
+  "animation_rendered": true,
+  "preview": "preview.png",
+  "preview_render_seconds": 23.92,
+  "build_seconds": 38.195
+}

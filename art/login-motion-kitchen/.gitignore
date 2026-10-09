@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+# Reproducible local outputs; editable source and review receipts stay tracked.
+frames/
+encoded/
+
+# Heavy artefacts stay local (moved out of Git on 09/10/2026); README, scripts and manifest stay tracked.
+*.blend
+*.blend1
+review/
+preview.png
