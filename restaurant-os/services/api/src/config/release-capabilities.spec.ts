@@ -852,6 +852,46 @@ describe('release capabilities', () => {
     ).toMatchObject({ AI_MODE: 'off' });
   });
 
+  it('read-only com o Claude so sobrevive em producao com o aceite do dono', () => {
+    const claude = {
+      ...explicitOff,
+      NODE_ENV: 'production',
+      AI_MODE: 'read-only',
+      AI_PROVIDER: 'anthropic',
+    };
+    expect(resolveReleaseCapabilities(claude)).toMatchObject({
+      AI_MODE: 'off',
+    });
+    expect(
+      resolveReleaseCapabilities({
+        ...claude,
+        AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+      }),
+    ).toMatchObject({ AI_MODE: 'read-only' });
+    // O aceite e do Claude: nao abre a OpenAI.
+    expect(
+      resolveReleaseCapabilities({
+        ...claude,
+        AI_PROVIDER: 'openai',
+        AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+      }),
+    ).toMatchObject({ AI_MODE: 'off' });
+  });
+
+  it('shadow e autonomous seguem congelados mesmo com o Claude aceito', () => {
+    for (const mode of ['shadow', 'autonomous'] as const) {
+      expect(
+        resolveReleaseCapabilities({
+          ...explicitOff,
+          NODE_ENV: 'production',
+          AI_MODE: mode,
+          AI_PROVIDER: 'anthropic',
+          AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+        }),
+      ).toMatchObject({ AI_MODE: 'off' });
+    }
+  });
+
   it('shadow e autonomous continuam congelados em producao mesmo com provider real', () => {
     for (const mode of ['shadow', 'autonomous'] as const) {
       const values = {

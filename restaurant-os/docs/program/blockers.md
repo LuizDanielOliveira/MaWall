@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 759bd349547f29b2263960b11984acadf12c7c71
+baseline_sha: 8c218b08ceeb819928792621a6dfb2c7412650ad
 generated_at: 2026-10-09
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 1050
+source_snapshot_drift: 1051
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 1050 commits atrás de `759bd349`.
+> O snapshot está 1051 commits atrás de `8c218b08`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -758,15 +758,17 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Privacy/FinOps ·
   readiness `D2_DISCOVERED`
-- **Destrava:** `AI_PROVIDER=anthropic` em produção (hoje o preflight recusa
-  provedor de rede e `ANTHROPIC_API_KEY`); gates G5/G6.
+- **Destrava:** `AI_PRODUCTION_APPROVED_PROVIDER=anthropic` junto de
+  `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` e `AI_DAILY_COST_CAP_CENTS` no
+  serviço `intelligent-charm`; sem o aceite o preflight recusa com
+  `AI_CLAUDE_PRODUCTION_NOT_APPROVED`; gates G5/G6.
 - **Ação humana:** avisar os clientes da troca de suboperador com 15 dias
-  (cláusula 6, `docs/lgpd/suboperadores.md`), aprovar budget
-  (`AI_DAILY_COST_CAP_CENTS`) e modelos, colocar `ANTHROPIC_API_KEY` no secret
-  store da API e registrar a decisão de abrir a parede.
-- **Evidência que fecha:** `ai:claude:smoke` e `ai:claude:eval` verdes com a
-  chave de produção, custo/latência medidos e canary tenant-scoped
-  (`AI_LLM_ENABLED`) sob scope LIVE.
+  (cláusula 6, `docs/lgpd/suboperadores.md`); aplicar as variáveis acima no
+  `intelligent-charm`; ligar `AI_LLM_ENABLED` conta a conta (canary) e
+  acompanhar custo e latência.
+- **Evidência que fecha:** canary tenant-scoped com o Claude em produção sem
+  incidente, custo diário dentro do teto e latência do chat abaixo de 24 s,
+  medidos sob scope LIVE.
 - **Trabalho independente:** feito em 09/10/2026: adapter Claude (saída
   estruturada, ferramentas strict, thinking adaptativo, fallback de recusa),
   preços por modelo, flag neutra por tenant, teste ao vivo e eval com teto de
@@ -777,6 +779,10 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   18/18 (duas rodadas do dataset, zero falha de segurança, p95 4,9 s); custo R$
   0,27 e R$ 0,30. Falta abrir a parede de produção com aceite explícito e o
   aviso LGPD.
+- **Decisão 09/10:** o dono autorizou a produção depois do teste ao vivo verde;
+  o código passou a aceitar o Claude com o aceite explícito e o dono aplicou as
+  variáveis no `intelligent-charm` no mesmo dia. O blocker fica aberto até a
+  evidência do canary.
 
 ### `BLK-AI-RETIRE-001` · Retirada controlada da OpenAI
 

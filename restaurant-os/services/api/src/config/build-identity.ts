@@ -127,6 +127,7 @@ function readBuildInfoFile(path: string): {
  */
 export const CONFIG_FINGERPRINT_KEYS: readonly string[] = [
   'AI_DAILY_COST_CAP_CENTS',
+  'AI_PRODUCTION_APPROVED_PROVIDER',
   'AI_PROVIDER',
   'ALERTS_ENGINE_ENABLED',
   'ANTHROPIC_COMPLEX_MODEL',

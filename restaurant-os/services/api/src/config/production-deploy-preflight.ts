@@ -5,7 +5,10 @@ import {
   RedisConfigurationError,
   resolveRedisConnection,
 } from './redis-connection';
-import { releaseCapabilityIssues } from './release-capabilities';
+import {
+  productionApprovedAiProvider,
+  releaseCapabilityIssues,
+} from './release-capabilities';
 import { unclassifiedProviderCommandTypes } from '../integrations/provider-command-journal';
 import { configuredOrigins } from '../security/browser-origin-policy';
 import { isValidProductionTrustProxy } from './trust-proxy';
@@ -405,21 +408,38 @@ function checkPausedAutonomy(env: Env, issues: ProductionDeployIssue[]) {
 /**
  * Credencial ou ativacao de provider tambem e uma ativacao parcial: mesmo com
  * AI_MODE efetivamente off, deixa o processo pronto para enviar dados por uma
- * refatoracao que leia apenas o provider. O beta aceita somente o adapter
- * deterministico e nenhuma chave de rede.
+ * refatoracao que leia apenas o provider.
+ *
+ * O beta aceita um unico provedor de rede: o Claude, com o aceite explicito
+ * do dono (`AI_PROVIDER=anthropic` + `AI_PRODUCTION_APPROVED_PROVIDER=
+ * anthropic`, liberado em 09/10/2026 — BLK-AI-CLAUDE-001). Chave do Claude sem
+ * esse par e ativacao parcial. A OpenAI esta em retirada (BLK-AI-RETIRE-001):
+ * provider e chave dela continuam recusados, com ou sem aceite.
  */
 function checkConditionalExternalProviders(
   environment: Record<string, unknown>,
   issues: ProductionDeployIssue[],
 ) {
   const provider = text(environment.AI_PROVIDER);
-  if (provider && provider !== 'deterministic') {
+  const claudeApproved = productionApprovedAiProvider(environment);
+  if (provider === 'anthropic' && !claudeApproved) {
+    addIssue(issues, 'AI_CLAUDE_PRODUCTION_NOT_APPROVED', 'AI_PROVIDER');
+  } else if (
+    provider &&
+    provider !== 'deterministic' &&
+    provider !== 'anthropic'
+  ) {
     addIssue(issues, 'AI_EXTERNAL_PROVIDER_NOT_CERTIFIED', 'AI_PROVIDER');
   }
-  for (const name of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] as const) {
-    if (text(environment[name])) {
-      addIssue(issues, 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED', name);
-    }
+  if (text(environment.ANTHROPIC_API_KEY) && !claudeApproved) {
+    addIssue(issues, 'AI_CLAUDE_PRODUCTION_NOT_APPROVED', 'ANTHROPIC_API_KEY');
+  }
+  if (text(environment.OPENAI_API_KEY)) {
+    addIssue(
+      issues,
+      'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED',
+      'OPENAI_API_KEY',
+    );
   }
   if (environment.AI_ANTHROPIC_ROLLBACK_ENABLED === 'true') {
     addIssue(

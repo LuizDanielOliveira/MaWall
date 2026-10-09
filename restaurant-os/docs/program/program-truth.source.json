@@ -1699,15 +1699,15 @@
               ],
               [
                 "Destrava",
-                "`AI_PROVIDER=anthropic` em produção (hoje o preflight recusa provedor de rede e `ANTHROPIC_API_KEY`); gates G5/G6."
+                "`AI_PRODUCTION_APPROVED_PROVIDER=anthropic` junto de `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` e `AI_DAILY_COST_CAP_CENTS` no serviço `intelligent-charm`; sem o aceite o preflight recusa com `AI_CLAUDE_PRODUCTION_NOT_APPROVED`; gates G5/G6."
               ],
               [
                 "Ação humana",
-                "avisar os clientes da troca de suboperador com 15 dias (cláusula 6, `docs/lgpd/suboperadores.md`), aprovar budget (`AI_DAILY_COST_CAP_CENTS`) e modelos, colocar `ANTHROPIC_API_KEY` no secret store da API e registrar a decisão de abrir a parede."
+                "avisar os clientes da troca de suboperador com 15 dias (cláusula 6, `docs/lgpd/suboperadores.md`); aplicar as variáveis acima no `intelligent-charm`; ligar `AI_LLM_ENABLED` conta a conta (canary) e acompanhar custo e latência."
               ],
               [
                 "Evidência que fecha",
-                "`ai:claude:smoke` e `ai:claude:eval` verdes com a chave de produção, custo/latência medidos e canary tenant-scoped (`AI_LLM_ENABLED`) sob scope LIVE."
+                "canary tenant-scoped com o Claude em produção sem incidente, custo diário dentro do teto e latência do chat abaixo de 24 s, medidos sob scope LIVE."
               ],
               [
                 "Trabalho independente",
@@ -1716,6 +1716,10 @@
               [
                 "Observação 09/10",
                 "teste ao vivo com a chave do dono (Claude Opus 5.5): `ai:claude:smoke` 8/8 — briefing em 3,4 s, chat em 18,7 s nas duas rodadas com 6/6 claims verificadas, narração do dia sem nota extra — e `ai:claude:eval` 18/18 (duas rodadas do dataset, zero falha de segurança, p95 4,9 s); custo R$ 0,27 e R$ 0,30. Falta abrir a parede de produção com aceite explícito e o aviso LGPD."
+              ],
+              [
+                "Decisão 09/10",
+                "o dono autorizou a produção depois do teste ao vivo verde; o código passou a aceitar o Claude com o aceite explícito e o dono aplicou as variáveis no `intelligent-charm` no mesmo dia. O blocker fica aberto até a evidência do canary."
               ]
             ]
           },

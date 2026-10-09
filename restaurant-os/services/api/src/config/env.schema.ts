@@ -1261,11 +1261,17 @@ export const envSchema = z
 
     // CoreAI/Sinapse. O modo sem chave é explícito e determinístico. Selecionar
     // um provider de rede sem sua credencial faz o processo recusar o boot.
-    // O Claude (`anthropic`) é o provedor principal; a OpenAI está em retirada.
-    // Em produção o preflight ainda recusa qualquer provedor de rede.
+    // O Claude (`anthropic`) é o provedor principal; a OpenAI está em retirada
+    // e o preflight de produção a recusa.
     AI_PROVIDER: z
       .enum(['deterministic', 'openai', 'anthropic'])
       .default('deterministic'),
+    // Aceite explícito, em produção, do provedor que recebe os dados
+    // minimizados (suboperador LGPD). `none` mantém a parede de produção:
+    // AI_MODE efetivo off com qualquer provedor de rede.
+    AI_PRODUCTION_APPROVED_PROVIDER: z
+      .enum(['none', 'anthropic'])
+      .default('none'),
     OPENAI_API_KEY: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.string().min(20).optional(),
