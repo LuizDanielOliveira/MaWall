@@ -86,7 +86,12 @@ export type ChargeWithoutRelease = {
   rail: string;
   status: string;
   paidAt: string | null;
-  /** Dia (no fuso do relatorio) em que a cobranca foi paga. */
+  /**
+   * Quando o razao espera a liberacao: `settlementDate` (o
+   * `money_release_date` do provedor) ou, sem ele, o proprio pagamento.
+   */
+  expectedReleaseAt: string | null;
+  /** Dia (no fuso do relatorio) em que o dinheiro devia ter sido liberado. */
   day: string | null;
 };
 
@@ -396,12 +401,32 @@ function matchRow(
 }
 
 /**
+ * QUANDO O DINHEIRO DEVIA APARECER NO RELATORIO DE LIBERACOES.
+ *
+ * O relatorio lista LIBERACOES, nao pagamentos. Cartao com prazo de
+ * recebimento (14 ou 30 dias, conforme a conta) e pago hoje e liberado
+ * depois: o `money_release_date` que o provedor devolve na consulta fica em
+ * `PaymentCharge.settlementDate`. Ate 09/10/2026 o casador usava `paidAt`, e
+ * toda cobranca de cartao paga dentro da janela e liberada depois dela virava
+ * "cobranca sem liberacao" (vermelho) num relatorio perfeitamente correto —
+ * so a conta com recebimento na hora (o caso da transcricao de setembro)
+ * escapava. Sem `settlementDate` (o provedor nao informou), vale o pagamento,
+ * que e o comportamento anterior.
+ */
+export function expectedReleaseAt(
+  charge: Pick<SettlementChargeSnapshot, 'paidAt' | 'settlementDate'>,
+): Date | null {
+  return charge.settlementDate ?? charge.paidAt;
+}
+
+/**
  * COBRANCA SEM LIBERACAO: o razao diz que entrou, o relatorio nao mostra.
  *
  * So dentro da janela — antes do primeiro instante do relatorio ou depois do
  * ultimo dia coberto, a ausencia nao prova nada (o dinheiro pode liberar
  * amanha). A janela vem do servico, que fecha o ultimo dia no offset do
- * relatorio e nao no UTC do servidor.
+ * relatorio e nao no UTC do servidor. O instante comparado com a janela e a
+ * LIBERACAO esperada (`expectedReleaseAt`), nao o pagamento.
  */
 export function findChargesWithoutRelease(
   charges: readonly SettlementChargeSnapshot[],
@@ -416,8 +441,10 @@ export function findChargesWithoutRelease(
     if (!RELEASABLE_CHARGE_STATUSES.has(charge.status)) continue;
     if (charge.status === 'CHARGED_BACK') continue;
     if (!charge.paidAt) continue;
-    const paid = charge.paidAt.getTime();
-    if (paid < start || paid > end) continue;
+    const expected = expectedReleaseAt(charge);
+    if (!expected) continue;
+    const releaseAt = expected.getTime();
+    if (releaseAt < start || releaseAt > end) continue;
     if (
       charge.providerChargeId &&
       releasedSourceIds.has(charge.providerChargeId)
@@ -431,7 +458,8 @@ export function findChargesWithoutRelease(
       rail: charge.rail,
       status: charge.status,
       paidAt: charge.paidAt.toISOString(),
-      day: dayInOffset(charge.paidAt, options.utcOffset),
+      expectedReleaseAt: expected.toISOString(),
+      day: dayInOffset(expected, options.utcOffset),
     });
   }
   return result.sort((a, b) => (a.paidAt ?? '').localeCompare(b.paidAt ?? ''));

@@ -21,6 +21,7 @@ import {
 } from './mercadopago-released-money.parser';
 import {
   dayInOffset,
+  expectedReleaseAt,
   matchSettlementRows,
   SETTLEMENT_MATCH_STATUSES,
   type ChargeWithoutRelease,
@@ -499,8 +500,14 @@ export class PaymentSettlementService {
         provider: SETTLEMENT_PROVIDER,
         OR: [
           { providerChargeId: { in: sourceIds } },
+          // Pagas na janela E com liberacao prevista na janela (pagas antes,
+          // liberadas agora): o casador decide pela liberacao esperada
+          // (`expectedReleaseAt`), mas so enxerga o que foi lido aqui.
           ...(windowStart && windowEnd
-            ? [{ paidAt: { gte: windowStart, lte: windowEnd } }]
+            ? [
+                { paidAt: { gte: windowStart, lte: windowEnd } },
+                { settlementDate: { gte: windowStart, lte: windowEnd } },
+              ]
             : []),
         ],
       },
@@ -925,15 +932,29 @@ export class PaymentSettlementService {
       }
     }
 
+    // A cobranca entra no dia em que o dinheiro DEVIA ser liberado
+    // (`settlementDate`, o `money_release_date` do provedor), e so cai no
+    // `paidAt` quando o provedor nao informou — o mesmo criterio do casador
+    // (`expectedReleaseAt`). Cartao pago hoje com recebimento em 30 dias nao e
+    // "cobranca sem liberacao" no relatorio de hoje.
     const charges = await this.prisma.paymentCharge.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
         provider: SETTLEMENT_PROVIDER,
         status: { in: ['PAID', 'SETTLED', 'DISPUTED'] },
-        paidAt: { gte: rangeStart, lte: rangeEnd },
+        paidAt: { not: null },
+        OR: [
+          { settlementDate: { gte: rangeStart, lte: rangeEnd } },
+          { settlementDate: null, paidAt: { gte: rangeStart, lte: rangeEnd } },
+        ],
       },
-      select: { id: true, providerChargeId: true, paidAt: true },
+      select: {
+        id: true,
+        providerChargeId: true,
+        paidAt: true,
+        settlementDate: true,
+      },
     });
     const covered = (instant: Date) =>
       imports.some(
@@ -944,12 +965,15 @@ export class PaymentSettlementService {
           instant.getTime() <=
             endOfDay(dayInOffset(record.periodEnd, offset), offset).getTime(),
       );
-    const candidates = charges.filter(
-      (charge) =>
+    const candidates = charges.filter((charge) => {
+      const expected = expectedReleaseAt(charge);
+      return (
         charge.paidAt !== null &&
+        expected !== null &&
         charge.providerChargeId !== null &&
-        covered(charge.paidAt),
-    );
+        covered(expected)
+      );
+    });
     if (candidates.length > 0) {
       const released = await this.prisma.paymentSettlementEntry.findMany({
         where: {
@@ -966,7 +990,7 @@ export class PaymentSettlementService {
       for (const charge of candidates) {
         if (releasedIds.has(charge.providerChargeId)) continue;
         dayOf(
-          dayInOffset(charge.paidAt as Date, offset),
+          dayInOffset(expectedReleaseAt(charge) as Date, offset),
         ).chargesWithoutRelease += 1;
       }
     }

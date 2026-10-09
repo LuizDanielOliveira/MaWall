@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parseReleasedMoneyCsv } from './mercadopago-released-money.parser';
 import {
   dayInOffset,
+  expectedReleaseAt,
   matchSettlementRows,
   type SettlementChargeSnapshot,
   type SettlementRefundSnapshot,
@@ -451,6 +452,62 @@ describe('casador do relatorio de liberacoes', () => {
       matched: 1,
       chargesWithoutRelease: 0,
     });
+  });
+
+  it('cartao pago na janela com liberacao prevista DEPOIS dela (money_release_date) nao e cobranca sem liberacao', () => {
+    // Conta com recebimento em 30 dias: paga em 10/09, libera em 10/10. O
+    // relatorio de setembro esta certo em nao mostra-la.
+    const parsed = report([OPENING, paymentLine('1'), CLOSING]);
+    const charges = [
+      charge({ providerChargeId: '1' }),
+      charge({
+        providerChargeId: 'cartao-30d',
+        paidAt: new Date('2026-09-10T15:00:00.000Z'),
+        settlementDate: new Date('2026-10-10T15:00:00.000Z'),
+      }),
+    ];
+    const { summary } = matchSettlementRows(parsed, charges, [], window);
+    expect(summary.chargesWithoutRelease).toEqual([]);
+    expect(
+      summary.days.reduce((total, day) => total + day.chargesWithoutRelease, 0),
+    ).toBe(0);
+  });
+
+  it('cobranca paga ANTES da janela com liberacao prevista DENTRO dela e ausente = sem liberacao no dia previsto', () => {
+    const parsed = report([OPENING, paymentLine('1'), CLOSING]);
+    const charges = [
+      charge({ providerChargeId: '1' }),
+      // Paga em agosto; o provedor disse que libera 20/09 13:00 (-03:00).
+      charge({
+        providerChargeId: 'agosto',
+        paidAt: new Date('2026-08-21T15:00:00.000Z'),
+        settlementDate: new Date('2026-09-20T16:00:00.000Z'),
+      }),
+    ];
+    const { summary } = matchSettlementRows(parsed, charges, [], window);
+    expect(summary.chargesWithoutRelease).toEqual([
+      expect.objectContaining({
+        providerChargeId: 'agosto',
+        paidAt: '2026-08-21T15:00:00.000Z',
+        expectedReleaseAt: '2026-09-20T16:00:00.000Z',
+        day: '2026-09-20',
+      }),
+    ]);
+    expect(summary.days.find((day) => day.day === '2026-09-20')).toMatchObject({
+      chargesWithoutRelease: 1,
+    });
+  });
+
+  it('sem money_release_date a liberacao esperada e o pagamento (comportamento anterior)', () => {
+    const paidAt = new Date('2026-09-11T02:30:00.000Z');
+    expect(expectedReleaseAt({ paidAt, settlementDate: null })).toBe(paidAt);
+    const release = new Date('2026-10-11T02:30:00.000Z');
+    expect(expectedReleaseAt({ paidAt, settlementDate: release })).toBe(
+      release,
+    );
+    expect(expectedReleaseAt({ paidAt: null, settlementDate: null })).toBe(
+      null,
+    );
   });
 
   it('sem janela nao ha cobranca sem liberacao: a ausencia nao prova nada', () => {
