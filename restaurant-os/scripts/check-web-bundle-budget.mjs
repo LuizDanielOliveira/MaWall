@@ -96,6 +96,12 @@ const SECTION_LOCALE_PART = Object.freeze({
   inventory: "inventory",
   onboarding: "onboarding",
   settings: "settings",
+  // `tableOperation` (09/10/2026) e o texto do modal da mesa: chega com
+  // `loadTableOperation`, que o salao e as mesas aquecem no primeiro gesto de
+  // ponteiro — nao com o chunk da secao. Cobrar a parte das duas rotas e a
+  // conta conservadora: o modelo nunca mede menos do que elas baixam.
+  floor: "tableOperation",
+  tables: "tableOperation",
 });
 /**
  * O QUE SO EXISTE SOB DEMANDA NUNCA ENTRA NO FECHO DA SECAO (28/09/2026).

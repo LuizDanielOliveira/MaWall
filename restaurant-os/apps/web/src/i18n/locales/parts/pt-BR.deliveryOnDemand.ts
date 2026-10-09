@@ -12,6 +12,10 @@
  *
  * O cadastro do entregador tambem espera esta parte: messages, privacy e
  * form, exceto os tres rotulos de veiculo usados pelo cartao da corrida.
+ * Desde 09/10/2026 tambem o resto do painel da equipe (`CourierOperationsModal`):
+ * titulo e abas, `team` (menos `available`, que a doca desenha), `summary` e a
+ * regua de `pay` (menos `missing`, `fixAction` e `reasons`, lidos pela doca,
+ * pelo cartao do link e pela linha do repasse).
  * Cada superficie tem seu chunk, e o texto chega com ele
  * (`withLocalePart("deliveryOnDemand")` nas fronteiras de
  * RoutesDeliveries.tsx). A rota `/app/delivery` esta a centesimos do teto de
@@ -63,6 +67,22 @@ const ptBRDeliveryOnDemand = {
         returnPending: "Pendente",
       },
       pay: {
+        legend: "Como este entregador ganha",
+        model: "Forma de pagamento",
+        models: {
+          unset: "Ainda não definido",
+          fixed: "Valor fixo por entrega",
+          perKm: "Por quilômetro rodado",
+          perZone: "Por faixa de distância",
+          percent: "Percentual da taxa",
+        },
+        fixed: "Valor por entrega",
+        perKm: "Valor por km rodado, ida e volta",
+        percent: "Percentual da taxa cobrada do cliente (%)",
+        zone: "Faixa {{numero}}",
+        /* Valor que NAO e o total do periodo: parte das entregas ficou sem
+           calculo, e o rotulo diz isso ao lado do numero. */
+        partial: "Parcial",
         percentEmpty: "Informe o percentual da taxa de entrega.",
         percentFormat: "Use apenas números no percentual (ex.: 12,5).",
         percentRange: "O percentual precisa ficar entre 0 e 100.",
@@ -101,6 +121,83 @@ const ptBRDeliveryOnDemand = {
       privacy: {
         title: "Direitos do titular",
         body: "O entregador não tem login aqui, então o pedido dele é exercido pelo restaurante — e por isso as duas ações pedem o motivo por escrito.",
+      },
+      // O painel da equipe e o resumo do periodo (09/10/2026): so
+      // CourierOperationsModal os le, e o modal chega com esta parte.
+      description: "Operação de última milha",
+      title: "Entregadores",
+      closeAria: "Fechar",
+      tabsAria: "Seções de entregadores",
+      tabTeam: "Equipe e cadastro",
+      tabSummary: "Resumo por período",
+      team: {
+        title: "Equipe cadastrada",
+        people_one: "{{count}} pessoa",
+        people_other: "{{count}} pessoas",
+        loading: "Carregando equipe...",
+        loadError: "Não foi possível carregar a equipe de entregadores.",
+        countUnknown: "Equipe não carregada",
+        noContact: "Sem placa/telefone",
+        activeCount_one: "{{count}} ativa",
+        activeCount_other: "{{count}} ativas",
+        inactive: "Cadastro inativo",
+        onRoute: "Em rota",
+        offline: "Offline",
+        edit: "Editar",
+        goOffline: "Ficar offline",
+        goAvailable: "Ficar disponível",
+        deactivate: "Inativar",
+        activate: "Ativar",
+      },
+      summary: {
+        period: "Período",
+        today: "Hoje (00h até agora)",
+        closed: "fechado",
+        open: "aberto",
+        loadingPeriod: "Carregando período...",
+        periodUnavailable: "Período indisponível",
+        loadError: "Não foi possível carregar o resumo do período.",
+        insightKicker: "Sinapse · decisão explicável",
+        kpiCouriers: "Motoboys operando",
+        kpiDelivered: "Entregas concluídas",
+        kpiGross: "Vendas entregues",
+        kpiReceived: "Recebido no caixa",
+        kpiFees: "Taxas de entrega",
+        kpiKmOut: "KM de ida",
+        kpiKmReturn: "KM de retorno",
+        kpiKmTotal: "KM total",
+        kpiAwaitingReturn: "Retornos pendentes",
+        kpiReconciliation: "Diferença a conciliar",
+        colCourier: "Entregador",
+        colDeliveries: "Entregas",
+        colSales: "Vendas",
+        colReceived: "Recebido",
+        colRoundTrip: "Ida + volta",
+        colAvgTime: "Tempo médio",
+        colOnTime: "No prazo",
+        colPay: "A pagar",
+        /*
+         * O TOTAL SOZINHO PARECERIA FECHADO.
+         *
+         * `pendentes` conta as entregas que ficaram SEM valor — regua do
+         * entregador nao definida, rota ainda nao medida — e os motivos vem do
+         * servidor, em portugues, no `title`. Esconder isso faria o dono pagar
+         * por um numero incompleto achando que era o total.
+         */
+        payCounted_one: "{{count}} entrega contada",
+        payCounted_other: "{{count}} entregas contadas",
+        payPending_one: "{{count}} entrega sem valor",
+        payPending_other: "{{count}} entregas sem valor",
+        colPending: "Pendências",
+        dispatches_one: "{{count}} saída",
+        dispatches_other: "{{count}} saídas",
+        feesSuffix: "{{value}} taxas",
+        differenceSuffix: "{{value}} diferença",
+        kmBreakdown: "{{out}} ida · {{ret}} volta",
+        lates_one: "{{count}} atraso",
+        lates_other: "{{count}} atrasos",
+        pendingBreakdown: "{{settlement}} baixa · {{returns}} retorno",
+        pendingMoney: "{{amount}} na rua",
       },
     },
     simulation: {
