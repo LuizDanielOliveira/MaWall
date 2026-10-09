@@ -160,13 +160,14 @@ aceitar e validar o schema v2 no mesmo commit.
 O inventário versionado (`docs/releases/rel-00-railway-inventory-2026-08-20.json`;
 o nome do arquivo é fixo) foi capturado em 23/09 no SHA `6d720b20`, com 9
 findings; a leitura de 26/09 (11 findings) ficou só como evidência. Em 09/10
-o preflight e o verify do candidato `c57769e2` param na fase
-`versioned-candidate-manifest` com 18 problemas, todos resolvidos só por
+o preflight e o verify do candidato (`c57769e2` e, depois do registro das
+exceções da Loja App v5, `1c68e107`) param na fase
+`versioned-candidate-manifest` com os mesmos 18 problemas, resolvidos só por
 uma captura nova: inventário vencido (24 h); `railway.json` de sete serviços
 mudou desde a captura; e, nos cinco serviços de backend, o catálogo de
 variáveis ganhou `PUBLIC_CUSTOMER_LOGIN`, `PUBLIC_CUSTOMER_PASSWORD_LOGIN` e
 `PUBLIC_TABLE` (Loja App v5), que o inventário antigo não lista
-(`docs/releases/evidence/release-preflight-c57769e2-2026-10-09.json`).
+(`docs/releases/evidence/release-preflight-verify-2026-10-09.md`).
 
 Pré-condições: Railway CLI autenticada (`railway whoami`), checkout limpo no
 SHA da release, Node 22.23.3 e pnpm 11.26.0. Nunca rode

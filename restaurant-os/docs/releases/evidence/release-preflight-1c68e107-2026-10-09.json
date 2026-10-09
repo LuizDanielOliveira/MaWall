@@ -3,7 +3,7 @@
   "gate": "REL-00-preflight",
   "releaseId": null,
   "candidate": {
-    "sha": "c57769e2df0ea6957a655d0c3778fbad0e73932b",
+    "sha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
     "branch": "worktree-agent-ad11f7a0e8db940df",
     "migrationPolicyBaseSha": null,
     "schema": null,
@@ -11,8 +11,8 @@
   },
   "validationScope": "LOCAL_PRECONDITIONS",
   "promotion": null,
-  "startedAt": "2026-10-09T23:21:05.149Z",
-  "finishedAt": "2026-10-09T23:21:06.052Z",
+  "startedAt": "2026-10-09T23:41:28.358Z",
+  "finishedAt": "2026-10-09T23:41:29.683Z",
   "result": "NO_GO",
   "failedPhase": "versioned-candidate-manifest",
   "runner": {
@@ -30,21 +30,21 @@
   "phases": [
     {
       "name": "candidate-identity",
-      "candidateSha": "c57769e2df0ea6957a655d0c3778fbad0e73932b",
-      "startedAt": "2026-10-09T23:21:05.198Z",
-      "finishedAt": "2026-10-09T23:21:05.209Z",
+      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
+      "startedAt": "2026-10-09T23:41:28.394Z",
+      "finishedAt": "2026-10-09T23:41:28.406Z",
       "status": "PASS",
       "failure": null,
       "summary": {
-        "sha": "c57769e2df0ea6957a655d0c3778fbad0e73932b",
+        "sha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
         "branch": "worktree-agent-ad11f7a0e8db940df"
       }
     },
     {
       "name": "exact-toolchain",
-      "candidateSha": "c57769e2df0ea6957a655d0c3778fbad0e73932b",
-      "startedAt": "2026-10-09T23:21:05.209Z",
-      "finishedAt": "2026-10-09T23:21:05.816Z",
+      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
+      "startedAt": "2026-10-09T23:41:28.406Z",
+      "finishedAt": "2026-10-09T23:41:29.375Z",
       "status": "PASS",
       "failure": null,
       "summary": {
@@ -60,9 +60,9 @@
     },
     {
       "name": "clean-worktree",
-      "candidateSha": "c57769e2df0ea6957a655d0c3778fbad0e73932b",
-      "startedAt": "2026-10-09T23:21:05.816Z",
-      "finishedAt": "2026-10-09T23:21:05.864Z",
+      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
+      "startedAt": "2026-10-09T23:41:29.375Z",
+      "finishedAt": "2026-10-09T23:41:29.422Z",
       "status": "PASS",
       "failure": null,
       "summary": {
@@ -72,9 +72,9 @@
     },
     {
       "name": "versioned-candidate-manifest",
-      "candidateSha": "c57769e2df0ea6957a655d0c3778fbad0e73932b",
-      "startedAt": "2026-10-09T23:21:05.864Z",
-      "finishedAt": "2026-10-09T23:21:06.052Z",
+      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
+      "startedAt": "2026-10-09T23:41:29.422Z",
+      "finishedAt": "2026-10-09T23:41:29.683Z",
       "status": "FAIL",
       "failure": "inventario Railway capturedAt esta stale; candidate: services.api.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.kafka-consumer.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.menu.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.web.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.worker.manifest.repositorySha256 diverge do manifesto no candidateSha; can",
       "summary": null
