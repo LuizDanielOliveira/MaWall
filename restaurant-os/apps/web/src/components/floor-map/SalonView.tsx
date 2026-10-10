@@ -462,7 +462,7 @@ export function SalonView({
   const aiReleasePolicy = releaseCapabilityQueryPolicy(
     effectiveFlags,
     "AI_MODE",
-    ["read-only", "autonomous"],
+    ["read-only", "confirm", "autonomous"],
   );
   const canUseAi = can("report.view") && aiReleasePolicy === "mount";
   const briefingQuery = useQuery({

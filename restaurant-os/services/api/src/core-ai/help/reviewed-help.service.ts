@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { HelpPage, HelpProcedure } from '@restaurant-os/help-catalog';
 import { FeatureFlagsService } from '../../feature-flags/feature-flags.service';
+import { buildSystemGuide } from './system-guide';
 
 export type ReviewedHelpStep = Readonly<{
   ref: string;
@@ -41,6 +42,19 @@ export class ReviewedHelpService {
       permissions: input.permissions,
       releaseSha: HELP_CATALOG.releaseSha,
       pages: HELP_CATALOG.pages,
+    });
+  }
+
+  /** O mapa estrutural das telas; nao depende de conteudo revisado. */
+  async systemGuide(input: {
+    query: string;
+    permissions: readonly string[];
+  }): Promise<ReturnType<typeof buildSystemGuide>> {
+    const { HELP_CATALOG } = await import('@restaurant-os/help-catalog');
+    return buildSystemGuide({
+      pages: HELP_CATALOG.pages,
+      permissions: input.permissions,
+      query: input.query,
     });
   }
 }

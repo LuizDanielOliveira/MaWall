@@ -48,6 +48,7 @@
     ],
     "branchRequired": [
       "AiActionExecution",
+      "AiChatAction",
       "AiChatConversation",
       "AiChatConversationShare",
       "AiChatMessage",
@@ -1358,6 +1359,50 @@
       "constraint": "AiChatConversation_branch_scope_fkey"
     },
     {
+      "model": "AiChatAction",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "AiChatAction_branch_scope_fkey"
+    },
+    {
+      "model": "AiChatAction",
+      "field": "conversation",
+      "target": "AiChatConversation",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "conversationId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "AiChatAction_conversation_scope_fkey"
+    },
+    {
+      "model": "AiChatAction",
+      "field": "createdBy",
+      "target": "User",
+      "fields": [
+        "tenantId",
+        "createdByUserId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "AiChatAction_created_by_scope_fkey"
+    },
+    {
       "model": "AiChatMessage",
       "field": "conversation",
       "target": "AiChatConversation",
@@ -1765,6 +1810,9 @@
     "AiChatConversation_created_by_scope_fkey",
     "AiChatConversation_permission_footprint_check",
     "AiChatMessage_branch_scope_fkey",
+    "AiChatAction_branch_scope_fkey",
+    "AiChatAction_conversation_scope_fkey",
+    "AiChatAction_created_by_scope_fkey",
     "AiChatMessage_conversation_scope_fkey",
     "AiChatMessage_created_by_scope_fkey",
     "AiChatMessage_reply_scope_fkey",

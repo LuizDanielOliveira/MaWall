@@ -102,7 +102,7 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     ...Object.fromEntries(
       booleanReleaseKeys.map((key) => [key, releaseSource[key] === true]),
     ),
-    AI_MODE: ["shadow", "read-only", "autonomous"].includes(
+    AI_MODE: ["shadow", "read-only", "confirm", "autonomous"].includes(
       releaseSource.AI_MODE,
     )
       ? releaseSource.AI_MODE

@@ -60,6 +60,14 @@ jurídica e está no [README](./README.md#o-que-ainda-fica-em-aberto-e-não-trav
    serviço `intelligent-charm`. Cada conta ainda liga a IA em Recursos. O
    aviso de 15 dias da cláusula 6 é do dono; confira as variáveis no próximo
    inventário.
+   **Disponível desde 10/10/2026, desligado até o dono trocar**: com
+   `AI_MODE=confirm` a Sinapse também PREPARA ações (prato novo com ficha
+   técnica, preço, configuração) que só acontecem quando a pessoa confirma.
+   Não muda o que vai ao Claude: os mesmos dados do cardápio, estoque e
+   configuração que ela já lia. A mudança é feita pelos serviços das telas,
+   com a permissão de quem confirmou, e fica na auditoria
+   (`ai.chat_action.executed`). Detalhes em
+   [ai-confirm-mode-2026-10-10.md](../releases/ai-confirm-mode-2026-10-10.md).
 
 Cada confirmação leva a data em que foi lida; relato do dono é relato, leitura
 do painel é leitura. Registro da noite de 25/09:

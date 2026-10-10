@@ -10,6 +10,10 @@ import { CommercialModule } from '../commercial/commercial.module';
 import { ProductsModule } from '../products/products.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
+import { ReportsModule } from '../reports/reports.module';
+import { CategoriesModule } from '../categories/categories.module';
+import { SettingsModule } from '../settings/settings.module';
+import { ChatActionService } from './chat-actions/chat-action.service';
 import { RealtimeCoreModule } from '../realtime/realtime-core.module';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { AiController } from './ai.controller';
@@ -96,6 +100,11 @@ import { ArrivalService } from './arrival/arrival.service';
     ProductsModule,
     InventoryModule,
     FeatureFlagsModule,
+    // Dinheiro da Sinapse = o mesmo calculo da tela de Relatorios.
+    ReportsModule,
+    // Acoes confirmadas (AI_MODE=confirm) usam os servicos das telas.
+    CategoriesModule,
+    SettingsModule,
     // Emissao dos eventos de revisao da Sinapse (ai.*) sem o ciclo
     // Users -> RealtimeGateway -> Users; ver common/ai-revision-events.ts.
     RealtimeCoreModule,
@@ -156,6 +165,7 @@ import { ArrivalService } from './arrival/arrival.service';
     ChatDistributedAdmissionService,
     ChatExecutionGovernorService,
     AssistantChatService,
+    ChatActionService,
     AgentsService,
     CouncilService,
     MenuIntelService,

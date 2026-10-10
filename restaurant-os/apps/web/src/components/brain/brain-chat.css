@@ -1140,3 +1140,97 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Acao preparada pela Sinapse: o que vai mudar, antes de mudar. */
+.bchat-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bchat-action {
+  border: 1px solid var(--ros-border);
+  border-left: 3px solid var(--ros-brand-action);
+  border-radius: var(--ros-radius-md);
+  padding: 10px 12px;
+  background: var(--ros-canvas-soft);
+  font-size: 0.875rem;
+}
+.bchat-action.is-executed {
+  border-left-color: var(--ros-success);
+}
+.bchat-action.is-cancelled,
+.bchat-action.is-expired,
+.bchat-action.is-failed {
+  border-left-color: var(--ros-border-strong);
+  opacity: 0.85;
+}
+.bchat-action-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: baseline;
+}
+.bchat-action-status {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+.bchat-action-lines,
+.bchat-action-warnings {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.bchat-action-warnings {
+  list-style: none;
+  padding-left: 0;
+  color: var(--ros-warning);
+}
+.bchat-action-result {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.bchat-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bchat-action-error {
+  margin: 8px 0 0;
+  color: var(--ros-danger);
+}
+.bchat-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.bchat-action-buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--ros-radius-md);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.bchat-action-confirm {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  border: none;
+}
+.bchat-action-cancel {
+  background: transparent;
+  border: 1px solid var(--ros-border-strong);
+  color: inherit;
+}
+.bchat-action-buttons button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.bchat-action-hint {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}

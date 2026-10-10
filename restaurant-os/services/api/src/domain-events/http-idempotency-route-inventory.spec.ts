@@ -487,7 +487,15 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // encontra a sessao revogada e responde 401, e um recibo guardaria a resposta
   // de uma conta que nao existe mais). Medido com a suite inteira: 355 + 2 =
   // 357 em `total`, 64 + 2 = 66 em `explicitSkip`, `required` igual.
-  total: 357,
+  // +2 em `total` e `required` (10/10/2026, AI_MODE=confirm):
+  // `POST /assistant/chat/actions/:id/confirm` e `.../cancel`, a acao que a
+  // Sinapse preparou no chat. REQUIRED com `execution: 'http'` herdado de
+  // `@RequireTransactionalMutations('assistant')`: o confirmar cria categoria,
+  // prato e ficha tecnica pelos servicos das telas, e so o recibo HTTP da a
+  // eles UMA transacao (tudo ou nada) e devolve o mesmo resultado a um duplo
+  // clique. Medido com a suite inteira: 357 + 2 = 359 em `total`, 291 + 2 =
+  // 293 em `required`.
+  total: 359,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -528,10 +536,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
-  required: 291,
+  required: 293,
   explicitSkip: 66,
   legacy: 0,
-  sha256: '1384136c050ad2d921d9ea525b3055df558e54e8c57f0a4d721c476bc5316ba3',
+  sha256: '13c023d69eca4786b3a4794d57143d82d4a5510cd4d84c46ef0321cb996c804e',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

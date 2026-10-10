@@ -110,7 +110,13 @@ export const RELEASE_CAPABILITY_KEYS = Object.freeze(
 );
 
 export type ReleaseCapabilityKey = keyof typeof RELEASE_CAPABILITY_DEFINITIONS;
-export type AiMode = 'off' | 'shadow' | 'read-only' | 'autonomous';
+/**
+ * `confirm`: tudo do `read-only` e, alem disso, a Sinapse PREPARA acoes
+ * (prato novo com ficha tecnica, preco, configuracao) que so acontecem quando
+ * uma pessoa com a permissao da acao clica em confirmar. Nada roda sozinho:
+ * o piloto automatico continua exclusivo de `autonomous`.
+ */
+export type AiMode = 'off' | 'shadow' | 'read-only' | 'confirm' | 'autonomous';
 
 export type ReleaseCapabilities = {
   PUBLIC_STOREFRONT: boolean;
@@ -340,6 +346,13 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
  * `autonomous` continuam bloqueados ate AI-01 completo com provider real e
  * AI-02.
  *
+ * `confirm` (10/10/2026) nao esta na parede: e decisao do dono, tomada ao
+ * trocar `AI_MODE` para `confirm`. A IA so prepara; cada efeito exige o
+ * clique de quem tem a permissao da acao, executa pelo mesmo servico da tela,
+ * na mesma transacao idempotente, e fica na auditoria como confirmado via
+ * Sinapse. Sem provider de rede o modo cai para `read-only` (o adapter
+ * deterministico nao prepara acao).
+ *
  * Provider de rede em producao: so o Claude, e so com o aceite explicito do
  * dono em `AI_PRODUCTION_APPROVED_PROVIDER=anthropic` (liberado em 09/10/2026
  * depois do teste ao vivo e do eval verdes — BLK-AI-CLAUDE-001). Sem o
@@ -352,7 +365,19 @@ export const BETA_BLOCKED_AI_MODES: ReadonlySet<AiMode> = new Set<AiMode>([
 ]);
 export const BETA_BLOCKED_AI_MODE_CODE = 'AI_01_AI_02_NOT_CERTIFIED';
 
-const AI_MODES = new Set<AiMode>(['off', 'shadow', 'read-only', 'autonomous']);
+const AI_MODES = new Set<AiMode>([
+  'off',
+  'shadow',
+  'read-only',
+  'confirm',
+  'autonomous',
+]);
+
+/** Os modos em que uma pessoa pode confirmar uma acao preparada pela IA. */
+export const AI_MODES_WITH_CONFIRMED_ACTIONS: readonly AiMode[] = [
+  'confirm',
+  'autonomous',
+];
 
 /**
  * O unico provedor de rede que producao aceita: o Claude, com o aceite
@@ -608,12 +633,15 @@ export function resolveReleaseCapabilities(
   const approvedProductionProvider = productionApprovedAiProvider(values);
   // 'read-only' e servido pelo adapter deterministico e nao exige provider de
   // rede; 'shadow' e 'autonomous' so existem com um provider real configurado.
+  // 'confirm' sem provider de rede vira 'read-only': quem le continua lendo.
   const effectiveAiMode =
     requestedAiMode === 'off' || requestedAiMode === 'read-only'
       ? requestedAiMode
       : externalAiProvider
         ? requestedAiMode
-        : 'off';
+        : requestedAiMode === 'confirm'
+          ? 'read-only'
+          : 'off';
 
   const resolved: ReleaseCapabilities = {
     PUBLIC_STOREFRONT: storefront,

@@ -45,6 +45,7 @@ import {
   aiChatRequiredPermissions,
   aiChatToolsForPermissions,
   canUseAiChatTool,
+  isPreparingTool,
 } from '../tools/ai-tool.registry';
 import {
   guardStatements,
@@ -54,6 +55,17 @@ import {
 import { readBranchRegionalization } from '../../settings/branch-regionalization';
 import { ReviewedHelpService } from '../help/reviewed-help.service';
 import { readClosedProductSales } from './sales-read-model';
+import { ReportsService } from '../../reports/reports.service';
+import {
+  ChatActionService,
+  type ChatActionCard,
+} from '../chat-actions/chat-action.service';
+import {
+  FINANCE_PERIODS,
+  readFinance,
+  readMovement,
+  type FinancePeriod,
+} from './business-read-model';
 import { CHAT_CONCLUDE_INSTRUCTION, CHAT_SYSTEM_PROMPT } from './chat-prompt';
 
 /**
@@ -86,6 +98,8 @@ export interface ChatReply {
   claims: readonly StructuredChatClaim[];
   uncertainty: string;
   feedbackDecisionId: string | null;
+  /** Acoes preparadas nesta resposta, para a pessoa confirmar (AI_MODE=confirm). */
+  actions?: readonly ChatActionCard[];
   conversationId?: string;
   messageId?: string;
   requestId?: string;
@@ -104,6 +118,8 @@ export interface AssistantChatInput {
 }
 
 const MAX_TOOL_ROUNDS = 2;
+/** Uma visao geral pede situacao, dinheiro, movimento e pendencias juntas. */
+const MAX_TOOLS_PER_ROUND = 6;
 const MAX_HISTORY = 10;
 const MAX_PROVIDER_TOOL_OUTPUT_CHARS = 24_000;
 
@@ -123,7 +139,12 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+// "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
+const CHAT_CITATION_PATTERN = new RegExp(
+  `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
+  'g',
+);
 const CHAT_UNGROUNDED_FIGURE_PATTERN =
   /(?:(?:R\$|US\$|\$|€|BRL|USD|EUR)\s*\d|\b\d[\d.,]*\s*%|\b\d[\d.,]*\s*(?:pedidos?|mesas?|clientes?|entregas?|itens?|vendas?|pessoas?|min(?:uto)?s?|horas?)\b|\b(?:ticket|receita|faturamento|margem|custo|preço|ocupação|taxa|tempo|fila|vendas?|pedidos?|mesas?|clientes?|entregas?|itens?)\b[^.\n]{0,40}\b\d[\d.,]*)/i;
 const CHAT_EXPLICIT_PROPOSAL_PATTERN =
@@ -189,6 +210,10 @@ export function guardChatAnswer(
   });
 
   return { answer: guardedLines.join('\n').trim(), refused };
+}
+
+export function withoutInlineCitations(answer: string): string {
+  return answer.replace(CHAT_CITATION_PATTERN, '');
 }
 
 function withToolRef(ref: string, value: unknown): Record<string, unknown> {
@@ -302,10 +327,15 @@ function aliasToolRefsForProvider(
   };
   collect(value);
 
+  // A ref mais longa primeiro: `sales:branch-10` nao pode virar o alias de
+  // `sales:branch-1` seguido de "0".
+  const longestFirst = [...aliasByOriginal].sort(
+    ([a], [b]) => b.length - a.length,
+  );
   const replace = (item: unknown): unknown => {
     if (typeof item === 'string') {
       let result = item;
-      for (const [original, alias] of aliasByOriginal) {
+      for (const [original, alias] of longestFirst) {
         result = result.split(original).join(alias);
       }
       return result;
@@ -325,15 +355,19 @@ function aliasToolRefsForProvider(
   return replace(value);
 }
 
+/**
+ * Troca cada alias inteiro de uma vez. Substituir `source:1` por texto
+ * corrompia `source:10` em diante (virava a ref 1 seguida de "0"), e toda
+ * claim do cardapio, que passa de dez refs, era recusada como ref inexistente.
+ */
 function restoreChatRefs(
   value: string,
   originalByAlias: ReadonlyMap<string, string>,
 ): string {
-  let restored = value;
-  for (const [alias, original] of originalByAlias) {
-    restored = restored.split(alias).join(original);
-  }
-  return restored;
+  return value.replace(
+    /\bsource:\d+\b/g,
+    (alias) => originalByAlias.get(alias) ?? alias,
+  );
 }
 
 /** Top-N deterministic bound before tool JSON enters provider context. */
@@ -388,6 +422,8 @@ export class AssistantChatService {
     private readonly conversations: ChatConversationService,
     private readonly governor: ChatExecutionGovernorService,
     private readonly reviewedHelp: ReviewedHelpService,
+    private readonly reports: ReportsService,
+    private readonly chatActions: ChatActionService,
   ) {}
 
   ask(input: AssistantChatInput): Promise<ChatReply> {
@@ -507,7 +543,12 @@ export class AssistantChatService {
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
     const requiredPermissions = new Set<string>(['report.view']);
-    const availableTools = aiChatToolsForPermissions(permissions);
+    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem.
+    const actionsEnabled = this.chatActions?.enabled() ?? false;
+    const availableTools = aiChatToolsForPermissions(permissions).filter(
+      (tool) => actionsEnabled || !isPreparingTool(tool.name),
+    );
+    const preparedActionIds: string[] = [];
 
     // Coletor de refs: tudo que uma ferramenta devolve alimenta as "fontes"
     // clicáveis + serve de guard leve (a UI mostra no que a resposta se apoia).
@@ -606,6 +647,56 @@ export class AssistantChatService {
               output = { procedures };
               break;
             }
+            case 'get_system_guide': {
+              const guide = await this.reviewedHelp.systemGuide({
+                query:
+                  typeof input.query === 'string' && input.query.trim()
+                    ? input.query
+                    : question,
+                permissions,
+              });
+              sourceRefs.set(guide.ref, 'Mapa do sistema');
+              for (const screen of guide.telas) {
+                sourceRefs.set(screen.ref, `Tela ${screen.tela}`);
+              }
+              output = guide;
+              break;
+            }
+            case 'get_finance': {
+              const period: FinancePeriod = FINANCE_PERIODS.includes(
+                input.period as FinancePeriod,
+              )
+                ? (input.period as FinancePeriod)
+                : 'today';
+              const finance = await readFinance(
+                { prisma: this.prisma, reports: this.reports },
+                {
+                  tenantId,
+                  branchId,
+                  timeZone: regionalization.timeZone,
+                  now,
+                  period,
+                },
+              );
+              sourceRefs.set(
+                finance.ref,
+                `Financeiro: ${finance.periodo.descricao}`,
+              );
+              output = finance;
+              break;
+            }
+            case 'get_movement': {
+              const movement = await readMovement(this.prisma, {
+                tenantId,
+                branchId,
+                timeZone: regionalization.timeZone,
+                now,
+                days: Number(input.days) || 28,
+              });
+              sourceRefs.set(movement.ref, 'Movimento e projeção');
+              output = movement;
+              break;
+            }
             case 'get_menu': {
               output = await this.toolMenu(tenantId, branchId, now, sourceRefs);
               break;
@@ -676,6 +767,41 @@ export class AssistantChatService {
                   regionalization,
                 ),
               );
+              break;
+            }
+            case 'get_settings': {
+              output = await this.chatActions.readSettings(
+                tenantId,
+                branchId,
+                subjectId,
+              );
+              sourceRefs.set(`settings:${branchId}`, 'Configurações da filial');
+              break;
+            }
+            case 'prepare_create_dish':
+            case 'prepare_update_dish':
+            case 'prepare_settings_change': {
+              if (!actionsEnabled) {
+                output = { error: 'ferramenta indisponível para esta sessão' };
+                break;
+              }
+              const prepared = await this.chatActions.prepare(
+                {
+                  tenantId,
+                  branchId,
+                  subjectId,
+                  conversationId: conversation.id,
+                  permissions,
+                  regionalization,
+                },
+                name,
+                input,
+              );
+              if (prepared.status === 'pronto_para_confirmar') {
+                preparedActionIds.push(prepared.ref.slice('action:'.length));
+                sourceRefs.set(prepared.ref, prepared.titulo ?? 'Ação');
+              }
+              output = prepared;
               break;
             }
             default:
@@ -777,13 +903,24 @@ export class AssistantChatService {
       .map(([ref, label]) => ({ ref, label }));
 
     const reply: ChatReply = {
-      answer,
+      // O guard ja conferiu cada citacao; para o gestor elas viram as fontes
+      // clicaveis abaixo da resposta, e a ref crua no meio do texto so atrapalha.
+      answer: source === 'llm' ? withoutInlineCitations(answer) : answer,
       source,
       toolsUsed: [...toolsUsed],
       sources,
       claims,
       uncertainty,
       feedbackDecisionId: null,
+      ...(preparedActionIds.length > 0
+        ? {
+            actions: await this.chatActions.cards(
+              tenantId,
+              branchId,
+              preparedActionIds,
+            ),
+          }
+        : {}),
     };
     signal.throwIfAborted();
     const persisted = await this.conversations.appendAssistantMessage({
@@ -931,16 +1068,23 @@ export class AssistantChatService {
         throw new AiProviderError('invalid_response', response.provider, false);
       }
 
-      if (round + 1 >= MAX_TOOL_ROUNDS || response.toolCalls.length > 4) {
+      if (round + 1 >= MAX_TOOL_ROUNDS) {
         throw new AiProviderError('invalid_tool', response.provider, false);
       }
 
       input.push(...response.items);
       // Ferramentas sao leituras independentes: em paralelo o prazo do chat
       // paga a mais lenta, nao a soma. Os resultados voltam na ordem pedida.
+      // Pedido acima do teto nao derruba a resposta inteira: as excedentes
+      // voltam como erro (toda chamada precisa do seu resultado) e o modelo
+      // conclui com o que leu.
       const outputs = await Promise.all(
-        response.toolCalls.map((toolCall) =>
-          runTool(toolCall.name, toolCall.arguments),
+        response.toolCalls.map((toolCall, index) =>
+          index < MAX_TOOLS_PER_ROUND
+            ? runTool(toolCall.name, toolCall.arguments)
+            : Promise.resolve({
+                error: `limite de ${MAX_TOOLS_PER_ROUND} ferramentas por pergunta`,
+              }),
         ),
       );
       signal.throwIfAborted();
