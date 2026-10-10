@@ -35,7 +35,7 @@ o worker devolve dinheiro se o provedor disser que ele ainda está lá.
 | `NEVER_CHARGED` | Pagamento cancelado, expirado ou recusado, sem nada devolvido. Ou a busca exata pela referência veio completa e vazia na conta que recebeu. | Pode conciliar com `--apply`. Fica `SUCCEEDED/NOT_CAPTURED`, zero devolvido. |
 | `ALREADY_REFUNDED_AT_PSP` | O pagamento está `refunded` pelo valor inteiro. | Pode conciliar com `--apply`. Fica `SUCCEEDED/REFUNDED`. Se a cobrança era de uma conta, o caixa recebe o estorno uma vez só. |
 | `NOT_REFUNDED` | O provedor tem o dinheiro e nada foi devolvido. | **Decisão sua.** Se o cliente deve receber, use "Tentar devolver de novo" na tela. Se não deve, veja "Quando o dinheiro fica". A ferramenta não devolve. |
-| `UNKNOWN` | Credencial ausente, conta ou ambiente trocados, devolução parcial, disputa, busca incompleta, erro, ou contradição com o nosso banco. | **Decisão sua.** O campo `reason` diz o motivo. Veja "Casos UNKNOWN". |
+| `UNKNOWN` | Credencial ausente, conta ou ambiente trocados, devolução parcial, disputa, busca incompleta, erro, ou contradição com o nosso banco. | **Decisão sua.** O campo `reason` diz o motivo. Se `ownerAttestable: true`, veja "Encerrar pela sua declaração". Senão, veja "Casos UNKNOWN". |
 
 Uma busca vazia é uma foto daquele momento, na conta que recebeu. Ela não
 cobre pagamentos em outra conta. Se tiver dúvida num `NEVER_CHARGED` por busca
@@ -45,13 +45,31 @@ no painel do Mercado Pago antes do `--apply`.
 ### Quando o dinheiro fica (`NOT_REFUNDED` sem devolução)
 
 Pode acontecer de o dinheiro ser legitimamente seu, como num pagamento de
-teste feito por você mesmo. Hoje o produto não tem comando para encerrar sem
-devolver um estorno cujo dinheiro foi capturado. "Encerrar sem devolver" recusa
-de propósito quando há captura. Nesse caso, o estorno continua na fila de
-mortos, com o alerta aberto. Registre a decisão (quem, quando, por quê) e peça
-ao desenvolvimento o caminho de encerramento com o lançamento correspondente
-no caixa. Não use "Tentar devolver de novo" para isso: ele devolveria o
-dinheiro.
+teste feito por você mesmo. **De propósito, não existe comando, nem nesta
+ferramenta, para encerrar sem devolver um estorno cujo dinheiro foi
+capturado.** "Encerrar sem devolver" também recusa quando há captura. Os
+motivos:
+
+- **Não há desfecho verdadeiro para gravar.** O estorno só conhece
+  `REFUNDED` (devolvido) e `NOT_CAPTURED` (nada entrou). Gravar qualquer um
+  dos dois sobre dinheiro que entrou e ficou seria uma mentira no relatório.
+  Um terceiro desfecho exige mudar o banco e todas as telas e relatórios que
+  leem estornos.
+- **Ficar com o dinheiro é uma decisão de caixa e de nota.** Num pedido do
+  link recusado ou expirado, o dinheiro não está em conta nenhuma. Ficar com
+  ele é reconhecer uma receita sem venda, e isso pede um lançamento conferido
+  por você, não um comando de banco.
+- **A tela de estorno exige confirmação reforçada (step-up).** Uma ferramenta
+  que roda com a senha do banco passaria por cima dessa confirmação, justamente
+  na decisão de não devolver dinheiro de cliente.
+- **Hoje não há nenhum caso.** Nenhum dos dez estornos mortos conhecidos teve
+  dinheiro capturado.
+
+Se acontecer, o estorno continua na fila de mortos, com o alerta aberto, e
+isso é o certo: dinheiro de cliente com pedido de devolução pendente. Registre
+a decisão (quem, quando, por quê, com o comprovante do PSP) e peça ao
+desenvolvimento a ação de tela com step-up e o lançamento no caixa. Não use
+"Tentar devolver de novo" para isso: ele devolveria o dinheiro.
 
 ## Passo a passo em produção
 
@@ -130,16 +148,89 @@ Por que morreram:
 
 Os seis `UNKNOWN` acima, e qualquer outro por credencial ausente
 (`ORIGINAL_CREDENTIAL_UNAVAILABLE`) ou conta trocada
-(`ORIGINAL_RECEIVER_OR_ENVIRONMENT_UNAVAILABLE`), têm dois caminhos:
+(`ORIGINAL_RECEIVER_OR_ENVIRONMENT_UNAVAILABLE`), têm dois caminhos. Prefira o
+primeiro, se ainda for possível:
 
 1. Reautorizar a conta original do Mercado Pago na filial e rodar a leitura de
-   novo.
-2. Conferir no extrato dessa conta que não houve cobrança daquele valor no
-   dia. Depois, encerrar pela tela com "Encerrar sem devolver" (motivo
-   `SEM_CAPTURA`). Esse comando continua recusando se houver qualquer sinal
-   local de pagamento.
+   novo. Aí o estorno sai `NEVER_CHARGED` com prova do provedor.
+2. Encerrar pela sua declaração, explicado abaixo.
 
-Não use outra conta para decidir. Para os demais motivos (devolução parcial,
+Não use outra conta para decidir.
+
+### Encerrar pela sua declaração (`OWNER_ATTESTED_NO_CHARGE`)
+
+Este caminho existe para **exatamente os seis cartões** da tabela acima:
+`ed133ab5…`, `00a1e06c…`, `96ed4729…`, `6edba330…`, `fb92a939…` e
+`dea29342…`. É para eles, e para qualquer caso futuro igual: a conta que recebeu
+não pode mais ser lida no Mercado Pago. Em 09/10/2026 você afirmou que recebeu
+todos os estornos reais. Estas seis tentativas nunca foram cobradas pelo
+MaWall.
+
+A ferramenta só encerra quando **tudo** abaixo é verdade. Ela confere de novo,
+sob trava, na hora de gravar:
+
+- o relatório mostra `ownerAttestable: true`, ou seja, o PSP não pode ser lido
+  na conta que recebeu (`providerReadBlockedBy`);
+- a cobrança está `EXPIRED`, `FAILED` ou `CANCELLED`, sem `paidAt`, sem
+  `settledAt` e sem pagamento no caixa;
+- nenhum centavo consta como devolvido nesse estorno;
+- a sua declaração cita o **id completo** do estorno.
+
+Qualquer sinal de pagamento no nosso banco recusa, com declaração ou sem. O
+resultado é `SUCCEEDED/NOT_CAPTURED`, zero devolvido, **sem** comprovante do
+provedor (a declaração não é recibo do PSP). A auditoria
+`payment.refund.dead_letter_owner_attested` guarda o SHA-256 do arquivo, o
+tamanho, seu nome, o motivo e por que o PSP não pôde ser lido. Nada vai ao
+provedor e nada muda no caixa.
+
+**Como escrever a declaração.** Use um arquivo de texto simples (até 64 KB),
+com os ids completos copiados da leitura (`refundIntentId`), um por linha:
+
+```text
+DECLARAÇÃO DO TITULAR — estornos mortos sem cobrança
+Data: 09/10/2026
+Titular: <seu nome completo>
+
+Declaro que recebi todos os estornos reais dos meus pagamentos de teste e que
+as tentativas de cartão abaixo nunca foram cobradas. Conferi a atividade da
+conta que recebia em cada dia e não há cobrança desses valores.
+
+<refundIntentId completo> — R$ 16,00 — 27/08/2026
+<refundIntentId completo> — R$ 8,00 — 27/08/2026
+<refundIntentId completo> — R$ 8,00 — 27/08/2026
+<refundIntentId completo> — R$ 8,00 — 27/08/2026
+<refundIntentId completo> — R$ 8,00 — 27/08/2026
+<refundIntentId completo> — R$ 1,00 — 21/09/2026
+
+Assinado: <seu nome>
+```
+
+Guarde o arquivo exatamente como foi usado: o SHA-256 gravado só confere com
+ele, byte a byte. Ele tem seu nome, então não o versione. Para ver antes quem
+seria encerrado, rode a leitura com a declaração: nada é gravado.
+
+```sh
+pnpm --filter api refunds:dead-letter-disposition \
+  --owner-statement-file=declaracao.txt --output=previa.json
+
+pnpm --filter api refunds:dead-letter-disposition --apply \
+  --owner-statement-file=declaracao.txt \
+  --intent=<os seis ids> \
+  --actor="<seu nome>" \
+  --reason="Declaração do titular de 09/10/2026" \
+  --confirm-db=<nome do banco da DATABASE_URL> \
+  --output=declaracao-aplicada.json
+```
+
+Se um id da lista não estiver na declaração, ele sai com
+`APPLY_FAILED / OWNER_STATEMENT_DOES_NOT_NAME_INTENT` e não muda. Se o PSP
+voltar a ser legível para um deles, a ferramenta usa a prova do provedor, não a
+declaração.
+
+Para os demais motivos de `UNKNOWN` (devolução parcial, disputa, busca
+incompleta, erro do provedor ou contradição com o nosso banco), não há
+declaração que sirva: abra o pagamento no painel do Mercado Pago e decida com o
+desenvolvimento. Para os demais motivos (devolução parcial,
 disputa, busca incompleta, erro do provedor ou contradição com o nosso banco),
 não concilie: abra o pagamento no painel do Mercado Pago e decida com o
 desenvolvimento.
@@ -161,13 +252,44 @@ nenhum consumidor deles chama o provedor. A ferramenta só os lista
 publicaria avisos velhos de um estorno já conciliado. O descarte deles segue o
 bloqueio `BLK-DLQ-AUTH-001`.
 
+## Conferir o estorno Pix real de 25/09 (pagamento 180817615060)
+
+O estorno Pix que você mostrou em captura de tela ainda não tem leitura do
+PSP nem do banco. A ferramenta tem uma verificação de **um** pagamento, só de
+leitura: um GET no Mercado Pago, na conta que recebeu, e leituras no banco.
+Ela não escreve nada, nem no PSP nem no banco.
+
+```sh
+pnpm --filter api refunds:dead-letter-disposition \
+  --verify-payment=180817615060 --output=verificacao-pix-180817615060.json
+```
+
+O relatório traz a cobrança local, o `RefundIntent` (se existir), as
+compensações no caixa e o que o PSP disse. O `verdict` diz:
+
+| Veredito | Significado | O que fazer |
+| --- | --- | --- |
+| `CONFIRMED_REFUNDED_ONCE` | O PSP devolveu o valor inteiro. O estorno está `SUCCEEDED/REFUNDED` e o caixa tem **uma** compensação do mesmo valor (ou nenhuma, se era pré-pago do link). | Nada. Guarde o relatório como prova. A ferramenta termina com código 0. |
+| `PSP_REFUNDED_RECORDED_OUTSIDE_INTENT` | Devolvido no painel, sem estorno pedido pelo MaWall. A cobrança virou `CHARGED_BACK` e o caixa recebeu o estorno forçado uma vez (runbook de chargeback). | Nada a corrigir: o dinheiro saiu uma vez e foi registrado uma vez. O MaWall recusa pedir essa devolução de novo. |
+| `PSP_REFUNDED_LOCAL_INCOMPLETE` | O PSP devolveu, mas o MaWall ainda não terminou de registrar. | Se o estorno estiver morto, rode a disposição: ele sai `ALREADY_REFUNDED_AT_PSP` e é conciliado sem POST. |
+| `LEDGER_MISMATCH` | O caixa não bate com uma devolução (nenhuma ou mais de uma compensação, ou outro valor). | Não mexa. Chame o desenvolvimento com o relatório. |
+| `PSP_NOT_REFUNDED` | O PSP não mostra a devolução. | Confira o painel. Contradiz a captura de tela de 25/09. |
+| `UNVERIFIABLE` | Não deu para ler com segurança (`reason` diz por quê, por exemplo credencial ausente ou valor devolvido diferente do cobrado). | Resolva a causa e rode de novo. |
+
+Qualquer veredito diferente de `CONFIRMED_REFUNDED_ONCE` termina com código 1,
+para não passar despercebido. `PSP_REFUNDED_RECORDED_OUTSIDE_INTENT` também,
+mas ali está tudo certo: leia a tabela.
+
 ## Como confirmar o fechamento
 
 - A leitura não traz mais nenhum dos conciliados, e `summary` mostra só o que
   ficou para a sua decisão.
 - Cada conciliado tem uma linha de auditoria
   `payment.refund.dead_letter_reconciled` com `providerMoneyMovement: false`,
-  seu nome e o motivo.
+  seu nome e o motivo. Cada encerrado pela declaração tem
+  `payment.refund.dead_letter_owner_attested` com o SHA-256 do arquivo.
+- A verificação do Pix 180817615060 deu `CONFIRMED_REFUNDED_ONCE` ou
+  `PSP_REFUNDED_RECORDED_OUTSIDE_INTENT`.
 - O alerta crítico "Estorno Pix exige conciliacao" daquele estorno está
   resolvido, com o motivo da conciliação.
 - Em "Dinheiro preso" (`REFUND_DEAD_LETTER`), a cobrança não aparece mais.
