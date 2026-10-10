@@ -70,6 +70,15 @@ const TOUCH_REVEAL_MS = 4000;
  * nothing (no rAF, no timer, only passive input listeners) until someone moves.
  */
 const IDLE_MS = 60_000;
+/**
+ * Self-protection: the film may never cost a device its smoothness. Over each
+ * window, if more than this share of the frames had to be skipped (composed into
+ * a later tick), and it happens in consecutive windows, the device cannot keep
+ * 30 fps here: back to the still poster for this page view.
+ */
+const SLOW_WINDOW_MS = 3000;
+const SLOW_SHARE = 0.4;
+const SLOW_WINDOWS = 2;
 const INPUTS = [
   "pointermove",
   "pointerdown",
@@ -113,6 +122,11 @@ export function LoginMotion() {
     ).connection;
     let inView = typeof IntersectionObserver === "undefined";
     let policyReady = false;
+    // Only a lite mode the person CHOSE keeps the poster. The automatic lite of a
+    // Mac that cannot prove an Apple chip (lib/power-mode) exists to stop
+    // decorations that restyle forever; this film patches a few attributes,
+    // parks itself when idle and gives up on its own if the device lags.
+    let powerPreference: (() => string) | undefined;
     // No module worker, no live illustration: the vector poster stays.
     let failed = typeof Worker !== "function";
     let disposed = false;
@@ -128,6 +142,11 @@ export function LoginMotion() {
     let arming = 0;
     let running = false;
     let early = ARM_EARLY_MS;
+    // Pace watchdog (SLOW_*): frames applied and frames skipped in the window.
+    let windowStart = -1;
+    let windowFrames = 0;
+    let windowSkipped = 0;
+    let slowWindows = 0;
     // Inactivity: rAF time of the last input (-1 = take the next tick's), whether
     // the loop is finishing its lap to park, and whether it is parked.
     let lastInput = -1;
@@ -147,7 +166,7 @@ export function LoginMotion() {
       reducedMotion.matches ||
       lowBand.matches ||
       connection?.saveData === true ||
-      document.documentElement.dataset.rosPower === "lite";
+      powerPreference?.() === "lite";
     const visible = () =>
       inView && !document.hidden && shell?.dataset.authKeyboard !== "true";
     const cancelStart = () => {
@@ -211,6 +230,7 @@ export function LoginMotion() {
         if (behind > MAX_CATCH_UP) {
           anchor = now;
           advanced = 0;
+          windowStart = -1;
         } else if (behind > 0) {
           // idle: finish the lap and stop exactly on the opening frame
           const target = draining
@@ -232,6 +252,25 @@ export function LoginMotion() {
               behind > 1 || late > ARM_LATE_MS
                 ? Math.min(FRAME_MS, early + late)
                 : Math.max(ARM_EARLY_MS, early - ARM_RELAX_MS);
+            if (windowStart < 0) {
+              windowStart = now;
+              windowFrames = 0;
+              windowSkipped = 0;
+            } else {
+              windowFrames += moved;
+              windowSkipped += moved - 1;
+              if (now - windowStart >= SLOW_WINDOW_MS) {
+                slowWindows =
+                  windowSkipped > SLOW_SHARE * windowFrames ? slowWindows + 1 : 0;
+                windowStart = now;
+                windowFrames = 0;
+                windowSkipped = 0;
+                if (slowWindows >= SLOW_WINDOWS) {
+                  fail();
+                  return;
+                }
+              }
+            }
           }
         }
       }
@@ -257,6 +296,7 @@ export function LoginMotion() {
       if (running || !revealed || parked) return;
       running = true;
       anchor = -1;
+      windowStart = -1;
       early = ARM_EARLY_MS;
       looping = requestAnimationFrame(tick);
     };
@@ -430,8 +470,10 @@ export function LoginMotion() {
     // Resolve the existing device policy before any decorative work starts.
     // This chunk stays local to the login experiment instead of every route.
     void import("../lib/power-mode")
-      .then(({ startPowerMode }) => {
-        if (!disposed) return startPowerMode();
+      .then(({ startPowerMode, readPowerPreference }) => {
+        if (disposed) return;
+        powerPreference = () => readPowerPreference();
+        return startPowerMode();
       })
       .then(() => {
         if (disposed) return;
