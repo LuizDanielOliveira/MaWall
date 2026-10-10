@@ -1917,6 +1917,7 @@ test("o manifesto versionado usa a producao d7063263 como base e alvo de rollbac
 test("release:manifest inventory-binding religa sha256, estado e bloqueios derivados sem tocar a decisao", async () => {
   const { spawnSync } = await import("node:child_process");
   const { rm, writeFile } = await import("node:fs/promises");
+  const { fileURLToPath } = await import("node:url");
   const directory = await mkdtemp(join(tmpdir(), "mawall-binding-"));
   try {
     const inventory = completeRailwayInventoryV2();
@@ -1935,7 +1936,8 @@ test("release:manifest inventory-binding religa sha256, estado e bloqueios deriv
       spawnSync(
         process.execPath,
         [
-          new URL("../release-manifest.mjs", import.meta.url).pathname,
+          // `.pathname` vira `/C:/...` no Windows e o Node nao acha o script.
+          fileURLToPath(new URL("../release-manifest.mjs", import.meta.url)),
           "inventory-binding",
           `--manifest=${manifestPath}`,
           `--inventory=${inventoryPath}`,

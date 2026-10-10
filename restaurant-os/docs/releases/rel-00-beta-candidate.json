@@ -11,10 +11,10 @@
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20261003120000_loja_r4_agendamento_desligado",
-    "schemaFingerprint": "sha256:11f3e297e19b2f3b",
-    "datamodelFingerprint": "sha256:8096056b26876517c8978b10554b6a1abfdaff0e7773e705ada74fd149dcec99",
-    "migrationCount": 296
+    "migrationHead": "20261010120000_ia_acoes_confirmadas_no_chat",
+    "schemaFingerprint": "sha256:798d1f8f9c824760",
+    "datamodelFingerprint": "sha256:55c7394abc04c0fe730b14effe31413676a8dd6e1c9f586f4a317467b633ee9e",
+    "migrationCount": 298
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
