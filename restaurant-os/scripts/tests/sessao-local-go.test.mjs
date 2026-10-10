@@ -134,9 +134,9 @@ test("declaracao: precisa citar o id COMPLETO de cada estorno", () => {
   ]);
 });
 
-test("nome do banco sai da URL sem expor credencial", () => {
+test("nome do banco sai da URL (para o --confirm-db)", () => {
   assert.equal(
-    nomeDoBanco("postgresql://u:segredo@host:5432/railway?sslmode=require"),
+    nomeDoBanco("postgresql://app@host:5432/railway?sslmode=require"),
     "railway",
   );
   assert.equal(nomeDoBanco("nao-e-url"), null);

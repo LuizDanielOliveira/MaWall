@@ -425,7 +425,7 @@ describe('capacidades de release na frota (26/09/2026: API true, workers false)'
       ...envDaApi,
       PUBLIC_PICKUP: 'TRUE',
       AI_MODE: 'turbo',
-      DATABASE_URL: 'postgresql://user:secret@db/app',
+      DATABASE_URL: 'postgresql://app@db:5432/app',
       JWT_ACCESS_SECRET: 'segredo',
     });
     expect(Object.keys(snapshot).sort()).toEqual([...FLEET_CAPABILITY_KEYS]);
