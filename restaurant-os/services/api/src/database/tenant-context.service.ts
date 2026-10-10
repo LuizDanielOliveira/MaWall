@@ -121,8 +121,10 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
    * DISPOSICAO DOS ESTORNOS MORTOS. Um humano rodando um comando: a descoberta
    * lista so ids de `RefundIntent` em DEAD_LETTER e dos avisos de outbox nao
    * publicados, atravessando tenants porque os estornos mortos da plataforma
-   * nao tem dono unico. Toda leitura de cobranca, razao e PSP, e toda
-   * conciliacao, roda depois no TenantScope da linha.
+   * nao tem dono unico. A verificacao de um pagamento conhecido usa o mesmo
+   * escopo so para achar a cobranca pelo id do PSP (`select` de ids). Toda
+   * leitura de cobranca, razao e PSP, e toda conciliacao, roda depois no
+   * TenantScope da linha.
    */
   'refund-dead-letter-disposition': ['RefundDeadLetterDispositionCli.main'],
   /*

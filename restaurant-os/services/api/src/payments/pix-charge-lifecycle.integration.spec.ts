@@ -43,6 +43,7 @@ import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
 import { RefundIntentService } from './refund-intent.service';
+import { RefundPaymentVerification } from './refund-payment-verification';
 import { pixRegistryDouble } from './testing/pix-registry-double';
 import { PublicOrderReleaseHub } from './public-order-release.port';
 import { MercadoPagoPixClient } from './mercadopago.client';
@@ -1023,6 +1024,72 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       });
       expect(completed.providerReceiptDigest).toMatch(/^[0-9a-f]{64}$/);
       expect(completed.deadLetteredAt).toBeNull();
+    },
+  );
+
+  ti(
+    'verificacao somente leitura: PSP devolvido + intent SUCCEEDED + uma reversao = CONFIRMED_REFUNDED_ONCE',
+    async () => {
+      const { fixture, charge, charges, refunds, state, calls, registry } =
+        await settledMercadoPagoCharge();
+      await charges.refundSettledCharge(fixture.user, charge.id, {
+        reason: 'Cliente pediu o dinheiro de volta',
+      });
+      await refunds.processDue(10);
+      state.refunded = true; // o PSP passa a mostrar a devolucao feita
+      const before = calls.length;
+      const report = await new RefundPaymentVerification(
+        prisma,
+        harness.tenantContext,
+        registry,
+      ).verify('123');
+      expect(report).toMatchObject({
+        verdict: 'CONFIRMED_REFUNDED_ONCE',
+        providerWrites: 0,
+        databaseWrites: 0,
+        local: {
+          billBound: true,
+          refundIntent: { status: 'SUCCEEDED', outcome: 'REFUNDED' },
+          ledger: { paymentRecorded: true },
+        },
+      });
+      expect(report.local.ledger.reversals).toHaveLength(1);
+      expect(report.local.ledger.reversals[0]).toMatchObject({
+        amountCents: BILL_TOTAL_CENTS,
+        kind: 'REFUND',
+      });
+      expect(calls.slice(before).map((call) => call.method)).toEqual(['GET']);
+    },
+  );
+
+  ti(
+    'Pix devolvido no painel (sem RefundIntent): registrado uma vez e nenhum estorno novo e aceito',
+    async () => {
+      const { fixture, charge, charges, state, calls, registry } =
+        await settledMercadoPagoCharge();
+      state.refunded = true; // o dono devolveu no painel do Mercado Pago
+      // O aviso do provedor chega pelo webhook, que reconsulta e converge.
+      await charges.settleFromWebhook('123', 'mercadopago');
+      const report = await new RefundPaymentVerification(
+        prisma,
+        harness.tenantContext,
+        registry,
+      ).verify('123');
+      expect(report).toMatchObject({
+        verdict: 'PSP_REFUNDED_RECORDED_OUTSIDE_INTENT',
+        local: { chargeStatus: 'CHARGED_BACK', refundIntent: null },
+      });
+      expect(report.local.ledger.reversals).toHaveLength(1);
+      // Ninguem consegue pedir a mesma devolucao de novo pelo MaWall.
+      await expect(
+        charges.refundSettledCharge(fixture.user, charge.id, {
+          reason: 'Tentativa de estornar de novo',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(refundPosts(calls)).toHaveLength(0);
+      expect(
+        await prismaControl.refundIntent.count({ where: { tenantId } }),
+      ).toBe(0);
     },
   );
 

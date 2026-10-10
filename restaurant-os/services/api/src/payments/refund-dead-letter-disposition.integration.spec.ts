@@ -1,4 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ConfigService } from '@nestjs/config';
 import {
   AlertSeverity,
@@ -27,6 +30,7 @@ import {
   runRefundDispositionCli,
 } from './refund-dead-letter-disposition.cli';
 import { RefundIntentService } from './refund-intent.service';
+import { RefundPaymentVerification } from './refund-payment-verification';
 
 jest.setTimeout(90_000);
 
@@ -401,7 +405,7 @@ describe('Disposicao dos estornos mortos (GET no PSP, conciliacao auditada)', ()
         { write: (chunk: string) => out.push(chunk) },
         { write: (chunk: string) => err.push(chunk) },
       );
-      expect(report.mode).toBe('dry-run');
+      expect('mode' in report && report.mode).toBe('dry-run');
       expect(JSON.parse(out.join(''))).toMatchObject({
         schema: 'mawall-refund-dead-letter-disposition/1',
         mode: 'dry-run',
@@ -415,6 +419,280 @@ describe('Disposicao dos estornos mortos (GET no PSP, conciliacao auditada)', ()
         runRefundDispositionCli(['--apply', '--actor=dono'], createInfra),
       ).rejects.toThrow('--apply exige --intent');
       expect(createInfra).not.toHaveBeenCalled();
+    },
+  );
+
+  tenantIt(
+    'OWNER_ATTESTED_NO_CHARGE pela CLI: so PSP ilegivel + banco sem captura + declaracao que nomeia o estorno',
+    async () => {
+      const world = await seedWorld();
+      const dir = mkdtempSync(join(tmpdir(), 'declaracao-dono-'));
+      try {
+        const statement = [
+          'DECLARACAO DO TITULAR - 09/10/2026',
+          'Recebi todos os estornos reais. As tentativas abaixo nunca foram cobradas:',
+          `${world.ids.cardCredentialGone} - R$ 8,00`,
+          // Nomeados, mas a declaracao NAO pode valer para eles:
+          `${world.ids.cardCaptured} - R$ 5,00`,
+          `${world.ids.cardSearchIncomplete} - R$ 7,00`,
+          '',
+        ].join('\n');
+        const path = join(dir, 'declaracao.txt');
+        writeFileSync(path, statement);
+        const sha256 = createHash('sha256').update(statement).digest('hex');
+        const database = new URL(process.env.DATABASE_URL ?? '').pathname.slice(
+          1,
+        );
+        const chosen = [
+          world.ids.cardCredentialGone,
+          world.ids.cardOtherReceiver, // atestavel, mas a declaracao nao o cita
+          world.ids.cardCaptured, // NOT_REFUNDED: PSP mostra o dinheiro
+          world.ids.cardSearchIncomplete, // PSP responde, so incompleto
+        ];
+        const out: string[] = [];
+        const report = await runRefundDispositionCli(
+          [
+            '--apply',
+            `--intent=${chosen.join(',')}`,
+            '--actor=dono',
+            '--reason=Declaracao do titular de 09/10/2026',
+            `--confirm-db=${database}`,
+            `--owner-statement-file=${path}`,
+          ],
+          () =>
+            Promise.resolve({
+              disposition: world.disposition,
+              close: () => Promise.resolve(),
+            }),
+          { write: (chunk: string) => out.push(chunk) },
+          { write: () => true },
+        );
+        process.exitCode = undefined; // a falha nomeada abaixo e esperada
+        if (!('items' in report)) throw new Error('relatorio de disposicao');
+        expect(report.ownerStatementSha256).toBe(sha256);
+        expect(report.appliedByOwnerAttestation).toBe(1);
+        const byIntent = Object.fromEntries(
+          report.items.map((item) => [item.refundIntentId, item]),
+        );
+        expect(byIntent[world.ids.cardCredentialGone]).toMatchObject({
+          classification: 'UNKNOWN',
+          ownerAttestable: true,
+          providerReadBlockedBy: 'ORIGINAL_CREDENTIAL_UNAVAILABLE',
+          action: 'APPLIED_OWNER_ATTESTATION',
+        });
+        expect(byIntent[world.ids.cardOtherReceiver]).toMatchObject({
+          ownerAttestable: true,
+          action: 'APPLY_FAILED',
+          applyError: 'OWNER_STATEMENT_DOES_NOT_NAME_INTENT',
+        });
+        expect(byIntent[world.ids.cardCaptured]).toMatchObject({
+          classification: 'NOT_REFUNDED',
+          ownerAttestable: false,
+          action: 'NONE',
+        });
+        expect(byIntent[world.ids.cardSearchIncomplete]).toMatchObject({
+          ownerAttestable: false,
+          action: 'NONE',
+        });
+
+        const intents = await intentsOf(world.tenantId);
+        expect(intents[world.ids.cardCredentialGone]).toMatchObject({
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          providerRefundedCents: 0,
+          // A declaracao nao e recibo do provedor.
+          providerReceiptDigest: null,
+          providerConfirmedAt: null,
+          deadLetteredAt: null,
+        });
+        for (const id of [
+          world.ids.cardOtherReceiver,
+          world.ids.cardCaptured,
+          world.ids.cardSearchIncomplete,
+        ]) {
+          expect(intents[id].status).toBe(RefundIntentStatus.DEAD_LETTER);
+        }
+        const [audit] = await prismaControl.auditLog.findMany({
+          where: {
+            tenantId: world.tenantId,
+            action: 'payment.refund.dead_letter_owner_attested',
+          },
+        });
+        expect(audit).toMatchObject({
+          entityId: world.ids.cardCredentialGone,
+          userId: 'refund-dead-letter-disposition',
+          metadata: {
+            operator: 'dono',
+            evidenceKind: 'OWNER_ATTESTATION',
+            classification: 'OWNER_ATTESTED_NO_CHARGE',
+            ownerStatementSha256: sha256,
+            ownerStatementBytes: Buffer.byteLength(statement),
+            providerReadBlockedBy: 'ORIGINAL_CREDENTIAL_UNAVAILABLE',
+            providerRead: false,
+            providerMoneyMovement: false,
+          },
+        });
+        expect(
+          await prismaControl.auditLog.count({
+            where: { tenantId: world.tenantId },
+          }),
+        ).toBe(1);
+        expect(
+          (
+            await prismaControl.operationalAlert.findFirstOrThrow({
+              where: {
+                tenantId: world.tenantId,
+                entityId: world.ids.cardCredentialGone,
+              },
+            })
+          ).status,
+        ).toBe(AlertStatus.RESOLVED);
+        expect(world.calls.every((call) => call.method === 'GET')).toBe(true);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  tenantIt(
+    'OWNER_ATTESTED_NO_CHARGE recusa qualquer sinal local de pagamento, pela CLI e pelo servico',
+    async () => {
+      const world = await seedWorld();
+      await prismaControl.paymentCharge.update({
+        where: { id: world.charges.cardCredentialGone },
+        data: { paidAt: new Date() },
+      });
+      const statement = {
+        sha256: 'b'.repeat(64),
+        bytes: 40,
+        text: `Nunca cobrado: ${world.ids.cardCredentialGone}`,
+      };
+      const report = await world.disposition.run({
+        mode: 'apply',
+        intentIds: [world.ids.cardCredentialGone],
+        tenantId: world.tenantId,
+        operator: 'dono',
+        reason: 'Declaracao do titular de 09/10/2026',
+        ownerStatement: statement,
+      });
+      expect(report.items[0]).toMatchObject({
+        ownerAttestable: false,
+        action: 'NONE',
+      });
+      await expect(
+        world.refunds.closeDeadLetterByOwnerAttestation({
+          tenantId: world.tenantId,
+          branchId: world.branchB,
+          refundIntentId: world.ids.cardCredentialGone,
+          operator: 'dono',
+          reason: 'Declaracao do titular de 09/10/2026',
+          attestation: {
+            statementSha256: statement.sha256,
+            statementBytes: statement.bytes,
+            providerReadBlockedBy: 'ORIGINAL_CREDENTIAL_UNAVAILABLE',
+          },
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'REFUND_NO_CAPTURE_DECLARATION_CONFLICT' },
+      });
+      expect(
+        (await intentsOf(world.tenantId))[world.ids.cardCredentialGone].status,
+      ).toBe(RefundIntentStatus.DEAD_LETTER);
+      expect(
+        await prismaControl.auditLog.count({
+          where: { tenantId: world.tenantId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  tenantIt(
+    'DRY-RUN com declaracao: mostra quem seria encerrado e nao escreve nada',
+    async () => {
+      const world = await seedWorld();
+      const before = await snapshot(world.tenantId);
+      const report = await world.disposition.run({
+        mode: 'dry-run',
+        intentIds: null,
+        tenantId: world.tenantId,
+        operator: 'cli-dry-run',
+        reason: 'leitura de disposicao',
+        ownerStatement: {
+          sha256: 'c'.repeat(64),
+          bytes: 10,
+          text: Object.values(world.ids).join('\n'),
+        },
+      });
+      expect(
+        report.items
+          .filter((item) => item.ownerAttestable)
+          .map((item) => item.refundIntentId)
+          .sort(),
+      ).toEqual(
+        [world.ids.cardCredentialGone, world.ids.cardOtherReceiver].sort(),
+      );
+      expect(report.items.every((item) => item.action === 'NONE')).toBe(true);
+      expect(await snapshot(world.tenantId)).toEqual(before);
+    },
+  );
+
+  tenantIt(
+    '--verify-payment: so le, e diz se a devolucao foi registrada uma vez',
+    async () => {
+      const world = await seedWorld();
+      const before = await snapshot(world.tenantId);
+
+      // PSP devolveu, mas o intent ainda esta morto.
+      await expect(world.verifier.verify('9005')).resolves.toMatchObject({
+        schema: 'mawall-refund-payment-verification/1',
+        providerWrites: 0,
+        databaseWrites: 0,
+        verdict: 'PSP_REFUNDED_LOCAL_INCOMPLETE',
+        reason: 'INTENT_DEAD_LETTER',
+        local: { billBound: false, chargeStatus: 'EXPIRED' },
+      });
+      await expect(world.verifier.verify('9001')).resolves.toMatchObject({
+        verdict: 'PSP_NOT_REFUNDED',
+      });
+      await expect(world.verifier.verify('424242')).resolves.toMatchObject({
+        verdict: 'UNVERIFIABLE',
+        reason: 'LOCAL_CHARGE_NOT_FOUND',
+      });
+      expect(await snapshot(world.tenantId)).toEqual(before);
+
+      // A disposicao concilia sem POST; a verificacao passa a confirmar.
+      await world.disposition.run({
+        mode: 'apply',
+        intentIds: [world.ids.pixRefunded],
+        tenantId: world.tenantId,
+        operator: 'dono',
+        reason: 'Disposicao aprovada pelo dono em 09/10',
+      });
+      const out: string[] = [];
+      process.exitCode = undefined;
+      const verification = await runRefundDispositionCli(
+        ['--verify-payment=9005'],
+        () =>
+          Promise.resolve({
+            disposition: world.disposition,
+            verifier: world.verifier,
+            close: () => Promise.resolve(),
+          }),
+        { write: (chunk: string) => out.push(chunk) },
+        { write: () => true },
+      );
+      expect(verification).toMatchObject({
+        verdict: 'CONFIRMED_REFUNDED_ONCE',
+        local: {
+          refundIntent: { status: 'SUCCEEDED', outcome: 'REFUNDED' },
+        },
+      });
+      expect(JSON.parse(out.join(''))).toMatchObject({
+        providerPaymentId: '9005',
+        verdict: 'CONFIRMED_REFUNDED_ONCE',
+      });
+      expect(process.exitCode).toBeUndefined();
+      expect(world.calls.every((call) => call.method === 'GET')).toBe(true);
     },
   );
 
@@ -581,6 +859,8 @@ describe('Disposicao dos estornos mortos (GET no PSP, conciliacao auditada)', ()
     return {
       tenantId,
       branchA,
+      branchB,
+      verifier: new RefundPaymentVerification(prisma, tenantContext, registry),
       charges: Object.fromEntries(
         Object.entries(charges).map(([name, charge]) => [name, charge.id]),
       ) as Record<keyof typeof charges, string>,

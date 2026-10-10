@@ -117,6 +117,27 @@ export type RefundDeadLetterProviderEvidence = {
 /** Quem assina a trilha da conciliacao; o operador vai em metadata. */
 export const REFUND_DISPOSITION_ACTOR = 'refund-dead-letter-disposition';
 
+/**
+ * POR QUE O PSP NAO PODE SER LIDO — os unicos motivos que abrem a porta da
+ * declaracao do dono. Os dois falam da CONTA que recebeu: sem a credencial
+ * dela, ou com o vinculo trocado, nenhuma leitura do provedor responde sobre
+ * esta cobranca. Erro de rede, busca incompleta ou estado ambiguo nao estao
+ * aqui: neles o PSP responde, so que ainda nao de forma conclusiva.
+ */
+export const OWNER_ATTESTATION_PROVIDER_BLOCKS = [
+  'ORIGINAL_CREDENTIAL_UNAVAILABLE',
+  'ORIGINAL_RECEIVER_OR_ENVIRONMENT_UNAVAILABLE',
+] as const;
+export type OwnerAttestationProviderBlock =
+  (typeof OWNER_ATTESTATION_PROVIDER_BLOCKS)[number];
+
+/** A declaracao do dono, identificada pelo hash do arquivo que ele assinou. */
+export type RefundDeadLetterOwnerAttestation = {
+  statementSha256: string;
+  statementBytes: number;
+  providerReadBlockedBy: OwnerAttestationProviderBlock;
+};
+
 const MAX_ATTEMPTS = 8;
 const CLAIM_STALE_MS = 5 * 60_000;
 const MAX_BATCH = 50;
@@ -951,6 +972,155 @@ export class RefundIntentService {
    * para CANCELLED, como no worker. Ja terminal sem dinheiro (EXPIRED, FAILED,
    * CANCELLED) fica como esta; disputa/chargeback nao e decidido aqui.
    */
+  /**
+   * ENCERRAR UM ESTORNO MORTO PELA DECLARACAO DO DONO — quando ler o PSP e
+   * impossivel, e so entao.
+   *
+   * Existe para um caso medido: cobrancas de cartao do link publico que nunca
+   * receberam id do provedor e cuja conta recebedora original nao tem mais
+   * credencial (recibo de 23/09/2026). Nenhuma leitura do PSP e possivel na
+   * conta certa, e perguntar a outra conta seria pior que nao perguntar.
+   *
+   * A declaracao NAO e prova do provedor, e este metodo nao finge que e:
+   *   - nao grava `providerReceiptDigest` nem `providerConfirmedAt` (os dois
+   *     sao prova vinda do PSP, como em `closeDeadLetter`);
+   *   - passa pela MESMA trava local de `closeDeadLetter`
+   *     (`assertUncapturedChargeWithin`): qualquer sinal de pagamento no nosso
+   *     banco recusa, com declaracao ou sem;
+   *   - grava na auditoria o SHA-256 do arquivo da declaracao, quem rodou, o
+   *     motivo e por que o PSP nao pode ser lido.
+   * O desfecho e o mesmo de "nada capturado" (`NOT_CAPTURED`, zero
+   * devolvido), que por construcao nao toca o razao nem o provedor.
+   */
+  async closeDeadLetterByOwnerAttestation(input: {
+    tenantId: string;
+    branchId: string;
+    refundIntentId: string;
+    operator: string;
+    reason: string;
+    attestation: RefundDeadLetterOwnerAttestation;
+  }) {
+    const { attestation } = input;
+    const reason = input.reason?.trim() ?? '';
+    const operator = input.operator?.trim() ?? '';
+    if (reason.length < 8 || reason.length > 200 || !operator) {
+      throw new ForbiddenException(
+        'Informe operador e motivo (8 a 200 caracteres) para encerrar.',
+      );
+    }
+    if (
+      !/^[0-9a-f]{64}$/.test(attestation.statementSha256) ||
+      !Number.isInteger(attestation.statementBytes) ||
+      attestation.statementBytes <= 0 ||
+      !OWNER_ATTESTATION_PROVIDER_BLOCKS.includes(
+        attestation.providerReadBlockedBy,
+      )
+    ) {
+      throw new ForbiddenException(
+        'Declaracao do dono invalida ou PSP legivel: use a conciliacao com prova do provedor.',
+      );
+    }
+    const actor: JwtPayload = {
+      ...this.refundActor(input.tenantId, input.branchId),
+      sub: REFUND_DISPOSITION_ACTOR,
+    };
+    const now = new Date();
+
+    return this.prisma.$transaction(async (tx) => {
+      const intent = await this.findDeadLetterWithin(
+        tx,
+        actor,
+        input.branchId,
+        input.refundIntentId,
+      );
+      await this.assertUncapturedChargeWithin(tx, intent);
+      await tx.auditLog.create({
+        data: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          userId: REFUND_DISPOSITION_ACTOR,
+          action: 'payment.refund.dead_letter_owner_attested',
+          entity: REFUND_AGGREGATE,
+          entityId: intent.id,
+          before: {
+            status: RefundIntentStatus.DEAD_LETTER,
+            attempts: intent.attempts,
+            lastErrorCode: intent.lastErrorCode,
+            deadLetteredAt: intent.deadLetteredAt?.toISOString() ?? null,
+          },
+          after: {
+            status: RefundIntentStatus.SUCCEEDED,
+            outcome: RefundIntentOutcome.NOT_CAPTURED,
+            providerRefundedCents: 0,
+            completedAt: now.toISOString(),
+          },
+          metadata: {
+            reason,
+            operator: operator.slice(0, 120),
+            classification: 'OWNER_ATTESTED_NO_CHARGE',
+            evidenceKind: 'OWNER_ATTESTATION',
+            ownerStatementSha256: attestation.statementSha256,
+            ownerStatementBytes: attestation.statementBytes,
+            providerReadBlockedBy: attestation.providerReadBlockedBy,
+            providerRead: false,
+            providerMoneyMovement: false,
+            amountCents: intent.amountCents,
+            provider: intent.provider,
+          },
+        },
+      });
+
+      const updated = await tx.refundIntent.updateMany({
+        where: {
+          id: intent.id,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          status: RefundIntentStatus.DEAD_LETTER,
+        },
+        data: {
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          completedAt: now,
+          deadLetteredAt: null,
+          // Zero DECLARADO pelo dono; sem recibo do provedor.
+          providerRefundedCents: 0,
+          lockedAt: null,
+          lockedBy: null,
+        },
+      });
+      if (updated.count !== 1) throw this.deadLetterRace();
+
+      await this.appendOutboxWithin(
+        tx,
+        intent,
+        'payment.refund.dead_letter_owner_attested',
+        {
+          refundIntentId: intent.id,
+          paymentChargeId: intent.paymentChargeId,
+          amountCents: intent.amountCents,
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          evidenceKind: 'OWNER_ATTESTATION',
+        },
+      );
+      const alertsResolved = await this.closeDeadLetterAlertWithin(
+        tx,
+        actor,
+        input.branchId,
+        intent.id,
+        'Estorno encerrado pela declaracao do dono: o sistema nunca registrou cobranca.',
+      );
+
+      return {
+        refundIntentId: intent.id,
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome: RefundIntentOutcome.NOT_CAPTURED,
+        classification: 'OWNER_ATTESTED_NO_CHARGE' as const,
+        alertsResolved,
+      };
+    });
+  }
+
   private async closeRefundedChargeWithin(
     tx: Prisma.TransactionClient,
     intent: { paymentChargeId: string; tenantId: string; branchId: string },

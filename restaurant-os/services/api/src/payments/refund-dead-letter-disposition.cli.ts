@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { ConfigService } from '@nestjs/config';
 import { AuditLogService } from '../audit/audit.service';
 import { BillsService } from '../bills/bills.service';
@@ -18,10 +19,15 @@ import { MercadoPagoProviderRegistry } from './mercadopago-provider.registry';
 import { PagSeguroClient } from './pagseguro.client';
 import {
   RefundDeadLetterDisposition,
+  type OwnerStatement,
   type RefundDispositionOptions,
   type RefundDispositionReport,
 } from './refund-dead-letter-disposition';
 import { RefundIntentService } from './refund-intent.service';
+import {
+  RefundPaymentVerification,
+  type PaymentVerificationReport,
+} from './refund-payment-verification';
 
 /**
  * CLI DA DISPOSICAO DOS ESTORNOS MORTOS — runbook:
@@ -35,6 +41,14 @@ import { RefundIntentService } from './refund-intent.service';
  *   pnpm --filter api refunds:dead-letter-disposition --apply \
  *     --intent=<id>[,<id>] --actor=<quem> --reason="<motivo>" \
  *     --confirm-db=<nome do banco da DATABASE_URL>
+ *
+ *   # ENCERRAR pela declaracao do dono (so quando o PSP e ilegivel na conta
+ *   # que recebeu e o banco prova que nada foi capturado)
+ *   ... o mesmo --apply ... --owner-statement-file=<declaracao assinada>
+ *
+ *   # VERIFICAR um pagamento devolvido conhecido (somente leitura)
+ *   pnpm --filter api refunds:dead-letter-disposition \
+ *     --verify-payment=<id do pagamento no Mercado Pago>
  *
  * O PROVEDOR E SO LIDO. O transporte HTTP desta CLI recusa qualquer metodo
  * que nao seja GET antes de sair do processo, e o registry e montado SEM o
@@ -54,7 +68,14 @@ export type RefundDispositionCliArguments = RefundDispositionOptions & {
   confirmDb: string | null;
   /** Arquivo do relatorio. Sem ele o JSON sai no stdout, junto dos logs. */
   outputPath: string | null;
+  /** Declaracao assinada do dono (`OWNER_ATTESTED_NO_CHARGE`). */
+  ownerStatementPath: string | null;
+  /** Modo verificacao: id de UM pagamento do PSP, somente leitura. */
+  verifyPaymentId: string | null;
 };
+
+/** Tamanho maximo da declaracao: texto curto, assinado, nao um anexo. */
+const OWNER_STATEMENT_MAX_BYTES = 64 * 1024;
 
 const VALUE_OPTIONS = [
   'intent',
@@ -63,6 +84,8 @@ const VALUE_OPTIONS = [
   'reason',
   'confirm-db',
   'output',
+  'owner-statement-file',
+  'verify-payment',
 ];
 
 export function parseRefundDispositionArguments(
@@ -109,6 +132,19 @@ export function parseRefundDispositionArguments(
   const operator = values.get('actor') ?? '';
   const reason = values.get('reason') ?? '';
   const confirmDb = values.get('confirm-db') ?? null;
+  const ownerStatementPath = values.get('owner-statement-file') ?? null;
+  const verifyPaymentId = values.get('verify-payment') ?? null;
+
+  if (verifyPaymentId !== null) {
+    if (!/^[1-9]\d{0,19}$/.test(verifyPaymentId)) {
+      throw new Error('--verify-payment precisa do id numerico do pagamento.');
+    }
+    if (mode === 'apply' || intentIds || ownerStatementPath) {
+      throw new Error(
+        '--verify-payment so le: nao combina com --apply, --intent ou --owner-statement-file.',
+      );
+    }
+  }
 
   if (mode === 'apply') {
     if (!intentIds?.length) {
@@ -135,6 +171,31 @@ export function parseRefundDispositionArguments(
     reason: reason || 'leitura de disposicao',
     confirmDb,
     outputPath: values.get('output') ?? null,
+    ownerStatementPath,
+    verifyPaymentId,
+  };
+}
+
+/**
+ * A DECLARACAO DO DONO, lida uma vez e identificada pelo SHA-256 dos bytes.
+ * O hash vai para a auditoria de cada estorno encerrado com ela; o texto so
+ * serve para conferir que ela NOMEIA cada estorno, e nao e gravado.
+ */
+export function readOwnerStatement(path: string): OwnerStatement {
+  const info = statSync(path);
+  if (!info.isFile()) {
+    throw new Error('--owner-statement-file precisa apontar para um arquivo.');
+  }
+  if (info.size === 0 || info.size > OWNER_STATEMENT_MAX_BYTES) {
+    throw new Error(
+      `--owner-statement-file precisa ter entre 1 e ${OWNER_STATEMENT_MAX_BYTES} bytes.`,
+    );
+  }
+  const bytes = readFileSync(path);
+  return {
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    bytes: bytes.length,
+    text: bytes.toString('utf8'),
   };
 }
 
@@ -174,6 +235,7 @@ export function readOnlyProviderTransport(
 
 export interface RefundDispositionInfra {
   disposition: RefundDeadLetterDisposition;
+  verifier?: RefundPaymentVerification;
   close(): Promise<void>;
 }
 
@@ -182,14 +244,17 @@ export async function runRefundDispositionCli(
   createInfra: () => Promise<RefundDispositionInfra> = createRefundDispositionInfra,
   output: { write(chunk: string): unknown } = process.stdout,
   diagnostics: { write(chunk: string): unknown } = process.stderr,
-): Promise<RefundDispositionReport> {
+): Promise<RefundDispositionReport | PaymentVerificationReport> {
   const options = parseRefundDispositionArguments(
     argv,
     process.env.DATABASE_URL,
   );
+  // A declaracao e lida ANTES de abrir o banco: arquivo errado nao conecta.
+  const ownerStatement = options.ownerStatementPath
+    ? readOwnerStatement(options.ownerStatementPath)
+    : null;
   const infra = await createInfra();
-  try {
-    const report = await infra.disposition.run(options);
+  const emit = (report: unknown) => {
     const json = `${JSON.stringify(report, null, 2)}\n`;
     if (options.outputPath) {
       // So o relatorio, sem os logs do processo; legivel so pelo dono.
@@ -199,6 +264,31 @@ export async function runRefundDispositionCli(
       );
     } else {
       output.write(json);
+    }
+  };
+  try {
+    if (options.verifyPaymentId) {
+      if (!infra.verifier) {
+        throw new Error(
+          'Verificacao de pagamento indisponivel nesta montagem.',
+        );
+      }
+      const verification = await infra.verifier.verify(options.verifyPaymentId);
+      emit(verification);
+      diagnostics.write(
+        `[refund-disposition] verificacao somente leitura: ${verification.verdict} (${verification.reason}).\n`,
+      );
+      if (verification.verdict !== 'CONFIRMED_REFUNDED_ONCE') {
+        process.exitCode = 1;
+      }
+      return verification;
+    }
+    const report = await infra.disposition.run({ ...options, ownerStatement });
+    emit(report);
+    if (ownerStatement) {
+      diagnostics.write(
+        `[refund-disposition] declaracao do dono sha256=${ownerStatement.sha256}.\n`,
+      );
     }
     if (report.mode === 'dry-run') {
       diagnostics.write(
@@ -272,6 +362,7 @@ export async function createRefundDispositionInfra(): Promise<RefundDispositionI
       refunds,
       providers,
     ),
+    verifier: new RefundPaymentVerification(prisma, tenantContext, providers),
     close: () => prisma.onModuleDestroy(),
   };
 }
