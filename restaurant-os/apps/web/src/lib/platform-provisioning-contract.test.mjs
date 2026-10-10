@@ -255,12 +255,23 @@ test("copiar o link responde, e falha de copia nunca passa por sucesso", () => {
 test("falha de leitura nunca vira 'nenhuma conta ainda' nem contagem zero", () => {
   const lista = platformPage.slice(
     platformPage.indexOf('<div className="pc-clients-list">'),
-    platformPage.indexOf("ranking.map((c) => ("),
+    platformPage.indexOf("ranking.map((c) =>"),
   );
   assert.ok(lista.length > 0, "a lista de clientes mudou de forma");
 
-  const carregando = lista.indexOf("tenantsQuery.isLoading ?");
-  const erro = lista.indexOf("tenantsQuery.isError ?");
+  /*
+   * OS DEGRAUS LEEM A APRESENTACAO DA LEITURA (Beta.8, #420), e nao o estado
+   * cru da consulta. O TanStack apaga `isError` quando o `refetchInterval`
+   * tenta de novo sem dado — e a lista voltava a "carregando" no meio de uma
+   * falha conhecida. `platformReadPresentation` guarda a falha ate uma leitura
+   * dar certo (`platform-read-presentation*.behavior.test.mjs` provam). A
+   * ordem dos degraus e o que este contrato segura: carregando, falhou, vazio.
+   */
+  assert.ok(
+    has(platformPage, "const tenantsRead = platformReadPresentation(tenantsQuery);"),
+  );
+  const carregando = lista.indexOf("tenantsRead.loading ?");
+  const erro = lista.indexOf("tenantsRead.failed ?");
   const vazio = lista.indexOf("tenants.length === 0 ?");
   assert.ok(carregando >= 0);
   assert.ok(erro > carregando, "o degrau de erro vem depois do de carregando");
@@ -275,7 +286,7 @@ test("falha de leitura nunca vira 'nenhuma conta ainda' nem contagem zero", () =
   // A mentira quantitativa do cabecalho: "Clientes — 0 contas" sobrevivia ao
   // degrau de erro porque o contador esta FORA do ternario.
   assert.ok(
-    has(platformPage, "const tenantsUnknown = tenantsQuery.isError || tenantsQuery.isLoading;"),
+    has(platformPage, "const tenantsUnknown = tenantsRead.failed || tenantsRead.loading;"),
   );
   assert.ok(has(platformPage, "tenantsUnknown\n                    ? PLATFORM_KPI_UNKNOWN"));
 
@@ -284,12 +295,17 @@ test("falha de leitura nunca vira 'nenhuma conta ainda' nem contagem zero", () =
 });
 
 test("os KPIs separam carregando de falhou, e a falha tem saida", () => {
+  // Mesma apresentacao da carteira (#420): a falha conhecida nao vira
+  // "carregando" enquanto o intervalo tenta de novo.
   assert.ok(
-    has(platformPage, '<section className="pc-kpis" aria-busy={overviewQuery.isLoading}>'),
+    has(platformPage, "const overviewRead = platformReadPresentation(overviewQuery);"),
+  );
+  assert.ok(
+    has(platformPage, '<section className="pc-kpis" aria-busy={overviewRead.loading}>'),
     "carregando precisa ser anunciavel; travessao sozinho nao diz nada",
   );
   const faixa = platformPage.slice(
-    platformPage.indexOf("{overviewQuery.isError && ("),
+    platformPage.indexOf("{overviewRead.failed && ("),
     platformPage.indexOf("<BackgroundJobsDeadLetterPanel"),
   );
   assert.ok(faixa.length > 0, "falta a faixa de erro do panorama");
