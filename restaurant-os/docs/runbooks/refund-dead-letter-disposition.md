@@ -118,6 +118,13 @@ recibos de `docs/releases/evidence/`.
 
 ## Os dez estornos mortos conhecidos
 
+> **Leitura de 10/10/2026:** hoje são nove em `DEAD_LETTER` (o Pix de R$ 12,00
+> já foi encerrado em 23/09) e oito são encerráveis pela declaração, não seis:
+> o Pix de R$ 1,00 e o cartão de R$ 13,00 perderam a leitura do provedor porque
+> a credencial da conta que recebeu não está mais disponível. Detalhe em
+> [refund-deadletter-leitura-producao-2026-10-10.md](../releases/evidence/refund-deadletter-leitura-producao-2026-10-10.md).
+> A tabela abaixo é a de 23/09.
+
 Fonte: [recibo de 23/09](../releases/evidence/refund-deadletter-provider-audit-2026-09-23T19-13-59-663Z.json)
 (ids em SHA-256 no recibo). Todas as dez cobranças estão `EXPIRED` no MaWall,
 sem `paidAt`/`settledAt` e sem pagamento no razão. São tentativas abandonadas
