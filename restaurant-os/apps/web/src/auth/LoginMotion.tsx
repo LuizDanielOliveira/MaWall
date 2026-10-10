@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { loginMotionAssets } from "./login-motion-assets";
 import { createMotionWorker } from "./brand-motion/create-motion-worker";
@@ -38,6 +37,31 @@ const ARM_EARLY_MS = 6;
 const ARM_LATE_MS = 8;
 /** Per on-time frame; slow, so a busy or throttled CPU settles on one rAF per vsync. */
 const ARM_RELAX_MS = 0.25;
+/* Inline glyphs (Lucide's pause/play geometry): two icon chunks fewer in the
+   shared preload map that every route of the app downloads. */
+const ICON = {
+  width: 16,
+  height: 16,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
+const PauseGlyph = () => (
+  <svg {...ICON}>
+    <rect x="14" y="4" width="4" height="16" rx="1" />
+    <rect x="6" y="4" width="4" height="16" rx="1" />
+  </svg>
+);
+const PlayGlyph = () => (
+  <svg {...ICON}>
+    <polygon points="6 3 20 12 6 21 6 3" />
+  </svg>
+);
+
 /** How long a tap on the illustration keeps the pause control visible (touch has no hover). */
 const TOUCH_REVEAL_MS = 4000;
 /**
@@ -478,9 +502,9 @@ export function LoginMotion() {
           }}
         >
           {paused ? (
-            <Play size={16} aria-hidden="true" />
+            <PlayGlyph />
           ) : (
-            <Pause size={16} aria-hidden="true" />
+            <PauseGlyph />
           )}
         </button>
       )}
