@@ -149,7 +149,6 @@ const ptBR = {
     section: "Área",
     retry: "Tentar novamente",
     close: "Fechar",
-    cancel: "Cancelar",
   },
   /**
    * Tela 403 por seção (SectionAccessDenied). Uma mensagem por razão da
