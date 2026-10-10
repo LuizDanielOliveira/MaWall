@@ -36,8 +36,10 @@ test('codigo pagavel em maos SEMPRE abre o Pix', () => {
 test('Pix esperando pagamento sem codigo nesta aba tambem abre a tela do Pix (com a frase no lugar do codigo)', () => {
   assert.equal(doneViewFor(view({ onlineMethod: 'PIX', awaitingPayment: true }), false), 'pix');
   assert.equal(doneViewFor(view({ onlineMethod: 'PIX', paymentStatus: 'PENDING' }), false), 'pix');
-  // Desfecho ruim com o Pix ainda PENDING: a frase de pagamento ja nao e nula
-  // (sem codigo), e a tela continua a do Pix, como antes da R3.
+  // Pix ainda PENDING sem o servidor reter o pedido: a frase de pagamento ja
+  // nao e nula (sem codigo), e a tela continua a do Pix, como antes da R3. Num
+  // DESFECHO RUIM (degrau recusado/expirado/cancelado) isto mudou em
+  // 09/10/2026 — ver o teste "desfecho ruim nunca abre a tela do Pix".
   assert.equal(doneViewFor(view({ onlineMethod: 'PIX', paymentStatus: 'PENDING', awaitingPayment: false }), false), 'pix');
 });
 
@@ -56,4 +58,27 @@ test('Pix pago, vencido ou estornado vai ao acompanhamento', () => {
 test('pedido sem pagamento online vai ao acompanhamento', () => {
   assert.equal(doneViewFor(view({}), false), 'tracking');
   assert.equal(doneViewFor(view({ paymentStatus: 'PENDING' }), false), 'tracking');
+});
+
+test('desfecho ruim nunca abre a tela do Pix: nem com o codigo em maos, nem com o Pix ainda PENDING', () => {
+  /*
+   * A tela do Pix nao tem o cartao do desfecho e ensina a pagar ("Abra o app
+   * do seu banco", "Ja fiz o pagamento"). Recusado, expirado ou cancelado com
+   * o Pix ainda PENDING abria ela — e um cliente podia pagar por comida que
+   * ninguem vai fazer (09/10/2026).
+   */
+  for (const step of ['RECUSADO', 'EXPIRADO', 'CANCELADO'] as const) {
+    for (const estado of [
+      { pixCode: CODE, onlineMethod: 'PIX', paymentStatus: 'PENDING', awaitingPayment: true },
+      { pixCode: CODE, onlineMethod: 'PIX', paymentStatus: null },
+      { onlineMethod: 'PIX', paymentStatus: 'PENDING' },
+      { onlineMethod: 'PIX', awaitingPayment: true },
+    ] as const) {
+      assert.equal(doneViewFor(view({ ...estado, step }), false), 'tracking', `${step} ${JSON.stringify(estado)}`);
+    }
+    // A avaliacao continua vencendo tudo (ela nao paga nada).
+    assert.equal(doneViewFor(view({ pixCode: CODE, onlineMethod: 'PIX', step }), true), 'rate');
+  }
+  // O pedido vivo continua abrindo o Pix com o codigo em maos.
+  assert.equal(doneViewFor(view({ pixCode: CODE, onlineMethod: 'PIX', paymentStatus: 'PENDING', step: 'PENDING_REVIEW' }), false), 'pix');
 });

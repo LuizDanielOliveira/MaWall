@@ -29,7 +29,6 @@ export function PixScreen({ view }: OrderScreenProps) {
       {view.pixCode ?? view.paymentContent}
       {expired ? <p role="status" className="shop-order__warning">{to.pix.expiredHint}</p> : null}
     </section>
-    {view.challengeContent}
     <ol className="shop-order__pix-steps"><li>{to.pix.stepOne}</li><li>{to.pix.stepTwo}</li><li>{to.pix.stepThree}</li></ol>
     {view.shareActions}
     </div>

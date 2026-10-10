@@ -2204,6 +2204,29 @@ const MESSAGE_STATES = [
     expect: /^A loja não pôde aceitar ?Se houve cobrança, o valor volta\. Veja abaixo\.$/,
     forbid: /Nada foi cobrado|sem cobrança/i,
   },
+  {
+    // O BLOCO DE PAGAMENTO DO PEDIDO PAGO QUE NAO SEGUE (09/10/2026): dizia
+    // "Pagamento confirmado. A loja ja foi avisada." num pedido recusado. A
+    // recusa abre a devolucao na mesma transacao; o bloco diz isso.
+    id: "acompanhamento-recusado-pago",
+    route: "/p/quality-tracking-token",
+    tracking: { journeyStep: "RECUSADO", paymentStatus: "PAID", totalCents: 3_200, displayCode: "A12" },
+    ready: "[data-screen='tracking'] .shop-order__ending",
+    expectIn: "[data-screen='tracking'] .shop-pix[role='note']",
+    expect: /^Pagamento do pedido ?Há uma devolução pendente deste pagamento\. Acompanhe por aqui\.$/,
+    forbid: /Pagamento confirmado|A loja já foi avisada|Nada foi cobrado/,
+  },
+  {
+    // O mesmo no cancelado: sem devolucao aberta pelo cancelamento, ela passa
+    // pela loja, e o bloco manda falar com ela.
+    id: "acompanhamento-cancelado-pago",
+    route: "/p/quality-tracking-token",
+    tracking: { journeyStep: "CANCELADO", paymentStatus: "PAID", totalCents: 3_200, displayCode: "A12" },
+    ready: "[data-screen='tracking'] .shop-order__ending",
+    expectIn: "[data-screen='tracking'] .shop-pix[role='note']",
+    expect: /^Pagamento do pedido ?Pagamento recebido\. Fale com o restaurante para a devolução\.$/,
+    forbid: /Pagamento confirmado|A loja já foi avisada/,
+  },
   /*
    * AS TELAS QUE A GALERIA FINAL ACHOU SEM GUARDA (onda R5, achados A1-A5 de
    * 03/10/2026). Nenhum percurso do gate passava por elas, e por isso o gate
