@@ -49,8 +49,8 @@ import {
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import { SectionSwap } from "../components/layout/SectionSwap";
-import { SectionPortalBodyScope } from "../lib/section-portals";
-import { SectionResourceOwner } from "../lib/section-resource-owner";
+import { SectionPortalBodyScope } from "../lib/section-portal-scope";
+import { SectionResourceOwner } from "../lib/section-resource-scope";
 import {
   EMPTY_KEPT_SECTIONS,
   hasOpenSectionLayer,

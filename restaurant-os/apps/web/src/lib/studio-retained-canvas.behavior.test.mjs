@@ -3,13 +3,16 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { React, act, deferred, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { loadSectionResourceModules } from "./test-support/section-portal-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const { createRoot: createDOMRoot } = require("react-dom/client");
-const ownerModule = loadComponent("lib/section-resource-owner.tsx");
+// Hooks and owner/scope components, sharing one context (the bundle's shape).
+const ownerModule = loadSectionResourceModules();
 const { SectionResourceOwner, createSectionResourceManager } = ownerModule;
 const SectionSwap = loadComponent("components/layout/SectionSwap.tsx", {
   "../../lib/section-resource-owner": ownerModule,
+  "../../lib/section-resource-scope": ownerModule,
 }).SectionSwap;
 
 test("resource owner reuses a section lease and permanently disposes revoked/removed leases once", () => {
@@ -107,6 +110,7 @@ async function fixture(t, { pendingRenderer = false, pendingScene = false } = {}
   const { StudioRetainedCanvas } = loadComponent("components/floor-map/StudioRetainedCanvas.tsx", {
     "@react-three/fiber": api,
     "../../lib/section-resource-owner": ownerModule,
+    "../../lib/section-resource-scope": ownerModule,
     "react-i18next": {
       I18nContext: Language,
       useTranslation: () => React.useContext(Language),

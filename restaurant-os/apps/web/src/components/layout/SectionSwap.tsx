@@ -11,8 +11,8 @@ import {
   type Ref,
   type TransitionStartFunction,
 } from "react";
-import { SectionResourceScope } from "../../lib/section-resource-owner";
-import { SectionPortalScope } from "../../lib/section-portals";
+import { SectionResourceScope } from "../../lib/section-resource-scope";
+import { SectionPortalScope } from "../../lib/section-portal-scope";
 import { isKeepAliveSection } from "../../lib/section-keep-alive";
 import { observeKeptSectionRoots, retainKeptSectionRoots } from "../../lib/section-kept-root-observer";
 
