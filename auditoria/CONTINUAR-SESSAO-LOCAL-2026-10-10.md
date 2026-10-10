@@ -237,6 +237,7 @@ Nada disso foi alterado: mudar o alvo de rollback sem a leitura seria chute.
 | --- | --- | --- | --- |
 | 1 | `6f0fb349` | 48/53 | Semgrep FAIL (15), dependências FAIL (22 alertas), segredo PASS, Program Truth PASS |
 | 2 | `1458023e` | 52/53 em 32,5 min | Semgrep FAIL (14), dependências **PASS**, segredo PASS, Program Truth PASS |
+| 3 | `84762f33` | **53/53** em 32,3 min | Semgrep FAIL (14), dependências PASS, segredo PASS, Program Truth PASS |
 
 O que reprovou e como fechou:
 
@@ -255,8 +256,10 @@ O que reprovou e como fechou:
   `WORKFLOW_LINT_DOCKER=1`, e a etapa `gate` do roteiro agora liga isso
   sozinha no Windows.
 
-**Ainda não houve uma rodada 53/53 inteira neste HEAD.** A última correção
-foi provada pela etapa 22 isolada. A atestação final cobre isso.
+**A rodada 3, no HEAD enviado (`84762f33`), deu 53/53.** O único problema
+que a atestação registra é `FAIXA_semgrep_FAIL`. O arquivo fica em
+`restaurant-os/artifacts/gate-attest/84762f33…/` (fora do Git, como toda
+atestação que não passa).
 
 **Dependências:** os 22 alertas (3 críticos, 11 altos, 8 moderados, em 12
 pacotes) foram fechados em `f75f92ef` com overrides comentados, na mesma
