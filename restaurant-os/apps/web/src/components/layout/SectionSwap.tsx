@@ -44,8 +44,8 @@ import { observeKeptSectionRoots, retainKeptSectionRoots } from "../../lib/secti
  *   consultas com intervalo, relogios, tempo real, ouvintes de teclado, o mapa
  *   de Entregas (que libera o contexto WebGL). Na volta ele os remonta, como
  *   numa montagem nova — a tela le o cache e revalida o que estiver velho.
- *   O Salão 3D pausa desenho/eventos e os efeitos da cena, mas conserva canvas
- *   e contexto em um dono fora da Activity. Só a remoção da seção autorizada
+ *   O Salao 3D pausa desenho/eventos e os efeitos da cena, mas conserva canvas
+ *   e contexto em um dono fora da Activity. So a remocao da secao autorizada
  *   ou da identidade descarta esse recurso (SectionResourceOwner);
  * - OCULTA NAO RENDERIZA. `CongeladaQuandoOculta` devolve o ultimo render
  *   enquanto a tela esta escondida: o painel re-renderiza a cada consulta que

@@ -27,35 +27,35 @@ html[data-auth-v5] {
   --auth-error: #a93436;
   --auth-success: #2f7d4f;
   width: 100vw;
-  height: var(--auth-viewport-height, 100dvh);
+  height: 100dvh;
   min-height: 0;
   overflow: hidden;
   color: var(--auth-text);
   background: var(--auth-paper);
   font:
-    500 14px/1.55 "Auth Jakarta",
+    500 0.875rem/1.55 "Auth Jakarta",
     "Hanken Grotesk Variable",
     system-ui,
     sans-serif;
   -webkit-font-smoothing: antialiased;
   color-scheme: light;
 }
-.login-shell *,
-.login-shell *::before,
-.login-shell *::after {
-  box-sizing: border-box;
-}
-.login-shell :is(button, a, .login-check) {
+/* Box sizing comes from the global `*` reset (styles.css) and, for pseudo
+   elements, from the V2 reset (foundations.css): this shell is a V2 root. */
+.login-shell button,
+.login-shell a,
+.login-shell .login-check {
   touch-action: manipulation;
 }
-.login-shell ::selection {
+/* The only child of the shell; the highlight inherits down the tree. */
+.login-frame::selection {
   background: #e4502a;
   color: #191516;
 }
 .login-frame {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(420px, 34%);
-  height: var(--auth-viewport-height, 100dvh);
+  height: 100dvh;
 }
 .login-visual {
   position: relative;
@@ -109,7 +109,7 @@ html[data-auth-v5] {
 .login-brand strong,
 .login-mobile-brand strong {
   font-family: "Auth Sora", "Space Grotesk Variable", system-ui, sans-serif;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -121,7 +121,7 @@ html[data-auth-v5] {
   color: #f8f5ef;
   margin: 0;
   font:
-    500 clamp(24px, 2.4vw, 34px)/1.08 "Auth Sora",
+    500 clamp(1.5rem, 2.4vw, 2.125rem)/1.08 "Auth Sora",
     "Space Grotesk Variable",
     sans-serif;
   letter-spacing: -0.045em;
@@ -140,9 +140,16 @@ html[data-auth-v5] {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  height: var(--auth-viewport-height, 100dvh);
+  height: 100dvh;
   overflow: hidden;
   padding: clamp(32px, 8vh, 80px) clamp(24px, 3vw, 56px);
+}
+/* use-auth-viewport.ts sets --auth-viewport-height together with
+   data-auth-keyboard, only while a keyboard shrinks the visual viewport.
+   Same specificity as `.login-access`, so the compact `height: auto` below
+   still wins on phones, as before. */
+:where(.login-shell[data-auth-keyboard="true"]) .login-access {
+  height: var(--auth-viewport-height, 100dvh);
 }
 .login-access-inner {
   width: 100%;
@@ -169,7 +176,7 @@ html[data-auth-v5] {
   color: var(--auth-text);
   margin: 0;
   font:
-    600 clamp(30px, 2.8vw, 38px)/1.05 "Auth Sora",
+    600 clamp(1.875rem, 2.8vw, 2.375rem)/1.05 "Auth Sora",
     "Space Grotesk Variable",
     sans-serif;
   letter-spacing: -0.05em;
@@ -179,7 +186,7 @@ html[data-auth-v5] {
 .login-confirmation p {
   margin: 0;
   color: var(--auth-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -219,7 +226,7 @@ html[data-auth-v5] {
 }
 .login-field-group label {
   color: var(--auth-text, #211b1c);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .login-field-control {
@@ -254,12 +261,13 @@ html[data-auth-v5] {
   color: var(--auth-text, #211b1c);
   caret-color: var(--auth-brand, #c33c18);
   font:
-    500 16px "Auth Jakarta",
+    500 1rem "Auth Jakarta",
     "Hanken Grotesk Variable",
     system-ui,
     sans-serif;
 }
-.login-shell .login-field-control input:is(:focus, :focus-visible) {
+.login-shell .login-field-control input:focus,
+.login-shell .login-field-control input:focus-visible {
   outline: 0;
   box-shadow: none;
   min-height: 24px;
@@ -306,7 +314,7 @@ html[data-auth-v5] {
   gap: 9px;
   min-height: 44px;
   color: #4c4142;
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 .login-check input {
@@ -326,7 +334,7 @@ html[data-auth-v5] {
   background: transparent;
   color: var(--auth-brand, #c33c18);
   font:
-    700 13px "Auth Jakarta",
+    700 0.8125rem "Auth Jakarta",
     "Hanken Grotesk Variable",
     sans-serif;
   cursor: pointer;
@@ -363,7 +371,7 @@ html[data-auth-v5] {
   background: var(--auth-brand, #c33c18);
   color: #fff;
   font:
-    700 15px "Auth Jakarta",
+    700 0.9375rem "Auth Jakarta",
     "Hanken Grotesk Variable",
     sans-serif;
   cursor: pointer;
@@ -402,7 +410,7 @@ html[data-auth-v5] {
 }
 .login-field-hint,
 .login-caps-lock {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--auth-error);
 }
@@ -416,7 +424,7 @@ html[data-auth-v5] {
   gap: 9px;
   padding: 12px 14px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -451,13 +459,13 @@ html[data-auth-v5] {
   background: #211b1c;
   color: #fbf9f5;
   font:
-    600 13px "Auth Sora",
+    600 0.8125rem "Auth Sora",
     sans-serif;
 }
 .login-recent-email {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -490,7 +498,7 @@ html[data-auth-v5] {
   border-radius: 10px;
   background: #fff;
   font:
-    700 22px ui-monospace,
+    700 1.375rem ui-monospace,
     monospace;
 }
 .login-otp.is-focused .login-otp-box.is-active {
@@ -508,7 +516,7 @@ html[data-auth-v5] {
   opacity: 0;
   border: 0;
   cursor: text;
-  font-size: 16px;
+  font-size: 1rem;
 }
 .login-otp:focus-within {
   outline: none;
@@ -528,7 +536,7 @@ html[data-auth-v5] {
 .login-challenge-expiry {
   margin: 0;
   color: var(--auth-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .login-challenge-expiry time {
   font-family: ui-monospace, monospace;
@@ -553,7 +561,7 @@ html[data-auth-v5] {
 .login-shell .identity-policy p {
   margin: 0;
   color: var(--auth-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .login-shell .identity-policy__list {
   margin: 0;
@@ -567,7 +575,7 @@ html[data-auth-v5] {
   align-items: flex-start;
   gap: 8px;
   color: var(--auth-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .login-shell .identity-policy__list li > span:first-child {
   display: flex;
@@ -601,7 +609,7 @@ html[data-auth-v5] {
   display: flex;
   gap: 6px;
   align-items: center;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .login-welcome {
   position: fixed;
@@ -705,13 +713,13 @@ html.ros-auth-transition::view-transition-new(root) {
 }
 @media (max-width: 820px) {
   .login-shell {
-    height: var(--auth-viewport-height, 100dvh);
+    height: 100dvh;
     overflow: hidden;
   }
   .login-frame {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 240px minmax(0, 1fr);
-    height: var(--auth-viewport-height, 100dvh);
+    height: 100dvh;
     overflow: hidden;
   }
   .login-visual {
@@ -728,7 +736,7 @@ html.ros-auth-transition::view-transition-new(root) {
   }
   .login-visual-copy h2 {
     color: #f8f5ef;
-    font-size: 26px;
+    font-size: 1.625rem;
   }
   .login-access {
     height: auto;
@@ -747,12 +755,18 @@ html.ros-auth-transition::view-transition-new(root) {
     gap: 24px;
   }
 }
+/* Keyboard open (use-auth-viewport.ts): the shell and the frame follow the
+   visual viewport at any width, exactly where 100dvh applies otherwise. */
+.login-shell[data-auth-keyboard="true"] {
+  height: var(--auth-viewport-height, 100dvh);
+}
 .login-shell[data-auth-keyboard="true"] .login-frame {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  height: var(--auth-viewport-height, 100dvh);
 }
-.login-shell[data-auth-keyboard="true"]
-  :is(.login-visual, .login-mobile-brand) {
+.login-shell[data-auth-keyboard="true"] .login-visual,
+.login-shell[data-auth-keyboard="true"] .login-mobile-brand {
   display: none;
 }
 .login-shell[data-auth-keyboard="true"] .login-access {
@@ -765,10 +779,10 @@ html.ros-auth-transition::view-transition-new(root) {
     grid-template-rows: 200px minmax(0, 1fr);
   }
   .login-brand strong {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .login-visual-copy h2 {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 }
 @media (max-height: 820px) and (min-width: 821px) {
@@ -799,7 +813,7 @@ html.ros-auth-transition::view-transition-new(root) {
     gap: 12px;
   }
   .login-heading h1 {
-    font-size: 30px;
+    font-size: 1.875rem;
   }
 }
 @media (max-width: 820px) and (max-height: 540px) {

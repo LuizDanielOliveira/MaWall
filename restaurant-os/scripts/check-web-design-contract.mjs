@@ -82,11 +82,60 @@ const failures = [];
 const gradientPattern =
   /\b(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/g;
 
+/*
+ * A UNICA EXCECAO, e ela nao e superficie (09/10/2026).
+ *
+ * O Login V5 (7f3fc8c4, do dono, desenhado sobre a referencia "Login v5" e
+ * documentado em docs/login-v5-implementation.md: "cena original, painel
+ * claro, terracota") poe um veu vertical sobre a FOTO da cena para a marca no
+ * topo e o titulo no rodape continuarem legiveis sobre qualquer recorte da
+ * imagem. Nao e painel, cartao nem botao: e tratamento de fotografia, num
+ * `<span aria-hidden>` dentro da cena decorativa. Um tom chapado escureceria o
+ * meio da foto, que o desenho deixa claro.
+ *
+ * A excecao e por SELETOR e por CONTAGEM: um gradiente, e so na regra
+ * `.login-human-scene-grade`. Qualquer outro gradiente em login.css — painel,
+ * campo, botao, outra regra da cena — continua reprovando aqui, e um segundo
+ * gradiente no proprio veu tambem.
+ */
+const allowedGradients = new Map([
+  [
+    "apps/web/src/login.css",
+    { selector: ".login-human-scene-grade", count: 1 },
+  ],
+]);
+
+/** O seletor da regra que contem o indice (texto entre a regra anterior e `{`). */
+function ruleSelectorAt(source, index) {
+  const open = source.lastIndexOf("{", index);
+  if (open < 0) return "";
+  const previous = Math.max(
+    source.lastIndexOf("}", open),
+    source.lastIndexOf("{", open - 1),
+    source.lastIndexOf(";", open),
+  );
+  return source
+    .slice(previous + 1, open)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 for (const file of visualCssFiles) {
   const source = read(file);
   const gradients = [...source.matchAll(gradientPattern)];
-  if (gradients.length > 0) {
-    failures.push(`${file}: ${gradients.length} gradient(s) found`);
+  const allowed = allowedGradients.get(file);
+  const offending = gradients.filter(
+    (match) =>
+      !allowed || ruleSelectorAt(source, match.index) !== allowed.selector,
+  );
+  if (offending.length > 0) {
+    failures.push(`${file}: ${offending.length} gradient(s) found`);
+  }
+  if (allowed && gradients.length - offending.length > allowed.count) {
+    failures.push(
+      `${file}: ${allowed.selector} ganhou mais de ${allowed.count} gradiente`,
+    );
   }
 }
 
