@@ -230,8 +230,11 @@ export function isTerminal(step: JourneyStep): boolean {
   );
 }
 
-/** Desfecho ruim: a tela troca o simbolo e a acao principal vira falar com a loja. */
-export function isBadEnding(step: JourneyStep): boolean {
+/**
+ * Desfecho ruim: a tela troca o simbolo e a acao principal vira falar com a loja.
+ * Aceita `null` (a tela que ainda nao leu o pedido nao terminou nada).
+ */
+export function isBadEnding(step: JourneyStep | null): boolean {
   return step === "RECUSADO" || step === "EXPIRADO" || step === "CANCELADO";
 }
 
