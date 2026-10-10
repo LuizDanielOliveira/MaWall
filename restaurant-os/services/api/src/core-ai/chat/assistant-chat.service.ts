@@ -104,6 +104,8 @@ export interface AssistantChatInput {
 }
 
 const MAX_TOOL_ROUNDS = 2;
+/** Uma visao geral pede situacao, dinheiro, movimento e pendencias juntas. */
+const MAX_TOOLS_PER_ROUND = 6;
 const MAX_HISTORY = 10;
 const MAX_PROVIDER_TOOL_OUTPUT_CHARS = 24_000;
 
@@ -124,6 +126,11 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 
 const CHAT_REF_PATTERN =
   /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+// "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
+const CHAT_CITATION_PATTERN = new RegExp(
+  `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
+  'g',
+);
 const CHAT_UNGROUNDED_FIGURE_PATTERN =
   /(?:(?:R\$|US\$|\$|€|BRL|USD|EUR)\s*\d|\b\d[\d.,]*\s*%|\b\d[\d.,]*\s*(?:pedidos?|mesas?|clientes?|entregas?|itens?|vendas?|pessoas?|min(?:uto)?s?|horas?)\b|\b(?:ticket|receita|faturamento|margem|custo|preço|ocupação|taxa|tempo|fila|vendas?|pedidos?|mesas?|clientes?|entregas?|itens?)\b[^.\n]{0,40}\b\d[\d.,]*)/i;
 const CHAT_EXPLICIT_PROPOSAL_PATTERN =
@@ -189,6 +196,10 @@ export function guardChatAnswer(
   });
 
   return { answer: guardedLines.join('\n').trim(), refused };
+}
+
+export function withoutInlineCitations(answer: string): string {
+  return answer.replace(CHAT_CITATION_PATTERN, '');
 }
 
 function withToolRef(ref: string, value: unknown): Record<string, unknown> {
@@ -786,7 +797,9 @@ export class AssistantChatService {
       .map(([ref, label]) => ({ ref, label }));
 
     const reply: ChatReply = {
-      answer,
+      // O guard ja conferiu cada citacao; para o gestor elas viram as fontes
+      // clicaveis abaixo da resposta, e a ref crua no meio do texto so atrapalha.
+      answer: source === 'llm' ? withoutInlineCitations(answer) : answer,
       source,
       toolsUsed: [...toolsUsed],
       sources,
@@ -940,16 +953,23 @@ export class AssistantChatService {
         throw new AiProviderError('invalid_response', response.provider, false);
       }
 
-      if (round + 1 >= MAX_TOOL_ROUNDS || response.toolCalls.length > 4) {
+      if (round + 1 >= MAX_TOOL_ROUNDS) {
         throw new AiProviderError('invalid_tool', response.provider, false);
       }
 
       input.push(...response.items);
       // Ferramentas sao leituras independentes: em paralelo o prazo do chat
       // paga a mais lenta, nao a soma. Os resultados voltam na ordem pedida.
+      // Pedido acima do teto nao derruba a resposta inteira: as excedentes
+      // voltam como erro (toda chamada precisa do seu resultado) e o modelo
+      // conclui com o que leu.
       const outputs = await Promise.all(
-        response.toolCalls.map((toolCall) =>
-          runTool(toolCall.name, toolCall.arguments),
+        response.toolCalls.map((toolCall, index) =>
+          index < MAX_TOOLS_PER_ROUND
+            ? runTool(toolCall.name, toolCall.arguments)
+            : Promise.resolve({
+                error: `limite de ${MAX_TOOLS_PER_ROUND} ferramentas por pergunta`,
+              }),
         ),
       );
       signal.throwIfAborted();

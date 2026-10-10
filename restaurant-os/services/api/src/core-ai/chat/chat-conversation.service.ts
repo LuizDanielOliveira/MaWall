@@ -930,7 +930,7 @@ function replyFromRow(row: MessageRow): ChatReply {
       ? metadata.sources.filter(isChatSource)
       : [],
     claims: Array.isArray(metadata.claims)
-      ? metadata.claims.filter(isStructuredChatClaim)
+      ? metadata.claims.filter(isStructuredChatClaim).map(withClaimDefaults)
       : [],
     uncertainty:
       typeof metadata.uncertainty === 'string' ? metadata.uncertainty : '',
@@ -938,6 +938,15 @@ function replyFromRow(row: MessageRow): ChatReply {
       typeof metadata.feedbackDecisionId === 'string'
         ? metadata.feedbackDecisionId
         : null,
+  };
+}
+
+/** Respostas gravadas antes de existir sugestao eram todas fato. */
+function withClaimDefaults(claim: StructuredChatClaim): StructuredChatClaim {
+  return {
+    ...claim,
+    kind: claim.kind === 'suggestion' ? 'suggestion' : 'fact',
+    proposedFigures: arrayOfStrings(claim.proposedFigures),
   };
 }
 

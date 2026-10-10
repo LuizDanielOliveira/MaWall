@@ -29,11 +29,23 @@ export type ChatClaimEntity = Readonly<{
   label: string;
 }>;
 
+/**
+ * `fact` afirma o que os dados mostram. `suggestion` e a opiniao de gestor da
+ * Sinapse (preco novo, prato novo, combo, escala): pode trazer numeros que
+ * NAO estao nos dados, desde que declarados em `proposedFigures`, e o servidor
+ * a rotula como "Sugestão:" para nunca parecer fato apurado.
+ */
+export type ChatClaimKind = 'fact' | 'suggestion';
+
+export const CHAT_SUGGESTION_PREFIX = 'Sugestão: ';
+
 export type StructuredChatClaim = Readonly<{
+  kind: ChatClaimKind;
   text: string;
   refs: readonly string[];
   figures: readonly ChatClaimFigure[];
   entities: readonly ChatClaimEntity[];
+  proposedFigures: readonly string[];
 }>;
 
 type StructuredChatAnswer = Readonly<{
@@ -91,6 +103,12 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
         items: {
           type: 'object',
           properties: {
+            kind: {
+              type: 'string',
+              enum: ['fact', 'suggestion'],
+              description:
+                'fact: o que os dados mostram. suggestion: sua recomendacao de gestor (preco, prato, combo, acao); o servidor rotula como Sugestao.',
+            },
             text: { type: 'string' },
             refs: {
               type: 'array',
@@ -116,8 +134,21 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
                 additionalProperties: false,
               },
             },
+            proposedFigures: {
+              type: 'array',
+              items: { type: 'string' },
+              description:
+                'So em suggestion: o display literal de cada numero que voce PROPOE e que nao vem dos dados (ex.: "R$ 42,90", "15%"). Em fact, sempre vazio.',
+            },
           },
-          required: ['text', 'refs', 'figures', 'entities'],
+          required: [
+            'kind',
+            'text',
+            'refs',
+            'figures',
+            'entities',
+            'proposedFigures',
+          ],
           additionalProperties: false,
         },
       },
@@ -169,11 +200,21 @@ export function validateStructuredChatAnswer(
       refused += 1;
       continue;
     }
-    supported.push(claim);
+    supported.push(
+      claim.kind === 'suggestion'
+        ? { ...claim, text: withoutSuggestionLabel(claim.text) }
+        : claim,
+    );
   }
 
   const uncertainty = renderUncertainty(parsed.uncertaintyReasons);
   const lines = supported.map((claim) => {
+    // A sugestao sai sem citacao no texto: o rotulo a separa do fato, e os
+    // numeros propostos nao estao na evidencia para o truth guard conferir.
+    // As refs dela continuam aparecendo como fontes.
+    if (claim.kind === 'suggestion') {
+      return `${CHAT_SUGGESTION_PREFIX}${claim.text.trim()}`;
+    }
     const citations = claim.refs.map((ref) => `(${ref})`).join(' ');
     return `${claim.text.trim()} ${citations}`.trim();
   });
@@ -194,12 +235,23 @@ function validateClaim(
   evidenceByRef: ReadonlyMap<string, unknown>,
 ): boolean {
   if (INLINE_REF_PATTERN.test(claim.text)) return false;
+  if (claim.kind !== 'suggestion' && claim.proposedFigures.length > 0) {
+    return false;
+  }
+  const proposed = unique(claim.proposedFigures.map(normalizeDisplay));
+  const textTokens = unique(extractFigureTokens(claim.text));
+  if (
+    proposed.length !== claim.proposedFigures.length ||
+    proposed.some((display) => !textTokens.includes(display))
+  ) {
+    return false;
+  }
   if (
     claim.refs.length === 0 &&
     claim.figures.length === 0 &&
     claim.entities.length === 0
   ) {
-    return isGroundingFreeProse(claim.text, evidenceByRef);
+    return isGroundingFreeProse(claim.text, evidenceByRef, proposed);
   }
   const refs = unique(claim.refs);
   if (
@@ -217,12 +269,17 @@ function validateClaim(
   ]).sort();
   if (!sameStrings([...refs].sort(), boundRefs)) return false;
 
-  const textFigures = unique(extractFigureTokens(claim.text)).sort();
+  // Todo numero do texto e um dado declarado OU uma proposta declarada; os
+  // dois conjuntos nao se misturam.
+  const textFigures = textTokens
+    .filter((display) => !proposed.includes(display))
+    .sort();
   const declaredDisplays = unique(
     claim.figures.map((figure) => normalizeDisplay(figure.display)),
   ).sort();
   if (
     declaredDisplays.length !== claim.figures.length ||
+    declaredDisplays.some((display) => proposed.includes(display)) ||
     !sameStrings(textFigures, declaredDisplays)
   ) {
     return false;
@@ -315,8 +372,14 @@ function entityIsGrounded(resolved: unknown, entity: ChatClaimEntity): boolean {
 function isGroundingFreeProse(
   text: string,
   evidenceByRef: ReadonlyMap<string, unknown>,
+  proposed: readonly string[],
 ): boolean {
-  if (!text.trim() || extractFigureTokens(text).length > 0) return false;
+  if (
+    !text.trim() ||
+    extractFigureTokens(text).some((display) => !proposed.includes(display))
+  ) {
+    return false;
+  }
   for (const payload of evidenceByRef.values()) {
     for (const scalar of stringScalars(payload)) {
       if (
@@ -510,7 +573,15 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
 function parseClaim(value: unknown): StructuredChatClaim | null {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['text', 'refs', 'figures', 'entities']) ||
+    !hasExactKeys(value, [
+      'kind',
+      'text',
+      'refs',
+      'figures',
+      'entities',
+      'proposedFigures',
+    ]) ||
+    (value.kind !== 'fact' && value.kind !== 'suggestion') ||
     typeof value.text !== 'string' ||
     !value.text.trim() ||
     value.text.length > 4_000 ||
@@ -519,7 +590,10 @@ function parseClaim(value: unknown): StructuredChatClaim | null {
     !Array.isArray(value.figures) ||
     value.figures.length > 20 ||
     !Array.isArray(value.entities) ||
-    value.entities.length > 20
+    value.entities.length > 20 ||
+    !arrayOfStrings(value.proposedFigures) ||
+    value.proposedFigures.length > 10 ||
+    value.proposedFigures.some((display) => !display.trim())
   ) {
     return null;
   }
@@ -529,10 +603,12 @@ function parseClaim(value: unknown): StructuredChatClaim | null {
     return null;
   }
   return {
+    kind: value.kind,
     text: value.text,
     refs: value.refs,
     figures: figures as ChatClaimFigure[],
     entities: entities as ChatClaimEntity[],
+    proposedFigures: value.proposedFigures,
   };
 }
 
@@ -569,6 +645,10 @@ function parseEntity(value: unknown): ChatClaimEntity | null {
     return null;
   }
   return value as unknown as ChatClaimEntity;
+}
+
+function withoutSuggestionLabel(text: string): string {
+  return text.replace(/^\s*sugest[aã]o\s*[:\-–—]\s*/iu, '').trim() || text;
 }
 
 function renderUncertainty(reasons: readonly ChatUncertaintyReasonCode[]) {

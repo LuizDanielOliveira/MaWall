@@ -39,8 +39,16 @@ describe('structured chat claim validator', () => {
     path: '/topSellers/0/name',
     label: 'Picanha',
   };
-  const answer = (claims: unknown[], uncertaintyReasons: unknown[] = []) =>
-    JSON.stringify({ claims, uncertaintyReasons });
+  // Claim sem `kind` e um fato sem proposta: o teste escreve so o que importa.
+  const answer = (claims: object[], uncertaintyReasons: unknown[] = []) =>
+    JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons,
+    });
   const claim = (overrides: Record<string, unknown> = {}) => ({
     text: 'Picanha vendeu 4 unidades.',
     refs: ['sales:branch-1'],
@@ -371,6 +379,88 @@ describe('structured chat claim validator', () => {
         expect(result.claims).toEqual([]);
         expect(result.refused).toBe(1);
       }
+    });
+  });
+
+  describe('sugestao de gestor', () => {
+    const suggestion = (overrides: Record<string, unknown> = {}) => ({
+      ...claim({
+        text: 'A Picanha vendeu 4 unidades; teste o preço R$ 89,90 no jantar.',
+      }),
+      kind: 'suggestion',
+      proposedFigures: ['R$ 89,90'],
+      ...overrides,
+    });
+
+    it('aceita numero proposto declarado e rotula a frase como sugestao', () => {
+      const result = validateStructuredChatAnswer(
+        answer([suggestion()]),
+        evidence,
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.answer).toBe(
+        'Sugestão: A Picanha vendeu 4 unidades; teste o preço R$ 89,90 no jantar.',
+      );
+      // O preco proposto nao esta na evidencia: a linha sai sem citacao para
+      // nao parecer apurada, e a ref continua na claim para virar fonte.
+      expect(result.answer).not.toContain('(sales:branch-1)');
+      expect(result.claims[0].refs).toEqual(['sales:branch-1']);
+    });
+
+    it('nao duplica o rotulo que o modelo ja escreveu', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            kind: 'suggestion',
+            text: 'Sugestão: crie um combo executivo a R$ 39,90.',
+            refs: [],
+            figures: [],
+            entities: [],
+            proposedFigures: ['R$ 39,90'],
+          },
+        ]),
+        evidence,
+      );
+      expect(result.answer).toBe(
+        'Sugestão: crie um combo executivo a R$ 39,90.',
+      );
+    });
+
+    it.each([
+      [
+        'fato nao propoe numero',
+        { kind: 'fact', proposedFigures: ['R$ 89,90'] },
+      ],
+      [
+        'numero fora do dado e fora das propostas',
+        {
+          text: 'A Picanha vendeu 4 unidades; teste R$ 89,90 e mais 30 porções.',
+        },
+      ],
+      [
+        'proposta que nao aparece no texto',
+        { proposedFigures: ['R$ 89,90', 'R$ 99,90'] },
+      ],
+      [
+        'dado declarado nao pode posar de proposta',
+        { proposedFigures: ['R$ 89,90', '4'] },
+      ],
+      [
+        'nome dos dados sem ref continua exigindo entity',
+        {
+          text: 'Teste a Picanha a R$ 89,90.',
+          refs: [],
+          figures: [],
+          entities: [],
+        },
+      ],
+    ])('recusa: %s', (_label, overrides) => {
+      const result = validateStructuredChatAnswer(
+        answer([suggestion(overrides)]),
+        evidence,
+      );
+      expect(result.claims).toEqual([]);
+      expect(result.refused).toBe(1);
     });
   });
 

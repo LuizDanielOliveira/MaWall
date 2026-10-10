@@ -267,8 +267,15 @@ describe('AssistantChatService com o Claude (cadeia completa)', () => {
     toolCalls: items.filter((item) => item.type === 'tool_call'),
     usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
   });
-  const structured = (claims: unknown[]) => {
-    const text = JSON.stringify({ claims, uncertaintyReasons: [] });
+  const structured = (claims: object[]) => {
+    const text = JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons: [],
+    });
     return claude(
       [{ type: 'message', role: 'assistant', content: text }],
       text,
@@ -380,7 +387,8 @@ describe('AssistantChatService com o Claude (cadeia completa)', () => {
       'A cozinha tem 0 itens em preparo e 2 atrasados.',
     );
     expect(reply.answer).toContain('A Mesa 10 chama atendimento há 9 min.');
-    expect(reply.answer).toContain('table:t10');
+    // A citacao vira fonte clicavel; o texto do gestor fica sem ref crua.
+    expect(reply.answer).not.toContain('table:t10');
     expect(reply.answer).not.toContain('Não há evidência suficiente');
     expect(reply.sources.map((entry) => entry.ref).sort()).toEqual([
       'load:branch-1',
