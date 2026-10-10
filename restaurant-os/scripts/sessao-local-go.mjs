@@ -1145,7 +1145,7 @@ const ETAPAS = [
           "docs",
           "releases",
           "evidence",
-          `railway-inventory-d7063263-${dia}.json`,
+          `railway-inventory-${PRODUCAO.sha.slice(0, 8)}-${dia}.json`,
         ),
         readFileSync(
           join(
