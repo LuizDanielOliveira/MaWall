@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import type { AiChatAction } from '@prisma/client';
+import type { AiChatAction, UnitOfMeasure } from '@prisma/client';
 import type { Regionalization } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../../auth/auth.types';
 import { AuditLogService } from '../../audit/audit.service';
@@ -18,6 +18,7 @@ import {
 } from '../../config/release-capabilities';
 import { PrismaService } from '../../database/prisma.service';
 import { RecipesService } from '../../inventory/recipes.service';
+import { IngredientsService } from '../../inventory/ingredients.service';
 import { ProductsService } from '../../products/products.service';
 import { SettingsService } from '../../settings/settings.service';
 import {
@@ -88,6 +89,7 @@ export class ChatActionService {
     private readonly products: ProductsService,
     private readonly categories: CategoriesService,
     private readonly recipes: RecipesService,
+    private readonly ingredients: IngredientsService,
     private readonly settings: SettingsService,
   ) {}
 
@@ -341,6 +343,19 @@ export class ChatActionService {
     switch (action.actionKey as ChatActionKey) {
       case 'menu.create_dish': {
         const payload = action.payload as unknown as CreateDishPayload;
+        // Insumos novos primeiro: a ficha tecnica precisa dos ids deles. O
+        // cadastro do Estoque ja registra a entrada inicial com custo.
+        const createdIngredientIds: string[] = [];
+        for (const plan of payload.newIngredients ?? []) {
+          const ingredient = await this.ingredients.create(user, {
+            name: plan.name,
+            unit: plan.unit as UnitOfMeasure,
+            averageCostCents: plan.averageCostCents,
+            currentStock: plan.currentStock,
+            minimumStock: plan.minimumStock,
+          });
+          createdIngredientIds.push(ingredient.id);
+        }
         let categoryId = payload.categoryId;
         if (payload.createCategoryName) {
           const category = await this.categories.create(user, {
@@ -360,13 +375,34 @@ export class ChatActionService {
         });
         if (payload.recipe.length > 0) {
           await this.recipes.update(user, product.id, {
-            items: payload.recipe.map((item) => ({ ...item })),
+            items: payload.recipe.map((item) => {
+              const ingredientId =
+                item.ingredientId ??
+                createdIngredientIds[item.newIngredientIndex ?? -1];
+              if (!ingredientId) {
+                throw new BadRequestException(
+                  'A ficha técnica aponta para um insumo que não foi preparado.',
+                );
+              }
+              return { ingredientId, quantity: item.quantity };
+            }),
           });
         }
+        const created = createdIngredientIds.length;
         return {
-          mensagem: `Prato "${payload.name}" criado no cardápio${payload.recipe.length > 0 ? ', com a ficha técnica' : ''}.`,
+          mensagem:
+            `Prato "${payload.name}" criado no cardápio` +
+            (payload.recipe.length > 0 ? ', com a ficha técnica' : '') +
+            (created > 0
+              ? ` e ${created} ${created === 1 ? 'insumo novo' : 'insumos novos'} no estoque`
+              : '') +
+            '.',
           link: '/app/menu',
-          ids: { productId: product.id, categoryId },
+          ids: {
+            productId: product.id,
+            categoryId,
+            ingredientIds: createdIngredientIds.join(',') || null,
+          },
         };
       }
       case 'menu.update_dish': {

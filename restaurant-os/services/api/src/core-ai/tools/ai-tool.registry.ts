@@ -294,7 +294,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'prepare_create_dish',
       description:
-        'Prepara um prato novo no cardápio, com a ficha técnica feita de insumos do estoque. NÃO cria nada: o servidor valida, devolve o que falta perguntar ou um cartão que a pessoa confirma.',
+        'Prepara um prato novo no cardápio com a ficha técnica; insumos que não existem entram no estoque junto. NÃO cria nada: o servidor valida, calcula custo, CMV e porções, e devolve o que falta perguntar ou um cartão que a pessoa confirma.',
       parameters: {
         type: 'object',
         properties: {
@@ -322,15 +322,65 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
           ingredients: {
             type: 'array',
             description:
-              'Ficha técnica por UMA porção vendida, com os nomes dos insumos como estão no estoque.',
+              'Ficha técnica por UMA porção vendida. Insumo que já está no estoque vai pelo nome, com newIngredient null; insumo que não existe vai com newIngredient preenchido com o que a pessoa disse.',
             items: {
               type: 'object',
               properties: {
                 name: { type: 'string' },
-                quantity: { type: 'number' },
+                quantity: {
+                  type: 'number',
+                  description: 'Quanto vai em uma porção, na unidade abaixo.',
+                },
                 unit: { type: 'string', enum: [...RECIPE_UNITS] },
+                newIngredient: {
+                  type: ['object', 'null'],
+                  description:
+                    'Só para insumo que NÃO existe no estoque: o cadastro dele. Não invente custo nem estoque; pergunte.',
+                  properties: {
+                    unit: {
+                      type: 'string',
+                      enum: [...RECIPE_UNITS],
+                      description:
+                        'Unidade em que o estoque controla o insumo (como ele é comprado).',
+                    },
+                    costPerUnitReais: {
+                      type: ['number', 'null'],
+                      description: 'Custo por unidade de controle, em reais.',
+                    },
+                    packageQuantity: {
+                      type: ['number', 'null'],
+                      description:
+                        'Se a pessoa deu o preço do pacote: o tamanho do pacote.',
+                    },
+                    packageUnit: {
+                      type: ['string', 'null'],
+                      enum: [...RECIPE_UNITS],
+                    },
+                    packagePriceReais: { type: ['number', 'null'] },
+                    currentStock: {
+                      type: ['number', 'null'],
+                      description:
+                        'Quanto há agora, na unidade de controle; null se a pessoa não disse.',
+                    },
+                    minimumStock: {
+                      type: ['number', 'null'],
+                      description:
+                        'Estoque mínimo para alerta, na unidade de controle.',
+                    },
+                  },
+                  required: [
+                    'unit',
+                    'costPerUnitReais',
+                    'packageQuantity',
+                    'packageUnit',
+                    'packagePriceReais',
+                    'currentStock',
+                    'minimumStock',
+                  ],
+                  additionalProperties: false,
+                },
               },
-              required: ['name', 'quantity', 'unit'],
+              required: ['name', 'quantity', 'unit', 'newIngredient'],
               additionalProperties: false,
             },
           },

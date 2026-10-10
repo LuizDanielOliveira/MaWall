@@ -98,8 +98,12 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
     }
   });
 
-  it('confirmar cria categoria, prato e ficha juntos; replay e segundo clique nao duplicam', async () => {
-    const actionId = await prepareRisotto(owner, 'Risoto de cogumelos');
+  it('confirmar cria insumo novo, categoria, prato e ficha juntos; replay e segundo clique nao duplicam', async () => {
+    const actionId = await prepareRisotto(
+      owner,
+      'Risoto de cogumelos',
+      'Manteiga de garrafa',
+    );
 
     const key = `chat-action.${randomUUID()}`;
     const confirmed = await confirm(owner, actionId, key);
@@ -108,8 +112,26 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
       id: actionId,
       status: 'EXECUTED',
       resultado:
-        'Prato "Risoto de cogumelos" criado no cardápio, com a ficha técnica.',
+        'Prato "Risoto de cogumelos" criado no cardápio, com a ficha técnica e 1 insumo novo no estoque.',
     });
+
+    // O insumo novo entrou no estoque com custo e a entrada inicial com valor.
+    const butter = await inTenant(() =>
+      prisma.ingredient.findFirstOrThrow({
+        where: { tenantId, branchId, name: 'Manteiga de garrafa' },
+        include: { stockMovements: true },
+      }),
+    );
+    expect(butter).toMatchObject({ unit: 'KG', averageCostCents: 4_000 });
+    expect(Number(butter.currentStock)).toBe(2);
+    expect(Number(butter.minimumStock)).toBe(0.5);
+    expect(
+      butter.stockMovements.map((movement) => ({
+        type: movement.type,
+        quantity: Number(movement.quantity),
+        totalCostCents: movement.totalCostCents,
+      })),
+    ).toEqual([{ type: 'MANUAL_IN', quantity: 2, totalCostCents: 8_000 }]);
 
     const product = await inTenant(() =>
       prisma.product.findFirstOrThrow({
@@ -131,6 +153,7 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
         .sort(),
     ).toEqual(
       [
+        [butter.id, 0.02],
         [mushroomId, 0.1],
         [riceId, 0.15],
       ].sort(),
@@ -168,7 +191,11 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
   });
 
   it('falha no meio desfaz tudo: sem prato pela metade, a acao continua confirmavel', async () => {
-    const actionId = await prepareRisotto(owner, 'Risoto pela metade');
+    const actionId = await prepareRisotto(
+      owner,
+      'Risoto pela metade',
+      'Manteiga pela metade',
+    );
     // O insumo sai do estoque DEPOIS do rascunho: a ficha tecnica e recusada
     // pelo servico da tela, depois que categoria e produto ja foram criados.
     await inTenant(() =>
@@ -181,6 +208,14 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
       const failed = await confirm(owner, actionId);
       expect(failed.status).toBe(400);
       expect(await productCount('Risoto pela metade')).toBe(0);
+      // O insumo novo, criado antes da ficha, tambem nao ficou.
+      expect(
+        await inTenant(() =>
+          prisma.ingredient.count({
+            where: { tenantId, branchId, name: 'Manteiga pela metade' },
+          }),
+        ),
+      ).toBe(0);
       expect(await statusOf(actionId)).toBe('PROPOSED');
     } finally {
       await inTenant(() =>
@@ -209,7 +244,11 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
     expect(await productCount('Risoto cancelado')).toBe(0);
   });
 
-  async function prepareRisotto(session: Session, name: string) {
+  async function prepareRisotto(
+    session: Session,
+    name: string,
+    newIngredientName?: string,
+  ) {
     const conversationId = randomUUID();
     await inTenant(() =>
       prisma.aiChatConversation.create({
@@ -247,8 +286,31 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
           description: null,
           preparationTimeMinutes: 20,
           ingredients: [
-            { name: 'arroz arboreo', quantity: 150, unit: 'g' },
-            { name: 'Cogumelo', quantity: 100, unit: 'g' },
+            {
+              name: 'arroz arboreo',
+              quantity: 150,
+              unit: 'g',
+              newIngredient: null,
+            },
+            { name: 'Cogumelo', quantity: 100, unit: 'g', newIngredient: null },
+            ...(newIngredientName
+              ? [
+                  {
+                    name: newIngredientName,
+                    quantity: 20,
+                    unit: 'g',
+                    newIngredient: {
+                      unit: 'kg',
+                      costPerUnitReais: 40,
+                      packageQuantity: null,
+                      packageUnit: null,
+                      packagePriceReais: null,
+                      currentStock: 2,
+                      minimumStock: 0.5,
+                    },
+                  },
+                ]
+              : []),
           ],
         },
       ),

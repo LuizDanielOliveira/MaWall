@@ -30,6 +30,15 @@ export type ChatActionPreview = Readonly<{
   avisos: readonly string[];
 }>;
 
+/** Insumo que entra no estoque junto com o prato (ids so existem depois). */
+export type NewIngredientPlan = Readonly<{
+  name: string;
+  unit: string;
+  averageCostCents: number;
+  currentStock: number;
+  minimumStock: number;
+}>;
+
 export type CreateDishPayload = Readonly<{
   name: string;
   priceCents: number;
@@ -38,7 +47,13 @@ export type CreateDishPayload = Readonly<{
   categoryId: string | null;
   createCategoryName: string | null;
   kitchenStationId: string;
-  recipe: ReadonlyArray<{ ingredientId: string; quantity: number }>;
+  newIngredients: readonly NewIngredientPlan[];
+  /** Cada linha aponta para um insumo existente OU para um novo, pelo indice. */
+  recipe: ReadonlyArray<{
+    ingredientId: string | null;
+    newIngredientIndex: number | null;
+    quantity: number;
+  }>;
 }>;
 
 export type UpdateDishPayload = Readonly<{
@@ -164,6 +179,17 @@ function formatQuantity(quantity: number, unit: RecipeUnit): string {
 /* Prato novo                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/** O que a pessoa contou de um insumo que ainda nao existe no estoque. */
+export type NewIngredientInput = Readonly<{
+  unit: string;
+  costPerUnitReais: number | null;
+  packageQuantity: number | null;
+  packageUnit: string | null;
+  packagePriceReais: number | null;
+  currentStock: number | null;
+  minimumStock: number | null;
+}>;
+
 export type CreateDishInput = Readonly<{
   name: string;
   priceReais: number | null;
@@ -176,38 +202,195 @@ export type CreateDishInput = Readonly<{
     name: string;
     quantity: number;
     unit: string;
+    newIngredient: NewIngredientInput | null;
   }>;
 }>;
+
+const UNIT_OF_MEASURE: Readonly<Record<RecipeUnit, string>> = {
+  kg: 'KG',
+  g: 'G',
+  l: 'L',
+  ml: 'ML',
+  un: 'UNIT',
+  cx: 'BOX',
+  pct: 'PACKAGE',
+};
+
+/** Acima disso por porcao, o cartao pede para conferir (provavel unidade trocada). */
+const HIGH_PORTION: Readonly<Record<RecipeUnit, number>> = {
+  kg: 1.5,
+  g: 1500,
+  l: 1.5,
+  ml: 1500,
+  un: 20,
+  cx: 2,
+  pct: 2,
+};
+
+function isRecipeUnit(value: string | null): value is RecipeUnit {
+  return (
+    value !== null &&
+    (RECIPE_UNITS as readonly string[]).includes(value.toLowerCase())
+  );
+}
+
+function capitalize(value: string): string {
+  const trimmed = value.replace(/\s+/g, ' ').trim();
+  return trimmed.charAt(0).toLocaleUpperCase('pt-BR') + trimmed.slice(1);
+}
+
+function decimal3(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+type IngredientRow = {
+  id: string;
+  name: string;
+  unit: string;
+  averageCostCents: number;
+  currentStock: unknown;
+  isActive: boolean;
+};
+
+type PlannedIngredient = NewIngredientPlan;
+
+/**
+ * Cadastro de insumo novo a partir do que a pessoa disse. Devolve o plano ou
+ * os problemas (as perguntas) — nunca inventa custo nem unidade.
+ */
+function planNewIngredient(
+  name: string,
+  input: NewIngredientInput,
+  regionalization: Regionalization,
+):
+  | { ok: true; plan: PlannedIngredient; nota: string; avisos: string[] }
+  | { ok: false; problemas: string[] } {
+  const problemas: string[] = [];
+  const avisos: string[] = [];
+  const unitText = input.unit.toLowerCase();
+  if (!isRecipeUnit(unitText)) {
+    return {
+      ok: false,
+      problemas: [
+        `Em que unidade o estoque controla "${name}"? Use kg, g, l, ml, un, cx ou pct.`,
+      ],
+    };
+  }
+  const unit = unitText;
+  let costReais: number | null = null;
+  let costNote = '';
+  if (input.costPerUnitReais !== null && input.costPerUnitReais >= 0) {
+    costReais = input.costPerUnitReais;
+  } else if (
+    input.packageQuantity !== null &&
+    input.packageQuantity > 0 &&
+    input.packagePriceReais !== null &&
+    input.packagePriceReais >= 0 &&
+    isRecipeUnit(input.packageUnit)
+  ) {
+    const factor = unitFactor(
+      input.packageUnit.toLowerCase() as RecipeUnit,
+      unit,
+    );
+    if (factor === null) {
+      problemas.push(
+        `O pacote de "${name}" está em ${input.packageUnit} e o estoque em ${unit}; diga o custo por ${unit}.`,
+      );
+    } else {
+      costReais = input.packagePriceReais / (input.packageQuantity * factor);
+      costNote = ` (pacote de ${formatQuantity(input.packageQuantity, input.packageUnit.toLowerCase() as RecipeUnit)} por ${money(Math.round(input.packagePriceReais * 100), regionalization)})`;
+    }
+  } else {
+    problemas.push(
+      `Quanto custa "${name}"? Diga o preço por ${unit}, ou o preço e o tamanho do pacote que você compra.`,
+    );
+  }
+  const stock = input.currentStock ?? 0;
+  const minimum = input.minimumStock ?? 0;
+  if (!(stock >= 0) || !(minimum >= 0)) {
+    problemas.push(`O estoque de "${name}" não pode ser negativo.`);
+  }
+  if (problemas.length > 0 || costReais === null) {
+    return { ok: false, problemas };
+  }
+
+  // O custo medio e guardado em centavos inteiros POR UNIDADE de controle.
+  // Insumo barato controlado em g ou ml perde precisao no arredondamento.
+  const exactCents = costReais * 100;
+  const averageCostCents = Math.round(exactCents);
+  if (
+    exactCents > 0 &&
+    Math.abs(averageCostCents - exactCents) / exactCents > 0.02
+  ) {
+    avisos.push(
+      `O custo de ${name} por ${unit} arredonda de ${(exactCents / 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 })} para ${money(averageCostCents, regionalization)}; controlar em ${unit === 'g' ? 'kg' : unit === 'ml' ? 'l' : 'uma unidade maior'} deixa o custo exato.`,
+    );
+  }
+  if (averageCostCents === 0) {
+    avisos.push(`${name} entra com custo zero: o CMV do prato fica errado.`);
+  }
+  const plan: PlannedIngredient = {
+    name: capitalize(name),
+    unit: UNIT_OF_MEASURE[unit],
+    averageCostCents,
+    currentStock: decimal3(stock),
+    minimumStock: decimal3(minimum),
+  };
+  const nota =
+    `${plan.name}: controle em ${unit}, custo ${money(averageCostCents, regionalization)}/${unit}${costNote}` +
+    `, estoque inicial ${formatQuantity(plan.currentStock, unit)}` +
+    (plan.minimumStock > 0
+      ? `, mínimo ${formatQuantity(plan.minimumStock, unit)}`
+      : '');
+  return { ok: true, plan, nota, avisos };
+}
 
 export async function draftCreateDish(
   ctx: DraftContext,
   input: CreateDishInput,
 ): Promise<DraftResult> {
   const { prisma, tenantId, branchId, regionalization } = ctx;
-  const [existing, categories, stations, ingredients] = await Promise.all([
-    prisma.product.findMany({
-      where: { tenantId, branchId },
-      select: { name: true },
-      take: 2_000,
-    }),
-    prisma.category.findMany({
-      where: { tenantId, branchId },
-      select: { id: true, name: true, isActive: true },
-      take: 500,
-    }),
-    prisma.kitchenStation.findMany({
-      where: { tenantId, branchId, isActive: true },
-      select: { id: true, name: true },
-      take: 100,
-    }),
-    prisma.ingredient.findMany({
-      where: { tenantId, branchId, isActive: true },
-      select: { id: true, name: true, unit: true, averageCostCents: true },
-      take: 2_000,
-    }),
-  ]);
+  const [existing, categories, stations, ingredients, settings] =
+    await Promise.all([
+      prisma.product.findMany({
+        where: { tenantId, branchId },
+        select: { name: true },
+        take: 2_000,
+      }),
+      prisma.category.findMany({
+        where: { tenantId, branchId },
+        select: { id: true, name: true, isActive: true },
+        take: 500,
+      }),
+      prisma.kitchenStation.findMany({
+        where: { tenantId, branchId, isActive: true },
+        select: { id: true, name: true },
+        take: 100,
+      }),
+      prisma.ingredient.findMany({
+        where: { tenantId, branchId },
+        select: {
+          id: true,
+          name: true,
+          unit: true,
+          averageCostCents: true,
+          currentStock: true,
+          isActive: true,
+        },
+        take: 3_000,
+      }) as Promise<IngredientRow[]>,
+      prisma.branchSettings.findFirst({
+        where: { tenantId, branchId },
+        select: {
+          blockSaleWithoutStock: true,
+          autoMarkProductUnavailableWithoutStock: true,
+        },
+      }),
+    ]);
+  const activeIngredients = ingredients.filter((item) => item.isActive);
 
   const problemas: string[] = [];
+  const avisos: string[] = [];
   const opcoes: Record<string, string[]> = {};
 
   const name = input.name.replace(/\s+/g, ' ').trim();
@@ -230,21 +413,32 @@ export async function draftCreateDish(
     problemas.push('O preço precisa ser maior que zero.');
   }
 
+  // Categoria e obrigatoria aqui: prato sem categoria some no cardapio
+  // agrupado e no link publico.
   let categoryId: string | null = null;
   let createCategoryName: string | null = null;
-  let categoryLabel = 'Sem categoria';
-  if (input.category) {
+  let categoryLabel = '';
+  const activeCategories = categories.filter((category) => category.isActive);
+  if (!input.category) {
+    problemas.push('Em qual categoria do cardápio o prato entra?');
+    opcoes.categorias = activeCategories.map((category) => category.name);
+  } else {
     const found = matchByName(categories, input.category);
     if ('item' in found) {
       categoryId = found.item.id;
       categoryLabel = found.item.name;
+      if (!found.item.isActive) {
+        avisos.push(
+          `A categoria ${found.item.name} está inativa: o prato não aparece no cardápio até ela ser reativada.`,
+        );
+      }
     } else if ('ambiguous' in found) {
       problemas.push(
         `Mais de uma categoria parece "${input.category}". Qual delas?`,
       );
       opcoes.categorias = found.ambiguous.map((category) => category.name);
     } else if (input.createCategoryIfMissing) {
-      createCategoryName = input.category.replace(/\s+/g, ' ').trim();
+      createCategoryName = capitalize(input.category);
       if (createCategoryName.length < 2) {
         problemas.push('O nome da categoria nova precisa de 2 letras ou mais.');
       }
@@ -253,9 +447,7 @@ export async function draftCreateDish(
       problemas.push(
         `Não existe a categoria "${input.category}". Use uma das existentes ou confirme que quer criar essa categoria.`,
       );
-      opcoes.categorias = categories
-        .filter((category) => category.isActive)
-        .map((category) => category.name);
+      opcoes.categorias = activeCategories.map((category) => category.name);
     }
   }
 
@@ -284,63 +476,187 @@ export async function draftCreateDish(
     opcoes.pracas = stations.map((station) => station.name);
   }
 
-  const recipe: Array<{ ingredientId: string; quantity: number }> = [];
+  if (input.ingredients.length === 0) {
+    problemas.push(
+      'Quais insumos vão no prato, e quanto de cada um por porção? Sem ficha técnica o estoque não baixa nas vendas.',
+    );
+  }
+
+  const newIngredients: PlannedIngredient[] = [];
+  const newIngredientNotes: string[] = [];
+  const recipe: Array<{
+    ingredientId: string | null;
+    newIngredientIndex: number | null;
+    quantity: number;
+  }> = [];
   const recipeLines: string[] = [];
   let recipeCostCents = 0;
   const unpriced: string[] = [];
+  const portions: number[] = [];
+  const seen = new Set<string>();
+
   for (const line of input.ingredients) {
-    const unit = line.unit.toLowerCase() as RecipeUnit;
-    if (!RECIPE_UNITS.includes(unit)) {
+    const unit = line.unit.toLowerCase();
+    if (!isRecipeUnit(unit)) {
       problemas.push(
         `Unidade "${line.unit}" de ${line.name} não é reconhecida.`,
       );
       continue;
     }
-    const found = matchByName(ingredients, line.name);
-    if ('missing' in found) {
-      problemas.push(
-        `Não existe "${line.name}" no estoque. Cadastre o insumo em Estoque ou troque por outro.`,
-      );
+    if (!(line.quantity > 0)) {
+      problemas.push(`Quanto de ${line.name} vai em uma porção?`);
       continue;
     }
-    if ('ambiguous' in found) {
-      problemas.push(`Qual destes é o "${line.name}"?`);
+
+    // 1) Ja existe no estoque (nome exato, ou um unico parecido).
+    const exactInactive = ingredients.find(
+      (item) =>
+        !item.isActive && normalizeName(item.name) === normalizeName(line.name),
+    );
+    const found = matchByName(activeIngredients, line.name);
+    const exactActive =
+      'item' in found &&
+      normalizeName(found.item.name) === normalizeName(line.name);
+    let existingIngredient: IngredientRow | null = null;
+    if ('item' in found && (exactActive || !line.newIngredient)) {
+      existingIngredient = found.item;
+      if (line.newIngredient) {
+        avisos.push(
+          `${found.item.name} já existe no estoque; usei o cadastro existente.`,
+        );
+      }
+    } else if (exactInactive) {
+      problemas.push(
+        `"${exactInactive.name}" existe no estoque mas está inativo. Reative em Estoque ou use outro insumo.`,
+      );
+      continue;
+    } else if ('ambiguous' in found && !line.newIngredient) {
+      problemas.push(
+        `Qual destes é o "${line.name}"? Se não for nenhum, diga que é um insumo novo.`,
+      );
       opcoes[`insumo:${line.name}`] = found.ambiguous.map((item) => item.name);
       continue;
     }
-    const ingredient = found.item;
-    if (recipe.some((item) => item.ingredientId === ingredient.id)) {
+
+    if (existingIngredient) {
+      if (seen.has(existingIngredient.id)) {
+        problemas.push(
+          `${existingIngredient.name} apareceu duas vezes na ficha técnica.`,
+        );
+        continue;
+      }
+      seen.add(existingIngredient.id);
+      const ingredientUnit =
+        UNIT_OF_INGREDIENT[existingIngredient.unit] ?? 'un';
+      const quantity = convertRecipeQuantity(
+        line.quantity,
+        unit,
+        existingIngredient.unit,
+      );
+      if (quantity === null) {
+        problemas.push(
+          `${existingIngredient.name} é controlado em ${ingredientUnit}; informe a quantidade em ${ingredientUnit}.`,
+        );
+        continue;
+      }
+      if (!(quantity >= 0.001)) {
+        problemas.push(
+          `A quantidade de ${existingIngredient.name} é pequena demais para a unidade ${ingredientUnit}.`,
+        );
+        continue;
+      }
+      recipe.push({
+        ingredientId: existingIngredient.id,
+        newIngredientIndex: null,
+        quantity,
+      });
+      const said =
+        normalizeName(existingIngredient.name) === normalizeName(line.name)
+          ? ''
+          : ` (você disse "${line.name}")`;
+      recipeLines.push(
+        `${formatQuantity(quantity, ingredientUnit)} de ${existingIngredient.name}${said}`,
+      );
+      if (existingIngredient.averageCostCents > 0) {
+        recipeCostCents += quantity * existingIngredient.averageCostCents;
+      } else {
+        unpriced.push(existingIngredient.name);
+      }
+      portions.push(Number(existingIngredient.currentStock) / quantity);
+      if (quantity > HIGH_PORTION[ingredientUnit]) {
+        avisos.push(
+          `${formatQuantity(quantity, ingredientUnit)} de ${existingIngredient.name} por porção é muito; confira a unidade.`,
+        );
+      }
+      continue;
+    }
+
+    // 2) Insumo novo: cadastra no estoque junto com o prato.
+    if (!line.newIngredient) {
       problemas.push(
-        `${ingredient.name} apareceu duas vezes na ficha técnica.`,
+        `"${line.name}" não existe no estoque. Para cadastrar, preciso: a unidade de controle (kg, g, l, ml ou un), o custo por unidade ou o preço e o tamanho do pacote, e, se tiver, quanto há agora e o estoque mínimo.`,
       );
       continue;
     }
+    const planned = planNewIngredient(
+      line.name,
+      line.newIngredient,
+      regionalization,
+    );
+    if (!planned.ok) {
+      problemas.push(...planned.problemas);
+      continue;
+    }
+    const key = normalizeName(planned.plan.name);
+    if (seen.has(key)) {
+      problemas.push(
+        `${planned.plan.name} apareceu duas vezes na ficha técnica.`,
+      );
+      continue;
+    }
+    seen.add(key);
+    const plannedUnit = UNIT_OF_INGREDIENT[planned.plan.unit] ?? 'un';
     const quantity = convertRecipeQuantity(
       line.quantity,
       unit,
-      ingredient.unit,
+      planned.plan.unit,
     );
-    const ingredientUnit = UNIT_OF_INGREDIENT[ingredient.unit] ?? 'un';
-    if (quantity === null) {
+    if (quantity === null || !(quantity >= 0.001)) {
       problemas.push(
-        `${ingredient.name} é controlado em ${ingredientUnit}; informe a quantidade em ${ingredientUnit}.`,
+        `${planned.plan.name} vai ser controlado em ${plannedUnit}; informe a quantidade por porção em ${plannedUnit}.`,
       );
       continue;
     }
-    if (!(quantity >= 0.001)) {
-      problemas.push(
-        `A quantidade de ${ingredient.name} precisa ser maior que zero.`,
+    const similar = activeIngredients.filter((item) => {
+      const a = normalizeName(item.name);
+      return a.includes(key) || key.includes(a);
+    });
+    if (similar.length > 0) {
+      avisos.push(
+        `${planned.plan.name} é parecido com ${similar.map((item) => item.name).join(', ')}, que já está no estoque; confira se não é o mesmo.`,
       );
-      continue;
     }
-    recipe.push({ ingredientId: ingredient.id, quantity });
+    newIngredients.push(planned.plan);
+    newIngredientNotes.push(planned.nota);
+    avisos.push(...planned.avisos);
+    recipe.push({
+      ingredientId: null,
+      newIngredientIndex: newIngredients.length - 1,
+      quantity,
+    });
     recipeLines.push(
-      `${formatQuantity(quantity, ingredientUnit)} de ${ingredient.name}`,
+      `${formatQuantity(quantity, plannedUnit)} de ${planned.plan.name} (novo no estoque)`,
     );
-    if (ingredient.averageCostCents > 0) {
-      recipeCostCents += quantity * ingredient.averageCostCents;
+    if (planned.plan.averageCostCents > 0) {
+      recipeCostCents += quantity * planned.plan.averageCostCents;
     } else {
-      unpriced.push(ingredient.name);
+      unpriced.push(planned.plan.name);
+    }
+    portions.push(planned.plan.currentStock / quantity);
+    if (quantity > HIGH_PORTION[plannedUnit]) {
+      avisos.push(
+        `${formatQuantity(quantity, plannedUnit)} de ${planned.plan.name} por porção é muito; confira a unidade.`,
+      );
     }
   }
 
@@ -359,28 +675,53 @@ export async function draftCreateDish(
     };
   }
 
+  // A conta do prato, como o CMV do relatorio vai ve-la.
   const costCents = Math.round(recipeCostCents);
+  const costLine: string[] = [];
+  if (costCents > 0) {
+    const cmv = Math.round((costCents / priceCents) * 100);
+    costLine.push(
+      `Custo por porção: ${money(costCents, regionalization)} · CMV ${cmv}% · margem ${money(priceCents - costCents, regionalization)} por prato`,
+    );
+    if (costCents >= priceCents) {
+      avisos.push('O preço não cobre o custo dos insumos.');
+    } else if (cmv > 40) {
+      avisos.push(
+        `CMV de ${cmv}% está alto; em restaurante o comum fica entre 25% e 35%.`,
+      );
+    }
+  }
+  const possible = portions.length > 0 ? Math.floor(Math.min(...portions)) : 0;
+  const stockLine = `Com o estoque atual dá para ${possible} ${possible === 1 ? 'porção' : 'porções'}`;
+  if (possible === 0) {
+    if (settings?.blockSaleWithoutStock) {
+      avisos.push(
+        '"Bloquear venda sem estoque" está ligado: o prato só vende depois da entrada dos insumos.',
+      );
+    } else if (settings?.autoMarkProductUnavailableWithoutStock) {
+      avisos.push(
+        'O prato pode ficar indisponível automaticamente até a entrada dos insumos.',
+      );
+    }
+  }
+  if (unpriced.length > 0) {
+    avisos.push(
+      `Sem custo cadastrado: ${unpriced.join(', ')} (o custo do prato fica incompleto).`,
+    );
+  }
+
   const linhas = [
     `Preço: ${money(priceCents, regionalization)}`,
     `Categoria: ${categoryLabel}`,
     `Praça: ${stationLabel}`,
     ...(input.description ? [`Descrição: ${input.description.trim()}`] : []),
     ...(prep ? [`Tempo de preparo: ${prep} min`] : []),
-    recipe.length > 0
-      ? `Ficha técnica: ${recipeLines.join('; ')}`
-      : 'Ficha técnica: sem insumos (o estoque não vai baixar nas vendas)',
-    ...(recipe.length > 0 && costCents > 0
-      ? [
-          `Custo estimado: ${money(costCents, regionalization)} · margem ${Math.round(((priceCents - costCents) / priceCents) * 100)}%`,
-        ]
+    `Ficha técnica por porção: ${recipeLines.join('; ')}`,
+    ...(newIngredientNotes.length > 0
+      ? [`Novos insumos no estoque: ${newIngredientNotes.join('; ')}`]
       : []),
-  ];
-  const avisos = [
-    ...(unpriced.length > 0
-      ? [
-          `Sem custo cadastrado: ${unpriced.join(', ')} (o custo fica incompleto).`,
-        ]
-      : []),
+    ...costLine,
+    stockLine,
   ];
   return {
     ok: true,
@@ -393,13 +734,17 @@ export async function draftCreateDish(
       categoryId,
       createCategoryName,
       kitchenStationId,
+      newIngredients: newIngredients.map((plan) => ({
+        name: plan.name,
+        unit: plan.unit,
+        averageCostCents: plan.averageCostCents,
+        currentStock: plan.currentStock,
+        minimumStock: plan.minimumStock,
+      })),
       recipe,
     } satisfies CreateDishPayload,
     preview: { titulo: `Criar o prato "${name}"`, linhas, avisos },
-    permissions:
-      recipe.length > 0
-        ? ['product.manage', 'inventory.manage']
-        : ['product.manage'],
+    permissions: ['product.manage', 'inventory.manage'],
   };
 }
 

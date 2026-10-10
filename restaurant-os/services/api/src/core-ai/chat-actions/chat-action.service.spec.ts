@@ -23,7 +23,19 @@ const createDishAction = (overrides: Record<string, unknown> = {}) => ({
     categoryId: null,
     createCategoryName: 'Risotos',
     kitchenStationId: 'station-1',
-    recipe: [{ ingredientId: 'ing-arroz', quantity: 0.15 }],
+    newIngredients: [
+      {
+        name: 'Cogumelo shitake',
+        unit: 'KG',
+        averageCostCents: 6_000,
+        currentStock: 2,
+        minimumStock: 0.5,
+      },
+    ],
+    recipe: [
+      { ingredientId: 'ing-arroz', newIngredientIndex: null, quantity: 0.15 },
+      { ingredientId: null, newIngredientIndex: 0, quantity: 0.1 },
+    ],
   },
   preview: {
     titulo: 'Criar o prato "Risoto de cogumelos"',
@@ -81,6 +93,9 @@ function harness(options: { aiMode?: string; rows?: unknown[] } = {}) {
   };
   const categories = { create: jest.fn().mockResolvedValue({ id: 'cat-9' }) };
   const recipes = { update: jest.fn().mockResolvedValue({}) };
+  const ingredients = {
+    create: jest.fn().mockResolvedValue({ id: 'ing-novo' }),
+  };
   const settings = {
     getBranchSettings: jest.fn().mockResolvedValue({ serviceFeePercent: 10 }),
     updateBranchSettings: jest.fn().mockResolvedValue({}),
@@ -92,6 +107,7 @@ function harness(options: { aiMode?: string; rows?: unknown[] } = {}) {
     products as never,
     categories as never,
     recipes as never,
+    ingredients as never,
     settings as never,
   );
   return {
@@ -101,6 +117,7 @@ function harness(options: { aiMode?: string; rows?: unknown[] } = {}) {
     products,
     categories,
     recipes,
+    ingredients,
     settings,
     current: () => current,
   };
@@ -170,9 +187,17 @@ describe('ChatActionService: preparar', () => {
 });
 
 describe('ChatActionService: confirmar', () => {
-  it('cria categoria, prato e ficha pelos servicos da tela, com quem clicou', async () => {
+  it('cadastra o insumo novo, a categoria, o prato e a ficha pelos servicos da tela', async () => {
     const h = harness();
     const card = await h.service.confirm(user, ALL, createDishAction().id);
+
+    expect(h.ingredients.create).toHaveBeenCalledWith(user, {
+      name: 'Cogumelo shitake',
+      unit: 'KG',
+      averageCostCents: 6_000,
+      currentStock: 2,
+      minimumStock: 0.5,
+    });
 
     expect(h.categories.create).toHaveBeenCalledWith(user, { name: 'Risotos' });
     expect(h.products.create).toHaveBeenCalledWith(user, {
@@ -182,13 +207,17 @@ describe('ChatActionService: confirmar', () => {
       categoryId: 'cat-9',
       preparationTimeMinutes: 20,
     });
+    // O insumo novo entra na ficha pelo id que o cadastro acabou de criar.
     expect(h.recipes.update).toHaveBeenCalledWith(user, 'prod-9', {
-      items: [{ ingredientId: 'ing-arroz', quantity: 0.15 }],
+      items: [
+        { ingredientId: 'ing-arroz', quantity: 0.15 },
+        { ingredientId: 'ing-novo', quantity: 0.1 },
+      ],
     });
     expect(card).toMatchObject({
       status: 'EXECUTED',
       resultado:
-        'Prato "Risoto de cogumelos" criado no cardápio, com a ficha técnica.',
+        'Prato "Risoto de cogumelos" criado no cardápio, com a ficha técnica e 1 insumo novo no estoque.',
       link: '/app/menu',
     });
     expect(h.audit.create).toHaveBeenCalledWith(

@@ -6,7 +6,10 @@ Um modo novo da IA, entre `read-only` e `autonomous`:
 
 - **Lê tudo o que o `read-only` lê.**
 - **Prepara ações** que a pessoa pediu no chat:
-  - prato novo com a ficha técnica feita de insumos do estoque;
+  - prato novo com a ficha técnica. O insumo que ainda não existe entra no
+    estoque junto, com a unidade de controle, o custo (por unidade, ou
+    calculado do preço do pacote) e o estoque inicial que a pessoa informar;
+    a entrada inicial fica registrada com valor;
   - mudança de nome, preço, descrição, disponibilidade, categoria ou praça de um prato;
   - mudança de configurações da filial, a partir de uma lista fechada.
 - **Nada acontece até a pessoa confirmar** no cartão que aparece embaixo da
@@ -22,6 +25,16 @@ Um modo novo da IA, entre `read-only` e `autonomous`:
    - valida;
    - grava um rascunho em `AiChatAction` (status `PROPOSED`, vale 1 hora).
 2. A tela mostra o cartão: o que vai mudar, o antes e o depois, e os avisos.
+   No prato novo, o servidor também calcula:
+   - custo por porção, CMV e margem;
+   - quantas porções o estoque atual permite.
+
+   E avisa quando:
+   - o CMV passa de 40%, ou o preço não cobre o custo;
+   - "Bloquear venda sem estoque" vai impedir a venda;
+   - a quantidade por porção parece de unidade trocada;
+   - um insumo novo é parecido com um já cadastrado;
+   - o custo por grama ou mililitro perde precisão no arredondamento.
 3. **Confirmar** chama `POST /assistant/chat/actions/:id/confirm`:
    - confere de novo a permissão **de quem clicou** (`product.manage`,
      `inventory.manage`, `settings.manage`);
@@ -43,8 +56,8 @@ Um modo novo da IA, entre `read-only` e `autonomous`:
 
   Os controles de dinheiro (taxa de serviço, desconto, cortesia, reabrir caixa)
   entram, mas o cartão avisa.
-- **Insumo que não existe no estoque:** a Sinapse pede para cadastrar em
-  Estoque ou trocar por outro.
+- **Insumo que existe mas está inativo:** a Sinapse pede para reativar em
+  Estoque. Ela não cria um segundo cadastro com o mesmo nome.
 
 ## Como ligar
 
