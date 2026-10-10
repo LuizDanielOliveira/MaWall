@@ -108,126 +108,6 @@ html[data-auth-v5] {
   font-weight: 400;
   color: #ff9a72;
 }
-/* Brand motion: flat illustration of the four stations on paper; the original
-   V5 photograph stays intact in AuthLayout. Paper shows before the poster too. */
-.login-visual[data-auth-visual="brand-motion"] {
-  --auth-brand: #c33c18;
-  color: #211b1c;
-  background: #fbf9f5;
-}
-.login-visual[data-auth-visual="brand-motion"] .login-brand > svg {
-  color: #c33c18;
-}
-.login-visual[data-auth-visual="brand-motion"] .login-visual-copy h2 {
-  color: #211b1c;
-  text-shadow: none;
-}
-.login-visual[data-auth-visual="brand-motion"] .login-visual-copy em {
-  color: #c33c18;
-}
-.login-motion-scene {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  contain: strict;
-  container-type: size;
-  pointer-events: none;
-}
-/* The live SVG and its vector poster share one box. The master is a 1440 square
-   on the panel's own paper, so its edges never show and only the assembled
-   cluster is framed: centre (799, 685) of the master = 55.49 % / 47.57 % of the
-   side; over the whole loop the drawing spans y 283-1052 (every layer's box,
-   measured): 0.2799 of the side above the centre, 0.2556 below.
-   The free band is the panel between the brand (and the pause) on top and the
-   title at the bottom, 25 px clear of each: brand = padding + 23.25 px (15 px x
-   line-height 1.55), pause = 24 + 44 px, title = 2 lines x 1.08 x its size.
-   Desktop keeps the cover scale (the side is the panel's larger dimension),
-   capped so the cluster fits 90 % of the width (1.2067 = 0.9 * 1440 / 1074) and
-   the free band (1.8677 = 1440 / 771), and puts the cluster centre across the
-   width at 51 % of the height, or as close to it as the band allows. The box
-   snaps to whole pixels (where round() exists): the poster <img> snaps anyway,
-   and a fractional SVG beside it would shift half a pixel at the swap. */
-.login-motion-art {
-  --motion-free-top: calc(max(var(--auth-visual-pad) + 23.25px, 68px) + 25px);
-  --motion-free-bottom: calc(
-    100cqh - var(--auth-visual-pad) - 2.16 * var(--auth-title-size) - 25px
-  );
-  --motion-fit: calc(
-    (var(--motion-free-bottom) - var(--motion-free-top)) * 1.8677
-  );
-  --motion-side: min(max(100cqw, 100cqh), 120.67cqw, var(--motion-fit));
-  --motion-centre: clamp(
-    var(--motion-free-top) + 0.2799 * var(--motion-side),
-    51cqh,
-    var(--motion-free-bottom) - 0.2556 * var(--motion-side)
-  );
-  --motion-x: calc(50cqw - 0.5549 * var(--motion-side));
-  --motion-y: calc(var(--motion-centre) - 0.4757 * var(--motion-side));
-  position: absolute;
-  top: var(--motion-y);
-  left: var(--motion-x);
-  width: var(--motion-side);
-  height: var(--motion-side);
-  max-width: none;
-  max-height: none;
-}
-@supports (width: round(1.5px, 1px)) {
-  .login-motion-art {
-    top: round(var(--motion-y), 1px);
-    left: round(var(--motion-x), 1px);
-    width: round(var(--motion-side), 1px);
-    height: round(var(--motion-side), 1px);
-  }
-}
-/* The live frame is mounted and painted under the opaque poster first; the swap
-   only hides the poster. */
-.login-motion-scene[data-live="true"] .login-motion-poster {
-  visibility: hidden;
-}
-/* WCAG 2.2.2 control, hidden until needed (owner's call): the pointer over the
-   illustration, keyboard focus or, on touch, a tap on the panel shows it. It never
-   leaves the tab order. */
-.login-motion-control {
-  position: absolute;
-  top: max(24px, env(safe-area-inset-top));
-  right: max(24px, env(safe-area-inset-right));
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--auth-line);
-  border-radius: 50%;
-  color: var(--auth-text);
-  background: var(--auth-paper);
-  cursor: pointer;
-  opacity: 0;
-  transition:
-    opacity 0.2s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-.login-visual:hover .login-motion-control,
-.login-visual[data-motion-reveal="true"] .login-motion-control,
-.login-motion-control:focus-visible {
-  opacity: 1;
-}
-/* Without hover the hidden control must not take the tap that reveals it: it
-   accepts touches only after that tap's click landed on the panel
-   (data-motion-armed, LoginMotion.tsx). */
-@media (hover: none) {
-  .login-motion-control {
-    pointer-events: none;
-  }
-  .login-visual[data-motion-armed="true"] .login-motion-control,
-  .login-motion-control:focus-visible {
-    pointer-events: auto;
-  }
-}
-.login-motion-control:hover {
-  color: var(--auth-brand);
-  border-color: var(--auth-brand);
-}
 .login-access {
   background: var(--auth-paper);
   color: var(--auth-text);
@@ -799,36 +679,6 @@ html.ros-auth-transition::view-transition-new(root) {
     padding-right: max(24px, env(safe-area-inset-right));
     padding-top: max(24px, env(safe-area-inset-top));
   }
-  /* Phone bands (240, 200 or 140 px): the master spans the full width and master
-     row 830 sits on the band's bottom edge (830 / 1440 = 57.6389 %), so the mark,
-     the door nodes and the poster duo stay whole at every phone width. */
-  .login-motion-art {
-    --motion-side: 100cqw;
-    --motion-x: 0px;
-    --motion-y: calc(100cqh - 57.6389cqw);
-  }
-  /* Keep the compact header calm; the form remains the mobile focus. */
-  .login-visual[data-auth-visual="brand-motion"] .login-visual-copy {
-    display: none;
-  }
-  /* A paper disc with the symbol only, twin of the pause control: the full
-     "Restaurant OS" pill would cover the Salao bracket from ~412 px up. */
-  .login-visual[data-auth-visual="brand-motion"] .login-brand {
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--auth-line);
-    border-radius: 50%;
-    background: var(--auth-paper);
-  }
-  .login-visual[data-auth-visual="brand-motion"] .login-brand strong {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .login-visual-copy {
     max-width: 350px;
   }
@@ -884,14 +734,6 @@ html.ros-auth-transition::view-transition-new(root) {
   }
   .login-step {
     gap: 24px;
-  }
-}
-/* Upright tablets keep the desktop layout with a narrow, tall panel: the cover
-   scale stays (a centred crop of the cluster), without the width cap that would
-   shrink it to a stamp; the free band still applies. */
-@media (min-width: 821px) and (orientation: portrait) {
-  .login-motion-art {
-    --motion-side: min(max(100cqw, 100cqh), var(--motion-fit));
   }
 }
 @media (max-width: 820px) and (max-height: 700px) {

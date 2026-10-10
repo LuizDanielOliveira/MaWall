@@ -3,7 +3,8 @@ import { Pause, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { loginMotionAssets } from "./login-motion-assets";
 import { createMotionWorker } from "./brand-motion/create-motion-worker";
-import { BrandMotionPlayer, type MotionOps } from "./brand-motion/player";
+import type { BrandMotionPlayer, MotionOps } from "./brand-motion/player";
+import "./brand-motion/login-motion.css";
 
 type DataConnection = EventTarget & { saveData?: boolean };
 type MotionMessage =
@@ -94,6 +95,10 @@ export function LoginMotion() {
     let scheduled: (() => void) | undefined;
     let worker: Worker | undefined;
     let player: BrandMotionPlayer | undefined;
+    // The player code loads beside the worker, never in the login's initial bundle;
+    // patches that arrive before it are kept in order.
+    let playerModule: Promise<typeof import("./brand-motion/player")> | undefined;
+    let pendingPatches: Array<[number, MotionOps[]]> = [];
     let mounting = 0;
     let looping = 0;
     let arming = 0;
@@ -140,6 +145,8 @@ export function LoginMotion() {
       worker?.terminate();
       worker = undefined;
       player = undefined;
+      playerModule = undefined;
+      pendingPatches = [];
       revealed = false;
       parked = false;
       draining = false;
@@ -246,17 +253,23 @@ export function LoginMotion() {
       const data = event.data;
       if (disposed || !worker) return;
       if (data.type === "key") {
-        player = new BrandMotionPlayer(
-          host,
-          data.keys,
-          data.frame,
-          data.total,
-          loginMotionAssets.viewBox,
+        const loading = playerModule;
+        if (!loading) return fail();
+        const { keys, frame, total, layers } = data;
+        void loading.then(
+          guarded(({ BrandMotionPlayer: Player }) => {
+            // A release in between (policy change, unmount) discards this result.
+            if (disposed || playerModule !== loading || player) return;
+            player = new Player(host, keys, frame, total, loginMotionAssets.viewBox);
+            player.setKeyframe(layers);
+            for (const [first, ops] of pendingPatches) player.addPatches(first, ops);
+            pendingPatches = [];
+            mounting = requestAnimationFrame(mount);
+          }),
         );
-        player.setKeyframe(data.layers);
-        mounting = requestAnimationFrame(mount);
       } else if (data.type === "patches") {
-        player?.addPatches(data.first, data.ops);
+        if (player) player.addPatches(data.first, data.ops);
+        else pendingPatches.push([data.first, data.ops]);
       } else if (data.type === "done") {
         worker.terminate();
         worker = undefined;
@@ -276,6 +289,7 @@ export function LoginMotion() {
         disposed ||
         worker ||
         player ||
+        playerModule ||
         failed ||
         restricted() ||
         !visible() ||
@@ -288,6 +302,11 @@ export function LoginMotion() {
         fail();
         return;
       }
+      const loading = import("./brand-motion/player");
+      playerModule = loading;
+      loading.catch(() => {
+        if (playerModule === loading) fail();
+      });
       worker.addEventListener("message", onMessage);
       worker.addEventListener("error", fail);
       worker.addEventListener("messageerror", fail);
@@ -299,7 +318,7 @@ export function LoginMotion() {
       const limited = restricted();
       setCanControl(!limited && !failed && posterReadyRef.current);
       if (limited) {
-        if (worker || player) release();
+        if (worker || player || playerModule) release();
         cancelStart();
         return;
       }
@@ -314,7 +333,7 @@ export function LoginMotion() {
         return;
       }
       // The worker is already preparing the opening frame.
-      if (worker || player) return;
+      if (worker || player || playerModule) return;
       if (interactive) {
         cancelStart();
         start();

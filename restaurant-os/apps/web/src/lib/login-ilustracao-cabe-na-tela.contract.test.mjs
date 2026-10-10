@@ -23,17 +23,19 @@ const semComentarios = (texto) =>
 
 const layout = semComentarios(read("src", "auth", "AuthLayout.tsx"));
 const motion = semComentarios(read("src", "auth", "LoginMotion.tsx"));
-const css = semComentarios(read("src", "login.css"));
+const loginCss = semComentarios(read("src", "login.css"));
+// The motion styles live in their own V2 sheet; the legacy login.css only shrinks.
+const css = semComentarios(read("src", "auth", "brand-motion", "login-motion.css"));
 const assets = read("src", "auth", "login-motion-assets.ts");
 
 const regra = (seletor, de = css) => {
   const inicio = de.indexOf(`${seletor} {`);
-  assert.ok(inicio >= 0, `regra ${seletor} existe em login.css`);
+  assert.ok(inicio >= 0, `regra ${seletor} existe`);
   return de.slice(inicio, de.indexOf("}", inicio));
 };
 const bloco = (media) => {
   const inicio = css.indexOf(`@media ${media} {`);
-  assert.ok(inicio >= 0, `@media ${media} existe em login.css`);
+  assert.ok(inicio >= 0, `@media ${media} existe em login-motion.css`);
   let nivel = 0;
   for (let i = css.indexOf("{", inicio); i < css.length; i += 1) {
     if (css[i] === "{") nivel += 1;
@@ -55,14 +57,22 @@ test("o painel monta o motion da marca e nao carrega mais a foto V5", () => {
 
 test("o papel aparece antes do poster: sem fundo escuro nem veu sobre a ilustracao", () => {
   const painel = regra('.login-visual[data-auth-visual="brand-motion"]');
-  assert.match(painel, /background:\s*#fbf9f5/);
-  assert.match(painel, /color:\s*#211b1c/);
-  assert.doesNotMatch(css, /brand-motion"\]\s+\.login-motion-scene::after/);
+  assert.match(painel, /background:\s*var\(--auth-paper\)/);
+  assert.match(painel, /color:\s*var\(--auth-text\)/);
+  // o papel e o carvao do shell do login
+  const shell = regra(".login-shell", loginCss);
+  assert.match(shell, /--auth-paper:\s*#fbf9f5/);
+  assert.match(shell, /--auth-text:\s*#211b1c/);
+  assert.doesNotMatch(css + loginCss, /login-motion-scene::after/);
+  // a folha do motion nao escreve cor nenhuma: tudo vem dos tokens do login
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i);
+  assert.match(motion, /import "\.\/brand-motion\/login-motion\.css";/);
+  assert.doesNotMatch(loginCss, /login-motion-|brand-motion/);
 });
 
 test("nada de video: o motion e SVG ao vivo e o poster e um SVG so, autocontido", () => {
   assert.doesNotMatch(motion, /<video|\.mp4|HTMLMediaElement/);
-  assert.doesNotMatch(css, /login-motion-video|object-position/);
+  assert.doesNotMatch(css + loginCss, /login-motion-video|object-position/);
   assert.ok(!readdirSync(brand).some((nome) => nome.endsWith(".mp4")));
   assert.ok(!existsSync(join(brand, "login-motion-poster-mobile.svg")));
   const url = assets.match(/"(\/assets\/brand\/login-motion-poster\.svg\?v=[0-9a-f]{16})"/);
@@ -130,9 +140,9 @@ test("desktop: o cacho na faixa livre entre a marca e o titulo, centrado a 51 % 
   assert.match(arte, /--motion-y: calc\(var\(--motion-centre\) - 0\.4757 \* var\(--motion-side\)\);/);
   assert.match(regra(".login-motion-scene"), /container-type: size;/);
   // a faixa livre usa os mesmos numeros do painel e do titulo (uma fonte so)
-  assert.match(regra(".login-visual"), /--auth-visual-pad: clamp\(24px, 3\.5vw, 44px\);[\s\S]*padding: var\(--auth-visual-pad\);/);
-  assert.match(regra(".login-visual"), /--auth-title-size: clamp\(24px, 2\.4vw, 34px\);/);
-  assert.match(regra(".login-visual-copy h2"), /500 var\(--auth-title-size\)\/1\.08/);
+  assert.match(regra(".login-visual", loginCss), /--auth-visual-pad: clamp\(24px, 3\.5vw, 44px\);[\s\S]*padding: var\(--auth-visual-pad\);/);
+  assert.match(regra(".login-visual", loginCss), /--auth-title-size: clamp\(24px, 2\.4vw, 34px\);/);
+  assert.match(regra(".login-visual-copy h2", loginCss), /500 var\(--auth-title-size\)\/1\.08/);
   assert.equal(+(CENTRO.x).toFixed(4), 0.5549);
   assert.equal(+(CENTRO.y).toFixed(4), 0.4757);
   assert.ok((685 - 283) / 1440 <= 0.2799, "0,2799 cobre a caixa de cima (283)");

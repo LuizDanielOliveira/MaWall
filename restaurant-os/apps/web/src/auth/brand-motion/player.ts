@@ -1,22 +1,21 @@
 /**
- * Thread principal do motion ao vivo: montado uma vez, um <svg data-k> por camada
- * do filme (todos do mesmo tamanho, empilhados na ordem de desenho), e por quadro
- * só as operações que o worker calculou (motion-frames.js descreve o formato).
- * Nada aqui calcula desenho: aplicar um quadro é um punhado de setAttribute e,
- * quando algo nasce, o parse só do que nasceu.
+ * Main-thread side of the live motion: mounted once, one <svg data-k> per film
+ * layer (all the same size, stacked in drawing order), and per frame only the
+ * operations the worker computed (motion-frames.js documents the format).
+ * Nothing here draws: applying a frame is a handful of setAttribute calls and,
+ * when something appears, parsing only what appeared.
  *
- * Por que um <svg> por camada e não um <g>: dentro de um <svg> o Blink repinta a
- * árvore inteira quando qualquer elemento muda (filhos de SVG não têm camada de
- * pintura). Cada <svg> posicionado é uma camada de pintura própria, e a que não
- * mudou é reaproveitada inteira.
+ * Why one <svg> per layer instead of a <g>: inside one <svg> Blink repaints the
+ * whole tree when any element changes (SVG children get no paint layer). Each
+ * positioned <svg> is its own paint layer, and an unchanged one is reused whole.
  *
- * Por que numa shadow root: cada atributo que muda recalcula o estilo daquele
- * elemento, e no documento isso casa o elemento contra a folha global inteira do
- * app (as regras universais custavam ~14 µs por elemento). Na shadow root só vale
- * a folha de 1 regra abaixo; os url(#id) dos recortes resolvem dentro dela.
- * O WebKit já teve defeitos justamente nisso, então uma sonda (shadowClipsResolve)
- * confere uma vez por página; sem prova, as camadas ficam direto no host (mesmo
- * desenho, estilo um pouco mais caro). scripts/bench-login-motion.mjs mede tudo.
+ * Why a shadow root: every changed attribute restyles its element, and in the
+ * document that matches it against the app's whole global stylesheet (universal
+ * rules cost ~14 us per element). In the shadow root only the one-rule sheet
+ * below applies, and the clip url(#id) references resolve inside it. WebKit has
+ * had bugs exactly there, so a probe (shadowClipsResolve) checks once per page;
+ * without proof the layers live directly on the host (same drawing, slightly
+ * dearer styling). scripts/bench-login-motion.mjs measures all of this.
  */
 export type MotionOps = ReadonlyArray<string | number>;
 
