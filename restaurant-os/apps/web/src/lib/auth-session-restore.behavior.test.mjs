@@ -51,6 +51,7 @@ async function fixture(options = {}) {
           return login.promise;
         },
         logout: async () => undefined,
+        ...options.api,
       },
       onAuthExpired(listener) {
         expire = listener;
@@ -401,4 +402,66 @@ test("provider cleanup prevents a late bootstrap from confirming any identity", 
   await app.settleRead(0, operator("A"));
   assert.deepEqual(app.transition.readAuthenticationTransition(), transition);
   assert.equal(app.current.user, null);
+});
+
+/*
+ * SAIR DURANTE O ACESSO DE SUPORTE ENCERRA O SUPORTE E DEVOLVE O ATOR — nao
+ * desloga a pessoa da plataforma (auditoria de testes, item 12, fase 2).
+ * Substitui o caso de `support-session-contract.test.mjs` que procurava
+ * `if (user?.supportSession)` e `await api.stopSupportSession()` no texto.
+ */
+test("logout under a support session stops support and restores the real actor instead of signing out", async () => {
+  const calls = [];
+  const app = await fixture({
+    api: {
+      stopSupportSession: async () => {
+        calls.push("stop-support");
+      },
+      logout: async () => {
+        calls.push("logout");
+      },
+    },
+  });
+  try {
+    const support = {
+      ...operator("subject"),
+      id: "support-view",
+      supportSession: { id: "support-1", subjectName: "Loja X", subjectEmail: "dono@loja.invalid" },
+    };
+    await app.settleRead(0, support);
+    assert.equal(app.current.user.id, "support-view");
+    await act(async () => app.current.logout());
+    await flush();
+    assert.deepEqual(calls, ["stop-support"], "support stops; the actor session is not revoked");
+    assert.equal(app.reads.length, 2, "the actor identity is read again after stopping");
+    const actor = operator("platform");
+    await app.settleRead(1, actor);
+    confirmedAs(app, actor);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("logout without a support session signs out and never calls the support stop", async () => {
+  const calls = [];
+  const app = await fixture({
+    api: {
+      stopSupportSession: async () => {
+        calls.push("stop-support");
+      },
+      logout: async () => {
+        calls.push("logout");
+      },
+    },
+  });
+  try {
+    await app.settleRead(0, operator("A"));
+    await act(async () => app.current.logout());
+    await flush();
+    assert.deepEqual(calls, ["logout"]);
+    assert.equal(app.current.user, null);
+    assert.equal(app.current.token, null);
+  } finally {
+    await app.unmount();
+  }
 });
