@@ -11,9 +11,11 @@ import type {
   PixOnlineProvider,
   PixOnlineProviderRegistry,
 } from './pix-online-provider.port';
-import type {
-  RefundDeadLetterProviderEvidence,
-  RefundIntentService,
+import {
+  OWNER_ATTESTATION_PROVIDER_BLOCKS,
+  type OwnerAttestationProviderBlock,
+  type RefundDeadLetterProviderEvidence,
+  type RefundIntentService,
 } from './refund-intent.service';
 
 /**
@@ -110,6 +112,14 @@ export type DispositionVerdict = {
   /** Por que uma classe conciliavel ainda nao pode ser aplicada. */
   blockedReason: string | null;
   evidence: RefundDeadLetterProviderEvidence | null;
+  /**
+   * true so quando o PSP NAO PODE ser lido na conta que recebeu e o nosso
+   * banco prova que nada foi capturado: a unica situacao em que a declaracao
+   * do dono (`OWNER_ATTESTED_NO_CHARGE`) pode encerrar o estorno.
+   */
+  ownerAttestable: boolean;
+  /** O motivo do PSP ilegivel, quando `ownerAttestable`. */
+  providerReadBlockedBy: OwnerAttestationProviderBlock | null;
 };
 
 const NAO_CAPTURADO_TERMINAL = new Set([
@@ -167,7 +177,17 @@ function unknown(reason: string): DispositionVerdict {
     applicable: false,
     blockedReason: null,
     evidence: null,
+    ownerAttestable: false,
+    providerReadBlockedBy: null,
   };
+}
+
+function isOwnerAttestationBlock(
+  reason: string,
+): reason is OwnerAttestationProviderBlock {
+  return (OWNER_ATTESTATION_PROVIDER_BLOCKS as readonly string[]).includes(
+    reason,
+  );
 }
 
 /**
@@ -190,7 +210,28 @@ export function classifyRefundDeadLetter(
   ) {
     return unknown('LOCAL_INTENT_CONTRADICTS_CHARGE');
   }
-  if (provider.kind === 'UNAVAILABLE') return unknown(provider.reason);
+  if (provider.kind === 'UNAVAILABLE') {
+    const verdict = unknown(provider.reason);
+    /*
+     * A PORTA DA DECLARACAO DO DONO. So abre quando o PSP e ilegivel NA CONTA
+     * QUE RECEBEU e o nosso banco prova, sozinho, que nada foi capturado:
+     * status terminal sem dinheiro, sem `paidAt`/`settledAt`, sem pagamento
+     * no razao e sem centavo devolvido. O servico confere tudo de novo, sob
+     * lock, antes de gravar.
+     */
+    if (
+      isOwnerAttestationBlock(provider.reason) &&
+      STATUS_LOCAL_SEM_DINHEIRO.has(charge.status) &&
+      !charge.paid &&
+      !charge.settled &&
+      !ledger.paymentRecorded &&
+      (intent.providerRefundedCents ?? 0) === 0
+    ) {
+      verdict.ownerAttestable = true;
+      verdict.providerReadBlockedBy = provider.reason;
+    }
+    return verdict;
+  }
   if (provider.kind === 'ERROR')
     return unknown(`PROVIDER_ERROR:${provider.code}`);
   if (provider.kind === 'SEARCH' && !provider.complete) {
@@ -217,6 +258,8 @@ export function classifyRefundDeadLetter(
       applicable: false,
       blockedReason: 'HUMAN_DECISION_REQUIRED',
       evidence: null,
+      ownerAttestable: false,
+      providerReadBlockedBy: null,
     };
   }
 
@@ -255,6 +298,8 @@ export function classifyRefundDeadLetter(
       reason: 'PROVIDER_REFUNDED_FULL_AMOUNT',
       applicable: ledgerBlocked === null,
       blockedReason: ledgerBlocked,
+      ownerAttestable: false,
+      providerReadBlockedBy: null,
       evidence: {
         classification: 'ALREADY_REFUNDED_AT_PSP',
         evidenceKind,
@@ -281,6 +326,8 @@ export function classifyRefundDeadLetter(
         : 'PROVIDER_TERMINAL_WITHOUT_CAPTURE',
     applicable: localTerminal,
     blockedReason: localTerminal ? null : 'LOCAL_CHARGE_NOT_TERMINAL',
+    ownerAttestable: false,
+    providerReadBlockedBy: null,
     evidence: {
       classification: 'NEVER_CHARGED',
       evidenceKind,
@@ -333,7 +380,15 @@ export type RefundDispositionItem = {
   reason: string;
   applicable: boolean;
   blockedReason: string | null;
-  action: 'NONE' | 'NOT_SELECTED' | 'APPLIED' | 'APPLY_FAILED';
+  /** Pode ser encerrado pela declaracao do dono (PSP ilegivel na conta). */
+  ownerAttestable: boolean;
+  providerReadBlockedBy: string | null;
+  action:
+    | 'NONE'
+    | 'NOT_SELECTED'
+    | 'APPLIED'
+    | 'APPLIED_OWNER_ATTESTATION'
+    | 'APPLY_FAILED';
   applyError: string | null;
   outbox: Array<{
     id: string;
@@ -353,6 +408,10 @@ export type RefundDispositionReport = {
   scanned: number;
   summary: Record<RefundDispositionClass, number>;
   applied: number;
+  /** Quantos dos `applied` foram pela declaracao do dono. */
+  appliedByOwnerAttestation: number;
+  /** SHA-256 da declaracao usada nesta execucao, ou null. */
+  ownerStatementSha256: string | null;
   applyFailed: number;
   items: RefundDispositionItem[];
   /**
@@ -377,6 +436,18 @@ export type RefundDispositionOptions = {
   tenantId: string | null;
   operator: string;
   reason: string;
+  /**
+   * A declaracao do dono, ja lida e com hash. Sem ela, nenhum estorno e
+   * encerrado por declaracao; com ela, so os `ownerAttestable` cujo id
+   * completo aparece no texto.
+   */
+  ownerStatement?: OwnerStatement | null;
+};
+
+export type OwnerStatement = {
+  sha256: string;
+  bytes: number;
+  text: string;
 };
 
 type DeadLetterRow = {
@@ -391,7 +462,7 @@ export class RefundDeadLetterDisposition {
     private readonly tenantContext: TenantContextService,
     private readonly refunds: Pick<
       RefundIntentService,
-      'reconcileDeadLetterFromProvider'
+      'reconcileDeadLetterFromProvider' | 'closeDeadLetterByOwnerAttestation'
     >,
     private readonly providers: PixOnlineProviderRegistry | null,
     private readonly clock: () => Date = () => new Date(),
@@ -483,7 +554,15 @@ export class RefundDeadLetterDisposition {
       providerWrites: 0,
       scanned: items.length,
       summary,
-      applied: items.filter((item) => item.action === 'APPLIED').length,
+      applied: items.filter(
+        (item) =>
+          item.action === 'APPLIED' ||
+          item.action === 'APPLIED_OWNER_ATTESTATION',
+      ).length,
+      appliedByOwnerAttestation: items.filter(
+        (item) => item.action === 'APPLIED_OWNER_ATTESTATION',
+      ).length,
+      ownerStatementSha256: options.ownerStatement?.sha256 ?? null,
       applyFailed: items.filter((item) => item.action === 'APPLY_FAILED')
         .length,
       items,
@@ -567,6 +646,8 @@ export class RefundDeadLetterDisposition {
       reason: verdict.reason,
       applicable: verdict.applicable,
       blockedReason: verdict.blockedReason,
+      ownerAttestable: verdict.ownerAttestable,
+      providerReadBlockedBy: verdict.providerReadBlockedBy,
       action: 'NONE',
       applyError: null,
       outbox: [],
@@ -576,6 +657,20 @@ export class RefundDeadLetterDisposition {
     if (!options.intentIds?.includes(intent.id)) {
       item.action = 'NOT_SELECTED';
       return item;
+    }
+    if (
+      !verdict.applicable &&
+      verdict.ownerAttestable &&
+      verdict.providerReadBlockedBy &&
+      options.ownerStatement
+    ) {
+      return this.attest(
+        item,
+        intent,
+        options,
+        options.ownerStatement,
+        verdict.providerReadBlockedBy,
+      );
     }
     if (!verdict.applicable || !verdict.evidence) {
       item.action = 'NONE';
@@ -591,6 +686,44 @@ export class RefundDeadLetterDisposition {
         evidence: verdict.evidence,
       });
       item.action = 'APPLIED';
+    } catch (error) {
+      item.action = 'APPLY_FAILED';
+      item.applyError = errorCode(error);
+    }
+    return item;
+  }
+
+  /**
+   * O ENCERRAMENTO PELA DECLARACAO — so para o intent que a declaracao NOMEIA.
+   * Uma declaracao generica ("recebi tudo") nao vale para um id que ela nao
+   * cita: o dono assina estorno por estorno.
+   */
+  private async attest(
+    item: RefundDispositionItem,
+    intent: { id: string; tenantId: string; branchId: string },
+    options: RefundDispositionOptions,
+    statement: OwnerStatement,
+    providerReadBlockedBy: OwnerAttestationProviderBlock,
+  ): Promise<RefundDispositionItem> {
+    if (!statement.text.toLowerCase().includes(intent.id.toLowerCase())) {
+      item.action = 'APPLY_FAILED';
+      item.applyError = 'OWNER_STATEMENT_DOES_NOT_NAME_INTENT';
+      return item;
+    }
+    try {
+      await this.refunds.closeDeadLetterByOwnerAttestation({
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+        refundIntentId: intent.id,
+        operator: options.operator,
+        reason: options.reason,
+        attestation: {
+          statementSha256: statement.sha256,
+          statementBytes: statement.bytes,
+          providerReadBlockedBy,
+        },
+      });
+      item.action = 'APPLIED_OWNER_ATTESTATION';
     } catch (error) {
       item.action = 'APPLY_FAILED';
       item.applyError = errorCode(error);
