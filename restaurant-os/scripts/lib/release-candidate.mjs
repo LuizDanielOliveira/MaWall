@@ -942,7 +942,9 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
   //   docs/releases/evidence/migration-loja-v5-local-2026-10-09.json
   //     sha256 67f0354914d0baf51d8ead55bd507a2aac5fc6682b8236a9a3ac6c597c8f29df
   //   docs/releases/evidence/migration-loja-v5-review-2026-10-09.md
-  //     sha256 dc8005c0ba0b7a166b93bc851f014f8cc17e258aa31a2577c9a5d6a2db876782
+  //     sha256 ef5213a7c6674f4a964c75609d243443d003dceb384fb9acf429fbb9a9cf7f06
+  //     (10/10/2026: a revisao ganhou a secao da base da politica e do alvo de
+  //     rollback; as tuplas e a prova nao mudaram — antes era dc8005c0…876782)
   // Cada excecao prende o arquivo inteiro (`migrationSha256`), e
   // scripts/tests/migration-review-local.test.mjs confere que estas tuplas
   // sao exatamente as do recibo. NAO entram aqui: o drop-index de 25/09
@@ -1930,6 +1932,50 @@ export function exactRailwayInventoryBytesProblems({
     ) {
       problems.push(`${label}.objeto diverge dos bytes versionados`);
     }
+  }
+  return problems;
+}
+
+/**
+ * A BASE DA POLITICA DE MIGRATIONS E O QUE A PRODUCAO JA APLICOU (10/10/2026).
+ *
+ * `candidate-migration-policy` julga as migrations de `baseSha..candidato`.
+ * O que ela protege e a producao contra migration NAO revisada que ESTE deploy
+ * vai aplicar — nao e uma auditoria vitalicia do historico. Migration que a
+ * producao ja aplicou nao e desfeita por um NO_GO; o risco dela e o do
+ * rollback, e esse e julgado a parte, pela convergencia com o alvo de rollback
+ * (`verifyMigrationConvergence`).
+ *
+ * Por isso a base pode — e deve — acompanhar a producao, mas NUNCA por
+ * declaracao: ela tem de ser o SHA do deployment atual `SUCCESS` da API no
+ * inventario autenticado vinculado ao manifesto (a API roda `prisma migrate
+ * deploy` no pre-deploy, entao esse deployment so existe com as migrations do
+ * SHA aplicadas), o mesmo SHA que o inventario declara como esperado, e
+ * anterior a captura. Mover a base sem a producao estar la reprova aqui; um
+ * inventario capturado depois de promover o candidato tambem.
+ */
+export function migrationPolicyBaseProblems({ manifest, inventory }) {
+  const base = manifest?.migrationPolicy?.baseSha;
+  const problems = [];
+  if (!FULL_SHA.test(String(base ?? ""))) {
+    return ["migrationPolicy.baseSha deve ser SHA completo"];
+  }
+  if (inventory?.expectedDeploymentSha !== base) {
+    problems.push(
+      `migrationPolicy.baseSha ${base} diverge do SHA de producao do inventario (${String(inventory?.expectedDeploymentSha ?? "ausente")})`,
+    );
+  }
+  const api = inventory?.services?.api;
+  const current = api?.currentDeployment;
+  if (
+    api?.observationState !== "DEPLOYMENT_SUCCESS" ||
+    current?.gitSha !== base ||
+    current?.status !== "SUCCESS" ||
+    !(Date.parse(current?.createdAt) < Date.parse(inventory?.capturedAt))
+  ) {
+    problems.push(
+      `migrationPolicy.baseSha ${base} nao e o deployment atual SUCCESS da API no inventario (a API aplica as migrations no pre-deploy)`,
+    );
   }
   return problems;
 }

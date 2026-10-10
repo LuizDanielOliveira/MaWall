@@ -1,0 +1,37 @@
+{
+  "schema": "mawall-migration-convergence/1",
+  "targetSha": "d706326356b77591fa6f98be336cec7a7c2583ff",
+  "status": "FAILED",
+  "startedAt": "2026-10-10T00:06:55.892Z",
+  "checks": [
+    {
+      "name": "published-source-exact-export",
+      "status": "PASS"
+    }
+  ],
+  "externalWrites": false,
+  "limitations": [
+    "Synthetic local PostgreSQL, not production backup contents",
+    "Published source export and installed pinned dependencies, not Railway image execution",
+    "No reversal to pre-August state; irreversible historical SQL remains irreversible",
+    "Local PostgreSQL binaries supplied by --postgres-bin (version recorded in postgresServer)",
+    "Provider responses are local test doubles, never production calls"
+  ],
+  "phase": "published-source-exact-export",
+  "archiveSha256": "585ec7c302b6656e53f63a1dce9a65af9f716dd7af2cc362d2391863146e497f",
+  "lockfileSha256": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd",
+  "commandFailure": {
+    "phase": "published-source-exact-export",
+    "exitCode": 1,
+    "outputSha256": "1e5698b01e89d22b47d336fc5d1fce1da4b87a77a415219e0ee71cc0a01c5a24",
+    "codes": []
+  },
+  "failure": {
+    "code": "LOCAL_COMMAND_FAILED",
+    "errorCode": null,
+    "messageSha256": "937f1b72d25fc329ea3f94bc039f70a501d42f2ac7e5a477d1542e0b5235e516"
+  },
+  "clusterRemoved": true,
+  "finishedAt": "2026-10-10T00:06:56.466Z",
+  "runnerSha256": "d80bdfce755487bad88fdd867f50e0231019ea31f320faaef49b8f2338e67e30"
+}
