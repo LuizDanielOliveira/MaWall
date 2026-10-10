@@ -88,12 +88,29 @@ player.ts (thread principal): um <svg data-k> por camada, numa shadow root
 `apps/web/src/auth/LoginMotion.tsx` mostra o pôster primeiro (`login-motion-poster.svg`,
 o quadro 382 em vetor, `fetchpriority="high"`: é o LCP) e só cria o worker
 depois que a política de desempenho do aparelho resolve, o pôster pintou e o
-navegador fica ocioso. Movimento reduzido, Save-Data, o modo leve
-(`data-ros-power="lite"`), a faixa de 140 px (celular com tela baixa), política
-ainda não resolvida e navegador sem worker de módulo ficam no pôster, sem worker.
-Aba oculta, painel fora da tela (IntersectionObserver) e teclado do celular
-(`data-auth-keyboard`) pausam. Erro no worker ou no laço volta ao pôster sem
-tentar de novo.
+navegador fica ocioso. Movimento reduzido, Save-Data, o modo leve **escolhido
+pela pessoa** em Configurações, a faixa de 140 px (celular com tela baixa),
+política ainda não resolvida e navegador sem worker de módulo ficam no pôster,
+sem worker. Aba oculta, painel fora da tela (IntersectionObserver) e teclado do
+celular (`data-auth-keyboard`) pausam. Erro no worker ou no laço volta ao pôster
+sem tentar de novo.
+
+**Modo leve automático não segura o filme** (10/10/2026). Todo Mac que não prova
+ter chip Apple entra em `data-ros-power="lite"` (`lib/power-mode.js`; o Brave
+esconde a arquitetura), e até aqui o login tratava isso como "só pôster": no
+MacBook Pro Intel do dono, no app de Mac e no Brave, a animação nunca rodava. O
+modo leve existe para desligar decoração que refaz estilo e pintura para sempre;
+este filme troca poucos atributos por quadro, repinta ~9 % do painel e para
+sozinho quando ninguém mexe. Só a preferência gravada (`readPowerPreference() ===
+"lite"`) mantém o pôster. Medido como o Mac vê (MacIntel, arquitetura vazia, tela
+2×, CPU 4×, 15 s): modo leve ligado, 52 camadas ao vivo, pior intervalo entre
+quadros 11 ms.
+
+**Vigia de ritmo** (a rede de segurança dessa abertura): em janelas de 3 s, se mais
+de 40 % dos quadros tiveram de ser pulados (compostos num tick posterior) em duas
+janelas seguidas, o aparelho não segura 30 fps aqui — o filme desiste sozinho,
+volta ao pôster e não tenta de novo nesta página. Na bancada de CPU 4× só ~7 %
+dos quadros saem compostos.
 
 **Pausa automática por inatividade** (terminal de restaurante com o login aberto o
 dia todo): depois de 60 s sem interação — movimento ou toque do ponteiro, tecla,
