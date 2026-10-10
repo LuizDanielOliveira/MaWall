@@ -1,12 +1,19 @@
 import type { AiToolDefinition } from '../providers/ai-provider.port';
 import { FINANCE_PERIODS } from '../chat/business-read-model';
+import { RECIPE_UNITS } from '../chat-actions/chat-action-drafts';
+import { AI_EDITABLE_SETTINGS } from '../chat-actions/settings-catalog';
 
 export interface AiToolPolicy {
   definition: AiToolDefinition;
   permissions: readonly string[];
   owner: 'core-ai';
   timeoutMs: number;
-  risk: 'read_only';
+  /**
+   * `prepares_write`: a ferramenta so GRAVA UM RASCUNHO de acao; o efeito so
+   * acontece quando uma pessoa confirma (AI_MODE=confirm). Nenhuma ferramenta
+   * do chat escreve no restaurante.
+   */
+  risk: 'read_only' | 'prepares_write';
 }
 
 const emptyParameters = () => ({
@@ -270,7 +277,165 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     timeoutMs: 5_000,
     risk: 'read_only',
   },
+  {
+    definition: {
+      name: 'get_settings',
+      description:
+        'Configurações da filial que a Sinapse pode ler e preparar para mudar: chave, nome e valor atual.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['settings.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'prepare_create_dish',
+      description:
+        'Prepara um prato novo no cardápio, com a ficha técnica feita de insumos do estoque. NÃO cria nada: o servidor valida, devolve o que falta perguntar ou um cartão que a pessoa confirma.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Nome do prato.' },
+          priceReais: {
+            type: ['number', 'null'],
+            description:
+              'Preço de venda em reais (ex.: 49.9); null se a pessoa ainda não disse.',
+          },
+          category: {
+            type: ['string', 'null'],
+            description: 'Nome da categoria do cardápio.',
+          },
+          createCategoryIfMissing: {
+            type: 'boolean',
+            description: 'true só se a pessoa pediu uma categoria nova.',
+          },
+          station: {
+            type: ['string', 'null'],
+            description:
+              'Praça de produção (ex.: Cozinha); null deixa o servidor escolher se houver só uma.',
+          },
+          description: { type: ['string', 'null'] },
+          preparationTimeMinutes: { type: ['number', 'null'] },
+          ingredients: {
+            type: 'array',
+            description:
+              'Ficha técnica por UMA porção vendida, com os nomes dos insumos como estão no estoque.',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                quantity: { type: 'number' },
+                unit: { type: 'string', enum: [...RECIPE_UNITS] },
+              },
+              required: ['name', 'quantity', 'unit'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: [
+          'name',
+          'priceReais',
+          'category',
+          'createCategoryIfMissing',
+          'station',
+          'description',
+          'preparationTimeMinutes',
+          'ingredients',
+        ],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['product.manage'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'prepares_write',
+  },
+  {
+    definition: {
+      name: 'prepare_update_dish',
+      description:
+        'Prepara uma mudança num prato existente (nome, preço, descrição, disponível, categoria, praça). NÃO muda nada: devolve um cartão que a pessoa confirma. Campos que não mudam vão null.',
+      parameters: {
+        type: 'object',
+        properties: {
+          dish: { type: 'string', description: 'Nome atual do prato.' },
+          newName: { type: ['string', 'null'] },
+          priceReais: { type: ['number', 'null'] },
+          description: { type: ['string', 'null'] },
+          available: { type: ['boolean', 'null'] },
+          category: { type: ['string', 'null'] },
+          station: { type: ['string', 'null'] },
+        },
+        required: [
+          'dish',
+          'newName',
+          'priceReais',
+          'description',
+          'available',
+          'category',
+          'station',
+        ],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['product.manage'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'prepares_write',
+  },
+  {
+    definition: {
+      name: 'prepare_settings_change',
+      description:
+        'Prepara mudanças nas configurações da filial. NÃO muda nada: devolve o antes e depois num cartão que a pessoa confirma.',
+      parameters: {
+        type: 'object',
+        properties: {
+          changes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                setting: {
+                  type: 'string',
+                  enum: Object.keys(AI_EDITABLE_SETTINGS),
+                },
+                value: {
+                  type: 'string',
+                  description:
+                    'O valor novo como texto: "sim"/"não", número ("12"), opção ou cor "#rrggbb".',
+                },
+              },
+              required: ['setting', 'value'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['changes'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['settings.manage'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'prepares_write',
+  },
 ] as const;
+
+/** Ferramentas que gravam rascunho de acao; somem quando o modo nao permite. */
+export function isPreparingTool(toolName: string): boolean {
+  return (
+    AI_CHAT_TOOL_CATALOG.find(
+      (candidate) => candidate.definition.name === toolName,
+    )?.risk === 'prepares_write'
+  );
+}
 
 export function canUseAiChatTool(
   toolName: string,

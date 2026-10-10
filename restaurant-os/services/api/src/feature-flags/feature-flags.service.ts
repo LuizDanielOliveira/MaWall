@@ -67,7 +67,9 @@ export class FeatureFlagsService {
       case 'AI_CONVERSATIONS_V2_ENABLED':
       case 'AI_CONTEXTUAL_DRAWER_ENABLED':
         return (
-          release.AI_MODE === 'read-only' || release.AI_MODE === 'autonomous'
+          release.AI_MODE === 'read-only' ||
+          release.AI_MODE === 'confirm' ||
+          release.AI_MODE === 'autonomous'
         );
       // O teto do ambiente da Sinapse Chegada, e nao `AI_MODE` (esse governa
       // as superficies de LLM; o planejador e deterministico).

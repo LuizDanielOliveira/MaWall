@@ -44,7 +44,7 @@ export type ReleaseCapabilities = Readonly<{
    */
   TERMINAL_PAYMENTS: boolean;
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
-  AI_MODE: "off" | "shadow" | "read-only" | "autonomous";
+  AI_MODE: "off" | "shadow" | "read-only" | "confirm" | "autonomous";
   IFOOD_ENABLED: boolean;
   IFOOD_ORDERS_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;

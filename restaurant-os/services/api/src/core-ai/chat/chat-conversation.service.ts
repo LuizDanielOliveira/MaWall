@@ -11,7 +11,12 @@ import { AuditLogService } from '../../audit/audit.service';
 import { PrismaService } from '../../database/prisma.service';
 import { redactAiText } from '../common/ai-privacy';
 import type { ChatMessage, ChatReply } from './assistant-chat.service';
+import type { AiChatAction } from '@prisma/client';
 import type { StructuredChatClaim } from './chat-claims';
+import {
+  toCard,
+  type ChatActionCard,
+} from '../chat-actions/chat-action.service';
 import { AI_CHAT_DEADLINE_MS } from './chat-execution.policy';
 
 const MAX_CONTEXT_MESSAGES = 10;
@@ -44,6 +49,10 @@ type MessageRow = {
 };
 
 type ChatPrisma = {
+  /** Opcional: harness antigos nao tem a tabela de acoes. */
+  aiChatAction?: {
+    findMany(args: unknown): Promise<AiChatAction[]>;
+  };
   aiChatConversation: {
     upsert(args: unknown): Promise<ChatRow>;
     updateMany(args: unknown): Promise<{ count: number }>;
@@ -237,7 +246,15 @@ export class ChatConversationService {
     branchId: string;
     subjectId: string;
     conversationId: string;
-  }): Promise<Array<ChatMessage & { id: string; createdAt: string }>> {
+  }): Promise<
+    Array<
+      ChatMessage & {
+        id: string;
+        createdAt: string;
+        actions?: ChatActionCard[];
+      }
+    >
+  > {
     await this.requireReadable(input);
     const rows = await this.db().aiChatMessage.findMany({
       where: {
@@ -249,14 +266,37 @@ export class ChatConversationService {
       take: 200,
     });
     await this.requireReadable(input);
+    // Cartao de acao volta com o estado de AGORA: confirmada depois que a
+    // resposta foi gravada, ela aparece confirmada ao reabrir a conversa.
+    const actionIds = rows.flatMap((row) => metadataActionIds(row.metadata));
+    const liveActions =
+      actionIds.length > 0
+        ? await (this.db().aiChatAction?.findMany({
+            where: {
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+              conversationId: input.conversationId,
+              id: { in: actionIds },
+            },
+          }) ?? [])
+        : [];
+    const cardById = new Map(
+      liveActions.map((action) => [action.id, toCard(action)]),
+    );
     return rows
       .filter((row) => row.role === 'USER' || row.role === 'ASSISTANT')
-      .map((row) => ({
-        id: row.id,
-        role: row.role === 'USER' ? 'user' : 'assistant',
-        content: row.content,
-        createdAt: row.createdAt.toISOString(),
-      }));
+      .map((row) => {
+        const cards = metadataActionIds(row.metadata)
+          .map((id) => cardById.get(id))
+          .filter((card): card is ChatActionCard => Boolean(card));
+        return {
+          id: row.id,
+          role: row.role === 'USER' ? 'user' : 'assistant',
+          content: row.content,
+          createdAt: row.createdAt.toISOString(),
+          ...(cards.length > 0 ? { actions: cards } : {}),
+        };
+      });
   }
 
   async context(input: {
@@ -511,6 +551,7 @@ export class ChatConversationService {
               claims: reply.claims,
               uncertainty: reply.uncertainty,
               feedbackDecisionId: reply.feedbackDecisionId,
+              actions: reply.actions ?? [],
             } as unknown as Prisma.InputJsonValue,
           },
         });
@@ -939,6 +980,21 @@ function replyFromRow(row: MessageRow): ChatReply {
         ? metadata.feedbackDecisionId
         : null,
   };
+}
+
+function metadataActionIds(metadata: unknown): string[] {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return [];
+  }
+  const actions = (metadata as Record<string, unknown>).actions;
+  if (!Array.isArray(actions)) return [];
+  return actions.flatMap((action) =>
+    action &&
+    typeof action === 'object' &&
+    typeof (action as Record<string, unknown>).id === 'string'
+      ? [(action as Record<string, unknown>).id as string]
+      : [],
+  );
 }
 
 /** Respostas gravadas antes de existir sugestao eram todas fato. */

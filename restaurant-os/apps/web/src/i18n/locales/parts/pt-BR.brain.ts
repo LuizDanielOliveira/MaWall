@@ -289,6 +289,23 @@ const ptBRBrain = {
         menuProfit: "O que mudar no cardápio para ganhar mais?",
         howCloseCash: "Como eu fecho o caixa?",
       },
+      action: {
+        confirm: "Confirmar",
+        confirming: "Confirmando…",
+        cancel: "Cancelar",
+        hint: "Nada muda até você confirmar.",
+        open: "Abrir",
+        confirmError: "Não consegui confirmar a ação.",
+        cancelError: "Não consegui cancelar a ação.",
+        status: {
+          PROPOSED: "Aguardando sua confirmação",
+          EXECUTING: "Confirmando",
+          EXECUTED: "Feito",
+          CANCELLED: "Cancelada",
+          FAILED: "Não concluída",
+          EXPIRED: "Expirou — peça de novo",
+        },
+      },
       answerError: "Não consegui responder agora.",
       interrupted: "Resposta interrompida.",
       historyLoadError:

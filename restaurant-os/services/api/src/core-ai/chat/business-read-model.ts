@@ -421,15 +421,15 @@ async function readCashNow(
   prisma: PrismaService,
   input: { tenantId: string; branchId: string; timeZone: string },
 ) {
-  const where = { tenantId: input.tenantId, branchId: input.branchId };
+  const { tenantId, branchId } = input;
   const [register, openBills] = await Promise.all([
     prisma.cashRegister.findFirst({
-      where: { ...where, status: CashRegisterStatus.OPEN },
+      where: { tenantId, branchId, status: CashRegisterStatus.OPEN },
       select: { id: true, openedAt: true, openingAmountCents: true },
       orderBy: { openedAt: 'desc' },
     }),
     prisma.bill.findMany({
-      where: { ...where, status: { in: OPEN_BILL_STATUSES } },
+      where: { tenantId, branchId, status: { in: OPEN_BILL_STATUSES } },
       select: { totalCents: true, paidCents: true },
       take: 500,
     }),
@@ -447,7 +447,7 @@ async function readCashNow(
   }
   const [payments, movements] = await Promise.all([
     prisma.externalPaymentRecord.findMany({
-      where: { ...where, cashRegisterId: register.id },
+      where: { tenantId, branchId, cashRegisterId: register.id },
       select: {
         method: true,
         amountCents: true,
@@ -455,7 +455,7 @@ async function readCashNow(
       },
     }),
     prisma.cashMovement.findMany({
-      where: { cashRegisterId: register.id },
+      where: { tenantId, branchId, cashRegisterId: register.id },
       select: { type: true, amountCents: true },
     }),
   ]);
@@ -551,11 +551,11 @@ export async function readMovement(
     to: todayKey,
     timeZone,
   });
-  const where = { tenantId, branchId };
   const [bills, sessions, tables] = await Promise.all([
     prisma.bill.findMany({
       where: {
-        ...where,
+        tenantId,
+        branchId,
         status: BillStatus.CLOSED,
         closedAt: { gte: window.startAt, lt: now },
       },
@@ -563,11 +563,11 @@ export async function readMovement(
       take: 30_000,
     }) as Promise<BillRow[]>,
     prisma.tableSession.findMany({
-      where: { ...where, openedAt: { gte: window.startAt, lt: now } },
+      where: { tenantId, branchId, openedAt: { gte: window.startAt, lt: now } },
       select: { openedAt: true, closedAt: true, partySize: true },
       take: 30_000,
     }) as Promise<SessionRow[]>,
-    prisma.restaurantTable.count({ where }),
+    prisma.restaurantTable.count({ where: { tenantId, branchId } }),
   ]);
 
   return summarizeMovement({

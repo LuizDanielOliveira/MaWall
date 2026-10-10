@@ -199,7 +199,9 @@ export const envSchema = z
      */
     TERMINAL_PAYMENTS: z.enum(['true', 'false']).optional(),
     PUBLIC_VOUCHER_ON_DELIVERY: z.enum(['true', 'false']).optional(),
-    AI_MODE: z.enum(['off', 'shadow', 'read-only', 'autonomous']).optional(),
+    AI_MODE: z
+      .enum(['off', 'shadow', 'read-only', 'confirm', 'autonomous'])
+      .optional(),
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
     IFOOD_ORDERS_ENABLED: z.enum(['true', 'false']).optional(),
     IFOOD_PRODUCTION_GRANT_KEY: z.string().optional(),

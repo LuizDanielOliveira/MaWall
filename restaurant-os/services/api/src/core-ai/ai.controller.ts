@@ -24,12 +24,14 @@ import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
+import { AI_MODES_WITH_CONFIRMED_ACTIONS } from '../config/release-capabilities';
 import { AssistantService } from './reasoning/assistant.service';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
 import { ActionService } from './actions/action.service';
 import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
+import { ChatActionService } from './chat-actions/chat-action.service';
 import { InterventionExposureService } from './exposure/intervention-exposure.service';
 import { LaborService } from './labor/labor.service';
 import { AiFeedbackDto } from './dto/ai-feedback.dto';
@@ -40,7 +42,7 @@ import {
 } from './dto/assistant-chat.dto';
 
 @RequireTransactionalMutations('assistant')
-@RequireReleaseCapability('AI_MODE', ['read-only', 'autonomous'])
+@RequireReleaseCapability('AI_MODE', ['read-only', 'confirm', 'autonomous'])
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('assistant')
 export class AiController {
@@ -53,6 +55,7 @@ export class AiController {
     private readonly chat: AssistantChatService,
     private readonly exposure: InterventionExposureService,
     private readonly labor: LaborService,
+    private readonly chatActions: ChatActionService,
   ) {}
 
   /**
@@ -134,8 +137,9 @@ export class AiController {
   }
 
   // Aplica com 1 clique: revalida estado + permissão do USUÁRIO no momento.
+  // `confirm` basta: quem aplica e a pessoa que clicou, nao o piloto.
   @RequirePermissions('report.view')
-  @RequireReleaseCapability('AI_MODE', ['autonomous'])
+  @RequireReleaseCapability('AI_MODE', AI_MODES_WITH_CONFIRMED_ACTIONS)
   @Post('recommendations/:id/apply')
   applyRecommendation(
     @CurrentUser() user: JwtPayload,
@@ -146,7 +150,7 @@ export class AiController {
   }
 
   @RequirePermissions('report.view')
-  @RequireReleaseCapability('AI_MODE', ['autonomous'])
+  @RequireReleaseCapability('AI_MODE', AI_MODES_WITH_CONFIRMED_ACTIONS)
   @Post('recommendations/:id/dismiss')
   dismissRecommendation(
     @CurrentUser() user: JwtPayload,
@@ -232,6 +236,35 @@ export class AiController {
       idempotencyKey,
       permissions: request.authUser?.permissions ?? [],
     });
+  }
+
+  // Acao que a Sinapse preparou no chat: so acontece com este clique, com a
+  // permissao de quem clica, na transacao idempotente da rota.
+  @RequirePermissions('report.view')
+  @RequireReleaseCapability('AI_MODE', AI_MODES_WITH_CONFIRMED_ACTIONS)
+  @Post('chat/actions/:id/confirm')
+  confirmChatAction(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    this.requireBranch(user);
+    return this.chatActions.confirm(
+      user,
+      request.authUser?.permissions ?? [],
+      id,
+    );
+  }
+
+  @RequirePermissions('report.view')
+  @RequireReleaseCapability('AI_MODE', AI_MODES_WITH_CONFIRMED_ACTIONS)
+  @Post('chat/actions/:id/cancel')
+  cancelChatAction(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    this.requireBranch(user);
+    return this.chatActions.cancel(user, id);
   }
 
   // Histórico das conversas com a Sinapse (perguntas/respostas anteriores).

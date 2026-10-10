@@ -187,9 +187,11 @@ describe('conditional package route boundary', () => {
   it.each([AiController, BrainController])(
     '%p nao fica interativo em off/shadow',
     (controller) => {
+      // `confirm` (10/10/2026) e leitura mais acao preparada que uma pessoa
+      // confirma; off e shadow continuam fora.
       expect(requirementOf(controller)).toEqual({
         capability: 'AI_MODE',
-        aiModes: ['read-only', 'autonomous'],
+        aiModes: ['read-only', 'confirm', 'autonomous'],
       });
       expect(guardsOf(controller)).toContain(ReleaseCapabilityGuard);
     },

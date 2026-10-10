@@ -877,6 +877,7 @@ model Branch {
   aiChatConversations      AiChatConversation[]
   aiChatMessages           AiChatMessage[]
   aiChatConversationShares AiChatConversationShare[]
+  aiChatActions            AiChatAction[]
 
   operationalMetricSnapshots OperationalMetricSnapshot[]
   operationalMetricCaptureCheckpoint OperationalMetricCaptureCheckpoint?
@@ -2207,6 +2208,7 @@ model User {
   accountActionTokens  AccountActionToken[]
   aiChatConversations  AiChatConversation[]      @relation("AiChatConversationCreator")
   aiChatMessages       AiChatMessage[]           @relation("AiChatMessageCreator")
+  aiChatActions        AiChatAction[]            @relation("AiChatActionCreator")
   aiChatSharesCreated  AiChatConversationShare[] @relation("AiChatShareActor")
   aiChatSharesReceived AiChatConversationShare[] @relation("AiChatShareRecipient")
   aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
@@ -5591,6 +5593,7 @@ model AiChatConversation {
   createdBy User                      @relation("AiChatConversationCreator", fields: [tenantId, createdByUserId], references: [tenantId, id], onDelete: Cascade, map: "AiChatConversation_created_by_scope_fkey")
   messages  AiChatMessage[]
   shares    AiChatConversationShare[]
+  actions   AiChatAction[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, createdByUserId, initialRequestId], map: "AiChatConversation_initial_request_key")
@@ -5649,6 +5652,44 @@ model AiChatConversationShare {
 
   @@unique([tenantId, conversationId, sharedWithUserId], map: "AiChatConversationShare_recipient_key")
   @@index([tenantId, branchId, sharedWithUserId, revokedAt], map: "AiChatConversationShare_recipient_active_idx")
+}
+
+enum AiChatActionStatus {
+  PROPOSED
+  EXECUTING
+  EXECUTED
+  CANCELLED
+  FAILED
+}
+
+/// Acao que a Sinapse PREPAROU no chat (AI_MODE=confirm): prato novo com ficha
+/// tecnica, mudanca de prato, configuracao. Nada acontece ate quem pediu
+/// confirmar; a execucao usa os servicos da tela, com a permissao dessa
+/// pessoa, numa transacao idempotente. `payload` e o comando ja validado pelo
+/// servidor e `preview` e o que a pessoa leu antes de confirmar.
+model AiChatAction {
+  id              String             @id @default(uuid())
+  tenantId        String
+  branchId        String
+  conversationId  String
+  createdByUserId String
+  actionKey       String             @db.VarChar(64)
+  payload         Json
+  preview         Json
+  status          AiChatActionStatus @default(PROPOSED)
+  expiresAt       DateTime
+  confirmedAt     DateTime?
+  result          Json?
+  errorMessage    String?            @db.VarChar(500)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  branch       Branch             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "AiChatAction_branch_scope_fkey")
+  conversation AiChatConversation @relation(fields: [tenantId, branchId, conversationId], references: [tenantId, branchId, id], onDelete: Cascade, map: "AiChatAction_conversation_scope_fkey")
+  createdBy    User               @relation("AiChatActionCreator", fields: [tenantId, createdByUserId], references: [tenantId, id], onDelete: Cascade, map: "AiChatAction_created_by_scope_fkey")
+
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, conversationId, createdAt], map: "AiChatAction_conversation_created_idx")
 }
 
 /// Dois slots duraveis por tenant tornam o teto de concorrencia valido entre

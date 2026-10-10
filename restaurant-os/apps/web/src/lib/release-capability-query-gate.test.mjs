@@ -127,7 +127,7 @@ test("salon AI sources mirror the exact server guard modes", () => {
   // A lista permitida e a MESMA do guard de /assistant e /brain.
   assert.match(
     salon,
-    /releaseCapabilityQueryPolicy\(\s*effectiveFlags,\s*"AI_MODE",\s*\["read-only", "autonomous"\],?\s*\)/,
+    /releaseCapabilityQueryPolicy\(\s*effectiveFlags,\s*"AI_MODE",\s*\["read-only", "confirm", "autonomous"\],?\s*\)/,
   );
   assert.match(
     salon,

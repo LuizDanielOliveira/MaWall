@@ -6922,6 +6922,26 @@ export type ChatReply = {
   conversationId: string;
   messageId: string;
   requestId: string;
+  /** Acoes preparadas pela Sinapse que a pessoa confirma (AI_MODE=confirm). */
+  actions?: ChatActionCard[];
+};
+export type ChatActionStatus =
+  | "PROPOSED"
+  | "EXECUTING"
+  | "EXECUTED"
+  | "CANCELLED"
+  | "FAILED"
+  | "EXPIRED";
+export type ChatActionCard = {
+  id: string;
+  actionKey: string;
+  status: ChatActionStatus;
+  titulo: string;
+  linhas: string[];
+  avisos: string[];
+  expiresAt: string;
+  resultado: string | null;
+  link: string | null;
 };
 export type ChatConversationSummary = {
   id: string;
@@ -6935,6 +6955,7 @@ export type ChatConversationSummary = {
 export type ChatHistoryMessage = ChatMessage & {
   id: string;
   createdAt: string;
+  actions?: ChatActionCard[];
 };
 
 // Catalogo fechado de acoes executaveis da IA (v2 — mesa, cozinha, cardapio, compra).
@@ -10840,6 +10861,20 @@ export const api = {
     return apiFetch<ChatConversationSummary[]>("/assistant/chat/history", {
       token,
     });
+  },
+
+  confirmChatAction(token: string, id: string) {
+    return apiFetch<ChatActionCard>(
+      `/assistant/chat/actions/${encodeURIComponent(id)}/confirm`,
+      { method: "POST", token },
+    );
+  },
+
+  cancelChatAction(token: string, id: string) {
+    return apiFetch<ChatActionCard>(
+      `/assistant/chat/actions/${encodeURIComponent(id)}/cancel`,
+      { method: "POST", token },
+    );
   },
 
   assistantChatMessages(token: string, conversationId: string) {

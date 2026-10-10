@@ -67,6 +67,7 @@ function makeService(options: {
   };
   prisma?: Record<string, unknown>;
   reports?: { overview: jest.Mock };
+  chatActions?: Record<string, unknown>;
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -156,6 +157,7 @@ function makeService(options: {
     governor as never,
     { search: jest.fn().mockResolvedValue([]) } as never,
     (options.reports ?? {}) as never,
+    (options.chatActions ?? { enabled: () => false }) as never,
   );
   return { service, providerRun, evidence, actions, conversations };
 }
@@ -574,5 +576,125 @@ describe('AssistantChatService: dinheiro com fato e sugestao', () => {
     expect(reply.sources).toEqual([
       expect.objectContaining({ label: 'Financeiro: hoje até agora' }),
     ]);
+  });
+});
+
+describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
+  const card = {
+    id: '0b5a6c1e-1111-4111-8111-111111111111',
+    actionKey: 'menu.create_dish',
+    status: 'PROPOSED',
+    titulo: 'Criar o prato "Risoto de cogumelos"',
+    linhas: ['Preço: R$ 49,90'],
+    avisos: [],
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    resultado: null,
+    link: null,
+  };
+  const prepareCall = {
+    type: 'tool_call' as const,
+    callId: 'toolu_1',
+    name: 'prepare_create_dish',
+    arguments: { name: 'Risoto de cogumelos', priceReais: 49.9 },
+  };
+  const narration = JSON.stringify({
+    claims: [
+      {
+        kind: 'fact',
+        text: 'Preparei o prato. Confira e confirme no cartão abaixo.',
+        refs: [],
+        figures: [],
+        entities: [],
+        proposedFigures: [],
+      },
+    ],
+    uncertaintyReasons: [],
+  });
+  const responses = (): AiProviderResponse[] => [
+    {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-1',
+      requestId: 'req-1',
+      text: '',
+      items: [prepareCall],
+      toolCalls: [prepareCall],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    },
+    {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-2',
+      requestId: 'req-2',
+      text: narration,
+      items: [{ type: 'message', role: 'assistant', content: narration }],
+      toolCalls: [],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    },
+  ];
+  const ownerInput = () => ({
+    ...askInput('cria um risoto de cogumelos a 49,90'),
+    permissions: ['report.view', 'product.manage', 'inventory.manage'],
+  });
+
+  it('com AI_MODE=confirm a resposta traz o cartao e nada e executado', async () => {
+    const chatActions = {
+      enabled: () => true,
+      prepare: jest.fn().mockResolvedValue({
+        ref: `action:${card.id}`,
+        status: 'pronto_para_confirmar',
+        titulo: card.titulo,
+        linhas: card.linhas,
+        avisos: [],
+      }),
+      cards: jest.fn().mockResolvedValue([card]),
+      confirm: jest.fn(),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      responses: responses(),
+      chatActions,
+    });
+
+    const reply = (await h.service.ask(ownerInput())) as {
+      answer: string;
+      actions?: unknown[];
+    };
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('prepare_create_dish');
+    expect(chatActions.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        subjectId: 'user-1',
+        conversationId: 'conversation-1',
+      }),
+      'prepare_create_dish',
+      prepareCall.arguments,
+    );
+    expect(chatActions.cards).toHaveBeenCalledWith('tenant-1', 'branch-1', [
+      card.id,
+    ]);
+    expect(reply.actions).toEqual([card]);
+    expect(reply.answer).toContain('confirme no cartão');
+    // O chat so prepara: a execucao e da rota de confirmacao.
+    expect(chatActions.confirm).not.toHaveBeenCalled();
+  });
+
+  it('sem o modo, as ferramentas de preparar nem sao oferecidas', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [textResponse()],
+    });
+
+    await h.service.ask(ownerInput());
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('get_finance');
+    expect(offered?.some((name) => name.startsWith('prepare_'))).toBe(false);
   });
 });

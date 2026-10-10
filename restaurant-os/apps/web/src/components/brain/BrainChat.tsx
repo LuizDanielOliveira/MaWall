@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
+  type ChatActionCard,
   type ChatConversationSummary,
   type ChatHistoryMessage,
   type ChatMessage,
@@ -31,6 +32,7 @@ import {
   type AiVerdict,
 } from "../../lib/api";
 import { Markdown } from "./Markdown";
+import { ChatActionCards } from "./ChatActionCards";
 import {
   AGENT_COLOR,
   AGENT_FALLBACK_ICON,
@@ -62,6 +64,7 @@ type Turn = ChatMessage & {
   error?: boolean;
   retryQuestion?: string;
   feedbackDecisionId?: string | null;
+  actions?: ChatActionCard[];
 };
 
 /** tool do backend → agente que a executa (trace da Sinapse). */
@@ -334,6 +337,7 @@ export function BrainChat({
                     sources: reply.sources,
                     toolsUsed: reply.toolsUsed,
                     feedbackDecisionId: reply.feedbackDecisionId,
+                    actions: reply.actions,
                     pending: false,
                   }
                 : turn,
@@ -617,6 +621,26 @@ export function BrainChat({
                     })}
                   </div>
                 )}
+                {turn.actions && turn.actions.length > 0 && token && (
+                  <ChatActionCards
+                    token={token}
+                    cards={turn.actions}
+                    onChange={(updated) =>
+                      setTurns((prev) =>
+                        prev.map((candidate) =>
+                          candidate.id === turn.id
+                            ? {
+                                ...candidate,
+                                actions: candidate.actions?.map((card) =>
+                                  card.id === updated.id ? updated : card,
+                                ),
+                              }
+                            : candidate,
+                        ),
+                      )
+                    }
+                  />
+                )}
                 {turn.role === "assistant" && !turn.pending && turn.source && (
                   <span className="bchat-source-tag">
                     {turn.source === "llm"
@@ -824,5 +848,6 @@ function historyMessageToTurn(message: ChatHistoryMessage): Turn {
     id: message.id,
     role: message.role,
     content: message.content,
+    ...(message.actions?.length ? { actions: message.actions } : {}),
   };
 }

@@ -45,6 +45,7 @@ import {
   aiChatRequiredPermissions,
   aiChatToolsForPermissions,
   canUseAiChatTool,
+  isPreparingTool,
 } from '../tools/ai-tool.registry';
 import {
   guardStatements,
@@ -55,6 +56,10 @@ import { readBranchRegionalization } from '../../settings/branch-regionalization
 import { ReviewedHelpService } from '../help/reviewed-help.service';
 import { readClosedProductSales } from './sales-read-model';
 import { ReportsService } from '../../reports/reports.service';
+import {
+  ChatActionService,
+  type ChatActionCard,
+} from '../chat-actions/chat-action.service';
 import {
   FINANCE_PERIODS,
   readFinance,
@@ -93,6 +98,8 @@ export interface ChatReply {
   claims: readonly StructuredChatClaim[];
   uncertainty: string;
   feedbackDecisionId: string | null;
+  /** Acoes preparadas nesta resposta, para a pessoa confirmar (AI_MODE=confirm). */
+  actions?: readonly ChatActionCard[];
   conversationId?: string;
   messageId?: string;
   requestId?: string;
@@ -132,7 +139,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -416,6 +423,7 @@ export class AssistantChatService {
     private readonly governor: ChatExecutionGovernorService,
     private readonly reviewedHelp: ReviewedHelpService,
     private readonly reports: ReportsService,
+    private readonly chatActions: ChatActionService,
   ) {}
 
   ask(input: AssistantChatInput): Promise<ChatReply> {
@@ -535,7 +543,12 @@ export class AssistantChatService {
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
     const requiredPermissions = new Set<string>(['report.view']);
-    const availableTools = aiChatToolsForPermissions(permissions);
+    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem.
+    const actionsEnabled = this.chatActions?.enabled() ?? false;
+    const availableTools = aiChatToolsForPermissions(permissions).filter(
+      (tool) => actionsEnabled || !isPreparingTool(tool.name),
+    );
+    const preparedActionIds: string[] = [];
 
     // Coletor de refs: tudo que uma ferramenta devolve alimenta as "fontes"
     // clicáveis + serve de guard leve (a UI mostra no que a resposta se apoia).
@@ -756,6 +769,41 @@ export class AssistantChatService {
               );
               break;
             }
+            case 'get_settings': {
+              output = await this.chatActions.readSettings(
+                tenantId,
+                branchId,
+                subjectId,
+              );
+              sourceRefs.set(`settings:${branchId}`, 'Configurações da filial');
+              break;
+            }
+            case 'prepare_create_dish':
+            case 'prepare_update_dish':
+            case 'prepare_settings_change': {
+              if (!actionsEnabled) {
+                output = { error: 'ferramenta indisponível para esta sessão' };
+                break;
+              }
+              const prepared = await this.chatActions.prepare(
+                {
+                  tenantId,
+                  branchId,
+                  subjectId,
+                  conversationId: conversation.id,
+                  permissions,
+                  regionalization,
+                },
+                name,
+                input,
+              );
+              if (prepared.status === 'pronto_para_confirmar') {
+                preparedActionIds.push(prepared.ref.slice('action:'.length));
+                sourceRefs.set(prepared.ref, prepared.titulo ?? 'Ação');
+              }
+              output = prepared;
+              break;
+            }
             default:
               output = { error: 'ferramenta desconhecida' };
           }
@@ -864,6 +912,15 @@ export class AssistantChatService {
       claims,
       uncertainty,
       feedbackDecisionId: null,
+      ...(preparedActionIds.length > 0
+        ? {
+            actions: await this.chatActions.cards(
+              tenantId,
+              branchId,
+              preparedActionIds,
+            ),
+          }
+        : {}),
     };
     signal.throwIfAborted();
     const persisted = await this.conversations.appendAssistantMessage({
