@@ -167,7 +167,10 @@ uma captura nova: inventário vencido (24 h); `railway.json` de sete serviços
 mudou desde a captura; e, nos cinco serviços de backend, o catálogo de
 variáveis ganhou `PUBLIC_CUSTOMER_LOGIN`, `PUBLIC_CUSTOMER_PASSWORD_LOGIN` e
 `PUBLIC_TABLE` (Loja App v5), que o inventário antigo não lista
-(`docs/releases/evidence/release-preflight-verify-2026-10-09.md`).
+(`docs/releases/evidence/release-preflight-verify-2026-10-09.md`). Em 10/10, em
+`d5e8f2c6` (alvo de rollback e base da política em `d7063263`), param no mesmo
+ponto com esses 18 e mais 2 da trava da base, que também só a captura nova
+resolve (`docs/releases/evidence/release-preflight-verify-2026-10-10.md`).
 
 Pré-condições: Railway CLI autenticada (`railway whoami`), checkout limpo no
 SHA do candidato, Node 22.23.3 e pnpm 11.26.0. Nunca rode
