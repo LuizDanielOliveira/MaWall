@@ -27,10 +27,12 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // O alvo de rollback revisado e o SHA que a producao serve. 6d720b20 (schema
-// 256) foi provado em 23/09/2026; desde 04/10/2026 a producao roda d7063263
-// (PR #416, schema 296), que e o alvo desta versao do ensaio.
-const TARGET = "d706326356b77591fa6f98be336cec7a7c2583ff";
-const TARGET_MIGRATIONS = 296;
+// 256) foi provado em 23/09/2026 e d7063263 (schema 296) em 10/10/2026, pela
+// manha. Desde 10/10/2026 21:11 UTC a producao roda 00403de6 (PR #427, schema
+// 298: as duas migrations da Sinapse e as correcoes de dependencia), lido em
+// /api/health/version. E o alvo desta versao do ensaio.
+const TARGET = "00403de6645bbcc22200baa092daf44e15596030";
+const TARGET_MIGRATIONS = 298;
 const digest = (x) => createHash("sha256").update(x).digest("hex");
 const commands = [
   "UPDATE_CATALOG_ITEM_PRICE",
@@ -276,7 +278,7 @@ async function main() {
         isolatedEnv,
         180000,
       );
-    await check("published-296-migrations-applied-once", async () => {
+    await check("published-298-migrations-applied-once", async () => {
       await deploy();
       proof.postgresServer = (
         await db.query("SHOW server_version")
