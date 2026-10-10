@@ -1375,6 +1375,104 @@ const enUSSettings = {
         },
       },
     },
+    // Ate 10/10/2026 este bloco morava em `admin`, e o painel pedia
+    // `settings.settlement.*`: a tela inteira mostrava as chaves cruas. O
+    // teste global de chaves (i18n-static-keys.contract) achou e prende.
+    /*
+     * D+1 reconciliation: the Mercado Pago released-money report against the
+     * ledger, on the Payouts tab. Mirror of pt-BR, key for key.
+     */
+    settlement: {
+      kicker: "Reconciliation",
+      title: "Mercado Pago releases",
+      subtitle:
+        "Upload the released-money report you download from Mercado Pago. MaWall matches each line against this branch's charges and refunds and shows, day by day, what closed and what did not. Only the operation id, dates, amounts, fees and the match result are kept — no payer data is read.",
+      loading: "Loading reconciliation…",
+      loadFailed:
+        "Could not load the reconciliation. Nothing here was changed — try again.",
+      upload: {
+        label: "Released-money report (.csv)",
+        hint: "In Mercado Pago: Reports › Releases › export as CSV, semicolon-separated. The file is read in your browser and sent whole; the same file sent twice is not recorded again.",
+        fileChosen: "Chosen file",
+        fileSummary: "{{name}} ({{size}} KB)",
+        sha256: "SHA-256 computed in the browser",
+        reasonLabel: "Reason for the import",
+        reasonPlaceholder: "E.g. September closing",
+        reasonTooShort:
+          "Write a reason with at least {{min}} characters — it is what remains for whoever checks later.",
+        submit: "Import and reconcile",
+        working: "Reconciling…",
+        done: "Report reconciled: {{rows}} lines read, {{matched}} matched against the ledger.",
+        duplicate:
+          "This file had already been imported on {{importedAt}}. Nothing was recorded again.",
+        rematched_one:
+          "This file had already been imported on {{importedAt}}. Matching was redone against the current ledger and {{count}} line changed.",
+        rematched_other:
+          "This file had already been imported on {{importedAt}}. Matching was redone against the current ledger and {{count}} lines changed.",
+        rematchSkipped:
+          "This file had already been imported on {{importedAt}}, but it no longer passes today's reading; the previous import was left as it was.",
+        ignoredColumns:
+          "Columns ignored because they are not in the known list: {{columns}}. Their values were not read.",
+        mfaRequired:
+          "Importing a report requires a second factor. Enable it under Settings › Account security and come back.",
+      },
+      days: {
+        title: "How each day closed",
+        desc: "Released and refunded are the report's net amounts; the last four columns count differences between the report and the ledger.",
+        from: "From",
+        to: "To",
+        empty:
+          "No report imported yet. Upload the first one above to see the daily closing.",
+        emptyRange:
+          "No releases or charges in this range. Widen the dates or import the report for the period.",
+        columns: {
+          day: "Day",
+          credits: "Released",
+          debits: "Refunded",
+          fees: "Fee",
+          chargebacksAndWithdrawals: "Chargeback and withdrawal",
+          matched: "Matched",
+          unmatchedNoCharge: "Released without charge",
+          chargesWithoutRelease: "Charge without release",
+          amountMismatch: "Amount mismatch",
+          refundMismatch: "Refund mismatch",
+        },
+        balanceOk:
+          "The report balance closes: opens at {{opening}} and ends at {{closing}}.",
+        balanceBroken:
+          "The report balance does NOT close: opening + credits − debits differs from the closing. Check that the file came through whole.",
+      },
+      status: {
+        MATCHED: "Matched",
+        UNMATCHED_NO_CHARGE: "Released without charge",
+        AMOUNT_MISMATCH: "Amount mismatch",
+        REFUND_MATCHED: "Refund matched",
+        REFUND_MISMATCH: "Refund mismatch",
+        REFUND_WITHOUT_INTENT: "Refund without intent",
+        RESERVE: "Refund reserve",
+        BALANCE_ROW: "Balance line",
+        IGNORED: "Ignored",
+      },
+      errors: {
+        csvInvalid:
+          "The file is not a semicolon-separated CSV, or it is empty.",
+        csvInvalidLine:
+          "Line {{line}} of the file could not be read: it has a different number of columns than the header, or it is missing a readable date or a description. Export the report again, without opening and saving it in Excel. Nothing was recorded.",
+        importInProgress:
+          "This same file is being imported right now by another upload. Wait a few seconds and reload the reconciliation.",
+        headerUnknown:
+          "The header does not have the released-money report columns (DATE, SOURCE_ID, DESCRIPTION, GROSS_AMOUNT…). Export the right report.",
+        tooLarge: "The file exceeds 5 MB or 50,000 lines. Export a shorter period.",
+        hashMismatch:
+          "The file the server received is not what the browser read. Choose the file again and resend.",
+        branchRequired:
+          "Enter the branch that receives the payments to reconcile the report.",
+        unreadable: "Could not read the chosen file.",
+        generic: "Could not reconcile the report. Nothing was recorded.",
+      },
+      updatedAt_one: "Updated at {{at}} · {{count}} report imported",
+      updatedAt_other: "Updated at {{at}} · {{count}} reports imported",
+    },
   },
   /*
    * `admin` mora na parte de Configuracoes desde 03/09/2026: o unico lugar
@@ -1587,101 +1685,6 @@ const enUSSettings = {
     },
     errors: {
       unexpected: "Unexpected error.",
-    },
-    /*
-     * D+1 reconciliation: the Mercado Pago released-money report against the
-     * ledger, on the Payouts tab. Mirror of pt-BR, key for key.
-     */
-    settlement: {
-      kicker: "Reconciliation",
-      title: "Mercado Pago releases",
-      subtitle:
-        "Upload the released-money report you download from Mercado Pago. MaWall matches each line against this branch's charges and refunds and shows, day by day, what closed and what did not. Only the operation id, dates, amounts, fees and the match result are kept — no payer data is read.",
-      loading: "Loading reconciliation…",
-      loadFailed:
-        "Could not load the reconciliation. Nothing here was changed — try again.",
-      upload: {
-        label: "Released-money report (.csv)",
-        hint: "In Mercado Pago: Reports › Releases › export as CSV, semicolon-separated. The file is read in your browser and sent whole; the same file sent twice is not recorded again.",
-        fileChosen: "Chosen file",
-        fileSummary: "{{name}} ({{size}} KB)",
-        sha256: "SHA-256 computed in the browser",
-        reasonLabel: "Reason for the import",
-        reasonPlaceholder: "E.g. September closing",
-        reasonTooShort:
-          "Write a reason with at least {{min}} characters — it is what remains for whoever checks later.",
-        submit: "Import and reconcile",
-        working: "Reconciling…",
-        done: "Report reconciled: {{rows}} lines read, {{matched}} matched against the ledger.",
-        duplicate:
-          "This file had already been imported on {{importedAt}}. Nothing was recorded again.",
-        rematched_one:
-          "This file had already been imported on {{importedAt}}. Matching was redone against the current ledger and {{count}} line changed.",
-        rematched_other:
-          "This file had already been imported on {{importedAt}}. Matching was redone against the current ledger and {{count}} lines changed.",
-        rematchSkipped:
-          "This file had already been imported on {{importedAt}}, but it no longer passes today's reading; the previous import was left as it was.",
-        ignoredColumns:
-          "Columns ignored because they are not in the known list: {{columns}}. Their values were not read.",
-        mfaRequired:
-          "Importing a report requires a second factor. Enable it under Settings › Account security and come back.",
-      },
-      days: {
-        title: "How each day closed",
-        desc: "Released and refunded are the report's net amounts; the last four columns count differences between the report and the ledger.",
-        from: "From",
-        to: "To",
-        empty:
-          "No report imported yet. Upload the first one above to see the daily closing.",
-        emptyRange:
-          "No releases or charges in this range. Widen the dates or import the report for the period.",
-        columns: {
-          day: "Day",
-          credits: "Released",
-          debits: "Refunded",
-          fees: "Fee",
-          chargebacksAndWithdrawals: "Chargeback and withdrawal",
-          matched: "Matched",
-          unmatchedNoCharge: "Released without charge",
-          chargesWithoutRelease: "Charge without release",
-          amountMismatch: "Amount mismatch",
-          refundMismatch: "Refund mismatch",
-        },
-        balanceOk:
-          "The report balance closes: opens at {{opening}} and ends at {{closing}}.",
-        balanceBroken:
-          "The report balance does NOT close: opening + credits − debits differs from the closing. Check that the file came through whole.",
-      },
-      status: {
-        MATCHED: "Matched",
-        UNMATCHED_NO_CHARGE: "Released without charge",
-        AMOUNT_MISMATCH: "Amount mismatch",
-        REFUND_MATCHED: "Refund matched",
-        REFUND_MISMATCH: "Refund mismatch",
-        REFUND_WITHOUT_INTENT: "Refund without intent",
-        RESERVE: "Refund reserve",
-        BALANCE_ROW: "Balance line",
-        IGNORED: "Ignored",
-      },
-      errors: {
-        csvInvalid:
-          "The file is not a semicolon-separated CSV, or it is empty.",
-        csvInvalidLine:
-          "Line {{line}} of the file could not be read: it has a different number of columns than the header, or it is missing a readable date or a description. Export the report again, without opening and saving it in Excel. Nothing was recorded.",
-        importInProgress:
-          "This same file is being imported right now by another upload. Wait a few seconds and reload the reconciliation.",
-        headerUnknown:
-          "The header does not have the released-money report columns (DATE, SOURCE_ID, DESCRIPTION, GROSS_AMOUNT…). Export the right report.",
-        tooLarge: "The file exceeds 5 MB or 50,000 lines. Export a shorter period.",
-        hashMismatch:
-          "The file the server received is not what the browser read. Choose the file again and resend.",
-        branchRequired:
-          "Enter the branch that receives the payments to reconcile the report.",
-        unreadable: "Could not read the chosen file.",
-        generic: "Could not reconcile the report. Nothing was recorded.",
-      },
-      updatedAt_one: "Updated at {{at}} · {{count}} report imported",
-      updatedAt_other: "Updated at {{at}} · {{count}} reports imported",
     },
   },
 } as const;
