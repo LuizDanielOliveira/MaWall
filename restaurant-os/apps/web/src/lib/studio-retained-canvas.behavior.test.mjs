@@ -290,6 +290,8 @@ test("CameraFit reconnect preserves operator pose, while a real fit request stil
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
+  // Test only: `body` is CameraFit from this repository's source, transpiled just above.
+  // nosemgrep: mawall.javascript.no-dynamic-code-evaluation
   new Function("exports", "useEffect", "useRef", "useThree", "Vector3", body)(exports,
     React.useEffect, React.useRef, selector => selector(state), THREE.Vector3);
   let change;

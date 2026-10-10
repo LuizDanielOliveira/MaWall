@@ -16,6 +16,15 @@
  * had bugs exactly there, so a probe (shadowClipsResolve) checks once per page;
  * without proof the layers live directly on the host (same drawing, slightly
  * dearer styling). scripts/bench-login-motion.mjs measures all of this.
+ *
+ * Why the HTML sinks below carry a Semgrep suppression
+ * (mawall.web.no-untrusted-html-sinks, line by line, approved by the owner on
+ * 2026-10-10): every string that reaches innerHTML, outerHTML or
+ * insertAdjacentHTML here is SVG this bundle's own film drew inside the worker
+ * (film.js and the art modules it imports statically, pure functions of the
+ * frame number), plus one literal for the probe. The worker receives only the
+ * start frame; no request, storage, URL or user input reaches these lines.
+ * Markup from anywhere else must not go through them.
  */
 export type MotionOps = ReadonlyArray<string | number>;
 
@@ -52,6 +61,7 @@ export function shadowClipsResolve(host: Element): boolean | null {
   try {
     const root = probe.attachShadow({ mode: "open" });
     if (typeof root.elementFromPoint !== "function") return false;
+    // nosemgrep: mawall.web.no-untrusted-html-sinks
     root.innerHTML =
       '<svg viewBox="0 0 20 20" style="position:fixed;left:0;top:0;width:20px;height:20px;pointer-events:auto;z-index:2147483647"><clipPath id="lm-probe"><rect width="10" height="20"/></clipPath><rect width="20" height="20" clip-path="url(#lm-probe)"/></svg>';
     const box = (root.firstElementChild as Element).getBoundingClientRect();
@@ -171,6 +181,7 @@ export class BrandMotionPlayer {
     while (this.mounted < layers.length) {
       const html = layers[this.mounted];
       if (html.length > budget && budget < maxChars) break;
+      // nosemgrep: mawall.web.no-untrusted-html-sinks
       this.groups[this.mounted].innerHTML = html;
       this.nodes[this.mounted] = undefined;
       budget -= html.length;
@@ -316,6 +327,7 @@ export class BrandMotionPlayer {
         case OP_HTML: {
           const fragment = ready?.get(index);
           if (fragment) node.replaceChildren(fragment);
+          // nosemgrep: mawall.web.no-untrusted-html-sinks
           else node.innerHTML = ops[index + 3] as string;
           index += 4;
           break;
@@ -323,6 +335,7 @@ export class BrandMotionPlayer {
         case OP_REPLACE: {
           const fragment = ready?.get(index);
           if (fragment) node.replaceWith(fragment);
+          // nosemgrep: mawall.web.no-untrusted-html-sinks
           else node.outerHTML = ops[index + 3] as string;
           index += 4;
           break;
@@ -334,7 +347,9 @@ export class BrandMotionPlayer {
             if (before) before.before(fragment);
             else node.append(fragment);
           } else if (before)
+            // nosemgrep: mawall.web.no-untrusted-html-sinks
             before.insertAdjacentHTML("beforebegin", ops[index + 4] as string);
+          // nosemgrep: mawall.web.no-untrusted-html-sinks
           else node.insertAdjacentHTML("beforeend", ops[index + 4] as string);
           index += 5;
           break;

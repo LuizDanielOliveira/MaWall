@@ -82,6 +82,8 @@ test('owned Leaflet scroll listeners follow real map lifetime', async t => {
   const fixtureSource = readFileSync(fixturePath, 'utf8');
   const start = fixtureSource.indexOf('  const T0 = '), end = fixtureSource.indexOf('  const rootEl = ', start);
   assert.ok(start >= 0 && end > start);
+  // Test only: the evaluated slice is this repository's own fixture file, read from disk above.
+  // nosemgrep: mawall.javascript.no-dynamic-code-evaluation
   const { props } = new Function(fixtureSource.slice(start, end) + '\nreturn { props };')();
 
   async function fixture({ strict = false } = {}) {
