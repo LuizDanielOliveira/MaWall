@@ -321,6 +321,13 @@ base amarrada ao inventário pela fase 4. O raciocínio está em
 política e alvo de rollback"). Se a produção mudar de SHA antes da coleta, a
 base, o alvo, as constantes de convergência e a prova precisam acompanhar.
 
+Foi o que aconteceu no mesmo dia: a `main` publicou duas migrations da
+Sinapse e, à noite, as correções de dependência (#427). Base e alvo passaram a
+`00403de6`, o SHA lido em produção às 21:25 UTC, com prova nova
+(`docs/releases/evidence/migration-convergence-00403de6-2026-10-10.md`). Onde
+este runbook cita `d7063263` como o SHA da coleta, leia o valor de `PRODUCAO`
+em `scripts/sessao-local-go.mjs`.
+
 ## Alinhar as capacidades nos cinco serviços
 
 Leitura de 26/09 (`docs/releases/evidence/owner-reports-2026-09-26-sessao-local.md`,

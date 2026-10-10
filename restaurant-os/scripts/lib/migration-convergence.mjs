@@ -2,23 +2,24 @@ import { createHash } from "node:crypto";
 import reviewed from "./migration-convergence-reviewed.json" with { type: "json" };
 
 // The reviewed rollback target is the SHA production serves. 6d720b20
-// (schema 256) was proven on 2026-09-23 and its receipt stays as history; since
-// 2026-10-04 production runs d7063263 (PR #416, schema 296: Railway reading of
-// the seven effective deploys in
-// auditoria/desktop-mac-20261004-desempenho/continuacao-codex/production-watch-final-2117.md).
+// (schema 256) was proven on 2026-09-23 and d7063263 (schema 296) on the
+// morning of 2026-10-10; both receipts stay as history. Since 2026-10-10 21:11
+// UTC production runs 00403de6 (PR #427, schema 298), read from
+// /api/health/version and from the migration ledger:
+// docs/releases/evidence/producao-identidade-ledger-2026-10-10.md.
 export const MIGRATION_ROLLBACK_TARGET =
-  "d706326356b77591fa6f98be336cec7a7c2583ff";
-export const MIGRATION_ROLLBACK_TARGET_MIGRATIONS = 296;
+  "00403de6645bbcc22200baa092daf44e15596030";
+export const MIGRATION_ROLLBACK_TARGET_MIGRATIONS = 298;
 export const CONVERGENCE_EVIDENCE_PATH =
-  "restaurant-os/docs/releases/evidence/migration-convergence-d7063263-2026-10-10.json";
+  "restaurant-os/docs/releases/evidence/migration-convergence-00403de6-2026-10-10.json";
 // Filled only after the private published-artifact proof succeeds.
 export const CONVERGENCE_EVIDENCE_SHA256 =
-  "00b98fe890d75f92a6d552a1e9a96b70291e25acdb65ec62769261ef237ead9b";
+  "4f5cbad7b71e2e054d285ee1b516570da5703142953e7ee9913dd1209e1b6d17";
 const acceptedContexts = new WeakSet();
 const hash = (x) => createHash("sha256").update(x).digest("hex");
 const requiredChecks = [
   "published-source-exact-export",
-  "published-296-migrations-applied-once",
+  "published-298-migrations-applied-once",
   "published-full-prisma-client-generated-privately",
   "published-reader-roundtrips-all-eleven-enum-values",
   "redeploy-does-not-repeat-historical-backfills-or-overwrite-choices",

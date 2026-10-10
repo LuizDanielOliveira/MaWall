@@ -57,3 +57,22 @@ como revertidas e reaplicadas com sucesso em seguida:
 A primeira leitura do dia, às 18:04 UTC, com o roteiro ainda comparando contra
 `d7063263`/296, devolveu os mesmos valores e reprovou na comparação. As duas
 execuções ficam em `restaurant-os/artifacts/sessao-local/` (fora do Git).
+
+## Depois da PR #427 (21:25 UTC)
+
+A PR #427 (só dependências) foi mesclada às 21:06 UTC com a confirmação do
+dono. Os sete serviços que o lockfile republica terminaram em `SUCCESS` no
+commit `00403de6645bbcc22200baa092daf44e15596030` entre 21:11 e 21:23 UTC:
+API, consumidor Kafka, os três workers, painel e loja. Nova leitura, só de
+leitura:
+
+| Checagem                | Resultado                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| CHECK-PROD-API-IDENTITY | `commit` `00403de6…`, mesmo `migrationHead` e mesmo `schemaFingerprint`                       |
+| CHECK-PROD-LEDGER       | 298 aplicadas, 0 falhadas sem resolução, 0 nomes sem aplicação, as mesmas 2 linhas históricas |
+| Vigia externo           | re-etiquetado para `00403de6` às 21:23 UTC; a raiz responde 404, que é a etiqueta aceita      |
+| Flags `PUBLIC_*`        | as quatro em `true` na API e nos quatro workers                                               |
+
+`PRODUCAO` no roteiro, a base da política e o alvo de rollback do manifesto
+passaram a `00403de6`
+([prova de convergência](migration-convergence-00403de6-2026-10-10.md)).

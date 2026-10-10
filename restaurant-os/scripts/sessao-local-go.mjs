@@ -51,14 +51,15 @@ const ARTIFACTS = join(ROOT, "artifacts", "sessao-local");
 const STATE_FILE = join(ARTIFACTS, "estado.json");
 
 /**
- * O que a producao serve, LIDO em 10/10/2026 18:04 UTC (as duas checagens
- * abaixo; recibo em docs/releases/evidence/producao-identidade-ledger-2026-10-10.md).
- * Ate essa leitura o roteiro supunha d7063263 / 296, de 04/10; a main publicou
- * as duas migrations da Sinapse (#423 e #425) no meio do caminho. Estes
- * valores acompanham a producao: se ela mudar de novo, mudam aqui, com recibo.
+ * O que a producao serve, LIDO em 10/10/2026 (as duas checagens abaixo;
+ * recibo em docs/releases/evidence/producao-identidade-ledger-2026-10-10.md).
+ * O roteiro supunha d7063263 / 296, de 04/10; a leitura das 18:29 UTC achou
+ * 51edf937 / 298 (as duas migrations da Sinapse), e as 21:13 UTC, depois da
+ * PR #427 (so dependencias), 00403de6 com o mesmo schema. Estes valores
+ * acompanham a producao: se ela mudar de novo, mudam aqui, com recibo.
  */
 export const PRODUCAO = Object.freeze({
-  sha: "51edf937fc3ef7bb50b05825ec472b9d32baf768",
+  sha: "00403de6645bbcc22200baa092daf44e15596030",
   migrationHead: "20261010120000_ia_acoes_confirmadas_no_chat",
   migrationCount: 298,
   schemaFingerprint: "sha256:798d1f8f9c824760",

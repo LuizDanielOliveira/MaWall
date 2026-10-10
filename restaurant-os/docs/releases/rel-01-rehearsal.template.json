@@ -3,7 +3,7 @@
   "releaseId": null,
   "environment": "staging",
   "candidateSha": null,
-  "migrationPolicyBaseSha": "d706326356b77591fa6f98be336cec7a7c2583ff",
+  "migrationPolicyBaseSha": "00403de6645bbcc22200baa092daf44e15596030",
   "migrationHead": null,
   "featureFlags": {
     "PUBLIC_STOREFRONT": "true",

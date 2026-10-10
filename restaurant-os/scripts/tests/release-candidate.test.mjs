@@ -1894,10 +1894,10 @@ test("a base da politica de migrations e o deployment atual da API no inventario
   );
 });
 
-test("o manifesto versionado usa a producao d7063263 como base e alvo de rollback", () => {
+test("o manifesto versionado usa a producao 00403de6 como base e alvo de rollback", () => {
   assert.equal(
     VERSIONED_MANIFEST.migrationPolicy.baseSha,
-    "d706326356b77591fa6f98be336cec7a7c2583ff",
+    "00403de6645bbcc22200baa092daf44e15596030",
   );
   assert.equal(
     VERSIONED_MANIFEST.migrationPolicy.rollbackTargetSha,
