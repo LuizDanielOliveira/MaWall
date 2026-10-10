@@ -91,8 +91,11 @@ export interface AiProviderRequest {
 }
 
 export interface AiProviderUsage {
+  /** Entrada inteira, inclusive o que veio do cache e o que foi escrito nele. */
   inputTokens: number;
   cachedInputTokens: number;
+  /** Parte da entrada gravada no cache nesta chamada (cobrada com premio). */
+  cacheWriteInputTokens: number;
   outputTokens: number;
 }
 
@@ -130,5 +133,10 @@ export interface AiProviderPort {
   readonly enabled: boolean;
   readonly capabilities: AiProviderCapabilities;
   modelFor(modelClass: AiModelClass): string;
+  /**
+   * Tentativas cobraveis no pior caso de UMA chamada (ex.: recusa refeita pelo
+   * fallback do servidor). Ausente significa uma.
+   */
+  billableAttempts?(modelClass: AiModelClass): number;
   createResponse(input: AiProviderInvocation): Promise<AiProviderResponse>;
 }

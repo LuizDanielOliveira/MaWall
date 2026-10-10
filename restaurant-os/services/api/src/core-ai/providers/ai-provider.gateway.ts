@@ -13,6 +13,7 @@ import { AiProviderError, asAiProviderError } from './ai-provider.errors';
 import type {
   AiJsonSchema,
   AiProviderContext,
+  AiProviderId,
   AiProviderInputItem,
   AiProviderRequest,
   AiProviderResponse,
@@ -45,7 +46,7 @@ export class AiProviderGateway {
   /**
    * Admission check for consumers that may serve provider-derived cache.
    * Network calls re-check inside `run`; this method prevents a disabled
-   * tenant from seeing cached OpenAI output while the kill switch is closed.
+   * tenant from seeing cached LLM output while the kill switch is closed.
    */
   async assertEnabled(context: AiProviderContext): Promise<void> {
     const provider = this.router.active();
@@ -85,12 +86,19 @@ export class AiProviderGateway {
       model,
       capabilities: provider.capabilities,
     } as const;
-    const maximumCostCents = maximumProviderAiCostCents({
-      provider: provider.id,
-      model,
-      requestPayload: safeRequest,
-      maximumOutputTokens: safeRequest.maxOutputTokens,
-    });
+    // Com fallback de recusa, o pior caso de UMA chamada cobra mais de uma
+    // tentativa; a reserva cobre todas para o teto diario nunca estourar.
+    const attempts = Math.max(
+      1,
+      provider.billableAttempts?.(safeRequest.modelClass) ?? 1,
+    );
+    const maximumCostCents =
+      maximumProviderAiCostCents({
+        provider: provider.id,
+        model,
+        requestPayload: safeRequest,
+        maximumOutputTokens: safeRequest.maxOutputTokens,
+      }) * attempts;
     if (
       !(await this.costGuard.withinBudget(context.tenantId, maximumCostCents))
     ) {
@@ -120,6 +128,7 @@ export class AiProviderGateway {
         model: response.model,
         inputTokens: response.usage.inputTokens,
         cachedInputTokens: response.usage.cachedInputTokens,
+        cacheWriteInputTokens: response.usage.cacheWriteInputTokens,
         outputTokens: response.usage.outputTokens,
       });
       const quotaReconciled = await this.finalizeSuccess(
@@ -153,18 +162,17 @@ export class AiProviderGateway {
 
   private async assertTenantProviderEnabled(
     context: AiProviderContext,
-    provider: 'openai' | 'anthropic',
+    provider: AiProviderId,
   ): Promise<void> {
-    // Anthropic is an explicit, environment-controlled rollback path. The
-    // tenant canary governs only OpenAI and is re-read for every invocation,
-    // before cost estimation, quota reservation or provider network access.
-    if (provider !== 'openai') return;
-
+    // The tenant kill switch governs EVERY network provider and is re-read
+    // for every invocation, before cost estimation, quota reservation or
+    // provider network access. Until 2026-10-09 it governed only OpenAI and
+    // the Anthropic path skipped it entirely.
     let enabled: boolean;
     try {
       enabled = await this.featureFlags.isEnabled(
         context.tenantId,
-        'AI_OPENAI_ENABLED',
+        'AI_LLM_ENABLED',
       );
     } catch (error) {
       const errorType = error instanceof Error ? error.name : 'unknown';
@@ -181,13 +189,20 @@ export class AiProviderGateway {
     }
   }
 
+  /**
+   * Non-identifying subject for the provider's abuse detection (OpenAI
+   * `safety_identifier`, Anthropic `metadata.user_id`). Required for OpenAI;
+   * for Claude it is sent only when the secret is configured.
+   */
   private safetyIdentifier(
     context: AiProviderContext,
-    provider: 'openai' | 'anthropic',
+    provider: AiProviderId,
   ): string {
-    if (provider !== 'openai') return '';
     if (!this.safetySecret) {
-      throw new AiProviderError('misconfigured', provider, false);
+      if (provider === 'openai') {
+        throw new AiProviderError('misconfigured', provider, false);
+      }
+      return '';
     }
     return createHmac('sha256', this.safetySecret)
       .update(

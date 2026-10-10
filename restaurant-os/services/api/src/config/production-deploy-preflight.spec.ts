@@ -997,13 +997,107 @@ describe('production deploy preflight', () => {
           name: 'OPENAI_API_KEY',
         },
         {
-          code: 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED',
+          code: 'AI_CLAUDE_PRODUCTION_NOT_APPROVED',
           name: 'ANTHROPIC_API_KEY',
         },
       ]),
     );
     expect(JSON.stringify(result)).not.toContain(openAiKey);
     expect(JSON.stringify(result)).not.toContain(anthropicKey);
+  });
+
+  describe('Claude em producao (BLK-AI-CLAUDE-001)', () => {
+    const claude = {
+      ...base,
+      AI_MODE: 'read-only',
+      AI_PROVIDER: 'anthropic',
+      ANTHROPIC_API_KEY: `sk-ant-${'c'.repeat(40)}`,
+      AI_DAILY_COST_CAP_CENTS: 5_000,
+    } as const;
+
+    it('aceita o Claude completo com o aceite explicito do dono', () => {
+      expect(
+        checkProductionDeploy(
+          { ...claude, AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic' },
+          'api',
+        ),
+      ).toEqual({ ok: true, issues: [] });
+    });
+
+    it('recusa o Claude sem o aceite, nomeando provider e chave', () => {
+      const result = checkProductionDeploy(claude, 'api');
+      expect(result.ok).toBe(false);
+      expect(result.issues).toEqual(
+        expect.arrayContaining([
+          { code: 'AI_CLAUDE_PRODUCTION_NOT_APPROVED', name: 'AI_PROVIDER' },
+          {
+            code: 'AI_CLAUDE_PRODUCTION_NOT_APPROVED',
+            name: 'ANTHROPIC_API_KEY',
+          },
+        ]),
+      );
+      expect(JSON.stringify(result)).not.toContain(claude.ANTHROPIC_API_KEY);
+    });
+
+    it('nao deixa o aceite do Claude abrir a OpenAI', () => {
+      const result = checkProductionDeploy(
+        {
+          ...base,
+          AI_MODE: 'read-only',
+          AI_PROVIDER: 'openai',
+          OPENAI_API_KEY: `sk-${'x'.repeat(32)}`,
+          AI_SAFETY_IDENTIFIER_SECRET: 's'.repeat(32),
+          AI_DAILY_COST_CAP_CENTS: 5_000,
+          AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+        },
+        'api',
+      );
+      expect(result.issues).toEqual(
+        expect.arrayContaining([
+          { code: 'AI_EXTERNAL_PROVIDER_NOT_CERTIFIED', name: 'AI_PROVIDER' },
+          {
+            code: 'AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED',
+            name: 'OPENAI_API_KEY',
+          },
+        ]),
+      );
+    });
+
+    it('com aceite, ainda exige chave e teto de custo', () => {
+      const approved = {
+        ...claude,
+        AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+      };
+      expect(
+        checkProductionDeploy({ ...approved, ANTHROPIC_API_KEY: '' }, 'api')
+          .issues,
+      ).toContainEqual({
+        code: 'AI_ANTHROPIC_API_KEY_REQUIRED',
+        name: 'ANTHROPIC_API_KEY',
+      });
+      expect(
+        checkProductionDeploy(
+          { ...approved, AI_DAILY_COST_CAP_CENTS: 0 },
+          'api',
+        ).issues,
+      ).toContainEqual({
+        code: 'AI_DAILY_COST_CAP_REQUIRED',
+        name: 'AI_DAILY_COST_CAP_CENTS',
+      });
+    });
+
+    it('com aceite, shadow e autonomous seguem bloqueados', () => {
+      expect(
+        checkProductionDeploy(
+          {
+            ...claude,
+            AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+            AI_MODE: 'autonomous',
+          },
+          'api',
+        ).issues,
+      ).toContainEqual({ code: 'AI_01_AI_02_NOT_CERTIFIED', name: 'AI_MODE' });
+    });
   });
 
   it('reports actionable AI provider preflight failures without values', () => {

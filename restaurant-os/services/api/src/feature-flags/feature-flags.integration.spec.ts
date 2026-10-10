@@ -10,7 +10,7 @@ import { defaultFeatureFlags } from './feature-flags.constants';
 import { FeatureFlagsService } from './feature-flags.service';
 
 // O ambiente destes testes declara um provedor de IA, como producao. E sob essa
-// condicao que o padrao de `AI_OPENAI_ENABLED` vale, e e ela que precisa ser
+// condicao que o padrao de `AI_LLM_ENABLED` vale, e e ela que precisa ser
 // exercitada — um teste que rodasse sem provedor provaria o caso trivial.
 const AMBIENTE = { aiProvider: 'openai' };
 const PADRAO = defaultFeatureFlags(AMBIENTE);
@@ -66,7 +66,7 @@ describe('tenant feature flag database invariants', () => {
   });
 
   it('applies the server default to a tenant that never decided, without reading another tenant event', async () => {
-    expect(PADRAO.AI_OPENAI_ENABLED).toBe(false);
+    expect(PADRAO.AI_LLM_ENABLED).toBe(false);
     expect(PADRAO.INTEGRATION_HUB_V2_ENABLED).toBe(false);
 
     const tenantA = await createTenant(fixture, prismaA, 'flags-a');
@@ -100,7 +100,7 @@ describe('tenant feature flag database invariants', () => {
 
     await expect(
       fixture.runInTenant(tenantId, () =>
-        serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+        serviceA.isEnabled(tenantId, 'AI_LLM_ENABLED'),
       ),
     ).resolves.toBe(false);
 
@@ -108,7 +108,7 @@ describe('tenant feature flag database invariants', () => {
       serviceA.recordMutation({
         tenantId,
         actorId: 'actor-a',
-        key: 'AI_OPENAI_ENABLED',
+        key: 'AI_LLM_ENABLED',
         enabled: true,
         reason: 'canario de IA aprovado pelo dono',
       }),
@@ -117,13 +117,13 @@ describe('tenant feature flag database invariants', () => {
 
     await expect(
       fixture.runInTenant(tenantId, () =>
-        serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+        serviceA.isEnabled(tenantId, 'AI_LLM_ENABLED'),
       ),
     ).resolves.toBe(true);
 
     const [evento] = await fixture.runInTenant(tenantId, () =>
       prismaA.tenantFeatureFlagEvent.findMany({
-        where: { tenantId, key: 'AI_OPENAI_ENABLED' },
+        where: { tenantId, key: 'AI_LLM_ENABLED' },
         select: { beforeEnabled: true, afterEnabled: true },
       }),
     );
@@ -255,7 +255,7 @@ describe('tenant feature flag database invariants', () => {
       client.query(
         `INSERT INTO "TenantFeatureFlagEvent"
           ("id", "tenantId", "key", "beforeEnabled", "afterEnabled", "revision", "actorId", "reason")
-         VALUES ($1, $2, 'AI_OPENAI_ENABLED', false, true, 0, '', 'x')`,
+         VALUES ($1, $2, 'AI_LLM_ENABLED', false, true, 0, '', 'x')`,
         [randomUUID(), tenantId],
       ),
     ).rejects.toMatchObject({ code: '23514' });

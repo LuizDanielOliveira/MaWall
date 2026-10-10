@@ -45,27 +45,42 @@ describe('CoreAI provider environment contract', () => {
     ).toThrow('OPENAI_STORE_RESPONSES');
   });
 
-  it('requires an explicit Anthropic rollback switch and credential', () => {
+  it('selects Claude with only its credential and a cost cap', () => {
     expect(() => validateEnv({ ...base, AI_PROVIDER: 'anthropic' })).toThrow(
-      'AI_ANTHROPIC_ROLLBACK_ENABLED',
+      'ANTHROPIC_API_KEY',
     );
-    expect(() =>
-      validateEnv({
-        ...base,
-        AI_PROVIDER: 'anthropic',
-        AI_ANTHROPIC_ROLLBACK_ENABLED: 'true',
-      }),
-    ).toThrow('ANTHROPIC_API_KEY');
 
+    const parsed = validateEnv({
+      ...base,
+      AI_PROVIDER: 'anthropic',
+      ANTHROPIC_API_KEY: `sk-ant-${'x'.repeat(32)}`,
+      AI_DAILY_COST_CAP_CENTS: 5_000,
+    });
+    expect(parsed.AI_PROVIDER).toBe('anthropic');
+    expect(parsed.ANTHROPIC_DEFAULT_MODEL).toBe('claude-opus-5-5');
+    expect(parsed.ANTHROPIC_COMPLEX_MODEL).toBe('claude-opus-5-5');
+    expect(parsed.ANTHROPIC_FAST_MODEL).toBe('claude-opus-5-5');
+    expect(parsed.ANTHROPIC_DEFAULT_EFFORT).toBe('medium');
+    expect(parsed.ANTHROPIC_REFUSAL_FALLBACK).toBe('default');
+  });
+
+  it('accepts only Claude models with a reviewed price', () => {
+    const claude = {
+      ...base,
+      AI_PROVIDER: 'anthropic',
+      ANTHROPIC_API_KEY: `sk-ant-${'x'.repeat(32)}`,
+      AI_DAILY_COST_CAP_CENTS: 5_000,
+    } as const;
     expect(
-      validateEnv({
-        ...base,
-        AI_PROVIDER: 'anthropic',
-        AI_ANTHROPIC_ROLLBACK_ENABLED: 'true',
-        ANTHROPIC_API_KEY: `rollback-${'x'.repeat(24)}`,
-        AI_DAILY_COST_CAP_CENTS: 5_000,
-      }).AI_PROVIDER,
-    ).toBe('anthropic');
+      validateEnv({ ...claude, ANTHROPIC_FAST_MODEL: 'claude-haiku-5-5' })
+        .ANTHROPIC_FAST_MODEL,
+    ).toBe('claude-haiku-5-5');
+    expect(() =>
+      validateEnv({ ...claude, ANTHROPIC_DEFAULT_MODEL: 'claude-sonnet-4-6' }),
+    ).toThrow('ANTHROPIC_DEFAULT_MODEL');
+    expect(() =>
+      validateEnv({ ...claude, ANTHROPIC_DEFAULT_EFFORT: 'none' }),
+    ).toThrow('ANTHROPIC_DEFAULT_EFFORT');
   });
 
   it('requires a positive local cost cap for every network provider', () => {
@@ -79,5 +94,11 @@ describe('CoreAI provider environment contract', () => {
     expect(() =>
       validateEnv({ ...openai, AI_DAILY_COST_CAP_CENTS: 0 }),
     ).toThrow('AI_DAILY_COST_CAP_CENTS');
+    const claude = {
+      ...base,
+      AI_PROVIDER: 'anthropic',
+      ANTHROPIC_API_KEY: `sk-ant-${'x'.repeat(32)}`,
+    } as const;
+    expect(() => validateEnv(claude)).toThrow('AI_DAILY_COST_CAP_CENTS');
   });
 });

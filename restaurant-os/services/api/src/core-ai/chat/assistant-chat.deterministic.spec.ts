@@ -16,8 +16,8 @@ import type {
  *    e marcada `source: 'deterministic'` e NENHUMA chamada de provider ocorre;
  * 2. `get_pending_actions` usa o probe puro `peekPending` — a leitura do chat
  *    nunca dispara a expiracao/exposicao que pertence ao job com fence;
- * 3. o laco de provider respeita MAX_TOOL_ROUNDS: a segunda rodada vai sem
- *    ferramentas (`tools: []`, `toolChoice: 'none'`) e um modelo que insiste
+ * 3. o laco de provider respeita MAX_TOOL_ROUNDS: a segunda rodada proibe
+ *    ferramentas (mesma lista, `toolChoice: 'none'`) e um modelo que insiste
  *    em ferramenta cai no fallback deterministico em vez de rodar para sempre.
  */
 
@@ -213,7 +213,7 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     expect(h.actions.pending).not.toHaveBeenCalled();
   });
 
-  it('a segunda rodada vai sem ferramentas e a insistencia cai no fallback', async () => {
+  it('a segunda rodada proibe ferramentas e a insistencia cai no fallback', async () => {
     const h = makeService({
       providerEnabled: true,
       responses: [
@@ -227,8 +227,12 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     };
 
     expect(h.providerRun).toHaveBeenCalledTimes(2);
+    const primeiraRodada = h.providerRun.mock.calls[0][1];
     const segundaRodada = h.providerRun.mock.calls[1][1];
-    expect(segundaRodada.tools).toEqual([]);
+    // A lista de ferramentas e a MESMA nas duas rodadas (o Claude recusa
+    // historico com chamada de ferramenta sem as definicoes, e mudar `tools`
+    // invalidaria o raciocinio e o cache); so a escolha muda para `none`.
+    expect(segundaRodada.tools).toEqual(primeiraRodada.tools);
     expect(segundaRodada.toolChoice).toBe('none');
     // Modelo que pede ferramenta alem do teto nao roda a terceira rodada:
     // vira resposta deterministica com motivo, nunca um laco.

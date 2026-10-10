@@ -57,7 +57,7 @@ import { LeaderLockService } from './common/leader-lock.service';
 import { CostGuardService } from './common/cost-guard.service';
 import { AiUsageQuotaService } from './common/ai-usage-quota.service';
 import { OpenAiResponsesAdapter } from './providers/openai/openai-responses.adapter';
-import { AnthropicRollbackAdapter } from './providers/anthropic/anthropic-rollback.adapter';
+import { AnthropicMessagesAdapter } from './providers/anthropic/anthropic-messages.adapter';
 import { ProviderRouterService } from './providers/provider-router.service';
 import { AiProviderTelemetry } from './providers/ai-provider.telemetry';
 import { AiProviderGateway } from './providers/ai-provider.gateway';
@@ -130,7 +130,7 @@ import { ArrivalService } from './arrival/arrival.service';
     CostGuardService,
     AiUsageQuotaService,
     OpenAiResponsesAdapter,
-    AnthropicRollbackAdapter,
+    AnthropicMessagesAdapter,
     ProviderRouterService,
     AiProviderTelemetry,
     AiProviderGateway,

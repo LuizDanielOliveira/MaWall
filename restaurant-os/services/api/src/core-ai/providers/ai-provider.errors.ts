@@ -14,8 +14,9 @@ export const AI_PROVIDER_ERROR_CODES = [
   /**
    * CONTA DO PROVEDOR SEM SALDO — separado de `rate_limited` de proposito.
    *
-   * A OpenAI devolve 429 para as DUAS coisas: "voce esta chamando rapido
-   * demais" e "sua conta nao tem credito". Sao situacoes opostas na pratica:
+   * Os provedores devolvem erro para as DUAS coisas: "voce esta chamando
+   * rapido demais" e "sua conta nao tem credito" (a OpenAI usa 429 para ambas;
+   * a Anthropic, 400/402 com `credit balance is too low`). Sao situacoes opostas na pratica:
    * a primeira passa sozinha em segundos, a segunda nao passa NUNCA ate
    * alguem por dinheiro. Enquanto o codigo colapsava as duas, a tela dizia
    * "tente de novo em alguns instantes" para um caso em que tentar de novo
@@ -23,6 +24,17 @@ export const AI_PROVIDER_ERROR_CODES = [
    * saldo. O corpo do erro distingue: `type: insufficient_quota`.
    */
   'credit_exhausted',
+  /**
+   * O provedor recusou por politica de seguranca (HTTP 200 com
+   * `stop_reason: "refusal"`). Nao e falha de rede nem de formato: repetir a
+   * mesma pergunta tende a dar a mesma recusa.
+   */
+  'refused',
+  /**
+   * A resposta bateu no limite de tokens e veio cortada. Meia resposta nunca
+   * e entregue como se fosse a analise inteira.
+   */
+  'truncated',
   'timeout',
   'upstream_failure',
   'invalid_response',
@@ -38,8 +50,13 @@ export class AiProviderError extends Error {
     readonly provider: AiProviderId | 'deterministic',
     readonly retryable: boolean,
     readonly status: number | null = null,
+    /**
+     * Erro original do SDK, so para diagnostico local (teste ao vivo). Logs e
+     * telemetria registram apenas `code`/`status`, nunca a causa.
+     */
+    options?: { cause?: unknown },
   ) {
-    super(`AI provider failure: ${code}`);
+    super(`AI provider failure: ${code}`, options);
     this.name = 'AiProviderError';
   }
 }

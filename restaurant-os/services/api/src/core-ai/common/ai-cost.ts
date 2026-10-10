@@ -1,42 +1,89 @@
 import type { AiProviderId } from '../providers/ai-provider.port';
 
 const USD_TO_BRL_REFERENCE = 5;
-const LONG_CONTEXT_THRESHOLD = 272_000;
 
-/** Prices verified against official provider pages on 2026-08-09. */
-export const AI_PRICE_TABLE_VERSION = '2026-08-09';
+/**
+ * Prices verified against official provider pages: OpenAI on 2026-08-09,
+ * Anthropic on 2026-10-09.
+ */
+export const AI_PRICE_TABLE_VERSION = '2026-10-09';
 
 interface TokenPrice {
   inputUsdPerMillion: number;
   cachedInputUsdPerMillion: number;
+  /** Premio de escrita no cache (Anthropic: 1,25x a entrada no TTL de 5 min). */
+  cacheWriteInputUsdPerMillion: number;
   outputUsdPerMillion: number;
-  longContextMultiplier?: { input: number; output: number };
+  longContext?: {
+    thresholdInputTokens: number;
+    input: number;
+    output: number;
+  };
 }
+
+const OPENAI_LONG_CONTEXT = {
+  thresholdInputTokens: 272_000,
+  input: 2,
+  output: 1.5,
+} as const;
 
 const PRICE_TABLE: Readonly<Record<string, TokenPrice>> = {
   'openai:gpt-5.6-sol': {
     inputUsdPerMillion: 5,
     cachedInputUsdPerMillion: 0.5,
+    cacheWriteInputUsdPerMillion: 5,
     outputUsdPerMillion: 30,
-    longContextMultiplier: { input: 2, output: 1.5 },
+    longContext: OPENAI_LONG_CONTEXT,
   },
   'openai:gpt-5.6-terra': {
     inputUsdPerMillion: 2,
     cachedInputUsdPerMillion: 0.2,
+    cacheWriteInputUsdPerMillion: 2,
     outputUsdPerMillion: 12,
-    longContextMultiplier: { input: 2, output: 1.5 },
+    longContext: OPENAI_LONG_CONTEXT,
   },
   'openai:gpt-5.6-luna': {
     inputUsdPerMillion: 0.2,
     cachedInputUsdPerMillion: 0.02,
+    cacheWriteInputUsdPerMillion: 0.2,
     outputUsdPerMillion: 1.2,
-    longContextMultiplier: { input: 2, output: 1.5 },
+    longContext: OPENAI_LONG_CONTEXT,
   },
-  // Temporary rollback price retained from the pre-migration accounting rule.
-  'anthropic:rollback': {
-    inputUsdPerMillion: 3,
-    cachedInputUsdPerMillion: 3,
-    outputUsdPerMillion: 15,
+  'anthropic:claude-opus-5-5': {
+    inputUsdPerMillion: 4,
+    cachedInputUsdPerMillion: 0.2,
+    cacheWriteInputUsdPerMillion: 5,
+    outputUsdPerMillion: 20,
+  },
+  'anthropic:claude-sonnet-5-5': {
+    inputUsdPerMillion: 2,
+    cachedInputUsdPerMillion: 0.2,
+    cacheWriteInputUsdPerMillion: 2.5,
+    outputUsdPerMillion: 10,
+  },
+  // A tabela publica nao traz a leitura de cache do Haiku 5.5: conta-se pelo
+  // preco cheio da entrada, que nunca subestima. Acima de 100K tokens de
+  // entrada o preco por token sobe 5x (US$ 0,50 / US$ 2,50).
+  'anthropic:claude-haiku-5-5': {
+    inputUsdPerMillion: 0.1,
+    cachedInputUsdPerMillion: 0.1,
+    cacheWriteInputUsdPerMillion: 0.125,
+    outputUsdPerMillion: 0.5,
+    longContext: { thresholdInputTokens: 100_000, input: 5, output: 5 },
+  },
+  // Destinos possiveis do fallback de recusa: quem responde vem em
+  // `response.model` e precisa de preco revisado, nao do valor desconhecido.
+  'anthropic:claude-opus-5': {
+    inputUsdPerMillion: 5,
+    cachedInputUsdPerMillion: 0.5,
+    cacheWriteInputUsdPerMillion: 6.25,
+    outputUsdPerMillion: 25,
+  },
+  'anthropic:claude-opus-4-8': {
+    inputUsdPerMillion: 5,
+    cachedInputUsdPerMillion: 0.5,
+    cacheWriteInputUsdPerMillion: 6.25,
+    outputUsdPerMillion: 25,
   },
 };
 
@@ -45,15 +92,18 @@ const PRICE_TABLE: Readonly<Record<string, TokenPrice>> = {
 const CONSERVATIVE_UNKNOWN_PRICE: TokenPrice = {
   inputUsdPerMillion: 10,
   cachedInputUsdPerMillion: 10,
+  cacheWriteInputUsdPerMillion: 12.5,
   outputUsdPerMillion: 60,
-  longContextMultiplier: { input: 2, output: 1.5 },
+  longContext: OPENAI_LONG_CONTEXT,
 };
 
 export interface AiTokenUsageCostInput {
   provider: AiProviderId;
   model: string;
+  /** Entrada inteira, inclusive leitura e escrita de cache. */
   inputTokens: number;
   cachedInputTokens?: number;
+  cacheWriteInputTokens?: number;
   outputTokens: number;
 }
 
@@ -65,21 +115,24 @@ export function estimateProviderAiCostCents(
     input,
     nonNegativeInteger(usage.cachedInputTokens ?? 0),
   );
-  const uncached = input - cached;
+  const written = Math.min(
+    input - cached,
+    nonNegativeInteger(usage.cacheWriteInputTokens ?? 0),
+  );
+  const uncached = input - cached - written;
   const output = nonNegativeInteger(usage.outputTokens);
   if (input === 0 && output === 0) return 0;
 
   const price = resolvePrice(usage.provider, usage.model);
-  const longContext = input > LONG_CONTEXT_THRESHOLD;
-  const inputMultiplier = longContext
-    ? (price.longContextMultiplier?.input ?? 1)
-    : 1;
-  const outputMultiplier = longContext
-    ? (price.longContextMultiplier?.output ?? 1)
-    : 1;
+  const longContext =
+    price.longContext !== undefined &&
+    input > price.longContext.thresholdInputTokens;
+  const inputMultiplier = longContext ? (price.longContext?.input ?? 1) : 1;
+  const outputMultiplier = longContext ? (price.longContext?.output ?? 1) : 1;
   const usd =
     ((uncached * price.inputUsdPerMillion +
-      cached * price.cachedInputUsdPerMillion) /
+      cached * price.cachedInputUsdPerMillion +
+      written * price.cacheWriteInputUsdPerMillion) /
       1_000_000) *
       inputMultiplier +
     (output / 1_000_000) * price.outputUsdPerMillion * outputMultiplier;
@@ -95,46 +148,32 @@ export function maximumProviderAiCostCents(input: {
   const serialized = JSON.stringify(input.requestPayload) ?? '';
   // UTF-8 bytes are a conservative upper bound for provider input tokens.
   const maximumInputTokens = Buffer.byteLength(serialized, 'utf8');
+  // The reservation assumes every input token is written to the cache: the
+  // most expensive way the provider can bill this input.
   return estimateProviderAiCostCents({
     provider: input.provider,
     model: input.model,
     inputTokens: maximumInputTokens,
     cachedInputTokens: 0,
+    cacheWriteInputTokens: maximumInputTokens,
     outputTokens: input.maximumOutputTokens,
   });
 }
 
-/** Compatibility wrapper for deterministic/rollback accounting callers. */
-export function estimateAiCostCents(
-  inputTokens: number,
-  outputTokens: number,
-): number {
-  return estimateProviderAiCostCents({
-    provider: 'anthropic',
-    model: 'rollback',
-    inputTokens,
-    outputTokens,
-  });
-}
-
-/** Compatibility wrapper retained while old tests migrate to the provider API. */
-export function maximumAiCostCents(
-  requestPayload: unknown,
-  maximumOutputTokens: number,
-): number {
-  return maximumProviderAiCostCents({
-    provider: 'anthropic',
-    model: 'rollback',
-    requestPayload,
-    maximumOutputTokens,
-  });
-}
-
 function resolvePrice(provider: AiProviderId, model: string): TokenPrice {
-  if (provider === 'anthropic') return PRICE_TABLE['anthropic:rollback'];
-  for (const family of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
-    if (model === family || model.startsWith(`${family}-`)) {
-      return PRICE_TABLE[`openai:${family}`];
+  const families =
+    provider === 'anthropic'
+      ? [
+          'claude-opus-5-5',
+          'claude-sonnet-5-5',
+          'claude-haiku-5-5',
+          'claude-opus-5',
+          'claude-opus-4-8',
+        ]
+      : ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'];
+  for (const family of families) {
+    if (model === family || model.startsWith(`${family}-2`)) {
+      return PRICE_TABLE[`${provider}:${family}`];
     }
   }
   return CONSERVATIVE_UNKNOWN_PRICE;

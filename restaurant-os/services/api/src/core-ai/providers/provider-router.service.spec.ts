@@ -15,7 +15,7 @@ function adapter(id: 'openai' | 'anthropic', enabled: boolean) {
     enabled,
     capabilities: {
       toolUse: true,
-      structuredOutput: id === 'openai',
+      structuredOutput: true,
       cancellation: true,
     },
     modelFor: jest.fn(() => `${id}-model`),
@@ -28,10 +28,7 @@ describe('ProviderRouterService', () => {
     const openai = adapter('openai', true);
     const anthropic = adapter('anthropic', true);
     const router = new ProviderRouterService(
-      config({
-        AI_PROVIDER: 'deterministic',
-        AI_ANTHROPIC_ROLLBACK_ENABLED: 'true',
-      }) as never,
+      config({ AI_PROVIDER: 'deterministic' }) as never,
       openai as never,
       anthropic as never,
     );
@@ -40,18 +37,37 @@ describe('ProviderRouterService', () => {
     expect(router.active()).toBeNull();
   });
 
-  it('fails fast instead of falling back when selected OpenAI is unavailable', () => {
-    expect(
-      () =>
-        new ProviderRouterService(
-          config({ AI_PROVIDER: 'openai' }) as never,
-          adapter('openai', false) as never,
-          adapter('anthropic', true) as never,
-        ),
-    ).toThrow(AiProviderError);
+  it.each(['openai', 'anthropic'] as const)(
+    'fails fast instead of falling back when selected %s is unavailable',
+    (id) => {
+      expect(
+        () =>
+          new ProviderRouterService(
+            config({ AI_PROVIDER: id }) as never,
+            adapter('openai', id !== 'openai') as never,
+            adapter('anthropic', id !== 'anthropic') as never,
+          ),
+      ).toThrow(AiProviderError);
+    },
+  );
+
+  it('selects Claude as the primary provider with no rollback switch', () => {
+    const openai = adapter('openai', true);
+    const anthropic = adapter('anthropic', true);
+    const router = new ProviderRouterService(
+      config({ AI_PROVIDER: 'anthropic' }) as never,
+      openai as never,
+      anthropic as never,
+    );
+
+    expect(router.active()).toBe(anthropic);
+    expect(router.descriptor('default')).toMatchObject({
+      id: 'anthropic',
+      model: 'anthropic-model',
+    });
   });
 
-  it('selects exactly OpenAI and never an available rollback adapter', () => {
+  it('selects exactly the configured provider and never the other one', () => {
     const openai = adapter('openai', true);
     const anthropic = adapter('anthropic', true);
     const router = new ProviderRouterService(
@@ -61,20 +77,5 @@ describe('ProviderRouterService', () => {
     );
 
     expect(router.active()).toBe(openai);
-  });
-
-  it('makes Anthropic reachable only through the explicit rollback switch', () => {
-    const make = (rollback: string) =>
-      new ProviderRouterService(
-        config({
-          AI_PROVIDER: 'anthropic',
-          AI_ANTHROPIC_ROLLBACK_ENABLED: rollback,
-        }) as never,
-        adapter('openai', true) as never,
-        adapter('anthropic', true) as never,
-      );
-
-    expect(() => make('false')).toThrow(AiProviderError);
-    expect(make('true').active()?.id).toBe('anthropic');
   });
 });

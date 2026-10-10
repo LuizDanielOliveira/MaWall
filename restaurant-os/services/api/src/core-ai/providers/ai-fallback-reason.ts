@@ -32,8 +32,8 @@ export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
     misconfigured:
       'As análises vêm do motor determinístico, sem provedor de linguagem — ' +
       'no modo leitura do beta este é o comportamento esperado. O assistente ' +
-      'completo volta quando AI_PROVIDER e OPENAI_API_KEY entrarem no deploy ' +
-      'com crédito na conta do provedor.',
+      'completo volta quando AI_PROVIDER=anthropic e ANTHROPIC_API_KEY ' +
+      'entrarem no deploy com crédito na conta do Claude.',
     budget_exceeded:
       'O orçamento de IA desta conta se esgotou no período. Ele volta na ' +
       'virada, ou pode ser ampliado nas configurações.',
@@ -46,9 +46,18 @@ export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
     // Esta e a unica frase que manda o dono para FORA do sistema, porque o
     // conserto esta fora dele: nenhuma configuracao daqui repoe saldo.
     credit_exhausted:
-      'A conta da OpenAI está sem crédito — todas as chamadas voltam com 429 ' +
-      'até alguém adicionar saldo em platform.openai.com › Settings › ' +
-      'Billing. Não é falha do sistema nem excesso de uso: é saldo zerado.',
+      'A conta do Claude (Anthropic) está sem crédito — todas as chamadas ' +
+      'voltam recusadas até alguém adicionar saldo em platform.claude.com › ' +
+      'Settings › Billing. Não é falha do sistema nem excesso de uso: é saldo ' +
+      'zerado.',
+    refused:
+      'O provedor de IA recusou esta pergunta pela política de segurança dele. ' +
+      'Reformule com foco na operação do restaurante; o resumo abaixo vem ' +
+      'direto dos dados.',
+    truncated:
+      'A resposta do provedor passou do limite de tamanho e foi descartada ' +
+      'para não mostrar uma análise pela metade. Tente uma pergunta mais ' +
+      'específica.',
     timeout: 'O provedor de IA demorou demais para responder a esta pergunta.',
     upstream_failure:
       'O provedor de IA falhou ao responder. O resumo abaixo vem direto dos ' +
@@ -73,6 +82,8 @@ export const MOTIVO_CURTO: Readonly<Record<AiProviderErrorCode, string>> = {
   quota_denied: 'Cota negada',
   rate_limited: 'Provedor congestionado',
   credit_exhausted: 'Provedor sem crédito',
+  refused: 'Pergunta recusada pelo provedor',
+  truncated: 'Resposta cortada pelo limite',
   timeout: 'Provedor não respondeu a tempo',
   upstream_failure: 'Provedor falhou',
   invalid_response: 'Resposta ilegível do provedor',
@@ -93,9 +104,11 @@ export const ONDE_CONSERTAR: Readonly<
   quota_denied: { label: 'Ver custo da IA', href: '/app/settings' },
   rate_limited: null,
   credit_exhausted: {
-    label: 'Adicionar crédito na OpenAI',
-    href: 'https://platform.openai.com/settings/organization/billing',
+    label: 'Adicionar crédito no Claude',
+    href: 'https://platform.claude.com/settings/billing',
   },
+  refused: null,
+  truncated: null,
   timeout: null,
   upstream_failure: null,
   invalid_response: null,

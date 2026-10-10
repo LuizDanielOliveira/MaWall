@@ -2074,7 +2074,7 @@ function journeyApiDouble(seed) {
       if (url.pathname === "/api/feature-flags/effective") {
         return reply({
           flags: {
-            AI_OPENAI_ENABLED: false,
+            AI_LLM_ENABLED: false,
             AI_CONVERSATIONS_V2_ENABLED: false,
             AI_CONTEXTUAL_DRAWER_ENABLED: false,
             INTEGRATION_HUB_V2_ENABLED: false,

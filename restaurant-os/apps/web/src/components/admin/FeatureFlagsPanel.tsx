@@ -10,9 +10,9 @@ import { EFFECTIVE_FEATURE_FLAG_KEYS } from "../../lib/effective-feature-flags.j
  * O PAINEL QUE FALTAVA — liga e desliga recurso da conta inteira.
  *
  * POR QUE ELE EXISTE. A rota `PATCH /feature-flags/:key` foi escrita em
- * 10/08/2026 e nenhuma tela a chamava. O resultado pratico: a chave do GPT
+ * 10/08/2026 e nenhuma tela a chamava. O resultado pratico: a chave do provedor
  * estava paga e configurada no servidor, e a IA aparecia como "Degradada" —
- * porque o flag por conta `AI_OPENAI_ENABLED` nascia fechado e nao havia botao
+ * porque o flag por conta `AI_LLM_ENABLED` nascia fechado e nao havia botao
  * nenhum para abri-lo. Capacidade sem interruptor e capacidade que nao existe.
  *
  * O QUE MUDOU DEPOIS (mesmo dia). O padrao deixou de ser `false` cravado e
@@ -45,7 +45,7 @@ type Props = {
  * interrompem o clique — que e comportamento, nao conteudo.
  */
 const EXIGEM_CONFIRMACAO = new Set([
-  'AI_OPENAI_ENABLED',
+  'AI_LLM_ENABLED',
   'AI_CONVERSATIONS_V2_ENABLED',
 ]);
 
