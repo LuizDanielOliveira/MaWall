@@ -1850,13 +1850,11 @@ describe('OrdersService.createSentForSession: subtotal do pedido de mesa', () =>
       } as never,
       { consumeOrderItemsAtTiming: jest.fn() } as never,
     );
-    jest
-      .spyOn(service, 'findOne')
-      .mockResolvedValue({
-        id: 'order-abcdef',
-        kitchenTickets: [],
-        session: null,
-      } as never);
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      id: 'order-abcdef',
+      kitchenTickets: [],
+      session: null,
+    } as never);
     const extend = jest.fn().mockResolvedValue('claimed');
 
     await service.createSentForSession(
@@ -1872,14 +1870,11 @@ describe('OrdersService.createSentForSession: subtotal do pedido de mesa', () =>
     );
 
     const expected = 2 * 2_290 + 4_990;
-    expect(tx.order.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          subtotalCents: expected,
-          totalCents: expected,
-        }),
-      }),
-    );
+    const [orderCreate] = tx.order.create.mock.calls[0] as [
+      { data: { subtotalCents: number; totalCents: number } },
+    ];
+    expect(orderCreate.data.subtotalCents).toBe(expected);
+    expect(orderCreate.data.totalCents).toBe(expected);
     expect(extend).toHaveBeenCalledWith(
       tx,
       expect.objectContaining({
