@@ -85,12 +85,14 @@ const TOOL_AGENT: Record<string, { key: string; nameKey: string }> = {
   },
 };
 
+/** Uma pergunta por assunto que a Sinapse responde com dado do restaurante. */
 const SUGGESTION_KEYS = [
-  "brain.chat.suggestions.salonNow",
-  "brain.chat.suggestions.whatFirst",
-  "brain.chat.suggestions.aboveNormal",
-  "brain.chat.suggestions.tableAtRisk",
-  "brain.chat.suggestions.autopilotWorth",
+  "brain.chat.suggestions.overallToday",
+  "brain.chat.suggestions.moneyWeek",
+  "brain.chat.suggestions.busiestTimes",
+  "brain.chat.suggestions.dayClose",
+  "brain.chat.suggestions.menuProfit",
+  "brain.chat.suggestions.howCloseCash",
 ];
 
 export function BrainChat({

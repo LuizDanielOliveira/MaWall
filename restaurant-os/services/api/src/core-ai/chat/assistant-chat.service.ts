@@ -54,6 +54,13 @@ import {
 import { readBranchRegionalization } from '../../settings/branch-regionalization';
 import { ReviewedHelpService } from '../help/reviewed-help.service';
 import { readClosedProductSales } from './sales-read-model';
+import { ReportsService } from '../../reports/reports.service';
+import {
+  FINANCE_PERIODS,
+  readFinance,
+  readMovement,
+  type FinancePeriod,
+} from './business-read-model';
 import { CHAT_CONCLUDE_INSTRUCTION, CHAT_SYSTEM_PROMPT } from './chat-prompt';
 
 /**
@@ -125,7 +132,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -408,6 +415,7 @@ export class AssistantChatService {
     private readonly conversations: ChatConversationService,
     private readonly governor: ChatExecutionGovernorService,
     private readonly reviewedHelp: ReviewedHelpService,
+    private readonly reports: ReportsService,
   ) {}
 
   ask(input: AssistantChatInput): Promise<ChatReply> {
@@ -624,6 +632,56 @@ export class AssistantChatService {
                 }
               }
               output = { procedures };
+              break;
+            }
+            case 'get_system_guide': {
+              const guide = await this.reviewedHelp.systemGuide({
+                query:
+                  typeof input.query === 'string' && input.query.trim()
+                    ? input.query
+                    : question,
+                permissions,
+              });
+              sourceRefs.set(guide.ref, 'Mapa do sistema');
+              for (const screen of guide.telas) {
+                sourceRefs.set(screen.ref, `Tela ${screen.tela}`);
+              }
+              output = guide;
+              break;
+            }
+            case 'get_finance': {
+              const period: FinancePeriod = FINANCE_PERIODS.includes(
+                input.period as FinancePeriod,
+              )
+                ? (input.period as FinancePeriod)
+                : 'today';
+              const finance = await readFinance(
+                { prisma: this.prisma, reports: this.reports },
+                {
+                  tenantId,
+                  branchId,
+                  timeZone: regionalization.timeZone,
+                  now,
+                  period,
+                },
+              );
+              sourceRefs.set(
+                finance.ref,
+                `Financeiro: ${finance.periodo.descricao}`,
+              );
+              output = finance;
+              break;
+            }
+            case 'get_movement': {
+              const movement = await readMovement(this.prisma, {
+                tenantId,
+                branchId,
+                timeZone: regionalization.timeZone,
+                now,
+                days: Number(input.days) || 28,
+              });
+              sourceRefs.set(movement.ref, 'Movimento e projeção');
+              output = movement;
               break;
             }
             case 'get_menu': {

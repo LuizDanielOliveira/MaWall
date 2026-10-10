@@ -179,7 +179,7 @@ const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
 };
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -315,18 +315,25 @@ function validateClaim(
   }
 
   // If provider prose repeats a string scalar from the cited payload, that
-  // entity also needs an exact path declaration. This catches undeclared
-  // product/customer names while ignoring ids, refs and tiny glue strings.
+  // name also needs a declared entity. This catches undeclared product or
+  // customer names while ignoring ids, refs and tiny glue strings. One
+  // declaration grounds the name: "Caixa" is a screen, a report tab and a
+  // settings panel at once, and asking for every path refused true sentences.
   for (const ref of refs) {
+    const mentioned = new Set<string>();
     for (const scalar of stringScalars(evidenceByRef.get(ref))) {
       if (!isEntityCandidate(scalar.path, scalar.value)) continue;
-      if (!containsExactText(claim.text, scalar.value)) continue;
+      if (containsExactText(claim.text, scalar.value)) {
+        mentioned.add(scalar.value);
+      }
+    }
+    for (const value of mentioned) {
       if (
         !claim.entities.some(
           (entity) =>
             entity.ref === ref &&
-            entity.path === scalar.path &&
-            entity.label === scalar.value,
+            entity.label.toLocaleLowerCase('pt-BR') ===
+              value.toLocaleLowerCase('pt-BR'),
         )
       ) {
         return false;
@@ -507,12 +514,20 @@ function stringScalars(
   );
 }
 
+/**
+ * Campos que o servidor escreve para explicar o dado ("subiu", "hoje até
+ * agora"), e nao nomes vindos do restaurante. Exigir entity para "subiu"
+ * recusava "o faturamento subiu 12%".
+ */
+const SERVER_WORDING_PATH = /(?:^|\/)(?:direcao|descricao|metodo|observacao)$/;
+
 function isEntityCandidate(path: string, value: string): boolean {
   const normalized = value.trim();
   return (
     normalized.length >= 3 &&
     /\p{L}/u.test(normalized) &&
     !/(?:^|\/)ref$/i.test(path) &&
+    !SERVER_WORDING_PATH.test(path) &&
     !/(?:^|\/)(?:id|tenantId|branchId|productId|orderId)$/i.test(path) &&
     !INLINE_REF_PATTERN.test(normalized)
   );

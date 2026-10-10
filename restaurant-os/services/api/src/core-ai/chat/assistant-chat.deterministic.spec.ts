@@ -65,6 +65,8 @@ function makeService(options: {
     riskLevel: string;
     evidence: Array<{ ref: string; kind: string; summary: string }>;
   };
+  prisma?: Record<string, unknown>;
+  reports?: { overview: jest.Mock };
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -84,6 +86,7 @@ function makeService(options: {
     aiDecisionLog: {
       create: jest.fn().mockResolvedValue({ id: 'decision-1' }),
     },
+    ...options.prisma,
   };
   const evidence = {
     gather: jest.fn().mockResolvedValue(
@@ -152,6 +155,7 @@ function makeService(options: {
     conversations as never,
     governor as never,
     { search: jest.fn().mockResolvedValue([]) } as never,
+    (options.reports ?? {}) as never,
   );
   return { service, providerRun, evidence, actions, conversations };
 }
@@ -393,6 +397,182 @@ describe('AssistantChatService com o Claude (cadeia completa)', () => {
     expect(reply.sources.map((entry) => entry.ref).sort()).toEqual([
       'load:branch-1',
       'table:t10',
+    ]);
+  });
+});
+
+describe('AssistantChatService: dinheiro com fato e sugestao', () => {
+  const overview = {
+    period: { from: '', to: '' },
+    sales: {
+      grossSalesCents: 100_000,
+      netSalesCents: 100_000,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      billsClosed: 20,
+      itemsSold: 60,
+      averageTicketCents: 5_000,
+    },
+    payments: {
+      cashCents: 100_000,
+      creditMachineCents: 0,
+      debitMachineCents: 0,
+      pixExternalCents: 0,
+      pixOnlineCents: 0,
+      cardOnlineCents: 0,
+      cardTerminalCreditCents: 0,
+      cardTerminalDebitCents: 0,
+      voucherCents: 0,
+      courtesyCents: 0,
+      channelPrepaidCents: 0,
+      pendingCents: 0,
+      totalCents: 100_000,
+    },
+    operations: {
+      sessionsCount: 10,
+      averageSessionMinutes: 50,
+      ticketsDelivered: 30,
+      tablesServed: 8,
+      reservationsCount: 0,
+      noShowCount: 0,
+    },
+    inventory: {
+      cmvCents: 32_000,
+      cmvPercent: 32,
+      marginCents: 68_000,
+      wasteCostCents: 0,
+      purchasesCents: 0,
+      lowStockCount: 0,
+    },
+    indicators: {
+      paymentCoveragePercent: 100,
+      grossMarginPercent: 68,
+      reversedPaymentsCents: 0,
+      reversedPaymentsCount: 0,
+    },
+  };
+
+  it('o faturamento citado passa pelos dois guards e a sugestao sai rotulada', async () => {
+    const finance = (
+      path: string,
+      value: number,
+      display: string,
+      kind: string,
+    ) => ({
+      ref: 'source:1',
+      path,
+      value,
+      display,
+      kind,
+      unit: kind === 'percent' ? '%' : kind === 'currency_minor' ? 'BRL' : null,
+    });
+    const claimsText = JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'Hoje você faturou R$ 1.000,00, 100% acima do mesmo horário da semana passada.',
+          refs: ['source:1'],
+          figures: [
+            finance(
+              '/vendas/faturamentoLiquidoCents',
+              100_000,
+              'R$ 1.000,00',
+              'currency_minor',
+            ),
+            finance(
+              '/comparacao/faturamento/variacaoAbsPct',
+              100,
+              '100%',
+              'percent',
+            ),
+          ],
+          entities: [],
+          proposedFigures: [],
+        },
+        {
+          kind: 'suggestion',
+          text: 'Com o CMV em 32%, um combo executivo a R$ 39,90 aproveita o almoço.',
+          refs: ['source:1'],
+          figures: [finance('/custos/cmvPct', 32, '32%', 'percent')],
+          entities: [],
+          proposedFigures: ['R$ 39,90'],
+        },
+      ],
+      uncertaintyReasons: [],
+    });
+    const h = makeService({
+      providerEnabled: true,
+      reports: { overview: jest.fn().mockResolvedValue(overview) },
+      prisma: {
+        orderItem: { findMany: jest.fn().mockResolvedValue([]) },
+        bill: {
+          aggregate: jest.fn().mockResolvedValue({
+            _sum: { totalCents: 50_000 },
+            _count: { _all: 10 },
+          }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        cashRegister: { findFirst: jest.fn().mockResolvedValue(null) },
+      },
+      responses: [
+        {
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          responseId: 'msg-1',
+          requestId: 'req-1',
+          text: '',
+          items: [
+            {
+              type: 'tool_call',
+              callId: 'toolu_1',
+              name: 'get_finance',
+              arguments: { period: 'today' },
+            },
+          ],
+          toolCalls: [
+            {
+              type: 'tool_call',
+              callId: 'toolu_1',
+              name: 'get_finance',
+              arguments: { period: 'today' },
+            },
+          ],
+          usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+        },
+        {
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          responseId: 'msg-2',
+          requestId: 'req-2',
+          text: claimsText,
+          items: [{ type: 'message', role: 'assistant', content: claimsText }],
+          toolCalls: [],
+          usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+        },
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('quanto vendi hoje?'))) as {
+      answer: string;
+      source: string;
+      sources: Array<{ ref: string; label: string }>;
+      claims: Array<{ kind: string }>;
+    };
+
+    expect(reply.source).toBe('llm');
+    expect(reply.claims.map((claim) => claim.kind)).toEqual([
+      'fact',
+      'suggestion',
+    ]);
+    expect(reply.answer).toContain(
+      'Hoje você faturou R$ 1.000,00, 100% acima do mesmo horário da semana passada.',
+    );
+    expect(reply.answer).toContain(
+      'Sugestão: Com o CMV em 32%, um combo executivo a R$ 39,90 aproveita o almoço.',
+    );
+    expect(reply.answer).not.toContain('finance:');
+    expect(reply.sources).toEqual([
+      expect.objectContaining({ label: 'Financeiro: hoje até agora' }),
     ]);
   });
 });

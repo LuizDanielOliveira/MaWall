@@ -1,4 +1,5 @@
 import type { AiToolDefinition } from '../providers/ai-provider.port';
+import { FINANCE_PERIODS } from '../chat/business-read-model';
 
 export interface AiToolPolicy {
   definition: AiToolDefinition;
@@ -195,6 +196,78 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     permissions: ['delivery.view'],
     owner: 'core-ai',
     timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_finance',
+      description:
+        'Dinheiro: faturamento, ticket médio, contas, formas de pagamento, descontos, estornos, cancelamentos, CMV e margem, com comparação já calculada; hoje e este mês trazem também o caixa aberto e o valor em aberto.',
+      parameters: {
+        type: 'object',
+        properties: {
+          period: {
+            type: 'string',
+            enum: [...FINANCE_PERIODS],
+            description:
+              'today (hoje até agora, contra o mesmo dia da semana passada até o mesmo horário), yesterday, last_7_days, last_30_days, this_month ou last_month.',
+          },
+        },
+        required: ['period'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_movement',
+      description:
+        'Movimento: faturamento e contas por dia da semana e por hora, pico, canais (salão, balcão, retirada, delivery), clientes, permanência e giro de mesa; e hoje até agora contra a média do mesmo dia, com projeção do fechamento e das próximas horas.',
+      parameters: {
+        type: 'object',
+        properties: {
+          days: {
+            type: ['number', 'null'],
+            description:
+              'Janela de dias completos para as médias, de 7 a 90; null usa 28 (quatro semanas).',
+          },
+        },
+        required: ['days'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_system_guide',
+      description:
+        'Mapa do sistema: cada tela, o caminho, para que serve, as áreas e ações, a permissão de cada uma e se esta pessoa tem acesso. Para "onde fica", "como faço" e "como funciona".',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'O assunto da dúvida, ex.: "fechar o caixa".',
+          },
+        },
+        required: ['query'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
     risk: 'read_only',
   },
 ] as const;

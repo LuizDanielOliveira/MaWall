@@ -382,6 +382,79 @@ describe('structured chat claim validator', () => {
     });
   });
 
+  describe('nomes repetidos e palavras do servidor', () => {
+    const guide = new Map<string, unknown>([
+      [
+        'help:screen:dashboard.cash',
+        {
+          ref: 'help:screen:dashboard.cash',
+          tela: 'Caixa',
+          areas: ['Caixa', 'Turnos'],
+          acoes: [{ acao: 'Encerrar turno' }],
+        },
+      ],
+      [
+        'finance:branch-1',
+        {
+          ref: 'finance:branch-1',
+          faturamento: { variacaoAbsPct: 12.5, direcao: 'subiu' },
+        },
+      ],
+    ]);
+    const cash = (entities: object[]) =>
+      validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'No Caixa, use Encerrar turno para fechar o dia.',
+            refs: ['help:screen:dashboard.cash'],
+            figures: [],
+            entities,
+          },
+        ]),
+        guide,
+      ).claims;
+
+    it('um nome que aparece em varios lugares do dado e declarado uma vez', () => {
+      const tela = {
+        ref: 'help:screen:dashboard.cash',
+        path: '/tela',
+        label: 'Caixa',
+      };
+      const acao = {
+        ref: 'help:screen:dashboard.cash',
+        path: '/acoes/0/acao',
+        label: 'Encerrar turno',
+      };
+      expect(cash([tela, acao])).toHaveLength(1);
+      // Nome dos dados sem nenhuma declaracao continua recusado.
+      expect(cash([tela])).toEqual([]);
+    });
+
+    it('a direcao escrita pelo servidor nao exige entity', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'O faturamento subiu 12,5%.',
+            refs: ['finance:branch-1'],
+            figures: [
+              {
+                ref: 'finance:branch-1',
+                path: '/faturamento/variacaoAbsPct',
+                value: 12.5,
+                display: '12,5%',
+                kind: 'percent',
+                unit: '%',
+              },
+            ],
+            entities: [],
+          },
+        ]),
+        guide,
+      );
+      expect(result.claims).toHaveLength(1);
+    });
+  });
+
   describe('sugestao de gestor', () => {
     const suggestion = (overrides: Record<string, unknown> = {}) => ({
       ...claim({
