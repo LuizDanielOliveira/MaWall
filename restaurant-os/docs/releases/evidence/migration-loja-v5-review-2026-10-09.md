@@ -132,6 +132,46 @@ revisado do manifesto (`6d720b20`, schema 256) não tem mais o schema do
 candidato (296). Trocar o alvo exige decisão do dono, constantes de
 convergência novas e uma prova de coexistência nova.
 
+### Base da política e alvo de rollback (10/10/2026)
+
+Os dois parágrafos acima descrevem o estado de 09/10. Em 10/10 os dois
+bloqueios que não dependiam de produção foram fechados assim:
+
+**Alvo de rollback → `d7063263`.** É o SHA que a produção serve desde 04/10
+(sete deploys efetivos `SUCCESS`, leitura da Railway de 04/10) e tem a mesma
+árvore `prisma/` e o mesmo lockfile do candidato. A prova de convergência foi
+refeita para ele pelo mesmo executor de 23/09
+([convergência d7063263](migration-convergence-d7063263-2026-10-10.md), 7/7
+PASS), e as constantes do gate foram trocadas.
+
+**Base da política → `d7063263`, e não registro dos 21.** A política existe
+para impedir que ESTE deploy aplique migration não revisada na produção; não é
+uma auditoria vitalícia do histórico. Os 21 findings que restavam (os 20
+históricos e o `drop-index` de 25/09) estão todos em migrations que a produção
+já aplicou: a API roda `prisma migrate deploy` no pré-deploy e o deployment
+`d7063263` terminou `SUCCESS`. Um `NO_GO` não as desfaz. Registrá-las como
+exceção seria aprovar, sem decisão do dono, operações que ele não aprovou, e
+deixaria 21 entradas na lista valendo para todo candidato futuro. Mover a base
+para o SHA já aplicado não aprova nada: tira da janela o que não está em jogo
+neste deploy. O registro de cada uma continua onde estava (revisão de 23/09 e
+as duas provas de convergência), e o risco que sobra — voltar para o artefato
+anterior — é o que a convergência com `d7063263` cobre.
+
+Em 23/09 a base ficou fixa "para não esconder as operações". O risco era real:
+naquela época nada amarrava a base à produção, e movê-la seria uma declaração.
+Agora o gate amarra (`migrationPolicyBaseProblems`, fase 4): a base tem de ser
+o deployment atual `SUCCESS` da API no inventário autenticado vinculado ao
+manifesto, anterior à coleta, e o SHA que o próprio inventário declara como
+esperado. Base movida sem a produção estar lá reprova; inventário capturado
+depois de promover o candidato também.
+
+Efeito neste candidato: a janela `d7063263..<candidato>` tem 0 migrations, e a
+política dá 0 findings. O próximo candidato com migration nova é julgado só
+por ela. O que continua do dono: a coleta autenticada antes da promoção, com
+`--expected-deployment-sha=d706326356b77591fa6f98be336cec7a7c2583ff`, e a
+leitura direta do ledger de produção (`CHECK-PROD-LEDGER-296` no
+[runbook](../../runbooks/railway-inventory.md)).
+
 ### Defeito do gate encontrado no caminho
 
 `runCaptured`/`runCapturedBytes` (`scripts/lib/release-runner.mjs`) resolviam

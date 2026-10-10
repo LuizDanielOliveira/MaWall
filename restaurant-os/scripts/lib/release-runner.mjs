@@ -22,6 +22,7 @@ import {
   canonicalCapabilityKeyProblems,
   fullCapabilitySandboxProblems,
   migrationHistoryProblems,
+  migrationPolicyBaseProblems,
   migrationPolicyFindings,
   railwayInventoryFreshnessProblems,
   railwayInventoryProblems,
@@ -551,6 +552,14 @@ export async function verifyVersionedCandidateManifest({
       inventoryText: railwayInventoryBytes,
       sandboxProfile,
       candidateSha,
+    }),
+  );
+  // A base da politica de migrations e o SHA que a producao ja aplicou, lido
+  // do mesmo inventario autenticado; nunca so uma declaracao do manifesto.
+  inventoryProblems.push(
+    ...migrationPolicyBaseProblems({
+      manifest: candidateManifest,
+      inventory: railwayInventory,
     }),
   );
   if (inventoryProblems.length > 0) {

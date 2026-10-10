@@ -167,31 +167,66 @@ uma captura nova: inventário vencido (24 h); `railway.json` de sete serviços
 mudou desde a captura; e, nos cinco serviços de backend, o catálogo de
 variáveis ganhou `PUBLIC_CUSTOMER_LOGIN`, `PUBLIC_CUSTOMER_PASSWORD_LOGIN` e
 `PUBLIC_TABLE` (Loja App v5), que o inventário antigo não lista
-(`docs/releases/evidence/release-preflight-verify-2026-10-09.md`).
+(`docs/releases/evidence/release-preflight-verify-2026-10-09.md`). Em 10/10, em
+`d5e8f2c6` (alvo de rollback e base da política em `d7063263`), param no mesmo
+ponto com esses 18 e mais 2 da trava da base, que também só a captura nova
+resolve (`docs/releases/evidence/release-preflight-verify-2026-10-10.md`).
 
 Pré-condições: Railway CLI autenticada (`railway whoami`), checkout limpo no
-SHA da release, Node 22.23.3 e pnpm 11.26.0. Nunca rode
+SHA do candidato, Node 22.23.3 e pnpm 11.26.0. Nunca rode
 `railway variable list --json` à mão: imprime valores crus.
 
-1. Publique o SHA da release em TODOS os serviços que vão entrar no
-   inventário (os que não mudaram de arquivo ficam em SHAs antigos pelo
-   `watchPatterns` e voltam como `DEPLOYMENT_SHA_DIVERGES`): na Railway,
-   serviço → Deployments → deploy do commit da release, para `web` (MaWall),
-   `menu` (storefront), `db-backup` (mawall-backup), `db-backup-watchdog` e
-   `synthetic-monitor`. `redpanda` (restaurant-os-kafka) tem estratégia
-   `RETAIN`: só redeploy em janela de manutenção; sem isso o finding dele
-   continua e o inventário fica `AUTHENTICATED_PARTIAL`.
-2. Decida o volume desanexado (próxima seção) antes de capturar.
-3. Capture, no diretório `restaurant-os`:
+**A coleta é ANTES de promover o candidato.** Desde 10/10/2026 o gate exige
+que `migrationPolicy.baseSha` e `migrationPolicy.rollbackTargetSha` (os dois
+`d706326356b77591fa6f98be336cec7a7c2583ff`, o SHA que a produção serve desde
+04/10) sejam o deployment atual `SUCCESS` da API — e, para o alvo de rollback,
+também do kafka-consumer — no inventário vinculado. Um inventário capturado
+depois de publicar o candidato reprova a fase 4.
+
+1. Rode as duas verificações nomeadas de produção abaixo e guarde o resultado
+   com data em `docs/releases/evidence/` (o gate não alcança a produção; elas
+   não são suposição, são leitura):
+   - **`CHECK-PROD-API-IDENTITY`** — o código que a API serve:
+
+     ```bash
+     curl -sS -H "Authorization: Bearer $METRICS_TOKEN" \
+       https://intelligent-charm-production-277c.up.railway.app/api/health/version \
+       | jq '{commit, migrationHead, schemaFingerprint}'
+     ```
+
+     Esperado: `commit` `d706326356b77591fa6f98be336cec7a7c2583ff`,
+     `migrationHead` `20261003120000_loja_r4_agendamento_desligado`,
+     `schemaFingerprint` `sha256:11f3e297e19b2f3b`. Isto é a identidade do
+     build, não o banco.
+
+   - **`CHECK-PROD-LEDGER-296`** — o que o banco de produção aplicou. Abra uma
+     sessão somente leitura (`railway connect Postgres`, que não imprime a URL)
+     e rode:
+
+     ```sql
+     SELECT count(*) AS aplicadas, max(migration_name) AS head
+       FROM "_prisma_migrations"
+      WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
+     SELECT count(*) AS pendentes_ou_revertidas
+       FROM "_prisma_migrations"
+      WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL;
+     ```
+
+     Esperado: `296` e `20261003120000_loja_r4_agendamento_desligado`; `0`
+     pendentes ou revertidas. Qualquer outro número: PARE — a base e o alvo
+     de rollback não descrevem a produção.
+
+2. Decida o volume desanexado (subseção abaixo) antes de capturar.
+3. Capture, no diretório `restaurant-os`, com o SHA que a produção serve:
 
    ```bash
    pnpm release:railway-inventory \
-     --expected-deployment-sha=<SHA_DA_RELEASE> \
+     --expected-deployment-sha=d706326356b77591fa6f98be336cec7a7c2583ff \
      [--retained-volume=fb3de47d-ff31-4bad-8906-c2912a402935] \
      --output=docs/releases/rel-00-railway-inventory-2026-08-20.json \
      --replace-versioned
    cp docs/releases/rel-00-railway-inventory-2026-08-20.json \
-     docs/releases/evidence/railway-inventory-<sha8>-<AAAA-MM-DD>.json
+     docs/releases/evidence/railway-inventory-d7063263-<AAAA-MM-DD>.json
    ```
 
    (`--retained-volume` só se o volume ainda existir.)
@@ -208,22 +243,35 @@ SHA da release, Node 22.23.3 e pnpm 11.26.0. Nunca rode
    lista impressa diz o que falta no inventário (por exemplo, variável do
    catálogo ausente num serviço); não grave nada até ela sumir.
 
-5. Commit, e então rode o preflight; o que ainda para depois do inventário
-   está no fim desta seção:
+5. Commit, e então rode o preflight:
 
    ```bash
    pnpm release:preflight --candidate-sha=<SHA> --candidate-branch=main
    ```
 
+   Com o inventário válido, a fase 4 confere a base e a convergência com
+   `d7063263`, e a fase 5 julga a janela `d7063263..<SHA>` (0 migrations neste
+   candidato). A próxima parada conhecida é `program-truth` (projeção de
+   29/09 vencida; o dono a regenera).
+
+6. Para o inventário chegar a `AUTHENTICATED_COMPLETE` (o que tira o bloqueio
+   `RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL` da promoção, mas não é exigido
+   pela fase 4), os serviços que o `watchPatterns` deixou para trás precisam
+   servir `d7063263` também: `db-backup` (mawall-backup),
+   `db-backup-watchdog` e `synthetic-monitor` (serviço → Deployments → deploy
+   do commit `d7063263`). Isso publica neles o código desse commit; decida
+   antes. `redpanda` (restaurant-os-kafka) tem estratégia `RETAIN`: só em
+   janela de manutenção. Depois, repita os passos 3 e 4.
+
 ### Fechar cada finding da leitura de 26/09 (`railway-inventory-76f89a87-2026-09-26.json`)
 
 | Finding                                | Serviço                                                     | Como fecha                                                                                                                                                    |
 | -------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DEPLOYMENT_SHA_DIVERGES`              | db-backup, db-backup-watchdog, menu, synthetic-monitor, web | passo 1: deploy do SHA da release em cada um                                                                                                                  |
+| `DEPLOYMENT_SHA_DIVERGES`              | db-backup, db-backup-watchdog, menu, synthetic-monitor, web | passo 6: deploy de `d7063263` nos que ainda não o servem (painel e loja já serviam em 04/10)                                                                  |
 | `DEPLOYMENT_SHA_DIVERGES`              | redpanda                                                    | redeploy em janela de manutenção, ou fica como finding conhecido (estratégia `RETAIN`; o inventário segue parcial)                                            |
-| `ROLLBACK_DEPLOYMENT_UNPROVEN`         | db-backup, db-backup-watchdog                               | o deploy do passo 1 cria um deployment atual; o de `4a38744e` passa a ser o anterior bem-sucedido                                                             |
-| `CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE`  | synthetic-monitor                                           | deploy novo no passo 1; se a Railway seguir devolvendo `canRedeploy: false` para o deployment novo, registre como propriedade do serviço e mantenha o finding |
-| `ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE` | synthetic-monitor                                           | o anterior (`7c892f88`) está `REMOVED`; com o deploy do passo 1 o anterior passa a ser `61bbf814` — mesma ressalva da linha de cima                           |
+| `ROLLBACK_DEPLOYMENT_UNPROVEN`         | db-backup, db-backup-watchdog                               | o deploy do passo 6 cria um deployment atual; o de `4a38744e` passa a ser o anterior bem-sucedido                                                             |
+| `CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE`  | synthetic-monitor                                           | deploy novo no passo 6; se a Railway seguir devolvendo `canRedeploy: false` para o deployment novo, registre como propriedade do serviço e mantenha o finding |
+| `ROLLBACK_DEPLOYMENT_NOT_REDEPLOYABLE` | synthetic-monitor                                           | o anterior (`7c892f88`) está `REMOVED`; com o deploy do passo 6 o anterior passa a ser `61bbf814` — mesma ressalva da linha de cima                           |
 | `VOLUME_RETAINED_WITHOUT_OWNER`        | platform (`postgres-volume-gYAq`)                           | apagar o volume, ou justificativa escrita (próxima seção)                                                                                                     |
 
 ### Volume desanexado `postgres-volume-gYAq`
@@ -247,23 +295,18 @@ foi feita; a decisão é do dono.
   o finding `VOLUME_RETAINED_WITHOUT_OWNER` permanece e o inventário fica
   `AUTHENTICATED_PARTIAL`.
 
-### O que ainda para depois do inventário
+### Base e alvo de rollback (10/10/2026)
 
-O inventário novo fecha a parte de inventário da fase
-`versioned-candidate-manifest`, mas não tudo:
-
-1. **Convergência de migrations (ainda na fase 4).** O alvo de rollback
-   revisado do manifesto (`migrationPolicy.rollbackTargetSha` = `6d720b20`,
-   schema 256) não tem mais o schema do candidato (296), e
-   `verifyMigrationConvergence` recusa com
-   `MIGRATION_ROLLBACK_SCHEMA_OR_DEPENDENCIES_CHANGED`. Trocar o alvo é
-   decisão do dono e exige constantes de convergência novas
-   (`scripts/lib/migration-convergence.mjs`) e uma prova de coexistência nova.
-2. **Política de migrations (fase 5).** Na janela `1dcb53ba..<SHA>`, sem
-   convergência: 21 findings em 14 migrations — os 20 históricos e o
-   `drop-index` de 25/09, todos sem decisão. As três escritas de dados da Loja
-   App v5 foram registradas em 09/10/2026 por aprovação do dono
-   (`docs/releases/evidence/migration-loja-v5-review-2026-10-09.md`).
+A convergência com o alvo antigo (`6d720b20`, schema 256) recusava com
+`MIGRATION_ROLLBACK_SCHEMA_OR_DEPENDENCIES_CHANGED`, e a política tinha 21
+findings em migrations que a produção já aplicou. Os dois foram fechados sem
+registrar exceção: alvo de rollback e base passaram a `d7063263`, com prova de
+convergência nova
+(`docs/releases/evidence/migration-convergence-d7063263-2026-10-10.md`) e a
+base amarrada ao inventário pela fase 4. O raciocínio está em
+`docs/releases/evidence/migration-loja-v5-review-2026-10-09.md` ("Base da
+política e alvo de rollback"). Se a produção mudar de SHA antes da coleta, a
+base, o alvo, as constantes de convergência e a prova precisam acompanhar.
 
 ## Alinhar as capacidades nos cinco serviços
 

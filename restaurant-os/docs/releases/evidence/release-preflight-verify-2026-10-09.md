@@ -4,6 +4,12 @@ Execução local, sem credencial de produção. Node 22.23.3, pnpm 11.26.0,
 `pg_dump` 16.14. A branch é a do worktree desta sessão, não `main`; numa
 execução oficial ela é `main`. `NO_GO` preservado.
 
+> Substituída em 10/10/2026 pela execução em `d5e8f2c6`
+> ([preflight e verify de 10/10](./release-preflight-verify-2026-10-10.md)),
+> com o alvo de rollback e a base da política em `d7063263`. Os recibos
+> abaixo saíram da árvore e ficam no histórico git (commit `44e574cf`); o
+> texto fica como registro do estado em `1c68e107`.
+
 ## Comandos e recibos
 
 ```bash
@@ -11,10 +17,10 @@ node scripts/release-preflight.mjs --candidate-sha=1c68e10792fb4a2e057558fe8bff3
 node scripts/release-verify.mjs   --candidate-sha=1c68e10792fb4a2e057558fe8bff3ec9baa509bb --candidate-branch=worktree-agent-ad11f7a0e8db940df
 ```
 
-| Execução  | Candidato  | Fases PASS                                                | Parou em (fase 4)              | Recibo                                                                                     |
-| --------- | ---------- | --------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------ |
-| preflight | `1c68e107` | `candidate-identity`, `exact-toolchain`, `clean-worktree` | `versioned-candidate-manifest` | [release-preflight-1c68e107-2026-10-09.json](./release-preflight-1c68e107-2026-10-09.json) |
-| verify    | `1c68e107` | as mesmas três                                            | `versioned-candidate-manifest` | [release-verify-1c68e107-2026-10-09.json](./release-verify-1c68e107-2026-10-09.json)       |
+| Execução  | Candidato  | Fases PASS                                                | Parou em (fase 4)              | Recibo                                                   |
+| --------- | ---------- | --------------------------------------------------------- | ------------------------------ | -------------------------------------------------------- |
+| preflight | `1c68e107` | `candidate-identity`, `exact-toolchain`, `clean-worktree` | `versioned-candidate-manifest` | `release-preflight-1c68e107-2026-10-09.json` (histórico) |
+| verify    | `1c68e107` | as mesmas três                                            | `versioned-candidate-manifest` | `release-verify-1c68e107-2026-10-09.json` (histórico)    |
 
 `1c68e107` é o candidato com as três exceções da Loja App v5 registradas. A
 execução anterior, em `c57769e2` (antes do registro e da decisão do

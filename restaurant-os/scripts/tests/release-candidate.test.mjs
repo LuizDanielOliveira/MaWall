@@ -17,6 +17,7 @@ import {
   canonicalCapabilityKeyProblems,
   candidateInventoryBindingProblems,
   derivedPromotionBlockerCodes,
+  migrationPolicyBaseProblems,
   candidateIdentityProblems,
   candidateManifestProblems,
   fullCapabilitySandboxProblems,
@@ -1831,6 +1832,78 @@ function replaceOccurrence(value, search, replacement, occurrence) {
   assert.notEqual(cursor, -1, `ocorrencia ${occurrence} de ${search} ausente`);
   return `${value.slice(0, cursor)}${replacement}${value.slice(cursor + search.length)}`;
 }
+
+/*
+ * A BASE DA POLITICA DE MIGRATIONS SO ANDA JUNTO COM A PRODUCAO (10/10/2026).
+ *
+ * `migrationPolicy.baseSha` passou a ser o SHA que a producao ja aplicou.
+ * Mover a base esconderia migrations da politica se fosse so uma declaracao;
+ * por isso ela tem de ser o deployment atual SUCCESS da API no inventario
+ * autenticado (a API aplica as migrations no pre-deploy) e o SHA esperado do
+ * proprio inventario.
+ */
+test("a base da politica de migrations e o deployment atual da API no inventario", () => {
+  const inventory = completeRailwayInventoryV2();
+  const base = inventory.expectedDeploymentSha;
+  const manifest = structuredClone(VERSIONED_MANIFEST);
+  manifest.migrationPolicy.baseSha = base;
+  assert.deepEqual(migrationPolicyBaseProblems({ manifest, inventory }), []);
+
+  // Base movida por declaracao, sem a producao estar la.
+  const moved = structuredClone(manifest);
+  moved.migrationPolicy.baseSha = "e".repeat(40);
+  assert.equal(
+    migrationPolicyBaseProblems({ manifest: moved, inventory }).length,
+    2,
+  );
+
+  for (const mutate of [
+    (api) => {
+      api.currentDeployment.status = "FAILED";
+    },
+    (api) => {
+      api.observationState = "ABSENT";
+    },
+    (api) => {
+      api.currentDeployment.createdAt = "2026-08-20T12:00:00.000Z";
+    },
+    (api) => {
+      api.currentDeployment.gitSha = "f".repeat(40);
+    },
+  ]) {
+    const changed = structuredClone(inventory);
+    mutate(changed.services.api);
+    assert.match(
+      migrationPolicyBaseProblems({ manifest, inventory: changed }).join("\n"),
+      /deployment atual SUCCESS da API/u,
+    );
+  }
+
+  const declared = structuredClone(inventory);
+  declared.expectedDeploymentSha = "f".repeat(40);
+  assert.match(
+    migrationPolicyBaseProblems({ manifest, inventory: declared }).join("\n"),
+    /diverge do SHA de producao do inventario/u,
+  );
+  assert.deepEqual(
+    migrationPolicyBaseProblems({
+      manifest: { migrationPolicy: { baseSha: "abc" } },
+      inventory,
+    }),
+    ["migrationPolicy.baseSha deve ser SHA completo"],
+  );
+});
+
+test("o manifesto versionado usa a producao d7063263 como base e alvo de rollback", () => {
+  assert.equal(
+    VERSIONED_MANIFEST.migrationPolicy.baseSha,
+    "d706326356b77591fa6f98be336cec7a7c2583ff",
+  );
+  assert.equal(
+    VERSIONED_MANIFEST.migrationPolicy.rollbackTargetSha,
+    VERSIONED_MANIFEST.migrationPolicy.baseSha,
+  );
+});
 
 /*
  * RELIGAR O MANIFESTO A UM INVENTARIO NOVO PELA REGRA DO GATE (09/10/2026).

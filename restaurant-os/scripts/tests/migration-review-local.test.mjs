@@ -181,7 +181,7 @@ test("Loja App v5 exceptions are exactly the findings of the bytes the local PG1
   ).replace(/\r\n/g, "\n");
   assert.equal(
     createHash("sha256").update(review, "utf8").digest("hex"),
-    "dc8005c0ba0b7a166b93bc851f014f8cc17e258aa31a2577c9a5d6a2db876782",
+    "ef5213a7c6674f4a964c75609d243443d003dceb384fb9acf429fbb9a9cf7f06",
   );
   assert.equal(evidence.schema, "mawall-migration-window-review/1");
   assert.equal(evidence.status, "LOCAL_MIGRATION_WINDOW_VERIFIED");

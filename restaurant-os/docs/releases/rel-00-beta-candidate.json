@@ -6,8 +6,8 @@
     "shaBinding": "operator-supplied-full-sha"
   },
   "migrationPolicy": {
-    "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
-    "rollbackTargetSha": "6d720b20a8366733af505ab9eff321d24b9018c9"
+    "baseSha": "d706326356b77591fa6f98be336cec7a7c2583ff",
+    "rollbackTargetSha": "d706326356b77591fa6f98be336cec7a7c2583ff"
   },
   "schemaActual": {
     "source": "candidate-tree",

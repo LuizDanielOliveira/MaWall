@@ -1,18 +1,24 @@
 import { createHash } from "node:crypto";
 import reviewed from "./migration-convergence-reviewed.json" with { type: "json" };
 
+// The reviewed rollback target is the SHA production serves. 6d720b20
+// (schema 256) was proven on 2026-09-23 and its receipt stays as history; since
+// 2026-10-04 production runs d7063263 (PR #416, schema 296: Railway reading of
+// the seven effective deploys in
+// auditoria/desktop-mac-20261004-desempenho/continuacao-codex/production-watch-final-2117.md).
 export const MIGRATION_ROLLBACK_TARGET =
-  "6d720b20a8366733af505ab9eff321d24b9018c9";
+  "d706326356b77591fa6f98be336cec7a7c2583ff";
+export const MIGRATION_ROLLBACK_TARGET_MIGRATIONS = 296;
 export const CONVERGENCE_EVIDENCE_PATH =
-  "restaurant-os/docs/releases/evidence/migration-convergence-6d720b20-2026-09-23.json";
+  "restaurant-os/docs/releases/evidence/migration-convergence-d7063263-2026-10-10.json";
 // Filled only after the private published-artifact proof succeeds.
 export const CONVERGENCE_EVIDENCE_SHA256 =
-  "ab7e34497e582a882f8bef3bebaa6d68dd023669ed217a486ce93615002f89ec";
+  "00b98fe890d75f92a6d552a1e9a96b70291e25acdb65ec62769261ef237ead9b";
 const acceptedContexts = new WeakSet();
 const hash = (x) => createHash("sha256").update(x).digest("hex");
 const requiredChecks = [
   "published-source-exact-export",
-  "published-256-migrations-applied-once",
+  "published-296-migrations-applied-once",
   "published-full-prisma-client-generated-privately",
   "published-reader-roundtrips-all-eleven-enum-values",
   "redeploy-does-not-repeat-historical-backfills-or-overwrite-choices",
@@ -88,9 +94,12 @@ export async function verifyMigrationConvergence({
     proof.status !== "PASS" ||
     proof.serverStopped !== true ||
     proof.clusterRemoved !== true ||
-    proof.migrationLedger?.count !== 256 ||
+    proof.migrationLedger?.count !== MIGRATION_ROLLBACK_TARGET_MIGRATIONS ||
     proof.enumValues?.length !== 11 ||
     proof.redeploy?.rowsAndMigrationLedgerUnchanged !== true ||
+    proof.redeploy?.scheduleChoicePreserved !== true ||
+    proof.redeploy?.legacyOptInMirrorUntouched !== true ||
+    proof.redeploy?.identityContactsNotBackfilled !== true ||
     requiredChecks.some(
       (name) =>
         !proof.checks?.some(

@@ -3,7 +3,7 @@
   "releaseId": null,
   "gate": "REL-00-candidate-verification",
   "candidate": {
-    "sha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
+    "sha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
     "branch": "worktree-agent-ad11f7a0e8db940df",
     "migrationPolicyBaseSha": null,
     "schema": null,
@@ -11,8 +11,8 @@
   },
   "validationScope": "LOCAL_CANDIDATE_VERIFICATION",
   "promotion": null,
-  "startedAt": "2026-10-09T23:46:05.154Z",
-  "finishedAt": "2026-10-09T23:46:06.384Z",
+  "startedAt": "2026-10-10T00:33:50.700Z",
+  "finishedAt": "2026-10-10T00:33:52.083Z",
   "result": "NO_GO",
   "programTruthDigest": null,
   "runtimePrerequisites": null,
@@ -30,16 +30,16 @@
   "phases": [
     {
       "name": "candidate-identity",
-      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
-      "startedAt": "2026-10-09T23:46:05.168Z",
-      "finishedAt": "2026-10-09T23:46:05.169Z",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:33:50.713Z",
+      "finishedAt": "2026-10-10T00:33:50.713Z",
       "status": "PASS",
       "exitCode": 0,
       "tool": {
         "name": "node",
         "version": "22.23.3"
       },
-      "artifactSha256": "sha256:816161b03cf3b2181d775238789c85b903c910a40a3c60986d2883f2f6ce6764",
+      "artifactSha256": "sha256:0621c9e94982c0ee8223abdebf09de0d7a188784274aa0d3132cd1049d1b2db7",
       "testSummary": {
         "status": "NOT_APPLICABLE",
         "passed": null,
@@ -47,14 +47,14 @@
         "skipped": null,
         "total": null
       },
-      "logRef": "artifacts/release/1c68e10792fb4a2e057558fe8bff3ec9baa509bb/logs/01-candidate-identity.log",
+      "logRef": "artifacts/release/d5e8f2c644910431e405820d0efcf6db90cd4d56/logs/01-candidate-identity.log",
       "failure": null
     },
     {
       "name": "exact-toolchain",
-      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
-      "startedAt": "2026-10-09T23:46:05.175Z",
-      "finishedAt": "2026-10-09T23:46:06.072Z",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:33:50.720Z",
+      "finishedAt": "2026-10-10T00:33:51.598Z",
       "status": "PASS",
       "exitCode": 0,
       "tool": {
@@ -69,14 +69,14 @@
         "skipped": null,
         "total": null
       },
-      "logRef": "artifacts/release/1c68e10792fb4a2e057558fe8bff3ec9baa509bb/logs/02-exact-toolchain.log",
+      "logRef": "artifacts/release/d5e8f2c644910431e405820d0efcf6db90cd4d56/logs/02-exact-toolchain.log",
       "failure": null
     },
     {
       "name": "clean-worktree",
-      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
-      "startedAt": "2026-10-09T23:46:06.075Z",
-      "finishedAt": "2026-10-09T23:46:06.127Z",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:33:51.599Z",
+      "finishedAt": "2026-10-10T00:33:51.655Z",
       "status": "PASS",
       "exitCode": 0,
       "tool": {
@@ -91,14 +91,14 @@
         "skipped": null,
         "total": null
       },
-      "logRef": "artifacts/release/1c68e10792fb4a2e057558fe8bff3ec9baa509bb/logs/03-clean-worktree.log",
+      "logRef": "artifacts/release/d5e8f2c644910431e405820d0efcf6db90cd4d56/logs/03-clean-worktree.log",
       "failure": null
     },
     {
       "name": "versioned-candidate-manifest",
-      "candidateSha": "1c68e10792fb4a2e057558fe8bff3ec9baa509bb",
-      "startedAt": "2026-10-09T23:46:06.130Z",
-      "finishedAt": "2026-10-09T23:46:06.376Z",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:33:51.657Z",
+      "finishedAt": "2026-10-10T00:33:52.081Z",
       "status": "FAIL",
       "exitCode": 1,
       "tool": {
@@ -113,7 +113,7 @@
         "skipped": null,
         "total": null
       },
-      "logRef": "artifacts/release/1c68e10792fb4a2e057558fe8bff3ec9baa509bb/logs/04-versioned-candidate-manifest.log",
+      "logRef": "artifacts/release/d5e8f2c644910431e405820d0efcf6db90cd4d56/logs/04-versioned-candidate-manifest.log",
       "failure": "inventario Railway capturedAt esta stale; candidate: services.api.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.kafka-consumer.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.menu.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.web.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.worker.manifest.repositorySha256 diverge do manifesto no candidateSha; can"
     }
   ],
