@@ -58,6 +58,9 @@ html[data-auth-v5] {
   height: var(--auth-viewport-height, 100dvh);
 }
 .login-visual {
+  /* Shared with the motion framing below: the panel's padding and the title size. */
+  --auth-visual-pad: clamp(24px, 3.5vw, 44px);
+  --auth-title-size: clamp(24px, 2.4vw, 34px);
   position: relative;
   min-width: 0;
   overflow: hidden;
@@ -65,37 +68,9 @@ html[data-auth-v5] {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(24px, 3.5vw, 44px);
+  padding: var(--auth-visual-pad);
   color: #f8f5ef;
   background: #1a160f;
-}
-.login-human-scene,
-.login-human-scene-grade {
-  position: absolute;
-  inset: 0;
-}
-.login-human-scene {
-  z-index: -1;
-  overflow: hidden;
-  contain: strict;
-}
-.login-human-scene-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 58% center;
-  transform: scale(1.035);
-  transform-origin: 58% 48%;
-  animation: login-scene-settle 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.login-human-scene-grade {
-  background: linear-gradient(
-    180deg,
-    rgb(20 14 8 / 0.6),
-    rgb(20 14 8 / 0.13) 32%,
-    rgb(20 14 8 / 0.15) 55%,
-    rgb(20 14 8 / 0.82)
-  );
 }
 .login-brand {
   display: flex;
@@ -121,7 +96,7 @@ html[data-auth-v5] {
   color: #f8f5ef;
   margin: 0;
   font:
-    500 clamp(24px, 2.4vw, 34px)/1.08 "Auth Sora",
+    500 var(--auth-title-size)/1.08 "Auth Sora",
     "Space Grotesk Variable",
     sans-serif;
   letter-spacing: -0.045em;
@@ -617,9 +592,6 @@ html[data-auth-v5] {
   width: 52px;
   height: 52px;
 }
-.login-welcome .login-human-scene-image {
-  animation: login-welcome-scene 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
 .login-welcome .login-link {
   pointer-events: auto;
 }
@@ -668,14 +640,6 @@ html.ros-auth-transition::view-transition-new(root) {
     transform: scale(1);
   }
 }
-@keyframes login-scene-settle {
-  from {
-    transform: scale(1.065);
-  }
-  to {
-    transform: scale(1.035);
-  }
-}
 @keyframes login-auth-out {
   to {
     opacity: 0;
@@ -687,11 +651,6 @@ html.ros-auth-transition::view-transition-new(root) {
   }
   to {
     transform: scaleX(1);
-  }
-}
-@keyframes login-welcome-scene {
-  to {
-    transform: scale(1.025);
   }
 }
 @keyframes login-welcome-away {
@@ -719,9 +678,6 @@ html.ros-auth-transition::view-transition-new(root) {
     padding-left: max(24px, env(safe-area-inset-left));
     padding-right: max(24px, env(safe-area-inset-right));
     padding-top: max(24px, env(safe-area-inset-top));
-  }
-  .login-human-scene-image {
-    object-position: 58% 48%;
   }
   .login-visual-copy {
     max-width: 350px;
@@ -824,7 +780,6 @@ html.ros-auth-transition::view-transition-new(root) {
     grid-template-rows: minmax(0, 1fr);
   }
 }
-html[data-ros-power="lite"] .login-human-scene-image,
 html[data-ros-power="lite"] .login-step,
 html[data-ros-power="lite"] .login-visual-copy {
   animation: none;

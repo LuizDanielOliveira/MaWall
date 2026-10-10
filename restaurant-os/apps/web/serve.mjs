@@ -21,8 +21,10 @@
  */
 
 import { createServer } from "node:http";
+import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
 import {
   brotliCompressSync,
   constants as zlibConstants,
@@ -52,6 +54,7 @@ const CONTENT_TYPES = new Map([
   [".js", "text/javascript; charset=utf-8"],
   [".json", "application/json; charset=utf-8"],
   [".map", "application/json; charset=utf-8"],
+  [".mp4", "video/mp4"],
   [".png", "image/png"],
   [".svg", "image/svg+xml"],
   [".txt", "text/plain; charset=utf-8"],
@@ -135,8 +138,13 @@ export function resolveRequestPath(pathname, distribution = DIST) {
 /** Arquivo com hash no nome pode ser imutável; o HTML de entrada nunca. */
 export function cacheControlFor(extension, pathname) {
   if (extension === ".html") return "no-store";
-  if (["/sw.js", "/registerSW.js", "/push-sw.js", "/theme-boot.js"].includes(pathname)
-    || extension === ".webmanifest") return "no-cache";
+  if (
+    ["/sw.js", "/registerSW.js", "/push-sw.js", "/theme-boot.js"].includes(
+      pathname,
+    ) ||
+    extension === ".webmanifest"
+  )
+    return "no-cache";
   // O carimbo de release (emitido pelo vite.config.ts a cada build) NAO tem
   // hash no nome: cacheado como imutavel, ele responderia o commit antigo para
   // sempre. Mesma politica declarada no Caddyfile, que e quem serve em producao.
@@ -217,6 +225,78 @@ function encodeBody(raw, extension, acceptEncoding = "") {
   return { body: raw, encoding: null };
 }
 
+/**
+ * Single byte ranges suffice for MP4 playback. RFC 9110 section 14.2 permits
+ * ignoring unsupported units, malformed syntax and multipart ranges: return
+ * null for a full 200, false for a valid but unsatisfiable interval.
+ */
+function singleByteRange(header, size) {
+  if (typeof header !== "string") return null;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
+  if (!match || (!match[1] && !match[2])) return null;
+  const length = BigInt(size);
+  if (length === 0n) return false;
+  let start;
+  let end;
+  if (!match[1]) {
+    const suffix = BigInt(match[2]);
+    if (suffix === 0n) return false;
+    start = suffix >= length ? 0n : length - suffix;
+    end = length - 1n;
+  } else {
+    start = BigInt(match[1]);
+    end = match[2] ? BigInt(match[2]) : length - 1n;
+    if (start >= length || end < start) return false;
+    if (end >= length) end = length - 1n;
+  }
+  return { start: Number(start), end: Number(end) };
+}
+
+async function respondMp4(request, response, file, metadata, pathname) {
+  // No validators are emitted by this server, so an If-Range condition cannot
+  // match: serve the complete representation (RFC 9110 section 13.1.5).
+  // Range is defined for GET and must be ignored for HEAD (section 14.2).
+  const range =
+    request.method === "GET" && request.headers["if-range"] === undefined
+      ? singleByteRange(request.headers.range, metadata.size)
+      : null;
+  const headers = {
+    ...SECURITY_HEADERS,
+    "Cache-Control": cacheControlFor(".mp4", pathname),
+    "Content-Type": CONTENT_TYPES.get(".mp4"),
+    "Accept-Ranges": "bytes",
+    Vary: "Accept-Encoding",
+  };
+  if (range === false) {
+    response
+      .writeHead(416, {
+        ...headers,
+        "Cache-Control": "no-store",
+        "Content-Range": `bytes */${metadata.size}`,
+        "Content-Length": 0,
+      })
+      .end();
+    return;
+  }
+  response.writeHead(range ? 206 : 200, {
+    ...headers,
+    "Content-Length": range ? range.end - range.start + 1 : metadata.size,
+    ...(range
+      ? {
+          "Content-Range": `bytes ${range.start}-${range.end}/${metadata.size}`,
+        }
+      : {}),
+  });
+  if (request.method === "HEAD") {
+    // Metadata only: neither readFile nor a file stream is opened for HEAD.
+    response.end();
+    return;
+  }
+  // Bound the read to the requested interval and honor response backpressure.
+  // pipeline also closes the file stream when the browser aborts a transfer.
+  await pipeline(createReadStream(file, range || undefined), response);
+}
+
 export function createSpaServer(distribution = DIST) {
   return createServer(async (request, response) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -251,9 +331,12 @@ export function createSpaServer(distribution = DIST) {
 
     // Alias sem redirect: sondas antigas continuam em /version.json e as novas
     // podem usar /version, recebendo os mesmos bytes do mesmo artefato.
-    const servedPathname = pathname === "/api/app-recovery"
-      ? "/index.html"
-      : pathname === VERSION_ALIAS_PATH ? VERSION_MANIFEST_PATH : pathname;
+    const servedPathname =
+      pathname === "/api/app-recovery"
+        ? "/index.html"
+        : pathname === VERSION_ALIAS_PATH
+          ? VERSION_MANIFEST_PATH
+          : pathname;
     const requested = resolveRequestPath(servedPathname, distribution);
     if (!requested) {
       response.writeHead(400, SECURITY_HEADERS).end();
@@ -282,6 +365,10 @@ export function createSpaServer(distribution = DIST) {
       }
 
       const extension = extname(file).toLowerCase();
+      if (extension === ".mp4") {
+        await respondMp4(request, response, file, metadata, pathname);
+        return;
+      }
       const raw = await readFile(file);
       const { body, encoding } = encodeBody(
         raw,
@@ -301,6 +388,12 @@ export function createSpaServer(distribution = DIST) {
       if (request.method === "HEAD") response.end();
       else response.end(body);
     } catch {
+      // A failed/aborted stream may already have sent headers or been closed.
+      // Do not send a second response or turn a disconnect into an exception.
+      if (response.headersSent || response.destroyed) {
+        if (!response.destroyed) response.destroy();
+        return;
+      }
       // Nunca serializa caminho nem stack para o cliente.
       response
         .writeHead(500, {
