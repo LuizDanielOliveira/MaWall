@@ -194,12 +194,16 @@ depois de publicar o candidato reprova a fase 4.
        | jq '{commit, migrationHead, schemaFingerprint}'
      ```
 
-     Esperado: `commit` `d706326356b77591fa6f98be336cec7a7c2583ff`,
-     `migrationHead` `20261003120000_loja_r4_agendamento_desligado`,
-     `schemaFingerprint` `sha256:11f3e297e19b2f3b`. Isto é a identidade do
-     build, não o banco.
+     Esperado: os valores de `PRODUCAO` em `scripts/sessao-local-go.mjs`. Na
+     leitura de 10/10/2026: `commit`
+     `51edf937fc3ef7bb50b05825ec472b9d32baf768`, `migrationHead`
+     `20261010120000_ia_acoes_confirmadas_no_chat`, `schemaFingerprint`
+     `sha256:798d1f8f9c824760`
+     (`docs/releases/evidence/producao-identidade-ledger-2026-10-10.md`). Até
+     essa leitura este runbook supunha `d7063263`, de 04/10. Isto é a
+     identidade do build, não o banco.
 
-   - **`CHECK-PROD-LEDGER-296`** — o que o banco de produção aplicou. Abra uma
+   - **`CHECK-PROD-LEDGER`** — o que o banco de produção aplicou. Abra uma
      sessão somente leitura (`railway connect Postgres`, que não imprime a URL)
      e rode:
 
@@ -207,14 +211,23 @@ depois de publicar o candidato reprova a fase 4.
      SELECT count(*) AS aplicadas, max(migration_name) AS head
        FROM "_prisma_migrations"
       WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
-     SELECT count(*) AS pendentes_ou_revertidas
-       FROM "_prisma_migrations"
-      WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL;
+     SELECT count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL)
+              AS falhadas_sem_resolucao,
+            count(DISTINCT migration_name)
+              - count(DISTINCT migration_name)
+                  FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)
+              AS nomes_sem_aplicacao,
+            count(*) FILTER (WHERE rolled_back_at IS NOT NULL) AS revertidas_historico
+       FROM "_prisma_migrations";
      ```
 
-     Esperado: `296` e `20261003120000_loja_r4_agendamento_desligado`; `0`
-     pendentes ou revertidas. Qualquer outro número: PARE — a base e o alvo
-     de rollback não descrevem a produção.
+     Esperado, na leitura de 10/10/2026: `298` e
+     `20261010120000_ia_acoes_confirmadas_no_chat`; `0` falhadas sem
+     resolução e `0` nomes sem aplicação. Qualquer outro número: PARE — a
+     base e o alvo de rollback não descrevem a produção. As linhas revertidas
+     são histórico e não reprovam: a produção tem duas, de julho e agosto de
+     2026, reaplicadas com sucesso (a primeira versão desta checagem as
+     contava como pendência e nunca passaria).
 
 2. Decida o volume desanexado (subseção abaixo) antes de capturar.
 3. Capture, no diretório `restaurant-os`, com o SHA que a produção serve:

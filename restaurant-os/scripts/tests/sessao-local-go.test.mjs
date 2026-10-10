@@ -45,18 +45,32 @@ test("identidade da API: so passa no SHA, head e fingerprint da producao", () =>
   assert.deepEqual(validarIdentidadeApi(null), ["RESPOSTA_INVALIDA"]);
 });
 
-test("ledger de migrations: 296 aplicadas, head certo e zero pendentes", () => {
+test("ledger de migrations: todas aplicadas, head certo, nada falhado nem sem aplicacao", () => {
   const certo = {
-    aplicadas: "296",
+    aplicadas: String(PRODUCAO.migrationCount),
     head: PRODUCAO.migrationHead,
     pendentes: "0",
+    semAplicacao: "0",
+    // Lido em producao em 10/10/2026: duas tentativas de julho e agosto,
+    // revertidas e reaplicadas. Historico nao e pendencia.
+    revertidasHistoricas: "2",
   };
   assert.deepEqual(validarLedgerMigrations(certo), []);
   assert.equal(
-    validarLedgerMigrations({ ...certo, aplicadas: "295" }).length,
+    validarLedgerMigrations({
+      ...certo,
+      aplicadas: String(PRODUCAO.migrationCount - 1),
+    }).length,
     1,
   );
   assert.equal(validarLedgerMigrations({ ...certo, pendentes: "1" }).length, 1);
+  assert.equal(
+    validarLedgerMigrations({ ...certo, semAplicacao: "1" }).length,
+    1,
+  );
+  // Leitura incompleta nao passa calada.
+  const { semAplicacao: _fora, ...incompleta } = certo;
+  assert.equal(validarLedgerMigrations(incompleta).length, 1);
   assert.equal(
     validarLedgerMigrations({
       ...certo,

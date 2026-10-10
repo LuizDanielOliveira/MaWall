@@ -50,12 +50,18 @@ const REPO = resolve(ROOT, "..");
 const ARTIFACTS = join(ROOT, "artifacts", "sessao-local");
 const STATE_FILE = join(ARTIFACTS, "estado.json");
 
-/** O que a producao serve desde 04/10/2026 e o que o candidato espera dela. */
+/**
+ * O que a producao serve, LIDO em 10/10/2026 18:04 UTC (as duas checagens
+ * abaixo; recibo em docs/releases/evidence/producao-identidade-ledger-2026-10-10.md).
+ * Ate essa leitura o roteiro supunha d7063263 / 296, de 04/10; a main publicou
+ * as duas migrations da Sinapse (#423 e #425) no meio do caminho. Estes
+ * valores acompanham a producao: se ela mudar de novo, mudam aqui, com recibo.
+ */
 export const PRODUCAO = Object.freeze({
-  sha: "d706326356b77591fa6f98be336cec7a7c2583ff",
-  migrationHead: "20261003120000_loja_r4_agendamento_desligado",
-  migrationCount: 296,
-  schemaFingerprint: "sha256:11f3e297e19b2f3b",
+  sha: "51edf937fc3ef7bb50b05825ec472b9d32baf768",
+  migrationHead: "20261010120000_ia_acoes_confirmadas_no_chat",
+  migrationCount: 298,
+  schemaFingerprint: "sha256:798d1f8f9c824760",
   apiOrigin: "https://intelligent-charm-production-277c.up.railway.app",
   pixRealPaymentId: "180817615060",
 });
@@ -89,9 +95,15 @@ export function validarIdentidadeApi(body, esperado = PRODUCAO) {
   return problemas;
 }
 
-/** CHECK-PROD-LEDGER-296: as duas contagens do `_prisma_migrations`. */
+/**
+ * CHECK-PROD-LEDGER: o `_prisma_migrations` da producao. `pendentes` conta so
+ * a linha que falhou e NAO foi resolvida (e ela que trava o `migrate deploy`);
+ * `semAplicacao`, o nome que nao tem nenhuma aplicacao bem-sucedida. Linha
+ * revertida e depois reaplicada e historico: a producao tem duas, de julho e
+ * agosto de 2026, e a primeira versao desta checagem as contava como pendencia.
+ */
 export function validarLedgerMigrations(
-  { aplicadas, head, pendentes },
+  { aplicadas, head, pendentes, semAplicacao },
   esperado = PRODUCAO,
 ) {
   const problemas = [];
@@ -102,7 +114,12 @@ export function validarLedgerMigrations(
     problemas.push(`head ${head} != ${esperado.migrationHead}`);
   }
   if (Number(pendentes) !== 0) {
-    problemas.push(`pendentes ou revertidas ${pendentes} != 0`);
+    problemas.push(`falhadas sem resolucao ${pendentes} != 0`);
+  }
+  if (Number(semAplicacao) !== 0) {
+    problemas.push(
+      `migrations sem aplicacao bem-sucedida ${semAplicacao} != 0`,
+    );
   }
   return problemas;
 }
@@ -533,7 +550,7 @@ const ETAPAS = [
     id: "producao-identidade",
     fase: "B",
     titulo:
-      "CHECK-PROD-API-IDENTITY: a API serve d7063263, head 296, fingerprint certo",
+      "CHECK-PROD-API-IDENTITY: a API serve o SHA, o head e o fingerprint de PRODUCAO",
     async rodar(pasta) {
       exigirAmbiente(["METRICS_TOKEN"]);
       const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
@@ -564,12 +581,14 @@ const ETAPAS = [
     id: "producao-migrations",
     fase: "B",
     titulo:
-      "CHECK-PROD-LEDGER-296: o banco de producao aplicou as 296 migrations",
+      "CHECK-PROD-LEDGER: o banco de producao aplicou todas as migrations de PRODUCAO",
     async rodar(pasta, log) {
       const sqlAplicadas =
         "SELECT count(*) || '|' || max(migration_name) FROM \"_prisma_migrations\" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;";
+      // falhadas sem resolucao | nomes sem aplicacao | revertidas (historico)
       const sqlPendentes =
-        'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL;';
+        "SELECT count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL) || '|' || (count(DISTINCT migration_name) - count(DISTINCT migration_name) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)) || '|' || count(*) FILTER (WHERE rolled_back_at IS NOT NULL) FROM \"_prisma_migrations\";";
+      const separar = (texto) => texto.split("|").map((parte) => parte.trim());
       let leitura;
       if (process.env.PROD_DATABASE_URL) {
         // A URL vai so pelo ambiente do processo filho: `executar` grava a
@@ -590,11 +609,16 @@ const ETAPAS = [
         if (a.status !== 0 || p.status !== 0) {
           return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
         }
-        const [aplicadas, head] = a.stdout.trim().split("|");
+        const [aplicadas, head] = separar(a.stdout);
+        const [pendentes, semAplicacao, revertidasHistoricas] = separar(
+          p.stdout,
+        );
         leitura = {
           aplicadas,
           head,
-          pendentes: p.stdout.trim(),
+          pendentes,
+          semAplicacao,
+          revertidasHistoricas,
           via: temPsqlLocal
             ? "psql read-only"
             : `psql read-only (imagem ${IMAGEM_PSQL})`,
@@ -604,17 +628,18 @@ const ETAPAS = [
           "\nSem PROD_DATABASE_URL: abra `railway connect Postgres` em outro terminal e rode:\n",
         );
         console.log(`  ${sqlAplicadas}\n  ${sqlPendentes}\n`);
-        const linha = await perguntar(
-          "Cole a saida da 1a consulta (ex.: 296|2026...): ",
+        const [aplicadas, head] = separar(
+          await perguntar("Cole a saida da 1a consulta (ex.: 298|2026...): "),
         );
-        const pendentes = await perguntar(
-          "Cole a saida da 2a consulta (ex.: 0): ",
+        const [pendentes, semAplicacao, revertidasHistoricas] = separar(
+          await perguntar("Cole a saida da 2a consulta (ex.: 0|0|2): "),
         );
-        const [aplicadas, head] = linha.split("|").map((parte) => parte.trim());
         leitura = {
           aplicadas,
           head,
           pendentes,
+          semAplicacao,
+          revertidasHistoricas,
           via: "railway connect (digitado)",
         };
       }
@@ -631,7 +656,7 @@ const ETAPAS = [
               "PARE: a base e o alvo de rollback nao descrevem a producao",
             ]
           : [
-              `${leitura.aplicadas} aplicadas, head ${leitura.head}, 0 pendentes`,
+              `${leitura.aplicadas} aplicadas, head ${leitura.head}, 0 falhadas, 0 sem aplicacao (${leitura.revertidasHistoricas} revertida(s) no historico)`,
             ],
       };
     },
