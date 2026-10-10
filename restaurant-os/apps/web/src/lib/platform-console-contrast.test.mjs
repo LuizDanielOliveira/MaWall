@@ -29,7 +29,16 @@ const read = (relative) =>
 const tokens = read("../design-system/v2/tokens.css");
 const platformV2 = read("../features/platform/platform-v2.css");
 const platformCss = read("../pages/platform-accounts.css");
-const mustChangeCss = read("../auth/must-change-password.css");
+/*
+ * A TROCA OBRIGATORIA DE SENHA VESTE O LOGIN V5 (7f3fc8c4). A folha antiga
+ * (`auth/must-change-password.css`) deixou de ser importada quando o
+ * `MustChangePasswordGate` passou a montar dentro de `AuthLayout`, e foi
+ * apagada: medir uma folha que o app nao carrega e o verde mentiroso que
+ * `dead-stylesheet-contract.test.mjs` existe para impedir. Os dois casos que
+ * moravam nela (o prazo e o corpo) agora medem o que a tela pinta de verdade.
+ */
+const mustChangeGate = read("../auth/MustChangePasswordGate.tsx");
+const loginCss = read("../login.css");
 
 const darkAt = tokens.indexOf('[data-theme="dark"]');
 assert.ok(darkAt > -1, "tokens.css precisa do bloco do tema escuro");
@@ -230,25 +239,6 @@ const CASES = [
     background: "--ros-surface-raised",
   },
   {
-    label: "prazo da credencial provisoria (.ros-must-change-deadline)",
-    token: appliedToken(
-      mustChangeCss,
-      /\.ros-must-change-deadline \{[^}]*color: var\((--[\w-]+)\);/,
-      "ros-must-change-deadline",
-    ),
-    background: "--ros-warning-soft",
-    over: "--ros-surface-raised",
-  },
-  {
-    label: "corpo da tela de troca pendente (.ros-must-change-card p)",
-    token: appliedToken(
-      mustChangeCss,
-      /\.ros-must-change-card p \{[^}]*color: var\((--[\w-]+)\);/,
-      "ros-must-change-card p",
-    ),
-    background: "--ros-surface-raised",
-  },
-  {
     label: "automacao desligada na fila (.pc-queue-manual)",
     token: appliedToken(
       platformV2,
@@ -271,6 +261,72 @@ for (const { label, token, background, over } of CASES) {
     }
   });
 }
+
+/**
+ * O PRAZO E O CORPO DA TROCA OBRIGATORIA, NA TELA QUE EXISTE.
+ *
+ * A paleta do Login V5 e isolada (`.login-shell` declara as proprias cores e
+ * `color-scheme: light`; nenhuma regra de login.css depende de `data-theme`),
+ * entao os dois temas pintam o mesmo par — e por isso a prova de que nenhum
+ * `[data-theme]` entra na folha faz parte da medicao.
+ */
+test("AA nos dois temas: prazo e corpo da troca obrigatoria de senha (Login V5)", () => {
+  assert.match(
+    mustChangeGate,
+    /<AuthLayout[\s\S]*?<header className="login-heading">[\s\S]*?<p>\s*\{t\(\s*recovery\.sent \? "auth\.mustChange\.sent" : "auth\.mustChange\.body"/,
+    "o corpo da troca obrigatoria saiu de `.login-heading p`",
+  );
+  assert.match(
+    mustChangeGate,
+    /<p className="login-message is-info">\s*\{t\("auth\.mustChange\.deadline"\)\}/,
+    "o prazo da credencial provisoria saiu de `.login-message.is-info`",
+  );
+  assert.doesNotMatch(
+    loginCss,
+    /data-theme/,
+    "login.css passou a depender do tema",
+  );
+
+  const shell = /\.login-shell \{([^}]*)\}/.exec(loginCss);
+  assert.ok(shell, "a paleta de `.login-shell` sumiu");
+  const authVar = (name) => {
+    const match = new RegExp(`${name}:\\s*(#[0-9a-f]{6});`, "i").exec(shell[1]);
+    assert.ok(match, `${name} nao e mais uma cor fixa em .login-shell`);
+    return match[1];
+  };
+  const ratio = (foreground, background) => {
+    const fg = luminance(parseColor(foreground));
+    const bg = luminance(parseColor(background));
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  };
+
+  // Corpo: `.login-heading p` sobre o painel `.login-access`.
+  assert.match(
+    loginCss,
+    /\.login-heading p,[^{]*\{[^}]*color: var\(--auth-muted\);/,
+  );
+  assert.match(
+    loginCss,
+    /\.login-access \{[^}]*background: var\(--auth-paper\);/,
+  );
+  const corpo = ratio(authVar("--auth-muted"), authVar("--auth-paper"));
+  assert.ok(
+    corpo >= 4.5,
+    `corpo da troca obrigatoria em ${corpo.toFixed(2)}:1, abaixo do piso AA`,
+  );
+
+  // Prazo: `.login-message.is-info`, com o proprio fundo.
+  const info =
+    /\.login-message\.is-info \{\s*color: (#[0-9a-f]{6});\s*background: (#[0-9a-f]{6});/i.exec(
+      loginCss,
+    );
+  assert.ok(info, "a regra `.login-message.is-info` mudou de forma");
+  const prazo = ratio(info[1], info[2]);
+  assert.ok(
+    prazo >= 4.5,
+    `prazo da credencial provisoria em ${prazo.toFixed(2)}:1, abaixo do piso AA`,
+  );
+});
 
 /**
  * A PROVA DE QUE A MEDICAO MEDE.
