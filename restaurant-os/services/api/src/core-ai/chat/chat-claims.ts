@@ -51,7 +51,8 @@ const figureSchema = {
     ref: { type: 'string', description: 'Ref do objeto que contem o valor.' },
     path: {
       type: 'string',
-      description: 'JSON Pointer do valor dentro desse objeto, ex.: /quantity.',
+      description:
+        'JSON Pointer do valor dentro desse objeto, ex.: /quantity. Se o numero so existe dentro de um texto (ex.: /summary "0 em preparo"), aponte para esse texto.',
     },
     value: {
       type: 'number',
@@ -91,7 +92,12 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
           type: 'object',
           properties: {
             text: { type: 'string' },
-            refs: { type: 'array', items: { type: 'string' } },
+            refs: {
+              type: 'array',
+              items: { type: 'string' },
+              description:
+                'Refs que sustentam o texto. Vazio (com figures e entities vazios) so para frase de conversa sem numero e sem nome vindo dos dados.',
+            },
             figures: { type: 'array', items: figureSchema },
             entities: {
               type: 'array',
@@ -100,7 +106,11 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
                 properties: {
                   ref: { type: 'string' },
                   path: { type: 'string' },
-                  label: { type: 'string' },
+                  label: {
+                    type: 'string',
+                    description:
+                      'O nome exatamente como no dado; pode ser um trecho de um texto (ex.: "Mesa 12" dentro de /summary).',
+                  },
                 },
                 required: ['ref', 'path', 'label'],
                 additionalProperties: false,
@@ -184,6 +194,13 @@ function validateClaim(
   evidenceByRef: ReadonlyMap<string, unknown>,
 ): boolean {
   if (INLINE_REF_PATTERN.test(claim.text)) return false;
+  if (
+    claim.refs.length === 0 &&
+    claim.figures.length === 0 &&
+    claim.entities.length === 0
+  ) {
+    return isGroundingFreeProse(claim.text, evidenceByRef);
+  }
   const refs = unique(claim.refs);
   if (
     refs.length !== claim.refs.length ||
@@ -217,12 +234,7 @@ function validateClaim(
       evidenceByRef.get(figure.ref),
       figure.path,
     );
-    if (
-      typeof resolved !== 'number' ||
-      !Number.isFinite(resolved) ||
-      !Object.is(resolved, figure.value) ||
-      !displayMatchesFigure(figure)
-    ) {
+    if (!figureIsGrounded(resolved, figure) || !displayMatchesFigure(figure)) {
       return false;
     }
   }
@@ -239,7 +251,7 @@ function validateClaim(
       evidenceByRef.get(entity.ref),
       entity.path,
     );
-    if (typeof resolved !== 'string' || resolved !== entity.label) return false;
+    if (!entityIsGrounded(resolved, entity)) return false;
     const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
     if (declaredEntities.has(identity)) return false;
     declaredEntities.add(identity);
@@ -259,6 +271,57 @@ function validateClaim(
             entity.path === scalar.path &&
             entity.label === scalar.value,
         )
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Boa parte da evidencia operacional chega em texto corrido ("Risco NORMAL:
+ * 0 em preparo, 2 atrasados"), sem campo numerico proprio. Exigir sempre um
+ * numero isolado tornava impossivel citar a situacao do salao: toda claim
+ * sobre ela era recusada. O numero pode apontar para o texto, desde que
+ * apareca LA como figura, exatamente com o display declarado.
+ */
+function figureIsGrounded(resolved: unknown, figure: ChatClaimFigure): boolean {
+  if (typeof resolved === 'number') {
+    return Number.isFinite(resolved) && Object.is(resolved, figure.value);
+  }
+  return (
+    typeof resolved === 'string' &&
+    extractFigureTokens(resolved).includes(normalizeDisplay(figure.display))
+  );
+}
+
+/** O nome e o valor inteiro do campo, ou um trecho dele com cara de nome. */
+function entityIsGrounded(resolved: unknown, entity: ChatClaimEntity): boolean {
+  if (typeof resolved !== 'string') return false;
+  if (resolved === entity.label) return true;
+  return (
+    isEntityCandidate(entity.path, entity.label) &&
+    containsExactText(resolved, entity.label)
+  );
+}
+
+/**
+ * Frase de conversa (saudacao, oferta de ajuda, sugestao geral) nao tem o que
+ * citar. Ela passa sem refs so se nao carregar NADA que pareca fato dos
+ * dados: nenhum numero e nenhum nome que exista na evidencia consultada.
+ * Fato sem lastro continua exigindo ref, figure ou entity.
+ */
+function isGroundingFreeProse(
+  text: string,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+): boolean {
+  if (!text.trim() || extractFigureTokens(text).length > 0) return false;
+  for (const payload of evidenceByRef.values()) {
+    for (const scalar of stringScalars(payload)) {
+      if (
+        isEntityCandidate(scalar.path, scalar.value) &&
+        containsExactText(text, scalar.value)
       ) {
         return false;
       }

@@ -61,6 +61,10 @@ function makeService(options: {
   providerEnabled: boolean;
   responses?: AiProviderResponse[];
   pendingActions?: ToolRecommendation[];
+  situation?: {
+    riskLevel: string;
+    evidence: Array<{ ref: string; kind: string; summary: string }>;
+  };
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -82,16 +86,18 @@ function makeService(options: {
     },
   };
   const evidence = {
-    gather: jest.fn().mockResolvedValue({
-      riskLevel: 'high',
-      evidence: [
-        {
-          ref: 'salon:branch-1',
-          kind: 'salon',
-          summary: '2 mesas abertas há 40 minutos',
-        },
-      ],
-    }),
+    gather: jest.fn().mockResolvedValue(
+      options.situation ?? {
+        riskLevel: 'high',
+        evidence: [
+          {
+            ref: 'salon:branch-1',
+            kind: 'salon',
+            summary: '2 mesas abertas há 40 minutos',
+          },
+        ],
+      },
+    ),
   };
   const actions = {
     peekPending: jest.fn().mockResolvedValue(options.pendingActions ?? []),
@@ -237,5 +243,148 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     // Modelo que pede ferramenta alem do teto nao roda a terceira rodada:
     // vira resposta deterministica com motivo, nunca um laco.
     expect(reply.source).toBe('deterministic');
+  });
+});
+
+/**
+ * A cadeia inteira com respostas no formato que o Claude devolve em producao:
+ * refs com alias `source:N`, numeros que so existem dentro do `summary` da
+ * situacao e frase de conversa sem refs. Antes deste teste, "Olá" virava
+ * "Não há evidência suficiente" e "como está meu restaurante?" so trazia a
+ * linha de incerteza, porque o validador recusava todas as claims.
+ */
+describe('AssistantChatService com o Claude (cadeia completa)', () => {
+  const claude = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const structured = (claims: unknown[]) => {
+    const text = JSON.stringify({ claims, uncertaintyReasons: [] });
+    return claude(
+      [{ type: 'message', role: 'assistant', content: text }],
+      text,
+    );
+  };
+  const noSummary = (ref: string, value: number, kind = 'count') => ({
+    ref,
+    path: '/summary',
+    value,
+    display: String(value),
+    kind,
+    unit: kind === 'duration' ? 'min' : null,
+  });
+
+  it('responde a saudacao direto, em uma rodada e sem ferramentas', async () => {
+    const saudacao =
+      'Olá! Posso analisar o salão, a cozinha, o cardápio, as vendas e o estoque.';
+    const h = makeService({
+      providerEnabled: true,
+      responses: [
+        structured([{ text: saudacao, refs: [], figures: [], entities: [] }]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('Olá'))) as {
+      answer: string;
+      source: string;
+      toolsUsed: string[];
+    };
+
+    expect(h.providerRun).toHaveBeenCalledTimes(1);
+    expect(reply.source).toBe('llm');
+    expect(reply.answer).toBe(saudacao);
+    expect(reply.toolsUsed).toEqual([]);
+  });
+
+  it('responde a situacao com os numeros do summary e as refs restauradas', async () => {
+    // Onze evidencias: a ultima recebe o alias `source:11`, que a troca
+    // antiga corrompia ao restaurar `source:1` primeiro.
+    const mesas = Array.from({ length: 10 }, (_, index) => ({
+      ref: `table:t${index + 1}`,
+      kind: 'table_waiting',
+      summary: `Mesa ${index + 1} chamando atendimento há 9 min`,
+    }));
+    const h = makeService({
+      providerEnabled: true,
+      situation: {
+        riskLevel: 'NORMAL',
+        evidence: [
+          {
+            ref: 'load:branch-1',
+            kind: 'kitchen_load',
+            summary:
+              'Risco NORMAL: 0 em preparo, 2 atrasados, 0 prazos estourados',
+          },
+          ...mesas,
+        ],
+      },
+      responses: [
+        claude([
+          {
+            type: 'tool_call',
+            callId: 'toolu_1',
+            name: 'get_current_situation',
+            arguments: {},
+          },
+        ]),
+        structured([
+          {
+            text: 'A cozinha tem 0 itens em preparo e 2 atrasados.',
+            refs: ['source:1'],
+            figures: [noSummary('source:1', 0), noSummary('source:1', 2)],
+            entities: [],
+          },
+          {
+            text: 'A Mesa 10 chama atendimento há 9 min.',
+            refs: ['source:11'],
+            figures: [
+              noSummary('source:11', 10, 'number'),
+              noSummary('source:11', 9, 'duration'),
+            ],
+            entities: [
+              { ref: 'source:11', path: '/summary', label: 'Mesa 10' },
+            ],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(
+      askInput('como está meu restaurante?'),
+    )) as {
+      answer: string;
+      source: string;
+      sources: Array<{ ref: string }>;
+      claims: unknown[];
+    };
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    expect(toolResult).toBeDefined();
+    expect(JSON.stringify(toolResult)).toContain('source:11');
+    expect(JSON.stringify(toolResult)).not.toContain('table:t10');
+
+    expect(reply.source).toBe('llm');
+    expect(reply.claims).toHaveLength(2);
+    expect(reply.answer).toContain(
+      'A cozinha tem 0 itens em preparo e 2 atrasados.',
+    );
+    expect(reply.answer).toContain('A Mesa 10 chama atendimento há 9 min.');
+    expect(reply.answer).toContain('table:t10');
+    expect(reply.answer).not.toContain('Não há evidência suficiente');
+    expect(reply.sources.map((entry) => entry.ref).sort()).toEqual([
+      'load:branch-1',
+      'table:t10',
+    ]);
   });
 });

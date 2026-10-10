@@ -302,10 +302,15 @@ function aliasToolRefsForProvider(
   };
   collect(value);
 
+  // A ref mais longa primeiro: `sales:branch-10` nao pode virar o alias de
+  // `sales:branch-1` seguido de "0".
+  const longestFirst = [...aliasByOriginal].sort(
+    ([a], [b]) => b.length - a.length,
+  );
   const replace = (item: unknown): unknown => {
     if (typeof item === 'string') {
       let result = item;
-      for (const [original, alias] of aliasByOriginal) {
+      for (const [original, alias] of longestFirst) {
         result = result.split(original).join(alias);
       }
       return result;
@@ -325,15 +330,19 @@ function aliasToolRefsForProvider(
   return replace(value);
 }
 
+/**
+ * Troca cada alias inteiro de uma vez. Substituir `source:1` por texto
+ * corrompia `source:10` em diante (virava a ref 1 seguida de "0"), e toda
+ * claim do cardapio, que passa de dez refs, era recusada como ref inexistente.
+ */
 function restoreChatRefs(
   value: string,
   originalByAlias: ReadonlyMap<string, string>,
 ): string {
-  let restored = value;
-  for (const [alias, original] of originalByAlias) {
-    restored = restored.split(alias).join(original);
-  }
-  return restored;
+  return value.replace(
+    /\bsource:\d+\b/g,
+    (alias) => originalByAlias.get(alias) ?? alias,
+  );
 }
 
 /** Top-N deterministic bound before tool JSON enters provider context. */

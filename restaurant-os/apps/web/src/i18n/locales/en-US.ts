@@ -148,6 +148,7 @@ const enUS: TranslationResource = {
     section: "Area",
     retry: "Try again",
     close: "Close",
+    cancel: "Cancel",
   },
   /** Per-section 403 screen (SectionAccessDenied). One message per reason. */
   sectionAccess: {

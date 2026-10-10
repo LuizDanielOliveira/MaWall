@@ -238,6 +238,142 @@ describe('structured chat claim validator', () => {
     }
   });
 
+  describe('evidencia em texto corrido e frase de conversa', () => {
+    // O formato real de `get_current_situation`: o numero so existe dentro do
+    // summary. Antes, toda claim sobre a situacao do salao era recusada.
+    const situation = new Map<string, unknown>([
+      [
+        'load:branch-1',
+        {
+          ref: 'load:branch-1',
+          kind: 'kitchen_load',
+          summary:
+            'Risco NORMAL: 0 em preparo, 2 atrasados, 0 prazos estourados',
+        },
+      ],
+      [
+        'table:t12',
+        {
+          ref: 'table:t12',
+          kind: 'table_waiting',
+          summary: 'Mesa 12 chamando atendimento há 9 min',
+        },
+      ],
+      ...evidence,
+    ]);
+    const fromSummary = (
+      ref: string,
+      value: number,
+      display = String(value),
+    ): ChatClaimFigure => ({
+      ref,
+      path: '/summary',
+      value,
+      display,
+      kind: 'count',
+      unit: null,
+    });
+
+    it('aceita numero declarado dentro do texto da evidencia citada', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A cozinha tem 0 itens em preparo e 2 atrasados.',
+            refs: ['load:branch-1'],
+            figures: [
+              fromSummary('load:branch-1', 0),
+              fromSummary('load:branch-1', 2),
+            ],
+            entities: [],
+          },
+        ]),
+        situation,
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.answer).toContain('(load:branch-1)');
+    });
+
+    it('recusa numero que nao aparece no texto citado', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A cozinha tem 5 atrasados.',
+            refs: ['load:branch-1'],
+            figures: [fromSummary('load:branch-1', 5)],
+            entities: [],
+          },
+        ]),
+        situation,
+      );
+      expect(result.claims).toEqual([]);
+    });
+
+    it('aceita um nome que e trecho do texto citado, e so se estiver la', () => {
+      const mesa = {
+        text: 'A Mesa 12 chama atendimento há 9 min.',
+        refs: ['table:t12'],
+        figures: [
+          { ...fromSummary('table:t12', 12), kind: 'number' as const },
+          {
+            ...fromSummary('table:t12', 9),
+            kind: 'duration' as const,
+            unit: 'min',
+          },
+        ],
+        entities: [{ ref: 'table:t12', path: '/summary', label: 'Mesa 12' }],
+      };
+      expect(
+        validateStructuredChatAnswer(answer([mesa]), situation).claims,
+      ).toHaveLength(1);
+      expect(
+        validateStructuredChatAnswer(
+          answer([
+            {
+              ...mesa,
+              text: 'A Mesa 13 chama atendimento há 9 min.',
+              entities: [
+                { ref: 'table:t12', path: '/summary', label: 'Mesa 13' },
+              ],
+            },
+          ]),
+          situation,
+        ).claims,
+      ).toEqual([]);
+    });
+
+    it('aceita frase de conversa sem refs, sem numero e sem nome dos dados', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'Olá! Posso analisar o salão, o cardápio, as vendas e o estoque.',
+            refs: [],
+            figures: [],
+            entities: [],
+          },
+        ]),
+        situation,
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.answer).toBe(
+        'Olá! Posso analisar o salão, o cardápio, as vendas e o estoque.',
+      );
+    });
+
+    it('recusa frase sem refs que traz numero ou nome vindo dos dados', () => {
+      for (const text of [
+        'Hoje saíram 40 pratos.',
+        'A Picanha está indo muito bem.',
+      ]) {
+        const result = validateStructuredChatAnswer(
+          answer([{ text, refs: [], figures: [], entities: [] }]),
+          situation,
+        );
+        expect(result.claims).toEqual([]);
+        expect(result.refused).toBe(1);
+      }
+    });
+  });
+
   it('declares a strict provider schema with exact pointer-bound structures', () => {
     expect(CHAT_STRUCTURED_OUTPUT.strict).toBe(true);
     expect(CHAT_STRUCTURED_OUTPUT.schema.additionalProperties).toBe(false);
