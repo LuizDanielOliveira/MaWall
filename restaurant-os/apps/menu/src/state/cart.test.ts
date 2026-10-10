@@ -287,6 +287,25 @@ test('handlers repetem limites mesmo sem atributo disabled ou input numerico', (
   assert.equal(addCartLine(cart, withoutQuantity, 20)[0].quantity, 20);
 });
 
+/*
+ * O TETO DE 20 UNIDADES POR LINHA, NAS TRES PORTAS (auditoria de testes, item
+ * 12, fase 5). O teto mora em dois lugares de proposito — `validQuantity` nos
+ * handlers e o filtro de `sanitizeCartLines` — e por isso afrouxar um so dos
+ * dois nao muda nada (o mutante M4 sozinho e equivalente). O que faltava era
+ * prender o numero: o unico caso de teto acima media 9.999, e um teto de 200
+ * nos dois lugares passava em tudo.
+ */
+test('21 unidades nao entram por nenhuma porta: adicionar, trocar ou restaurar do storage', () => {
+  const valid = linhaComBacon();
+  const { quantity: _quantity, ...withoutQuantity } = valid;
+  assert.deepEqual(addCartLine([], withoutQuantity, 21), []);
+  const cart = [valid];
+  assert.equal(replaceCartLine(cart, 0, withoutQuantity, 21), cart);
+  assert.deepEqual(sanitizeCartLines([{ ...valid, quantity: 21 }]), []);
+  assert.equal(sanitizeCartLines([{ ...valid, quantity: 20 }]).length, 1);
+  assert.equal(replaceCartLine(cart, 0, withoutQuantity, 20)[0].quantity, 20);
+});
+
 test('subtotal e handlers falham fechado no teto monetario publico', () => {
   const expensive: CartLine = {
     productId: 'banquete',

@@ -130,6 +130,7 @@ const ptBR = {
 
   common: {
     back: "Voltar",
+    cancel: "Cancelar",
     moneyInput: {
       empty: "Informe um valor monetário.",
       negative: "O valor não pode ser negativo.",
@@ -1073,6 +1074,7 @@ const ptBR = {
       ignored: "Ignorada",
       aiLearns: "· a IA aprende",
       avgTime: "Tempo médio",
+      avgTicket: "Ticket médio",
       review: "Revisar",
       releasing: "Liberando",
       staleSessions_one: "{{count}} sessão",

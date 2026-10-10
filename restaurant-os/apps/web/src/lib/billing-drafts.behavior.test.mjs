@@ -438,3 +438,62 @@ test("table payment panel keeps a historical PENDING share open and sends its ex
     },
   ]);
 });
+
+/*
+ * O QUINHAO QUITADO NAO VIRA ALVO DE PAGAMENTO (auditoria de testes, item 12,
+ * fase 5). O caso acima prova o lado aberto (PENDING nao quita); faltava o
+ * lado fechado: com dinheiro de verdade cobrindo a parte, o botao dela fica
+ * desabilitado — senao o operador escolhe a parte paga e cobra de novo quem
+ * ja pagou. O mutante W4 (tirar `partPaid` do `disabled`) sobrevivia a suite.
+ */
+test("table payment panel disables a share already settled with real money", async (t) => {
+  const current = bill("table-bill", {
+    paidCents: 5000,
+    status: "PARTIALLY_PAID",
+    splits: [
+      {
+        id: "part-A",
+        name: "Alice",
+        totalCents: 5000,
+        isPaid: true,
+        payments: [{ id: "cash-A", method: "CASH", amountCents: 5000 }],
+      },
+      { id: "part-B", name: "Bob", totalCents: 5000, isPaid: false, payments: [] },
+    ],
+  });
+  const { PaymentPanel } = loadComponent(
+    "components/table-action/PaymentPanel.tsx",
+    {
+      ...stubs,
+      "../../lib/use-operational-flags": {
+        useOperationalFlags: () => ({ allowCourtesy: false }),
+      },
+      "../../app/use-effective-feature-flags": {
+        useEffectiveFeatureFlags: () => ({
+          releaseCapabilitiesKnown: true,
+          releaseCapabilities: { PUBLIC_PIX_ONLINE: false },
+        }),
+      },
+      "../../lib/api": {
+        api: {
+          registerBillPayment: async () => assert.fail("no payment in this case"),
+          confirmBillPaymentIntent: async () => {},
+        },
+      },
+    },
+  );
+  const ui = await mount(PaymentPanel, {
+    token: "fixture",
+    bill: current,
+    canRegister: true,
+    canSplit: true,
+    onBillChange() {},
+    onNotify() {},
+  });
+  t.after(() => ui.unmount());
+  const [paid, open] = ui.element.querySelectorAll(".paypanel-part");
+  assert.equal(paid.classList.contains("is-paid"), true);
+  assert.equal(paid.disabled, true, "a parte quitada nao pode ser escolhida");
+  assert.equal(open.classList.contains("is-paid"), false);
+  assert.equal(open.disabled, false);
+});

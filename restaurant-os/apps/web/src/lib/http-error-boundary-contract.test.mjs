@@ -38,16 +38,6 @@ test("boundary global e lazy-route impedem branco por render ou chunk", async ()
   assert.match(boundary, /diagnostic\?\.fingerprint/);
 });
 
-test("cliente envia Accept em GET e Content-Type somente quando há body", async () => {
-  const api = await read("api.ts");
-  assert.match(api, /Accept: "application\/json"/);
-  assert.match(api, /options\.body === undefined[\s\S]*"Content-Type"/);
-  const headerBlock = api.slice(
-    api.indexOf("const headers: Record<string, string>"),
-    api.indexOf("let data: T"),
-  );
-  assert.doesNotMatch(
-    headerBlock,
-    /Accept: "application\/json",\s*"Content-Type":/,
-  );
-});
+// O par Accept/Content-Type do cliente HTTP saiu daqui na auditoria de testes
+// (item 12, 10/10/2026): agora e provado chamando o `api.ts` real com o fetch
+// trocado, em `provider-refund.behavior.test.mjs`.

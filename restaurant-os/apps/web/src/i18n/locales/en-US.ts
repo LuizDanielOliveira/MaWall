@@ -131,6 +131,7 @@ const enUS: TranslationResource = {
   },
   common: {
     back: "Back",
+    cancel: "Cancel",
     moneyInput: {
       empty: "Enter a monetary amount.",
       negative: "The amount cannot be negative.",
@@ -1028,6 +1029,7 @@ const enUS: TranslationResource = {
       ignored: "Dismissed",
       aiLearns: "· the AI learns",
       avgTime: "Average time",
+      avgTicket: "Average ticket",
       review: "Review",
       releasing: "Releasing",
       staleSessions_one: "{{count}} session",
