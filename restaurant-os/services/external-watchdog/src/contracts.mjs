@@ -47,6 +47,66 @@ const PUBLIC_STATUS_KEYS = Object.freeze([
   "serverNow",
   "staleAfter",
 ]);
+/**
+ * CATALOGO FINANCEIRO VERSIONADO (10/10/2026), espelho do servico de backup
+ * (`services/db-backup/src/financial-fingerprint.mjs`).
+ *
+ * Manifesto SEM `financialCatalogVersion` e v1 (todo backup anterior a
+ * 10/10/2026): dinheiro so por nome (`*Cents` e `payPercentBps`). Com o campo,
+ * so `2` existe: o v2 acrescenta a lista FECHADA abaixo (pontos do clube, nota
+ * publica materializada, regras e preco em pontos, taxas em bps). Qualquer
+ * outro valor — `1` explicito, `3`, `"2"` — e manifesto que este leitor nao
+ * sabe conferir, e reprova como BACKUP_CORRUPT, como reprovaria um campo
+ * desconhecido.
+ *
+ * O Worker e empacotado sozinho pelo wrangler e nao importa o pacote de
+ * backup; por isso a lista e COPIA. O teste
+ * `test/ops-backup-001-r2.test.mjs` compara esta copia com a do servico de
+ * backup e reprova se divergirem — um leitor com lista menor acusaria
+ * "backup corrompido" num backup saudavel.
+ *
+ * ORDEM DE DEPLOY: este Worker vai ANTES do `mawall-backup` (leitores antes de
+ * escritores); a versao anterior recusa o campo novo.
+ */
+export const FINANCIAL_EQUIVALENT_COLUMNS = Object.freeze({
+  BranchSettings: Object.freeze(["publicRatingSum", "publicRatingCount"]),
+  ChannelOrderLink: Object.freeze([
+    "commissionBpsApplied",
+    "paymentFeeBpsApplied",
+  ]),
+  Coupon: Object.freeze(["percentOff"]),
+  LoyaltyLedgerEntry: Object.freeze(["deltaPoints"]),
+  LoyaltyProgram: Object.freeze([
+    "pointsPerReal",
+    "ratingBonusPoints",
+    "maxPointsPerDay",
+  ]),
+  LoyaltyReward: Object.freeze(["costPoints"]),
+  Modifier: Object.freeze(["priceMultiplierBps"]),
+  StoreCustomerAccount: Object.freeze(["pointsBalance"]),
+});
+const SUPPORTED_EXPLICIT_CATALOG_VERSIONS = Object.freeze([2]);
+
+/** Versao do catalogo do manifesto; `null` = valor que este leitor recusa. */
+function manifestCatalogVersion(value) {
+  if (!Object.hasOwn(value, "financialCatalogVersion")) return 1;
+  return SUPPORTED_EXPLICIT_CATALOG_VERSIONS.includes(
+    value.financialCatalogVersion,
+  )
+    ? value.financialCatalogVersion
+    : null;
+}
+
+function isMoneyColumn(table, column, catalogVersion) {
+  return (
+    column.endsWith("Cents") ||
+    column === "payPercentBps" ||
+    (catalogVersion >= 2 &&
+      Object.hasOwn(FINANCIAL_EQUIVALENT_COLUMNS, table) &&
+      FINANCIAL_EQUIVALENT_COLUMNS[table].includes(column))
+  );
+}
+
 const MANIFEST_KEYS = new Set([
   "schemaVersion",
   "status",
@@ -70,13 +130,19 @@ const MANIFEST_KEYS = new Set([
   "encryptedSha256",
   "restoreListEntries",
   "sentinels",
+  "financialCatalogVersion",
   "financialCatalog",
   "financialCatalogSha256",
   "financialFingerprint",
   "financialFingerprintSha256",
 ]);
+// `financialCatalogVersion` e opcional: ausente = v1 (backups antigos).
+const OPTIONAL_MANIFEST_KEYS = new Set([
+  "deploymentId",
+  "financialCatalogVersion",
+]);
 const REQUIRED_MANIFEST_KEYS = Object.freeze(
-  [...MANIFEST_KEYS].filter((key) => key !== "deploymentId"),
+  [...MANIFEST_KEYS].filter((key) => !OPTIONAL_MANIFEST_KEYS.has(key)),
 );
 
 /**
@@ -281,7 +347,9 @@ export async function validateBackupManifest(
     throw new CheckError("BACKUP_CORRUPT", { immediate: true });
   }
   const finishedAt = Date.parse(value.finishedAt);
+  const catalogVersion = manifestCatalogVersion(value);
   if (
+    catalogVersion === null ||
     value.schemaVersion !== 1 ||
     value.status !== "COMMITTED" ||
     value.environment !== environment ||
@@ -312,6 +380,7 @@ export async function validateBackupManifest(
     !validFinancialEvidence(
       value.financialCatalog,
       value.financialFingerprint,
+      catalogVersion,
     ) ||
     !isRecord(value.financialFingerprint) ||
     !SAFE_OBJECT_KEY.test(value.objectKey ?? "") ||
@@ -369,7 +438,7 @@ function validSentinels(value) {
   );
 }
 
-function validFinancialEvidence(catalog, fingerprint) {
+function validFinancialEvidence(catalog, fingerprint, catalogVersion) {
   if (
     !Array.isArray(catalog) ||
     catalog.length < 1 ||
@@ -408,8 +477,8 @@ function validFinancialEvidence(catalog, fingerprint) {
         ...entry.moneyArrays,
         ...(entry.group ? [entry.group] : []),
       ].every((column) => columns.has(column)) ||
-      !entry.money.every(
-        (column) => column.endsWith("Cents") || column === "payPercentBps",
+      !entry.money.every((column) =>
+        isMoneyColumn(entry.table, column, catalogVersion),
       ) ||
       !entry.moneyArrays.every((column) => entry.money.includes(column))
     ) {

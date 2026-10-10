@@ -33,14 +33,19 @@ const GROUP_CANDIDATES = Object.freeze([
  * backup grava `financialCatalogVersion` e o restore recalcula o catalogo do
  * restaurado NA VERSAO DO MANIFESTO (ausente = 1).
  *
- * ORDEM DE DEPLOY: leitores antes de escritores. O watchdog e o `verify`
- * antigos recusam o campo novo e as colunas v2; atualize
- * `db-backup-watchdog` (e qualquer estacao que rode `verify`/`restore`) ANTES
- * do `mawall-backup`.
+ * ORDEM DE DEPLOY: leitores antes de escritores. Os leitores antigos recusam
+ * o campo novo e as colunas v2: `db-backup-watchdog` (MANIFEST_INVALID), o
+ * watchdog EXTERNO em Cloudflare (`services/external-watchdog`, publicado a
+ * mao com `wrangler deploy`; BACKUP_CORRUPT imediato) e qualquer estacao que
+ * rode `verify`/`restore`. Todos vao ANTES do `mawall-backup` escrever o
+ * primeiro manifesto v2 (roteiro `blk-backup-001-fechamento.md` §7).
  *
  * Esta lista e espelho de `MONEY_EQUIVALENT_COLUMNS` do contrato local
- * (`scripts/lib/financial-fingerprint.mjs`); o teste
- * `scripts/tests/financial-catalog-equivalents.test.mjs` reprova se divergirem.
+ * (`scripts/lib/financial-fingerprint.mjs`) e de `FINANCIAL_EQUIVALENT_COLUMNS`
+ * do watchdog externo (`services/external-watchdog/src/contracts.mjs`); os
+ * testes `scripts/tests/financial-catalog-equivalents.test.mjs` e
+ * `services/external-watchdog/test/ops-backup-001-r2.test.mjs` reprovam se
+ * divergirem.
  */
 export const FINANCIAL_EQUIVALENT_COLUMNS = Object.freeze({
   BranchSettings: Object.freeze(["publicRatingSum", "publicRatingCount"]),

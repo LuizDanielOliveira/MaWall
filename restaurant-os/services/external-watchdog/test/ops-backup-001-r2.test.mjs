@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 
 import { readWatchdogConfig } from "../src/config.mjs";
 import {
+  FINANCIAL_EQUIVALENT_COLUMNS,
   validateBackupManifest,
   validateBackupObject,
 } from "../src/contracts.mjs";
@@ -13,6 +15,7 @@ import {
   createReadOnlyR2Client,
 } from "../src/readonly-r2-s3.mjs";
 import { executeBackup } from "../../db-backup/src/core.mjs";
+import { FINANCIAL_EQUIVALENT_COLUMNS as BACKUP_FINANCIAL_EQUIVALENT_COLUMNS } from "../../db-backup/src/financial-fingerprint.mjs";
 import {
   backupConfig,
   FakeAdapter,
@@ -96,8 +99,8 @@ function listXml() {
  * devolve os objetos que ele publicou. E a fonte do contrato: nenhum campo
  * aqui foi digitado a mao.
  */
-async function publishRealBackup() {
-  const adapter = new FakeAdapter();
+async function publishRealBackup(adapterOptions = {}) {
+  const adapter = new FakeAdapter(adapterOptions);
   const result = await executeBackup({
     config: backupConfig(),
     adapter,
@@ -416,6 +419,184 @@ describe("OPS-BACKUP-001 leitor R2 read-only do watchdog", () => {
         }),
       { code: "BACKUP_CORRUPT" },
     );
+  });
+
+  /**
+   * CATALOGO v1 E v2 (10/10/2026). O backup passou a gravar
+   * `financialCatalogVersion: 2` e, no v2, colunas de dinheiro sem sufixo
+   * `Cents` (pontos do clube, nota da loja, taxas em bps). Este leitor tinha a
+   * lista de chaves e a regra `*Cents` proprias e acusava BACKUP_CORRUPT num
+   * backup saudavel. As duas versoes precisam passar; o resto, nao.
+   */
+  const stable = (value) =>
+    Array.isArray(value)
+      ? `[${value.map(stable).join(",")}]`
+      : value && typeof value === "object"
+        ? `{${Object.keys(value)
+            .sort()
+            .map((key) => `${JSON.stringify(key)}:${stable(value[key])}`)
+            .join(",")}}`
+        : JSON.stringify(value);
+  const digestOf = (value) =>
+    createHash("sha256").update(stable(value)).digest("hex");
+
+  const READ = Object.freeze({
+    environment: "production",
+    manifestKey: MANIFEST_KEY,
+    backupPrefix: PREFIX,
+    now: NOW,
+  });
+
+  it("CONTRACT v1/v2: o backup de hoje (v2) e o de antes (sem a versao) passam; versao fora da lista reprova", async () => {
+    const published = await publishRealBackup();
+    assert.equal(published.manifest.financialCatalogVersion, 2);
+    assert.equal(
+      (await validateBackupManifest(published.manifest, READ)).backupId,
+      BACKUP_ID,
+    );
+
+    // O manifesto exatamente como o motor anterior gravava (todo backup ja
+    // no R2 ate o deploy do v2): sem o campo, e v1.
+    const legacy = structuredClone(published.manifest);
+    delete legacy.financialCatalogVersion;
+    assert.equal(
+      (await validateBackupManifest(legacy, READ)).backupId,
+      BACKUP_ID,
+    );
+
+    for (const version of [1, 3, "2", null, 2.5, -2]) {
+      await assert.rejects(
+        () =>
+          validateBackupManifest(
+            { ...published.manifest, financialCatalogVersion: version },
+            READ,
+          ),
+        { code: "BACKUP_CORRUPT" },
+        `financialCatalogVersion=${JSON.stringify(version)}`,
+      );
+    }
+  });
+
+  it("CONTRACT v2: colunas equivalentes publicadas pelo backup real passam no v2 e reprovam sem a versao; coluna fora da lista reprova", async () => {
+    // A copia da lista neste Worker e a do servico de backup sao a MESMA.
+    assert.deepEqual(
+      structuredClone(FINANCIAL_EQUIVALENT_COLUMNS),
+      structuredClone(BACKUP_FINANCIAL_EQUIVALENT_COLUMNS),
+    );
+
+    const points = {
+      table: "StoreCustomerAccount",
+      columns: ["id", "tenantId", "pointsBalance"],
+      identity: ["id"],
+      scope: ["tenantId"],
+      money: ["pointsBalance"],
+      group: null,
+    };
+    const rating = {
+      table: "BranchSettings",
+      columns: ["id", "tenantId", "publicRatingSum", "publicRatingCount"],
+      identity: ["id"],
+      scope: ["tenantId"],
+      money: ["publicRatingSum", "publicRatingCount"],
+      group: null,
+    };
+    const bill = {
+      table: "Bill",
+      columns: ["id", "tenantId", "branchId", "status", "totalCents"],
+      identity: ["id"],
+      scope: ["tenantId", "branchId"],
+      money: ["totalCents"],
+      group: "status",
+    };
+    const fingerprint = {
+      version: 2,
+      tables: {
+        Bill: {
+          rows: "29",
+          sum_totalCents: "987654",
+          digest: "0123456789abcdef0123456789abcdef",
+        },
+        StoreCustomerAccount: {
+          rows: "2",
+          sum_pointsBalance: "155",
+          digest: "fedcba9876543210fedcba9876543210",
+        },
+        BranchSettings: {
+          rows: "1",
+          sum_publicRatingSum: "48",
+          sum_publicRatingCount: "10",
+          digest: "00112233445566778899aabbccddeeff",
+        },
+      },
+      groups: {
+        Bill: {
+          "6b66a3e29065386e8ec08c90096172e2": {
+            rows: "11",
+            sum_totalCents: "123456",
+          },
+          "9d1db031656aba06cf1f49ae1e359423": {
+            rows: "18",
+            sum_totalCents: "864198",
+          },
+        },
+      },
+    };
+    const published = await publishRealBackup({
+      financialCatalog: [bill, points, rating],
+      financialFingerprint: fingerprint,
+    });
+    const tables = published.manifest.financialCatalog.map(
+      (entry) => entry.table,
+    );
+    assert.ok(tables.includes("StoreCustomerAccount"));
+    assert.ok(tables.includes("BranchSettings"));
+    assert.equal(published.manifest.financialCatalogVersion, 2);
+    assert.equal(
+      (await validateBackupManifest(published.manifest, READ)).backupId,
+      BACKUP_ID,
+    );
+
+    // Pontos num manifesto SEM versao (v1) nao sao coerentes: o motor v1
+    // nunca os descobria.
+    const withoutVersion = structuredClone(published.manifest);
+    delete withoutVersion.financialCatalogVersion;
+    await assert.rejects(() => validateBackupManifest(withoutVersion, READ), {
+      code: "BACKUP_CORRUPT",
+    });
+
+    // `digestOf` confere como o leitor: recalculado sobre o manifesto real,
+    // da os digests gravados pelo backup.
+    assert.equal(
+      digestOf(published.manifest.financialCatalog),
+      published.manifest.financialCatalogSha256,
+    );
+    assert.equal(
+      digestOf(published.manifest.financialFingerprint),
+      published.manifest.financialFingerprintSha256,
+    );
+
+    // Coluna fora da lista fechada, com os digests recalculados (o manifesto
+    // e internamente coerente): reprova mesmo no v2.
+    const outside = structuredClone(published.manifest);
+    const entry = outside.financialCatalog.find(
+      (item) => item.table === "StoreCustomerAccount",
+    );
+    entry.columns = entry.columns.map((column) =>
+      column === "pointsBalance" ? "pointsWhatever" : column,
+    );
+    entry.money = ["pointsWhatever"];
+    outside.financialFingerprint.tables.StoreCustomerAccount = {
+      rows: "2",
+      sum_pointsWhatever: "155",
+      digest: "fedcba9876543210fedcba9876543210",
+    };
+    // O servico de backup nem consegue gravar isto (ele recusa a coluna);
+    // os digests sao recalculados aqui, do mesmo jeito que o leitor confere.
+    outside.financialCatalogSha256 = digestOf(outside.financialCatalog);
+    outside.financialFingerprintSha256 = digestOf(outside.financialFingerprint);
+    await assert.rejects(() => validateBackupManifest(outside, READ), {
+      code: "BACKUP_CORRUPT",
+    });
   });
 
   it("FAKE_ADAPTER: a sonda de backup so fala list/get/head, no fake in-memory E atravessando o cliente R2 de producao", async () => {

@@ -248,12 +248,28 @@ banco restaurado na versão do manifesto. Os backups v1 que já estão no R2
 continuam verificando — o ensaio local restaurou um backup tirado pelo motor
 anterior (v1) e um pelo motor atual (v2), os dois `VERIFIED`.
 
-**Ordem de deploy — leitores antes de escritores.** O código antigo recusa o
-campo novo do manifesto (`MANIFEST_INVALID`) e as colunas v2 do catálogo. Então:
+**Ordem de deploy — leitores antes de escritores.** Há TRÊS leitores do
+manifesto, e a versão antiga de cada um recusa o campo novo e as colunas v2:
 
-1. Primeiro `db-backup-watchdog` e qualquer estação que rode `verify`/`restore`
-   (a imagem do passo 0 deste roteiro, construída deste checkout, já é nova).
-2. Depois `mawall-backup`. Do próximo cron em diante os manifestos saem v2.
+| Leitor                                                             | Como publica                                                                                                                                     | O que a versão antiga faz com um manifesto v2                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `db-backup-watchdog` (Railway, horário)                            | sozinho, quando `services/db-backup/src/**` muda — o MESMO push que reconstrói o `mawall-backup`                                                 | `MANIFEST_INVALID`                                                |
+| Watchdog EXTERNO (Cloudflare Worker, `services/external-watchdog`) | **manual**, `wrangler deploy --tag <sha> --var R2_S3_ENDPOINT:… --var R2_S3_BUCKET:…` ([`observability-watchdog.md`](observability-watchdog.md)) | `BACKUP_CORRUPT` **imediato** — alarme falso de backup corrompido |
+| Estação que roda `verify`/`restore`                                | a imagem do passo 0, construída deste checkout                                                                                                   | `MANIFEST_INVALID`                                                |
+
+O `mawall-backup` só ESCREVE no cron (`15 6 * * *`, UTC). Então:
+
+1. **Antes** de este código chegar à Railway — ou, no limite, antes do próximo
+   cron das 06:15 UTC depois disso — publique o Worker externo a partir deste
+   checkout. Ele aceita v1 e v2, então pode ir antes. Se a frota ainda não
+   estiver no SHA novo, use `--tag <sha que a frota serve hoje>` (o tag é o
+   SHA ESPERADO da frota, não o do código do Worker) e faça o re-tag de sempre
+   depois do release. Lembre a armadilha da §"Duas armadilhas" daquele
+   roteiro: segredos primeiro, deploy taggeado por último, com os `--var`.
+2. O push que muda `services/db-backup/src/**` reconstrói `db-backup-watchdog`
+   e `mawall-backup` juntos; o watchdog interno já sobe aceitando v2.
+3. Do próximo cron em diante os manifestos saem v2. Confira no tick seguinte
+   que o `backup-r2` do Worker externo segue verde.
 
 Para o passo 1 deste roteiro, tanto faz se os três backups são v1 ou v2: os
 dois verificam. Um backup v2 é a prova mais forte (cobre os pontos).
