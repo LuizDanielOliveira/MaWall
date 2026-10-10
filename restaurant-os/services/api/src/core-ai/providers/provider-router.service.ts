@@ -1,12 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AnthropicRollbackAdapter } from './anthropic/anthropic-rollback.adapter';
+import { AnthropicMessagesAdapter } from './anthropic/anthropic-messages.adapter';
 import { AiProviderError } from './ai-provider.errors';
 import type { AiProviderDescriptor, AiProviderPort } from './ai-provider.port';
 import { OpenAiResponsesAdapter } from './openai/openai-responses.adapter';
 
 export type ConfiguredAiProvider = 'deterministic' | 'openai' | 'anthropic';
 
+/**
+ * Exatamente o provedor que o ambiente escolheu, e nunca outro por conta
+ * propria. O Claude (`anthropic`) e o principal; a OpenAI segue selecionavel
+ * fora de producao enquanto a retirada controlada nao remove o adapter.
+ */
 @Injectable()
 export class ProviderRouterService {
   private readonly configured: ConfiguredAiProvider;
@@ -14,7 +19,7 @@ export class ProviderRouterService {
   constructor(
     config: ConfigService,
     private readonly openai: OpenAiResponsesAdapter,
-    private readonly anthropic: AnthropicRollbackAdapter,
+    private readonly anthropic: AnthropicMessagesAdapter,
   ) {
     this.configured = config.get<ConfiguredAiProvider>(
       'AI_PROVIDER',
@@ -23,15 +28,8 @@ export class ProviderRouterService {
     if (this.configured === 'openai' && !this.openai.enabled) {
       throw new AiProviderError('misconfigured', 'openai', false);
     }
-    if (this.configured === 'anthropic') {
-      if (
-        config.get<string>('AI_ANTHROPIC_ROLLBACK_ENABLED', 'false') !== 'true'
-      ) {
-        throw new AiProviderError('misconfigured', 'anthropic', false);
-      }
-      if (!this.anthropic.enabled) {
-        throw new AiProviderError('misconfigured', 'anthropic', false);
-      }
+    if (this.configured === 'anthropic' && !this.anthropic.enabled) {
+      throw new AiProviderError('misconfigured', 'anthropic', false);
     }
   }
 

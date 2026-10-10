@@ -4,7 +4,7 @@ import { sectionCapabilityAllows } from "./section-access.js";
 export const EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS = 30_000;
 
 export const EFFECTIVE_FEATURE_FLAG_KEYS = Object.freeze([
-  "AI_OPENAI_ENABLED",
+  "AI_LLM_ENABLED",
   "AI_CONVERSATIONS_V2_ENABLED",
   "AI_CONTEXTUAL_DRAWER_ENABLED",
   "INTEGRATION_HUB_V2_ENABLED",

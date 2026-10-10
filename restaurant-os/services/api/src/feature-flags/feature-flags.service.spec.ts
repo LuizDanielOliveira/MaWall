@@ -45,11 +45,11 @@ describe('FeatureFlagsService', () => {
     harness.readLatest.mockResolvedValue({ afterEnabled: true });
 
     await expect(
-      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+      harness.service.isEnabled('tenant-a', 'AI_LLM_ENABLED'),
     ).resolves.toBe(true);
     expect(harness.readLatest).toHaveBeenCalledTimes(1);
     expect(harness.readLatest).toHaveBeenCalledWith({
-      where: { tenantId: 'tenant-a', key: 'AI_OPENAI_ENABLED' },
+      where: { tenantId: 'tenant-a', key: 'AI_LLM_ENABLED' },
       orderBy: { revision: 'desc' },
       select: { afterEnabled: true },
     });
@@ -65,7 +65,7 @@ describe('FeatureFlagsService', () => {
     ).resolves.toBe(false);
     // Provider configurado nao e autorizacao de rollout.
     await expect(
-      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+      harness.service.isEnabled('tenant-a', 'AI_LLM_ENABLED'),
     ).resolves.toBe(false);
     expect(harness.readLatest).toHaveBeenCalledTimes(2);
   });
@@ -76,7 +76,7 @@ describe('FeatureFlagsService', () => {
     const harness = setup({ aiProvider: null });
 
     await expect(
-      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+      harness.service.isEnabled('tenant-a', 'AI_LLM_ENABLED'),
     ).resolves.toBe(false);
   });
 
@@ -86,7 +86,7 @@ describe('FeatureFlagsService', () => {
 
     // Evento desligado confirma o estado seguro.
     await expect(
-      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+      harness.service.isEnabled('tenant-a', 'AI_LLM_ENABLED'),
     ).resolves.toBe(false);
 
     harness.readLatest.mockResolvedValue({ afterEnabled: true });
@@ -101,13 +101,13 @@ describe('FeatureFlagsService', () => {
     harness.readLatest.mockResolvedValue({ afterEnabled: true });
 
     await expect(
-      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+      harness.service.isEnabled('tenant-a', 'AI_LLM_ENABLED'),
     ).resolves.toBe(false);
     await expect(
       harness.service.recordMutation({
         tenantId: 'tenant-a',
         actorId: 'actor-a',
-        key: 'AI_OPENAI_ENABLED',
+        key: 'AI_LLM_ENABLED',
         enabled: true,
         reason: 'tentar ligar',
       }),
@@ -185,7 +185,7 @@ describe('FeatureFlagsService', () => {
     harness.readLatest.mockRejectedValue(new Error('database unavailable'));
 
     await expect(
-      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+      harness.service.isEnabled('tenant-a', 'AI_LLM_ENABLED'),
     ).rejects.toThrow('database unavailable');
   });
 
@@ -234,12 +234,12 @@ describe('FeatureFlagsService', () => {
       harness.service.recordMutation({
         tenantId: 'tenant-a',
         actorId: 'actor-a',
-        key: 'AI_OPENAI_ENABLED',
+        key: 'AI_LLM_ENABLED',
         enabled: true,
         reason: '  canary aprovado  ',
       }),
     ).resolves.toEqual({
-      key: 'AI_OPENAI_ENABLED',
+      key: 'AI_LLM_ENABLED',
       enabled: true,
       changed: true,
       recordedAt: RECORDED_AT.toISOString(),
@@ -247,18 +247,18 @@ describe('FeatureFlagsService', () => {
 
     const lock = harness.queryRaw.mock.calls[0]?.[0];
     expect(lock.values).toContain(
-      'tenant-feature-flag:tenant-a:AI_OPENAI_ENABLED',
+      'tenant-feature-flag:tenant-a:AI_LLM_ENABLED',
     );
     expect(harness.txLatest).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: 'tenant-a', key: 'AI_OPENAI_ENABLED' },
+        where: { tenantId: 'tenant-a', key: 'AI_LLM_ENABLED' },
         orderBy: { revision: 'desc' },
       }),
     );
     expect(harness.createEvent).toHaveBeenCalledWith({
       data: {
         tenantId: 'tenant-a',
-        key: 'AI_OPENAI_ENABLED',
+        key: 'AI_LLM_ENABLED',
         beforeEnabled: false,
         afterEnabled: true,
         revision: 8,
@@ -273,8 +273,8 @@ describe('FeatureFlagsService', () => {
         tenantId: 'tenant-a',
         userId: 'actor-a',
         action: 'feature_flag.changed',
-        before: { key: 'AI_OPENAI_ENABLED', enabled: false },
-        after: { key: 'AI_OPENAI_ENABLED', enabled: true },
+        before: { key: 'AI_LLM_ENABLED', enabled: false },
+        after: { key: 'AI_LLM_ENABLED', enabled: true },
         metadata: { reason: 'canary aprovado', changed: true },
       }),
     );

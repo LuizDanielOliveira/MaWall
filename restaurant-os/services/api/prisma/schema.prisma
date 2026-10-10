@@ -465,7 +465,12 @@ enum IdempotencyKeyStatus {
 }
 
 enum TenantFeatureFlagKey {
+  /// LEGADO, nao lido desde a troca para o Claude (2026-10-09). O PostgreSQL
+  /// nao remove valor de enum e as linhas antigas do livro continuam
+  /// validas; a decisao do tenant agora vive em `AI_LLM_ENABLED`.
   AI_OPENAI_ENABLED
+  /// IA com modelo de linguagem, qualquer que seja o provedor do ambiente.
+  AI_LLM_ENABLED
   AI_CONVERSATIONS_V2_ENABLED
   AI_CONTEXTUAL_DRAWER_ENABLED
   INTEGRATION_HUB_V2_ENABLED

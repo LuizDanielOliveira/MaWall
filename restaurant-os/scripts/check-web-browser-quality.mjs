@@ -3602,7 +3602,7 @@ function authenticatedQualityFixtureScript() {
     // Capacidades fechadas: o garcom nao exercita IA/integracoes/delivery.
     "/api/feature-flags/effective": {
       flags: {
-        AI_OPENAI_ENABLED: false,
+        AI_LLM_ENABLED: false,
         AI_CONVERSATIONS_V2_ENABLED: false,
         AI_CONTEXTUAL_DRAWER_ENABLED: false,
         INTEGRATION_HUB_V2_ENABLED: false,
@@ -4357,7 +4357,7 @@ function authenticatedQualityFixtureScript() {
     __integrationOrders: integrationOrdersFixture,
     "/api/feature-flags/effective": {
       flags: {
-        AI_OPENAI_ENABLED: false,
+        AI_LLM_ENABLED: false,
         AI_CONVERSATIONS_V2_ENABLED: false,
         AI_CONTEXTUAL_DRAWER_ENABLED: false,
         INTEGRATION_HUB_V2_ENABLED: true,
@@ -4941,7 +4941,7 @@ function authenticatedQualityFixtureScript() {
         ) {
           const payload = {
             flags: {
-              AI_OPENAI_ENABLED: false,
+              AI_LLM_ENABLED: false,
               AI_CONVERSATIONS_V2_ENABLED: false,
               AI_CONTEXTUAL_DRAWER_ENABLED: false,
               INTEGRATION_HUB_V2_ENABLED: false,

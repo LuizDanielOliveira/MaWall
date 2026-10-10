@@ -1487,9 +1487,9 @@ const ptBRSettings = {
       loadFailedHint:
         "Sem essa leitura não dá para mostrar o que está ligado — e mostrar tudo desligado seria inventar. Tente de novo.",
       items: {
-        AI_OPENAI_ENABLED: {
+        AI_LLM_ENABLED: {
           title: "IA com modelo de linguagem",
-          what: "A Sinapse passa a interpretar a operação com o modelo de linguagem. Desligada, ela continua funcionando em modo determinístico — com regras fixas, sem redação própria.",
+          what: "A Sinapse passa a interpretar a operação com o modelo de linguagem (o Claude, da Anthropic), que recebe fatos operacionais minimizados — sem telefone, e-mail, documento nem endereço. Desligada, ela continua funcionando em modo determinístico — com regras fixas, sem redação própria.",
           warn: "Consome a chave paga do provedor a cada leitura. O teto diário do servidor continua valendo e corta o gasto antes de estourar.",
         },
         AI_CONVERSATIONS_V2_ENABLED: {
