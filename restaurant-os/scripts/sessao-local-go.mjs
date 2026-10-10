@@ -39,6 +39,7 @@ import process from "node:process";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
+import { WEB_PUBLIC_CONFIG_KEYS } from "../apps/web/src/lib/public-config-fingerprint.mjs";
 import {
   RAILWAY_PRODUCTION_ENVIRONMENT_ID,
   RAILWAY_RELEASE_PROJECT_ID,
@@ -472,8 +473,20 @@ const ETAPAS = [
       // scripts/Dockerfile.browser-gate; rodar fora dela compara fontes e
       // geometria de outro sistema. Esta etapa NUNCA passa --update-baseline.
       const imagem = "mawall-gate:latest";
+      // O CI faz este build num checkout limpo. Nesta maquina, um
+      // `apps/web/.env.local` de desenvolvimento (VITE_API_URL em localhost)
+      // entra no bundle e, dentro do container, toda tela cai no login com
+      // conexao recusada. No Vite a variavel do processo vence o arquivo .env,
+      // e vazio e o valor que os perfis de release usam para "a propria origem".
+      const buildLimpo = Object.fromEntries(
+        WEB_PUBLIC_CONFIG_KEYS.map((chave) => [chave, ""]),
+      );
       const passos = [
-        ["pnpm", ["--filter", "@restaurant-os/web", "build"]],
+        [
+          "pnpm",
+          ["--filter", "@restaurant-os/web", "build"],
+          { env: buildLimpo },
+        ],
         [
           "docker",
           [
@@ -486,8 +499,8 @@ const ETAPAS = [
           ],
         ],
       ];
-      for (const [comando, args] of passos) {
-        if (executar(log, comando, args).status !== 0) {
+      for (const [comando, args, opcoes] of passos) {
+        if (executar(log, comando, args, opcoes).status !== 0) {
           return { ok: false, detalhe: [`falhou: ${comando} ${args[0]}`] };
         }
       }
