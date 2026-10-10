@@ -12,6 +12,21 @@ import { operatorErrorMessage } from "../../lib/operator-error";
  * executa — no servidor, com a permissao de quem clicou e numa transacao so
  * (categoria, prato e ficha tecnica entram juntos ou nada entra).
  */
+/**
+ * Mora aqui, e nao em `lib/api.ts`, de proposito: o cliente da API entra no
+ * pacote de TODAS as telas, e estas duas chamadas so existem na tela de IA.
+ */
+function sendChatAction(
+  token: string,
+  id: string,
+  verb: "confirm" | "cancel",
+) {
+  return api.request<ChatActionCard>(
+    `/assistant/chat/actions/${encodeURIComponent(id)}/${verb}`,
+    { method: "POST", token },
+  );
+}
+
 export function ChatActionCards({
   token,
   cards,
@@ -47,7 +62,7 @@ function ChatActionCardView({
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const confirm = useMutation({
-    mutationFn: () => api.confirmChatAction(token, card.id),
+    mutationFn: () => sendChatAction(token, card.id, "confirm"),
     onSuccess: (updated) => {
       setError(null);
       onChange(updated);
@@ -58,7 +73,7 @@ function ChatActionCardView({
       ),
   });
   const cancel = useMutation({
-    mutationFn: () => api.cancelChatAction(token, card.id),
+    mutationFn: () => sendChatAction(token, card.id, "cancel"),
     onSuccess: (updated) => {
       setError(null);
       onChange(updated);

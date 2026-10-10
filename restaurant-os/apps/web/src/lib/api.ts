@@ -10863,20 +10863,6 @@ export const api = {
     });
   },
 
-  confirmChatAction(token: string, id: string) {
-    return apiFetch<ChatActionCard>(
-      `/assistant/chat/actions/${encodeURIComponent(id)}/confirm`,
-      { method: "POST", token },
-    );
-  },
-
-  cancelChatAction(token: string, id: string) {
-    return apiFetch<ChatActionCard>(
-      `/assistant/chat/actions/${encodeURIComponent(id)}/cancel`,
-      { method: "POST", token },
-    );
-  },
-
   assistantChatMessages(token: string, conversationId: string) {
     return apiFetch<ChatHistoryMessage[]>(
       `/assistant/chat/conversations/${conversationId}/messages`,
