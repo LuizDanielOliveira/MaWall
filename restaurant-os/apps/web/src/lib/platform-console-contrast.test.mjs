@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import {
+  appliedToken,
+  createContrastMeter,
+  flattenOver,
+  luminance,
+  parseColor,
+} from "./testing/contrast-meter.mjs";
 
 /**
  * CONTRASTE REAL DO CONSOLE DA PLATAFORMA, NOS DOIS TEMAS.
@@ -40,13 +47,6 @@ const platformCss = read("../pages/platform-accounts.css");
 const mustChangeGate = read("../auth/MustChangePasswordGate.tsx");
 const loginCss = read("../login.css");
 
-const darkAt = tokens.indexOf('[data-theme="dark"]');
-assert.ok(darkAt > -1, "tokens.css precisa do bloco do tema escuro");
-const themeSource = {
-  light: tokens.slice(0, darkAt),
-  dark: tokens.slice(darkAt),
-};
-
 /**
  * PINOS DA PROPRIA TELA. `platform-v2.css` redefine dois tokens dentro do
  * escopo `.pc-shell` no tema escuro — e essa redefinicao E a cura do defeito
@@ -63,100 +63,10 @@ const shellDarkPins = (() => {
   return pins;
 })();
 
-function tokenValue(theme, name, depth = 0) {
-  assert.ok(depth < 8, `ciclo de var() resolvendo ${name}`);
-  if (theme === "dark" && shellDarkPins.has(name)) {
-    const pinned = shellDarkPins.get(name);
-    const nested = /^var\((--[\w-]+)\)$/.exec(pinned);
-    return nested ? tokenValue(theme, nested[1], depth + 1) : pinned;
-  }
-  const find = (source) => new RegExp(`${name}:\\s*([^;]+);`).exec(source);
-  const match = find(themeSource[theme]) ?? find(themeSource.light);
-  assert.ok(match, `token ${name} nao definido em tokens.css`);
-  const value = match[1].trim();
-  const nested = /^var\((--[\w-]+)\)$/.exec(value);
-  return nested ? tokenValue(theme, nested[1], depth + 1) : value;
-}
-
-function parseColor(value) {
-  const hex6 = /^#([0-9a-f]{6})$/i.exec(value);
-  if (hex6) {
-    return {
-      r: Number.parseInt(hex6[1].slice(0, 2), 16),
-      g: Number.parseInt(hex6[1].slice(2, 4), 16),
-      b: Number.parseInt(hex6[1].slice(4, 6), 16),
-      a: 1,
-    };
-  }
-  const rgba =
-    /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(
-      value,
-    );
-  assert.ok(rgba, `cor nao reconhecida: ${value}`);
-  return {
-    r: Number(rgba[1]),
-    g: Number(rgba[2]),
-    b: Number(rgba[3]),
-    a: rgba[4] === undefined ? 1 : Number(rgba[4]),
-  };
-}
-
-/** Texto com alfa e visto ACHATADO sobre o fundo; e assim que o olho o recebe. */
-function flattenOver(foreground, background) {
-  const a = foreground.a;
-  return {
-    r: foreground.r * a + background.r * (1 - a),
-    g: foreground.g * a + background.g * (1 - a),
-    b: foreground.b * a + background.b * (1 - a),
-  };
-}
-
-function luminance({ r, g, b }) {
-  const [lr, lg, lb] = [r, g, b]
-    .map((channel) => channel / 255)
-    .map((channel) =>
-      channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
-    );
-  return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-}
-
-/**
- * O FUNDO REAL PODE SER DUAS CAMADAS.
- *
- * Os avisos desta tela (prazo da credencial, automacao desligada, as tres
- * consequencias do acesso de suporte) sao pintados com os tokens *-soft, que
- * no tema ESCURO tem alfa. Medir o texto contra o soft cru daria um numero que
- * ninguem enxerga: o olho recebe o soft ja achatado sobre a superficie do
- * cartao. O parametro `over` diz qual e essa superficie.
- */
-function contrast(theme, foregroundToken, backgroundToken, over) {
-  const raw = parseColor(tokenValue(theme, backgroundToken));
-  const background =
-    raw.a === 1
-      ? raw
-      : {
-          ...flattenOver(raw, parseColor(tokenValue(theme, over))),
-          a: 1,
-        };
-  assert.ok(
-    raw.a === 1 || over,
-    `fundo ${backgroundToken} tem alfa: informe a superficie de baixo`,
-  );
-  const foreground = flattenOver(
-    parseColor(tokenValue(theme, foregroundToken)),
-    background,
-  );
-  const lighter = Math.max(luminance(foreground), luminance(background));
-  const darker = Math.min(luminance(foreground), luminance(background));
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
-/** O token que a folha APLICA de verdade — trocar o token troca o que se mede. */
-function appliedToken(source, pattern, label) {
-  const match = pattern.exec(source);
-  assert.ok(match, `nao achei a regra: ${label}`);
-  return match[1];
-}
+const { themeSource, tokenValue, contrast } = createContrastMeter({
+  tokens,
+  darkPins: shellDarkPins,
+});
 
 const CASES = [
   {
