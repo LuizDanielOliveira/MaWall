@@ -1205,3 +1205,76 @@ button.ds-metric-clickable {
     flex: 0 0 auto;
   }
 }
+
+/* ==========================================================================
+   LINGUAGEM COMUM DOS MODAIS LEGADOS — veio de design-system/v2/design-100.css
+
+   Os modais que ainda nascem com classe propria (cliente, estoque, salao,
+   caixa, nova entrega, entregas e documentos) vestem aqui a mesma superficie
+   do `ds-modal`: fundo branco de trabalho, veu quieto, sem brilho. As tres
+   regras sairam de design-100.css em 09/10/2026 sem mudar um byte: aquele
+   arquivo conta como substrato legado na catraca de
+   scripts/check-token-adoption.mjs, e o substrato so encolhe.
+
+   POR QUE NO FIM DESTA FOLHA, e nao na secao "Modal" acima. O `main.tsx`
+   importa ui/components.css logo antes de design-100.css, entao o fim daqui e
+   o ponto imediatamente anterior a design-100.css no CSS do entry: mesma
+   folha (sem chunk, carregada antes da primeira pintura), sem @layer, mesmos
+   seletores, mesma especificidade. Tudo o que estas regras venciam pela ordem
+   (as `.ds-*` daqui, styles.css e as peles) continua antes delas. So trocaram
+   de lado as regras de design-100.css que vinham antes delas: os pins de
+   token (so variaveis), a pintura de raiz (especificidade maior, e os veus
+   sao portais, que ela exclui) e as de pagina, cabecalho e botao, que nao
+   casam com nenhum elemento de modal. No meio desta folha elas passariam a
+   perder para as `.ds-*` que vem depois da secao "Modal".
+
+   `:where(escopo) .classe` (rodada 3, 04/10/2026) em vez de
+   `escopo :where(.a, .b)`: mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). A regra
+   do cabecalho fica com a lista porque `X > header` nao se reescreve assim
+   sem perda (lib/css-style-cost-contract.test.mjs).
+   ========================================================================== */
+
+/* Shared modal language: white working surface, quiet backdrop, no glow. */
+:where([data-ui-version="2"]) .cust-modal-backdrop,
+:where([data-ui-version="2"]) .inventory-dialog-backdrop,
+:where([data-ui-version="2"]) .salon-modal-backdrop,
+:where([data-ui-version="2"]) .cash-dialog-backdrop,
+:where([data-ui-version="2"]) .ndl-overlay,
+:where([data-ui-version="2"]) .rd-modal-backdrop,
+:where([data-ui-version="2"]) .doc-modal-backdrop {
+  /* Era `rgb(7 19 14 / 58%)` — verde, e nao so no salao: este seletor pinta 7
+     modais do sistema. O verde nunca foi da mesa, era do substrato. */
+  background: var(--ros-overlay);
+  background-image: none;
+  backdrop-filter: blur(4px);
+}
+
+:where([data-ui-version="2"]) .cust-modal,
+:where([data-ui-version="2"]) .inventory-dialog,
+:where([data-ui-version="2"]) .salon-modal,
+:where([data-ui-version="2"]) .cash-dialog,
+:where([data-ui-version="2"]) .ndl-modal,
+:where([data-ui-version="2"]) .rd-modal,
+:where([data-ui-version="2"]) .doc-modal {
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  background-image: none;
+  box-shadow: 0 28px 72px rgb(7 19 14 / 24%);
+}
+
+[data-ui-version="2"] :where(
+  .salon-modal-head,
+  .inventory-dialog > header,
+  .cash-dialog > header,
+  .ndl-head,
+  .rd-modal-head,
+  .doc-modal-head
+) {
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+  background-image: none;
+}

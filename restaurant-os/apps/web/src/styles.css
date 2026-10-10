@@ -253,13 +253,6 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
-/* Mesmos seletores da regra de theme-ember.css, que vem depois e vence
-   (rodada 3: seletor de raiz, ver o porque la). */
-:root::selection,
-[data-ui-version="2"]::selection {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
 ::-webkit-scrollbar {
   width: 12px;
   height: 12px;
@@ -5073,7 +5066,7 @@ textarea:focus-visible {
   border-bottom-color: rgba(168, 105, 24, 0.45);
 }
 
-/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
+/* Tres pulsos e para (rodada 3): o porque em design-system/power-lite.css. */
 
 .production-board-kds .production-ticket.age-late {
   border-color: rgba(163, 58, 49, 0.55);
