@@ -23,7 +23,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { ROOT } from "../capture.mjs";
-import { MARK, PALETTE, FRAME } from "../src/style.js";
+import { MARK, PALETTE, FRAME } from "../../../restaurant-os/apps/web/src/auth/brand-motion/style.js";
 import { mobileView } from "../src/mobile-boxes.mjs";
 
 const args = process.argv.slice(2);

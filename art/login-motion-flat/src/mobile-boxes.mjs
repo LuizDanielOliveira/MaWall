@@ -29,7 +29,7 @@
  * a pílula com o texto "Restaurant OS" fica medida como alternativa. Na faixa
  * de 140 px a proposta é o PÔSTER parado (sem vídeo e sem pausar).
  */
-import { FRAME } from "./style.js";
+import { FRAME } from "../../../restaurant-os/apps/web/src/auth/brand-motion/style.js";
 
 export const MOBILE = FRAME.mobile;
 

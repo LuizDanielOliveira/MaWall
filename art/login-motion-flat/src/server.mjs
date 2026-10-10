@@ -1,11 +1,20 @@
 /**
  * Servidor estático mínimo para o palco (módulos ES não carregam de file://).
  * Só escuta em 127.0.0.1; sem cache (a prévia vê a arte nova ao recarregar).
- * Rota extra: GET /__art → lista JSON dos módulos em src/art e src/arte.
+ *
+ * O motor e a arte moram no app do login (restaurant-os/apps/web/src/auth/brand-motion,
+ * fonte única: o login os roda num worker). O servidor responde na raiz do
+ * repositório, mas só entrega arquivos de duas pastas — esta e a do motor —, então
+ * o mesmo caminho relativo ("../../restaurant-os/…") vale no Node e no navegador.
+ * `url` aponta para esta pasta: `${url}/stage.html` continua sendo o palco.
+ * Rota extra: GET <url>/__art → lista JSON dos módulos de arte (caminhos relativos a esta pasta).
  */
 import { createServer } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
-import { resolve, extname, sep } from "node:path";
+import { resolve, extname, relative, sep } from "node:path";
+
+/** O motor e a arte, relativos a art/login-motion-flat (fonte única no app). */
+export const MOTION_REL = "../../restaurant-os/apps/web/src/auth/brand-motion";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -21,37 +30,38 @@ const MIME = {
   ".md": "text/plain; charset=utf-8",
 };
 
-/** Caminhos relativos (com "/") dos .js/.mjs de src/art e src/arte. */
+/** Caminhos relativos a `root` (com "/") dos .js/.mjs da arte, no app. */
 export async function listArt(root) {
   const out = [];
-  for (const dir of ["src/art", "src/arte"]) {
-    try {
-      for (const name of await readdir(resolve(root, dir))) if (/\.(m?js)$/i.test(name)) out.push(`${dir}/${name}`);
-    } catch {
-      // pasta ainda não existe
-    }
+  try {
+    for (const name of await readdir(resolve(root, MOTION_REL, "art"))) if (/\.(m?js)$/i.test(name)) out.push(`${MOTION_REL}/art/${name}`);
+  } catch {
+    // pasta ainda não existe
   }
   return out.sort();
 }
 
 export function startServer(root, { port = 0, host = "127.0.0.1" } = {}) {
-  const base = resolve(root);
+  const art = resolve(root);
+  const repo = resolve(art, "..", "..");
+  const prefix = `/${relative(repo, art).split(sep).join("/")}`;
+  const allowed = [art, resolve(art, MOTION_REL)];
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://x");
-      let path = decodeURIComponent(url.pathname);
-      if (path === "/") {
-        res.writeHead(302, { Location: "/stage.html" });
+      const path = decodeURIComponent(url.pathname);
+      if (path === "/" || path === prefix || path === `${prefix}/`) {
+        res.writeHead(302, { Location: `${prefix}/stage.html` });
         res.end();
         return;
       }
-      if (path === "/__art") {
+      if (path === `${prefix}/__art`) {
         res.writeHead(200, { "Content-Type": MIME[".json"], "Cache-Control": "no-store" });
-        res.end(JSON.stringify(await listArt(base)));
+        res.end(JSON.stringify(await listArt(art)));
         return;
       }
-      const file = resolve(base, `.${path}`);
-      if (file !== base && !file.startsWith(base + sep)) {
+      const file = resolve(repo, `.${path}`);
+      if (!allowed.some((dir) => file.startsWith(dir + sep))) {
         res.writeHead(403);
         res.end();
         return;
@@ -68,7 +78,7 @@ export function startServer(root, { port = 0, host = "127.0.0.1" } = {}) {
     server.once("error", fail);
     server.listen(port, host, () => {
       const p = server.address().port;
-      done({ url: `http://${host}:${p}`, port: p, close: () => new Promise((r) => server.close(() => r())) });
+      done({ url: `http://${host}:${p}${prefix}`, origin: `http://${host}:${p}`, port: p, close: () => new Promise((r) => server.close(() => r())) });
     });
   });
 }

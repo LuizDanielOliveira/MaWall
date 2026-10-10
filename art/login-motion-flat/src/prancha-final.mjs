@@ -8,8 +8,8 @@ import { pathToFileURL } from "node:url";
 
 const ROOT = "C:/Users/Luiz/Documents/GitHub/MaWall/art/login-motion-flat";
 const { findBrowserExecutable } = await import(pathToFileURL("C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/lib/headless-browser.mjs").href);
-const S = await import(pathToFileURL(`${ROOT}/src/style.js`).href);
-const F = await import(pathToFileURL(`${ROOT}/src/layout-final.mjs`).href);
+const S = await import(pathToFileURL(`${ROOT}/../../restaurant-os/apps/web/src/auth/brand-motion/style.js`).href);
+const F = await import(pathToFileURL(`${ROOT}/../../restaurant-os/apps/web/src/auth/brand-motion/layout-final.mjs`).href);
 const { PALETTE: P, STROKE, MARK, ink, CALM_ZONES } = S;
 const { CENTER, DONUT, buildLayout, WINDOW_FILL, cantoPath, cornerOuterInMark, polar, tampas } = F;
 const CHROME = findBrowserExecutable();

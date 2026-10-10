@@ -11,17 +11,17 @@
  *
  *   node review/posters.mjs
  */
-import { mkdir, readdir, writeFile, copyFile, stat } from "node:fs/promises";
+import { mkdir, writeFile, copyFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { ROOT, FFMPEG } from "../capture.mjs";
-import { createRenderer } from "../src/engine.js";
-import { buildFilm, POSTER_CLIMAX } from "../src/film.js";
-import { loadArt } from "../src/art-loader.js";
+import { createRenderer } from "../../../restaurant-os/apps/web/src/auth/brand-motion/engine.js";
+import { buildFilm, POSTER_CLIMAX } from "../../../restaurant-os/apps/web/src/auth/brand-motion/film.js";
+import { loadArt } from "../../../restaurant-os/apps/web/src/auth/brand-motion/art-loader.js";
+import { listArt } from "../src/server.mjs";
 
-const list = [];
-for (const f of await readdir(resolve(ROOT, "src/art"))) list.push(`src/art/${f}`);
+const list = await listArt(ROOT);
 const art = await loadArt({ list, importer: (r) => import(pathToFileURL(resolve(ROOT, r)).href) });
 const R = createRenderer(buildFilm({ art }));
 const OUT = resolve(ROOT, "review");

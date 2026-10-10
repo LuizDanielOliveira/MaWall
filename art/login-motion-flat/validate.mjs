@@ -33,15 +33,16 @@
  * tiver tinta).
  */
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT, FFMPEG, captureFrames, framePath } from "./capture.mjs";
-import { createRenderer } from "./src/engine.js";
-import { buildFilm, DURATION, TOTAL, CUES } from "./src/film.js";
-import { loadArt } from "./src/art-loader.js";
-import { PALETTE, CALM_ZONES, FRAME } from "./src/style.js";
+import { listArt } from "./src/server.mjs";
+import { createRenderer } from "../../restaurant-os/apps/web/src/auth/brand-motion/engine.js";
+import { buildFilm, DURATION, TOTAL, CUES } from "../../restaurant-os/apps/web/src/auth/brand-motion/film.js";
+import { loadArt } from "../../restaurant-os/apps/web/src/auth/brand-motion/art-loader.js";
+import { PALETTE, CALM_ZONES, FRAME } from "../../restaurant-os/apps/web/src/auth/brand-motion/style.js";
 import { mobileBoxes, MOBILE_SIZES } from "./src/mobile-boxes.mjs";
 
 const args = process.argv.slice(2);
@@ -116,16 +117,7 @@ function diffStats(a, b) {
 
 let artSource = "placeholders";
 {
-  const list = [];
-  if (!PLACEHOLDERS) {
-    for (const dir of ["src/art", "src/arte"]) {
-      try {
-        for (const f of await readdir(resolve(ROOT, dir))) list.push(`${dir}/${f}`);
-      } catch {
-        // pasta ainda não existe
-      }
-    }
-  }
+  const list = PLACEHOLDERS ? [] : await listArt(ROOT);
   const art = await loadArt({ list, importer: (r) => import(pathToFileURL(resolve(ROOT, r)).href), placeholdersOnly: PLACEHOLDERS });
   artSource = art.source;
   const score = buildFilm({ art });

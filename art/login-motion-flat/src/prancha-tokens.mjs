@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const ROOT = "C:/Users/Luiz/Documents/GitHub/MaWall/art/login-motion-flat";
-const S = await import(pathToFileURL(`${ROOT}/src/style.js`).href);
+const S = await import(pathToFileURL(`${ROOT}/../../restaurant-os/apps/web/src/auth/brand-motion/style.js`).href);
 const { PALETTE: P, STROKE, MARK, RING, LAYOUT, STATIONS, ink, CALM_ZONES, GRID } = S;
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const OUT = process.argv[2] ?? `${ROOT}/prancha`;

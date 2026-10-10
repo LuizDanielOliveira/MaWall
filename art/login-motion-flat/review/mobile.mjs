@@ -17,8 +17,8 @@ import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { ROOT, FFMPEG } from "../capture.mjs";
-import { CUES } from "../src/film.js";
-import { FRAME } from "../src/style.js";
+import { CUES } from "../../../restaurant-os/apps/web/src/auth/brand-motion/film.js";
+import { FRAME } from "../../../restaurant-os/apps/web/src/auth/brand-motion/style.js";
 import { mobileBoxes, MOBILE_SIZES } from "../src/mobile-boxes.mjs";
 
 const args = process.argv.slice(2);

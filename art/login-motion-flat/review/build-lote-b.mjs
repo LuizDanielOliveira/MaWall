@@ -8,18 +8,18 @@ import { pathToFileURL } from "node:url";
 
 const ROOT = "C:/Users/Luiz/Documents/GitHub/MaWall/art/login-motion-flat";
 const imp = (p) => import(pathToFileURL(`${ROOT}/${p}`).href);
-const { PALETTE: P, CALM_ZONES } = await imp("src/style.js");
-const { LAYOUT_FINAL, WINDOW_FILL, cornerOuterInMark, cantoPath } = await imp("src/layout-final.mjs");
-const K1 = (await imp("src/art/K1.mjs")).default;
-const K2 = (await imp("src/art/K2.mjs")).default;
-const E1 = (await imp("src/art/E1.mjs")).default;
-const E2 = (await imp("src/art/E2.mjs")).default;
-const E4 = (await imp("src/art/E4.mjs")).default;
-const E5 = (await imp("src/art/E5.mjs")).default;
-const FG = await imp("src/art/figurantes.mjs");
-const CT = await imp("src/art/centro.mjs");
-const DC = await imp("src/art/decor.mjs");
-const { pessoa, ELENCO, OBJETOS } = await imp("src/art/pessoa.mjs");
+const { PALETTE: P, CALM_ZONES } = await imp("../../restaurant-os/apps/web/src/auth/brand-motion/style.js");
+const { LAYOUT_FINAL, WINDOW_FILL, cornerOuterInMark, cantoPath } = await imp("../../restaurant-os/apps/web/src/auth/brand-motion/layout-final.mjs");
+const K1 = (await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/K1.mjs")).default;
+const K2 = (await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/K2.mjs")).default;
+const E1 = (await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/E1.mjs")).default;
+const E2 = (await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/E2.mjs")).default;
+const E4 = (await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/E4.mjs")).default;
+const E5 = (await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/E5.mjs")).default;
+const FG = await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/figurantes.mjs");
+const CT = await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/centro.mjs");
+const DC = await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/decor.mjs");
+const { pessoa, ELENCO, OBJETOS } = await imp("../../restaurant-os/apps/web/src/auth/brand-motion/art/pessoa.mjs");
 const { shoot } = await imp("review/render-b.mjs");
 
 const OUT_DIR = `${ROOT}/review`;
@@ -29,7 +29,7 @@ mkdirSync(OUT_DIR, { recursive: true });
 // Lote A (Salão + Cozinha), se já existir no mesmo formato
 const LOTE_A = {};
 for (const id of ["S1", "S2", "S3", "C1", "C2", "C3"]) {
-  const f = `${ROOT}/src/art/${id}.mjs`;
+  const f = `${ROOT}/../../restaurant-os/apps/web/src/auth/brand-motion/art/${id}.mjs`;
   if (!existsSync(f)) continue;
   try {
     const m = await import(pathToFileURL(f).href);

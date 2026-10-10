@@ -1,13 +1,13 @@
 // Sanidade do filme no Node: todos os quadros montam, sem NaN/undefined, sem erro de arte,
 // ids de clipPath únicos, e o atalho do pôster não esconde salto (raw).
-import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "../capture.mjs";
-import { createRenderer } from "../src/engine.js";
-import { buildFilm, TOTAL, CUES } from "../src/film.js";
-import { loadArt } from "../src/art-loader.js";
-const list = (await readdir(resolve(ROOT, "src/art"))).map((f) => `src/art/${f}`);
+import { createRenderer } from "../../../restaurant-os/apps/web/src/auth/brand-motion/engine.js";
+import { buildFilm, TOTAL, CUES } from "../../../restaurant-os/apps/web/src/auth/brand-motion/film.js";
+import { loadArt } from "../../../restaurant-os/apps/web/src/auth/brand-motion/art-loader.js";
+import { listArt } from "../src/server.mjs";
+const list = await listArt(ROOT);
 const art = await loadArt({ list, importer: (r) => import(pathToFileURL(resolve(ROOT, r)).href) });
 const film = buildFilm({ art, raw: true });
 const R = createRenderer(film);

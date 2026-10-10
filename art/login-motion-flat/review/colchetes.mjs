@@ -21,14 +21,15 @@
  * Na viagem (q < 56 e q ≥ 416) só informa a tinta sob o L: conferir com --png.
  */
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, readdir, writeFile, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import { createRenderer } from "../src/engine.js";
-import { buildFilm, TOTAL } from "../src/film.js";
-import { loadArt } from "../src/art-loader.js";
-import { LAYOUT_FINAL, WINDOW_FILL } from "../src/layout-final.mjs";
+import { createRenderer } from "../../../restaurant-os/apps/web/src/auth/brand-motion/engine.js";
+import { buildFilm, TOTAL } from "../../../restaurant-os/apps/web/src/auth/brand-motion/film.js";
+import { loadArt } from "../../../restaurant-os/apps/web/src/auth/brand-motion/art-loader.js";
+import { listArt } from "../src/server.mjs";
+import { LAYOUT_FINAL, WINDOW_FILL } from "../../../restaurant-os/apps/web/src/auth/brand-motion/layout-final.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -46,7 +47,7 @@ const outDir = resolve(ROOT, opt("--dir", "render/colchetes"));
 const REF = 350; // os quatro colchetes em repouso, sem eco nem batida
 const OPEN = [56, 416]; // cacho montado: as janelas no lugar (molduras conhecidas)
 
-const files = (await readdir(resolve(ROOT, "src/art"))).map((f) => `src/art/${f}`);
+const files = await listArt(ROOT);
 const art = await loadArt({ list: files, importer: (r) => import(pathToFileURL(resolve(ROOT, r)).href) });
 const Rc = createRenderer(buildFilm({ art, raw: true, isolate: "cantos" }));
 const Rn = createRenderer(buildFilm({ art, raw: true, isolate: "sem-cantos" }));

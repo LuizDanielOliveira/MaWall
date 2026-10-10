@@ -315,7 +315,7 @@ async function main() {
   const dir = resolve(ROOT, o.frames || "render/frames");
   await mkdir(dir, { recursive: true });
   // descobre a duração pelo próprio palco (uma captura de 0 quadros seria cara: usa o score no Node)
-  const { DURATION, TOTAL } = await import("./src/film.js");
+  const { DURATION, TOTAL } = await import("../../restaurant-os/apps/web/src/auth/brand-motion/film.js");
   const start = o.from !== undefined ? toFrame(o.from) : 0;
   const end = o.to !== undefined ? toFrame(o.to) : TOTAL;
   if (!(end > start)) throw new Error(`trecho vazio: ${start}..${end}`);

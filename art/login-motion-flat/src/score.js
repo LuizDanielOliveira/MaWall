@@ -15,13 +15,13 @@
  * → tampas e abas → ladrilhos/janelas → colchetes/L → rosca → [ficha sob o
  * ponto] → ponto → nós → ficha → figurantes e chãos.
  */
-import { PALETTE as P, STROKE, FRAME } from "./style.js";
-import { CENTER, M, LAYOUT_FINAL, WINDOW_FILL, DONUT, polar, cantoPath, cornerOuterInMark, tampas } from "./layout-final.mjs";
+import { PALETTE as P, STROKE, FRAME } from "../../../restaurant-os/apps/web/src/auth/brand-motion/style.js";
+import { CENTER, M, LAYOUT_FINAL, WINDOW_FILL, DONUT, polar, cantoPath, cornerOuterInMark, tampas } from "../../../restaurant-os/apps/web/src/auth/brand-motion/layout-final.mjs";
 import {
   n, el, tf, prog, lin, pulse, wave, keys, mix, mixColor, lerp, clamp01, invertEase, inkOver,
   rectPath, cornerRectPath, sectorPath, pointAlong, arcPoints, linePoints, joinPoints,
   strokeReveal, hingeRect, windowSvg, cubeRoll, LAYER_ORDER, strokeAttrs,
-} from "./engine.js";
+} from "../../../restaurant-os/apps/web/src/auth/brand-motion/engine.js";
 
 // versão anterior (17 s, tempos literais do storyboard 03); o filme é src/film.js
 export const DURATION = 17;

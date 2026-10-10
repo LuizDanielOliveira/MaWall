@@ -15,8 +15,8 @@ import { spawn } from "node:child_process";
 import { readFile, stat, mkdir, writeFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { ROOT, FFMPEG } from "../capture.mjs";
-import { TOTAL, DURATION } from "../src/film.js";
-import { FRAME } from "../src/style.js";
+import { TOTAL, DURATION } from "../../../restaurant-os/apps/web/src/auth/brand-motion/film.js";
+import { FRAME } from "../../../restaurant-os/apps/web/src/auth/brand-motion/style.js";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };

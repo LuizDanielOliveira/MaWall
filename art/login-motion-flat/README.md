@@ -12,6 +12,35 @@ Master 1440 × 1440, 30 fps, **16,0 s (480 quadros)**, laço sem corte (q 480 �
 (o `03-storyboard-final.md` está superado no mapa de tempo: ver a nota no topo dele).
 `src/score.js` é uma versão antiga (17 s), mantida só como histórico.
 
+> **Fonte única (revisão d).** O motor e a arte moram no app do login:
+> `restaurant-os/apps/web/src/auth/brand-motion/` (`engine.js`, `film.js`, `style.js`,
+> `layout-final.mjs`, `art-loader.js`, `placeholders.js`, `art/*.mjs`). Onde este README
+> (inclusive o histórico das revisões) diz `src/film.js`, `src/art/…` etc., é lá. Ficam nesta
+> pasta só as ferramentas e o que é delas: `src/server.mjs`, `src/mobile-boxes.mjs`, as
+> pranchas e o `src/score.js` histórico. Todas importam do app pelo caminho relativo
+> `../../restaurant-os/apps/web/src/auth/brand-motion/…` (`MOTION_REL` em `src/server.mjs`).
+
+### Revisão 09/10/2026 d (o login roda o filme ao vivo, em vetor)
+
+- **Sem vídeo.** O login não toca mais MP4: um worker roda este mesmo filme e manda, por quadro,
+  só as operações de DOM que mudaram; o thread principal aplica (comportamento, arquitetura e
+  números em `restaurant-os/docs/design/login-motion.md`). Os dois MP4 e o pôster recortado do
+  celular saíram de `public/assets/brand`; fica um pôster SVG (q 382), que é o LCP.
+- **`film.js` em camadas.** `buildFilm()` expõe `LAYER_KEYS` (52 camadas estáveis, na ordem de
+  desenho) e `layers(f, ctxFor)`; `draw(f, ctx)` virou `layers(f, () => ctx).join("")` e devolve
+  o mesmo quadro de antes byte a byte (comparado nos 481 quadros dos modos normal, `raw`,
+  `isolate: "cantos"` e `"sem-cantos"`). `engine.js` ganhou `createContext(ns)` e
+  `renderer.renderLayers(t)` (cada camada com os próprios recortes, ids `lm<camada>-k<n>`).
+- **`export-login.mjs` só exporta o pôster** (o quadro `--start`, padrão 382) e reescreve
+  `login-motion-assets.ts` (`poster`, `frame`, `size`, `viewBox`); com `--install` apaga os
+  arquivos da era do vídeo. Não precisa mais de `render/frames`.
+- **O palco** é servido da raiz do repositório, mas só esta pasta e a do motor são entregues;
+  `${url}/stage.html` continua sendo o palco (`/` redireciona). As listas de arte vêm de
+  `listArt(ROOT)` (`src/server.mjs`).
+- **Prova da igualdade**: `restaurant-os/apps/web/scripts/bench-login-motion.mjs` desenha os
+  quadros 0, 100, 140, 226, 324, 362 e 382 com o worker de produção e compara com
+  `render/frames` (2880 px): diferença só de antisserrilhado (média ≤ 0,009 nível).
+
 ### Revisão 09/10/2026 c (crítico de estilo: a batida cobria gente)
 
 - **Defeito**: na batida "Pessoas no centro" (q 358–372, pior em q 362–366) os colchetes
@@ -128,7 +157,7 @@ Master 1440 × 1440, 30 fps, **16,0 s (480 quadros)**, laço sem corte (q 480 �
 
 ### Integração no login (feita em 09/10/2026)
 
-`export-login.mjs` gera e instala os vídeos e os pôsteres vetoriais; o comportamento e o enquadramento finais estão em `restaurant-os/docs/design/login-motion.md`. A lista abaixo é o registro das decisões medidas que a integração seguiu (no lugar do `encode-login-motion.mjs` e dos pôsteres WebP citados, valem o `export-login.mjs` e os SVG).
+Desde a revisão d o login roda o filme **ao vivo em vetor** e `export-login.mjs` só gera e instala o pôster SVG; o comportamento e o enquadramento finais estão em `restaurant-os/docs/design/login-motion.md` (o desktop centraliza o cacho a 51 % da altura, por unidades de container, em vez do `object-position`). A lista abaixo é o registro histórico das decisões medidas da era do vídeo; continuam valendo a regra do celular (linha 830 na borda da faixa), a marca em disco, a faixa de 140 px parada e o painel em papel.
 
 Os compostos de `review/login-*.png` já simulam exatamente isto.
 
@@ -180,11 +209,15 @@ Os compostos de `review/login-*.png` já simulam exatamente isto.
 Tudo roda a partir desta pasta com o Node do sistema (sem dependências).
 
 ```sh
-node serve.mjs                         # prévia no navegador: http://127.0.0.1:8790/stage.html
+node serve.mjs                         # prévia: http://127.0.0.1:8790/art/login-motion-flat/stage.html (/ redireciona)
 node capture.mjs                       # laço inteiro → render/frames/*.png + render/preview.mp4
 node capture.mjs --from 0 --to 5 --placeholders --out render/engine-test.mp4
-node capture.mjs --stills 0,q185,8.2   # quadros soltos → render/stills/q0185.png …
+node capture.mjs --stills 0,q185,8.2   # quadros soltos → render/stills/q0185.png … (número solto = SEGUNDOS: q382 é o quadro 382)
 node validate.mjs --video render/preview.mp4
+node export-login.mjs --install        # pôster vetorial do login (q 382) + login-motion-assets.ts
+
+# o login ao vivo (depois de pnpm --dir restaurant-os/apps/web run build)
+node ../../restaurant-os/apps/web/scripts/bench-login-motion.mjs --out render/bench   # custo, enquadramento e igualdade com render/frames
 
 # revisão (review/)
 node review/svgcheck.mjs               # todos os quadros no Node: NaN/undefined, erros de arte
@@ -194,7 +227,7 @@ node review/colchetes.mjs              # tinta e conteúdo debaixo dos L/colchet
 node review/colchetes.mjs --list 362 --png 362   # sobreposição em render/colchetes/q0362.png
 node review/sheet.mjs --list 0,40,68 --cols 3 --w 480 --out review/x.png   # folha de contato
 node review/login.mjs --frame render/frames/f00376.png   # compostos do login (1920, 1440, 1024, celular)
-node review/encode-test.mjs            # tamanho com o perfil do encoder do login (CRF 20 / 22)
+node review/encode-test.mjs            # (era do vídeo) tamanho com o perfil do encoder (CRF 20 / 22)
 node review/mobile.mjs                 # celular nos tamanhos reais: quanto do pedido se vê / fica sob a marca e o pausar
 node review/login.mjs --frame render/frames/f00382.png              # compostos (7 desktops + 7 celulares)
 node review/login.mjs --frame render/frames/f00000.png --tag poster # os mesmos com o pôster
@@ -269,13 +302,16 @@ marcador) e lista erros. A URL guarda o quadro (`#q=240`) e aceita
 ## Como o motor funciona
 
 ```
-stage.html ── importa ──> src/engine.js     ferramentas puras (curvas, SVG, revelações, janelas, render)
-                          src/film.js       O FILME: a coreografia, com a folha de tempo T (tudo em quadros)
+                M = restaurant-os/apps/web/src/auth/brand-motion   (fonte única)
+stage.html ── importa ──> M/engine.js       ferramentas puras (curvas, SVG, revelações, janelas, render)
+                          M/film.js         O FILME: a coreografia, com a folha de tempo T (tudo em quadros)
                           (src/score.js     versão anterior, 17 s, tempos literais do storyboard)
-                          src/art-loader.js acha a arte em src/art (ou src/arte) e completa com
-                          src/placeholders.js  os marcadores
+                          M/art-loader.js   acha a arte em M/art e completa com
+                          M/placeholders.js os marcadores
 capture.mjs ── CDP ─────> stage.html?capture=1   window.renderAt(i/30) + Page.captureScreenshot
 validate.mjs ───────────> score no Node (emenda no SVG) + capture (emenda no pixel) + ffmpeg (zonas)
+login (navegador) ──────> M/login-motion.worker.js  film.layers → M/motion-frames.js (remendos por árvore)
+                          M/player.ts               aplica os remendos, um <svg> por camada numa shadow root
 ```
 
 - `render(t)` é **puro**: devolve a string do `<svg>` do instante t sem
