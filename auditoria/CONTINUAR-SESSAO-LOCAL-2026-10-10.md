@@ -412,11 +412,60 @@ Ou seja: com o lockfile da produção a atestação não passa; com o lockfile
 corrigido a convergência recusa. O diff do lockfile não toca Prisma nem `pg`.
 A saída é uma decisão de publicação do dono (§7.5).
 
-### 7.5 Pendente
+### 7.5 Decisão do dono: dependências primeiro, flags agora
 
-1. **Dono:** como publicar, dada a colisão da §7.4.
-2. Reancorar base e alvo de rollback no SHA que a produção servir na hora, com
-   prova de convergência nova (depende do item 1).
-3. Os três backups diários no schema 298 só existem a partir de 13/10
-   (o schema mudou em 10/10 e o backup diário sai às 06:15 UTC).
-4. Resto da fase B, atestação final, fases C, D e E.
+- **Publicação:** das três saídas para a colisão da §7.4, o dono escolheu
+  **dependências primeiro**. A PR #427 (só as correções e a guarda) saiu da
+  `main`, foi provada (46/53 no gate, com as 7 etapas vermelhas idênticas às
+  da `main` pura; auditoria com zero alertas) e mesclada às 21:06 UTC com a
+  confirmação dele. Os sete serviços terminaram em `SUCCESS` em `00403de6`
+  entre 21:11 e 21:23 UTC, o vigia externo foi re-etiquetado e responde 404.
+- **Flags:** o dono mandou alinhar na hora. As quatro `PUBLIC_*` foram para
+  `true` nos quatro workers, um serviço por vez no começo
+  (`docs/releases/evidence/capacidades-publicas-alinhadas-2026-10-10.md`).
+
+### 7.6 Reancoragem na produção nova (`1034ab12`, `3b7716df`)
+
+- A branch foi unida à `main` `00403de6`: schema, migrations e lockfile
+  ficaram idênticos aos da produção.
+- Prova de convergência nova, **7/7 PASS**, contra o export publicado de
+  `00403de6` (`migration-convergence-00403de6-2026-10-10`). Rodou num
+  container Linux, porque esta máquina não tem binários do PostgreSQL.
+- Base da política e alvo de rollback do manifesto, constantes do gate e
+  `PRODUCAO` no roteiro: `00403de6`, 298 migrations.
+- Inventário autenticado capturado às 21:26 UTC: os sete serviços de aplicação
+  em `00403de6`, `SUCCESS` e reexecutáveis. Estado `AUTHENTICATED_PARTIAL`,
+  8 findings conhecidos (serviços de backup, sintético e redpanda em SHAs
+  anteriores, e o volume retido).
+- Program Truth reprojetado.
+- **A fase `versioned-candidate-manifest` do preflight passa** neste commit,
+  declarando a branch como `main`. Era onde a sessão da nuvem parava com 20
+  problemas. A janela `00403de6..HEAD` tem 0 migrations.
+
+O `release:preflight` só roda inteiro na `main`: o manifesto declara
+`candidate.branch: main`, e a primeira fase compara com a branch atual. A
+etapa `preflight` do roteiro, que passa a branch da PR, para nesse ponto por
+desenho, não por defeito do candidato.
+
+### 7.7 Estornos e backups
+
+- Leitura dos estornos e do Pix real:
+  `docs/releases/evidence/refund-deadletter-leitura-producao-2026-10-10.md`.
+  São 9 mortos, 8 encerráveis pela declaração do dono e 1 pelo provedor. O
+  rascunho da declaração está em `restaurant-os/artifacts/sessao-local/`.
+- Manifestos dos três últimos backups: schemas 296, 296 e 297. O terceiro no
+  298 sai em 13/10.
+
+### 7.8 Pendente
+
+1. **Dono:** conferir e assinar a declaração dos 8 estornos; depois a
+   aplicação e a conciliação do de sandbox (escrita no banco de produção).
+2. **Dono:** o volume desanexado, apagar ou manter com justificativa.
+3. **Dono:** o CSV de liberações do Mercado Pago para a prévia D+1.
+4. **Dono:** publicar a #422 antes ou depois dos três backups no schema 298
+   (13/10). No dia: recapturar o inventário (vale 24 h), reprojetar o Program
+   Truth, atestar no HEAD final e mesclar. Depois, `frota`, canário e smoke.
+5. **Dono:** janela do ensaio de rollback.
+6. `SUPER_ADMIN_EMAILS` continua `admin@demo.com` em produção (lido em 10/10).
+7. Se a `main` receber outro commit antes, a reancoragem (§7.6) se repete: o
+   ensaio no container leva cerca de 3 minutos.
