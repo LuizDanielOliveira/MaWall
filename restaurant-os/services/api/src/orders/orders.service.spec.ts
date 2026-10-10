@@ -1660,3 +1660,232 @@ describe('OrdersService workflow guards', () => {
     expect(prisma.orderItem.update).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * O STATUS DA CONTA DEPOIS DE RECALCULAR — a fronteira pago == total.
+ *
+ * `recalculateBill` roda dentro de send/cancel/cancelItem: cancelar o item que
+ * faltava pagar deixa o total IGUAL ao recebido, e a conta tem de virar PAID —
+ * senao a mesa fica "parcialmente paga" com saldo zero e o fechamento trava.
+ * Nenhum teste prendia a igualdade (mutante O2 da auditoria de testes,
+ * 10/10/2026). O metodo e privado; o teste chama ele direto com a transacao
+ * falsa porque montar cancel/send so para chegar aqui mediria os mocks.
+ */
+describe('OrdersService.recalculateBill: status pela fronteira pago x total', () => {
+  function recalculate(bill: {
+    status: BillStatus;
+    paidCents: number;
+    items: Array<{ totalCents: number }>;
+  }) {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'bill-1' }]),
+      bill: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'bill-1',
+          closedAt: null,
+          serviceFeeCents: 0,
+          discountCents: 0,
+          ...bill,
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const service = new OrdersService(
+      {} as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const run = (
+      service as unknown as {
+        recalculateBill: (
+          tx: unknown,
+          billId: string,
+          tenantId: string,
+          branchId: string,
+        ) => Promise<{ status: BillStatus; totalCents: number }>;
+      }
+    ).recalculateBill.bind(service);
+    return { tx, result: run(tx, 'bill-1', 'tenant-1', 'branch-1') };
+  }
+
+  it('total igual ao recebido fecha a conta como PAID', async () => {
+    const { tx, result } = recalculate({
+      status: BillStatus.PARTIALLY_PAID,
+      paidCents: 3_000,
+      items: [{ totalCents: 1_800 }, { totalCents: 1_200 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      totalCents: 3_000,
+      status: BillStatus.PAID,
+    });
+    expect(tx.bill.update).toHaveBeenCalledWith({
+      where: { id: 'bill-1' },
+      data: {
+        subtotalCents: 3_000,
+        totalCents: 3_000,
+        status: BillStatus.PAID,
+      },
+    });
+  });
+
+  it('um centavo a receber mantem PARTIALLY_PAID', async () => {
+    const { result } = recalculate({
+      status: BillStatus.PAID,
+      paidCents: 2_999,
+      items: [{ totalCents: 3_000 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      status: BillStatus.PARTIALLY_PAID,
+    });
+  });
+});
+
+/*
+ * O SUBTOTAL DO PEDIDO DO LINK QUE ENTRA NA MESA — preco vezes QUANTIDADE.
+ *
+ * `createSentForSession` e o aceite do pedido de mesa feito pelo QR: o total
+ * que ele grava e o que o `extend` do inbox compara com o que o cliente
+ * confirmou. Somar o preco de uma unidade por linha (mutante O1 da auditoria
+ * de testes, 10/10/2026) gravava o pedido barato e fazia o aceite recusar
+ * "o total nao bate" — e nenhum teste unitario chegava a este metodo. A
+ * integracao `table-qr` pega o mesmo defeito, mas so no gate com banco.
+ */
+describe('OrdersService.createSentForSession: subtotal do pedido de mesa', () => {
+  it('grava e entrega ao extend o subtotal de preco vezes quantidade de cada linha', async () => {
+    const user = { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' };
+    const session = {
+      id: 'session-1',
+      status: TableSessionStatus.OPEN,
+      tableId: 'table-1',
+      table: { status: TableStatus.OCCUPIED, currentSessionId: 'session-1' },
+      bill: { id: 'bill-1', status: BillStatus.OPEN, closedAt: null },
+    };
+    const product = (id: string, name: string, priceCents: number) => ({
+      id,
+      name,
+      priceCents,
+      isAvailable: true,
+      isActive: true,
+      type: ProductType.SIMPLE,
+      builderKind: null,
+      category: { isActive: true },
+      kitchenStationId: 'grill',
+      kitchenStation: { id: 'grill', isActive: true },
+      recipe: null,
+      modifierGroups: [],
+    });
+    let serial = 0;
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      tableSession: { findFirst: jest.fn().mockResolvedValue(session) },
+      order: {
+        create: jest.fn().mockResolvedValue({ id: 'order-abcdef' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      orderItem: {
+        create: jest
+          .fn()
+          .mockImplementation(() =>
+            Promise.resolve({ id: `item-${(serial += 1)}` }),
+          ),
+      },
+      orderItemModifier: { createMany: jest.fn() },
+      billItem: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
+      kitchenTicket: { create: jest.fn().mockResolvedValue({ id: 'ticket' }) },
+      kitchenTicketItem: { createMany: jest.fn() },
+      bill: {
+        updateMany: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'bill-1',
+          status: BillStatus.OPEN,
+          closedAt: null,
+          serviceFeeCents: 0,
+          discountCents: 0,
+          paidCents: 0,
+          items: [{ totalCents: 4_580 }, { totalCents: 4_990 }],
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      restaurantTable: { updateMany: jest.fn() },
+      tableStatusHistory: { create: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      tableSession: { findFirst: jest.fn().mockResolvedValue(session) },
+      product: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            product('burger', 'Burger', 2_290),
+            product('pizza', 'Pizza', 4_990),
+          ]),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback: (client: typeof tx) => unknown) =>
+          callback(tx),
+        ),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {
+        emitToBranch: jest.fn(),
+        emitToKitchen: jest.fn(),
+        emitToBar: jest.fn(),
+        emitToSession: jest.fn(),
+      } as never,
+      {
+        ensureBranchSettings: jest.fn().mockResolvedValue({
+          blockSaleWithoutStock: false,
+          allowNewOrdersAfterBillRequested: true,
+        }),
+      } as never,
+      { consumeOrderItemsAtTiming: jest.fn() } as never,
+    );
+    jest
+      .spyOn(service, 'findOne')
+      .mockResolvedValue({
+        id: 'order-abcdef',
+        kitchenTickets: [],
+        session: null,
+      } as never);
+    const extend = jest.fn().mockResolvedValue('claimed');
+
+    await service.createSentForSession(
+      user as never,
+      {
+        tableSessionId: 'session-1',
+        items: [
+          { productId: 'burger', quantity: 2 },
+          { productId: 'pizza', quantity: 1 },
+        ],
+      },
+      extend,
+    );
+
+    const expected = 2 * 2_290 + 4_990;
+    expect(tx.order.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          subtotalCents: expected,
+          totalCents: expected,
+        }),
+      }),
+    );
+    expect(extend).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        subtotalCents: expected,
+        totalCents: expected,
+      }),
+    );
+  });
+});

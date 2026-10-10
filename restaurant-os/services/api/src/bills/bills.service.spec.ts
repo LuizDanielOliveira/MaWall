@@ -1635,6 +1635,109 @@ describe('BillsService workflow guards', () => {
   });
 
   /*
+   * ESTORNOS SE SOMAM: o saldo reversivel e o pagamento MENOS o que ja foi
+   * estornado dele. Sem isto, dois estornos parciais de R$ 30 num pagamento de
+   * R$ 40 devolveriam R$ 60 — a gaveta paga a diferenca. Nenhum teste prendia
+   * a soma (mutante B5 da auditoria de testes, 10/10/2026): o unico caso de
+   * teto media um estorno maior que o pagamento inteiro.
+   */
+  function cashPaymentWithEarlierReversal() {
+    const payment = {
+      id: 'payment-cash-parcial',
+      billId: bill.id,
+      billSplitId: null,
+      method: PaymentMethod.CASH,
+      amountCents: 4_000,
+      reversals: [{ id: 'reversal-anterior', amountCents: 3_000 }],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: bill.id }]),
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          status: BillStatus.PAYMENT_REQUESTED,
+          closedAt: null,
+        }),
+        findUnique: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+          serviceFeeCents: 0,
+          discountCents: 0,
+          items: [{ totalCents: 4_000 }],
+          payments: [payment],
+        }),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ ...bill, ...data }),
+          ),
+      },
+      paymentReversal: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({
+          id: 'reversal-nova',
+          billId: bill.id,
+          paymentId: payment.id,
+          amountCents: 1_000,
+        }),
+      },
+      externalPaymentRecord: {
+        findFirst: jest.fn().mockResolvedValue(payment),
+      },
+      tableSessionEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+      },
+    };
+    const { service } = createService({
+      bill: {
+        findFirst: jest.fn().mockResolvedValue({
+          ...bill,
+          status: BillStatus.PAYMENT_REQUESTED,
+        }),
+      },
+      paymentReversal: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback: (client: typeof tx) => unknown) =>
+          Promise.resolve(callback(tx)),
+        ),
+    });
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ...bill,
+      status: BillStatus.PAYMENT_REQUESTED,
+    } as never);
+    const reverse = (amountCents: number, key: string) =>
+      service.reversePayment(
+        user as never,
+        bill.id,
+        payment.id,
+        {
+          kind: PaymentReversalKind.VOID,
+          amountCents,
+          reason: 'Troco devolvido em partes',
+        },
+        key,
+      );
+    return { tx, reverse };
+  }
+
+  it('estorno que passa do saldo depois de um estorno anterior e recusado', async () => {
+    const { tx, reverse } = cashPaymentWithEarlierReversal();
+
+    await expect(reverse(1_500, 'reversal-parcial-002')).rejects.toThrow(
+      'Estorno excede o saldo reversivel',
+    );
+    expect(tx.paymentReversal.create).not.toHaveBeenCalled();
+  });
+
+  it('estorno do saldo exato que sobrou depois de um estorno anterior passa', async () => {
+    const { tx, reverse } = cashPaymentWithEarlierReversal();
+
+    await reverse(1_000, 'reversal-parcial-003');
+
+    expect(tx.paymentReversal.create).toHaveBeenCalledTimes(1);
+  });
+
+  /*
    * "MAQUININHA" TEM DE ACHAR AS DUAS MAQUININHAS.
    *
    * A busca da lista de contas nao e um filtro tecnico: e o operador digitando a
