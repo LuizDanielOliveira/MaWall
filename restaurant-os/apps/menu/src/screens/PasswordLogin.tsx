@@ -14,6 +14,8 @@ import { isPasswordTooCommonCode, passwordTooCommon, PASSWORD_TOO_COMMON_MESSAGE
 import type { CustomerAction } from '../state/customer-action';
 import { useShopShell } from '../state/shop-shell';
 import { tu } from '../strings-account';
+import { ta } from '../strings-app';
+import { t } from '../strings';
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset-password' | 'verify-email';
 type PendingProfile = { session: CustomerSession; registered: boolean; previousToken: string | undefined; slug: string; reset?: boolean };
@@ -229,7 +231,7 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
     {/* Na troca de senha pelo link, "Voltar" leva ao cardapio SEM gastar o link
         (UX da R1, m11): o fragmento ja saiu da barra, e consumir a acao aqui
         obrigava a pessoa a reabrir a conversa para achar o link de novo. */}
-    <EntryHero store={store} heading={heading} titleRef={title} backLabel={tu.profile.back} backDisabled={busy} onBack={() => pendingProfile || mode === 'login' ? shell.back() : mode === 'reset-password' ? shell.goTo({ step: 'menu' }) : changeMode('login')} />
+    <EntryHero store={store} heading={heading} titleRef={title} backLabel={t.checkout.back} backDisabled={busy} onBack={() => pendingProfile || mode === 'login' ? shell.back() : mode === 'reset-password' ? shell.goTo({ step: 'menu' }) : changeMode('login')} />
     <form className="shop-entry__form" onSubmit={submit}>
       {pendingProfile ? <p role="status">{tu.entry.confirmedLead}{busy ? tu.entry.loadingProfile : tu.entry.loadProfile}</p> : deadLink ? <p role="alert" className="shop-field__error" ref={message} tabIndex={-1}>{tu.entry.deadLink(action?.store === true)}</p> : <>
       <p>{mode === 'register' ? tu.entry.introRegister : mode === 'forgot' ? tu.entry.introForgot : mode === 'verify-email' ? tu.entry.introVerify : mode === 'reset-password' ? tu.entry.introReset : checkoutEntry ? shell.couponCode ? tu.entry.introCheckoutCoupon(shell.couponCode) : tu.entry.introCheckout : tu.entry.introLogin}</p>
@@ -250,9 +252,9 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
         {!whatsapp && !(store.contactPhone ?? '').replace(/\D/g, '') ? <p>{store.addressLabel ? tu.entry.counter(store.addressLabel) : tu.entry.counterAny}</p> : null}
       </section> : null}
       {mode === 'login' && !pendingProfile ? <><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('register')}>{tu.entry.registerLink}</button><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('forgot')}>{tu.entry.forgot}</button></> : null}
-      {allowVisitor && !pendingProfile ? <button type="button" className="shop-entry__guest" disabled={busy || shell.paymentOpen} onClick={() => { shell.setAccount(null); shell.goTo({ step: 'menu' }); }}>{tu.entry.visitor}</button> : null}<button type="button" className="shop-entry__privacy" onClick={() => setNoticeOpen(true)}>{tu.login.privacy}</button>
+      {allowVisitor && !pendingProfile ? <button type="button" className="shop-entry__guest" disabled={busy || shell.paymentOpen} onClick={() => { shell.setAccount(null); shell.goTo({ step: 'menu' }); }}>{ta.session.visitor}</button> : null}<button type="button" className="shop-entry__privacy" onClick={() => setNoticeOpen(true)}>{t.checkout.privacyLink}</button>
     </form>
     {captchaOpen && store.captcha ? <Sheet title={tu.entry.captchaTitle} onClose={() => setCaptchaOpen(false)}><CaptchaDialog descriptor={store.captcha} action="customer-login" onProof={proof => void run(proof)} onCancel={() => setCaptchaOpen(false)} /></Sheet> : null}
-    {noticeOpen ? <Sheet title={tu.login.privacy} onClose={() => setNoticeOpen(false)}>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
+    {noticeOpen ? <Sheet title={t.checkout.privacyLink} onClose={() => setNoticeOpen(false)}>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
   </main>;
 }

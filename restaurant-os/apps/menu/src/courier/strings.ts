@@ -252,7 +252,6 @@ export const ct = {
     hint: "Peça os 6 dígitos ao cliente e digite aqui.",
     /** O rotulo do campo — o que o leitor de tela anuncia. */
     label: "Código de entrega, 6 dígitos",
-    confirm: "Concluir entrega",
     /** O rotulo do botao enquanto o POST viaja. */
     checking: "Conferindo…",
     /** Campo vazio: a tela nem chega a mandar. */
@@ -335,7 +334,6 @@ export const ct = {
     done: "Concluir entrega",
     got: (value: string, method: string) =>
       `Concluir · recebi ${value} em ${method}`,
-    card: (method: string) => `Concluir · ${method}`,
     split: (a: string, m: string, b: string, n: string) =>
       `Concluir · ${a} ${m} + ${b} ${n}`,
     part: (value: string, due: string) =>

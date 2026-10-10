@@ -11,6 +11,8 @@ import { useEffect, useRef, useState } from 'react';
 import '../shop-orders.css';
 import { apiCustomer, type CustomerOrder, type CustomerSession } from '../api-customer';
 import { settlesActiveOrder } from '../state/journey';
+import { t } from '../strings';
+import { ta } from '../strings-app';
 
 export type OrdersScreenProps = {
   account?: CustomerSession | null;
@@ -22,10 +24,10 @@ export type OrdersScreenProps = {
   disabled?: boolean;
 };
 function labelOf(step: JourneyStep | undefined): string {
-  return step && step !== 'PENDING_REVIEW' ? th.states[step] ?? th.sent : th.sent;
+  return step && step !== 'PENDING_REVIEW' ? th.states[step] ?? t.track.trailSent : t.track.trailSent;
 }
 function modeOf(facts: OrderCardFacts | null): string | null {
-  return !facts ? null : facts.serviceMode === 'TABLE' ? facts.tableLabel ?? th.table : facts.fulfillment === 'DELIVERY' ? th.delivery : th.pickup;
+  return !facts ? null : facts.serviceMode === 'TABLE' ? facts.tableLabel ?? ta.table.mode : facts.fulfillment === 'DELIVERY' ? t.fulfillment.delivery : t.fulfillment.pickup;
 }
 export function OrdersScreen(props: OrdersScreenProps) {
   if (props.accountLoading) return <main className="shop shop-orders" id="conteudo-principal"><p role="status">Abrindo seus pedidos…</p></main>;
@@ -51,7 +53,7 @@ function AccountOrders({ store, account, onBack, onTrack, onReorder, onRate, dis
   const branchLink = (order: CustomerOrder) => order.trackingToken && order.branchSlug
     ? `/pedir/${encodeURIComponent(order.branchSlug)}/p/${encodeURIComponent(order.trackingToken)}` : null;
   const dateOf = (order: CustomerOrder) => new Intl.DateTimeFormat(store.locale, { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: store.timezone }).format(new Date(order.placedAt));
-  const modeOfOrder = (order: CustomerOrder) => order.fulfillment === 'TABLE' ? th.table : order.fulfillment === 'DELIVERY' ? th.delivery : th.pickup;
+  const modeOfOrder = (order: CustomerOrder) => order.fulfillment === 'TABLE' ? ta.table.mode : order.fulfillment === 'DELIVERY' ? t.fulfillment.delivery : t.fulfillment.pickup;
   const otherBranchAction = (order: CustomerOrder) => {
     const href = branchLink(order);
     return href ? disabled ? <span className="shop-orders__notice">Abra o pedido nesta filial após concluir a operação atual.</span> : <a href={href}>Ver pedido nesta filial<Icon name="chevron-right" /></a> : <p className="shop-orders__notice">{th.unavailable}</p>;
@@ -62,19 +64,19 @@ function AccountOrders({ store, account, onBack, onTrack, onReorder, onRate, dis
     {active.length ? <ul className="shop-orders__active">{active.map((order, index) => {
       const target = destination(order); const href = branchLink(order);
       const content = <><span className="shop-orders__current-icon"><Icon name="prep" /></span><span className="shop-orders__current-text"><span className="shop-orders__eyebrow">{failed ? th.lastKnown : th.active}{order.displayCode ? ` · ${order.displayCode}` : ''}</span><strong>{labelOf(order.journeyStep as JourneyStep)}</strong><span>{order.branchLabel ?? order.branchSlug ?? 'Filial'} · {modeOfOrder(order)}</span><span>{money(order.totalCents, store)}</span>{order.itemsText ? <span>{order.itemsText}</span> : null}</span><Icon name="chevron-right" /></>;
-      return <li key={order.trackingToken ?? `${order.placedAt}:${index}`}>{target ? <button type="button" className="shop-orders__current" disabled={disabled} aria-label={`${th.track}${order.displayCode ? ` pedido ${order.displayCode}` : ' pedido'}`} onClick={() => onTrack(target)}>{content}</button> : href && !disabled ? <a className="shop-orders__current" href={href} aria-label="Acompanhar pedido nesta filial">{content}</a> : <div className="shop-orders__current">{content}</div>}</li>;
+      return <li key={order.trackingToken ?? `${order.placedAt}:${index}`}>{target ? <button type="button" className="shop-orders__current" disabled={disabled} aria-label={`${t.orders.track}${order.displayCode ? ` pedido ${order.displayCode}` : ' pedido'}`} onClick={() => onTrack(target)}>{content}</button> : href && !disabled ? <a className="shop-orders__current" href={href} aria-label="Acompanhar pedido nesta filial">{content}</a> : <div className="shop-orders__current">{content}</div>}</li>;
     })}</ul> : null}
     {previous.length ? <><h2 className="shop-orders__previous">{th.previous}</h2><ul className="shop-orders__list">{previous.map((order, index) => {
       const target = destination(order); const read = order.trackingToken ? reads[order.trackingToken] : undefined;
       const rating = read?.eligibility?.review?.rating ?? read?.facts?.review?.rating ?? order.rating;
       return <li className="shop-orders__card" key={order.trackingToken ?? `${order.placedAt}:${index}`}>
-        <header><div><h3>{order.displayCode ? th.order(order.displayCode) : th.sent}</h3><p>{dateOf(order)} · {modeOfOrder(order)}</p></div><strong className="shop-orders__amount">{money(order.totalCents, store)}</strong></header>
+        <header><div><h3>{order.displayCode ? th.order(order.displayCode) : t.track.trailSent}</h3><p>{dateOf(order)} · {modeOfOrder(order)}</p></div><strong className="shop-orders__amount">{money(order.totalCents, store)}</strong></header>
         {order.branchLabel || order.branchSlug ? <p className="shop-orders__branch">{order.branchLabel ?? order.branchSlug}</p> : null}
         <p className="shop-orders__items">{order.itemsText}</p><p className="shop-orders__status">{failed ? `${th.lastKnown} · ` : ''}{labelOf(order.journeyStep as JourneyStep)}</p>
         {read?.reviewError || read?.error ? <p className="shop-orders__notice" role="status">{th.reviewFailed}</p> : null}
         <div className="shop-orders__actions">
-          {target ? <>{order.lines?.length ? <button type="button" className="shop-orders__again" disabled={disabled || loading || failed} onClick={() => onReorder(target)}>{th.again}</button> : null}
-            {onRate && !rating && orderReviewAvailable(read, store.capabilities.reviews === true) ? <button type="button" disabled={disabled || loading || failed} onClick={() => onRate(target)}>{th.rate}</button> : <button type="button" disabled={disabled} onClick={() => onTrack(target)}>{th.track}</button>}</> : otherBranchAction(order)}
+          {target ? <>{order.lines?.length ? <button type="button" className="shop-orders__again" disabled={disabled || loading || failed} onClick={() => onReorder(target)}>{t.orders.again}</button> : null}
+            {onRate && !rating && orderReviewAvailable(read, store.capabilities.reviews === true) ? <button type="button" disabled={disabled || loading || failed} onClick={() => onRate(target)}>{th.rate}</button> : <button type="button" disabled={disabled} onClick={() => onTrack(target)}>{t.orders.track}</button>}</> : otherBranchAction(order)}
           {rating ? <span className="shop-orders__rating" role="img" aria-label={th.rating(rating)}>{Array.from({ length: rating }, (_, n) => <Icon key={n} name="star" />)}</span> : null}
         </div>
       </li>;
@@ -95,7 +97,7 @@ function ScopedOrdersScreen({ store, orders, onTrack, onReorder, onForget, onBac
   const currentTokens = new Set(active.map((order) => order.outcome.result.trackingToken));
   const previous = orders.filter((order) => order.slug === store.slug && !currentTokens.has(order.token));
   return <main className="shop shop-orders" id="conteudo-principal" data-screen="orders">
-    <header className="shop-orders__header"><h1 ref={title} data-step-title="orders" tabIndex={-1}>{th.title}</h1><p>{th.device}</p></header>
+    <header className="shop-orders__header"><h1 ref={title} data-step-title="orders" tabIndex={-1}>{ta.tabs.orders}</h1><p>{th.device}</p></header>
     {active.length ? <ul className="shop-orders__active">{active.map((order) => {
       const token = order.outcome.result.trackingToken;
       const read = reads[token]; const facts = read?.facts ?? null;
@@ -104,7 +106,7 @@ function ScopedOrdersScreen({ store, orders, onTrack, onReorder, onForget, onBac
       return <li key={token}><button type="button" className="shop-orders__current" disabled={disabled || !onOpenActive && !history} onClick={() => { if (onOpenActive) onOpenActive(token); else if (history) onTrack(history); }}>
         <span className="shop-orders__current-icon"><Icon name="prep" /></span>
         <span className="shop-orders__current-text"><span className="shop-orders__eyebrow">{read?.error ? th.lastKnown : facts ? th.active : th.saved}{facts?.displayCode ? ` · ${facts.displayCode}` : ''}</span>
-          <strong>{facts ? labelOf(facts.journeyStep) : read?.error ? th.sent : th.pendingRead}</strong>
+          <strong>{facts ? labelOf(facts.journeyStep) : read?.error ? t.track.trailSent : th.pendingRead}</strong>
           <span>{typeof count === 'number' ? `${th.items(count)} · ` : ''}{money(facts?.totalCents ?? order.outcome.result.totalCents, store)}</span>
           {read?.error ? <span>{th.failed}</span> : null}
         </span><Icon name="chevron-right" />
@@ -116,13 +118,13 @@ function ScopedOrdersScreen({ store, orders, onTrack, onReorder, onForget, onBac
       const rating = read?.eligibility?.review?.rating ?? facts?.review?.rating;
       const mode = modeOf(facts);
       return <li className="shop-orders__card" key={order.token}>
-        <header><div><h3>{facts?.displayCode ? th.order(facts.displayCode) : th.sent}</h3><p>{deviceOrderDate(order, facts, store)}{mode ? ` · ${mode}` : ''}</p></div><strong className="shop-orders__amount">{money(facts?.totalCents ?? order.totalCents, store)}</strong></header>
+        <header><div><h3>{facts?.displayCode ? th.order(facts.displayCode) : t.track.trailSent}</h3><p>{deviceOrderDate(order, facts, store)}{mode ? ` · ${mode}` : ''}</p></div><strong className="shop-orders__amount">{money(facts?.totalCents ?? order.totalCents, store)}</strong></header>
         <p className="shop-orders__items">{items.map((item) => `${item.quantity}× ${item.name}`).join(' · ')}</p>
         {facts ? <p className="shop-orders__status">{read?.error ? `${th.lastKnown} · ` : ''}{labelOf(facts.journeyStep)}</p> : null}
         {read?.error ? <p className="shop-orders__notice" role="status">{read.error === 'unavailable' ? th.unavailable : th.failed}</p> : null}
         {read?.reviewError ? <p className="shop-orders__notice" role="status">{th.reviewFailed}</p> : null}
-        <div className="shop-orders__actions"><button type="button" className="shop-orders__again" disabled={disabled} onClick={() => onReorder(order)}>{th.again}</button>
-          {onRate && orderReviewAvailable(read, store.capabilities.reviews === true) ? <button type="button" disabled={disabled} onClick={() => onRate(order)}>{th.rate}</button> : read?.error !== 'unavailable' ? <button type="button" disabled={disabled} onClick={() => onTrack(order)}>{th.track}</button> : null}
+        <div className="shop-orders__actions"><button type="button" className="shop-orders__again" disabled={disabled} onClick={() => onReorder(order)}>{t.orders.again}</button>
+          {onRate && orderReviewAvailable(read, store.capabilities.reviews === true) ? <button type="button" disabled={disabled} onClick={() => onRate(order)}>{th.rate}</button> : read?.error !== 'unavailable' ? <button type="button" disabled={disabled} onClick={() => onTrack(order)}>{t.orders.track}</button> : null}
           {rating ? <span className="shop-orders__rating" role="img" aria-label={th.rating(rating)}>{Array.from({ length: rating }, (_, n) => <Icon key={n} name="star" />)}</span> : null}
         </div>
       </li>;

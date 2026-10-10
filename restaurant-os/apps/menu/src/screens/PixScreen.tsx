@@ -7,6 +7,7 @@ import type { OrderScreenProps } from '../state/order-view';
 import { to } from '../strings-order';
 import { useCatalogFooter } from '../state/catalog-footer';
 import '../shop-order.css';
+import { t } from '../strings';
 
 export function PixScreen({ view }: OrderScreenProps) {
   const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
@@ -16,7 +17,7 @@ export function PixScreen({ view }: OrderScreenProps) {
   // Keep the canonical formatted amount intact; only the currency's size changes.
   const amountParts = amount?.match(/^(\D*)(\d[\s\S]*\d|\d)(\D*)$/);
   const timer = view.secondsLeft === null ? null : `${Math.floor(view.secondsLeft / 60)}:${String(view.secondsLeft % 60).padStart(2, '0')}`;
-  const subtotal = [view.displayCode ? to.common.order(view.displayCode) : to.common.sent, view.store.name].join(' · ');
+  const subtotal = [view.displayCode ? to.common.order(view.displayCode) : t.track.trailSent, view.store.name].join(' · ');
   return <main className="shop shop-order shop-order--pix shop-order--scroll" id="conteudo-principal" data-screen="pix" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
     <div className="shop-order__content">
     <OrderHeader title={to.pix.title} subtitle={subtotal} onBack={view.onHome} />

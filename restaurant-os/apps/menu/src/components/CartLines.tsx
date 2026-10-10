@@ -5,7 +5,7 @@ import type { CartLine } from '../state/cart';
 import { catalogItem, cartLinePresentation } from '../state/catalog-draft';
 import { hueOf, initialsOf } from '../state/menu-view';
 import { productCoverImage } from '../state/product-media';
-import { tp } from '../strings-catalog';
+import { t } from '../strings';
 import { Stepper } from './OrderPanel';
 
 export function CartLines({ lines, categories, format, onEdit, onRemove, onStepQuantity, disabled, reducedMotion }: {
@@ -40,7 +40,7 @@ export function CartLines({ lines, categories, format, onEdit, onRemove, onStepQ
     const key = JSON.stringify([line.productId, line.note, line.modifiers]);
     return <li key={key} data-cart-line={key} className="shop-cart__line">
       <span className="shop-cart__media" aria-hidden="true" style={{ ['--h' as string]: String(hueOf(line.name)) }}>{image ? <img src={image} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}<span>{initialsOf(line.name)}</span></span>
-      <div className="shop-cart__linebody"><strong>{title.name}</strong>{title.summary ? <small>{title.summary}</small> : null}{line.note ? <p>{line.note}</p> : null}<strong className="shop-price">{format(checkedMultiplyCents(line.priceCents, line.quantity, { minCents: 0, maxCents: MAX_PUBLIC_ORDER_CENTS }))}</strong><button type="button" className="shop-cart__edit" disabled={disabled || !item} onClick={() => onEdit(index)} aria-label={`${tp.cart.edit} ${title.name}`}>{tp.cart.edit}</button></div>
+      <div className="shop-cart__linebody"><strong>{title.name}</strong>{title.summary ? <small>{title.summary}</small> : null}{line.note ? <p>{line.note}</p> : null}<strong className="shop-price">{format(checkedMultiplyCents(line.priceCents, line.quantity, { minCents: 0, maxCents: MAX_PUBLIC_ORDER_CENTS }))}</strong><button type="button" className="shop-cart__edit" disabled={disabled || !item} onClick={() => onEdit(index)} aria-label={`${t.cart.edit} ${title.name}`}>{t.cart.edit}</button></div>
       <Stepper value={line.quantity} name={title.name} disabled={disabled} removeAtOne onStep={(delta) => { if (delta === -1 && line.quantity === 1) onRemove(index); else onStepQuantity(index, delta); }} />
     </li>;
   });

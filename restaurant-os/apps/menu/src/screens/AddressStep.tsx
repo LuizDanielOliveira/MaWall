@@ -945,20 +945,49 @@ function PinConfirm({
 
   // Cada centro tem seu proprio load/erro/arrasto. A cotacao pode atualizar
   // este componente sem desmonta-lo: nao reutilize pino ou imagem anteriores.
+  //
+  // SEM TOKEN, SEM O CODIGO DO MAPA (10/10/2026). O perfil de release grava o
+  // token vazio: `source` e `null` no build e o `PinMap` so desenhava o quadro
+  // abaixo — mas o arrasto, a projecao e a queda do pino viajavam no pedaco
+  // assim mesmo. Com o ramo AQUI, o minificador corta o `PinMap` inteiro
+  // quando nao ha token; o DOM do caso sem mapa e o mesmo de antes.
   return (
     <div>
-    <PinMap
+    {source ? <PinMap
       key={`${source}:${center.latitude}:${center.longitude}`}
       source={source}
       center={center}
       preciseEnough={preciseEnough}
       zoom={zoom}
       onPin={onPin}
-    />
+    /> : (
+      <div
+        key={`${source}:${center.latitude}:${center.longitude}`}
+        className="shop-pin shop-step-in"
+        role="group"
+        aria-label={t.address.pinTitle}
+        tabIndex={-1}
+      >
+        <MapAbsent />
+      </div>
+    )}
     {source ? <div className="shop-pin__actions" aria-label={t.address.mapZoom}>
       <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom <= 12} onClick={() => setZoom(current => Math.max(12, current - 1))}>{t.address.mapZoomOut}</button>
       <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom >= 19} onClick={() => setZoom(current => Math.min(19, current + 1))}>{t.address.mapZoomIn}</button>
     </div> : null}
+    </div>
+  );
+}
+
+/**
+ * Sem token ou com erro de imagem, o endereco em texto continua disponivel;
+ * nao mostre um pino sobre um mapa que nao carregou.
+ */
+function MapAbsent() {
+  return (
+    <div className="shop-map--absent" role="status">
+      <Icon name="map-off" />
+      <p>{t.address.mapUnavailable}</p>
     </div>
   );
 }
@@ -1184,12 +1213,7 @@ function PinMap({
           <p className="shop-map__credit">{t.address.pinCredit}</p>
         </>
       ) : (
-        // Sem token ou com erro de imagem, o endereco em texto continua
-        // disponivel; nao mostre um pino sobre um mapa que nao carregou.
-        <div className="shop-map--absent" role="status">
-          <Icon name="map-off" />
-          <p>{t.address.mapUnavailable}</p>
-        </div>
+        <MapAbsent />
       )}
 
       {source && mapFailed ? (

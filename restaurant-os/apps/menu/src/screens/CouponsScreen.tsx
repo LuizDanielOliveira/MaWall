@@ -9,6 +9,7 @@ import { useShopShell } from '../state/shop-shell';
 import { ta } from '../strings-app';
 import { tco } from '../strings-coupons';
 import '../shop-coupons.css';
+import { t } from '../strings';
 
 export function CouponsScreen() {
   const shell = useShopShell();
@@ -116,9 +117,9 @@ function ScopedCouponsScreen() {
     const date = couponDate(coupon.endsAt, store.locale, store.timezone);
     const expanded = expandedCode === coupon.code;
     const conditionsId = `${id}-${coupon.code}-conditions`;
-    const mode = coupon.appliesToPickup && coupon.appliesToDelivery ? tco.both : coupon.appliesToPickup ? tco.pickup : coupon.appliesToDelivery ? tco.deliveryMode : tco.noMode;
+    const mode = coupon.appliesToPickup && coupon.appliesToDelivery ? tco.both : coupon.appliesToPickup ? t.fulfillment.pickup : coupon.appliesToDelivery ? t.fulfillment.delivery : tco.noMode;
     const conditions = [coupon.minSubtotalCents > 0 ? tco.minimum(format(coupon.minSubtotalCents)) : null, coupon.firstOrderOnly ? tco.first : null, mode].filter(Boolean).join(' · ');
-    const summary = [coupon.minSubtotalCents > 0 ? tco.minimumShort(format(coupon.minSubtotalCents)) : null, coupon.firstOrderOnly ? tco.firstShort : null, coupon.appliesToPickup && coupon.appliesToDelivery ? null : coupon.appliesToPickup ? tco.pickupOnly : coupon.appliesToDelivery ? tco.deliveryOnly : tco.noMode].filter(Boolean).join(' · ');
+    const summary = [coupon.minSubtotalCents > 0 ? tco.minimumShort(format(coupon.minSubtotalCents)) : null, coupon.firstOrderOnly ? ta.welcome.first : null, coupon.appliesToPickup && coupon.appliesToDelivery ? null : coupon.appliesToPickup ? tco.pickupOnly : coupon.appliesToDelivery ? tco.deliveryOnly : tco.noMode].filter(Boolean).join(' · ');
     const why = ineligible === 'FIRST_ORDER_USED' ? ta.coupon.first : ineligible === 'LIMIT_REACHED' ? ta.coupon.limit
       : refusal?.code === coupon.code ? couponRefusalText(refusal.reason, refusal.missingCents ? format(refusal.missingCents) : null) : null;
     // m8: no cartao apagado o motivo ja diz tudo ("Só no 1º pedido — …"); o
@@ -128,31 +129,31 @@ function ScopedCouponsScreen() {
       <div className="shop-coupons__body"><h2>{coupon.headline}</h2>
         {summary && !ineligible ? <p className="shop-coupons__conditions">{summary}</p> : null}
         {why ? <p className="shop-coupons__reason"><Icon name="info" />{why}</p> : null}
-        <div className="shop-coupons__actions"><button type="button" className="shop-coupons__details-toggle" aria-expanded={expanded} aria-controls={conditionsId} aria-label={tco.details(coupon.code)} title={tco.details(coupon.code)} onClick={() => setExpandedCode(expanded ? null : coupon.code)}><code>{coupon.code}</code><Icon name="chevron-down" /></button>{ineligible ? null : <button type="button" className={choice === 'applied' ? 'is-applied' : ''} disabled={disabled} aria-label={choice === 'applied' || choice === 'selected' ? `${tco.remove} ${coupon.code}` : `${tco.apply} ${coupon.code}`} onClick={() => { if (choice !== 'available') void remove(); else void apply(coupon.code); }}>{choice === 'applied' ? <><Icon name="check" />{tco.applied}</> : choice === 'selected' ? tco.selected : tco.apply}</button>}</div>
+        <div className="shop-coupons__actions"><button type="button" className="shop-coupons__details-toggle" aria-expanded={expanded} aria-controls={conditionsId} aria-label={tco.details(coupon.code)} title={tco.details(coupon.code)} onClick={() => setExpandedCode(expanded ? null : coupon.code)}><code>{coupon.code}</code><Icon name="chevron-down" /></button>{ineligible ? null : <button type="button" className={choice === 'applied' ? 'is-applied' : ''} disabled={disabled} aria-label={choice === 'applied' || choice === 'selected' ? `${t.coupon.remove} ${coupon.code}` : `${t.coupon.apply} ${coupon.code}`} onClick={() => { if (choice !== 'available') void remove(); else void apply(coupon.code); }}>{choice === 'applied' ? <><Icon name="check" />{tco.applied}</> : choice === 'selected' ? tco.selected : t.coupon.apply}</button>}</div>
         <p className="shop-coupons__until">{date ? tco.until(date) : tco.noDeadline}</p>
         <div id={conditionsId} className="shop-coupons__details" hidden={!expanded}>{coupon.description ? <p>{coupon.description}</p> : null}<p>{conditions}</p></div>
       </div>
     </li>;
   };
   return <main className="shop shop-coupons" id="conteudo-principal" data-screen="coupons">
-    <header className="shop-coupons__header"><h1 data-step-title tabIndex={-1}>{tco.title}</h1><p>{tco.branch(store.branchLabel ?? store.name)}</p></header>
+    <header className="shop-coupons__header"><h1 data-step-title tabIndex={-1}>{ta.tabs.coupons}</h1><p>{tco.branch(store.branchLabel ?? store.name)}</p></header>
     {shell.table?.selected?<p className="shop-coupons__notice" role="status">{tco.table}</p>:null}
     {store.capabilities.coupon ? <form className="shop-coupons__entry" onSubmit={(event) => { event.preventDefault(); void apply(code); }}>
       <label className="shop-coupons__code-label" htmlFor={`${id}-code`}>{tco.code}</label>
       <input id={`${id}-code`} value={code} maxLength={32} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder={tco.placeholder} disabled={disabled} onChange={(event) => setCode(event.target.value.toUpperCase())} />
-      <button type="submit" disabled={disabled || !code.trim()}>{busy ? tco.applying : tco.apply}</button>
+      <button type="submit" disabled={disabled || !code.trim()}>{busy ? t.coupon.checking : t.coupon.apply}</button>
     </form> : <p className="shop-coupons__notice">{tco.disabled}</p>}
     {typedRefusal ? <CouponRefusalNotice refusal={typedRefusal} disabled={disabled} onRemove={() => { shell.dismissCouponRefusal(); setCode(''); setMessage(''); }} /> : null}
     {/* Recusa registrada ja fala pelo cartao (e foi anunciada pela casca). */}
     {message && !(refusal && message === tco.refused) ? <p className="shop-coupons__notice" role="status">{message}</p> : null}
     {loading ? <p className="shop-coupons__notice" role="status">{tco.loading}</p> : null}
-    {failed ? <div className="shop-coupons__notice" role="status"><p>{tco.failed}</p>{coupons?.length ? <p>{tco.retained}</p> : null}<button type="button" onClick={() => setRetry((n) => n + 1)}>{tco.retry}</button></div> : null}
+    {failed ? <div className="shop-coupons__notice" role="status"><p>{tco.failed}</p>{coupons?.length ? <p>{tco.retained}</p> : null}<button type="button" onClick={() => setRetry((n) => n + 1)}>{t.errors.retry}</button></div> : null}
     {usable.length ? <ul className="shop-coupons__list" aria-label={tco.conditions}>{usable.map(card)}</ul> : null}
     {/* M3: com conta e nada utilizavel, a tela diz isso antes do grupo apagado. */}
     {token && coupons && !usable.length && spent.length ? <p className="shop-coupons__notice" role="status">{tco.noneForAccount}</p> : null}
     {spent.length ? <section className="shop-coupons__spent" aria-labelledby={`${id}-spent`}><h2 id={`${id}-spent`} className="shop-coupons__subhead">{tco.unavailable}</h2><ul className="shop-coupons__list">{spent.map(card)}</ul></section> : null}
     {coupons && !coupons.length && !loading && !failed ? <section className="shop-coupons__empty"><Icon name="ticket" /><h2>{tco.empty}</h2><p>{tco.emptyHint}</p><button type="button" onClick={() => shell.goTo({ step: 'menu' })}>{tco.browse}</button></section> : null}
     <p className="shop-coupons__disclaimer">{tco.check}</p>
-    {shell.couponCode && !shell.quote?.coupon?.applied ? <button type="button" className="shop-coupons__cart" disabled={shell.paymentOpen} onClick={() => shell.goTo({ step: 'cart' })}>{tco.useSelected}</button> : shell.cart.count > 0 ? <button type="button" className="shop-coupons__cart" disabled={shell.paymentOpen} onClick={() => shell.goTo({ step: 'cart' })}>{tco.viewCart}</button> : null}
+    {shell.couponCode && !shell.quote?.coupon?.applied ? <button type="button" className="shop-coupons__cart" disabled={shell.paymentOpen} onClick={() => shell.goTo({ step: 'cart' })}>{tco.useSelected}</button> : shell.cart.count > 0 ? <button type="button" className="shop-coupons__cart" disabled={shell.paymentOpen} onClick={() => shell.goTo({ step: 'cart' })}>{ta.home.bag}</button> : null}
   </main>;
 }
