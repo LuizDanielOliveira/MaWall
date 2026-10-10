@@ -32,8 +32,13 @@ overrides:
   # MAJOR casa a linha inteira. Cada linha vai para o seu proprio patch, entao
   # nenhuma fica vulneravel e nenhuma muda de API.
   #
-  # GUARDA: scripts/check-brace-expansion-safety.mjs falha se qualquer copia
-  # instalada estiver abaixo do patch da sua linha.
+  # GUARDA: scripts/check-brace-expansion-safety.mjs falha se alguma copia
+  # resolvida no lockfile estiver abaixo do patch da sua linha, se sobrar copia
+  # 4.x, se um minimatch anterior ao 10 receber a linha 5, ou se este bloco
+  # voltar a ter chave global ou por versao exata. Roda no gate pelo teste
+  # scripts/tests/brace-expansion-safety.test.mjs. (Ate 10/10/2026 esta linha
+  # citava o script e ele nao existia.) Ao subir um patch aqui, suba o piso em
+  # PATCH_FLOORS na mesma mudanca: a guarda nao le o piso deste arquivo.
   #
   # 10/10/2026: GHSA-6j4f-fj2g-mc7p e GHSA-qhr7-859c-m2p7 (HIGH, recursao sem
   # limite ate estourar a pilha) e GHSA-q2hr-2g5m-vwhr (MODERATE, expansao
