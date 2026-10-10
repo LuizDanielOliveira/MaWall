@@ -356,3 +356,67 @@ regras, que o modo estrito acusa.
 4. Se a produção mudou: reancorar (§6.2) e refazer a prova de convergência.
 5. Resto da fase B, com os dois commits (inventário e Program Truth).
 6. Atestação final no HEAD, e só então fases C, D e E.
+
+## 7. Sessão local, tarde de 10/10: decisões do dono e leitura da produção
+
+O dono respondeu no chat às três pendências da §6.7 e pediu a guarda do
+`brace-expansion`. O que saiu disso:
+
+### 7.1 Decisões do dono (10/10/2026, chat da sessão local)
+
+- **Semgrep:** "faça o melhor possível, o motion do login não mexa, se for
+  mexer apenas melhore". As 14 linhas foram anotadas (`fbe38c00`), **só com
+  comentários**: nenhuma linha de código muda, conferido no diff. Depois disso
+  a faixa do Semgrep passa com zero achados.
+- **Linha de base do login:** "sim, autorizo regravar nos 2 temas". Regravada
+  só a rota `/login`, no container, com build limpo (`63d56af6`). Mudaram as
+  7 entradas de `/login` em cada tema; as outras 178 ficaram iguais.
+  A matriz inteira rodou de novo e **passou nos dois temas** (20 min, zero
+  falhas). O CLS intermitente de `/app/billing` (§6.4) não apareceu nesta
+  rodada; continua sem causa conhecida.
+- **Produção:** "sim autorizo você ler a produção e pegar o que precisa".
+
+### 7.2 O que a produção serve
+
+Lido às 18:29 UTC
+(`restaurant-os/docs/releases/evidence/producao-identidade-ledger-2026-10-10.md`):
+
+- API em `51edf937`, head `20261010120000_ia_acoes_confirmadas_no_chat`,
+  fingerprint `sha256:798d1f8f9c824760`: o mesmo schema da árvore desta branch.
+- Livro de migrations: 298 aplicadas, nenhuma falhada sem resolução, nenhum
+  nome sem aplicação. Há duas linhas revertidas de julho e agosto, reaplicadas
+  com sucesso; a checagem do roteiro as contava como pendência e foi corrigida
+  (`8b518434`).
+- `PRODUCAO` no roteiro passou a carregar esses valores; as etapas
+  `producao-identidade` e `producao-migrations` dão PASS.
+
+### 7.3 Guarda do `brace-expansion` (`6b8012c3`)
+
+O `pnpm-workspace.yaml` citava `scripts/check-brace-expansion-safety.mjs`
+desde 02/08 e o arquivo nunca existiu. Agora existe, com teste em
+`scripts/tests/`, e roda no gate pela etapa de contratos (915/915). Contra os
+arquivos da `main` de hoje ela reprova com 7 problemas.
+
+### 7.4 Duas regras do processo colidem nesta PR
+
+Medido, não suposto:
+
+- A atestação exige a faixa de dependências em PASS, porque a PR toca
+  `package.json`. Com o lockfile da produção ela reprova (22 alertas, rodada 1).
+- A convergência do rollback exige que schema, migrations **e lockfile** sejam
+  iguais entre o alvo de rollback (o que a produção serve) e o candidato.
+  Com as correções de dependência, `git diff 51edf937 HEAD` nesses caminhos
+  devolve `pnpm-lock.yaml`.
+
+Ou seja: com o lockfile da produção a atestação não passa; com o lockfile
+corrigido a convergência recusa. O diff do lockfile não toca Prisma nem `pg`.
+A saída é uma decisão de publicação do dono (§7.5).
+
+### 7.5 Pendente
+
+1. **Dono:** como publicar, dada a colisão da §7.4.
+2. Reancorar base e alvo de rollback no SHA que a produção servir na hora, com
+   prova de convergência nova (depende do item 1).
+3. Os três backups diários no schema 298 só existem a partir de 13/10
+   (o schema mudou em 10/10 e o backup diário sai às 06:15 UTC).
+4. Resto da fase B, atestação final, fases C, D e E.
