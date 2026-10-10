@@ -34,15 +34,24 @@ overrides:
   #
   # GUARDA: scripts/check-brace-expansion-safety.mjs falha se qualquer copia
   # instalada estiver abaixo do patch da sua linha.
-  brace-expansion@1: 1.1.18
-  brace-expansion@2: 2.1.4
+  #
+  # 10/10/2026: GHSA-6j4f-fj2g-mc7p e GHSA-qhr7-859c-m2p7 (HIGH, recursao sem
+  # limite ate estourar a pilha) e GHSA-q2hr-2g5m-vwhr (MODERATE, expansao
+  # quadratica). De novo patch POR LINHA: 1.1.21, 2.1.7 e 5.0.12 fecham os tres.
+  # A linha 3.x nao esta em nenhuma das faixas e nao ha copia dela instalada.
+  brace-expansion@1: 1.1.21
+  brace-expansion@2: 2.1.7
   brace-expansion@3: 3.0.3
-  brace-expansion@4: 5.0.9
-  brace-expansion@5: ^5.0.9
+  brace-expansion@4: 5.0.12
+  brace-expansion@5: ^5.0.12
   # GHSA-ggr8-5vv4-36mx (stack exhaustion, HIGH). Prisma 7.9.1 ainda fixa a
   # linha vulneravel 7.1.5; a API `deepmerge` usada por @prisma/config permanece
   # em 8.x. `db:generate` e o build da API guardam a compatibilidade do override.
   deepmerge-ts: 8.0.1
+  # GHSA-2gc4-cqfq-p2gv (HIGH): revisao de protocolo divergente derruba o
+  # servidor Socket.IO. Patch em 6.6.10; 6.6.11 e a mais nova da linha 6.6.x,
+  # que e a unica que o socket.io do @nestjs/platform-socket.io aceita.
+  engine.io: 6.6.11
   esbuild: ^0.28.1
   form-data: ^4.0.6
   # GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc, GHSA-fph4-wmhf-6fwf e
@@ -50,18 +59,35 @@ overrides:
   # parado; patch em 3.1.6 e 3.1.7 e a 3.x mais nova. Chega pelo ajv
   # (vite-plugin-pwa > workbox-build e prisma > @prisma/dev); todos os
   # consumidores aceitam a linha 3.x.
-  fast-uri: 3.1.7
+  # GHSA-hrr3-gc8f-f4qj (MODERATE, 10/10/2026): normalizacao inconsistente do
+  # host com octetos percent-encoded; patch em 3.1.8, na mesma linha.
+  fast-uri: 3.1.8
   # GHSA-px8p-9vwx-vf98 (MODERATE): unzipSync entra em laco infinito com um
   # ZIP64 malformado. Publicado em 03/09/2026 contra o lockfile parado; patch
   # em 0.6.11, unico da propria linha 0.6.x. Caminho: apps/web >
   # @react-three/drei > three-stdlib (aceita ^0.6.9). A copia 0.8.3 que o
   # three@0.184 traz nao esta na faixa vulneravel e nao muda.
   fflate@0.6: 0.6.11
+  # GHSA-m9gg-hp2v-232j (HIGH): getAuthContext pode devolver certificado nao
+  # autorizado. Chega pelo exportador OTLP do @opentelemetry/sdk-node; patch em
+  # 1.14.5 e 1.14.6 e a mais nova da propria linha 1.14.x.
+  "@grpc/grpc-js": 1.14.6
+  # GHSA-8r5x-fm3f-whwj e GHSA-p8wg-vrv2-v86f (CRITICAL) e GHSA-xw65-4hp5-5hc7
+  # (MODERATE): injecao de JavaScript na compilacao de template. So chega pelo
+  # ts-jest (testes da API, nunca em producao); 4.7.10 fecha os tres na linha 4.x.
+  handlebars: 4.7.10
   # GHSA-gqvv-2mrq-wpjv, GHSA-g6gw-c38x-mqfc e GHSA-crvj-82cr-hjcx.
   # Transitiva da CLI do Prisma; 4.13.5 corrige os tres na propria linha 4.x.
   hono: 4.13.5
+  # GHSA-ch52-4w7c-c8xp (HIGH): max-stale pode entregar resposta em cache de
+  # outro usuario. So chega pelo got do electron-builder (empacotamento do
+  # desktop); 4.3.0 e o unico patch e todos os consumidores aceitam ^4.
+  http-cache-semantics: 4.3.0
   # 5.2.1 e o TETO vulneravel de GHSA-pm4m-ph32-ghv5 (parsing exponencial).
-  js-yaml: 5.2.2
+  # GHSA-r3ph-w7gj-g6xm (MODERATE, 10/10/2026) alcanca ate 5.4.0:
+  # maxTotalMergeKeys nao limita CPU com fontes de merge vazias. Patch em
+  # 5.4.1; 5.4.3 e a mais nova da mesma linha 5.x.
+  js-yaml: 5.4.3
   # GHSA-3pph-fpjx-jg34: uploads abortados deixam escritas de disco orfas.
   # Multer 2.4.0 fecha o DoS preservando a linha 2.x.
   # Transitiva de @nestjs/platform-express; mantem a mesma API de upload.
@@ -76,6 +102,10 @@ overrides:
   # GHSA-r28c-9q8g-f849 — path traversal via sourceMappingURL. Transitiva do
   # vite; so afeta build, mas a correcao e um patch e nao custa nada.
   postcss: ^8.5.18
+  # GHSA-jqcg-44mw-7w3h (CRITICAL): sub-rede de confianca burlada por IPv4
+  # mapeado em IPv6, o que falsifica o IP do cliente atras do proxy. Chega pelo
+  # express do @nestjs/platform-express, que aceita ~2.0.7; patch em 2.0.8.
+  proxy-addr: 2.0.8
   # GHSA-x5fp-wj9c-mxmx (array-limit bypass, patch em 6.15.4) e
   # GHSA-4mjr-xmp4-gh2g (DoS via isBuffer controlado pelo atacante, patch em
   # 6.16.0), publicados em 02/09/2026 contra o lockfile parado. Chega pelo
@@ -92,7 +122,12 @@ overrides:
   socket.io-parser: 4.2.7
   # GHSA-rgj7-g3m4-5g8c (HIGH): libheif dos binarios do Miniflare.
   # O patch 0.35.4 traz @img/sharp-libvips 1.3.3 na mesma linha do watchdog.
-  sharp@0.35: 0.35.4
+  # GHSA-wq5f-xc86-pv6w (HIGH, 10/10/2026): librsvg dos mesmos binarios; patch
+  # em 0.35.5, ainda na linha 0.35.
+  sharp@0.35: 0.35.5
+  # GHSA-68fv-2mgg-jv7q (HIGH): offsets de secao de source map indexado travam
+  # o event loop. Chega pelo postcss do vite, so no build; patch em 1.2.2.
+  source-map-js: 1.2.2
   # GHSA-3wwx-pv8p-q78v: descompressao WebSocket pode encerrar o processo.
   # Patch da linha 7 usada por OpenAI, Miniflare e Electron; a 6.28.1 ja e segura.
   undici@7: 7.29.1
@@ -122,6 +157,16 @@ allowBuilds:
   # Runtime oficial do Wrangler 4.131.1. O postinstall seleciona o binario
   # oficial da plataforma; sem ele o dry-run local nao e reproduzivel.
   workerd: true
+# GHSA-hp3w-g68c-fv3c (MODERATE): sprintf-js <= 1.1.3 trava com especificador
+# de precisao sem limite, e NAO existe versao corrigida (1.1.3 e a ultima).
+# O unico caminho ate ele e @electron/get > global-agent > roarr, e o
+# global-agent e dependencia OPCIONAL: o @electron/get so o carrega quando
+# ELECTRON_GET_USE_PROXY esta definido, o que nenhum script daqui faz. Em vez
+# de mandar a auditoria ignorar um alerta sem correcao, o pacote sai da arvore.
+# Quem precisar baixar o Electron atras de proxy tira esta linha e registra a
+# excecao do advisory.
+ignoredOptionalDependencies:
+  - global-agent
 patchedDependencies:
   kafkajs@2.2.4: patches/kafkajs@2.2.4.patch
 
