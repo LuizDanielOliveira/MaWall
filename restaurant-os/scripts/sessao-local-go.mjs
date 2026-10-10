@@ -404,6 +404,61 @@ const ETAPAS = [
     },
   },
   {
+    id: "navegador",
+    fase: "A",
+    titulo:
+      "Matriz de navegador no container Linux do CI (painel claro e escuro), so VERIFICA baselines",
+    async rodar(_pasta, log) {
+      // O gate required avisa: "Layout exige a matriz de navegador no container
+      // Linux". As baselines visuais foram gravadas na imagem
+      // scripts/Dockerfile.browser-gate; rodar fora dela compara fontes e
+      // geometria de outro sistema. Esta etapa NUNCA passa --update-baseline.
+      const imagem = "mawall-gate:latest";
+      const passos = [
+        ["pnpm", ["--filter", "@restaurant-os/web", "build"]],
+        [
+          "docker",
+          [
+            "build",
+            "--tag",
+            imagem,
+            "--file",
+            "scripts/Dockerfile.browser-gate",
+            ".",
+          ],
+        ],
+      ];
+      for (const [comando, args] of passos) {
+        if (executar(log, comando, args).status !== 0) {
+          return { ok: false, detalhe: [`falhou: ${comando} ${args[0]}`] };
+        }
+      }
+      const resultados = [];
+      for (const extra of [[], ["--theme=dark"]]) {
+        const r = executar(log, "docker", [
+          "run",
+          "--rm",
+          "--volume",
+          `${ROOT}:/repo`,
+          "--workdir",
+          "/repo",
+          imagem,
+          "node",
+          "scripts/check-web-browser-quality.mjs",
+          ...extra,
+        ]);
+        resultados.push(`painel ${extra[0] ?? "claro"}: saida ${r.status}`);
+      }
+      return {
+        ok: resultados.every((linha) => linha.endsWith("saida 0")),
+        detalhe: [
+          ...resultados,
+          "o cardapio: pnpm check:menu:browser (Chromium local) — as frentes ja rodaram os estados de mensagem",
+        ],
+      };
+    },
+  },
+  {
     id: "producao-identidade",
     fase: "B",
     titulo:
