@@ -10,6 +10,18 @@
 que está nas tabelas abaixo a partir dos artefatos reais e falha quando a
 evidência vence.
 
+> **09/10/2026 — onde o auditor lê.** Desde setembro os relatórios de
+> produção são versionados em `docs/releases/evidence/`, e o auditor só lia
+> `docs/releases/*.json`: dizia que a evidência mais nova era a de 21/08
+> (vencida) com o restore de produção de 23/09 (schema 256, `VERIFIED`, 444
+> métricas) no repositório. Agora lê as duas pastas
+> (`PRODUCTION_EVIDENCE_DIRECTORIES`), e o teste
+> `scripts/tests/recovery-readiness-evidence-location.test.mjs` amarra isso ao
+> roteiro [`runbooks/blk-backup-001-fechamento.md`](runbooks/blk-backup-001-fechamento.md).
+> Em 09/10 ele mede o RPO/RTO de produção pelo restore de 23/09 (vale até
+> 23/10) e reprova "256 de 296 migrations exercitadas" até o restore do
+> schema 296 daquele roteiro.
+
 ---
 
 ## 1. Estado medido em 29/08/2026

@@ -215,7 +215,9 @@ export const FINANCIAL_TABLES = Object.freeze(
       table: "Coupon",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
-      money: ["amountOffCents", "minSubtotalCents"],
+      // `percentOff` (09/10/2026): o desconto percentual e dinheiro do mesmo
+      // jeito que `amountOffCents`; declarado em MONEY_EQUIVALENT_COLUMNS.
+      money: ["amountOffCents", "minSubtotalCents", "percentOff"],
       group: "type",
     },
     {
@@ -321,6 +323,11 @@ export const FINANCIAL_TABLES = Object.freeze(
         "commissionCents",
         "netCents",
         "paymentFeeCents",
+        // 09/10/2026: as taxas (bps) APLICADAS no pedido — o fato que explica
+        // `commissionCents`/`paymentFeeCents`; declaradas em
+        // MONEY_EQUIVALENT_COLUMNS.
+        "commissionBpsApplied",
+        "paymentFeeBpsApplied",
       ],
       group: null,
     },
@@ -391,7 +398,8 @@ export const FINANCIAL_TABLES = Object.freeze(
       table: "Modifier",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
-      money: ["priceCents"],
+      // `priceMultiplierBps` (09/10/2026): multiplica o preco do item.
+      money: ["priceCents", "priceMultiplierBps"],
       group: null,
     },
     {
@@ -479,6 +487,24 @@ export const FINANCIAL_TABLES = Object.freeze(
       identity: ["id"],
       money: ["deltaPoints"],
       group: "kind",
+    },
+    {
+      // 09/10/2026: as REGRAS do clube em pontos (quanto vale R$ 1, o bonus
+      // da avaliacao, o teto diario). Um restore que as troque muda o saldo de
+      // todo cliente daqui para frente sem tocar em centavo nenhum.
+      table: "LoyaltyProgram",
+      scope: ["tenantId"],
+      identity: ["id"],
+      money: ["pointsPerReal", "ratingBonusPoints", "maxPointsPerDay"],
+      group: null,
+    },
+    {
+      // 09/10/2026: o PRECO em pontos de cada recompensa.
+      table: "LoyaltyReward",
+      scope: ["tenantId"],
+      identity: ["id"],
+      money: ["costPoints"],
+      group: null,
     },
     {
       table: "PlanVersion",
@@ -963,6 +989,23 @@ export const MONEY_EQUIVALENT_COLUMNS = Object.freeze({
   BranchSettings: Object.freeze(["publicRatingSum", "publicRatingCount"]),
   StoreCustomerAccount: Object.freeze(["pointsBalance"]),
   LoyaltyLedgerEntry: Object.freeze(["deltaPoints"]),
+  // 09/10/2026, junto com o catalogo v2 do backup de producao
+  // (`services/db-backup/src/financial-fingerprint.mjs`,
+  // FINANCIAL_EQUIVALENT_COLUMNS): pontos (regras e preco) e taxas em bps.
+  // As duas listas sao a MESMA; `financial-catalog-equivalents.test.mjs`
+  // reprova se divergirem.
+  LoyaltyProgram: Object.freeze([
+    "pointsPerReal",
+    "ratingBonusPoints",
+    "maxPointsPerDay",
+  ]),
+  LoyaltyReward: Object.freeze(["costPoints"]),
+  ChannelOrderLink: Object.freeze([
+    "commissionBpsApplied",
+    "paymentFeeBpsApplied",
+  ]),
+  Modifier: Object.freeze(["priceMultiplierBps"]),
+  Coupon: Object.freeze(["percentOff"]),
 });
 
 /**
@@ -1002,9 +1045,7 @@ export function isMoneyColumn(
   column,
   equivalents = MONEY_EQUIVALENT_COLUMNS,
 ) {
-  return (
-    /Cents$/u.test(column) || (equivalents[table] ?? []).includes(column)
-  );
+  return /Cents$/u.test(column) || (equivalents[table] ?? []).includes(column);
 }
 
 export function financialCoverageGaps(schemaText, tables = FINANCIAL_TABLES) {
