@@ -27,6 +27,12 @@ const EXTERNAL_METHODS = new Set<PaymentMethod>([
   // de pe la, o que termina em chargeback.
   "CARD_ONLINE",
   "VOUCHER",
+  // A maquininha tambem: o servidor (`bills.service` reversePayment) recusa o
+  // estorno manual dela sem o NSU, e sem este campo a tela mandava o pedido
+  // que so podia voltar 400. Achado pela auditoria de testes (10/10/2026), que
+  // passou a cruzar esta lista com a do servidor.
+  "CARD_TERMINAL_CREDIT",
+  "CARD_TERMINAL_DEBIT",
 ]);
 
 export function BillAdjustmentsPanel(props: Parameters<typeof AdjustmentDraft>[0]) {
