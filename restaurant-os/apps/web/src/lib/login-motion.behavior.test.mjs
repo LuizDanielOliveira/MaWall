@@ -71,6 +71,7 @@ async function fixture({
   saveData = false,
   lite = false,
   noWorker = false,
+  preference = "auto",
   policy = Promise.resolve(),
 } = {}) {
   const queries = new Map();
@@ -143,7 +144,10 @@ async function fixture({
   else delete document.documentElement.dataset.rosPower;
   const { LoginMotion } = loadComponent("auth/LoginMotion.tsx", {
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
-    "../lib/power-mode": { startPowerMode: () => policy },
+    "../lib/power-mode": {
+      startPowerMode: () => policy,
+      readPowerPreference: () => preference,
+    },
     "./brand-motion/create-motion-worker": {
       createMotionWorker: () => {
         const worker = new FakeWorker();
@@ -285,11 +289,11 @@ test("the poster paints first; the worker starts after poster, policy and idle, 
   }
 });
 
-test("reduced motion, Save-Data, lite mode, the 140 px band and no Worker keep the poster", async () => {
+test("reduced motion, Save-Data, a chosen lite mode, the 140 px band and no Worker keep the poster", async () => {
   for (const settings of [
     { reduced: true },
     { saveData: true },
-    { lite: true },
+    { lite: true, preference: "lite" },
     { lowBand: true },
     { noWorker: true },
   ]) {
@@ -304,6 +308,47 @@ test("reduced motion, Save-Data, lite mode, the 140 px band and no Worker keep t
     } finally {
       await f.unmount();
     }
+  }
+});
+
+test("the automatic lite mode of a Mac still plays the film; only a chosen lite keeps the poster", async () => {
+  // data-ros-power="lite" set by the device heuristic (lib/power-mode), no stored choice
+  const f = await fixture({ lite: true });
+  try {
+    await live(f);
+    assert.equal(f.workers.length, 1);
+    assert.equal(f.query(".login-motion-scene").dataset.live, "true");
+    assert.equal(f.layers().length, 3);
+    assert.ok(f.query("button"), "the pause control exists while it plays");
+  } finally {
+    await f.unmount();
+  }
+});
+
+test("a device that cannot keep 30 fps gives the film up: back to the poster, no retry", async () => {
+  const f = await fixture();
+  try {
+    await f.poster();
+    await f.idle();
+    await f.emit(KEY);
+    await f.emit({ type: "patches", first: 383, ops: Array.from({ length: 480 }, () => []) });
+    await f.frame(1000); // mounted, revealed
+    await f.frame(1000); // anchors the clock
+    // On time for 4 s: one frame per tick, nothing skipped, the film stays.
+    let time = 1000;
+    for (let i = 0; i < 120; i += 1) await f.frame((time += 34));
+    assert.equal(f.query(".login-motion-scene").dataset.live, "true");
+    // Then every tick comes 100 ms late (3 frames composed, 2 of 3 skipped): after two
+    // consecutive 3 s windows the film stops itself.
+    for (let i = 0; i < 80 && f.scheduled(); i += 1) await f.frame((time += 100));
+    assert.equal(f.scheduled(), 0, "no rAF and no timer left");
+    assert.equal(f.query(".login-motion-scene").dataset.live, undefined, "the poster is back");
+    assert.equal(f.layers().length, 0);
+    assert.equal(f.query("button"), null);
+    await f.idle();
+    assert.equal(f.workers.length, 1, "no second worker: it does not retry");
+  } finally {
+    await f.unmount();
   }
 });
 
@@ -510,8 +555,8 @@ test("a minute without input: the film ends its lap, parks on the opening frame 
     // 61 s later without input: the stall resumes in place, and the lap drains
     let time = 62_000;
     await f.frame(time);
-    for (let stride = 0; stride < 60 && f.scheduled(); stride += 1) {
-      time += 450; // under the 0.5 s catch-up limit: 13 composed frames a stride
+    for (let stride = 0; stride < 600 && f.scheduled(); stride += 1) {
+      time += 34; // on time, one frame a tick: the pace watchdog stays quiet
       await f.frame(time);
     }
     assert.equal(f.scheduled(), 0, "parked: no rAF and no timer");
