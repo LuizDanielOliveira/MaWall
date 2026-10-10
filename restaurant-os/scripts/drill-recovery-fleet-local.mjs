@@ -26,6 +26,7 @@ import {
   financialCatalogSha256,
   financialFingerprintSha256,
   compareFinancialFingerprints,
+  manifestFinancialCatalogVersion,
 } from "../services/db-backup/src/financial-fingerprint.mjs";
 import { createProcessAdapter } from "../services/db-backup/src/process-adapter.mjs";
 import {
@@ -516,6 +517,8 @@ try {
   const snapshot = await native.acquireConsistentSnapshot({
     databaseUrl: config.restoreDatabaseUrl,
     signal: AbortSignal.timeout(120000),
+    // Comparado com o manifesto: o catalogo na versao DELE (ausente = 1).
+    catalogVersion: manifestFinancialCatalogVersion(manifest),
   });
   try {
     const comparison = compareFinancialFingerprints(
@@ -608,6 +611,8 @@ try {
   const finalSnapshot = await native.acquireConsistentSnapshot({
     databaseUrl: config.restoreDatabaseUrl,
     signal: AbortSignal.timeout(120000),
+    // Comparado com o manifesto: o catalogo na versao DELE (ausente = 1).
+    catalogVersion: manifestFinancialCatalogVersion(manifest),
   });
   try {
     const comparison = compareFinancialFingerprints(

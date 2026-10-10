@@ -3,8 +3,8 @@
   "scope": "LOCAL_SCHEMA_RECOVERY_DRILL_FILESYSTEM_OBJECT_STORE",
   "label": "LOCAL — estação de desenvolvimento, PostgreSQL privado em loopback, destino de objetos em disco. Não é RTO/RPO de produção nem da Railway.",
   "status": "VERIFIED",
-  "startedAt": "2026-10-09T23:13:08.301Z",
-  "currentSha": "17796c58151e8250780da48e8c3142d2e3b7825a",
+  "startedAt": "2026-10-10T00:56:16.088Z",
+  "currentSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
   "previousSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
   "phase": "smoke-current-code-over-forwarded-restore",
   "operations": {
@@ -21,25 +21,25 @@
   },
   "alertsRecorded": [],
   "timings": {
-    "compile-current": 47.57,
-    "compile-previous": 44.87,
-    "source-migrate-previous": 8.25,
-    "source-seed-demo": 3.71,
-    "source-forward-migrate": 1.28,
+    "compile-current": 51.14,
+    "compile-previous": 49.85,
+    "source-migrate-previous": 4.44,
+    "source-seed-demo": 2.85,
+    "source-forward-migrate": 1.26,
     "verify-latest-daily-shallow": 0.01,
     "verify-current-deep": 0.04,
-    "restore-current": 2.3,
-    "restored-current-migrate-deploy": 1.24,
-    "restore-previous": 2.22,
-    "restored-previous-forward-migrate": 1.33
+    "restore-current": 2.34,
+    "restored-current-migrate-deploy": 1.3,
+    "restore-previous": 2.61,
+    "restored-previous-forward-migrate": 1.24
   },
   "artifacts": [
     {
       "role": "current",
-      "sourceSha": "17796c58151e8250780da48e8c3142d2e3b7825a",
-      "sourceArchiveSha256": "3a484a3d6592a946afddaf22a6b5231497b15835a362d219693bc1611e1f942e",
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+      "sourceArchiveSha256": "909e81e8665f2c7dfa1136156dbe216afc62538d862714ae58debf06e4b2d68a",
       "compiledJsFiles": 1006,
-      "compiledJsPathAndHashListSha256": "09069e7a400d331f7034c03b6acb87caa33fa2fce52a4a8c1ca9280f655ef3c5",
+      "compiledJsPathAndHashListSha256": "9d531884f6393a3814ed0eb7067a09b5c577976f1666f688052fdd2699979e88",
       "schema": {
         "migrationHead": "20261003120000_loja_r4_agendamento_desligado",
         "schemaFingerprint": "sha256:11f3e297e19b2f3b",
@@ -51,7 +51,7 @@
     {
       "role": "previous",
       "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
-      "sourceArchiveSha256": "081f8607bfedb5e6412ba2639925c2553e75c290d5b9d7adc5edc351f9a35e6f",
+      "sourceArchiveSha256": "bf8eff6bbb7d65bdf7c1eb54f9b2e4d74f448c1719ecdf53e282875bdc522c60",
       "compiledJsFiles": 1006,
       "compiledJsPathAndHashListSha256": "ec0b2b5571573142d8e0c9e837a39b41072d6d3c4a94e0c80c4f5bb879741a96",
       "schema": {
@@ -66,23 +66,26 @@
   "backups": {
     "previous": {
       "status": "COMMITTED",
-      "backupId": "378aad38-b2ee-4f8f-a163-fb0d0a3251ac",
-      "manifestKey": "mawall-staging/daily/2026/10/20261009T231454Z_93533cfd735c9ca621f06b33fffb3361d52bb8f8_378aad38-b2ee-4f8f-a163-fb0d0a3251ac.manifest.json",
-      "manifestSha256": "2603503fa658622097235831a80218f1b1065ac775381c85587efd9a91f434cb",
-      "objectKey": "mawall-staging/daily/2026/10/20261009T231454Z_93533cfd735c9ca621f06b33fffb3361d52bb8f8_378aad38-b2ee-4f8f-a163-fb0d0a3251ac.dump.age",
+      "backupId": "fb4df705-6fd5-47d2-8560-b69ebdacd55c",
+      "manifestKey": "mawall-staging/daily/2026/10/20261010T005805Z_93533cfd735c9ca621f06b33fffb3361d52bb8f8_fb4df705-6fd5-47d2-8560-b69ebdacd55c.manifest.json",
+      "manifestSha256": "260555e00215f543db6b088b209f51f4e7666a5bffa64f33ca7474f0976910da",
+      "objectKey": "mawall-staging/daily/2026/10/20261010T005805Z_93533cfd735c9ca621f06b33fffb3361d52bb8f8_fb4df705-6fd5-47d2-8560-b69ebdacd55c.dump.age",
       "producerGitSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
       "migration": "20261002180000_loja_r1_optin_legado",
       "migrationCount": 295,
       "postgresServerVersion": "16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
       "pgDumpVersion": "pg_dump (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
-      "plaintextBytes": 953603,
-      "encryptedBytes": 954027,
-      "plaintextSha256": "e93994134f9ccccaf78120d904d40a17dc3d56fdb0c8bc89afa907427b95169d",
-      "encryptedSha256": "34b9d4e0a90166706da851cd525ec2f069fa6ce75bb4f4102c9e449058318822",
+      "plaintextBytes": 953978,
+      "encryptedBytes": 954402,
+      "plaintextSha256": "171eaf2c573554964d4ce4f19516df1962f8751d38d8e6505efda65cfe85bd87",
+      "encryptedSha256": "82c8b2887f665c5024734fea49e77b28d66a13d315eb7461db942ec899ceaf9a",
       "restoreListEntries": 1730,
+      "engine": "previous",
+      "financialCatalogVersion": 1,
+      "financialCatalogVersionFieldPresent": false,
       "financialCatalogTables": 46,
       "financialCatalogSha256": "b530c02d9c4e96113961577ea85d68e4e8de4fc58ed5da04658822370e1fffa4",
-      "financialFingerprintSha256": "8c8689a365bc5ba9f2e8a06ba0332d4fc20cdc585434ebade5779068d4cbf472",
+      "financialFingerprintSha256": "441eb8fa02ebf7020368dc25e471ee2e59701919819d85d094f763dc63b7baa5",
       "sentinels": {
         "migrations": "295",
         "tenants": "2",
@@ -95,29 +98,32 @@
         "outboxEvents": "0",
         "auditLogs": "1"
       },
-      "startedAt": "2026-10-09T23:14:54.833Z",
-      "finishedAt": "2026-10-09T23:14:56.345Z",
-      "engineSeconds": 1.54
+      "startedAt": "2026-10-10T00:58:05.875Z",
+      "finishedAt": "2026-10-10T00:58:07.327Z",
+      "engineSeconds": 1.48
     },
     "current": {
       "status": "COMMITTED",
-      "backupId": "c20e6842-564b-46cc-8a85-7b5f967515d1",
-      "manifestKey": "mawall-staging/daily/2026/10/20261009T231457Z_17796c58151e8250780da48e8c3142d2e3b7825a_c20e6842-564b-46cc-8a85-7b5f967515d1.manifest.json",
-      "manifestSha256": "9ce3b6314dab5d8d9707dce00e4f2a14e3ca89220cddc886e6e3068cd1861a8b",
-      "objectKey": "mawall-staging/daily/2026/10/20261009T231457Z_17796c58151e8250780da48e8c3142d2e3b7825a_c20e6842-564b-46cc-8a85-7b5f967515d1.dump.age",
-      "producerGitSha": "17796c58151e8250780da48e8c3142d2e3b7825a",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
+      "manifestKey": "mawall-staging/daily/2026/10/20261010T005808Z_eb5582db9387ddc0f3c14bdadb69db1311acbf9e_f7efc898-40e9-4962-a08e-4e9ac09ef1fb.manifest.json",
+      "manifestSha256": "f32ec4e76cc25f4401a2722cff7dacfb14966187093a3bcf4d2076c624cc91c8",
+      "objectKey": "mawall-staging/daily/2026/10/20261010T005808Z_eb5582db9387ddc0f3c14bdadb69db1311acbf9e_f7efc898-40e9-4962-a08e-4e9ac09ef1fb.dump.age",
+      "producerGitSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
       "migration": "20261003120000_loja_r4_agendamento_desligado",
       "migrationCount": 296,
       "postgresServerVersion": "16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
       "pgDumpVersion": "pg_dump (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
-      "plaintextBytes": 953700,
-      "encryptedBytes": 954124,
-      "plaintextSha256": "9f10b11cff06cc2acc391195fb1d370dcf799b54644df39dd95d7c587273d8eb",
-      "encryptedSha256": "de16ed80e9b2906373822adbfe1b4a008ea511ab76d70e7183f814fc993034f4",
+      "plaintextBytes": 954073,
+      "encryptedBytes": 954497,
+      "plaintextSha256": "55af39a73871b9caed0a2ed0f44c11fc075b4a6dd1b8054531d0ef7fdd4f875c",
+      "encryptedSha256": "2ba1c1ad0f6dfb48e57cf535aa8e2c65a535a6960bddfb9680af7f47a05c20f6",
       "restoreListEntries": 1730,
-      "financialCatalogTables": 46,
-      "financialCatalogSha256": "b530c02d9c4e96113961577ea85d68e4e8de4fc58ed5da04658822370e1fffa4",
-      "financialFingerprintSha256": "8c8689a365bc5ba9f2e8a06ba0332d4fc20cdc585434ebade5779068d4cbf472",
+      "engine": "current",
+      "financialCatalogVersion": 2,
+      "financialCatalogVersionFieldPresent": true,
+      "financialCatalogTables": 50,
+      "financialCatalogSha256": "bf2f6a70d408a3c47e1b8251480d273d41d21730af6d6a299e1127bb8eb01a40",
+      "financialFingerprintSha256": "c5a201518e26c55798d2f76c5ac1b214b20997e1231ed869ddb6b76e4e6f4e16",
       "sentinels": {
         "migrations": "296",
         "tenants": "2",
@@ -130,39 +136,41 @@
         "outboxEvents": "0",
         "auditLogs": "1"
       },
-      "startedAt": "2026-10-09T23:14:57.666Z",
-      "finishedAt": "2026-10-09T23:14:59.230Z",
-      "engineSeconds": 1.59
+      "startedAt": "2026-10-10T00:58:08.632Z",
+      "finishedAt": "2026-10-10T00:58:09.577Z",
+      "engineSeconds": 0.97
     }
   },
   "restores": {
     "current": {
       "status": "VERIFIED",
-      "backupId": "c20e6842-564b-46cc-8a85-7b5f967515d1",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
       "migration": "20261003120000_loja_r4_agendamento_desligado",
-      "dataRestoreSeconds": 1.5,
-      "rtoSeconds": 2.25,
+      "dataRestoreSeconds": 1.56,
+      "rtoSeconds": 2.29,
       "rpoHours": 0,
       "restoreListEntries": 1730,
-      "financialMetricsCompared": 230,
-      "database": "rec_drill_d81808067cb2479fbd2e7949c1100b74"
+      "financialMetricsCompared": 254,
+      "restoredWithEngine": "current",
+      "database": "rec_drill_b099acbd814f47d4808d36dfc431c35a"
     },
     "previous": {
       "status": "VERIFIED",
-      "backupId": "378aad38-b2ee-4f8f-a163-fb0d0a3251ac",
+      "backupId": "fb4df705-6fd5-47d2-8560-b69ebdacd55c",
       "migration": "20261002180000_loja_r1_optin_legado",
-      "dataRestoreSeconds": 1.44,
-      "rtoSeconds": 2.18,
+      "dataRestoreSeconds": 1.78,
+      "rtoSeconds": 2.57,
       "rpoHours": 0,
       "restoreListEntries": 1730,
       "financialMetricsCompared": 230,
-      "database": "rec_drill_70517de027ad48db90220eea0b4c04be"
+      "restoredWithEngine": "current",
+      "database": "rec_drill_d5dc339fc6bc42ba90887392e537e20b"
     }
   },
   "smokes": {
     "current-restore-current-code": {
       "role": "current",
-      "sourceSha": "17796c58151e8250780da48e8c3142d2e3b7825a",
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
       "status": "VERIFIED",
       "requests": [
         {
@@ -205,7 +213,7 @@
       "blockedEgress": {},
       "error": null,
       "errorStage": null,
-      "wallSeconds": 3.3
+      "wallSeconds": 2.69
     },
     "current-restore-previous-code": {
       "role": "previous",
@@ -252,7 +260,7 @@
       "blockedEgress": {},
       "error": null,
       "errorStage": null,
-      "wallSeconds": 2.52
+      "wallSeconds": 2.56
     },
     "previous-restore-previous-code": {
       "role": "previous",
@@ -299,11 +307,11 @@
       "blockedEgress": {},
       "error": null,
       "errorStage": null,
-      "wallSeconds": 2.58
+      "wallSeconds": 2.57
     },
     "forwarded-restore-current-code": {
       "role": "current",
-      "sourceSha": "17796c58151e8250780da48e8c3142d2e3b7825a",
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
       "status": "VERIFIED",
       "requests": [
         {
@@ -346,49 +354,50 @@
       "blockedEgress": {},
       "error": null,
       "errorStage": null,
-      "wallSeconds": 2.52
+      "wallSeconds": 2.51
     }
   },
   "migrations": {
     "sourceForward": {
-      "outputSha256": "607e5ca4c34dbadd3e5dc1df82e3f28bb5f417f89305b0fec5dbf0ff71c846dc",
+      "outputSha256": "8efb80cfd7feb1411a38ccaed0d2e1a179c14caea3b3dfa443f8509786870813",
       "ledgerCount": 296,
       "head": "20261003120000_loja_r4_agendamento_desligado",
-      "seconds": 1.28,
+      "seconds": 1.26,
       "scheduleEnabledBranchesAfter": 0
     },
     "restoredCurrentDeploy": {
-      "outputSha256": "8784b1a5e538faffa9db722a50665b0d56fc1aad0b72dc8bfb893ee43262976a",
+      "outputSha256": "12a3c1cd653049ccf363d5f3114c6b0d38ed88aa6628f114e5533e9dc42bce1a",
       "ledgerCount": 296,
       "addedMigrations": [],
-      "seconds": 1.24
+      "seconds": 1.3
     },
     "rollbackByRestoreThenForward": {
-      "restoredFromBackupId": "378aad38-b2ee-4f8f-a163-fb0d0a3251ac",
+      "restoredFromBackupId": "fb4df705-6fd5-47d2-8560-b69ebdacd55c",
       "restoredMigrationCount": 295,
       "addedMigrations": [
         "20261003120000_loja_r4_agendamento_desligado"
       ],
       "existingMigrationChecksumsUnchanged": true,
-      "forwardSeconds": 1.33,
-      "outputSha256": "cb69cb5d51eb33cb858eae7e9dcae565879acdf4e1de6d54146bcbd900403b13",
+      "forwardSeconds": 1.24,
+      "outputSha256": "7896c2654b5ebaa61e155f9e8b7cfde9d3a223efd810bb056bd914ba0b8c7bcf",
       "financialMetricsCompared": 230,
       "financialFingerprintMatch": true,
-      "financialFingerprintSha256": "8c8689a365bc5ba9f2e8a06ba0332d4fc20cdc585434ebade5779068d4cbf472",
+      "financialFingerprintSha256": "441eb8fa02ebf7020368dc25e471ee2e59701919819d85d094f763dc63b7baa5",
       "nonMigrationSentinelsMatch": true,
       "scheduleEnabledBranchesBeforeForward": 1,
       "scheduleEnabledBranchesAfterForward": 0
     }
   },
   "cleanup": {
-    "rec_drill_a2f1fdb393644da890742d256283630e": "DROPPED",
-    "rec_drill_d81808067cb2479fbd2e7949c1100b74": "DROPPED",
-    "mawall_test_rec_drill_f10cddf0b9fa4934b335a7eaeef39f09": "DROPPED",
-    "mawall_test_rec_drill_103a1293b321499d86afab2faac989bd": "DROPPED",
-    "rec_drill_70517de027ad48db90220eea0b4c04be": "DROPPED",
-    "mawall_test_rec_drill_e9da4bceea254f6988373dfee5956321": "DROPPED",
-    "mawall_test_rec_drill_ba29ddab80f440a1a2a263aa788106b9": "DROPPED",
-    "role:rec_ro_30a8491e4ef8b316": "DROPPED",
+    "rec_drill_750d6396037b438a8b922f1820cf29d4": "DROPPED",
+    "rec_drill_b099acbd814f47d4808d36dfc431c35a": "DROPPED",
+    "rec_drill_6417308c9f7542a5b80b86435f7461e1": "DROPPED",
+    "mawall_test_rec_drill_7ebb9c620a614240935a8afcf4943179": "DROPPED",
+    "mawall_test_rec_drill_e2186d6edd584134893561e2a6bbdc2c": "DROPPED",
+    "rec_drill_d5dc339fc6bc42ba90887392e537e20b": "DROPPED",
+    "mawall_test_rec_drill_8413bb329ec34bf7944bc1b7007b36d1": "DROPPED",
+    "mawall_test_rec_drill_127aadedb6d6411fa2fc302c34ebe1c3": "DROPPED",
+    "role:rec_ro_6b33872abf6303f3": "DROPPED",
     "privateDirectory": "REMOVED"
   },
   "notProven": [
@@ -402,7 +411,7 @@
     "PRODUCTION_SECRETS_OR_AGE_KEY_CUSTODY",
     "PREVIOUS_ARTIFACT_BUILT_WITH_ITS_OWN_LOCKFILE_DEPENDENCIES"
   ],
-  "candidateHead": "48ea5a0f63ba1c4b3b9a67fe592f7dabb6a092c2",
+  "candidateHead": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
   "toolchain": {
     "node": "v22.23.3",
     "postgres": "postgres (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
@@ -412,7 +421,7 @@
     "typescript": "5.9.3",
     "postgresMajor": 16
   },
-  "privateDirectory": "/tmp/claude-0/-home-user-MaWall/ffe6697f-acd6-564c-821f-ddca380d1c7e/scratchpad/tmp/mawall-artifact-rollback-KTA58J",
+  "privateDirectory": "/tmp/claude-0/-home-user-MaWall/ffe6697f-acd6-564c-821f-ddca380d1c7e/scratchpad/drilltmp/mawall-artifact-rollback-kCFFSY",
   "migrationWindow": {
     "previousCount": 295,
     "previousHead": "20261002180000_loja_r1_optin_legado",
@@ -423,7 +432,21 @@
     ],
     "lockfilesEqual": true
   },
-  "evidenceStem": "recovery-schema296-local-2026-10-09T23-13-08-301Z",
+  "engines": {
+    "previous": {
+      "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "latestFinancialCatalogVersion": 1,
+      "coreSha256": "a821385babdd0b3045487be7516bc6612d30f54612ab474f0e530bfab28d25c5",
+      "financialFingerprintSha256": "050537b5c673bffb27a93adb7fc9097b608a848694be7a530a0b8ff37ef392d8"
+    },
+    "current": {
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+      "latestFinancialCatalogVersion": 2,
+      "coreSha256": "6c3a5a00df7d495801296a076f2e89d20821e5b1d75e563f20abbc4acfb6e8cb",
+      "financialFingerprintSha256": "88d93e7a9b4e9179c77be5ceb3a90a0e94f8317fcf59e253742c274eefe25c76"
+    }
+  },
+  "evidenceStem": "recovery-schema296-local-2026-10-10T00-56-16-088Z",
   "target": {
     "mode": "SHARED_LOCAL_SERVER",
     "host": "127.0.0.1",
@@ -433,7 +456,7 @@
   },
   "seed": {
     "script": "services/api/prisma/seed.ts --execute (export do commit anterior)",
-    "outputSha256": "03fcf6305a98cd112e111f40e8e81c809d241fe31154a0696a5c06687ef78716"
+    "outputSha256": "bec980731bf8af040bd7bc6e4064299b4d42ae9d210c4348640124e09d4708c0"
   },
   "fixture": {
     "syntheticTenant": "drill-tenant",
@@ -441,6 +464,14 @@
     "products": 2,
     "cashMovements": 2,
     "publicScheduleEnabledForcedTrueBeforeForwardMigration": true,
+    "loyalty": {
+      "accounts": 2,
+      "pointsBalanceTotal": 155,
+      "ledgerEntries": 2,
+      "programs": 1,
+      "rewards": 1,
+      "branchRating": "48/10"
+    },
     "personalData": "nenhum dado real; seed demo e linhas sinteticas"
   },
   "sourceRowCounts": {
@@ -453,26 +484,41 @@
   },
   "watchdog": {
     "status": "HEALTHY",
-    "latestBackupId": "c20e6842-564b-46cc-8a85-7b5f967515d1"
+    "latestBackupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb"
   },
   "verify": {
     "latestDaily": {
       "status": "VERIFIED",
       "depth": "manifest",
-      "backupId": "c20e6842-564b-46cc-8a85-7b5f967515d1",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
       "ageHours": 0,
       "seconds": 0.01
     },
     "deep": {
       "status": "VERIFIED",
       "depth": "plaintext",
-      "backupId": "c20e6842-564b-46cc-8a85-7b5f967515d1",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
       "seconds": 0.04
     }
   },
-  "finishedAt": "2026-10-09T23:15:20.586Z",
-  "wallSeconds": 132.29,
-  "runnerSha256": "dfee8ef99c2e8677e9537e8b9cfc14b24bc91ab3d989d9d6a25c9e56b620fe9a",
+  "financialCatalogCoverage": {
+    "mutation": "copia do restaurado: StoreCustomerAccount.pointsBalance + 1 na conta drill-account-1",
+    "v1": {
+      "tables": 46,
+      "metricsCompared": 230,
+      "detected": false,
+      "firstDivergence": null
+    },
+    "v2": {
+      "tables": 50,
+      "metricsCompared": 254,
+      "detected": true,
+      "firstDivergence": "StoreCustomerAccount.sum_pointsBalance"
+    }
+  },
+  "finishedAt": "2026-10-10T00:58:33.797Z",
+  "wallSeconds": 137.71,
+  "runnerSha256": "73429ca9b3432cfb932da3fabf4cfcadaca24ec50d023b8383883c2d8e85a84c",
   "helperSources": [
     {
       "path": "scripts/lib/local-object-store.mjs",
@@ -488,19 +534,19 @@
     },
     {
       "path": "services/db-backup/src/core.mjs",
-      "sha256": "a821385babdd0b3045487be7516bc6612d30f54612ab474f0e530bfab28d25c5"
+      "sha256": "6c3a5a00df7d495801296a076f2e89d20821e5b1d75e563f20abbc4acfb6e8cb"
     },
     {
       "path": "services/db-backup/src/process-adapter.mjs",
-      "sha256": "b9a96fb6d81860f6debd1ea13e5f9a35e1cbc414ae13fff8e008aa9977498bcc"
+      "sha256": "bff399151971af7a4d99f643916024e10ac0f02b90044b57d4b283548cc719f3"
     },
     {
       "path": "services/db-backup/src/financial-fingerprint.mjs",
-      "sha256": "050537b5c673bffb27a93adb7fc9097b608a848694be7a530a0b8ff37ef392d8"
+      "sha256": "88d93e7a9b4e9179c77be5ceb3a90a0e94f8317fcf59e253742c274eefe25c76"
     },
     {
       "path": "services/db-backup/src/manifest.mjs",
-      "sha256": "525374856d4624c4487c6c19bdbfa45756e9cff2c3b58851f39751a87dbfd94a"
+      "sha256": "25c8700daa75571cab12b8755403d5543c4ad0c59f7c187a558ce573d2e102c4"
     }
   ]
 }

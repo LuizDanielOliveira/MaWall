@@ -137,6 +137,7 @@ export class FakeAdapter {
       options.financialFingerprint ?? DEFAULT_FINANCIAL_FINGERPRINT,
     );
     this.tempCounter = 0;
+    this.snapshotCatalogVersions = [];
   }
 
   log(value) {
@@ -205,8 +206,11 @@ export class FakeAdapter {
     );
   }
 
-  async acquireConsistentSnapshot({ databaseUrl }) {
+  async acquireConsistentSnapshot({ databaseUrl, catalogVersion }) {
     this.operations.push("snapshot:acquire");
+    // Qual versao de catalogo cada snapshot pediu: backup pede a mais nova,
+    // restore pede a do manifesto.
+    this.snapshotCatalogVersions.push(catalogVersion ?? null);
     const restoring = databaseUrl?.endsWith("/mawall_restore_drill");
     return {
       snapshotId: "00000003-0000001B-1",

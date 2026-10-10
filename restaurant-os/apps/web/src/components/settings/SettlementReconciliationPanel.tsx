@@ -358,16 +358,26 @@ export function SettlementReconciliationPanel({ token, canManage }: Props) {
                 ) : (
                   <AlertTriangle size={15} aria-hidden="true" />
                 )}
-                {recibo.duplicate
-                  ? t("settings.settlement.upload.duplicate", {
+                {recibo.duplicate && recibo.rematch?.status === "UPDATED"
+                  ? t("settings.settlement.upload.rematched", {
                       importedAt: formatDateTime(recibo.importedAt),
+                      count: recibo.rematch.changedRows,
                     })
-                  : t("settings.settlement.upload.done", {
-                      rows: recibo.ledgerRowCount,
-                      matched:
-                        recibo.byStatus.MATCHED +
-                        recibo.byStatus.REFUND_MATCHED,
-                    })}
+                  : recibo.duplicate &&
+                      recibo.rematch?.status === "SKIPPED_FILE_NOT_ACCEPTED"
+                    ? t("settings.settlement.upload.rematchSkipped", {
+                        importedAt: formatDateTime(recibo.importedAt),
+                      })
+                    : recibo.duplicate
+                      ? t("settings.settlement.upload.duplicate", {
+                          importedAt: formatDateTime(recibo.importedAt),
+                        })
+                      : t("settings.settlement.upload.done", {
+                          rows: recibo.ledgerRowCount,
+                          matched:
+                            recibo.byStatus.MATCHED +
+                            recibo.byStatus.REFUND_MATCHED,
+                        })}
               </p>
               <p>
                 {recibo.balanceConsistent
@@ -459,6 +469,11 @@ export function SettlementReconciliationPanel({ token, canManage }: Props) {
                     {t("settings.settlement.days.columns.fees")}
                   </th>
                   <th scope="col" className="srp__cell--num">
+                    {t(
+                      "settings.settlement.days.columns.chargebacksAndWithdrawals",
+                    )}
+                  </th>
+                  <th scope="col" className="srp__cell--num">
                     {t("settings.settlement.days.columns.matched")}
                   </th>
                   <th scope="col" className="srp__cell--num">
@@ -498,6 +513,14 @@ export function SettlementReconciliationPanel({ token, canManage }: Props) {
                       </td>
                       <td className="srp__cell--num">
                         {formatCurrency(dia.feesCents)}
+                      </td>
+                      <td className="srp__cell--num">
+                        {formatCurrency(
+                          dia.chargebackDebitsCents +
+                            dia.withdrawalDebitsCents -
+                            dia.chargebackCreditsCents -
+                            dia.withdrawalCreditsCents,
+                        )}
                       </td>
                       <td className="srp__cell--num">
                         {dia.matched + dia.refundMatched}

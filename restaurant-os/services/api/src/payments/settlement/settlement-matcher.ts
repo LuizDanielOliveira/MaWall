@@ -1,6 +1,7 @@
-import type {
-  NormalizedSettlementRow,
-  ParsedReleasedMoneyReport,
+import {
+  ledgerFamily,
+  type NormalizedSettlementRow,
+  type ParsedReleasedMoneyReport,
 } from './mercadopago-released-money.parser';
 
 /**
@@ -44,6 +45,12 @@ export type SettlementMatchStatus = (typeof SETTLEMENT_MATCH_STATUSES)[number];
 /** Retrato de `PaymentCharge` suficiente para casar; nunca o modelo inteiro. */
 export type SettlementChargeSnapshot = {
   id: string;
+  /**
+   * Filial dona da cobranca. Com conta Mercado Pago COMPARTILHADA entre
+   * filiais do mesmo tenant, o casador recebe tambem as cobrancas das filiais
+   * irmas (mesmo `accountRef`), e esta e a unica forma de saber de quem e.
+   */
+  branchId?: string;
   providerChargeId: string | null;
   amountCents: number;
   feeCents: number | null;
@@ -81,6 +88,7 @@ export const DUPLICATE_RELEASE_DETAIL = 'DUPLICATE_RELEASE';
 
 export type ChargeWithoutRelease = {
   id: string;
+  branchId: string | null;
   providerChargeId: string | null;
   amountCents: number;
   rail: string;
@@ -113,6 +121,27 @@ export type SettlementDaySummary = {
   reserve: number;
   ignored: number;
   chargesWithoutRelease: number;
+  /**
+   * CHARGEBACK E SAQUE (09/10/2026). Ficam IGNORED ("atencao") como antes,
+   * mas o dinheiro deles agora entra no fechamento do dia: linhas de
+   * chargeback/disputa/mediacao e de saque/payout, com credito e debito
+   * separados (o `_cancel` devolve).
+   */
+  chargebacks: number;
+  chargebackDebitsCents: number;
+  chargebackCreditsCents: number;
+  withdrawals: number;
+  withdrawalDebitsCents: number;
+  withdrawalCreditsCents: number;
+  /** Demais linhas ignoradas (frete, imposto, antecipacao...). */
+  otherDebitsCents: number;
+  otherCreditsCents: number;
+  /**
+   * O SALDO DO DIA: soma de credito menos debito de TODA linha do razao do
+   * dia (pagamento, estorno, reserva, chargeback, saque e o resto). E o que a
+   * conta andou no dia; somado de ponta a ponta fecha abertura -> fechamento.
+   */
+  netCents: number;
 };
 
 export type SettlementMatchSummary = {
@@ -121,6 +150,10 @@ export type SettlementMatchSummary = {
   creditsCents: number;
   debitsCents: number;
   feesCents: number;
+  chargebackDebitsCents: number;
+  withdrawalDebitsCents: number;
+  /** Soma de `netCents` dos dias: abertura + isto = fechamento. */
+  netCents: number;
   openingBalanceCents: number | null;
   closingBalanceCents: number | null;
   balanceConsistent: boolean;
@@ -135,7 +168,39 @@ export type SettlementMatchOptions = {
   windowEnd: Date | null;
   /** Offset do relatorio (`-03:00`), para agrupar `paidAt` por dia. */
   utcOffset: string;
+  /** Filial que importa; cobranca de outra filial vira casamento "irmao". */
+  ownBranchId?: string;
 };
+
+/** Marca no `mismatchDetail` de linha casada com cobranca de filial irma. */
+export const SIBLING_BRANCH_DETAIL = 'SIBLING_BRANCH';
+
+/**
+ * CONTA COMPARTILHADA (09/10/2026). O relatorio e da CONTA do Mercado Pago,
+ * nao da filial: com duas filiais na mesma conta, as vendas da outra filial
+ * apareciam como "Liberado sem cobranca". O servico agora entrega ao casador
+ * as cobrancas de todas as filiais do MESMO tenant que receberam nessa conta
+ * (`PaymentCharge.accountRef`). A linha casa normalmente; o vinculo por
+ * chave estrangeira (`paymentChargeId`/`refundIntentId`) so existe na mesma
+ * filial (`PaymentSettlementEntry_charge_scope_fkey`), entao o casamento com
+ * irma fica com os ids nulos e `SIBLING_BRANCH:<filial>` no detalhe — a
+ * cobranca continua achavel pelo `SOURCE_ID`, que e unico por provedor.
+ */
+function scopeToOwnBranch(
+  row: MatchedSettlementRow,
+  charge: SettlementChargeSnapshot | undefined,
+  ownBranchId: string | undefined,
+): MatchedSettlementRow {
+  if (!charge || !ownBranchId || !charge.branchId) return row;
+  if (charge.branchId === ownBranchId) return row;
+  const tag = `${SIBLING_BRANCH_DETAIL}:${charge.branchId}`;
+  return {
+    ...row,
+    paymentChargeId: null,
+    refundIntentId: null,
+    mismatchDetail: row.mismatchDetail ? `${row.mismatchDetail};${tag}` : tag,
+  };
+}
 
 export type SettlementMatchResult = {
   rows: MatchedSettlementRow[];
@@ -164,7 +229,7 @@ export function dayInOffset(instant: Date, utcOffset: string): string {
     .slice(0, 10);
 }
 
-function emptyDay(day: string): SettlementDaySummary {
+export function emptyDay(day: string): SettlementDaySummary {
   return {
     day,
     rows: 0,
@@ -180,7 +245,90 @@ function emptyDay(day: string): SettlementDaySummary {
     reserve: 0,
     ignored: 0,
     chargesWithoutRelease: 0,
+    chargebacks: 0,
+    chargebackDebitsCents: 0,
+    chargebackCreditsCents: 0,
+    withdrawals: 0,
+    withdrawalDebitsCents: 0,
+    withdrawalCreditsCents: 0,
+    otherDebitsCents: 0,
+    otherCreditsCents: 0,
+    netCents: 0,
   };
+}
+
+/** O minimo de uma linha do razao para entrar no fechamento do dia. */
+export type SettlementDayRow = {
+  matchStatus: SettlementMatchStatus;
+  description: string;
+  netCreditCents: number;
+  netDebitCents: number;
+  feeCents: number;
+};
+
+/**
+ * UMA regra de fechamento do dia, usada no import (`summarize`) e na leitura
+ * por dia (`listDays`): ate 09/10/2026 eram duas copias, e uma linha de saque
+ * nao entrava em nenhuma.
+ */
+export function addRowToDay(day: SettlementDaySummary, row: SettlementDayRow) {
+  day.rows += 1;
+  switch (row.matchStatus) {
+    case 'MATCHED':
+      day.matched += 1;
+      break;
+    case 'UNMATCHED_NO_CHARGE':
+      day.unmatchedNoCharge += 1;
+      break;
+    case 'AMOUNT_MISMATCH':
+      day.amountMismatch += 1;
+      break;
+    case 'REFUND_MATCHED':
+      day.refundMatched += 1;
+      break;
+    case 'REFUND_MISMATCH':
+      day.refundMismatch += 1;
+      break;
+    case 'REFUND_WITHOUT_INTENT':
+      day.refundWithoutIntent += 1;
+      break;
+    case 'RESERVE':
+      day.reserve += 1;
+      break;
+    case 'IGNORED':
+      day.ignored += 1;
+      break;
+    default:
+      break;
+  }
+  day.netCents += row.netCreditCents - row.netDebitCents;
+  switch (ledgerFamily(row.description)) {
+    case 'PAYMENT':
+      day.creditsCents += row.netCreditCents;
+      day.feesCents += row.feeCents;
+      break;
+    case 'REFUND':
+      day.debitsCents += row.netDebitCents;
+      day.feesCents += row.feeCents;
+      break;
+    case 'CHARGEBACK':
+      day.chargebacks += 1;
+      day.chargebackDebitsCents += row.netDebitCents;
+      day.chargebackCreditsCents += row.netCreditCents;
+      break;
+    case 'WITHDRAWAL':
+      day.withdrawals += 1;
+      day.withdrawalDebitsCents += row.netDebitCents;
+      day.withdrawalCreditsCents += row.netCreditCents;
+      break;
+    case 'OTHER':
+      day.otherDebitsCents += row.netDebitCents;
+      day.otherCreditsCents += row.netCreditCents;
+      break;
+    case 'RESERVE':
+    default:
+      break;
+  }
 }
 
 function emptyByStatus(): Record<SettlementMatchStatus, number> {
@@ -212,13 +360,17 @@ export function matchSettlementRows(
   // segunda linha do mesmo id e liberacao em dobro, nao um segundo casamento.
   const seen = { payments: new Set<string>(), refunds: new Set<string>() };
   const rows: MatchedSettlementRow[] = report.rows.map((row) =>
-    matchRow(
-      row,
-      chargeBySourceId,
-      refundByChargeId,
-      warnings,
-      releasedSourceIds,
-      seen,
+    scopeToOwnBranch(
+      matchRow(
+        row,
+        chargeBySourceId,
+        refundByChargeId,
+        warnings,
+        releasedSourceIds,
+        seen,
+      ),
+      row.sourceId ? chargeBySourceId.get(row.sourceId) : undefined,
+      options.ownBranchId,
     ),
   );
 
@@ -338,6 +490,23 @@ function matchRow(
       // nao tem esse numero.
       warnings.push(`FEE_UNREPORTED:${row.sourceId ?? '?'}`);
     }
+    // LIQUIDO (09/10/2026): bruto e taxa podiam bater e o liquido creditado
+    // nao — antecipacao, juros de parcelamento ou outra tarifa descontada
+    // fora de MP_FEE_AMOUNT. O razao espera `netCents` (o
+    // `net_received_amount` do provedor) ou, sem ele, bruto menos taxa. O
+    // imposto retido (`TAXES_AMOUNT`, negativo) volta para a conta antes de
+    // comparar: ele nao e tarifa e o provedor nao o desconta do liquido da
+    // cobranca. Sem taxa nem liquido no razao nao ha o que comparar.
+    const expectedNet = expectedNetCents(charge);
+    const reportedNet = row.netCreditCents - row.taxesCents;
+    if (expectedNet !== null && reportedNet !== expectedNet) {
+      return {
+        ...base,
+        matchStatus: 'AMOUNT_MISMATCH',
+        paymentChargeId: charge.id,
+        mismatchDetail: `NET:${reportedNet}/${expectedNet}`,
+      };
+    }
     return { ...base, matchStatus: 'MATCHED', paymentChargeId: charge.id };
   }
 
@@ -400,6 +569,18 @@ function matchRow(
   };
 }
 
+/** O liquido que o razao espera da cobranca, ou `null` se nao sabe. */
+export function expectedNetCents(
+  charge: Pick<
+    SettlementChargeSnapshot,
+    'amountCents' | 'feeCents' | 'netCents'
+  >,
+): number | null {
+  if (charge.netCents !== null) return charge.netCents;
+  if (charge.feeCents !== null) return charge.amountCents - charge.feeCents;
+  return null;
+}
+
 /**
  * QUANDO O DINHEIRO DEVIA APARECER NO RELATORIO DE LIBERACOES.
  *
@@ -453,6 +634,7 @@ export function findChargesWithoutRelease(
     }
     result.push({
       id: charge.id,
+      branchId: charge.branchId ?? null,
       providerChargeId: charge.providerChargeId,
       amountCents: charge.amountCents,
       rail: charge.rail,
@@ -482,66 +664,30 @@ function summarize(
     return entry;
   };
 
-  let creditsCents = 0;
-  let debitsCents = 0;
-  let feesCents = 0;
-
   for (const row of rows) {
     byStatus[row.matchStatus] += 1;
     if (row.matchStatus === 'BALANCE_ROW' || !row.settlementDay) continue;
-    const day = dayOf(row.settlementDay);
-    day.rows += 1;
-    switch (row.matchStatus) {
-      case 'MATCHED':
-        day.matched += 1;
-        break;
-      case 'UNMATCHED_NO_CHARGE':
-        day.unmatchedNoCharge += 1;
-        break;
-      case 'AMOUNT_MISMATCH':
-        day.amountMismatch += 1;
-        break;
-      case 'REFUND_MATCHED':
-        day.refundMatched += 1;
-        break;
-      case 'REFUND_MISMATCH':
-        day.refundMismatch += 1;
-        break;
-      case 'REFUND_WITHOUT_INTENT':
-        day.refundWithoutIntent += 1;
-        break;
-      case 'RESERVE':
-        day.reserve += 1;
-        break;
-      case 'IGNORED':
-        day.ignored += 1;
-        break;
-      default:
-        break;
-    }
-    if (row.kind === 'PAYMENT') {
-      day.creditsCents += row.netCreditCents;
-      day.feesCents += row.feeCents;
-      creditsCents += row.netCreditCents;
-      feesCents += row.feeCents;
-    } else if (row.kind === 'REFUND') {
-      day.debitsCents += row.netDebitCents;
-      day.feesCents += row.feeCents;
-      debitsCents += row.netDebitCents;
-      feesCents += row.feeCents;
-    }
+    addRowToDay(dayOf(row.settlementDay), row);
   }
 
   for (const charge of chargesWithoutRelease) {
     if (charge.day) dayOf(charge.day).chargesWithoutRelease += 1;
   }
 
+  const sortedDays = [...days.values()].sort((a, b) =>
+    a.day.localeCompare(b.day),
+  );
+  const total = (pick: (day: SettlementDaySummary) => number) =>
+    sortedDays.reduce((sum, day) => sum + pick(day), 0);
   return {
     byStatus,
-    days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
-    creditsCents,
-    debitsCents,
-    feesCents,
+    days: sortedDays,
+    creditsCents: total((day) => day.creditsCents),
+    debitsCents: total((day) => day.debitsCents),
+    feesCents: total((day) => day.feesCents),
+    chargebackDebitsCents: total((day) => day.chargebackDebitsCents),
+    withdrawalDebitsCents: total((day) => day.withdrawalDebitsCents),
+    netCents: total((day) => day.netCents),
     openingBalanceCents: report.openingBalanceCents,
     closingBalanceCents: report.closingBalanceCents,
     balanceConsistent: report.balanceConsistent,

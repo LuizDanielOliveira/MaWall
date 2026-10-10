@@ -54,7 +54,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { childEnvironment, runProcess } from "./drill-restore-fixture.mjs";
 import {
   compileArtifact,
@@ -83,6 +83,8 @@ import {
   compareFinancialFingerprints,
   financialCatalogSha256,
   financialFingerprintSha256,
+  LATEST_FINANCIAL_CATALOG_VERSION,
+  manifestFinancialCatalogVersion,
 } from "../services/db-backup/src/financial-fingerprint.mjs";
 import { createProcessAdapter } from "../services/db-backup/src/process-adapter.mjs";
 
@@ -413,6 +415,10 @@ async function main() {
           "tsconfig.build.json",
           "package.json",
         ].map((name) => `restaurant-os/services/api/${name}`),
+        // O motor de backup DAQUELE commit: o backup "anterior" e tirado com
+        // o motor anterior (catalogo financeiro v1), como os backups que ja
+        // estao no R2.
+        "restaurant-os/services/db-backup/src",
       ]);
       await run("tar", ["-xf", archive, "-C", exported]);
       const source = join(exported, "restaurant-os/services/api");
@@ -482,6 +488,49 @@ async function main() {
         artifacts.current.identity.lockfileSha256,
     };
     stem = evidenceStem(artifacts.current.migrations.length, new Date(started));
+
+    // Os dois motores de backup: o ATUAL (desta arvore) e o do commit
+    // anterior, importado do export. O anterior grava manifesto sem
+    // `financialCatalogVersion` (v1); o atual, v2.
+    const previousEngineDir = join(
+      directory,
+      "previous",
+      "restaurant-os/services/db-backup/src",
+    );
+    const importEngine = (file) =>
+      import(pathToFileURL(join(previousEngineDir, file)).href);
+    const engines = {
+      previous: {
+        sha: options.previousSha,
+        config: await importEngine("config.mjs"),
+        core: await importEngine("core.mjs"),
+        processAdapter: await importEngine("process-adapter.mjs"),
+        fingerprint: await importEngine("financial-fingerprint.mjs"),
+      },
+      current: {
+        sha: options.currentSha,
+        config: { readBackupConfig },
+        core: { executeBackup },
+        processAdapter: { createProcessAdapter },
+        fingerprint: { LATEST_FINANCIAL_CATALOG_VERSION },
+      },
+    };
+    summary.engines = {};
+    for (const [role, engine] of Object.entries(engines)) {
+      const base =
+        role === "previous"
+          ? previousEngineDir
+          : join(ROOT, "services/db-backup/src");
+      summary.engines[role] = {
+        sourceSha: engine.sha,
+        latestFinancialCatalogVersion:
+          engine.fingerprint.LATEST_FINANCIAL_CATALOG_VERSION ?? 1,
+        coreSha256: hash(await readFile(join(base, "core.mjs"))),
+        financialFingerprintSha256: hash(
+          await readFile(join(base, "financial-fingerprint.mjs")),
+        ),
+      };
+    }
     summary.evidenceStem = stem;
 
     // 2. Banco: cluster privado (padrao) ou servidor local ja existente.
@@ -670,12 +719,16 @@ async function main() {
         await client.query(`
           INSERT INTO "Tenant" (id,name,slug,"updatedAt") VALUES ('drill-tenant','Synthetic recovery','drill-tenant',now());
           INSERT INTO "Branch" (id,"tenantId",name,slug,"updatedAt","publicOrderingEnabled") VALUES ('drill-branch','drill-tenant','Synthetic branch','drill-branch',now(),true);
-          INSERT INTO "BranchSettings" (id,"tenantId","branchId","updatedAt","publicScheduleEnabled") VALUES ('drill-settings','drill-tenant','drill-branch',now(),true);
+          INSERT INTO "BranchSettings" (id,"tenantId","branchId","updatedAt","publicScheduleEnabled","publicRatingSum","publicRatingCount") VALUES ('drill-settings','drill-tenant','drill-branch',now(),true,48,10);
           INSERT INTO "BranchStorefrontSlug" (id,slug,"tenantId","branchId","createdBy") VALUES ('drill-slug','drill-fixture','drill-tenant','drill-branch','synthetic');
           INSERT INTO "Category" (id,"tenantId","branchId",name,"updatedAt") VALUES ('drill-category','drill-tenant','drill-branch','Fixture',now());
           INSERT INTO "Product" (id,"tenantId","branchId","categoryId",name,"priceCents","updatedAt") VALUES ('drill-product-1','drill-tenant','drill-branch','drill-category','Synthetic meal',2290,now()),('drill-product-2','drill-tenant','drill-branch','drill-category','Synthetic drink',790,now());
           INSERT INTO "CashRegister" (id,"tenantId","branchId",name,"updatedAt") VALUES ('drill-register','drill-tenant','drill-branch','Synthetic cash',now());
           INSERT INTO "CashMovement" (id,"tenantId","branchId","cashRegisterId",type,"amountCents","createdBy") VALUES ('drill-opening','drill-tenant','drill-branch','drill-register','OPENING',10000,'synthetic'),('drill-adjustment','drill-tenant','drill-branch','drill-register','ADJUSTMENT',-17,'synthetic');
+          INSERT INTO "StoreCustomerAccount" (id,"tenantId","phoneE164","pointsBalance") VALUES ('drill-account-1','drill-tenant','+5511987650001',120),('drill-account-2','drill-tenant','+5511987650002',35);
+          INSERT INTO "LoyaltyProgram" (id,"tenantId","pointsPerReal","ratingBonusPoints","maxPointsPerDay","updatedAt") VALUES ('drill-program','drill-tenant',2,10,500,now());
+          INSERT INTO "LoyaltyReward" (id,"tenantId",name,"costPoints","productId","updatedAt") VALUES ('drill-reward','drill-tenant','Synthetic reward',100,'drill-product-2',now());
+          INSERT INTO "LoyaltyLedgerEntry" (id,"tenantId","accountId","deltaPoints",kind,"availableAt") VALUES ('drill-ledger-1','drill-tenant','drill-account-1',120,'EARN_ORDER',now()),('drill-ledger-2','drill-tenant','drill-account-2',35,'EARN_REVIEW',now());
           UPDATE "BranchSettings" SET "publicScheduleEnabled" = true;
         `);
       } finally {
@@ -688,6 +741,14 @@ async function main() {
       products: 2,
       cashMovements: 2,
       publicScheduleEnabledForcedTrueBeforeForwardMigration: true,
+      loyalty: {
+        accounts: 2,
+        pointsBalanceTotal: 155,
+        ledgerEntries: 2,
+        programs: 1,
+        rewards: 1,
+        branchRating: "48/10",
+      },
       personalData: "nenhum dado real; seed demo e linhas sinteticas",
     };
     summary.sourceRowCounts = (
@@ -705,6 +766,19 @@ async function main() {
       summary.objectStoreOperations,
     );
     const native = createProcessAdapter();
+    const adapterFor = (engine) => ({
+      ...engine.processAdapter.createProcessAdapter(),
+      ...store,
+      log(event) {
+        if (event?.event) console.log(`db-backup event: ${event.event}`);
+      },
+      async sendAlert({ payload }) {
+        summary.alertsRecorded.push({
+          kind: payload?.kind ?? payload?.event ?? "alert",
+          code: payload?.code ?? null,
+        });
+      },
+    });
     const adapter = {
       ...native,
       ...store,
@@ -732,15 +806,19 @@ async function main() {
       BACKUP_ALERT_WEBHOOK_URL: "https://local-alert.invalid/disabled",
       BACKUP_ALERT_WEBHOOK_TOKEN: "local-alert-recorded-only",
     };
-    const backup = async (label, gitSha) => {
-      const config = readBackupConfig({
+    const backup = async (label, engineRole) => {
+      const engine = engines[engineRole];
+      const config = engine.config.readBackupConfig({
         ...storageEnvironment,
         DATABASE_URL: sourceUrl,
         BACKUP_AGE_RECIPIENT: recipient,
-        APP_GIT_SHA: gitSha,
+        APP_GIT_SHA: engine.sha,
       });
       const at = Date.now();
-      const result = await executeBackup({ config, adapter });
+      const result = await engine.core.executeBackup({
+        config,
+        adapter: adapterFor(engine),
+      });
       const manifest = await store.getJson({ key: result.manifestKey });
       summary.backups[label] = {
         status: result.status,
@@ -760,6 +838,10 @@ async function main() {
         plaintextSha256: manifest.plaintextSha256,
         encryptedSha256: manifest.encryptedSha256,
         restoreListEntries: manifest.restoreListEntries,
+        engine: engineRole,
+        financialCatalogVersion: manifestFinancialCatalogVersion(manifest),
+        financialCatalogVersionFieldPresent:
+          manifest.financialCatalogVersion !== undefined,
         financialCatalogTables: manifest.financialCatalog.length,
         financialCatalogSha256: manifest.financialCatalogSha256,
         financialFingerprintSha256: manifest.financialFingerprintSha256,
@@ -773,7 +855,7 @@ async function main() {
 
     // 4. Backup antes da migration.
     stage("backup-previous-schema");
-    const before = await backup("previous", options.previousSha);
+    const before = await backup("previous", "previous");
     if (before.manifest.migration !== artifacts.previous.migrations.at(-1))
       throw new Error("BACKUP_PREVIOUS_HEAD_MISMATCH");
 
@@ -804,7 +886,7 @@ async function main() {
 
     // 6. Backup no schema atual + watchdog + verify raso e profundo.
     stage("backup-current-schema");
-    const after = await backup("current", options.currentSha);
+    const after = await backup("current", "current");
     if (after.manifest.migration !== artifacts.current.migrations.at(-1))
       throw new Error("BACKUP_CURRENT_HEAD_MISMATCH");
 
@@ -892,6 +974,7 @@ async function main() {
         rpoHours: report.rpoHours,
         restoreListEntries: report.restoreListEntries,
         financialMetricsCompared: report.financialMetricsCompared,
+        restoredWithEngine: "current",
         database: name,
       };
       return { url, name, report };
@@ -1004,10 +1087,11 @@ async function main() {
       return proof;
     };
 
-    const fingerprintOf = async (url) => {
+    const fingerprintOf = async (url, catalogVersion) => {
       const value = await native.acquireConsistentSnapshot({
         databaseUrl: url,
         signal: AbortSignal.timeout(120000),
+        catalogVersion,
       });
       try {
         return {
@@ -1043,6 +1127,65 @@ async function main() {
       addedMigrations: [],
       seconds: summary.timings["restored-current-migrate-deploy"],
     };
+
+    // 7b. O CATALOGO v2 VE O QUE O v1 NAO VIA. Numa copia do restaurado,
+    // um ponto a mais numa conta do clube: a fingerprint v1 continua igual
+    // (era o buraco), a v2 acusa a tabela.
+    stage("financial-catalog-coverage");
+    {
+      const probe = database();
+      createdDatabases.push(probe);
+      await run(
+        command("psql"),
+        ["-XAtc", `CREATE DATABASE "${probe}" TEMPLATE "${current.name}"`],
+        120000,
+        adminEnvironment,
+      );
+      const probeUrl = urlOf(probe);
+      const v1Before = await fingerprintOf(probeUrl, 1);
+      const v2Before = await fingerprintOf(probeUrl, 2);
+      await scalar(
+        probeUrl,
+        `UPDATE "StoreCustomerAccount" SET "pointsBalance" = "pointsBalance" + 1 WHERE id = 'drill-account-1' RETURNING id`,
+      );
+      const v1After = await fingerprintOf(probeUrl, 1);
+      const v2After = await fingerprintOf(probeUrl, 2);
+      const v1 = compareFinancialFingerprints(
+        v1Before.fingerprint,
+        v1After.fingerprint,
+        v1Before.catalog,
+      );
+      const v2 = compareFinancialFingerprints(
+        v2Before.fingerprint,
+        v2After.fingerprint,
+        v2Before.catalog,
+      );
+      await run(
+        command("psql"),
+        ["-XAtc", `DROP DATABASE IF EXISTS "${probe}" WITH (FORCE)`],
+        60000,
+        adminEnvironment,
+      );
+      droppedDatabases.add(probe);
+      summary.financialCatalogCoverage = {
+        mutation:
+          "copia do restaurado: StoreCustomerAccount.pointsBalance + 1 na conta drill-account-1",
+        v1: {
+          tables: v1Before.catalog.length,
+          metricsCompared: v1.comparedMetrics,
+          detected: !v1.ok,
+          firstDivergence: v1.firstDivergence,
+        },
+        v2: {
+          tables: v2Before.catalog.length,
+          metricsCompared: v2.comparedMetrics,
+          detected: !v2.ok,
+          firstDivergence: v2.firstDivergence,
+        },
+      };
+      if (!v1.ok || v2.ok)
+        throw new Error("FINANCIAL_CATALOG_COVERAGE_NOT_DEMONSTRATED");
+    }
 
     // 8. API atual sobre o restaurado.
     stage("smoke-current-code-over-current-restore");
@@ -1084,7 +1227,12 @@ async function main() {
       )
     )
       throw new Error("FORWARD_MIGRATION_SET_MISMATCH");
-    const upgraded = await fingerprintOf(previous.url);
+    // Comparado com o manifesto do backup ANTERIOR, na versao de catalogo
+    // DELE (v1, motor anterior).
+    const upgraded = await fingerprintOf(
+      previous.url,
+      manifestFinancialCatalogVersion(before.manifest),
+    );
     const comparison = compareFinancialFingerprints(
       before.manifest.financialFingerprint,
       upgraded.fingerprint,

@@ -4,10 +4,15 @@ import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
 import type { PrismaService } from '../../database/prisma.service';
-import { sha256Hex } from './mercadopago-released-money.parser';
+import {
+  parseReleasedMoneyCsv,
+  sha256Hex,
+} from './mercadopago-released-money.parser';
+import { matchSettlementRows } from './settlement-matcher';
 import {
   PaymentSettlementService,
   SETTLEMENT_IMPORT_IN_PROGRESS,
+  stableJson,
 } from './payment-settlement.service';
 
 /**
@@ -62,7 +67,37 @@ type FakeOptions = {
   createError?: Error;
   createManyError?: Error;
   existingOutside?: typeof RECORD | null;
+  /** Import ja gravado para o MESMO arquivo nesta filial (reenvio). */
+  existingInside?: typeof RECORD | null;
+  /** `externalAccountRef` da conta Mercado Pago da filial. */
+  accountRef?: string | null;
+  charges?: ChargeRow[];
+  storedEntries?: StoredEntry[];
 };
+
+type ChargeRow = {
+  id: string;
+  branchId: string;
+  providerChargeId: string | null;
+  amountCents: number;
+  feeCents: number | null;
+  netCents: number | null;
+  status: string;
+  rail: string;
+  paidAt: Date | null;
+  settledAt: Date | null;
+  settlementDate: Date | null;
+};
+
+type StoredEntry = {
+  lineNumber: number;
+  matchStatus: string;
+  paymentChargeId: string | null;
+  refundIntentId: string | null;
+  mismatchDetail: string | null;
+};
+
+type WhereArgs = { where: Record<string, unknown> };
 
 /** O que o servico manda ao `createMany`: o espelho em memoria dos CHECKs. */
 type EntryRow = {
@@ -85,12 +120,18 @@ function fakePrisma(options: FakeOptions = {}) {
     ),
     paymentSettlementImport: {
       findUnique: jest.fn<Promise<typeof RECORD | null>, [FindUniqueArgs]>(() =>
-        Promise.resolve(null),
+        Promise.resolve(options.existingInside ?? null),
       ),
       create: jest.fn(() =>
         options.createError
           ? Promise.reject(options.createError)
           : Promise.resolve(RECORD),
+      ),
+      updateMany: jest.fn<Promise<{ count: number }>, [WhereArgs]>(() =>
+        Promise.resolve({ count: 1 }),
+      ),
+      findFirst: jest.fn<Promise<typeof RECORD | null>, [WhereArgs]>(() =>
+        Promise.resolve(options.existingInside ?? null),
       ),
     },
     paymentSettlementEntry: {
@@ -99,10 +140,42 @@ function fakePrisma(options: FakeOptions = {}) {
           ? Promise.reject(options.createManyError)
           : Promise.resolve({ count: args.data.length }),
       ),
+      findMany: jest.fn<Promise<StoredEntry[]>, [WhereArgs]>(() =>
+        Promise.resolve(options.storedEntries ?? []),
+      ),
+      updateMany: jest.fn<
+        Promise<{ count: number }>,
+        [WhereArgs & { data: Record<string, unknown> }]
+      >(() => Promise.resolve({ count: 1 })),
     },
-    paymentCharge: { findMany: jest.fn(() => Promise.resolve([])) },
-    refundIntent: { findMany: jest.fn(() => Promise.resolve([])) },
-    auditLog: { create: jest.fn(() => Promise.resolve({})) },
+    paymentProviderAccount: {
+      findFirst: jest.fn<
+        Promise<{ externalAccountRef: string | null } | null>,
+        [WhereArgs]
+      >(() =>
+        Promise.resolve(
+          options.accountRef === undefined
+            ? null
+            : { externalAccountRef: options.accountRef },
+        ),
+      ),
+    },
+    paymentCharge: {
+      findMany: jest.fn<Promise<ChargeRow[]>, [WhereArgs]>(() =>
+        Promise.resolve(options.charges ?? []),
+      ),
+    },
+    refundIntent: {
+      findMany: jest.fn<Promise<unknown[]>, [WhereArgs]>(() =>
+        Promise.resolve([]),
+      ),
+    },
+    auditLog: {
+      create: jest.fn<
+        Promise<unknown>,
+        [{ data: { action: string; after: Record<string, unknown> } }]
+      >(() => Promise.resolve({})),
+    },
   };
   const prisma = {
     $transaction: jest.fn((operation: (client: unknown) => Promise<unknown>) =>
@@ -337,6 +410,9 @@ describe('PaymentSettlementService.listDays: cobranca sem liberacao pela liberac
       },
       paymentSettlementEntry: { findMany: entryFindMany },
       paymentCharge: { findMany: chargeFindMany },
+      paymentProviderAccount: {
+        findFirst: jest.fn(() => Promise.resolve(null)),
+      },
     };
     return {
       chargeFindMany,
@@ -349,11 +425,15 @@ describe('PaymentSettlementService.listDays: cobranca sem liberacao pela liberac
     await service.listDays(USER, { from: '2026-09-01', to: '2026-09-30' });
     expect(chargeFindMany.mock.calls[0][0].where).toMatchObject({
       tenantId: 'tenant-1',
-      branchId: 'branch-1',
       paidAt: { not: null },
-      OR: [
-        { settlementDate: expect.any(Object) as unknown },
-        { settlementDate: null, paidAt: expect.any(Object) as unknown },
+      AND: [
+        { OR: [{ branchId: 'branch-1' }] },
+        {
+          OR: [
+            { settlementDate: expect.any(Object) as unknown },
+            { settlementDate: null, paidAt: expect.any(Object) as unknown },
+          ],
+        },
       ],
     });
   });
@@ -392,5 +472,186 @@ describe('PaymentSettlementService.listDays: cobranca sem liberacao pela liberac
       { day: '2026-09-10', chargesWithoutRelease: 1 },
       { day: '2026-09-20', chargesWithoutRelease: 1 },
     ]);
+  });
+});
+
+describe('PaymentSettlementService: reenvio do mesmo arquivo RECASA contra o razao de agora', () => {
+  const charge = (overrides: Partial<ChargeRow> = {}): ChargeRow => ({
+    id: 'charge-1',
+    branchId: 'branch-1',
+    providerChargeId: '180264030918',
+    amountCents: 100,
+    feeCents: null,
+    netCents: null,
+    status: 'SETTLED',
+    rail: 'CARD',
+    paidAt: new Date('2026-09-22T02:02:28.000Z'),
+    settledAt: new Date('2026-09-22T02:02:28.000Z'),
+    settlementDate: null,
+    ...overrides,
+  });
+
+  it('a cobranca apareceu depois do primeiro import: a linha vira MATCHED por updateMany, sem inserir, com trilha propria', async () => {
+    const { service, tx } = fakePrisma({
+      existingInside: RECORD,
+      charges: [charge()],
+      storedEntries: [
+        {
+          lineNumber: 2,
+          matchStatus: 'BALANCE_ROW',
+          paymentChargeId: null,
+          refundIntentId: null,
+          mismatchDetail: null,
+        },
+        {
+          lineNumber: 3,
+          matchStatus: 'UNMATCHED_NO_CHARGE',
+          paymentChargeId: null,
+          refundIntentId: null,
+          mismatchDetail: null,
+        },
+        {
+          lineNumber: 4,
+          matchStatus: 'BALANCE_ROW',
+          paymentChargeId: null,
+          refundIntentId: null,
+          mismatchDetail: null,
+        },
+      ],
+    });
+    const receipt = await service.import(USER, dto(VALID));
+    expect(receipt.duplicate).toBe(true);
+    expect(receipt.rematch).toEqual({ status: 'UPDATED', changedRows: 1 });
+    expect(tx.paymentSettlementEntry.createMany).not.toHaveBeenCalled();
+    expect(tx.paymentSettlementImport.create).not.toHaveBeenCalled();
+    expect(tx.paymentSettlementEntry.updateMany).toHaveBeenCalledTimes(1);
+    const update = tx.paymentSettlementEntry.updateMany.mock.calls[0][0];
+    expect(update.where).toEqual({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      importId: 'import-1',
+      lineNumber: 3,
+    });
+    expect(update.data).toEqual({
+      matchStatus: 'MATCHED',
+      paymentChargeId: 'charge-1',
+      refundIntentId: null,
+      mismatchDetail: null,
+    });
+    expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
+    expect(tx.auditLog.create.mock.calls[0][0].data.action).toBe(
+      'payment.settlement.rematched',
+    );
+    expect(tx.auditLog.create.mock.calls[0][0].data.after).toMatchObject({
+      changedRows: 1,
+    });
+  });
+
+  it('nada mudou no razao: reenvio nao escreve nada (idempotente)', async () => {
+    // Resumo gravado = o que o casador devolve hoje para este arquivo.
+    const { summary } = matchSettlementRows(
+      parseReleasedMoneyCsv(VALID),
+      [charge()],
+      [],
+      {
+        windowStart: new Date('2026-09-01T03:00:00.000Z'),
+        windowEnd: new Date('2026-09-22T02:59:59.999Z'),
+        utcOffset: '-03:00',
+        ownBranchId: 'branch-1',
+      },
+    );
+    const { service, tx } = fakePrisma({
+      // Como o Postgres devolve: `jsonb` reordena as chaves do resumo.
+      existingInside: {
+        ...RECORD,
+        summary: reversedKeys(summary) as object,
+      },
+      charges: [charge()],
+      storedEntries: [
+        {
+          lineNumber: 3,
+          matchStatus: 'MATCHED',
+          paymentChargeId: 'charge-1',
+          refundIntentId: null,
+          mismatchDetail: null,
+        },
+      ],
+    });
+    const receipt = await service.import(USER, dto(VALID));
+    expect(receipt.rematch).toEqual({ status: 'UNCHANGED', changedRows: 0 });
+    expect(tx.paymentSettlementEntry.updateMany).not.toHaveBeenCalled();
+    expect(tx.paymentSettlementImport.updateMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('arquivo que o parser de hoje recusa: devolve a importacao antiga sem recasar nem escrever', async () => {
+    const unreadable = VALID.replace(
+      ';0.96;0.00;1.00;',
+      ';0.96;0.00;1.234,56;',
+    );
+    const { service, tx } = fakePrisma({
+      existingInside: { ...RECORD, fileSha256: sha256Hex(unreadable) },
+    });
+    const receipt = await service.import(USER, dto(unreadable));
+    expect(receipt.rematch).toEqual({
+      status: 'SKIPPED_FILE_NOT_ACCEPTED',
+      changedRows: 0,
+    });
+    expect(tx.paymentSettlementEntry.updateMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('PaymentSettlementService: escopo do razao pela CONTA Mercado Pago, dentro do tenant', () => {
+  it('filial com conta vinculada le as cobrancas da conta em qualquer filial do MESMO tenant; estornos sem filtro de filial, com tenant', async () => {
+    const { service, tx } = fakePrisma({ accountRef: '123456789' });
+    await service.import(USER, dto(VALID));
+    expect(tx.paymentProviderAccount.findFirst.mock.calls[0][0].where).toEqual({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      provider: 'mercadopago',
+    });
+    const where = tx.paymentCharge.findMany.mock.calls[0][0].where;
+    expect(where.tenantId).toBe('tenant-1');
+    expect(where.branchId).toBeUndefined();
+    expect(where).toMatchObject({
+      AND: [
+        { OR: [{ branchId: 'branch-1' }, { accountRef: '123456789' }] },
+        expect.any(Object) as unknown,
+      ],
+    });
+  });
+
+  it('filial sem conta vinculada continua so na propria filial', async () => {
+    const { service, tx } = fakePrisma();
+    await service.import(USER, dto(VALID));
+    const where = tx.paymentCharge.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
+      tenantId: 'tenant-1',
+      AND: [{ OR: [{ branchId: 'branch-1' }] }, expect.any(Object) as unknown],
+    });
+  });
+});
+
+/** Mesmo conteudo, chaves na ordem inversa (o que o `jsonb` faz ao gravar). */
+function reversedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(reversedKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .reverse()
+        .map(([key, item]) => [key, reversedKeys(item)]),
+    );
+  }
+  return value;
+}
+
+describe('stableJson', () => {
+  it('compara conteudo e nao ordem de chave; undefined some como no JSON', () => {
+    expect(stableJson({ b: 1, a: [{ d: 2, c: 3 }] })).toBe(
+      stableJson({ a: [{ c: 3, d: 2 }], b: 1 }),
+    );
+    expect(stableJson({ a: 1, b: undefined })).toBe(stableJson({ a: 1 }));
+    expect(stableJson({ a: 1 })).not.toBe(stableJson({ a: 2 }));
   });
 });

@@ -10,6 +10,18 @@
 que está nas tabelas abaixo a partir dos artefatos reais e falha quando a
 evidência vence.
 
+> **09/10/2026 — onde o auditor lê.** Desde setembro os relatórios de
+> produção são versionados em `docs/releases/evidence/`, e o auditor só lia
+> `docs/releases/*.json`: dizia que a evidência mais nova era a de 21/08
+> (vencida) com o restore de produção de 23/09 (schema 256, `VERIFIED`, 444
+> métricas) no repositório. Agora lê as duas pastas
+> (`PRODUCTION_EVIDENCE_DIRECTORIES`), e o teste
+> `scripts/tests/recovery-readiness-evidence-location.test.mjs` amarra isso ao
+> roteiro [`runbooks/blk-backup-001-fechamento.md`](runbooks/blk-backup-001-fechamento.md).
+> Em 09/10 ele mede o RPO/RTO de produção pelo restore de 23/09 (vale até
+> 23/10) e reprova "256 de 296 migrations exercitadas" até o restore do
+> schema 296 daquele roteiro.
+
 ---
 
 ## 1. Estado medido em 29/08/2026
@@ -471,7 +483,7 @@ nada: derruba `pnpm db:backup` e `pnpm db:restore:drill` por inteiro.
       de "20 dias desde o último backup manual" em política. (O de produção já
       tem agenda diária.)
 
-### 7.1 Atualização de 09/10/2026 — schema 296
+### 7.1 Atualização de 09–10/10/2026 — schema 296
 
 Produção está no schema 296. O ensaio LOCAL
 `node scripts/drill-recovery-schema-local.mjs` (sem Docker, PostgreSQL ≥ 16,
@@ -480,7 +492,10 @@ schema 296: backup antes e depois da migration 296, watchdog, `verify` raso e
 profundo, restore `VERIFIED`, API atual e anterior sobre o restaurado, e o
 rollback da migration 296 por restore + forward. Os tempos dele são de estação
 de desenvolvimento e **não preenchem** nenhuma linha de produção da §1
-([evidência](releases/evidence/recovery-schema296-local-2026-10-09.md)).
+([evidência](releases/evidence/recovery-schema296-local-2026-10-10.md)).
+Desde 10/10 o ensaio também restaura um backup do motor anterior (catálogo
+financeiro v1) com o motor atual (v2), e prova que o v2 acusa os pontos do
+clube que o v1 não via.
 
 A migration 296 (`20261003120000_loja_r4_agendamento_desligado`) é
 `IRREVERSIVEL` para `rollback-drill.mjs` (troca de padrão + `UPDATE`): a volta

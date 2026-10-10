@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  ledgerFamily,
   MERCADOPAGO_RELEASED_MONEY_COLUMNS,
+  parseAmountCell,
   parseReleasedMoneyCsv,
   REQUIRED_COLUMNS,
   SETTLEMENT_MAX_LINES,
@@ -180,24 +182,68 @@ describe('relatorio de liberacoes do Mercado Pago: parser', () => {
     ]);
   });
 
-  it('decimal com virgula tambem vira centavo, e valor ilegivel vira zero com aviso', () => {
+  it('decimal com virgula tambem vira centavo; celula vazia e zero', () => {
     const report = parseReleasedMoneyCsv(
       csv([
         OPENING,
-        '2026-09-21T23:02:28.000-03:00;1;payment;0,96;0.00;1,00;-0,02;0.00;;;;;;;',
-        '2026-09-21T23:02:28.000-03:00;2;payment;abc;0.00;1.00;-0.02;0.00;;;;;;;',
+        '2026-09-21T23:02:28.000-03:00;1;payment;0,96;;1,00;-0,02;0.00;;;;;;;',
         CLOSING,
       ]),
     );
     expect(report.rows[1]).toMatchObject({
       grossCents: 100,
       netCreditCents: 96,
+      netDebitCents: 0,
       feeCents: -2,
     });
-    expect(report.rows[2]).toMatchObject({ netCreditCents: 0 });
-    expect(report.warnings).toContainEqual({
-      line: 4,
-      code: 'UNREADABLE_AMOUNT',
+  });
+
+  describe('valor ilegivel RECUSA o arquivo com linha e coluna — nunca vira zero (09/10/2026)', () => {
+    const line = (net: string, gross = '1.00') =>
+      `2026-09-21T23:02:28.000-03:00;2;payment;${net};0.00;${gross};-0.02;0.00;;;;;;;`;
+
+    it.each([
+      ['texto', 'abc', 'NET_CREDIT_AMOUNT'],
+      ['milhar do Excel pt-BR', '1.234,56', 'NET_CREDIT_AMOUNT'],
+      ['milhar en-US', '1,234.56', 'NET_CREDIT_AMOUNT'],
+      ['tres casas', '0.005', 'NET_CREDIT_AMOUNT'],
+      ['moeda', 'R$ 0,96', 'NET_CREDIT_AMOUNT'],
+    ])('%s (%s) em %s', (_label, value, column) => {
+      let caught: unknown;
+      try {
+        parseReleasedMoneyCsv(csv([OPENING, line(value), CLOSING]));
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(SettlementCsvError);
+      const error = caught as SettlementCsvError;
+      expect(error.code).toBe('SETTLEMENT_CSV_INVALID');
+      expect(error.line).toBe(3);
+      expect(error.message).toContain(column);
+      // A celula nunca volta na mensagem.
+      expect(error.message).not.toContain(value);
+    });
+
+    it('vale para a coluna de bruto e para a linha de SALDO tambem', () => {
+      expect(() =>
+        parseReleasedMoneyCsv(csv([OPENING, line('0.96', '1,00,0'), CLOSING])),
+      ).toThrow(/linha 3 .*GROSS_AMOUNT/u);
+      const brokenOpening = OPENING.replace(
+        ';0.32;0.00;0.32;',
+        ';0.32;0.00;0,3,2;',
+      );
+      expect(() =>
+        parseReleasedMoneyCsv(csv([brokenOpening, PAYMENT, CLOSING])),
+      ).toThrow(/linha 2 .*GROSS_AMOUNT/u);
+    });
+
+    it('parseAmountCell: vazio e null, valido e centavo, ilegivel lanca', () => {
+      expect(parseAmountCell('', 'GROSS_AMOUNT', 5)).toBeNull();
+      expect(parseAmountCell(' -12,30 ', 'GROSS_AMOUNT', 5)).toBe(-1230);
+      expect(parseAmountCell('7', 'GROSS_AMOUNT', 5)).toBe(700);
+      expect(() => parseAmountCell('1e3', 'GROSS_AMOUNT', 5)).toThrow(
+        SettlementCsvError,
+      );
     });
   });
 
@@ -212,6 +258,24 @@ describe('relatorio de liberacoes do Mercado Pago: parser', () => {
       line: 3,
       code: 'UNKNOWN_DESCRIPTION',
     });
+  });
+
+  it('familia da linha pelo glossario: chargeback/disputa/mediacao e saque/payout tem familia propria', () => {
+    expect(ledgerFamily('payment')).toBe('PAYMENT');
+    expect(ledgerFamily('refund')).toBe('REFUND');
+    expect(ledgerFamily('reserve_for_refund')).toBe('RESERVE');
+    for (const description of [
+      'chargeback',
+      'chargeback_cancel',
+      'dispute',
+      'mediation',
+      'mediation_cancel',
+      'reserve_for_dispute',
+    ])
+      expect(ledgerFamily(description)).toBe('CHARGEBACK');
+    for (const description of ['withdrawal', 'withdrawal_cancel', 'payout'])
+      expect(ledgerFamily(description)).toBe('WITHDRAWAL');
+    expect(ledgerFamily('shipping')).toBe('OTHER');
   });
 
   it('acusa a quebra do saldo corrente na primeira linha que nao fecha', () => {

@@ -114,6 +114,13 @@ export type NormalizedSettlementRow = {
  * aqui de proposito: sao erros (ver `SettlementCsvError`), porque o banco nao
  * as aceita e a posicao das colunas deixa de valer.
  */
+/**
+ * `UNREADABLE_AMOUNT` deixou de ser aviso em 09/10/2026: valor ilegivel virava
+ * ZERO e a linha seguia — um pagamento de R$ 1.234,56 regravado pelo Excel
+ * entrava como R$ 0,00 e so o casador, se houvesse cobranca, acusava. Agora e
+ * erro com a linha e a coluna (ver `parseAmountCell`). O codigo continua no
+ * tipo so para ler resumos antigos ja gravados.
+ */
 export type SettlementParseWarningCode =
   | 'UNKNOWN_DESCRIPTION'
   | 'UNREADABLE_AMOUNT'
@@ -239,6 +246,69 @@ function parseInstant(value: string): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+/**
+ * Valor monetario de celula: digitos, sinal opcional e no maximo DUAS casas
+ * (ponto ou virgula). Nada de separador de milhar, moeda, espaco interno ou
+ * terceira casa — `1.234,56`, `R$ 10`, `1,234.56` e `0.005` sao ilegiveis, e
+ * ilegivel e RECUSADO, nunca arredondado nem lido como zero.
+ */
+const AMOUNT_CELL = /^-?\d{1,12}(?:[.,]\d{1,2})?$/u;
+
+/** `null` = celula vazia; numero = centavos; lanca se ilegivel. */
+export function parseAmountCell(
+  cell: string,
+  column: ReleasedMoneyColumn,
+  lineNumber: number,
+): number | null {
+  const trimmed = cell.trim();
+  if (trimmed === '') return null;
+  const cents = AMOUNT_CELL.test(trimmed) ? decimalTextToCents(trimmed) : null;
+  if (cents === null || !Number.isSafeInteger(cents)) {
+    throw new SettlementCsvError(
+      'SETTLEMENT_CSV_INVALID',
+      `A linha ${lineNumber} tem valor ilegivel em ${column} (esperado 1234.56, com no maximo duas casas e sem separador de milhar). Baixe o relatorio de novo sem abrir no Excel.`,
+      lineNumber,
+    );
+  }
+  return cents;
+}
+
+/**
+ * FAMILIA de uma linha do razao fora de pagamento/estorno/reserva de estorno,
+ * pela `DESCRIPTION` do glossario do Mercado Pago. Nao muda o status (continua
+ * IGNORED, "atencao" na tela): muda ONDE o dinheiro dela entra no fechamento do
+ * dia — chargeback/disputa e saque sao saidas reais da conta, e ate 09/10/2026
+ * nao entravam em total nenhum.
+ */
+export type SettlementLedgerFamily =
+  'PAYMENT' | 'REFUND' | 'RESERVE' | 'CHARGEBACK' | 'WITHDRAWAL' | 'OTHER';
+
+const CHARGEBACK_DESCRIPTIONS = new Set([
+  'chargeback',
+  'chargeback_cancel',
+  'dispute',
+  'dispute_cancel',
+  'mediation',
+  'mediation_cancel',
+  'reserve_for_dispute',
+  'reserve_for_cbk_cross_recovery',
+]);
+const WITHDRAWAL_DESCRIPTIONS = new Set([
+  'withdrawal',
+  'withdrawal_cancel',
+  'payout',
+  'payout_cancel',
+]);
+
+export function ledgerFamily(description: string): SettlementLedgerFamily {
+  if (description === 'payment') return 'PAYMENT';
+  if (description === 'refund') return 'REFUND';
+  if (description === 'reserve_for_refund') return 'RESERVE';
+  if (CHARGEBACK_DESCRIPTIONS.has(description)) return 'CHARGEBACK';
+  if (WITHDRAWAL_DESCRIPTIONS.has(description)) return 'WITHDRAWAL';
+  return 'OTHER';
+}
+
 function classify(
   sourceId: string | null,
   description: string,
@@ -343,27 +413,12 @@ export function parseReleasedMoneyCsv(text: string): ParsedReleasedMoneyReport {
       );
     }
 
-    const amount = (column: ReleasedMoneyColumn): number => {
-      const cell = cellOf(cells, column);
-      if (cell.trim() === '') return 0;
-      const cents = decimalTextToCents(cell);
-      if (cents === null) {
-        warnings.push({ line: lineNumber, code: 'UNREADABLE_AMOUNT' });
-        return 0;
-      }
-      return cents;
-    };
-    const optionalAmount = (column: ReleasedMoneyColumn): number | null => {
-      if (!position.has(column)) return null;
-      const cell = cellOf(cells, column);
-      if (cell.trim() === '') return null;
-      const cents = decimalTextToCents(cell);
-      if (cents === null) {
-        warnings.push({ line: lineNumber, code: 'UNREADABLE_AMOUNT' });
-        return null;
-      }
-      return cents;
-    };
+    const amount = (column: ReleasedMoneyColumn): number =>
+      parseAmountCell(cellOf(cells, column), column, lineNumber) ?? 0;
+    const optionalAmount = (column: ReleasedMoneyColumn): number | null =>
+      position.has(column)
+        ? parseAmountCell(cellOf(cells, column), column, lineNumber)
+        : null;
 
     const sourceId = textOrNull(cellOf(cells, 'SOURCE_ID'));
     const description = cellOf(cells, 'DESCRIPTION')

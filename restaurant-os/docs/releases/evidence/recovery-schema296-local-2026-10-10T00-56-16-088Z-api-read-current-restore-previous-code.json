@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "status": "VERIFIED",
-  "startedAt": "2026-10-09T23:15:16.691Z",
+  "startedAt": "2026-10-10T00:58:19.391Z",
   "applicationStarted": true,
-  "scope": "LOCAL_READ_SMOKE_CURRENT_CODE_OVER_FORWARDED-RESTORE-CURRENT-CODE",
-  "sourceSha": "17796c58151e8250780da48e8c3142d2e3b7825a",
-  "sourceExport": "/tmp/claude-0/-home-user-MaWall/ffe6697f-acd6-564c-821f-ddca380d1c7e/scratchpad/tmp/mawall-artifact-rollback-KTA58J/current/restaurant-os/services/api",
+  "scope": "LOCAL_READ_SMOKE_PREVIOUS_CODE_OVER_CURRENT-RESTORE-PREVIOUS-CODE",
+  "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+  "sourceExport": "/tmp/claude-0/-home-user-MaWall/ffe6697f-acd6-564c-821f-ddca380d1c7e/scratchpad/drilltmp/mawall-artifact-rollback-kCFFSY/previous/restaurant-os/services/api",
   "entrypoint": "Real bootstrapApi + AppModule; bind address forced to 127.0.0.1; telemetry entrypoint not started",
   "network": {
     "policy": "Only literal 127.0.0.1 TCP to the private PostgreSQL and local API ports; all DNS, TLS, UDP, subprocesses and worker threads denied before application imports",
@@ -67,7 +67,7 @@
     "bindOverride": {
       "requestedHost": "0.0.0.0",
       "actualHost": "127.0.0.1",
-      "port": 43937
+      "port": 39451
     }
   },
   "requests": [
@@ -190,7 +190,7 @@
   },
   "listener": {
     "host": "127.0.0.1",
-    "port": 43937
+    "port": 39451
   },
   "backgroundJobs": {
     "mode": "off",
@@ -207,14 +207,14 @@
     "productIdentityAndPriceSha256": "50d9bc9216639fc5c40019417fa3b659a6b7228c1e59c251819905738041d2be"
   },
   "applicationClosed": true,
-  "finishedAt": "2026-10-09T23:15:19.106Z",
+  "finishedAt": "2026-10-10T00:58:21.801Z",
   "harnessSha256": "ab48ce23bfae67141248cb2b7c1e0e8ee7b2bc785ffb629ad7f412ae6ac6088d",
-  "sourceArchiveSha256": "3a484a3d6592a946afddaf22a6b5231497b15835a362d219693bc1611e1f942e",
-  "wallSeconds": 2.52,
+  "sourceArchiveSha256": "bf8eff6bbb7d65bdf7c1eb54f9b2e4d74f448c1719ecdf53e282875bdc522c60",
+  "wallSeconds": 2.56,
   "databaseCopy": {
     "method": "CREATE DATABASE ... TEMPLATE <banco restaurado>",
     "reason": "guarda NODE_ENV=test do PrismaService exige banco mawall_test_*; servidor compartilhado usa outro prefixo",
-    "restoredDatabase": "rec_drill_70517de027ad48db90220eea0b4c04be",
-    "smokeDatabase": "mawall_test_rec_drill_ba29ddab80f440a1a2a263aa788106b9"
+    "restoredDatabase": "rec_drill_b099acbd814f47d4808d36dfc431c35a",
+    "smokeDatabase": "mawall_test_rec_drill_e2186d6edd584134893561e2a6bbdc2c"
   }
 }

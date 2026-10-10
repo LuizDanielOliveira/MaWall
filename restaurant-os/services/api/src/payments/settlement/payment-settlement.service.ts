@@ -17,10 +17,13 @@ import {
   parseReleasedMoneyCsv,
   sha256Hex,
   SettlementCsvError,
+  type ParsedReleasedMoneyReport,
   type SettlementParseWarning,
 } from './mercadopago-released-money.parser';
 import {
+  addRowToDay,
   dayInOffset,
+  emptyDay,
   expectedReleaseAt,
   matchSettlementRows,
   SETTLEMENT_MATCH_STATUSES,
@@ -62,6 +65,7 @@ import {
 export const SETTLEMENT_PROVIDER = 'mercadopago';
 export const SETTLEMENT_REPORT_KIND = 'released-money';
 export const SETTLEMENT_AUDIT_ACTION = 'payment.settlement.imported';
+export const SETTLEMENT_REMATCH_AUDIT_ACTION = 'payment.settlement.rematched';
 export const SETTLEMENT_AUDIT_ENTITY = 'PaymentSettlementImport';
 export const SETTLEMENT_REASON_MIN = 8;
 export const SETTLEMENT_REASON_MAX = 200;
@@ -116,6 +120,9 @@ export type StoredSettlementSummary = {
   creditsCents: number;
   debitsCents: number;
   feesCents: number;
+  chargebackDebitsCents: number;
+  withdrawalDebitsCents: number;
+  netCents: number;
   chargesWithoutRelease: ChargeWithoutRelease[];
   warnings: string[];
   parseWarnings: SettlementParseWarning[];
@@ -146,6 +153,16 @@ export type SettlementImportView = {
 /** A resposta do POST: pequena de proposito (vira recibo de idempotencia). */
 export type SettlementImportReceipt = SettlementImportView & {
   duplicate: boolean;
+  /**
+   * So no reenvio do MESMO arquivo: o casamento refeito contra o razao de
+   * agora. `UNCHANGED` = nada gravado; `UPDATED` = linhas recasadas em
+   * `changedRows`; `SKIPPED_FILE_NOT_ACCEPTED` = o parser de hoje recusa o
+   * arquivo e a importacao antiga ficou como estava.
+   */
+  rematch?: {
+    status: 'UNCHANGED' | 'UPDATED' | 'SKIPPED_FILE_NOT_ACCEPTED';
+    changedRows: number;
+  };
 };
 
 export type SettlementEntryView = {
@@ -241,6 +258,15 @@ function readSummary(value: Prisma.JsonValue): StoredSettlementSummary {
     creditsCents: typeof raw.creditsCents === 'number' ? raw.creditsCents : 0,
     debitsCents: typeof raw.debitsCents === 'number' ? raw.debitsCents : 0,
     feesCents: typeof raw.feesCents === 'number' ? raw.feesCents : 0,
+    chargebackDebitsCents:
+      typeof raw.chargebackDebitsCents === 'number'
+        ? raw.chargebackDebitsCents
+        : 0,
+    withdrawalDebitsCents:
+      typeof raw.withdrawalDebitsCents === 'number'
+        ? raw.withdrawalDebitsCents
+        : 0,
+    netCents: typeof raw.netCents === 'number' ? raw.netCents : 0,
     chargesWithoutRelease: Array.isArray(raw.chargesWithoutRelease)
       ? (raw.chargesWithoutRelease as ChargeWithoutRelease[])
       : [],
@@ -277,6 +303,20 @@ function toView(record: ImportRecord): SettlementImportView {
     ignoredColumns: summary.ignoredColumns,
     warnings: summary.warnings,
   };
+}
+
+/** JSON com chaves ordenadas: igualdade de conteudo, nao de ordem de chave. */
+export function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .filter((key) => record[key] !== undefined)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
 }
 
 /** Fim do dia `YYYY-MM-DD` no offset do relatorio. */
@@ -457,9 +497,12 @@ export class PaymentSettlementService {
       select: IMPORT_SELECT,
     });
     if (existing) {
-      // Idempotencia por CONTEUDO: o mesmo arquivo ja esta conciliado. Nada e
-      // escrito — nem uma segunda trilha de auditoria.
-      return { ...toView(existing), duplicate: true };
+      // Idempotencia por CONTEUDO: o mesmo arquivo ja esta conciliado — linha
+      // nenhuma e inserida de novo. Mas o RAZAO pode ter andado desde o
+      // primeiro envio (um estorno confirmado depois, uma cobranca liquidada
+      // tarde): o casamento e refeito contra o razao de AGORA e so o que
+      // mudou e regravado, com trilha propria. Sem mudanca, nada e escrito.
+      return this.rematchExisting(tx, user, branchId, existing, dto, reason);
     }
 
     let report;
@@ -478,77 +521,12 @@ export class PaymentSettlementService {
       throw error;
     }
 
-    const sourceIds = [
-      ...new Set(
-        report.rows
-          .map((row) => row.sourceId)
-          .filter((value): value is string => value !== null),
-      ),
-    ];
-    const lastDay = report.rows
-      .map((row) => row.settlementDay)
-      .filter((value): value is string => value !== null)
-      .sort()
-      .at(-1);
-    const windowStart = report.periodStart;
-    const windowEnd = lastDay ? endOfDay(lastDay, report.utcOffset) : null;
-
-    const charges = await tx.paymentCharge.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        provider: SETTLEMENT_PROVIDER,
-        OR: [
-          { providerChargeId: { in: sourceIds } },
-          // Pagas na janela E com liberacao prevista na janela (pagas antes,
-          // liberadas agora): o casador decide pela liberacao esperada
-          // (`expectedReleaseAt`), mas so enxerga o que foi lido aqui.
-          ...(windowStart && windowEnd
-            ? [
-                { paidAt: { gte: windowStart, lte: windowEnd } },
-                { settlementDate: { gte: windowStart, lte: windowEnd } },
-              ]
-            : []),
-        ],
-      },
-      select: {
-        id: true,
-        providerChargeId: true,
-        amountCents: true,
-        feeCents: true,
-        netCents: true,
-        status: true,
-        rail: true,
-        paidAt: true,
-        settledAt: true,
-        settlementDate: true,
-      },
-    });
-    const refunds =
-      charges.length > 0
-        ? await tx.refundIntent.findMany({
-            where: {
-              tenantId: user.tenantId,
-              branchId,
-              paymentChargeId: { in: charges.map((charge) => charge.id) },
-            },
-            select: {
-              id: true,
-              paymentChargeId: true,
-              amountCents: true,
-              providerRefundedCents: true,
-              status: true,
-              outcome: true,
-              providerConfirmedAt: true,
-            },
-          })
-        : [];
-
-    const { rows, summary } = matchSettlementRows(report, charges, refunds, {
-      windowStart,
-      windowEnd,
-      utcOffset: report.utcOffset,
-    });
+    const { rows, summary } = await this.matchAgainstLedger(
+      tx,
+      user.tenantId,
+      branchId,
+      report,
+    );
 
     const stored: StoredSettlementSummary = {
       version: SUMMARY_VERSION,
@@ -557,6 +535,9 @@ export class PaymentSettlementService {
       creditsCents: summary.creditsCents,
       debitsCents: summary.debitsCents,
       feesCents: summary.feesCents,
+      chargebackDebitsCents: summary.chargebackDebitsCents,
+      withdrawalDebitsCents: summary.withdrawalDebitsCents,
+      netCents: summary.netCents,
       chargesWithoutRelease: summary.chargesWithoutRelease,
       warnings: summary.warnings,
       parseWarnings: report.warnings,
@@ -647,6 +628,270 @@ export class PaymentSettlementService {
     });
 
     return { ...toView(created), duplicate: false };
+  }
+
+  /**
+   * A CONTA do Mercado Pago a que o relatorio pertence: a vinculada a filial
+   * que importa (`PaymentProviderAccount.externalAccountRef`, o
+   * `collector_id`). `null` quando a filial nao tem conta vinculada — ai o
+   * casamento fica na filial, como sempre foi.
+   */
+  private async reportAccountRef(
+    client: Prisma.TransactionClient | PrismaService,
+    tenantId: string,
+    branchId: string,
+  ): Promise<string | null> {
+    const account = await client.paymentProviderAccount.findFirst({
+      where: { tenantId, branchId, provider: SETTLEMENT_PROVIDER },
+      select: { externalAccountRef: true },
+    });
+    return account?.externalAccountRef ?? null;
+  }
+
+  /**
+   * Le o razao que o relatorio pode tocar e casa. Escopo: SEMPRE o tenant da
+   * sessao (literal em todo `where`); dentro dele, a filial que importa e,
+   * quando ela tem conta Mercado Pago vinculada, as cobrancas de qualquer
+   * filial do MESMO tenant que receberam nessa conta (`accountRef`). Conta de
+   * outro tenant com o mesmo `collector_id` nao e lida: o `tenantId` do
+   * `where` nao deixa.
+   */
+  private async matchAgainstLedger(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    report: ParsedReleasedMoneyReport,
+  ) {
+    const sourceIds = [
+      ...new Set(
+        report.rows
+          .map((row) => row.sourceId)
+          .filter((value): value is string => value !== null),
+      ),
+    ];
+    const lastDay = report.rows
+      .map((row) => row.settlementDay)
+      .filter((value): value is string => value !== null)
+      .sort()
+      .at(-1);
+    const windowStart = report.periodStart;
+    const windowEnd = lastDay ? endOfDay(lastDay, report.utcOffset) : null;
+    const accountRef = await this.reportAccountRef(tx, tenantId, branchId);
+
+    const charges = await tx.paymentCharge.findMany({
+      where: {
+        tenantId,
+        provider: SETTLEMENT_PROVIDER,
+        AND: [
+          { OR: [{ branchId }, ...(accountRef ? [{ accountRef }] : [])] },
+          {
+            OR: [
+              { providerChargeId: { in: sourceIds } },
+              // Pagas na janela E com liberacao prevista na janela (pagas
+              // antes, liberadas agora): o casador decide pela liberacao
+              // esperada (`expectedReleaseAt`), mas so enxerga o que foi
+              // lido aqui.
+              ...(windowStart && windowEnd
+                ? [
+                    { paidAt: { gte: windowStart, lte: windowEnd } },
+                    { settlementDate: { gte: windowStart, lte: windowEnd } },
+                  ]
+                : []),
+            ],
+          },
+        ],
+      },
+      select: {
+        id: true,
+        branchId: true,
+        providerChargeId: true,
+        amountCents: true,
+        feeCents: true,
+        netCents: true,
+        status: true,
+        rail: true,
+        paidAt: true,
+        settledAt: true,
+        settlementDate: true,
+      },
+    });
+    const refunds =
+      charges.length > 0
+        ? await tx.refundIntent.findMany({
+            where: {
+              tenantId,
+              paymentChargeId: { in: charges.map((charge) => charge.id) },
+            },
+            select: {
+              id: true,
+              paymentChargeId: true,
+              amountCents: true,
+              providerRefundedCents: true,
+              status: true,
+              outcome: true,
+              providerConfirmedAt: true,
+            },
+          })
+        : [];
+
+    return matchSettlementRows(report, charges, refunds, {
+      windowStart,
+      windowEnd,
+      utcOffset: report.utcOffset,
+      ownBranchId: branchId,
+    });
+  }
+
+  /**
+   * RECASAR o mesmo arquivo contra o razao de agora, sem inserir linha.
+   *
+   * O conteudo e o mesmo (mesmo SHA-256 => mesmas linhas, mesma numeracao),
+   * entao cada linha gravada e reavaliada pelo seu `lineNumber`. So o
+   * resultado do casamento muda (`matchStatus`, ids, detalhe) e o resumo da
+   * importacao; datas, valores e a propria linha nunca. Sem diferenca, nada
+   * e escrito (a idempotencia do reenvio continua valendo); com diferenca, a
+   * trilha `payment.settlement.rematched` registra antes/depois por status.
+   * O lock de arquivo (`tryLockFile`) ja esta tomado por quem chama.
+   */
+  private async rematchExisting(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    existing: ImportRecord,
+    dto: ImportMercadoPagoSettlementDto,
+    reason: string,
+  ): Promise<SettlementImportReceipt> {
+    let report: ParsedReleasedMoneyReport;
+    try {
+      report = parseReleasedMoneyCsv(dto.csvText);
+    } catch (error) {
+      if (error instanceof SettlementCsvError) {
+        // Arquivo aceito antes e recusado pelas regras de hoje (ex.: valor
+        // ilegivel deixou de virar zero). A importacao antiga fica como
+        // esta; recasar exigiria um arquivo que o parser aceite.
+        return {
+          ...toView(existing),
+          duplicate: true,
+          rematch: { status: 'SKIPPED_FILE_NOT_ACCEPTED', changedRows: 0 },
+        };
+      }
+      throw error;
+    }
+    const { rows, summary } = await this.matchAgainstLedger(
+      tx,
+      user.tenantId,
+      branchId,
+      report,
+    );
+    const stored = await tx.paymentSettlementEntry.findMany({
+      where: { tenantId: user.tenantId, branchId, importId: existing.id },
+      select: {
+        lineNumber: true,
+        matchStatus: true,
+        paymentChargeId: true,
+        refundIntentId: true,
+        mismatchDetail: true,
+      },
+    });
+    const byLine = new Map(stored.map((entry) => [entry.lineNumber, entry]));
+    const changed = rows.filter((row) => {
+      const before = byLine.get(row.lineNumber);
+      return (
+        before !== undefined &&
+        (before.matchStatus !== row.matchStatus ||
+          before.paymentChargeId !== row.paymentChargeId ||
+          before.refundIntentId !== row.refundIntentId ||
+          before.mismatchDetail !== row.mismatchDetail)
+      );
+    });
+    const previous = readSummary(existing.summary);
+    const nextSummary: StoredSettlementSummary = {
+      ...previous,
+      version: SUMMARY_VERSION,
+      byStatus: summary.byStatus,
+      days: summary.days,
+      creditsCents: summary.creditsCents,
+      debitsCents: summary.debitsCents,
+      feesCents: summary.feesCents,
+      chargebackDebitsCents: summary.chargebackDebitsCents,
+      withdrawalDebitsCents: summary.withdrawalDebitsCents,
+      netCents: summary.netCents,
+      chargesWithoutRelease: summary.chargesWithoutRelease,
+      warnings: summary.warnings,
+    };
+    // `jsonb` reordena as chaves ao gravar: comparar por JSON.stringify cru
+    // acusaria mudanca em todo reenvio e quebraria a idempotencia.
+    const summaryChanged =
+      stableJson({
+        byStatus: previous.byStatus,
+        days: previous.days,
+        chargesWithoutRelease: previous.chargesWithoutRelease,
+        warnings: previous.warnings,
+      }) !==
+      stableJson({
+        byStatus: summary.byStatus,
+        days: summary.days,
+        chargesWithoutRelease: summary.chargesWithoutRelease,
+        warnings: summary.warnings,
+      });
+    if (changed.length === 0 && !summaryChanged) {
+      return {
+        ...toView(existing),
+        duplicate: true,
+        rematch: { status: 'UNCHANGED', changedRows: 0 },
+      };
+    }
+    for (const row of changed) {
+      await tx.paymentSettlementEntry.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          importId: existing.id,
+          lineNumber: row.lineNumber,
+        },
+        data: {
+          matchStatus: row.matchStatus,
+          paymentChargeId: row.paymentChargeId,
+          refundIntentId: row.refundIntentId,
+          mismatchDetail: row.mismatchDetail,
+        },
+      });
+    }
+    await tx.paymentSettlementImport.updateMany({
+      where: { tenantId: user.tenantId, branchId, id: existing.id },
+      data: { summary: nextSummary },
+    });
+    await tx.auditLog.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: SETTLEMENT_REMATCH_AUDIT_ACTION,
+        entity: SETTLEMENT_AUDIT_ENTITY,
+        entityId: existing.id,
+        before: { byStatus: previous.byStatus },
+        after: {
+          byStatus: summary.byStatus,
+          changedRows: changed.length,
+          chargesWithoutRelease: summary.chargesWithoutRelease.length,
+        },
+        metadata: {
+          reason,
+          fileSha256: existing.fileSha256,
+          provider: SETTLEMENT_PROVIDER,
+          reportKind: SETTLEMENT_REPORT_KIND,
+        },
+      },
+    });
+    const refreshed = await tx.paymentSettlementImport.findFirst({
+      where: { tenantId: user.tenantId, branchId, id: existing.id },
+      select: IMPORT_SELECT,
+    });
+    return {
+      ...toView(refreshed ?? existing),
+      duplicate: true,
+      rematch: { status: 'UPDATED', changedRows: changed.length },
+    };
   }
 
   async listImports(
@@ -843,22 +1088,7 @@ export class PaymentSettlementService {
     const dayOf = (day: string) => {
       let entry = days.get(day);
       if (!entry) {
-        entry = {
-          day,
-          rows: 0,
-          creditsCents: 0,
-          debitsCents: 0,
-          feesCents: 0,
-          matched: 0,
-          unmatchedNoCharge: 0,
-          amountMismatch: 0,
-          refundMatched: 0,
-          refundMismatch: 0,
-          refundWithoutIntent: 0,
-          reserve: 0,
-          ignored: 0,
-          chargesWithoutRelease: 0,
-        };
+        entry = emptyDay(day);
         days.set(day, entry);
       }
       return entry;
@@ -893,43 +1123,10 @@ export class PaymentSettlementService {
       const owner = ownerImportByKey.get(key);
       if (owner !== undefined && owner !== entry.importId) continue;
       ownerImportByKey.set(key, entry.importId);
-      const day = dayOf(entry.settlementDay);
-      day.rows += 1;
-      switch (entry.matchStatus) {
-        case 'MATCHED':
-          day.matched += 1;
-          break;
-        case 'UNMATCHED_NO_CHARGE':
-          day.unmatchedNoCharge += 1;
-          break;
-        case 'AMOUNT_MISMATCH':
-          day.amountMismatch += 1;
-          break;
-        case 'REFUND_MATCHED':
-          day.refundMatched += 1;
-          break;
-        case 'REFUND_MISMATCH':
-          day.refundMismatch += 1;
-          break;
-        case 'REFUND_WITHOUT_INTENT':
-          day.refundWithoutIntent += 1;
-          break;
-        case 'RESERVE':
-          day.reserve += 1;
-          break;
-        case 'IGNORED':
-          day.ignored += 1;
-          break;
-        default:
-          break;
-      }
-      if (entry.description === 'payment') {
-        day.creditsCents += entry.netCreditCents;
-        day.feesCents += entry.feeCents;
-      } else if (entry.description === 'refund') {
-        day.debitsCents += entry.netDebitCents;
-        day.feesCents += entry.feeCents;
-      }
+      addRowToDay(dayOf(entry.settlementDay), {
+        ...entry,
+        matchStatus: entry.matchStatus as SettlementMatchStatus,
+      });
     }
 
     // A cobranca entra no dia em que o dinheiro DEVIA ser liberado
@@ -937,16 +1134,31 @@ export class PaymentSettlementService {
     // `paidAt` quando o provedor nao informou — o mesmo criterio do casador
     // (`expectedReleaseAt`). Cartao pago hoje com recebimento em 30 dias nao e
     // "cobranca sem liberacao" no relatorio de hoje.
+    // Conta compartilhada: o relatorio importado aqui traz as vendas de toda
+    // filial do MESMO tenant que recebe na mesma conta Mercado Pago, entao a
+    // ausencia delas no relatorio tambem e diferenca deste fechamento.
+    const accountRef = await this.reportAccountRef(
+      this.prisma,
+      user.tenantId,
+      branchId,
+    );
     const charges = await this.prisma.paymentCharge.findMany({
       where: {
         tenantId: user.tenantId,
-        branchId,
         provider: SETTLEMENT_PROVIDER,
         status: { in: ['PAID', 'SETTLED', 'DISPUTED'] },
         paidAt: { not: null },
-        OR: [
-          { settlementDate: { gte: rangeStart, lte: rangeEnd } },
-          { settlementDate: null, paidAt: { gte: rangeStart, lte: rangeEnd } },
+        AND: [
+          { OR: [{ branchId }, ...(accountRef ? [{ accountRef }] : [])] },
+          {
+            OR: [
+              { settlementDate: { gte: rangeStart, lte: rangeEnd } },
+              {
+                settlementDate: null,
+                paidAt: { gte: rangeStart, lte: rangeEnd },
+              },
+            ],
+          },
         ],
       },
       select: {

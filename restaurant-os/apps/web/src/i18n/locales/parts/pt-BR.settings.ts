@@ -1702,6 +1702,12 @@ const ptBRSettings = {
         done: "Relatório conciliado: {{rows}} linhas lidas, {{matched}} casadas com o razão.",
         duplicate:
           "Este arquivo já tinha sido importado em {{importedAt}}. Nada foi gravado de novo.",
+        rematched_one:
+          "Este arquivo já tinha sido importado em {{importedAt}}. O casamento foi refeito contra o razão de agora e {{count}} linha mudou.",
+        rematched_other:
+          "Este arquivo já tinha sido importado em {{importedAt}}. O casamento foi refeito contra o razão de agora e {{count}} linhas mudaram.",
+        rematchSkipped:
+          "Este arquivo já tinha sido importado em {{importedAt}}, mas não passa mais na leitura de hoje; a importação anterior ficou como estava.",
         ignoredColumns:
           "Colunas ignoradas por não estarem na lista conhecida: {{columns}}. Os valores delas não foram lidos.",
         mfaRequired:
@@ -1721,6 +1727,7 @@ const ptBRSettings = {
           credits: "Liberado",
           debits: "Devolvido",
           fees: "Taxa",
+          chargebacksAndWithdrawals: "Chargeback e saque",
           matched: "Casadas",
           unmatchedNoCharge: "Liberado sem cobrança",
           chargesWithoutRelease: "Cobrança sem liberação",

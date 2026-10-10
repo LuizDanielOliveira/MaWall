@@ -6,15 +6,17 @@ manifesto (23–25/09) eram do schema 256. Este roteiro diz, passo a passo, o qu
 só o dono (acesso Railway, chave age, credencial R2) consegue executar, que
 evidência guardar e o que conta como "fechado".
 
-> **O que já está provado, e é só LOCAL.** Em 09/10/2026 o ensaio
+> **O que já está provado, e é só LOCAL.** Em 10/10/2026 o ensaio
 > `scripts/drill-recovery-schema-local.mjs` rodou o motor real de
 > `services/db-backup` (pg_dump com snapshot exportada, age, manifest,
 > fingerprint financeira, `verify` raso e profundo, watchdog e `restore`) sobre
 > um banco no schema 296 com seed demo, num PostgreSQL 16 de desenvolvimento e
 > com o destino de objetos em disco. Restaurou, subiu a API atual e a anterior
 > (93533cfd, schema 295) sobre o restaurado, e ensaiou o rollback da migration
-> 296 por restore + forward. Ver
-> [a evidência](../releases/evidence/recovery-schema296-local-2026-10-09.md).
+> 296 por restore + forward. O backup anterior foi tirado pelo motor
+> anterior (catálogo financeiro v1) e o atual pelo desta árvore (v2); os dois
+> restauraram `VERIFIED` (§7). Ver
+> [a evidência](../releases/evidence/recovery-schema296-local-2026-10-10.md).
 > **Nada disso é R2, Railway, dado de produção ou RTO/RPO de produção.** O
 > roteiro abaixo é o que transforma isso em prova de produção.
 
@@ -116,15 +118,14 @@ Esperado no relatório `mawall-restore-<backupId>.json`:
 | `financialMetricsCompared`                     | um número > 0 — **não** compare com 439/444: depende dos dados do dia (recortes por status) |
 | `rpoHours`, `dataRestoreSeconds`, `rtoSeconds` | anotar                                                                                      |
 
-Guarde os bytes do relatório em **dois** lugares:
-
-- `docs/releases/evidence/restore-schema296-production-<AAAA-MM-DD>.json`
-  (o registro do ensaio);
-- `docs/releases/rel-00-restore-drill-<AAAAMMDD>.json` — **cópia byte a byte**.
-  `pnpm db:drill:audit` só lê `docs/releases/*.json` (não a subpasta
-  `evidence/`) e só aceita evidência de produção com até 30 dias; sem essa
-  cópia ele continua dizendo "Nenhum restore exercitou o schema atual". Faça o
-  mesmo com o relatório do passo 2 (`rel-00-backup-verify-<AAAA-MM-DD>.json`).
+Guarde os bytes do relatório (sem editar) em
+`docs/releases/evidence/restore-schema296-production-<AAAA-MM-DD>.json` e o do
+passo 2 em `docs/releases/evidence/backup-verify-production-<AAAA-MM-DD>.json`.
+`pnpm db:drill:audit` lê `docs/releases/` **e** `docs/releases/evidence/`
+(`PRODUCTION_EVIDENCE_DIRECTORIES` em `scripts/check-recovery-readiness.mjs`;
+o teste `scripts/tests/recovery-readiness-evidence-location.test.mjs` reprova
+se este roteiro mandar gravar fora delas). Ele só conta relatório com
+`environment: "production"` e com até 30 dias — não precisa de cópia.
 
 Depois:
 
@@ -154,7 +155,7 @@ node scripts/rollback-drill.mjs deploy plan --current=<sha em produção> --targ
 Precisa sair `ROLLBACK DE ARTEFATO LIBERADO`. Se o único anterior disponível
 for do schema 295 (ex.: `93533cfd`), o plano sai `PROIBIDO` por regra (há uma
 migration na janela). A migration 296 só troca o padrão e os valores de
-`BranchSettings.publicScheduleEnabled` — o ensaio local de 09/10 subiu o código
+`BranchSettings.publicScheduleEnabled` — o ensaio local de 10/10 subiu o código
 `93533cfd` sobre o banco 296 e as seis leituras passaram —, mas isso é
 evidência local de leitura; a decisão de voltar por cima de uma migration é do
 dono e não está coberta por este roteiro.
@@ -214,30 +215,45 @@ e com data:
 - [ ] `backup:check --latest daily` `VERIFIED` com credencial somente leitura
       (passo 2), relatório versionado.
 - [ ] Restore `VERIFIED` de um dos três no schema 296 (passo 3), relatório
-      versionado em `evidence/` e copiado para `docs/releases/rel-00-*`;
-      `pnpm db:drill:audit` sem o problema "migrations nunca exercitadas".
+      versionado em `docs/releases/evidence/`; `pnpm db:drill:audit` sem o
+      problema "migrations nunca exercitadas".
 - [ ] Ensaio de rollback na Railway com RTO de ida e volta e smoke `VERIFIED`
       nas duas pontas (passo 4).
 - [ ] RPO/RTO escritos na §1 de `recuperacao-rpo-rto.md` e a reconciliação
       assinada pelo dono (quem rodou, quando, com qual chave e credencial).
 
 O que isto **não** fecha: `OPS-BACKUP-001`, `REL-ROLLBACK-001`,
-`PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem os critérios próprios; o
+`PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem os critérios próprios; e o
 RTO de recuperação integral (Postgres novo + troca de URL) continua
-DESCONHECIDO; e a fingerprint financeira do backup de produção ainda não cobre
-as colunas equivalentes a dinheiro sem sufixo `Cents` (ver abaixo).
+DESCONHECIDO.
 
-## 7. Limite conhecido do verificador de produção
+## 7. Catálogo financeiro v2 — o que muda e a ordem de deploy
 
-A fingerprint do motor de produção descobre dinheiro pelo NOME da coluna
-(`*Cents` e `payPercentBps`, `services/db-backup/src/financial-fingerprint.mjs`,
-`buildFinancialCatalogSql`). O contrato local
-(`scripts/lib/financial-fingerprint.mjs`, `MONEY_EQUIVALENT_COLUMNS`) declara à
-mão, desde 29/09, quatro colunas equivalentes: `StoreCustomerAccount.pointsBalance`,
-`LoyaltyLedgerEntry.deltaPoints` e `BranchSettings.publicRatingSum/Count`. No
-schema 296 o catálogo de produção tem **46** tabelas e o contrato local **48**
-(medido no ensaio de 09/10): um restore que devolvesse os pontos do clube
-zerados passaria no `restore` de produção. Corrigir exige versionar o catálogo
-do manifesto (o `restore` compara o catálogo restaurado com o do manifesto, e
-um catálogo novo recusaria todo backup antigo); isso é trabalho de código, não
-do dono, e não bloqueia os passos acima.
+Até o commit deste roteiro, a fingerprint do motor de produção descobria
+dinheiro só pelo NOME da coluna (`*Cents` e `payPercentBps`) — catálogo **v1**.
+Os pontos do clube, a nota pública materializada da loja, o custo em pontos das
+recompensas, as regras de acúmulo e as taxas em bps gravadas no pedido de
+canal, no modificador e no cupom ficavam de fora: um restore que devolvesse os
+pontos zerados passava. O catálogo **v2**
+(`services/db-backup/src/financial-fingerprint.mjs`,
+`FINANCIAL_EQUIVALENT_COLUMNS`) acrescenta essa lista fechada, espelho de
+`MONEY_EQUIVALENT_COLUMNS` do contrato local
+(`scripts/tests/financial-catalog-equivalents.test.mjs` reprova se divergirem).
+No schema 296: v1 = 46 tabelas, v2 = 50; no ensaio local de 10/10, um ponto a
+mais numa conta do clube passou pela fingerprint v1 e foi acusado pela v2.
+
+A versão é **do manifesto**: o backup novo grava `financialCatalogVersion: 2`;
+manifesto sem o campo é v1, e o `restore`/`verify` recalcula o catálogo do
+banco restaurado na versão do manifesto. Os backups v1 que já estão no R2
+continuam verificando — o ensaio local restaurou um backup tirado pelo motor
+anterior (v1) e um pelo motor atual (v2), os dois `VERIFIED`.
+
+**Ordem de deploy — leitores antes de escritores.** O código antigo recusa o
+campo novo do manifesto (`MANIFEST_INVALID`) e as colunas v2 do catálogo. Então:
+
+1. Primeiro `db-backup-watchdog` e qualquer estação que rode `verify`/`restore`
+   (a imagem do passo 0 deste roteiro, construída deste checkout, já é nova).
+2. Depois `mawall-backup`. Do próximo cron em diante os manifestos saem v2.
+
+Para o passo 1 deste roteiro, tanto faz se os três backups são v1 ou v2: os
+dois verificam. Um backup v2 é a prova mais forte (cobre os pontos).

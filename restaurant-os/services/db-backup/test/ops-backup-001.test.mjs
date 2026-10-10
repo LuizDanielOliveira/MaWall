@@ -46,6 +46,9 @@ const MANIFEST_FIELDS = Object.freeze([
   "environment",
   "financialCatalog",
   "financialCatalogSha256",
+  // 09/10/2026: o catalogo financeiro e versionado; o restore recalcula o
+  // restaurado na versao gravada aqui (ausente = 1, backups anteriores).
+  "financialCatalogVersion",
   "financialFingerprint",
   "financialFingerprintSha256",
   "finishedAt",
@@ -154,6 +157,7 @@ describe("OPS-BACKUP-001 backup cifrado e verificacao", () => {
     // (o watchdog reprova um manifesto com chave desconhecida).
     assert.deepEqual(Object.keys(manifest).sort(), [...MANIFEST_FIELDS]);
     assert.equal(manifest.schemaVersion, 1);
+    assert.equal(manifest.financialCatalogVersion, 2);
     assert.equal(manifest.status, "COMMITTED");
     assert.equal(manifest.environment, "production");
     assert.equal(manifest.retentionClass, "daily");
@@ -549,14 +553,23 @@ describe("OPS-BACKUP-001 backup cifrado e verificacao", () => {
     // Par NOVO: nao existe (nem pode existir) dedupe por chave num replay real.
     assert.notEqual(replay.objectKey, first.objectKey);
     assert.notEqual(replay.manifestKey, first.manifestKey);
-    assert.equal(countOperations(adapter, "put:file:", operationsAfterFirst), 1);
-    assert.equal(countOperations(adapter, "put:json:", operationsAfterFirst), 1);
+    assert.equal(
+      countOperations(adapter, "put:file:", operationsAfterFirst),
+      1,
+    );
+    assert.equal(
+      countOperations(adapter, "put:json:", operationsAfterFirst),
+      1,
+    );
 
     // E o par anterior nao foi reescrito nem apagado.
     assert.equal(duringReplay.includes(`put:file:${first.objectKey}`), false);
     assert.equal(duringReplay.includes(`put:json:${first.manifestKey}`), false);
     assert.equal(countOperations(adapter, "delete:", operationsAfterFirst), 0);
-    assert.deepEqual(adapter.objects.get(first.manifestKey).json, firstManifest);
+    assert.deepEqual(
+      adapter.objects.get(first.manifestKey).json,
+      firstManifest,
+    );
     assert.equal(
       Buffer.compare(
         Buffer.from(adapter.objects.get(first.objectKey).body),
