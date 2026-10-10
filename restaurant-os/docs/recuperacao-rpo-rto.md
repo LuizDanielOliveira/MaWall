@@ -483,7 +483,7 @@ nada: derruba `pnpm db:backup` e `pnpm db:restore:drill` por inteiro.
       de "20 dias desde o último backup manual" em política. (O de produção já
       tem agenda diária.)
 
-### 7.1 Atualização de 09/10/2026 — schema 296
+### 7.1 Atualização de 09–10/10/2026 — schema 296
 
 Produção está no schema 296. O ensaio LOCAL
 `node scripts/drill-recovery-schema-local.mjs` (sem Docker, PostgreSQL ≥ 16,
@@ -492,7 +492,10 @@ schema 296: backup antes e depois da migration 296, watchdog, `verify` raso e
 profundo, restore `VERIFIED`, API atual e anterior sobre o restaurado, e o
 rollback da migration 296 por restore + forward. Os tempos dele são de estação
 de desenvolvimento e **não preenchem** nenhuma linha de produção da §1
-([evidência](releases/evidence/recovery-schema296-local-2026-10-09.md)).
+([evidência](releases/evidence/recovery-schema296-local-2026-10-10.md)).
+Desde 10/10 o ensaio também restaura um backup do motor anterior (catálogo
+financeiro v1) com o motor atual (v2), e prova que o v2 acusa os pontos do
+clube que o v1 não via.
 
 A migration 296 (`20261003120000_loja_r4_agendamento_desligado`) é
 `IRREVERSIVEL` para `rollback-drill.mjs` (troca de padrão + `UPDATE`): a volta

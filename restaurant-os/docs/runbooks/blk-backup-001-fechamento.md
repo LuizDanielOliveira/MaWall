@@ -6,15 +6,17 @@ manifesto (23–25/09) eram do schema 256. Este roteiro diz, passo a passo, o qu
 só o dono (acesso Railway, chave age, credencial R2) consegue executar, que
 evidência guardar e o que conta como "fechado".
 
-> **O que já está provado, e é só LOCAL.** Em 09/10/2026 o ensaio
+> **O que já está provado, e é só LOCAL.** Em 10/10/2026 o ensaio
 > `scripts/drill-recovery-schema-local.mjs` rodou o motor real de
 > `services/db-backup` (pg_dump com snapshot exportada, age, manifest,
 > fingerprint financeira, `verify` raso e profundo, watchdog e `restore`) sobre
 > um banco no schema 296 com seed demo, num PostgreSQL 16 de desenvolvimento e
 > com o destino de objetos em disco. Restaurou, subiu a API atual e a anterior
 > (93533cfd, schema 295) sobre o restaurado, e ensaiou o rollback da migration
-> 296 por restore + forward. Ver
-> [a evidência](../releases/evidence/recovery-schema296-local-2026-10-09.md).
+> 296 por restore + forward. O backup anterior foi tirado pelo motor
+> anterior (catálogo financeiro v1) e o atual pelo desta árvore (v2); os dois
+> restauraram `VERIFIED` (§7). Ver
+> [a evidência](../releases/evidence/recovery-schema296-local-2026-10-10.md).
 > **Nada disso é R2, Railway, dado de produção ou RTO/RPO de produção.** O
 > roteiro abaixo é o que transforma isso em prova de produção.
 
@@ -153,7 +155,7 @@ node scripts/rollback-drill.mjs deploy plan --current=<sha em produção> --targ
 Precisa sair `ROLLBACK DE ARTEFATO LIBERADO`. Se o único anterior disponível
 for do schema 295 (ex.: `93533cfd`), o plano sai `PROIBIDO` por regra (há uma
 migration na janela). A migration 296 só troca o padrão e os valores de
-`BranchSettings.publicScheduleEnabled` — o ensaio local de 09/10 subiu o código
+`BranchSettings.publicScheduleEnabled` — o ensaio local de 10/10 subiu o código
 `93533cfd` sobre o banco 296 e as seis leituras passaram —, mas isso é
 evidência local de leitura; a decisão de voltar por cima de uma migration é do
 dono e não está coberta por este roteiro.
@@ -237,7 +239,8 @@ pontos zerados passava. O catálogo **v2**
 `FINANCIAL_EQUIVALENT_COLUMNS`) acrescenta essa lista fechada, espelho de
 `MONEY_EQUIVALENT_COLUMNS` do contrato local
 (`scripts/tests/financial-catalog-equivalents.test.mjs` reprova se divergirem).
-No schema 296: v1 = 46 tabelas, v2 = 50 (ver a evidência local de 09/10).
+No schema 296: v1 = 46 tabelas, v2 = 50; no ensaio local de 10/10, um ponto a
+mais numa conta do clube passou pela fingerprint v1 e foi acusado pela v2.
 
 A versão é **do manifesto**: o backup novo grava `financialCatalogVersion: 2`;
 manifesto sem o campo é v1, e o `restore`/`verify` recalcula o catálogo do

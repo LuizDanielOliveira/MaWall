@@ -18,7 +18,13 @@
  *      estorno sem intencao, liberacao sem cobranca e um chargeback (linha
  *      ignorada) — cada um acusado no seu dia —, um dia limpo com pagamento
  *      e estorno casados, e um cartao com recebimento em 30 dias que NAO pode
- *      virar "cobranca sem liberacao" (`settlementDate` = money_release_date).
+ *      virar "cobranca sem liberacao" (`settlementDate` = money_release_date);
+ *      e, desde 10/10/2026: liquido diferente da cobranca (`NET`), chargeback
+ *      e saque no saldo do dia (abertura + soma dos dias = fechamento), a
+ *      venda da filial IRMA na mesma conta Mercado Pago casada (e a de outro
+ *      tenant com o mesmo `collector_id` nunca lida), o REENVIO do mesmo
+ *      arquivo recasando contra o razao de agora sem inserir linha, e um valor
+ *      ilegivel (`1.960,00`) recusando o arquivo sem gravar nada.
  *
  * Por que montado a mao e nao pelo container do Nest: `tsx` usa esbuild, que
  * nao emite `emitDecoratorMetadata` (mesma razao de `prova-mail-001.ts`).

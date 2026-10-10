@@ -333,18 +333,26 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   `STORAGE_LIST_FAILED`/`ENOENT`). Não muda o estado. Para fechar: restore de um
   deles no schema atual, `backup:check` com credencial própria e atestação do
   cron.
-- **Observação 09/10 (ensaio LOCAL, sem produção):** Produção no schema 296. O
-  [ensaio local no 296](../releases/evidence/recovery-schema296-local-2026-10-09.md)
+- **Observação 09–10/10 (ensaio LOCAL, sem produção):** Produção no schema 296.
+  O
+  [ensaio local no 296](../releases/evidence/recovery-schema296-local-2026-10-10.md)
   (`drill-recovery-schema-local.mjs`, PostgreSQL 16 de desenvolvimento, seed
-  demo, destino de objetos em disco) passou backup, watchdog, verify raso e
-  profundo, restore `VERIFIED`, API atual e anterior (93533cfd) sobre o
-  restaurado e rollback da migration 296 por restore + forward. Não é R2,
-  Railway nem RTO/RPO de produção; o estado não muda. O `ENOENT` de 26/09 é o
-  `aws` ausente na estação: o `backup:check` roda de dentro da imagem. O
-  `drill-recovery-fleet-local.mjs` deixou de ter o 256 escrito. Para fechar:
-  [roteiro do dono](../runbooks/blk-backup-001-fechamento.md) — três backups
-  do cron no 296 com IDs/hashes, `backup:check --latest daily` com credencial
-  somente leitura, restore de um deles, rollback na Railway com RTO medido.
+  demo com contas e lançamentos do clube, destino de objetos em disco) passou
+  backup, watchdog, verify raso e profundo, restore `VERIFIED`, API atual e
+  anterior (93533cfd) sobre o restaurado e rollback da migration 296 por restore +
+  forward. A fingerprint financeira do backup ganhou catálogo VERSIONADO: o v2
+  cobre os pontos do clube, a nota pública e as demais colunas que valem
+  dinheiro sem sufixo `Cents`; manifesto sem versão é v1 e continua verificando
+  (o ensaio restaurou um backup v1 tirado pelo motor anterior e um v2 pelo
+  atual). `pnpm db:drill:audit` passou a ler `docs/releases/evidence/`, onde o
+  roteiro manda gravar, e hoje mede o restore de produção de 23/09 (256 de 296
+  migrations). Não é R2, Railway nem RTO/RPO de produção; o estado não muda. O
+  `ENOENT` de 26/09 é o `aws` ausente na estação: o `backup:check` roda de
+  dentro da imagem. Para fechar:
+  [roteiro do dono](../runbooks/blk-backup-001-fechamento.md) — deploy do
+  watchdog antes do `mawall-backup`, três backups do cron no 296 com IDs/hashes,
+  `backup:check --latest daily` com credencial somente leitura, restore de um
+  deles e rollback na Railway com RTO medido.
 
 ## C — Plataforma e integrações
 
@@ -657,16 +665,20 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   (drill de migration, integração Postgres, `gate:local`) precisam repetir sobre
   a ponta; esta análise não as rodou. A leitura B4 (GET READ ONLY aos pagamentos
   180817615060 e 180561088968) continua não feita. Estado inalterado.
-- **Observação 09/10 (prova LOCAL da conciliação D+1):** O importador (#374)
-  nunca recebeu relatório real. Revisão ponta a ponta corrigiu dois defeitos:
-  "cobrança sem liberação" usava o dia do pagamento e acusava todo cartão com
-  recebimento em 14/30 dias (agora usa `settlementDate`, o
-  `money_release_date`), e `DATE` sem offset era lida no fuso do servidor.
-  A [prova local em PostgreSQL 16](../releases/evidence/mercadopago-settlement-reconciliation-local-2026-10-09.json)
-  importou setembro (casa com a leitura manual), reimportou (`duplicate`, nada
-  gravado), leu "sem divergência" por dia e acusou cada divergência injetada
-  em outubro. Sem Mercado Pago nem produção; o estado não muda. Para fechar:
-  [roteiro do dono](../runbooks/conciliacao-d1-mercadopago.md).
+- **Observação 09–10/10 (prova LOCAL da conciliação D+1):** O importador (#374)
+  nunca recebeu relatório real. A revisão ponta a ponta corrigiu, com testes que
+  reprovam no código anterior: "cobrança sem liberação" usava o dia do pagamento
+  (agora `money_release_date`); `DATE` sem offset era lida no fuso do servidor;
+  valor ilegível virava 0 com aviso (agora reprova o arquivo, com linha e
+  coluna); o líquido não era conferido contra a cobrança (bruto − taxa);
+  chargeback e saque não entravam no saldo do dia; reimportar o mesmo arquivo
+  não recasava com o ledger atual (agora recasa sem inserir linha); e duas
+  filiais na mesma conta do Mercado Pago acusavam os pagamentos uma da outra
+  (agora o casamento é pela conta do relatório, dentro do tenant). A
+  [prova local em PostgreSQL 16](../releases/evidence/mercadopago-settlement-reconciliation-local-2026-10-10.json)
+  importou setembro (casa com a leitura manual) e acusou cada divergência
+  injetada em outubro. Sem Mercado Pago nem produção; o estado não muda. Para
+  fechar: [roteiro do dono](../runbooks/conciliacao-d1-mercadopago.md).
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
