@@ -208,6 +208,31 @@ async function main(): Promise<void> {
       return { tenantId, branchId: branch.id, user };
     };
 
+    const seedBranch = async (tenantId: string, label: string) =>
+      (
+        await harness.runInTenant(tenantId, () =>
+          db.branch.create({
+            data: { tenantId, name: `Filial ${label}`, slug: randomUUID() },
+          }),
+        )
+      ).id;
+
+    /** Conta Mercado Pago vinculada (so o `collector_id`; nenhum segredo). */
+    const linkAccount = (tenantId: string, branchId: string, ref: string) =>
+      harness.runInTenant(tenantId, () =>
+        db.paymentProviderAccount.create({
+          data: {
+            tenantId,
+            branchId,
+            provider: 'mercadopago',
+            status: 'ACTIVE',
+            externalAccountRef: ref,
+            credentialRef: 'fixture-credential-reference',
+            createdBy: 'fixture',
+          },
+        }),
+      );
+
     type ChargeSeed = {
       sourceId: string;
       rail: 'CARD' | 'PIX';
@@ -215,6 +240,8 @@ async function main(): Promise<void> {
       paidAt: string;
       feeCents?: number | null;
       settlementDate?: string | null;
+      accountRef?: string | null;
+      branch?: 'sibling';
       refund?: {
         amountCents: number;
         providerRefundedCents: number;
@@ -252,6 +279,7 @@ async function main(): Promise<void> {
             rail: seed.rail,
             amountCents: seed.amountCents,
             feeCents: seed.feeCents ?? null,
+            accountRef: seed.accountRef ?? null,
             status: 'SETTLED',
             createdBy: 'fixture',
             paidAt: new Date(seed.paidAt),
@@ -293,6 +321,9 @@ async function main(): Promise<void> {
         entries: await db.paymentSettlementEntry.count({ where: { tenantId } }),
         auditTrails: await db.auditLog.count({
           where: { tenantId, action: 'payment.settlement.imported' },
+        }),
+        rematchTrails: await db.auditLog.count({
+          where: { tenantId, action: 'payment.settlement.rematched' },
         }),
       }));
 
@@ -376,10 +407,28 @@ async function main(): Promise<void> {
     };
     report.september = septemberResult;
 
-    // B. OUTUBRO — divergencias injetadas, cada uma no seu dia.
+    // B. OUTUBRO — divergencias injetadas, cada uma no seu dia; conta Mercado
+    // Pago compartilhada por DUAS filiais do mesmo tenant; e um terceiro
+    // tenant com o MESMO collector_id, que nao pode vazar para ca.
+    const ACCOUNT = '777000111';
     const october = await seedTenant('outubro');
+    const sibling = await seedBranch(october.tenantId, 'outubro-irma');
+    await linkAccount(october.tenantId, october.branchId, ACCOUNT);
+    await linkAccount(october.tenantId, sibling, ACCOUNT);
+    const stranger = await seedTenant('outro-tenant');
+    await linkAccount(stranger.tenantId, stranger.branchId, ACCOUNT);
+    // Paga na janela, na MESMA conta, em OUTRO tenant: se o escopo vazasse,
+    // viraria "cobranca sem liberacao" no fechamento do tenant de outubro.
+    await seedCharge(stranger.tenantId, stranger.branchId, {
+      sourceId: '920000000001',
+      rail: 'PIX',
+      amountCents: 9900,
+      paidAt: '2026-10-02T15:00:00.000Z',
+      accountRef: ACCOUNT,
+    });
     const octoberCharges: ChargeSeed[] = [
-      // 01/10: dia limpo — dois pagamentos e um pagamento estornado, casados.
+      // 01/10: dia limpo — pagamentos e um pagamento estornado, casados; um
+      // deles e da filial IRMA (mesma conta Mercado Pago).
       {
         sourceId: '910000000001',
         rail: 'PIX',
@@ -406,6 +455,13 @@ async function main(): Promise<void> {
           at: '2026-10-01T20:00:00.000Z',
         },
       },
+      {
+        sourceId: '910000000012',
+        rail: 'PIX',
+        amountCents: 1200,
+        paidAt: '2026-10-01T16:00:00.000Z',
+        branch: 'sibling',
+      },
       // 02/10: pagamento AUSENTE do relatorio + bruto divergente.
       {
         sourceId: '910000000003',
@@ -419,13 +475,20 @@ async function main(): Promise<void> {
         amountCents: 4500,
         paidAt: '2026-10-02T16:00:00.000Z',
       },
-      // 03/10: taxa conhecida e diferente da do relatorio.
+      // 03/10: taxa conhecida e diferente; liquido diferente de bruto - taxa.
       {
         sourceId: '910000000005',
         rail: 'PIX',
         amountCents: 2000,
         feeCents: 20,
         paidAt: '2026-10-03T12:00:00.000Z',
+      },
+      {
+        sourceId: '910000000011',
+        rail: 'CARD',
+        amountCents: 3000,
+        feeCents: 60,
+        paidAt: '2026-10-03T13:00:00.000Z',
       },
       // 04/10: estorno com valor diferente da intencao e estorno sem intencao.
       {
@@ -454,8 +517,18 @@ async function main(): Promise<void> {
         settlementDate: '2026-11-03T20:00:00.000Z',
       },
     ];
-    for (const seed of octoberCharges)
-      await seedCharge(october.tenantId, october.branchId, seed);
+    const seeded = new Map<
+      string,
+      { id: string; publicOrderTicketId: string | null }
+    >();
+    for (const seed of octoberCharges) {
+      const charge = await seedCharge(
+        october.tenantId,
+        seed.branch === 'sibling' ? sibling : october.branchId,
+        { ...seed, accountRef: ACCOUNT },
+      );
+      seeded.set(seed.sourceId, charge);
+    }
     const octoberText = readFileSync(OCTOBER, 'utf8');
     const octoberReceipt = await harness.runInTenant(october.tenantId, () =>
       service.import(
@@ -463,26 +536,158 @@ async function main(): Promise<void> {
         dto(octoberText, 'released-money-2026-10-divergencias.csv'),
       ),
     );
-    const octoberDetail = await harness.runInTenant(october.tenantId, () =>
-      service.getImport(october.user, octoberReceipt.id, {
-        page: 1,
-        limit: 100,
-      }),
-    );
-    const octoberDays = await harness.runInTenant(october.tenantId, () =>
-      service.listDays(october.user, { from: '2026-10-01', to: '2026-10-31' }),
-    );
-    const octoberTable = daysTable(octoberDays.days);
-    const expected: Record<string, Verdict> = {
+    const readOctober = async () => {
+      const detail = await harness.runInTenant(october.tenantId, () =>
+        service.getImport(october.user, octoberReceipt.id, {
+          page: 1,
+          limit: 100,
+        }),
+      );
+      const days = await harness.runInTenant(october.tenantId, () =>
+        service.listDays(october.user, {
+          from: '2026-10-01',
+          to: '2026-10-31',
+        }),
+      );
+      return {
+        entries: detail.entries.data
+          .filter((entry) => entry.matchStatus !== 'BALANCE_ROW')
+          .map((entry) => ({
+            line: entry.lineNumber,
+            sourceId: entry.sourceId,
+            description: entry.description,
+            settlementDay: entry.settlementDay,
+            grossCents: entry.grossCents,
+            netCreditCents: entry.netCreditCents,
+            netDebitCents: entry.netDebitCents,
+            feeCents: entry.feeCents,
+            matchStatus: entry.matchStatus,
+            paymentChargeId: entry.paymentChargeId,
+            mismatchDetail: entry.mismatchDetail,
+          })),
+        importDays: detail.import.days,
+        days: daysTable(days.days),
+      };
+    };
+    const verdictsMatch = (
+      table: Array<{ day: string; verdict: Verdict }>,
+      expected: Record<string, Verdict>,
+    ) =>
+      Object.entries(expected).every(
+        ([day, verdict]) =>
+          table.find((entry) => entry.day === day)?.verdict === verdict,
+      ) && table.length === Object.keys(expected).length;
+    const octFirst = await readOctober();
+    const expectedFirst: Record<string, Verdict> = {
       '2026-10-01': 'SEM_DIVERGENCIA',
       '2026-10-02': 'DIVERGENCIA',
       '2026-10-03': 'DIVERGENCIA',
       '2026-10-04': 'DIVERGENCIA',
       '2026-10-05': 'DIVERGENCIA',
     };
-    const deferredFlagged = octoberDetail.import.days.some(
+    const deferredFlagged = octFirst.importDays.some(
       (day) => day.day === '2026-10-04' && day.chargesWithoutRelease > 0,
     );
+    const strangerLeaked =
+      octoberReceipt.chargesWithoutRelease > 1 ||
+      octFirst.days.some(
+        (day) => day.day === '2026-10-02' && day.chargesWithoutRelease !== 1,
+      );
+    const siblingEntry = octFirst.entries.find(
+      (entry) => entry.sourceId === '910000000012',
+    );
+    const netEntry = octFirst.entries.find(
+      (entry) => entry.sourceId === '910000000011',
+    );
+    const balanceFromDays = octFirst.days.reduce(
+      (total, day) => total + day.netCents,
+      0,
+    );
+    const day05 = octFirst.days.find((day) => day.day === '2026-10-05');
+
+    // C. O RAZAO ANDA DEPOIS DO IMPORT: o estorno de 910000000008 e
+    // confirmado e a venda 910000000099 (feita por outro canal) entra no
+    // razao. Reenviar o MESMO arquivo recasa sem inserir linha.
+    const countsBefore = await counts(october.tenantId);
+    const p8 = seeded.get('910000000008');
+    if (!p8) throw new Error('P8_NOT_SEEDED');
+    await harness.runInTenant(october.tenantId, () =>
+      db.refundIntent.create({
+        data: {
+          tenantId: october.tenantId,
+          branchId: october.branchId,
+          paymentChargeId: p8.id,
+          publicOrderTicketId: p8.publicOrderTicketId,
+          commandId: randomUUID(),
+          reason: 'Estorno confirmado depois do import',
+          amountCents: 1000,
+          provider: 'mercadopago',
+          providerChargeId: '910000000008',
+          status: 'SUCCEEDED',
+          outcome: 'REFUNDED',
+          providerRefundedCents: 1000,
+          providerConfirmedAt: new Date('2026-10-04T16:00:00.000Z'),
+          completedAt: new Date('2026-10-04T16:00:00.000Z'),
+          createdBy: 'fixture',
+        },
+      }),
+    );
+    await seedCharge(october.tenantId, october.branchId, {
+      sourceId: '910000000099',
+      rail: 'PIX',
+      amountCents: 2500,
+      paidAt: '2026-10-05T13:00:00.000Z',
+      accountRef: ACCOUNT,
+    });
+    const rematch = await harness.runInTenant(october.tenantId, () =>
+      service.import(
+        october.user,
+        dto(octoberText, 'released-money-2026-10-divergencias.csv'),
+      ),
+    );
+    const countsAfterRematch = await counts(october.tenantId);
+    const again = await harness.runInTenant(october.tenantId, () =>
+      service.import(
+        october.user,
+        dto(octoberText, 'released-money-2026-10-divergencias.csv'),
+      ),
+    );
+    const countsAfterAgain = await counts(october.tenantId);
+    const octSecond = await readOctober();
+    const expectedSecond: Record<string, Verdict> = {
+      ...expectedFirst,
+      // 04/10 continua vermelho pelo estorno de 910000000007 (valor errado).
+      // 05/10 sai do vermelho: so sobram chargeback e saque, em "atencao".
+      '2026-10-05': 'ATENCAO',
+    };
+
+    // D. VALOR ILEGIVEL RECUSA o arquivo inteiro, com a linha e a coluna.
+    const unreadable = octoberText.replace(
+      ';910000000005;payment;19.60;',
+      ';910000000005;payment;1.960,00;',
+    );
+    let unreadableError: { code?: string; line?: number; message?: string } =
+      {};
+    const countsBeforeUnreadable = await counts(october.tenantId);
+    try {
+      await harness.runInTenant(october.tenantId, () =>
+        service.import(
+          october.user,
+          dto(unreadable, 'released-money-2026-10-excel.csv'),
+        ),
+      );
+    } catch (error) {
+      const response = (
+        error as { getResponse?: () => Record<string, unknown> }
+      ).getResponse?.();
+      unreadableError = {
+        code: response?.code as string | undefined,
+        line: response?.line as number | undefined,
+        message: response?.message as string | undefined,
+      };
+    }
+    const countsAfterUnreadable = await counts(october.tenantId);
+
     report.october = {
       import: {
         duplicate: octoberReceipt.duplicate,
@@ -493,27 +698,79 @@ async function main(): Promise<void> {
         chargesWithoutRelease: octoberReceipt.chargesWithoutRelease,
         warnings: octoberReceipt.warnings,
       },
-      entries: octoberDetail.entries.data
-        .filter((entry) => entry.matchStatus !== 'BALANCE_ROW')
-        .map((entry) => ({
-          line: entry.lineNumber,
-          sourceId: entry.sourceId,
-          description: entry.description,
-          settlementDay: entry.settlementDay,
-          grossCents: entry.grossCents,
-          feeCents: entry.feeCents,
-          matchStatus: entry.matchStatus,
-          mismatchDetail: entry.mismatchDetail,
-        })),
-      days: octoberTable,
-      expectedVerdicts: expected,
-      verdictsMatchExpected:
-        Object.entries(expected).every(
-          ([day, verdict]) =>
-            octoberTable.find((entry) => entry.day === day)?.verdict ===
-            verdict,
-        ) && octoberTable.length === Object.keys(expected).length,
+      entries: octFirst.entries,
+      days: octFirst.days,
+      expectedVerdicts: expectedFirst,
+      verdictsMatchExpected: verdictsMatch(octFirst.days, expectedFirst),
       deferredCardFlaggedAsWithoutRelease: deferredFlagged,
+      netMismatch: netEntry ?? null,
+      sharedAccount: {
+        externalAccountRef: ACCOUNT,
+        siblingBranchEntry: siblingEntry ?? null,
+        siblingMatched:
+          siblingEntry?.matchStatus === 'MATCHED' &&
+          siblingEntry.paymentChargeId === null &&
+          siblingEntry.mismatchDetail === `SIBLING_BRANCH:${sibling}`,
+        otherTenantSameAccountChargeLeaked: strangerLeaked,
+      },
+      dayBalance: {
+        openingPlusDaysEqualsClosing:
+          (octoberReceipt.openingBalanceCents ?? 0) + balanceFromDays ===
+          octoberReceipt.closingBalanceCents,
+        day05: day05
+          ? {
+              chargebacks: day05.chargebacks,
+              chargebackDebitsCents: day05.chargebackDebitsCents,
+              withdrawals: day05.withdrawals,
+              withdrawalDebitsCents: day05.withdrawalDebitsCents,
+              ignored: day05.ignored,
+              netCents: day05.netCents,
+            }
+          : null,
+      },
+    };
+    report.rematch = {
+      afterLedgerChanged: {
+        duplicate: rematch.duplicate,
+        rematch: rematch.rematch ?? null,
+        sameImportId: rematch.id === octoberReceipt.id,
+        countsBefore,
+        countsAfter: countsAfterRematch,
+        noRowsInserted: countsBefore.entries === countsAfterRematch.entries,
+        rematchTrails:
+          countsAfterRematch.rematchTrails - countsBefore.rematchTrails,
+      },
+      againWithoutChanges: {
+        rematch: again.rematch ?? null,
+        nothingWritten:
+          JSON.stringify(countsAfterRematch) ===
+          JSON.stringify(countsAfterAgain),
+      },
+      entries: octSecond.entries.filter((entry) =>
+        ['910000000008', '910000000099'].includes(entry.sourceId ?? ''),
+      ),
+      days: octSecond.days,
+      expectedVerdicts: expectedSecond,
+      verdictsMatchExpected: verdictsMatch(octSecond.days, expectedSecond),
+    };
+    report.unreadableAmount = {
+      error: unreadableError,
+      cellNotEchoed: !(unreadableError.message ?? '').includes('1.960,00'),
+      nothingWritten:
+        JSON.stringify(countsBeforeUnreadable) ===
+        JSON.stringify(countsAfterUnreadable),
+    };
+    const rematchReport = report.rematch as {
+      afterLedgerChanged: {
+        rematch: { status: string; changedRows: number } | null;
+        noRowsInserted: boolean;
+        rematchTrails: number;
+      };
+      againWithoutChanges: {
+        rematch: { status: string } | null;
+        nothingWritten: boolean;
+      };
+      verdictsMatchExpected: boolean;
     };
     const ok =
       septemberResult.import.duplicate === false &&
@@ -526,10 +783,30 @@ async function main(): Promise<void> {
       septemberResult.reimport.sameImportId &&
       septemberResult.reimport.nothingWritten &&
       septemberResult.everyDaySemDivergencia &&
-      (report.october as { verdictsMatchExpected: boolean })
-        .verdictsMatchExpected &&
+      verdictsMatch(octFirst.days, expectedFirst) &&
       !deferredFlagged &&
-      octoberReceipt.balanceConsistent;
+      !strangerLeaked &&
+      octoberReceipt.balanceConsistent &&
+      netEntry?.matchStatus === 'AMOUNT_MISMATCH' &&
+      netEntry.mismatchDetail === 'NET:2880/2940' &&
+      siblingEntry?.matchStatus === 'MATCHED' &&
+      siblingEntry.mismatchDetail === `SIBLING_BRANCH:${sibling}` &&
+      (octoberReceipt.openingBalanceCents ?? 0) + balanceFromDays ===
+        octoberReceipt.closingBalanceCents &&
+      day05?.chargebackDebitsCents === 8000 &&
+      day05.withdrawalDebitsCents === 5000 &&
+      rematchReport.afterLedgerChanged.rematch?.status === 'UPDATED' &&
+      rematchReport.afterLedgerChanged.rematch.changedRows === 2 &&
+      rematchReport.afterLedgerChanged.noRowsInserted &&
+      rematchReport.afterLedgerChanged.rematchTrails === 1 &&
+      rematchReport.againWithoutChanges.rematch?.status === 'UNCHANGED' &&
+      rematchReport.againWithoutChanges.nothingWritten &&
+      rematchReport.verdictsMatchExpected &&
+      unreadableError.code === 'SETTLEMENT_CSV_INVALID' &&
+      typeof unreadableError.line === 'number' &&
+      !(unreadableError.message ?? '').includes('1.960,00') &&
+      JSON.stringify(countsBeforeUnreadable) ===
+        JSON.stringify(countsAfterUnreadable);
     report.status = ok ? 'VERIFIED' : 'FAILED';
     if (!ok) process.exitCode = 1;
   } catch (error) {

@@ -101,17 +101,24 @@ test("resultado do import em faixa no proprio bloco (nada de toast), com o saldo
     /className=\{\s*recibo\.balanceConsistent\s*\? "srp__done"\s*: "srp__done srp__done--warn"\s*\}/,
   );
   assert.match(panel, /settings\.settlement\.upload\.duplicate/);
+  // Reenvio do mesmo arquivo recasa contra o razao: a faixa diz quantas
+  // linhas mudaram, ou que o arquivo nao passa mais na leitura de hoje.
+  assert.match(panel, /settings\.settlement\.upload\.rematched/);
+  assert.match(panel, /settings\.settlement\.upload\.rematchSkipped/);
+  assert.match(panel, /dia\.chargebackDebitsCents/);
+  assert.match(panel, /dia\.withdrawalDebitsCents/);
   assert.match(panel, /settings\.settlement\.days\.balanceOk/);
   assert.match(panel, /settings\.settlement\.days\.balanceBroken/);
   assert.match(panel, /settings\.settlement\.upload\.ignoredColumns/);
 });
 
-test("a tabela por dia tem as nove colunas via t(), com formatCurrency/formatDate e nunca toLocaleString", () => {
+test("a tabela por dia tem as dez colunas via t(), com formatCurrency/formatDate e nunca toLocaleString", () => {
   for (const column of [
     "day",
     "credits",
     "debits",
     "fees",
+    "chargebacksAndWithdrawals",
     "matched",
     "unmatchedNoCharge",
     "chargesWithoutRelease",
@@ -150,6 +157,10 @@ test("cada chave do painel existe nos DOIS catalogos, na parte settings", () => 
     "working",
     "done",
     "duplicate",
+    "rematched_one",
+    "rematched_other",
+    "rematchSkipped",
+    "chargebacksAndWithdrawals",
     "ignoredColumns",
     "mfaRequired",
     "desc",

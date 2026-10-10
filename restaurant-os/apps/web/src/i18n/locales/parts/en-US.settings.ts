@@ -1615,6 +1615,12 @@ const enUSSettings = {
         done: "Report reconciled: {{rows}} lines read, {{matched}} matched against the ledger.",
         duplicate:
           "This file had already been imported on {{importedAt}}. Nothing was recorded again.",
+        rematched_one:
+          "This file had already been imported on {{importedAt}}. Matching was redone against the current ledger and {{count}} line changed.",
+        rematched_other:
+          "This file had already been imported on {{importedAt}}. Matching was redone against the current ledger and {{count}} lines changed.",
+        rematchSkipped:
+          "This file had already been imported on {{importedAt}}, but it no longer passes today's reading; the previous import was left as it was.",
         ignoredColumns:
           "Columns ignored because they are not in the known list: {{columns}}. Their values were not read.",
         mfaRequired:
@@ -1634,6 +1640,7 @@ const enUSSettings = {
           credits: "Released",
           debits: "Refunded",
           fees: "Fee",
+          chargebacksAndWithdrawals: "Chargeback and withdrawal",
           matched: "Matched",
           unmatchedNoCharge: "Released without charge",
           chargesWithoutRelease: "Charge without release",
