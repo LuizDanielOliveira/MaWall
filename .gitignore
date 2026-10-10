@@ -65,6 +65,12 @@ restaurant-os/artifacts/release/
 restaurant-os/artifacts/gate-attest/
 restaurant-os/artifacts/security-local/
 
+# Logs, relatorios e estado do roteiro da sessao local do GO
+# (`node scripts/sessao-local-go.mjs`). Ficam na maquina do dono; o que vira
+# evidencia versionada ele copia para docs/releases/evidence/ conforme cada
+# runbook manda.
+restaurant-os/artifacts/sessao-local/
+
 # Receipt e diagnosticos derivados do gate GO por SHA. Se um executor externo
 # confiavel vier a emiti-los, a copia local nunca deve entrar no Git.
 restaurant-os/artifacts/go-promotion/
