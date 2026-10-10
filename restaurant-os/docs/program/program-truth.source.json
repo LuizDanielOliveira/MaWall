@@ -1706,51 +1706,62 @@
             ]
           },
           {
-            "id": "BLK-OPENAI-001",
-            "title": "Contrato, segredo, custo e canary OpenAI",
+            "id": "BLK-AI-CLAUDE-001",
+            "title": "Contrato, segredo, custo e canary do Claude",
             "bullets": [
               [
                 "Estado/dono",
-                "`BLOCKED_EXTERNAL_TOKEN` · Owner/AI Platform/Privacy/FinOps · readiness `D2_DISCOVERED`"
+                "`BLOCKED_DECISION` · Owner/AI Platform/Privacy/FinOps · readiness `D2_DISCOVERED`"
               ],
               [
                 "Destrava",
-                "`AI-PROVIDER-001`, `AI-COST-001`, `AI-EVAL-001`; gates G5/G6."
+                "`AI_PRODUCTION_APPROVED_PROVIDER=anthropic` junto de `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` e `AI_DAILY_COST_CAP_CENTS` no serviço `intelligent-charm`; sem o aceite o preflight recusa com `AI_CLAUDE_PRODUCTION_NOT_APPROVED`; gates G5/G6."
               ],
               [
                 "Ação humana",
-                "aprovar DPA, budget e model allowlist; colocar `OPENAI_API_KEY` no secret store da API."
+                "avisar os clientes da troca de suboperador com 15 dias (cláusula 6, `docs/lgpd/suboperadores.md`); aplicar as variáveis acima no `intelligent-charm`; ligar `AI_LLM_ENABLED` conta a conta (canary) e acompanhar custo e latência."
               ],
               [
                 "Evidência que fecha",
-                "preflight sanitizado, sandbox autorizado, custo/latência e canary tenant-scoped sob scope LIVE."
+                "canary tenant-scoped com o Claude em produção sem incidente, custo diário dentro do teto e latência do chat abaixo de 24 s, medidos sob scope LIVE."
               ],
               [
                 "Trabalho independente",
-                "porta/adapter/fake, quota concorrente e eval offline default-off."
+                "feito em 09/10/2026: adapter Claude (saída estruturada, ferramentas strict, thinking adaptativo, fallback de recusa), preços por modelo, flag neutra por tenant, teste ao vivo e eval com teto de custo."
+              ],
+              [
+                "Observação 09/10",
+                "teste ao vivo com a chave do dono (Claude Opus 5.5): `ai:claude:smoke` 8/8 — briefing em 3,4 s, chat em 18,7 s nas duas rodadas com 6/6 claims verificadas, narração do dia sem nota extra — e `ai:claude:eval` 18/18 (duas rodadas do dataset, zero falha de segurança, p95 4,9 s); custo R$ 0,27 e R$ 0,30. Falta abrir a parede de produção com aceite explícito e o aviso LGPD."
+              ],
+              [
+                "Decisão 09/10",
+                "o dono autorizou a produção depois do teste ao vivo verde; o código passou a aceitar o Claude com o aceite explícito e o dono aplicou as variáveis no `intelligent-charm` no mesmo dia. O blocker fica aberto até a evidência do canary."
               ]
             ]
           },
           {
             "id": "BLK-AI-RETIRE-001",
-            "title": "Retirada controlada do Anthropic",
+            "title": "Retirada controlada da OpenAI",
             "bullets": [
               [
                 "Estado/dono",
                 "`BLOCKED_DECISION` · Owner/AI Platform/Security/Release"
               ],
-              ["Destrava", "`AI-ANTHROPIC-RETIRE-001`; gate G6."],
+              [
+                "Destrava",
+                "remoção de `core-ai/providers/openai/*`, das variáveis `OPENAI_*` e da dependência `openai`; gate G6."
+              ],
               [
                 "Ação humana",
-                "após janela aprovada, assinar decisão de remoção e nomear observer do rollback por artefato."
+                "depois de uma janela do Claude em produção sem incidente, assinar a remoção e nomear o observer do rollback por artefato."
               ],
               [
                 "Evidência que fecha",
-                "janela sem incidente, rollback por digest ensaiado e aprovação independente."
+                "janela sem incidente com o Claude, rollback por digest ensaiado e aprovação independente."
               ],
               [
                 "Trabalho independente",
-                "scan de imports e runbook de rollback."
+                "scan de imports e runbook de rollback. Até lá o preflight de produção recusa `AI_PROVIDER=openai` e `OPENAI_API_KEY`."
               ]
             ]
           },
@@ -1824,7 +1835,7 @@
               ],
               [
                 "Evidência que fecha",
-                "**não definida.** Depende de `BLK-OPENAI-001`: sem provedor real não existe AI-01 completo. `read-only` foi certificado em 14/08/2026 somente sobre o adapter determinístico (`docs/releases/ai01-readonly-certification-2026-08-14.md`)."
+                "**não definida.** Depende de `BLK-AI-CLAUDE-001`: sem provedor real não existe AI-01 completo. `read-only` foi certificado em 14/08/2026 somente sobre o adapter determinístico (`docs/releases/ai01-readonly-certification-2026-08-14.md`)."
               ],
               [
                 "Estado medido",

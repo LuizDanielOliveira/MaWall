@@ -123,7 +123,7 @@ const uiContracts = [
   {
     path: "apps/web/src/lib/effective-feature-flags.js",
     required: [
-      "AI_OPENAI_ENABLED",
+      "AI_LLM_ENABLED",
       "AI_CONVERSATIONS_V2_ENABLED",
       "AI_CONTEXTUAL_DRAWER_ENABLED",
       "INTEGRATION_HUB_V2_ENABLED",

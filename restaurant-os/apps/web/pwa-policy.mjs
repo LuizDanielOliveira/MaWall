@@ -22,6 +22,19 @@ export function withoutOptionalStudio(manifest) {
   return { manifest: manifest.filter((entry) => !OPTIONAL_STUDIO_ASSET.test(entry.url)), warnings: [] };
 }
 
+/**
+ * The login's live illustration is decorative: its worker (film + artwork,
+ * src/auth/brand-motion) is fetched after the vector poster painted, and only
+ * when the device may animate. It never rides along in the precache every
+ * installed device downloads; offline, the worker fails to load and the login
+ * keeps the poster.
+ */
+export const LOGIN_MOTION_ASSET = /^assets\/login-motion\.worker-/;
+
+export function withoutLoginMotion(manifest) {
+  return { manifest: manifest.filter((entry) => !LOGIN_MOTION_ASSET.test(entry.url)), warnings: [] };
+}
+
 export function offlineShellManifest(manifest) {
   return {
     manifest: manifest.map((entry) => entry.url === 'index.html'
@@ -38,7 +51,7 @@ export const webWorkboxPolicy = {
   // Lazy routes are included so an open A tab still works after B replaces A;
   // the optional 3D salon is the one exception (see OPTIONAL_STUDIO_ASSET).
   globPatterns: ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}'],
-  manifestTransforms: [withoutOptionalStudio, offlineShellManifest],
+  manifestTransforms: [withoutOptionalStudio, withoutLoginMotion, offlineShellManifest],
   // The query alias stops precacheAndRoute from capturing / or /index.html
   // before our online navigation route. It is fetched from the same index file.
   directoryIndex: null,

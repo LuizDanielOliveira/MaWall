@@ -62,12 +62,14 @@ export class FeatureFlagsService {
 
     const release = this.capacidadesDoRelease();
     switch (key) {
-      case 'AI_OPENAI_ENABLED':
+      case 'AI_LLM_ENABLED':
         return release.AI_MODE !== 'off';
       case 'AI_CONVERSATIONS_V2_ENABLED':
       case 'AI_CONTEXTUAL_DRAWER_ENABLED':
         return (
-          release.AI_MODE === 'read-only' || release.AI_MODE === 'autonomous'
+          release.AI_MODE === 'read-only' ||
+          release.AI_MODE === 'confirm' ||
+          release.AI_MODE === 'autonomous'
         );
       // O teto do ambiente da Sinapse Chegada, e nao `AI_MODE` (esse governa
       // as superficies de LLM; o planejador e deterministico).
@@ -117,7 +119,11 @@ export class FeatureFlagsService {
     );
     const flags = this.padroes();
     for (const event of latest) {
-      if (event) flags[event.key] = event.afterEnabled;
+      // O enum do banco guarda chaves legadas (ex.: `AI_OPENAI_ENABLED`) que o
+      // codigo nao le mais; so as do catalogo atual entram no mapa.
+      if (event && isTenantFeatureFlagKey(event.key)) {
+        flags[event.key] = event.afterEnabled;
+      }
     }
     for (const key of TENANT_FEATURE_FLAG_KEYS) {
       flags[key] = this.globalmentePermitida(key) && flags[key];

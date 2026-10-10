@@ -267,6 +267,7 @@ describe('retention policy', () => {
     );
     expect(chat.map(({ model }) => model)).toEqual([
       'AiChatConversation',
+      'AiChatAction',
       'AiChatMessage',
       'AiChatConversationShare',
     ]);

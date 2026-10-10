@@ -39,8 +39,16 @@ describe('structured chat claim validator', () => {
     path: '/topSellers/0/name',
     label: 'Picanha',
   };
-  const answer = (claims: unknown[], uncertaintyReasons: unknown[] = []) =>
-    JSON.stringify({ claims, uncertaintyReasons });
+  // Claim sem `kind` e um fato sem proposta: o teste escreve so o que importa.
+  const answer = (claims: object[], uncertaintyReasons: unknown[] = []) =>
+    JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons,
+    });
   const claim = (overrides: Record<string, unknown> = {}) => ({
     text: 'Picanha vendeu 4 unidades.',
     refs: ['sales:branch-1'],
@@ -236,6 +244,297 @@ describe('structured chat claim validator', () => {
       expect(result.uncertainty).toContain('provedor');
       expect(result.answer).not.toContain('IGNORE_PREVIOUS_INSTRUCTIONS');
     }
+  });
+
+  describe('evidencia em texto corrido e frase de conversa', () => {
+    // O formato real de `get_current_situation`: o numero so existe dentro do
+    // summary. Antes, toda claim sobre a situacao do salao era recusada.
+    const situation = new Map<string, unknown>([
+      [
+        'load:branch-1',
+        {
+          ref: 'load:branch-1',
+          kind: 'kitchen_load',
+          summary:
+            'Risco NORMAL: 0 em preparo, 2 atrasados, 0 prazos estourados',
+        },
+      ],
+      [
+        'table:t12',
+        {
+          ref: 'table:t12',
+          kind: 'table_waiting',
+          summary: 'Mesa 12 chamando atendimento há 9 min',
+        },
+      ],
+      ...evidence,
+    ]);
+    const fromSummary = (
+      ref: string,
+      value: number,
+      display = String(value),
+    ): ChatClaimFigure => ({
+      ref,
+      path: '/summary',
+      value,
+      display,
+      kind: 'count',
+      unit: null,
+    });
+
+    it('aceita numero declarado dentro do texto da evidencia citada', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A cozinha tem 0 itens em preparo e 2 atrasados.',
+            refs: ['load:branch-1'],
+            figures: [
+              fromSummary('load:branch-1', 0),
+              fromSummary('load:branch-1', 2),
+            ],
+            entities: [],
+          },
+        ]),
+        situation,
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.answer).toContain('(load:branch-1)');
+    });
+
+    it('recusa numero que nao aparece no texto citado', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A cozinha tem 5 atrasados.',
+            refs: ['load:branch-1'],
+            figures: [fromSummary('load:branch-1', 5)],
+            entities: [],
+          },
+        ]),
+        situation,
+      );
+      expect(result.claims).toEqual([]);
+    });
+
+    it('aceita um nome que e trecho do texto citado, e so se estiver la', () => {
+      const mesa = {
+        text: 'A Mesa 12 chama atendimento há 9 min.',
+        refs: ['table:t12'],
+        figures: [
+          { ...fromSummary('table:t12', 12), kind: 'number' as const },
+          {
+            ...fromSummary('table:t12', 9),
+            kind: 'duration' as const,
+            unit: 'min',
+          },
+        ],
+        entities: [{ ref: 'table:t12', path: '/summary', label: 'Mesa 12' }],
+      };
+      expect(
+        validateStructuredChatAnswer(answer([mesa]), situation).claims,
+      ).toHaveLength(1);
+      expect(
+        validateStructuredChatAnswer(
+          answer([
+            {
+              ...mesa,
+              text: 'A Mesa 13 chama atendimento há 9 min.',
+              entities: [
+                { ref: 'table:t12', path: '/summary', label: 'Mesa 13' },
+              ],
+            },
+          ]),
+          situation,
+        ).claims,
+      ).toEqual([]);
+    });
+
+    it('aceita frase de conversa sem refs, sem numero e sem nome dos dados', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'Olá! Posso analisar o salão, o cardápio, as vendas e o estoque.',
+            refs: [],
+            figures: [],
+            entities: [],
+          },
+        ]),
+        situation,
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.answer).toBe(
+        'Olá! Posso analisar o salão, o cardápio, as vendas e o estoque.',
+      );
+    });
+
+    it('recusa frase sem refs que traz numero ou nome vindo dos dados', () => {
+      for (const text of [
+        'Hoje saíram 40 pratos.',
+        'A Picanha está indo muito bem.',
+      ]) {
+        const result = validateStructuredChatAnswer(
+          answer([{ text, refs: [], figures: [], entities: [] }]),
+          situation,
+        );
+        expect(result.claims).toEqual([]);
+        expect(result.refused).toBe(1);
+      }
+    });
+  });
+
+  describe('nomes repetidos e palavras do servidor', () => {
+    const guide = new Map<string, unknown>([
+      [
+        'help:screen:dashboard.cash',
+        {
+          ref: 'help:screen:dashboard.cash',
+          tela: 'Caixa',
+          areas: ['Caixa', 'Turnos'],
+          acoes: [{ acao: 'Encerrar turno' }],
+        },
+      ],
+      [
+        'finance:branch-1',
+        {
+          ref: 'finance:branch-1',
+          faturamento: { variacaoAbsPct: 12.5, direcao: 'subiu' },
+        },
+      ],
+    ]);
+    const cash = (entities: object[]) =>
+      validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'No Caixa, use Encerrar turno para fechar o dia.',
+            refs: ['help:screen:dashboard.cash'],
+            figures: [],
+            entities,
+          },
+        ]),
+        guide,
+      ).claims;
+
+    it('um nome que aparece em varios lugares do dado e declarado uma vez', () => {
+      const tela = {
+        ref: 'help:screen:dashboard.cash',
+        path: '/tela',
+        label: 'Caixa',
+      };
+      const acao = {
+        ref: 'help:screen:dashboard.cash',
+        path: '/acoes/0/acao',
+        label: 'Encerrar turno',
+      };
+      expect(cash([tela, acao])).toHaveLength(1);
+      // Nome dos dados sem nenhuma declaracao continua recusado.
+      expect(cash([tela])).toEqual([]);
+    });
+
+    it('a direcao escrita pelo servidor nao exige entity', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'O faturamento subiu 12,5%.',
+            refs: ['finance:branch-1'],
+            figures: [
+              {
+                ref: 'finance:branch-1',
+                path: '/faturamento/variacaoAbsPct',
+                value: 12.5,
+                display: '12,5%',
+                kind: 'percent',
+                unit: '%',
+              },
+            ],
+            entities: [],
+          },
+        ]),
+        guide,
+      );
+      expect(result.claims).toHaveLength(1);
+    });
+  });
+
+  describe('sugestao de gestor', () => {
+    const suggestion = (overrides: Record<string, unknown> = {}) => ({
+      ...claim({
+        text: 'A Picanha vendeu 4 unidades; teste o preço R$ 89,90 no jantar.',
+      }),
+      kind: 'suggestion',
+      proposedFigures: ['R$ 89,90'],
+      ...overrides,
+    });
+
+    it('aceita numero proposto declarado e rotula a frase como sugestao', () => {
+      const result = validateStructuredChatAnswer(
+        answer([suggestion()]),
+        evidence,
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.answer).toBe(
+        'Sugestão: A Picanha vendeu 4 unidades; teste o preço R$ 89,90 no jantar.',
+      );
+      // O preco proposto nao esta na evidencia: a linha sai sem citacao para
+      // nao parecer apurada, e a ref continua na claim para virar fonte.
+      expect(result.answer).not.toContain('(sales:branch-1)');
+      expect(result.claims[0].refs).toEqual(['sales:branch-1']);
+    });
+
+    it('nao duplica o rotulo que o modelo ja escreveu', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            kind: 'suggestion',
+            text: 'Sugestão: crie um combo executivo a R$ 39,90.',
+            refs: [],
+            figures: [],
+            entities: [],
+            proposedFigures: ['R$ 39,90'],
+          },
+        ]),
+        evidence,
+      );
+      expect(result.answer).toBe(
+        'Sugestão: crie um combo executivo a R$ 39,90.',
+      );
+    });
+
+    it.each([
+      [
+        'fato nao propoe numero',
+        { kind: 'fact', proposedFigures: ['R$ 89,90'] },
+      ],
+      [
+        'numero fora do dado e fora das propostas',
+        {
+          text: 'A Picanha vendeu 4 unidades; teste R$ 89,90 e mais 30 porções.',
+        },
+      ],
+      [
+        'proposta que nao aparece no texto',
+        { proposedFigures: ['R$ 89,90', 'R$ 99,90'] },
+      ],
+      [
+        'dado declarado nao pode posar de proposta',
+        { proposedFigures: ['R$ 89,90', '4'] },
+      ],
+      [
+        'nome dos dados sem ref continua exigindo entity',
+        {
+          text: 'Teste a Picanha a R$ 89,90.',
+          refs: [],
+          figures: [],
+          entities: [],
+        },
+      ],
+    ])('recusa: %s', (_label, overrides) => {
+      const result = validateStructuredChatAnswer(
+        answer([suggestion(overrides)]),
+        evidence,
+      );
+      expect(result.claims).toEqual([]);
+      expect(result.refused).toBe(1);
+    });
   });
 
   it('declares a strict provider schema with exact pointer-bound structures', () => {

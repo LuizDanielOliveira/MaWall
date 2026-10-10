@@ -42,6 +42,8 @@
     "check:mfa-runtime": "node ./scripts/check-mfa-runtime.mjs",
     "check:provider-goldens": "node ./scripts/check-provider-goldens.mjs",
     "eval:ai:offline": "tsx src/core-ai/evals/offline-eval.cli.ts",
+    "ai:claude:smoke": "tsx src/core-ai/evals/claude-live-smoke.cli.ts",
+    "ai:claude:eval": "tsx src/core-ai/evals/claude-live-eval.cli.ts",
     "retention": "tsx src/data-retention/retention.cli.ts",
     "dlq:drain": "tsx src/background-jobs/dead-letter-drain.cli.ts",
     "delivery:physical-repair": "tsx src/delivery/physical-completion-repair.cli.ts",
@@ -71,7 +73,7 @@
     "gerar:chaves-vapid": "ts-node -r tsconfig-paths/register prisma/gerar-chaves-vapid.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.107.0",
+    "@anthropic-ai/sdk": "0.127.0",
     "@aws-sdk/client-s3": "3.1131.0",
     "@aws-sdk/s3-request-presigner": "3.1131.0",
     "@nestjs/common": "^11.0.1",

@@ -110,7 +110,13 @@ export const RELEASE_CAPABILITY_KEYS = Object.freeze(
 );
 
 export type ReleaseCapabilityKey = keyof typeof RELEASE_CAPABILITY_DEFINITIONS;
-export type AiMode = 'off' | 'shadow' | 'read-only' | 'autonomous';
+/**
+ * `confirm`: tudo do `read-only` e, alem disso, a Sinapse PREPARA acoes
+ * (prato novo com ficha tecnica, preco, configuracao) que so acontecem quando
+ * uma pessoa com a permissao da acao clica em confirmar. Nada roda sozinho:
+ * o piloto automatico continua exclusivo de `autonomous`.
+ */
+export type AiMode = 'off' | 'shadow' | 'read-only' | 'confirm' | 'autonomous';
 
 export type ReleaseCapabilities = {
   PUBLIC_STOREFRONT: boolean;
@@ -335,12 +341,23 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
 /**
  * Teto de AI_MODE no beta de producao.
  *
- * `read-only` foi certificado em 14/08/2026 SOMENTE sobre o adapter
- * deterministico (sem provider de rede) — evidencia item a item em
- * docs/releases/ai01-readonly-certification-2026-08-14.md. `shadow` e
+ * `read-only` foi certificado em 14/08/2026 sobre o adapter deterministico
+ * (docs/releases/ai01-readonly-certification-2026-08-14.md). `shadow` e
  * `autonomous` continuam bloqueados ate AI-01 completo com provider real e
- * AI-02; a parede do preflight que recusa credencial externa
- * (AI_EXTERNAL_PROVIDER_*_NOT_CERTIFIED) tambem continua de pe.
+ * AI-02.
+ *
+ * `confirm` (10/10/2026) nao esta na parede: e decisao do dono, tomada ao
+ * trocar `AI_MODE` para `confirm`. A IA so prepara; cada efeito exige o
+ * clique de quem tem a permissao da acao, executa pelo mesmo servico da tela,
+ * na mesma transacao idempotente, e fica na auditoria como confirmado via
+ * Sinapse. Sem provider de rede o modo cai para `read-only` (o adapter
+ * deterministico nao prepara acao).
+ *
+ * Provider de rede em producao: so o Claude, e so com o aceite explicito do
+ * dono em `AI_PRODUCTION_APPROVED_PROVIDER=anthropic` (liberado em 09/10/2026
+ * depois do teste ao vivo e do eval verdes — BLK-AI-CLAUDE-001). Sem o
+ * aceite, ou com a OpenAI (em retirada, BLK-AI-RETIRE-001), o modo resolve
+ * `off` e o preflight recusa o deploy.
  */
 export const BETA_BLOCKED_AI_MODES: ReadonlySet<AiMode> = new Set<AiMode>([
   'shadow',
@@ -348,7 +365,32 @@ export const BETA_BLOCKED_AI_MODES: ReadonlySet<AiMode> = new Set<AiMode>([
 ]);
 export const BETA_BLOCKED_AI_MODE_CODE = 'AI_01_AI_02_NOT_CERTIFIED';
 
-const AI_MODES = new Set<AiMode>(['off', 'shadow', 'read-only', 'autonomous']);
+const AI_MODES = new Set<AiMode>([
+  'off',
+  'shadow',
+  'read-only',
+  'confirm',
+  'autonomous',
+]);
+
+/** Os modos em que uma pessoa pode confirmar uma acao preparada pela IA. */
+export const AI_MODES_WITH_CONFIRMED_ACTIONS: readonly AiMode[] = [
+  'confirm',
+  'autonomous',
+];
+
+/**
+ * O unico provedor de rede que producao aceita: o Claude, com o aceite
+ * explicito no ambiente. A OpenAI nao tem aceite possivel — esta em retirada.
+ */
+export function productionApprovedAiProvider(
+  values: Readonly<Record<string, unknown>>,
+): boolean {
+  return (
+    values.AI_PROVIDER === 'anthropic' &&
+    values.AI_PRODUCTION_APPROVED_PROVIDER === 'anthropic'
+  );
+}
 
 /** Os canais que mandam codigo para um telefone DE VERDADE. */
 const REAL_OTP_CHANNELS = new Set(['whatsapp', 'sms']);
@@ -588,14 +630,18 @@ export function resolveReleaseCapabilities(
     typeof values.AI_PROVIDER === 'string' &&
     values.AI_PROVIDER !== '' &&
     values.AI_PROVIDER !== 'deterministic';
+  const approvedProductionProvider = productionApprovedAiProvider(values);
   // 'read-only' e servido pelo adapter deterministico e nao exige provider de
   // rede; 'shadow' e 'autonomous' so existem com um provider real configurado.
+  // 'confirm' sem provider de rede vira 'read-only': quem le continua lendo.
   const effectiveAiMode =
     requestedAiMode === 'off' || requestedAiMode === 'read-only'
       ? requestedAiMode
       : externalAiProvider
         ? requestedAiMode
-        : 'off';
+        : requestedAiMode === 'confirm'
+          ? 'read-only'
+          : 'off';
 
   const resolved: ReleaseCapabilities = {
     PUBLIC_STOREFRONT: storefront,
@@ -681,12 +727,14 @@ export function resolveReleaseCapabilities(
     ) as Array<keyof typeof BETA_BLOCKED_CONDITIONAL_CAPABILITIES>) {
       resolved[capability] = false;
     }
-    // Teto de IA do beta: 'read-only' certificado SOMENTE sobre o adapter
-    // deterministico. Modo acima do teto OU provider de rede resolve 'off'
-    // mesmo fora do preflight — que, por sua vez, ja recusa a credencial.
+    // Teto de IA do beta: 'read-only'. Modo acima do teto OU provider de rede
+    // sem o aceite de producao resolve 'off' mesmo fora do preflight — que,
+    // por sua vez, ja recusa a credencial.
     if (
       BETA_BLOCKED_AI_MODES.has(resolved.AI_MODE) ||
-      (resolved.AI_MODE !== 'off' && externalAiProvider)
+      (resolved.AI_MODE !== 'off' &&
+        externalAiProvider &&
+        !approvedProductionProvider)
     ) {
       resolved.AI_MODE = 'off';
     }
@@ -738,6 +786,7 @@ export function resolveReleaseCapabilitiesFrom(
     'SELF_SIGNUP_ENABLED',
     'INTEGRATION_SYNC_ENABLED',
     'AI_PROVIDER',
+    'AI_PRODUCTION_APPROVED_PROVIDER',
     // As pre-condicoes do login do cliente (Loja App v5). O segredo do captcha
     // e a referencia do cofre so sao TESTADOS quanto a presenca/forma; nada
     // deles sai deste modulo.
@@ -789,9 +838,9 @@ export function releaseCapabilityIssues(
     ) as Array<[keyof typeof BETA_BLOCKED_CONDITIONAL_CAPABILITIES, string]>) {
       if (flags[name]) addIssue(issues, code, name);
     }
-    // 'read-only' e permitido em producao; provider de rede junto dele e
-    // recusado pelo preflight (AI_EXTERNAL_PROVIDER_*_NOT_CERTIFIED), que
-    // nomeia a credencial — a contradicao real — e nao o modo.
+    // 'read-only' e permitido em producao; provider de rede sem aceite junto
+    // dele e recusado pelo preflight, que nomeia a credencial — a
+    // contradicao real — e nao o modo.
     if (BETA_BLOCKED_AI_MODES.has(flags.AI_MODE)) {
       addIssue(issues, BETA_BLOCKED_AI_MODE_CODE, 'AI_MODE');
     }

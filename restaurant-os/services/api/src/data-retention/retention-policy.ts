@@ -293,6 +293,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Titulo de conversa pode conter texto humano; qualquer descarte futuro exige arquivo coordenado com mensagens e compartilhamentos.',
   },
   {
+    key: 'ai-chat-action',
+    dataClass: 'AI_DECISION',
+    model: 'AiChatAction',
+    table: 'AiChatAction',
+    timestampColumn: 'createdAt',
+    retentionDays: 180,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Acao preparada pela IA e confirmada por uma pessoa integra a trilha da mudanca que ela causou; descarte isolado quebraria a auditoria.',
+  },
+  {
     key: 'ai-chat-message',
     dataClass: 'AI_RAW',
     model: 'AiChatMessage',

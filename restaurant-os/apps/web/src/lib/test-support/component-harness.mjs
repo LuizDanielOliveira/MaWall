@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
@@ -58,7 +58,14 @@ export function loadComponent(file, stubs = {}) {
         esModuleInterop: true,
       },
       fileName: filename,
-    }).outputText;
+    })
+      // The CommonJS wrapper below cannot hold `import.meta`; the module's own
+      // file URL is what it means (e.g. Vite's `new Worker(new URL(...,
+      // import.meta.url))`, which only runs where a Worker exists).
+      .outputText.replace(
+        /\bimport\.meta\.url\b/g,
+        JSON.stringify(pathToFileURL(filename).href),
+      );
     function localRequire(id) {
       if (Object.hasOwn(stubs, id)) return stubs[id];
       if (id.endsWith(".css")) return {};

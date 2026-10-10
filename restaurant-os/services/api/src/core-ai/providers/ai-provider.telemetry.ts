@@ -39,6 +39,7 @@ export class AiProviderTelemetry {
         requestId: input.response.requestId,
         inputTokens: input.response.usage.inputTokens,
         cachedInputTokens: input.response.usage.cachedInputTokens,
+        cacheWriteInputTokens: input.response.usage.cacheWriteInputTokens,
         outputTokens: input.response.usage.outputTokens,
         toolCalls: input.response.toolCalls.map((call) => call.name),
         quotaReconciled: input.quotaReconciled,

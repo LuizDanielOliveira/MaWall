@@ -1507,9 +1507,9 @@ const enUSSettings = {
       loadFailedHint:
         "Without that read there is no way to show what is on — and showing everything as off would be made up. Try again.",
       items: {
-        AI_OPENAI_ENABLED: {
+        AI_LLM_ENABLED: {
           title: "AI with a language model",
-          what: "Sinapse starts reading the operation with the language model. Off, it keeps working deterministically — fixed rules, no wording of its own.",
+          what: "Sinapse starts reading the operation with the language model (Claude, by Anthropic), which receives minimized operational facts — no phone, email, ID document or address. Off, it keeps working deterministically — fixed rules, no wording of its own.",
           warn: "Spends the paid provider key on every read. The server daily cap still applies and cuts spending before it overruns.",
         },
         AI_CONVERSATIONS_V2_ENABLED: {

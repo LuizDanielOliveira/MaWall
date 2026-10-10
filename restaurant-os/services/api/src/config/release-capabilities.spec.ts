@@ -852,6 +852,80 @@ describe('release capabilities', () => {
     ).toMatchObject({ AI_MODE: 'off' });
   });
 
+  it('read-only com o Claude so sobrevive em producao com o aceite do dono', () => {
+    const claude = {
+      ...explicitOff,
+      NODE_ENV: 'production',
+      AI_MODE: 'read-only',
+      AI_PROVIDER: 'anthropic',
+    };
+    expect(resolveReleaseCapabilities(claude)).toMatchObject({
+      AI_MODE: 'off',
+    });
+    expect(
+      resolveReleaseCapabilities({
+        ...claude,
+        AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+      }),
+    ).toMatchObject({ AI_MODE: 'read-only' });
+    // O aceite e do Claude: nao abre a OpenAI.
+    expect(
+      resolveReleaseCapabilities({
+        ...claude,
+        AI_PROVIDER: 'openai',
+        AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+      }),
+    ).toMatchObject({ AI_MODE: 'off' });
+  });
+
+  it('confirm e decisao do dono: vale com o Claude aceito e cai para leitura sem provider', () => {
+    const confirm = {
+      ...explicitOff,
+      NODE_ENV: 'production',
+      AI_MODE: 'confirm',
+      AI_PROVIDER: 'anthropic',
+      AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+    };
+    expect(resolveReleaseCapabilities(confirm)).toMatchObject({
+      AI_MODE: 'confirm',
+    });
+    // Nao e parede de certificacao: o deploy nao e recusado por ele.
+    expect(releaseCapabilityIssues(confirm)).not.toEqual(
+      expect.arrayContaining([
+        { code: 'AI_01_AI_02_NOT_CERTIFIED', name: 'AI_MODE' },
+      ]),
+    );
+    // Sem o aceite do Claude, nada de IA de rede em producao.
+    expect(
+      resolveReleaseCapabilities({
+        ...confirm,
+        AI_PRODUCTION_APPROVED_PROVIDER: 'none',
+      }),
+    ).toMatchObject({ AI_MODE: 'off' });
+    // O adapter deterministico nao prepara acao: quem le continua lendo.
+    expect(
+      resolveReleaseCapabilities({
+        ...explicitOff,
+        AI_MODE: 'confirm',
+        AI_PROVIDER: 'deterministic',
+      }),
+    ).toMatchObject({ AI_MODE: 'read-only' });
+  });
+
+  it('shadow e autonomous seguem congelados mesmo com o Claude aceito', () => {
+    for (const mode of ['shadow', 'autonomous'] as const) {
+      expect(
+        resolveReleaseCapabilities({
+          ...explicitOff,
+          NODE_ENV: 'production',
+          AI_MODE: mode,
+          AI_PROVIDER: 'anthropic',
+          AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
+        }),
+      ).toMatchObject({ AI_MODE: 'off' });
+    }
+  });
+
   it('shadow e autonomous continuam congelados em producao mesmo com provider real', () => {
     for (const mode of ['shadow', 'autonomous'] as const) {
       const values = {

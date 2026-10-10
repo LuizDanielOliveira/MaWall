@@ -4,7 +4,7 @@ import { sectionCapabilityAllows } from "./section-access.js";
 export const EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS = 30_000;
 
 export const EFFECTIVE_FEATURE_FLAG_KEYS = Object.freeze([
-  "AI_OPENAI_ENABLED",
+  "AI_LLM_ENABLED",
   "AI_CONVERSATIONS_V2_ENABLED",
   "AI_CONTEXTUAL_DRAWER_ENABLED",
   "INTEGRATION_HUB_V2_ENABLED",
@@ -102,7 +102,7 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     ...Object.fromEntries(
       booleanReleaseKeys.map((key) => [key, releaseSource[key] === true]),
     ),
-    AI_MODE: ["shadow", "read-only", "autonomous"].includes(
+    AI_MODE: ["shadow", "read-only", "confirm", "autonomous"].includes(
       releaseSource.AI_MODE,
     )
       ? releaseSource.AI_MODE

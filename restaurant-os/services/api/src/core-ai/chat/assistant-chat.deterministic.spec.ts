@@ -16,8 +16,8 @@ import type {
  *    e marcada `source: 'deterministic'` e NENHUMA chamada de provider ocorre;
  * 2. `get_pending_actions` usa o probe puro `peekPending` — a leitura do chat
  *    nunca dispara a expiracao/exposicao que pertence ao job com fence;
- * 3. o laco de provider respeita MAX_TOOL_ROUNDS: a segunda rodada vai sem
- *    ferramentas (`tools: []`, `toolChoice: 'none'`) e um modelo que insiste
+ * 3. o laco de provider respeita MAX_TOOL_ROUNDS: a segunda rodada proibe
+ *    ferramentas (mesma lista, `toolChoice: 'none'`) e um modelo que insiste
  *    em ferramenta cai no fallback deterministico em vez de rodar para sempre.
  */
 
@@ -61,6 +61,13 @@ function makeService(options: {
   providerEnabled: boolean;
   responses?: AiProviderResponse[];
   pendingActions?: ToolRecommendation[];
+  situation?: {
+    riskLevel: string;
+    evidence: Array<{ ref: string; kind: string; summary: string }>;
+  };
+  prisma?: Record<string, unknown>;
+  reports?: { overview: jest.Mock };
+  chatActions?: Record<string, unknown>;
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -80,18 +87,21 @@ function makeService(options: {
     aiDecisionLog: {
       create: jest.fn().mockResolvedValue({ id: 'decision-1' }),
     },
+    ...options.prisma,
   };
   const evidence = {
-    gather: jest.fn().mockResolvedValue({
-      riskLevel: 'high',
-      evidence: [
-        {
-          ref: 'salon:branch-1',
-          kind: 'salon',
-          summary: '2 mesas abertas há 40 minutos',
-        },
-      ],
-    }),
+    gather: jest.fn().mockResolvedValue(
+      options.situation ?? {
+        riskLevel: 'high',
+        evidence: [
+          {
+            ref: 'salon:branch-1',
+            kind: 'salon',
+            summary: '2 mesas abertas há 40 minutos',
+          },
+        ],
+      },
+    ),
   };
   const actions = {
     peekPending: jest.fn().mockResolvedValue(options.pendingActions ?? []),
@@ -146,6 +156,8 @@ function makeService(options: {
     conversations as never,
     governor as never,
     { search: jest.fn().mockResolvedValue([]) } as never,
+    (options.reports ?? {}) as never,
+    (options.chatActions ?? { enabled: () => false }) as never,
   );
   return { service, providerRun, evidence, actions, conversations };
 }
@@ -213,7 +225,7 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     expect(h.actions.pending).not.toHaveBeenCalled();
   });
 
-  it('a segunda rodada vai sem ferramentas e a insistencia cai no fallback', async () => {
+  it('a segunda rodada proibe ferramentas e a insistencia cai no fallback', async () => {
     const h = makeService({
       providerEnabled: true,
       responses: [
@@ -227,11 +239,462 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     };
 
     expect(h.providerRun).toHaveBeenCalledTimes(2);
+    const primeiraRodada = h.providerRun.mock.calls[0][1];
     const segundaRodada = h.providerRun.mock.calls[1][1];
-    expect(segundaRodada.tools).toEqual([]);
+    // A lista de ferramentas e a MESMA nas duas rodadas (o Claude recusa
+    // historico com chamada de ferramenta sem as definicoes, e mudar `tools`
+    // invalidaria o raciocinio e o cache); so a escolha muda para `none`.
+    expect(segundaRodada.tools).toEqual(primeiraRodada.tools);
     expect(segundaRodada.toolChoice).toBe('none');
     // Modelo que pede ferramenta alem do teto nao roda a terceira rodada:
     // vira resposta deterministica com motivo, nunca um laco.
     expect(reply.source).toBe('deterministic');
+  });
+});
+
+/**
+ * A cadeia inteira com respostas no formato que o Claude devolve em producao:
+ * refs com alias `source:N`, numeros que so existem dentro do `summary` da
+ * situacao e frase de conversa sem refs. Antes deste teste, "Olá" virava
+ * "Não há evidência suficiente" e "como está meu restaurante?" so trazia a
+ * linha de incerteza, porque o validador recusava todas as claims.
+ */
+describe('AssistantChatService com o Claude (cadeia completa)', () => {
+  const claude = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const structured = (claims: object[]) => {
+    const text = JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons: [],
+    });
+    return claude(
+      [{ type: 'message', role: 'assistant', content: text }],
+      text,
+    );
+  };
+  const noSummary = (ref: string, value: number, kind = 'count') => ({
+    ref,
+    path: '/summary',
+    value,
+    display: String(value),
+    kind,
+    unit: kind === 'duration' ? 'min' : null,
+  });
+
+  it('responde a saudacao direto, em uma rodada e sem ferramentas', async () => {
+    const saudacao =
+      'Olá! Posso analisar o salão, a cozinha, o cardápio, as vendas e o estoque.';
+    const h = makeService({
+      providerEnabled: true,
+      responses: [
+        structured([{ text: saudacao, refs: [], figures: [], entities: [] }]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('Olá'))) as {
+      answer: string;
+      source: string;
+      toolsUsed: string[];
+    };
+
+    expect(h.providerRun).toHaveBeenCalledTimes(1);
+    expect(reply.source).toBe('llm');
+    expect(reply.answer).toBe(saudacao);
+    expect(reply.toolsUsed).toEqual([]);
+  });
+
+  it('responde a situacao com os numeros do summary e as refs restauradas', async () => {
+    // Onze evidencias: a ultima recebe o alias `source:11`, que a troca
+    // antiga corrompia ao restaurar `source:1` primeiro.
+    const mesas = Array.from({ length: 10 }, (_, index) => ({
+      ref: `table:t${index + 1}`,
+      kind: 'table_waiting',
+      summary: `Mesa ${index + 1} chamando atendimento há 9 min`,
+    }));
+    const h = makeService({
+      providerEnabled: true,
+      situation: {
+        riskLevel: 'NORMAL',
+        evidence: [
+          {
+            ref: 'load:branch-1',
+            kind: 'kitchen_load',
+            summary:
+              'Risco NORMAL: 0 em preparo, 2 atrasados, 0 prazos estourados',
+          },
+          ...mesas,
+        ],
+      },
+      responses: [
+        claude([
+          {
+            type: 'tool_call',
+            callId: 'toolu_1',
+            name: 'get_current_situation',
+            arguments: {},
+          },
+        ]),
+        structured([
+          {
+            text: 'A cozinha tem 0 itens em preparo e 2 atrasados.',
+            refs: ['source:1'],
+            figures: [noSummary('source:1', 0), noSummary('source:1', 2)],
+            entities: [],
+          },
+          {
+            text: 'A Mesa 10 chama atendimento há 9 min.',
+            refs: ['source:11'],
+            figures: [
+              noSummary('source:11', 10, 'number'),
+              noSummary('source:11', 9, 'duration'),
+            ],
+            entities: [
+              { ref: 'source:11', path: '/summary', label: 'Mesa 10' },
+            ],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(
+      askInput('como está meu restaurante?'),
+    )) as {
+      answer: string;
+      source: string;
+      sources: Array<{ ref: string }>;
+      claims: unknown[];
+    };
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    expect(toolResult).toBeDefined();
+    expect(JSON.stringify(toolResult)).toContain('source:11');
+    expect(JSON.stringify(toolResult)).not.toContain('table:t10');
+
+    expect(reply.source).toBe('llm');
+    expect(reply.claims).toHaveLength(2);
+    expect(reply.answer).toContain(
+      'A cozinha tem 0 itens em preparo e 2 atrasados.',
+    );
+    expect(reply.answer).toContain('A Mesa 10 chama atendimento há 9 min.');
+    // A citacao vira fonte clicavel; o texto do gestor fica sem ref crua.
+    expect(reply.answer).not.toContain('table:t10');
+    expect(reply.answer).not.toContain('Não há evidência suficiente');
+    expect(reply.sources.map((entry) => entry.ref).sort()).toEqual([
+      'load:branch-1',
+      'table:t10',
+    ]);
+  });
+});
+
+describe('AssistantChatService: dinheiro com fato e sugestao', () => {
+  const overview = {
+    period: { from: '', to: '' },
+    sales: {
+      grossSalesCents: 100_000,
+      netSalesCents: 100_000,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      billsClosed: 20,
+      itemsSold: 60,
+      averageTicketCents: 5_000,
+    },
+    payments: {
+      cashCents: 100_000,
+      creditMachineCents: 0,
+      debitMachineCents: 0,
+      pixExternalCents: 0,
+      pixOnlineCents: 0,
+      cardOnlineCents: 0,
+      cardTerminalCreditCents: 0,
+      cardTerminalDebitCents: 0,
+      voucherCents: 0,
+      courtesyCents: 0,
+      channelPrepaidCents: 0,
+      pendingCents: 0,
+      totalCents: 100_000,
+    },
+    operations: {
+      sessionsCount: 10,
+      averageSessionMinutes: 50,
+      ticketsDelivered: 30,
+      tablesServed: 8,
+      reservationsCount: 0,
+      noShowCount: 0,
+    },
+    inventory: {
+      cmvCents: 32_000,
+      cmvPercent: 32,
+      marginCents: 68_000,
+      wasteCostCents: 0,
+      purchasesCents: 0,
+      lowStockCount: 0,
+    },
+    indicators: {
+      paymentCoveragePercent: 100,
+      grossMarginPercent: 68,
+      reversedPaymentsCents: 0,
+      reversedPaymentsCount: 0,
+    },
+  };
+
+  it('o faturamento citado passa pelos dois guards e a sugestao sai rotulada', async () => {
+    const finance = (
+      path: string,
+      value: number,
+      display: string,
+      kind: string,
+    ) => ({
+      ref: 'source:1',
+      path,
+      value,
+      display,
+      kind,
+      unit: kind === 'percent' ? '%' : kind === 'currency_minor' ? 'BRL' : null,
+    });
+    const claimsText = JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'Hoje você faturou R$ 1.000,00, 100% acima do mesmo horário da semana passada.',
+          refs: ['source:1'],
+          figures: [
+            finance(
+              '/vendas/faturamentoLiquidoCents',
+              100_000,
+              'R$ 1.000,00',
+              'currency_minor',
+            ),
+            finance(
+              '/comparacao/faturamento/variacaoAbsPct',
+              100,
+              '100%',
+              'percent',
+            ),
+          ],
+          entities: [],
+          proposedFigures: [],
+        },
+        {
+          kind: 'suggestion',
+          text: 'Com o CMV em 32%, um combo executivo a R$ 39,90 aproveita o almoço.',
+          refs: ['source:1'],
+          figures: [finance('/custos/cmvPct', 32, '32%', 'percent')],
+          entities: [],
+          proposedFigures: ['R$ 39,90'],
+        },
+      ],
+      uncertaintyReasons: [],
+    });
+    const h = makeService({
+      providerEnabled: true,
+      reports: { overview: jest.fn().mockResolvedValue(overview) },
+      prisma: {
+        orderItem: { findMany: jest.fn().mockResolvedValue([]) },
+        bill: {
+          aggregate: jest.fn().mockResolvedValue({
+            _sum: { totalCents: 50_000 },
+            _count: { _all: 10 },
+          }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        cashRegister: { findFirst: jest.fn().mockResolvedValue(null) },
+      },
+      responses: [
+        {
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          responseId: 'msg-1',
+          requestId: 'req-1',
+          text: '',
+          items: [
+            {
+              type: 'tool_call',
+              callId: 'toolu_1',
+              name: 'get_finance',
+              arguments: { period: 'today' },
+            },
+          ],
+          toolCalls: [
+            {
+              type: 'tool_call',
+              callId: 'toolu_1',
+              name: 'get_finance',
+              arguments: { period: 'today' },
+            },
+          ],
+          usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+        },
+        {
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          responseId: 'msg-2',
+          requestId: 'req-2',
+          text: claimsText,
+          items: [{ type: 'message', role: 'assistant', content: claimsText }],
+          toolCalls: [],
+          usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+        },
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('quanto vendi hoje?'))) as {
+      answer: string;
+      source: string;
+      sources: Array<{ ref: string; label: string }>;
+      claims: Array<{ kind: string }>;
+    };
+
+    expect(reply.source).toBe('llm');
+    expect(reply.claims.map((claim) => claim.kind)).toEqual([
+      'fact',
+      'suggestion',
+    ]);
+    expect(reply.answer).toContain(
+      'Hoje você faturou R$ 1.000,00, 100% acima do mesmo horário da semana passada.',
+    );
+    expect(reply.answer).toContain(
+      'Sugestão: Com o CMV em 32%, um combo executivo a R$ 39,90 aproveita o almoço.',
+    );
+    expect(reply.answer).not.toContain('finance:');
+    expect(reply.sources).toEqual([
+      expect.objectContaining({ label: 'Financeiro: hoje até agora' }),
+    ]);
+  });
+});
+
+describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
+  const card = {
+    id: '0b5a6c1e-1111-4111-8111-111111111111',
+    actionKey: 'menu.create_dish',
+    status: 'PROPOSED',
+    titulo: 'Criar o prato "Risoto de cogumelos"',
+    linhas: ['Preço: R$ 49,90'],
+    avisos: [],
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    resultado: null,
+    link: null,
+  };
+  const prepareCall = {
+    type: 'tool_call' as const,
+    callId: 'toolu_1',
+    name: 'prepare_create_dish',
+    arguments: { name: 'Risoto de cogumelos', priceReais: 49.9 },
+  };
+  const narration = JSON.stringify({
+    claims: [
+      {
+        kind: 'fact',
+        text: 'Preparei o prato. Confira e confirme no cartão abaixo.',
+        refs: [],
+        figures: [],
+        entities: [],
+        proposedFigures: [],
+      },
+    ],
+    uncertaintyReasons: [],
+  });
+  const responses = (): AiProviderResponse[] => [
+    {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-1',
+      requestId: 'req-1',
+      text: '',
+      items: [prepareCall],
+      toolCalls: [prepareCall],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    },
+    {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-2',
+      requestId: 'req-2',
+      text: narration,
+      items: [{ type: 'message', role: 'assistant', content: narration }],
+      toolCalls: [],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    },
+  ];
+  const ownerInput = () => ({
+    ...askInput('cria um risoto de cogumelos a 49,90'),
+    permissions: ['report.view', 'product.manage', 'inventory.manage'],
+  });
+
+  it('com AI_MODE=confirm a resposta traz o cartao e nada e executado', async () => {
+    const chatActions = {
+      enabled: () => true,
+      prepare: jest.fn().mockResolvedValue({
+        ref: `action:${card.id}`,
+        status: 'pronto_para_confirmar',
+        titulo: card.titulo,
+        linhas: card.linhas,
+        avisos: [],
+      }),
+      cards: jest.fn().mockResolvedValue([card]),
+      confirm: jest.fn(),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      responses: responses(),
+      chatActions,
+    });
+
+    const reply = (await h.service.ask(ownerInput())) as {
+      answer: string;
+      actions?: unknown[];
+    };
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('prepare_create_dish');
+    expect(chatActions.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        subjectId: 'user-1',
+        conversationId: 'conversation-1',
+      }),
+      'prepare_create_dish',
+      prepareCall.arguments,
+    );
+    expect(chatActions.cards).toHaveBeenCalledWith('tenant-1', 'branch-1', [
+      card.id,
+    ]);
+    expect(reply.actions).toEqual([card]);
+    expect(reply.answer).toContain('confirme no cartão');
+    // O chat so prepara: a execucao e da rota de confirmacao.
+    expect(chatActions.confirm).not.toHaveBeenCalled();
+  });
+
+  it('sem o modo, as ferramentas de preparar nem sao oferecidas', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [textResponse()],
+    });
+
+    await h.service.ask(ownerInput());
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('get_finance');
+    expect(offered?.some((name) => name.startsWith('prepare_'))).toBe(false);
   });
 });

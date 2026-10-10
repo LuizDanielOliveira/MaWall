@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
 import { useAuthViewport } from "./use-auth-viewport";
+import { LoginMotion } from "./LoginMotion";
 import "../login.css";
 
 let mountedIdentityLayouts = 0;
@@ -10,22 +11,12 @@ let mountedIdentityLayouts = 0;
 const AuthScene = memo(function AuthScene() {
   const { t } = useTranslation();
   return (
-    <section className="login-visual" aria-label={t("auth.login.brandAria")}>
-      <div className="login-human-scene" aria-hidden="true">
-        <img
-          className="login-human-scene-image"
-          src="/assets/brand/login-v5-scene.webp"
-          srcSet="/assets/brand/login-v5-scene-480w.webp 480w, /assets/brand/login-v5-scene-768w.webp 768w, /assets/brand/login-v5-scene-1024w.webp 1024w, /assets/brand/login-v5-scene.webp 1280w"
-          sizes="(max-width: 820px) 100vw, (max-width: 1236px) calc(100vw - 420px), 66vw"
-          width={1280}
-          height={853}
-          alt=""
-          fetchPriority="high"
-          decoding="async"
-          draggable={false}
-        />
-        <span className="login-human-scene-grade" />
-      </div>
+    <section
+      className="login-visual"
+      data-auth-visual="brand-motion"
+      aria-label={t("auth.login.brandAria")}
+    >
+      <LoginMotion />
       <header className="login-brand">
         <RestaurantOsMark width={22} height={22} aria-hidden="true" />
         <strong>{t("auth.loginV5.brand")}</strong>

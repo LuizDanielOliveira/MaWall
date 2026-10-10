@@ -29,11 +29,23 @@ export type ChatClaimEntity = Readonly<{
   label: string;
 }>;
 
+/**
+ * `fact` afirma o que os dados mostram. `suggestion` e a opiniao de gestor da
+ * Sinapse (preco novo, prato novo, combo, escala): pode trazer numeros que
+ * NAO estao nos dados, desde que declarados em `proposedFigures`, e o servidor
+ * a rotula como "Sugestão:" para nunca parecer fato apurado.
+ */
+export type ChatClaimKind = 'fact' | 'suggestion';
+
+export const CHAT_SUGGESTION_PREFIX = 'Sugestão: ';
+
 export type StructuredChatClaim = Readonly<{
+  kind: ChatClaimKind;
   text: string;
   refs: readonly string[];
   figures: readonly ChatClaimFigure[];
   entities: readonly ChatClaimEntity[];
+  proposedFigures: readonly string[];
 }>;
 
 type StructuredChatAnswer = Readonly<{
@@ -41,18 +53,38 @@ type StructuredChatAnswer = Readonly<{
   uncertaintyReasons: readonly ChatUncertaintyReasonCode[];
 }>;
 
+// As descricoes dizem ao modelo as MESMAS regras que `displayMatchesFigure`
+// e `validateClaim` aplicam. Sem elas o modelo inventava `unit: "unidades"`
+// numa contagem ou `unit: null` num percentual, e claims verdadeiras eram
+// recusadas — medido no teste ao vivo de 09/10/2026 (8 de 8 recusadas).
 const figureSchema = {
   type: 'object',
   properties: {
-    ref: { type: 'string' },
-    path: { type: 'string' },
-    value: { type: 'number' },
-    display: { type: 'string' },
+    ref: { type: 'string', description: 'Ref do objeto que contem o valor.' },
+    path: {
+      type: 'string',
+      description:
+        'JSON Pointer do valor dentro desse objeto, ex.: /quantity. Se o numero so existe dentro de um texto (ex.: /summary "0 em preparo"), aponte para esse texto.',
+    },
+    value: {
+      type: 'number',
+      description:
+        'O valor exato do dado; currency_minor e em centavos, como no dado.',
+    },
+    display: {
+      type: 'string',
+      description:
+        'O trecho exato do texto: count/number so o numero ("180"); percent com % ("76%"); currency_minor com simbolo ("R$ 16.020,00").',
+    },
     kind: {
       type: 'string',
       enum: ['count', 'number', 'currency_minor', 'percent', 'duration'],
     },
-    unit: { type: ['string', 'null'] },
+    unit: {
+      type: ['string', 'null'],
+      description:
+        'count e number: null (a unidade, como kg, fica no texto fora do display); percent: "%"; currency_minor: "BRL"; duration: a unidade.',
+    },
   },
   required: ['ref', 'path', 'value', 'display', 'kind', 'unit'],
   additionalProperties: false,
@@ -71,8 +103,19 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
         items: {
           type: 'object',
           properties: {
+            kind: {
+              type: 'string',
+              enum: ['fact', 'suggestion'],
+              description:
+                'fact: o que os dados mostram. suggestion: sua recomendacao de gestor (preco, prato, combo, acao); o servidor rotula como Sugestao.',
+            },
             text: { type: 'string' },
-            refs: { type: 'array', items: { type: 'string' } },
+            refs: {
+              type: 'array',
+              items: { type: 'string' },
+              description:
+                'Refs que sustentam o texto. Vazio (com figures e entities vazios) so para frase de conversa sem numero e sem nome vindo dos dados.',
+            },
             figures: { type: 'array', items: figureSchema },
             entities: {
               type: 'array',
@@ -81,14 +124,31 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
                 properties: {
                   ref: { type: 'string' },
                   path: { type: 'string' },
-                  label: { type: 'string' },
+                  label: {
+                    type: 'string',
+                    description:
+                      'O nome exatamente como no dado; pode ser um trecho de um texto (ex.: "Mesa 12" dentro de /summary).',
+                  },
                 },
                 required: ['ref', 'path', 'label'],
                 additionalProperties: false,
               },
             },
+            proposedFigures: {
+              type: 'array',
+              items: { type: 'string' },
+              description:
+                'So em suggestion: o display literal de cada numero que voce PROPOE e que nao vem dos dados (ex.: "R$ 42,90", "15%"). Em fact, sempre vazio.',
+            },
           },
-          required: ['text', 'refs', 'figures', 'entities'],
+          required: [
+            'kind',
+            'text',
+            'refs',
+            'figures',
+            'entities',
+            'proposedFigures',
+          ],
           additionalProperties: false,
         },
       },
@@ -119,7 +179,7 @@ const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
 };
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -140,11 +200,21 @@ export function validateStructuredChatAnswer(
       refused += 1;
       continue;
     }
-    supported.push(claim);
+    supported.push(
+      claim.kind === 'suggestion'
+        ? { ...claim, text: withoutSuggestionLabel(claim.text) }
+        : claim,
+    );
   }
 
   const uncertainty = renderUncertainty(parsed.uncertaintyReasons);
   const lines = supported.map((claim) => {
+    // A sugestao sai sem citacao no texto: o rotulo a separa do fato, e os
+    // numeros propostos nao estao na evidencia para o truth guard conferir.
+    // As refs dela continuam aparecendo como fontes.
+    if (claim.kind === 'suggestion') {
+      return `${CHAT_SUGGESTION_PREFIX}${claim.text.trim()}`;
+    }
     const citations = claim.refs.map((ref) => `(${ref})`).join(' ');
     return `${claim.text.trim()} ${citations}`.trim();
   });
@@ -165,6 +235,24 @@ function validateClaim(
   evidenceByRef: ReadonlyMap<string, unknown>,
 ): boolean {
   if (INLINE_REF_PATTERN.test(claim.text)) return false;
+  if (claim.kind !== 'suggestion' && claim.proposedFigures.length > 0) {
+    return false;
+  }
+  const proposed = unique(claim.proposedFigures.map(normalizeDisplay));
+  const textTokens = unique(extractFigureTokens(claim.text));
+  if (
+    proposed.length !== claim.proposedFigures.length ||
+    proposed.some((display) => !textTokens.includes(display))
+  ) {
+    return false;
+  }
+  if (
+    claim.refs.length === 0 &&
+    claim.figures.length === 0 &&
+    claim.entities.length === 0
+  ) {
+    return isGroundingFreeProse(claim.text, evidenceByRef, proposed);
+  }
   const refs = unique(claim.refs);
   if (
     refs.length !== claim.refs.length ||
@@ -181,12 +269,17 @@ function validateClaim(
   ]).sort();
   if (!sameStrings([...refs].sort(), boundRefs)) return false;
 
-  const textFigures = unique(extractFigureTokens(claim.text)).sort();
+  // Todo numero do texto e um dado declarado OU uma proposta declarada; os
+  // dois conjuntos nao se misturam.
+  const textFigures = textTokens
+    .filter((display) => !proposed.includes(display))
+    .sort();
   const declaredDisplays = unique(
     claim.figures.map((figure) => normalizeDisplay(figure.display)),
   ).sort();
   if (
     declaredDisplays.length !== claim.figures.length ||
+    declaredDisplays.some((display) => proposed.includes(display)) ||
     !sameStrings(textFigures, declaredDisplays)
   ) {
     return false;
@@ -198,12 +291,7 @@ function validateClaim(
       evidenceByRef.get(figure.ref),
       figure.path,
     );
-    if (
-      typeof resolved !== 'number' ||
-      !Number.isFinite(resolved) ||
-      !Object.is(resolved, figure.value) ||
-      !displayMatchesFigure(figure)
-    ) {
+    if (!figureIsGrounded(resolved, figure) || !displayMatchesFigure(figure)) {
       return false;
     }
   }
@@ -220,26 +308,90 @@ function validateClaim(
       evidenceByRef.get(entity.ref),
       entity.path,
     );
-    if (typeof resolved !== 'string' || resolved !== entity.label) return false;
+    if (!entityIsGrounded(resolved, entity)) return false;
     const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
     if (declaredEntities.has(identity)) return false;
     declaredEntities.add(identity);
   }
 
   // If provider prose repeats a string scalar from the cited payload, that
-  // entity also needs an exact path declaration. This catches undeclared
-  // product/customer names while ignoring ids, refs and tiny glue strings.
+  // name also needs a declared entity. This catches undeclared product or
+  // customer names while ignoring ids, refs and tiny glue strings. One
+  // declaration grounds the name: "Caixa" is a screen, a report tab and a
+  // settings panel at once, and asking for every path refused true sentences.
   for (const ref of refs) {
+    const mentioned = new Set<string>();
     for (const scalar of stringScalars(evidenceByRef.get(ref))) {
       if (!isEntityCandidate(scalar.path, scalar.value)) continue;
-      if (!containsExactText(claim.text, scalar.value)) continue;
+      if (containsExactText(claim.text, scalar.value)) {
+        mentioned.add(scalar.value);
+      }
+    }
+    for (const value of mentioned) {
       if (
         !claim.entities.some(
           (entity) =>
             entity.ref === ref &&
-            entity.path === scalar.path &&
-            entity.label === scalar.value,
+            entity.label.toLocaleLowerCase('pt-BR') ===
+              value.toLocaleLowerCase('pt-BR'),
         )
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Boa parte da evidencia operacional chega em texto corrido ("Risco NORMAL:
+ * 0 em preparo, 2 atrasados"), sem campo numerico proprio. Exigir sempre um
+ * numero isolado tornava impossivel citar a situacao do salao: toda claim
+ * sobre ela era recusada. O numero pode apontar para o texto, desde que
+ * apareca LA como figura, exatamente com o display declarado.
+ */
+function figureIsGrounded(resolved: unknown, figure: ChatClaimFigure): boolean {
+  if (typeof resolved === 'number') {
+    return Number.isFinite(resolved) && Object.is(resolved, figure.value);
+  }
+  return (
+    typeof resolved === 'string' &&
+    extractFigureTokens(resolved).includes(normalizeDisplay(figure.display))
+  );
+}
+
+/** O nome e o valor inteiro do campo, ou um trecho dele com cara de nome. */
+function entityIsGrounded(resolved: unknown, entity: ChatClaimEntity): boolean {
+  if (typeof resolved !== 'string') return false;
+  if (resolved === entity.label) return true;
+  return (
+    isEntityCandidate(entity.path, entity.label) &&
+    containsExactText(resolved, entity.label)
+  );
+}
+
+/**
+ * Frase de conversa (saudacao, oferta de ajuda, sugestao geral) nao tem o que
+ * citar. Ela passa sem refs so se nao carregar NADA que pareca fato dos
+ * dados: nenhum numero e nenhum nome que exista na evidencia consultada.
+ * Fato sem lastro continua exigindo ref, figure ou entity.
+ */
+function isGroundingFreeProse(
+  text: string,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+  proposed: readonly string[],
+): boolean {
+  if (
+    !text.trim() ||
+    extractFigureTokens(text).some((display) => !proposed.includes(display))
+  ) {
+    return false;
+  }
+  for (const payload of evidenceByRef.values()) {
+    for (const scalar of stringScalars(payload)) {
+      if (
+        isEntityCandidate(scalar.path, scalar.value) &&
+        containsExactText(text, scalar.value)
       ) {
         return false;
       }
@@ -362,12 +514,20 @@ function stringScalars(
   );
 }
 
+/**
+ * Campos que o servidor escreve para explicar o dado ("subiu", "hoje até
+ * agora"), e nao nomes vindos do restaurante. Exigir entity para "subiu"
+ * recusava "o faturamento subiu 12%".
+ */
+const SERVER_WORDING_PATH = /(?:^|\/)(?:direcao|descricao|metodo|observacao)$/;
+
 function isEntityCandidate(path: string, value: string): boolean {
   const normalized = value.trim();
   return (
     normalized.length >= 3 &&
     /\p{L}/u.test(normalized) &&
     !/(?:^|\/)ref$/i.test(path) &&
+    !SERVER_WORDING_PATH.test(path) &&
     !/(?:^|\/)(?:id|tenantId|branchId|productId|orderId)$/i.test(path) &&
     !INLINE_REF_PATTERN.test(normalized)
   );
@@ -428,7 +588,15 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
 function parseClaim(value: unknown): StructuredChatClaim | null {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['text', 'refs', 'figures', 'entities']) ||
+    !hasExactKeys(value, [
+      'kind',
+      'text',
+      'refs',
+      'figures',
+      'entities',
+      'proposedFigures',
+    ]) ||
+    (value.kind !== 'fact' && value.kind !== 'suggestion') ||
     typeof value.text !== 'string' ||
     !value.text.trim() ||
     value.text.length > 4_000 ||
@@ -437,7 +605,10 @@ function parseClaim(value: unknown): StructuredChatClaim | null {
     !Array.isArray(value.figures) ||
     value.figures.length > 20 ||
     !Array.isArray(value.entities) ||
-    value.entities.length > 20
+    value.entities.length > 20 ||
+    !arrayOfStrings(value.proposedFigures) ||
+    value.proposedFigures.length > 10 ||
+    value.proposedFigures.some((display) => !display.trim())
   ) {
     return null;
   }
@@ -447,10 +618,12 @@ function parseClaim(value: unknown): StructuredChatClaim | null {
     return null;
   }
   return {
+    kind: value.kind,
     text: value.text,
     refs: value.refs,
     figures: figures as ChatClaimFigure[],
     entities: entities as ChatClaimEntity[],
+    proposedFigures: value.proposedFigures,
   };
 }
 
@@ -487,6 +660,10 @@ function parseEntity(value: unknown): ChatClaimEntity | null {
     return null;
   }
   return value as unknown as ChatClaimEntity;
+}
+
+function withoutSuggestionLabel(text: string): string {
+  return text.replace(/^\s*sugest[aã]o\s*[:\-–—]\s*/iu, '').trim() || text;
 }
 
 function renderUncertainty(reasons: readonly ChatUncertaintyReasonCode[]) {

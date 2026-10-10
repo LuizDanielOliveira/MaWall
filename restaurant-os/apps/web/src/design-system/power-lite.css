@@ -51,12 +51,6 @@
    `production-ticket-late-pulse`, `floor-ready-pulse` e `risk-pulse`) apontam
    para ca: o comentario longo saiu do substrato legado, que so encolhe. */
 
-/* 1b. Tela de entrada: a cena ja nasce na pose de repouso (login.css). O
-   assentamento de 2,4 s e de uma vez so, mas move a imagem cheia com filtro,
-   veu com mix-blend-mode e selo com backdrop-filter — no Mac Intel nem isso. */
-html[data-ros-power="lite"] .login-human-scene-image {
-  animation: none !important;
-}
 
 /* 2. Desfoque fora das superficies grandes ou sobre conteudo vivo. */
 html[data-ros-power="lite"] .ros-operations-shell .app-topbar {

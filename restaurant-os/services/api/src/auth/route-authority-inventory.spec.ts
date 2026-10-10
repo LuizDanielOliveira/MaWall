@@ -695,6 +695,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /assistant/autopilot | table.manage | ReleaseCapabilityGuard',
   'POST /assistant/autopilot/emergency-stop | table.manage | ReleaseCapabilityGuard',
   'POST /assistant/chat | report.view | ReleaseCapabilityGuard',
+  // AI_MODE=confirm (10/10/2026): a rota so exige o acesso ao chat; a
+  // permissao DA ACAO (product.manage, inventory.manage, settings.manage) e
+  // conferida pelo servico, com as permissoes frescas de quem clicou.
+  'POST /assistant/chat/actions/:id/cancel | report.view | ReleaseCapabilityGuard',
+  'POST /assistant/chat/actions/:id/confirm | report.view | ReleaseCapabilityGuard',
   'POST /assistant/chat/conversations/:id/share | report.view | ReleaseCapabilityGuard',
   'POST /assistant/feedback | report.view | ReleaseCapabilityGuard',
   'POST /assistant/recommendations/:id/apply | report.view | ReleaseCapabilityGuard',

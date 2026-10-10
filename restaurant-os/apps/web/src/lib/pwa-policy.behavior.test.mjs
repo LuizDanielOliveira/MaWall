@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HEAVY_STUDIO_CHUNK, STUDIO_ENTRY } from '../../../../scripts/check-salon-studio-bundle.mjs';
-import { OFFLINE_SHELL_URL, offlineShellManifest, webWorkboxPolicy, withoutOptionalStudio } from '../../pwa-policy.mjs';
+import { LOGIN_MOTION_ASSET, OFFLINE_SHELL_URL, offlineShellManifest, webWorkboxPolicy, withoutLoginMotion, withoutOptionalStudio } from '../../pwa-policy.mjs';
 
 const [navigation, code, fonts] = webWorkboxPolicy.runtimeCaching;
 
@@ -59,7 +59,17 @@ test('the optional 3D salon never enters the precache, and nothing else leaves i
   const transformed = withoutOptionalStudio(entries);
   assert.deepEqual(transformed.manifest.map(entry => entry.url), kept);
   assert.equal(entries.length, kept.length + studio.length, 'do not mutate the build manifest');
-  assert.deepEqual(webWorkboxPolicy.manifestTransforms, [withoutOptionalStudio, offlineShellManifest]);
+  assert.deepEqual(webWorkboxPolicy.manifestTransforms, [withoutOptionalStudio, withoutLoginMotion, offlineShellManifest]);
+});
+
+test('the login live illustration worker is fetched on use, never precached', () => {
+  const kept = ['index.html', 'assets/index-c1.js', 'assets/LoginPage-c2.js', 'assets/login-motion-assets-c3.js', 'assets/auth-c4.css'];
+  const motion = ['assets/login-motion.worker-d1.js'];
+  for (const url of motion) assert.ok(LOGIN_MOTION_ASSET.test(url), url);
+  for (const url of kept) assert.ok(!LOGIN_MOTION_ASSET.test(url), url);
+  const entries = [...kept, ...motion].map(url => ({ url, revision: null, size: 100 }));
+  assert.deepEqual(withoutLoginMotion(entries).manifest.map(entry => entry.url), kept);
+  assert.equal(entries.length, kept.length + motion.length, 'do not mutate the build manifest');
 });
 
 test('only same-origin document navigation has an offline shell, never API or sockets', () => {

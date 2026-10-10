@@ -37,7 +37,7 @@ import { ObservationalAssociationService } from '../core-ai/learning/causal.serv
 import { EconomicsService } from '../core-ai/economics/economics.service';
 import { AutonomyService } from '../core-ai/autonomy/autonomy.service';
 
-@RequireReleaseCapability('AI_MODE', ['read-only', 'autonomous'])
+@RequireReleaseCapability('AI_MODE', ['read-only', 'confirm', 'autonomous'])
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @RequireTransactionalMutations('brain')
 @Controller('brain')

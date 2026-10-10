@@ -44,6 +44,8 @@ const authV5 = {
     },
     loginV5: {
       brand: "Restaurant OS",
+      pause: "Pausar animação",
+      play: "Reproduzir animação",
       recentTitle: "Olá de novo, {{name}}.",
       remember: "Manter conectado",
       switchAccount: "Trocar",

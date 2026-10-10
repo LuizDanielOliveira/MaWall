@@ -392,7 +392,11 @@ export const SECTION_ACCESS = Object.freeze({
   ai: section({
     id: "ai",
     allOf: ["report.view"],
-    capability: releaseCapability("AI_MODE", ["read-only", "autonomous"]),
+    capability: releaseCapability("AI_MODE", [
+      "read-only",
+      "confirm",
+      "autonomous",
+    ]),
     loader: () => import("../components/brain/BrainCenter"),
     queries: [
       query("brain", { allOf: ["report.view"] }),
