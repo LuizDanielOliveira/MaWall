@@ -1020,7 +1020,7 @@ export function DoneScreen({
           const ok = await copyText(charge.qrCodeText);
           if (ok) { setPixCopied(true); showToast("ok", t.track.payCopied); }
           else setCopyError("pix");
-        }}><Icon name="copy" />{pixCopied ? to.pix.copied : to.pix.copy}</button>
+        }}><Icon name="copy" />{pixCopied ? t.track.payCopied : to.pix.copy}</button>
       {copyError === "pix" ? <p className="shop-field__error" role="alert">{t.track.payCopyFailed}</p> : null}
     </div>
   ) : null;

@@ -20,10 +20,9 @@
 export const tp = {
   product: {
     loading: 'Carregando produto…', missing: 'Este produto não está no cardápio desta filial.',
-    back: 'Voltar ao cardápio', add: 'Adicionar', update: 'Atualizar', note: 'Alguma observação?',
+    back: 'Voltar ao cardápio', add: 'Adicionar', update: 'Atualizar',
     noteHint: 'Ex.: sem cebola, bem passado…', noteLength: (n: number) => `${n}/280 caracteres`,
-    required: 'Obrigatório', ready: 'Pronto', none: 'Sem adicional',
-    unavailable: 'Indisponível', noExtra: 'Sem acréscimo', choose: 'Complete as escolhas obrigatórias para adicionar.',
+    required: 'Obrigatório', ready: 'Pronto', noExtra: 'Sem acréscimo', choose: 'Complete as escolhas obrigatórias para adicionar.',
     minutes: (n: number) => `${n} min`, from: 'A partir de ', selected: (n: number, max: number) => max > 0 ? `${n}/${max}` : `${n} escolhidas`,
   },
   builder: {
@@ -37,9 +36,7 @@ export const tp = {
     title: 'Sua sacola', count: (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`,
     empty: 'Sua sacola está vazia', emptyHint: 'Escolha algo do cardápio para começar.',
     popular: (name: string) => `Que tal começar por ${name}?`, browse: 'Ver cardápio', more: 'Adicionar mais itens',
-    edit: 'Editar',
-    upsell: 'Peça também', upsellHint: 'Combina com seu pedido', addNamed: (name: string) => `Adicionar ${name}`,
-    subtotal: 'Subtotal', coupon: 'Cupom', total: 'Total', continue: 'Continuar',
+    upsell: 'Peça também', upsellHint: 'Combina com seu pedido', addNamed: (name: string) => `Adicionar ${name}`, coupon: 'Cupom',
     freeDelivery: (value: string) => `Faltam ${value} para atingir o valor da entrega grátis.`,
     freePending: 'Valor atingido. Confirme o endereço para verificar a entrega grátis.',
     freeConfirmed: 'Entrega grátis confirmada nesta cotação.',
@@ -50,10 +47,9 @@ export const tp = {
     closed: 'Esta filial não está recebendo pedidos agora.',
     address: 'Endereço de entrega', chooseAddress: 'Escolher endereço', newAddress: 'Novo endereço',
     addressConfirm: 'Escolha um endereço salvo para conferir e recalcular a entrega.',
-    postalCode: 'CEP',
   },
   coupon: {
-    add: 'Adicionar cupom', code: 'Código do cupom', apply: 'Aplicar', applying: 'Conferindo…', remove: 'Remover',
+    add: 'Adicionar cupom', code: 'Código do cupom', remove: 'Remover',
     applied: (code: string) => `${code} aplicado`, discount: (value: string) => `Desconto de ${value}`,
     count: (n: number) => `${n} ${n === 1 ? 'cupom disponível' : 'cupons disponíveis'} nesta filial`,
     list: 'Ver cupons desta filial', refused: 'Cupom não aplicado. Confira o código e tente de novo.',

@@ -10,6 +10,7 @@ import { Sheet } from '../components/Sheet';
 import type { CustomerSession } from '../api-customer';
 import type { CustomerAction } from '../state/customer-action';
 import { EntryHero, PasswordLogin } from './PasswordLogin';
+import { t } from '../strings';
 
 /*
  * A ENTRADA DA LOJA TEM DUAS PORTAS, e o SMS deixou de ser uma delas (decisao
@@ -50,7 +51,7 @@ function DeviceProfileEntry() {
     else finish();
   };
   return <main className="shop-entry" id="conteudo-principal">
-    {shell.store ? <EntryHero store={shell.store} heading={tu.login.title} titleRef={title} backLabel={tu.profile.back} onBack={shell.back} /> : null}
+    {shell.store ? <EntryHero store={shell.store} heading={tu.login.title} titleRef={title} backLabel={t.checkout.back} onBack={shell.back} /> : null}
     <form className="shop-entry__form" onSubmit={submit}>
       <h2>{tu.login.question}</h2><p>{tu.login.subtitle}</p>
       <label className="shop-entry__phone"><span>+55</span><span className="shop-sr">{tu.profile.phone}</span>
@@ -64,7 +65,7 @@ function DeviceProfileEntry() {
       <p>{tu.profile.memory}</p>
       <button type="submit" className="shop-entry__submit" disabled={shell.paymentOpen}>{tu.login.enter}</button>
       <button type="button" className="shop-entry__guest" onClick={() => shell.goTo({ step: 'menu' })}>{tu.login.guest}</button>
-      <button type="button" className="shop-entry__privacy" onClick={() => setPrivacy(true)}>{tu.login.privacy}</button>
+      <button type="button" className="shop-entry__privacy" onClick={() => setPrivacy(true)}>{t.checkout.privacyLink}</button>
     </form>
     {confirm ? <Sheet title={tu.login.changed} onClose={() => setConfirm(false)}><p>{tu.login.changedBody}</p><button type="button" className="shop-action" onClick={finish}>{tu.login.changedConfirm}</button></Sheet> : null}
     {privacy ? <Sheet title={tu.options.privacy} onClose={() => setPrivacy(false)}><p>{tu.profile.local}</p>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}

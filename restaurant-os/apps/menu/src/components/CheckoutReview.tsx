@@ -1,5 +1,6 @@
 import { tx } from "../strings-checkout";
 import type { CheckoutStep } from "./CheckoutSteps";
+import { t } from "../strings";
 
 /*
  * A REVISAO DAS ETAPAS: como receber e como pagar. A linha "Quando" saiu na
@@ -13,11 +14,11 @@ export function CheckoutReview({ receive, payment, disabled, onChange }: {
   return <section className="shop-co__block shop-checkout-review" aria-label={tx.checkout.reviewTitle}>
     <h2 className="shop-co__blocktitle">{tx.checkout.reviewTitle}</h2>
     {[{ label: tx.checkout.receive, value: receive, step: 0 },
-      { label: tx.checkout.payment, value: payment, step: 1 }].map(row =>
+      { label: t.checkout.stepPayment, value: payment, step: 1 }].map(row =>
       <div className="shop-checkout-review__row" key={row.label}>
         <div><span>{row.label}</span><strong>{row.value}</strong></div>
         <button type="button" disabled={disabled} onClick={() => onChange(row.step as CheckoutStep)}
-          aria-label={`${tx.checkout.alter} ${row.label.toLowerCase()}`}>{tx.checkout.alter}</button>
+          aria-label={`${t.checkout.alter} ${row.label.toLowerCase()}`}>{t.checkout.alter}</button>
       </div>)}
   </section>;
 }

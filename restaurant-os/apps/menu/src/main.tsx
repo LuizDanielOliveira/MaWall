@@ -78,8 +78,16 @@ armStorefrontTelemetry((sinal) => {
  * nao e escopada por loja, e a pagina de erro e o link errado sao onde o
  * cliente tem a pior experiencia. `armRum` nao faz nada quando a amostragem
  * esta em zero, que e o padrao.
+ *
+ * SEM TAXA NO BUILD, SEM O CODIGO DA MEDIDA (10/10/2026). O perfil de release
+ * grava `VITE_RUM_SAMPLE_RATE` vazio, e ai `armRum` sempre voltava na primeira
+ * linha — mas os observadores, o sorteio e o envio viajavam no JS de entrada
+ * assim mesmo, porque o minificador nao enxerga a taxa atraves da chamada.
+ * Com a leitura AQUI, o vazio vira `if ("")` no build e o minificador corta a
+ * chamada e tudo que so ela usava. Taxa preenchida: a chamada de antes, e
+ * `armRum` continua decidindo (zero, invalida, dev e teste nao medem).
  */
-armRum((amostra) => api.rum(amostra));
+if (import.meta.env.VITE_RUM_SAMPLE_RATE) armRum((amostra) => api.rum(amostra));
 
 const root = document.getElementById("root");
 if (root) {

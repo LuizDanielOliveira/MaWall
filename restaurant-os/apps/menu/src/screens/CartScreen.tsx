@@ -16,6 +16,7 @@ import { useCatalogFooter } from '../state/catalog-footer';
 import { loadDeviceSession } from '../state/device-session';
 import { tp } from '../strings-catalog';
 import { ta } from '../strings-app';
+import { t } from '../strings';
 
 export type CartScreenProps = {
   onStepQuantity: (index: number, delta: 1 | -1) => boolean;
@@ -84,11 +85,11 @@ export function CartScreen({ onStepQuantity, addressSheetOpen = false, onOpenAdd
       {!tableSelected && store.capabilities?.coupon && expiredCoupon && !shell.couponCode ? <CouponExpiredNotice code={expiredCoupon} disabled={disabled}
         onReapply={() => { const code = expiredCoupon; settleExpired(); void shell.applyCoupon(code); }} onDismiss={settleExpired} /> : null}
       {!tableSelected && store.capabilities?.coupon ? <CouponChip quote={shell.quote} initialCode={shell.couponCode} apply={shell.applyCoupon} format={format} disabled={disabled} needsAddress={shell.fulfillment === 'DELIVERY' && !shell.quote} publicCount={store.capabilities.couponsList ? publicCouponsCount : null} onList={couponsReady && store.capabilities.couponsList ? () => shell.goTo({ step: 'coupons' }) : undefined} selection={shell.couponSelection} checking={shell.couponChecking} onRemove={shell.removeCoupon} /> : null}
-      <section className="shop-cart__totals" aria-label={tp.cart.total}>
-        <div><span>{tp.cart.subtotal}</span><strong>{format(shell.totals.subtotalCents)}</strong></div>
+      <section className="shop-cart__totals" aria-label={t.cart.total}>
+        <div><span>{t.cart.subtotal}</span><strong>{format(shell.totals.subtotalCents)}</strong></div>
         {shell.totals.discountCents > 0 ? <div className="shop-cart__discount"><span>{tp.cart.coupon}</span><strong>− {format(shell.totals.discountCents)}</strong></div> : null}
         <div><span>{shell.feeLabel}</span><strong>{!tableSelected && shell.fulfillment === 'DELIVERY' && !shell.quote ? '—' : format(shell.totals.feeCents)}</strong></div>
-        <div className="shop-cart__total"><strong>{tp.cart.total}</strong><strong className="shop-price"><PriceTicker value={format(shell.totals.totalCents)} /></strong></div>
+        <div className="shop-cart__total"><strong>{t.cart.total}</strong><strong className="shop-price"><PriceTicker value={format(shell.totals.totalCents)} /></strong></div>
         {!tableSelected && shell.fulfillment === 'DELIVERY' && typeof threshold === 'number' && threshold > 0 ? <DeliveryProgressBar thresholdCents={threshold} subtotalCents={shell.cart.subtotalCents} confirmedFree={Boolean(shell.quote?.delivery.withinRange && (shell.quote.totals?.feeCents ?? shell.quote.delivery.feeCents) === 0)} format={format} /> : null}
         {!tableSelected && store.capabilities?.loyalty && store.loyalty && shell.account && shell.pointsPreview !== null ? <p className="shop-cart__points"><Icon name="spark" />{tp.cart.points(shell.pointsPreview, store.loyalty.name)}</p> : null}
         {!tableSelected && store.capabilities?.loyalty && store.capabilities.customerLogin && store.loyalty && !shell.account ? <p className="shop-product__rule">{tp.cart.loginPoints}</p> : null}
@@ -98,7 +99,7 @@ export function CartScreen({ onStepQuantity, addressSheetOpen = false, onOpenAdd
       </section>
     </>}
     </div>
-    {full ? <footer ref={footerRef} className="shop-cart__footer"><button type="button" className="shop-btn shop-btn--primary shop-order__cta" disabled={disabled || !available || !minimum.reached || maximum.blocked} onClick={() => void shell.enterCheckout()}><span>{tp.cart.continue}</span><strong className="shop-price"><PriceTicker value={format(shell.totals.totalCents)} /></strong></button></footer> : null}
-    {!tableSelected && addressSheetOpen && onCloseAddressSheet ? <Sheet title={tp.cart.chooseAddress} onClose={onCloseAddressSheet}><p className="shop-product__rule">{tp.cart.addressConfirm}</p><ul className="shop-cart__addresses">{shell.customer.addresses.map((address) => <li key={address.id}><button type="button" disabled={disabled} onClick={() => { onCloseAddressSheet(); shell.useSavedAddress(address); }}><Icon name="pin" /><span><strong>{address.label}</strong><small>{tp.cart.postalCode} {address.postalCode} · {address.number}</small></span><Icon name="chevron-right" /></button></li>)}</ul><button type="button" className="shop-btn" disabled={disabled} onClick={() => { onCloseAddressSheet(); newAddress(); }}><Icon name="plus" />{tp.cart.newAddress}</button></Sheet> : null}
+    {full ? <footer ref={footerRef} className="shop-cart__footer"><button type="button" className="shop-btn shop-btn--primary shop-order__cta" disabled={disabled || !available || !minimum.reached || maximum.blocked} onClick={() => void shell.enterCheckout()}><span>{t.cart.checkout}</span><strong className="shop-price"><PriceTicker value={format(shell.totals.totalCents)} /></strong></button></footer> : null}
+    {!tableSelected && addressSheetOpen && onCloseAddressSheet ? <Sheet title={tp.cart.chooseAddress} onClose={onCloseAddressSheet}><p className="shop-product__rule">{tp.cart.addressConfirm}</p><ul className="shop-cart__addresses">{shell.customer.addresses.map((address) => <li key={address.id}><button type="button" disabled={disabled} onClick={() => { onCloseAddressSheet(); shell.useSavedAddress(address); }}><Icon name="pin" /><span><strong>{address.label}</strong><small>{t.address.postalCodeLabel} {address.postalCode} · {address.number}</small></span><Icon name="chevron-right" /></button></li>)}</ul><button type="button" className="shop-btn" disabled={disabled} onClick={() => { onCloseAddressSheet(); newAddress(); }}><Icon name="plus" />{tp.cart.newAddress}</button></Sheet> : null}
   </main>;
 }

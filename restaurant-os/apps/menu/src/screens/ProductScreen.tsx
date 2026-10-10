@@ -15,6 +15,7 @@ import { productCoverImage } from '../state/product-media';
 import { useCatalogFooter } from '../state/catalog-footer';
 import { useShopShell } from '../state/shop-shell';
 import { tp } from '../strings-catalog';
+import { t } from '../strings';
 
 export type ProductScreenProps = {
   itemId?: string; initial?: ConfiguratorDraft; editingIndex?: number; onClose?: () => void;
@@ -63,8 +64,8 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
       {sheet ? <h2 className="shop-product__name">{item.name}</h2> : <h1 className="shop-product__name" data-step-title tabIndex={-1}>{item.name}</h1>}
       {item.description ? <p className="shop-product__description">{item.description}</p> : null}
       <div className="shop-product__price"><strong className="shop-price">{format(unitCents)}</strong>{typeof item.prepMinutes === 'number' ? <span><Icon name="clock" />{tp.product.minutes(item.prepMinutes)}</span> : null}</div>
-      <ProductModifierGroups item={item} states={states} selection={selection} onChange={setSelection} disabled={shell.paymentOpen} format={format} />
-      <label className="shop-product__note"><strong>{tp.product.note}</strong><textarea value={note} maxLength={280} placeholder={tp.product.noteHint} disabled={shell.paymentOpen} onChange={(event) => setNote(event.target.value)} /><span>{tp.product.noteLength(note.length)}</span></label>
+      <ProductModifierGroups states={states} selection={selection} onChange={setSelection} disabled={shell.paymentOpen} format={format} />
+      <label className="shop-product__note"><strong>{t.item.noteLabel}</strong><textarea value={note} maxLength={280} placeholder={tp.product.noteHint} disabled={shell.paymentOpen} onChange={(event) => setNote(event.target.value)} /><span>{tp.product.noteLength(note.length)}</span></label>
     </div>
   </>;
   if (sheet) return <div className="shop-product shop-product--sheet"><Sheet title={item.name} onClose={onClose} wide footer={footer}>{content}</Sheet></div>;
@@ -73,7 +74,7 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
 
 /** Native grouped inputs retain keyboard semantics in both the page and builder. */
 export function ProductModifierGroups({ states, selection, onChange, disabled, format }: {
-  item: MenuItem; states: GroupState[]; selection: Selection; onChange: (selection: Selection) => void; disabled: boolean; format: (value: number) => string;
+  states: GroupState[]; selection: Selection; onChange: (selection: Selection) => void; disabled: boolean; format: (value: number) => string;
 }) {
   const prefix = useId();
   return <>{states.map((state) => {
@@ -83,14 +84,14 @@ export function ProductModifierGroups({ states, selection, onChange, disabled, f
       <p id={`${prefix}-${state.group.id}-rule`} className="shop-product__rule">{state.group.rule}</p>
       {state.group.description ? <p className="shop-product__rule">{state.group.description}</p> : null}
       <div className="shop-mod__options">
-        {single && state.min === 0 ? <label className="shop-mod__option"><input type="radio" name={`${prefix}-${state.group.id}`} checked={state.chosen === 0} disabled={disabled} onChange={() => { const next = { ...selection }; for (const option of state.group.options) delete next[option.id]; onChange(next); }} /><span>{tp.product.none}</span></label> : null}
+        {single && state.min === 0 ? <label className="shop-mod__option"><input type="radio" name={`${prefix}-${state.group.id}`} checked={state.chosen === 0} disabled={disabled} onChange={() => { const next = { ...selection }; for (const option of state.group.options) delete next[option.id]; onChange(next); }} /><span>{t.item.noAdditional}</span></label> : null}
         {state.group.options.map((option) => {
           const selected = (selection[option.id] ?? 0) > 0;
           const unavailable = !option.available;
           const off = disabled || unavailable || (!single && state.full && !selected);
           return <label className={`shop-mod__option${selected ? ' is-selected' : ''}${off ? ' is-disabled' : ''}`} key={option.id}>
             <input type={single ? 'radio' : 'checkbox'} name={`${prefix}-${state.group.id}`} checked={selected} disabled={off} onChange={() => onChange(toggleOption(selection, state.group, option.id, single ? 'single' : 'multi'))} />
-            <span>{option.name}{unavailable ? <small>{tp.product.unavailable}</small> : null}</span>
+            <span>{option.name}{unavailable ? <small>{t.item.optionOut}</small> : null}</span>
             <strong>{option.priceCents ? `+ ${format(option.priceCents)}` : tp.product.noExtra}</strong>
           </label>;
         })}
