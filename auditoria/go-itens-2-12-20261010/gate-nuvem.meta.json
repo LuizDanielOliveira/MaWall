@@ -1,0 +1,575 @@
+{
+  "kind": "mawall.gate-local.cloud-run",
+  "aviso": "Execucao na sessao na nuvem; NAO e a atestacao formal do protocolo sem Actions (gate:attest exige Docker para Semgrep/TruffleHog). A atestacao e a etapa 'gate' do roteiro da sessao local.",
+  "comando": "pnpm gate:local -- --required --report-json=<arquivo>",
+  "toolchain": {
+    "node": "v22.23.3",
+    "pnpm": "11.26.0",
+    "postgres": "16.14",
+    "redis": "7.0.15",
+    "shellcheck": "apt"
+  },
+  "execucoes": [
+    {
+      "sha": "1bf111f2",
+      "resultado": "OK",
+      "inicio": "2026-10-10T04:09:40.251Z",
+      "fim": "2026-10-10T04:39:01.237Z",
+      "etapas": [
+        {
+          "nome": "autoteste do roteador e dos workflows",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "build dos pacotes compartilhados (uma vez, antes de todo consumidor)",
+          "status": "OK",
+          "segundos": 4.3
+        },
+        {
+          "nome": "contrato de deploy e workflows",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "capacidade de release declarada em todo servico que roda pre-deploy",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "specs compilam para JavaScript valido",
+          "status": "OK",
+          "segundos": 12.9
+        },
+        {
+          "nome": "credenciais de fixture (ratchet exato de 7 achados legados)",
+          "status": "OK",
+          "segundos": 1.3
+        },
+        {
+          "nome": "isolamento estrutural de tenant",
+          "status": "OK",
+          "segundos": 0.9
+        },
+        {
+          "nome": "escopo de tenant",
+          "status": "OK",
+          "segundos": 2
+        },
+        {
+          "nome": "specs de integracao registrados",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "catalogo de ajuda",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "lint de workflows (actionlint + shellcheck, sem pular)",
+          "status": "OK",
+          "segundos": 0.3
+        },
+        {
+          "nome": "toda trava de producao com blocker registrado",
+          "status": "OK",
+          "segundos": 0
+        },
+        {
+          "nome": "goldens de provedor de IA",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "compatibilidade MFA",
+          "status": "OK",
+          "segundos": 1.5
+        },
+        {
+          "nome": "linguagem cientifica honesta",
+          "status": "OK",
+          "segundos": 1.6
+        },
+        {
+          "nome": "avaliacao offline deterministica da IA",
+          "status": "OK",
+          "segundos": 1.2
+        },
+        {
+          "nome": "contrato operacional",
+          "status": "OK",
+          "segundos": 0.7
+        },
+        {
+          "nome": "contrato de observabilidade de producao",
+          "status": "OK",
+          "segundos": 0.7
+        },
+        {
+          "nome": "contratos de backup e restore",
+          "status": "OK",
+          "segundos": 2.5
+        },
+        {
+          "nome": "contrato do monitor sintetico",
+          "status": "OK",
+          "segundos": 0.9
+        },
+        {
+          "nome": "contrato do watchdog externo",
+          "status": "OK",
+          "segundos": 14
+        },
+        {
+          "nome": "contratos de recovery/release (baseline LF isolada so no Windows)",
+          "status": "OK",
+          "segundos": 19.8
+        },
+        {
+          "nome": "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
+          "status": "OK",
+          "segundos": 0.7
+        },
+        {
+          "nome": "contratos canonicos compartilhados",
+          "status": "OK",
+          "segundos": 2.5
+        },
+        {
+          "nome": "SDK publico",
+          "status": "OK",
+          "segundos": 1.7
+        },
+        {
+          "nome": "catalogo compartilhado",
+          "status": "OK",
+          "segundos": 2
+        },
+        {
+          "nome": "nucleo monetario",
+          "status": "OK",
+          "segundos": 1.7
+        },
+        {
+          "nome": "sincronizacao offline",
+          "status": "OK",
+          "segundos": 3.5
+        },
+        {
+          "nome": "app desktop (Electron com runtime simulado)",
+          "status": "OK",
+          "segundos": 1.8
+        },
+        {
+          "nome": "cliente Prisma gerado no clone limpo",
+          "status": "OK",
+          "segundos": 6.2
+        },
+        {
+          "nome": "build da API (typecheck do back)",
+          "status": "OK",
+          "segundos": 58.2
+        },
+        {
+          "nome": "unitarios da API",
+          "status": "OK",
+          "segundos": 181.1
+        },
+        {
+          "nome": "orcamento de lint da API",
+          "status": "OK",
+          "segundos": 218.1
+        },
+        {
+          "nome": "typecheck do front",
+          "status": "OK",
+          "segundos": 56.9
+        },
+        {
+          "nome": "orcamento de lint do front",
+          "status": "OK",
+          "segundos": 27.9
+        },
+        {
+          "nome": "build do front",
+          "status": "OK",
+          "segundos": 71.8
+        },
+        {
+          "nome": "contratos do front",
+          "status": "OK",
+          "segundos": 254.6
+        },
+        {
+          "nome": "salao 3D fora do caminho critico do bundle",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "motores 3D inicializam em processo isolado",
+          "status": "OK",
+          "segundos": 1.9
+        },
+        {
+          "nome": "salao 3D no navegador (WebGL real, console e troca de tema)",
+          "status": "OK",
+          "segundos": 36.7
+        },
+        {
+          "nome": "adocao de i18n",
+          "status": "OK",
+          "segundos": 0.2
+        },
+        {
+          "nome": "adocao de tokens",
+          "status": "OK",
+          "segundos": 0.2
+        },
+        {
+          "nome": "contrato de design",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "contrato de acessibilidade",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "seguranca do front",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "build da vitrine publica",
+          "status": "OK",
+          "segundos": 56.8
+        },
+        {
+          "nome": "contratos da vitrine publica",
+          "status": "OK",
+          "segundos": 77.4
+        },
+        {
+          "nome": "isolamento da vitrine publica",
+          "status": "OK",
+          "segundos": 0.8
+        },
+        {
+          "nome": "qualidade do console de plataforma",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "orcamento do bundle do painel",
+          "status": "OK",
+          "segundos": 1.4
+        },
+        {
+          "nome": "exposicao de segredo no front",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "integracao (Postgres real)",
+          "status": "OK",
+          "segundos": 611.6
+        },
+        {
+          "nome": "conta nova ponta a ponta (Postgres + Redis reais)",
+          "status": "OK",
+          "segundos": 19.6
+        }
+      ]
+    },
+    {
+      "sha": "94d2dfd3",
+      "resultado": "OK",
+      "inicio": "2026-10-10T05:02:26.586Z",
+      "fim": "2026-10-10T05:32:02.861Z",
+      "logSha256": "e6e092e703bc6d23267b951b900a08d6c76265610ac72aabd48cea12fa5d8d46",
+      "etapas": [
+        {
+          "nome": "autoteste do roteador e dos workflows",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "build dos pacotes compartilhados (uma vez, antes de todo consumidor)",
+          "status": "OK",
+          "segundos": 4.2
+        },
+        {
+          "nome": "contrato de deploy e workflows",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "capacidade de release declarada em todo servico que roda pre-deploy",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "specs compilam para JavaScript valido",
+          "status": "OK",
+          "segundos": 12.3
+        },
+        {
+          "nome": "credenciais de fixture (ratchet exato de 7 achados legados)",
+          "status": "OK",
+          "segundos": 1.1
+        },
+        {
+          "nome": "isolamento estrutural de tenant",
+          "status": "OK",
+          "segundos": 0.9
+        },
+        {
+          "nome": "escopo de tenant",
+          "status": "OK",
+          "segundos": 1.9
+        },
+        {
+          "nome": "specs de integracao registrados",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "catalogo de ajuda",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "lint de workflows (actionlint + shellcheck, sem pular)",
+          "status": "OK",
+          "segundos": 0.3
+        },
+        {
+          "nome": "toda trava de producao com blocker registrado",
+          "status": "OK",
+          "segundos": 0
+        },
+        {
+          "nome": "goldens de provedor de IA",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "compatibilidade MFA",
+          "status": "OK",
+          "segundos": 1.4
+        },
+        {
+          "nome": "linguagem cientifica honesta",
+          "status": "OK",
+          "segundos": 1.7
+        },
+        {
+          "nome": "avaliacao offline deterministica da IA",
+          "status": "OK",
+          "segundos": 1
+        },
+        {
+          "nome": "contrato operacional",
+          "status": "OK",
+          "segundos": 0.7
+        },
+        {
+          "nome": "contrato de observabilidade de producao",
+          "status": "OK",
+          "segundos": 0.8
+        },
+        {
+          "nome": "contratos de backup e restore",
+          "status": "OK",
+          "segundos": 2.4
+        },
+        {
+          "nome": "contrato do monitor sintetico",
+          "status": "OK",
+          "segundos": 0.9
+        },
+        {
+          "nome": "contrato do watchdog externo",
+          "status": "OK",
+          "segundos": 12.2
+        },
+        {
+          "nome": "contratos de recovery/release (baseline LF isolada so no Windows)",
+          "status": "OK",
+          "segundos": 18.2
+        },
+        {
+          "nome": "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
+          "status": "OK",
+          "segundos": 0.7
+        },
+        {
+          "nome": "contratos canonicos compartilhados",
+          "status": "OK",
+          "segundos": 2.2
+        },
+        {
+          "nome": "SDK publico",
+          "status": "OK",
+          "segundos": 1.6
+        },
+        {
+          "nome": "catalogo compartilhado",
+          "status": "OK",
+          "segundos": 1.8
+        },
+        {
+          "nome": "nucleo monetario",
+          "status": "OK",
+          "segundos": 1.6
+        },
+        {
+          "nome": "sincronizacao offline",
+          "status": "OK",
+          "segundos": 3.6
+        },
+        {
+          "nome": "app desktop (Electron com runtime simulado)",
+          "status": "OK",
+          "segundos": 1.7
+        },
+        {
+          "nome": "cliente Prisma gerado no clone limpo",
+          "status": "OK",
+          "segundos": 5.8
+        },
+        {
+          "nome": "build da API (typecheck do back)",
+          "status": "OK",
+          "segundos": 58
+        },
+        {
+          "nome": "unitarios da API",
+          "status": "OK",
+          "segundos": 188.2
+        },
+        {
+          "nome": "orcamento de lint da API",
+          "status": "OK",
+          "segundos": 230.7
+        },
+        {
+          "nome": "typecheck do front",
+          "status": "OK",
+          "segundos": 58.3
+        },
+        {
+          "nome": "orcamento de lint do front",
+          "status": "OK",
+          "segundos": 28.3
+        },
+        {
+          "nome": "build do front",
+          "status": "OK",
+          "segundos": 73.2
+        },
+        {
+          "nome": "contratos do front",
+          "status": "OK",
+          "segundos": 268.7
+        },
+        {
+          "nome": "salao 3D fora do caminho critico do bundle",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "motores 3D inicializam em processo isolado",
+          "status": "OK",
+          "segundos": 1.9
+        },
+        {
+          "nome": "salao 3D no navegador (WebGL real, console e troca de tema)",
+          "status": "OK",
+          "segundos": 34.5
+        },
+        {
+          "nome": "adocao de i18n",
+          "status": "OK",
+          "segundos": 0.2
+        },
+        {
+          "nome": "adocao de tokens",
+          "status": "OK",
+          "segundos": 0.2
+        },
+        {
+          "nome": "contrato de design",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "contrato de acessibilidade",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "seguranca do front",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "build da vitrine publica",
+          "status": "OK",
+          "segundos": 56.7
+        },
+        {
+          "nome": "contratos da vitrine publica",
+          "status": "OK",
+          "segundos": 76.3
+        },
+        {
+          "nome": "isolamento da vitrine publica",
+          "status": "OK",
+          "segundos": 0.8
+        },
+        {
+          "nome": "qualidade do console de plataforma",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "orcamento do bundle do painel",
+          "status": "OK",
+          "segundos": 1.4
+        },
+        {
+          "nome": "exposicao de segredo no front",
+          "status": "OK",
+          "segundos": 0.1
+        },
+        {
+          "nome": "integracao (Postgres real)",
+          "status": "OK",
+          "segundos": 598.3
+        },
+        {
+          "nome": "conta nova ponta a ponta (Postgres + Redis reais)",
+          "status": "OK",
+          "segundos": 20
+        }
+      ]
+    }
+  ],
+  "anterior": {
+    "sha": "154f8486",
+    "resultado": "FALHA",
+    "falhas": [
+      "credenciais de fixture",
+      "lint de workflows (shellcheck ausente no container)",
+      "goldens de provedor",
+      "contrato do watchdog externo",
+      "unitarios da API (trava do trilho de pagamento e golden)",
+      "orcamento de lint do front",
+      "contratos da vitrine publica (JS do cardapio)"
+    ],
+    "todas_corrigidas_em": "1bf111f2"
+  }
+}

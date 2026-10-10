@@ -120,7 +120,41 @@ não tem segredo.
 
 ## 4. Resultado das verificações na nuvem
 
-_(preenchido ao final desta sessão; ver a última seção da PR #422)_
+- **Gate `pnpm gate:local -- --required`: 53/53 verde em `94d2dfd3`** (29,6 min,
+  Node 22.23.3, Postgres 16 e Redis 7 reais, shellcheck instalado). Registro:
+  `auditoria/go-itens-2-12-20261010/gate-nuvem.meta.json`, com o sha256 do log.
+  - Também deu 53/53 em `1bf111f2`, antes da limpeza de testes.
+  - Em `154f8486` o gate pegou 7 falhas reais da integração das frentes, todas
+    corrigidas sem afrouxar nada:
+    - senha em fixture;
+    - golden não versionado;
+    - o watchdog externo recusaria o manifesto v2, o que daria um alarme falso
+      de backup corrompido;
+    - a trava do pagamento, repinada com a aprovação do dono;
+    - lint do painel;
+    - JS do cardápio;
+    - e o shellcheck, que faltava no container.
+- **Isto NÃO é a atestação formal.** O `gate:attest` também roda Semgrep e
+  TruffleHog em Docker, que a nuvem não tem. A atestação é a etapa `gate` da
+  fase A.
+- **Matriz de navegador no container Linux** (o gate avisa que layout exige):
+  etapa `navegador` da fase A. As frentes rodaram com Chromium local os casos
+  de login, Entregas, Mesas, Salão e os estados de mensagem do cardápio.
+- **Item 12 em números** (`auditoria/testes-valor-2026-10-10/execucao.md`):
+  - 6 contratos de texto removidos e 7 críticos convertidos em teste de
+    comportamento. Nos 31 mutantes medidos, os testes novos matam 31 e os
+    contratos antigos matavam 19.
+  - Duplicatas de contraste e de chaves de tradução unificadas.
+  - 5 testes órfãos ligados ao gate.
+  - 8 buracos de cobertura de dinheiro fechados (estorno acima do pago,
+    subtotal sem quantidade, conta paga exatamente, parte já quitada e outros).
+  - **Dois bugs reais achados e corrigidos:** o estorno manual de maquininha
+    não pedia o NSU que o servidor exige; e 52 chaves de tradução apareciam
+    cruas, entre elas o painel inteiro da conciliação D+1.
+  - **Ficou:** cerca de 54 contratos críticos ainda textuais
+    (`operational-rbac`, `waiter-amount-authority`, `mfa-panel`,
+    `order-alarm`…), a converter com o mesmo método. Isso é melhoria, não
+    risco: eles continuam protegendo o que protegem.
 
 ## 5. Fora deste trabalho (continua com o dono ou outra sessão)
 
