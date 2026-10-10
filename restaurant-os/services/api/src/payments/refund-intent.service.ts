@@ -88,6 +88,56 @@ export const REFUND_DEAD_LETTER_CLOSE_REASONS = ['SEM_CAPTURA'] as const;
 export type RefundDeadLetterCloseReason =
   (typeof REFUND_DEAD_LETTER_CLOSE_REASONS)[number];
 
+/**
+ * OS DOIS DESFECHOS QUE A DISPOSICAO DOS ESTORNOS MORTOS PODE GRAVAR — e so
+ * eles, porque sao os unicos que nao pedem dinheiro novo ao provedor.
+ * `NOT_REFUNDED` e `UNKNOWN` existem na classificacao e nao existem aqui: sao
+ * decisao de um humano, e o caminho dele continua sendo o redrive/caixa.
+ */
+export const REFUND_DEAD_LETTER_PROVIDER_RECONCILIATIONS = [
+  'NEVER_CHARGED',
+  'ALREADY_REFUNDED_AT_PSP',
+] as const;
+export type RefundDeadLetterProviderReconciliation =
+  (typeof REFUND_DEAD_LETTER_PROVIDER_RECONCILIATIONS)[number];
+
+/** A prova lida com GET que sustenta a conciliacao; o digest e dela. */
+export type RefundDeadLetterProviderEvidence = {
+  classification: RefundDeadLetterProviderReconciliation;
+  evidenceKind: 'PAYMENT_GET' | 'REFERENCE_SEARCH';
+  /** Pagamento observado; null so quando a busca exata voltou vazia. */
+  providerChargeId: string | null;
+  /** Comprovante da devolucao; null em NEVER_CHARGED. */
+  providerRefundId: string | null;
+  providerStatus: string;
+  refundedCents: number;
+  observedAt: Date;
+};
+
+/** Quem assina a trilha da conciliacao; o operador vai em metadata. */
+export const REFUND_DISPOSITION_ACTOR = 'refund-dead-letter-disposition';
+
+/**
+ * POR QUE O PSP NAO PODE SER LIDO — os unicos motivos que abrem a porta da
+ * declaracao do dono. Os dois falam da CONTA que recebeu: sem a credencial
+ * dela, ou com o vinculo trocado, nenhuma leitura do provedor responde sobre
+ * esta cobranca. Erro de rede, busca incompleta ou estado ambiguo nao estao
+ * aqui: neles o PSP responde, so que ainda nao de forma conclusiva.
+ */
+export const OWNER_ATTESTATION_PROVIDER_BLOCKS = [
+  'ORIGINAL_CREDENTIAL_UNAVAILABLE',
+  'ORIGINAL_RECEIVER_OR_ENVIRONMENT_UNAVAILABLE',
+] as const;
+export type OwnerAttestationProviderBlock =
+  (typeof OWNER_ATTESTATION_PROVIDER_BLOCKS)[number];
+
+/** A declaracao do dono, identificada pelo hash do arquivo que ele assinou. */
+export type RefundDeadLetterOwnerAttestation = {
+  statementSha256: string;
+  statementBytes: number;
+  providerReadBlockedBy: OwnerAttestationProviderBlock;
+};
+
 const MAX_ATTEMPTS = 8;
 const CLAIM_STALE_MS = 5 * 60_000;
 const MAX_BATCH = 50;
@@ -660,6 +710,458 @@ export class RefundIntentService {
     });
   }
 
+  /**
+   * CONCILIAR UM ESTORNO MORTO COM A PROVA DO PROVEDOR — sem mover dinheiro.
+   *
+   * E o par de `closeDeadLetter` para quem LEU o PSP: a disposicao dos
+   * estornos mortos (`refund-dead-letter-disposition.ts`) consulta o provedor
+   * so com GET, classifica, e so os dois desfechos que nao pedem dinheiro novo
+   * chegam aqui:
+   *
+   *   - `NEVER_CHARGED`: o provedor diz que nada foi capturado. Mesmo desfecho
+   *     de `closeDeadLetter` (`NOT_CAPTURED`, zero devolvido) e a MESMA trava
+   *     local (`assertUncapturedChargeWithin`): a prova externa nao passa por
+   *     cima de evidencia de pagamento no nosso banco;
+   *   - `ALREADY_REFUNDED_AT_PSP`: o provedor ja devolveu o valor inteiro. O
+   *     desfecho e `REFUNDED` com o comprovante lido e, se a cobranca e de uma
+   *     conta, a compensacao no razao pela MESMA chave do worker
+   *     (`refund-intent:{id}`), entao repetir e replay e nunca um segundo
+   *     lancamento. Razao com estorno de outra origem nao e decidido aqui.
+   *
+   * O QUE ESTE METODO NUNCA FAZ: chamar o provedor. A prova chega pronta e o
+   * digest gravado e o dela; quem chama e responsavel por ter lido com GET.
+   * NOT_REFUNDED e UNKNOWN nao tem porta aqui — sao decisao de um humano.
+   */
+  async reconcileDeadLetterFromProvider(input: {
+    tenantId: string;
+    branchId: string;
+    refundIntentId: string;
+    operator: string;
+    reason: string;
+    evidence: RefundDeadLetterProviderEvidence;
+  }) {
+    const { evidence } = input;
+    if (
+      !REFUND_DEAD_LETTER_PROVIDER_RECONCILIATIONS.includes(
+        evidence.classification,
+      )
+    ) {
+      throw new ForbiddenException(
+        'Somente NEVER_CHARGED ou ALREADY_REFUNDED_AT_PSP podem ser conciliados.',
+      );
+    }
+    const reason = input.reason?.trim() ?? '';
+    const operator = input.operator?.trim() ?? '';
+    if (reason.length < 8 || reason.length > 200 || !operator) {
+      throw new ForbiddenException(
+        'Informe operador e motivo (8 a 200 caracteres) para conciliar.',
+      );
+    }
+    const refunded = evidence.classification === 'ALREADY_REFUNDED_AT_PSP';
+    if (
+      refunded
+        ? !evidence.providerChargeId || !evidence.providerRefundId
+        : evidence.refundedCents !== 0 || evidence.providerRefundId !== null
+    ) {
+      throw this.reconciliationEvidenceMismatch();
+    }
+
+    const actor: JwtPayload = {
+      ...this.refundActor(input.tenantId, input.branchId),
+      sub: REFUND_DISPOSITION_ACTOR,
+    };
+    const preflight = await this.prisma.refundIntent.findFirst({
+      where: {
+        id: input.refundIntentId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        status: RefundIntentStatus.DEAD_LETTER,
+      },
+    });
+    if (!preflight) {
+      throw new NotFoundException('Estorno em dead-letter nao encontrado.');
+    }
+    const charge = await this.prisma.paymentCharge.findFirst({
+      where: {
+        id: preflight.paymentChargeId,
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+      },
+    });
+    if (
+      !charge ||
+      charge.provider !== preflight.provider ||
+      charge.amountCents !== preflight.amountCents
+    ) {
+      throw this.reconciliationEvidenceMismatch();
+    }
+
+    let ledgerReversed = false;
+    if (refunded) {
+      const knownChargeId =
+        preflight.providerChargeId ?? charge.providerChargeId;
+      if (
+        evidence.refundedCents !== preflight.amountCents ||
+        (knownChargeId !== null && knownChargeId !== evidence.providerChargeId)
+      ) {
+        throw this.reconciliationEvidenceMismatch();
+      }
+      if (charge.billId) {
+        const payment = await this.ledgerPaymentForCharge(preflight, charge.id);
+        const ownKey = `refund-intent:${preflight.id}`;
+        const foreignReversals = (payment?.reversals ?? []).filter(
+          (reversal) => reversal.idempotencyKey !== ownKey,
+        );
+        if (!payment || foreignReversals.length > 0) {
+          throw new ConflictException({
+            code: 'REFUND_RECONCILIATION_REQUIRES_LEDGER_REVIEW',
+            message:
+              'O razao desta cobranca nao tem o pagamento ou ja tem estorno de outra origem. Concilie o caixa antes.',
+          });
+        }
+        const own = payment.reversals.find(
+          (reversal) => reversal.idempotencyKey === ownKey,
+        );
+        if (own) {
+          // A compensacao deste intent ja foi lancada (pelo worker, antes de
+          // morrer): conferida pelo valor, nunca lancada de novo.
+          if (own.amountCents !== preflight.amountCents) {
+            throw this.reconciliationEvidenceMismatch();
+          }
+        } else {
+          await this.bills.reversePayment(
+            this.refundActor(input.tenantId, input.branchId),
+            charge.billId,
+            payment.id,
+            {
+              kind: PaymentReversalKind.REFUND,
+              amountCents: preflight.amountCents,
+              reason: preflight.reason,
+              providerReference: evidence.providerRefundId ?? undefined,
+            },
+            ownKey,
+          );
+          ledgerReversed = true;
+        }
+      }
+    }
+
+    const outcome = refunded
+      ? RefundIntentOutcome.REFUNDED
+      : RefundIntentOutcome.NOT_CAPTURED;
+    const receiptDigest = this.receiptDigest({
+      provider: preflight.provider,
+      providerChargeId: evidence.providerChargeId,
+      providerRefundId: evidence.providerRefundId,
+      providerStatus: evidence.providerStatus,
+      refundedCents: evidence.refundedCents,
+      outcome,
+      evidenceKind: evidence.evidenceKind,
+      observedAt: evidence.observedAt.toISOString(),
+    });
+    const now = new Date();
+
+    return this.prisma.$transaction(async (tx) => {
+      const intent = await this.findDeadLetterWithin(
+        tx,
+        actor,
+        input.branchId,
+        input.refundIntentId,
+      );
+      if (refunded) {
+        await this.closeRefundedChargeWithin(tx, preflight, charge);
+      } else {
+        await this.assertUncapturedChargeWithin(tx, intent);
+      }
+      await tx.auditLog.create({
+        data: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          userId: REFUND_DISPOSITION_ACTOR,
+          action: 'payment.refund.dead_letter_reconciled',
+          entity: REFUND_AGGREGATE,
+          entityId: intent.id,
+          before: {
+            status: RefundIntentStatus.DEAD_LETTER,
+            attempts: intent.attempts,
+            lastErrorCode: intent.lastErrorCode,
+            deadLetteredAt: intent.deadLetteredAt?.toISOString() ?? null,
+          },
+          after: {
+            status: RefundIntentStatus.SUCCEEDED,
+            outcome,
+            providerRefundedCents: evidence.refundedCents,
+            completedAt: now.toISOString(),
+          },
+          metadata: {
+            reason,
+            operator: operator.slice(0, 120),
+            classification: evidence.classification,
+            evidenceKind: evidence.evidenceKind,
+            providerStatus: evidence.providerStatus.slice(0, 120),
+            observedAt: evidence.observedAt.toISOString(),
+            receiptDigest,
+            ledgerReversed,
+            amountCents: intent.amountCents,
+            provider: intent.provider,
+            providerMoneyMovement: false,
+          },
+        },
+      });
+
+      const updated = await tx.refundIntent.updateMany({
+        where: {
+          id: intent.id,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          status: RefundIntentStatus.DEAD_LETTER,
+        },
+        data: {
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome,
+          completedAt: now,
+          deadLetteredAt: null,
+          providerChargeId:
+            evidence.providerChargeId ?? preflight.providerChargeId,
+          providerRefundId: evidence.providerRefundId,
+          providerReceiptDigest: receiptDigest,
+          providerRefundedCents: evidence.refundedCents,
+          providerConfirmedAt: evidence.observedAt,
+          lockedAt: null,
+          lockedBy: null,
+        },
+      });
+      if (updated.count !== 1) throw this.deadLetterRace();
+
+      await this.appendOutboxWithin(
+        tx,
+        intent,
+        'payment.refund.dead_letter_reconciled',
+        {
+          refundIntentId: intent.id,
+          paymentChargeId: intent.paymentChargeId,
+          amountCents: intent.amountCents,
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome,
+          classification: evidence.classification,
+        },
+      );
+      const alertsResolved = await this.closeDeadLetterAlertWithin(
+        tx,
+        actor,
+        input.branchId,
+        intent.id,
+        refunded
+          ? 'Estorno conciliado: o provedor ja tinha devolvido o valor.'
+          : 'Estorno conciliado: o provedor confirma que nada foi cobrado.',
+      );
+
+      return {
+        refundIntentId: intent.id,
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome,
+        classification: evidence.classification,
+        ledgerReversed,
+        alertsResolved,
+      };
+    });
+  }
+
+  /**
+   * A cobranca do link publico devolvida no PSP sai de PAID/SETTLED/PENDING
+   * para CANCELLED, como no worker. Ja terminal sem dinheiro (EXPIRED, FAILED,
+   * CANCELLED) fica como esta; disputa/chargeback nao e decidido aqui.
+   */
+  /**
+   * ENCERRAR UM ESTORNO MORTO PELA DECLARACAO DO DONO — quando ler o PSP e
+   * impossivel, e so entao.
+   *
+   * Existe para um caso medido: cobrancas de cartao do link publico que nunca
+   * receberam id do provedor e cuja conta recebedora original nao tem mais
+   * credencial (recibo de 23/09/2026). Nenhuma leitura do PSP e possivel na
+   * conta certa, e perguntar a outra conta seria pior que nao perguntar.
+   *
+   * A declaracao NAO e prova do provedor, e este metodo nao finge que e:
+   *   - nao grava `providerReceiptDigest` nem `providerConfirmedAt` (os dois
+   *     sao prova vinda do PSP, como em `closeDeadLetter`);
+   *   - passa pela MESMA trava local de `closeDeadLetter`
+   *     (`assertUncapturedChargeWithin`): qualquer sinal de pagamento no nosso
+   *     banco recusa, com declaracao ou sem;
+   *   - grava na auditoria o SHA-256 do arquivo da declaracao, quem rodou, o
+   *     motivo e por que o PSP nao pode ser lido.
+   * O desfecho e o mesmo de "nada capturado" (`NOT_CAPTURED`, zero
+   * devolvido), que por construcao nao toca o razao nem o provedor.
+   */
+  async closeDeadLetterByOwnerAttestation(input: {
+    tenantId: string;
+    branchId: string;
+    refundIntentId: string;
+    operator: string;
+    reason: string;
+    attestation: RefundDeadLetterOwnerAttestation;
+  }) {
+    const { attestation } = input;
+    const reason = input.reason?.trim() ?? '';
+    const operator = input.operator?.trim() ?? '';
+    if (reason.length < 8 || reason.length > 200 || !operator) {
+      throw new ForbiddenException(
+        'Informe operador e motivo (8 a 200 caracteres) para encerrar.',
+      );
+    }
+    if (
+      !/^[0-9a-f]{64}$/.test(attestation.statementSha256) ||
+      !Number.isInteger(attestation.statementBytes) ||
+      attestation.statementBytes <= 0 ||
+      !OWNER_ATTESTATION_PROVIDER_BLOCKS.includes(
+        attestation.providerReadBlockedBy,
+      )
+    ) {
+      throw new ForbiddenException(
+        'Declaracao do dono invalida ou PSP legivel: use a conciliacao com prova do provedor.',
+      );
+    }
+    const actor: JwtPayload = {
+      ...this.refundActor(input.tenantId, input.branchId),
+      sub: REFUND_DISPOSITION_ACTOR,
+    };
+    const now = new Date();
+
+    return this.prisma.$transaction(async (tx) => {
+      const intent = await this.findDeadLetterWithin(
+        tx,
+        actor,
+        input.branchId,
+        input.refundIntentId,
+      );
+      await this.assertUncapturedChargeWithin(tx, intent);
+      await tx.auditLog.create({
+        data: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          userId: REFUND_DISPOSITION_ACTOR,
+          action: 'payment.refund.dead_letter_owner_attested',
+          entity: REFUND_AGGREGATE,
+          entityId: intent.id,
+          before: {
+            status: RefundIntentStatus.DEAD_LETTER,
+            attempts: intent.attempts,
+            lastErrorCode: intent.lastErrorCode,
+            deadLetteredAt: intent.deadLetteredAt?.toISOString() ?? null,
+          },
+          after: {
+            status: RefundIntentStatus.SUCCEEDED,
+            outcome: RefundIntentOutcome.NOT_CAPTURED,
+            providerRefundedCents: 0,
+            completedAt: now.toISOString(),
+          },
+          metadata: {
+            reason,
+            operator: operator.slice(0, 120),
+            classification: 'OWNER_ATTESTED_NO_CHARGE',
+            evidenceKind: 'OWNER_ATTESTATION',
+            ownerStatementSha256: attestation.statementSha256,
+            ownerStatementBytes: attestation.statementBytes,
+            providerReadBlockedBy: attestation.providerReadBlockedBy,
+            providerRead: false,
+            providerMoneyMovement: false,
+            amountCents: intent.amountCents,
+            provider: intent.provider,
+          },
+        },
+      });
+
+      const updated = await tx.refundIntent.updateMany({
+        where: {
+          id: intent.id,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          status: RefundIntentStatus.DEAD_LETTER,
+        },
+        data: {
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          completedAt: now,
+          deadLetteredAt: null,
+          // Zero DECLARADO pelo dono; sem recibo do provedor.
+          providerRefundedCents: 0,
+          lockedAt: null,
+          lockedBy: null,
+        },
+      });
+      if (updated.count !== 1) throw this.deadLetterRace();
+
+      await this.appendOutboxWithin(
+        tx,
+        intent,
+        'payment.refund.dead_letter_owner_attested',
+        {
+          refundIntentId: intent.id,
+          paymentChargeId: intent.paymentChargeId,
+          amountCents: intent.amountCents,
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          evidenceKind: 'OWNER_ATTESTATION',
+        },
+      );
+      const alertsResolved = await this.closeDeadLetterAlertWithin(
+        tx,
+        actor,
+        input.branchId,
+        intent.id,
+        'Estorno encerrado pela declaracao do dono: o sistema nunca registrou cobranca.',
+      );
+
+      return {
+        refundIntentId: intent.id,
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome: RefundIntentOutcome.NOT_CAPTURED,
+        classification: 'OWNER_ATTESTED_NO_CHARGE' as const,
+        alertsResolved,
+      };
+    });
+  }
+
+  private async closeRefundedChargeWithin(
+    tx: Prisma.TransactionClient,
+    intent: { paymentChargeId: string; tenantId: string; branchId: string },
+    charge: { publicOrderTicketId: string | null; billId: string | null },
+  ): Promise<void> {
+    const [locked] = await tx.$queryRaw<Array<{ status: string }>>(Prisma.sql`
+      SELECT "status"
+      FROM "PaymentCharge"
+      WHERE "id" = ${intent.paymentChargeId}
+        AND "tenantId" = ${intent.tenantId}
+        AND "branchId" = ${intent.branchId}
+      FOR UPDATE
+    `);
+    if (!locked || ['DISPUTED', 'CHARGED_BACK'].includes(locked.status)) {
+      throw this.reconciliationEvidenceMismatch();
+    }
+    if (
+      charge.publicOrderTicketId &&
+      !charge.billId &&
+      ['PENDING', 'PAID', 'SETTLED'].includes(locked.status)
+    ) {
+      await tx.paymentCharge.updateMany({
+        where: {
+          id: intent.paymentChargeId,
+          tenantId: intent.tenantId,
+          branchId: intent.branchId,
+          status: locked.status as 'PENDING' | 'PAID' | 'SETTLED',
+        },
+        data: { status: 'CANCELLED', settleError: null },
+      });
+    }
+  }
+
+  private reconciliationEvidenceMismatch(): ConflictException {
+    return new ConflictException({
+      code: 'REFUND_RECONCILIATION_EVIDENCE_MISMATCH',
+      message:
+        'A prova do provedor nao corresponde a esta cobranca. Nada foi alterado.',
+    });
+  }
+
   private async assertUncapturedChargeWithin(
     tx: Prisma.TransactionClient,
     intent: {
@@ -1047,6 +1549,7 @@ export class RefundIntentService {
       status: string;
     },
     providerChargeId: string,
+    antesDeDevolver?: () => Promise<void>,
   ): Promise<{
     outcome: RefundIntentOutcome;
     providerRefundId: string;
@@ -1115,6 +1618,25 @@ export class RefundIntentService {
       };
     }
 
+    /*
+     * DEVOLUCAO JA COMECADA NO PROVEDOR, MAS NAO INTEIRA — nunca mandar outra.
+     *
+     * `refunded` so aparece quando o pagamento foi devolvido por inteiro. A
+     * devolucao PARCIAL feita no painel deixa o pagamento `approved` com
+     * `transaction_amount_refunded > 0` (limite registrado em
+     * docs/runbooks/chargeback.md), e a devolucao ainda em andamento aparece
+     * so na lista `refunds`. Nos dois casos o ramo "pago" abaixo mandaria um
+     * POST do valor inteiro por cima do que ja saiu. Retentavel de proposito:
+     * a devolucao em andamento termina e a proxima consulta ve `refunded`; a
+     * parcial nunca termina sozinha e morre na fila para um humano decidir.
+     */
+    if (
+      (consulted.refundedCents ?? 0) > 0 ||
+      (consulted.providerRefundCount ?? 0) > 0
+    ) {
+      throw new RefundWorkerError('REFUND_PROVIDER_REFUND_ALREADY_STARTED');
+    }
+
     if (consulted.paid && consulted.refundableChargeId) {
       if (
         consulted.refundableChargeId !== providerChargeId ||
@@ -1122,6 +1644,7 @@ export class RefundIntentService {
       ) {
         throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
       }
+      await antesDeDevolver?.();
       const refund = await provedor.refundPixCharge({
         refundableChargeId: consulted.refundableChargeId,
         amountCents: intent.amountCents,
@@ -1224,7 +1747,12 @@ export class RefundIntentService {
        * so num lado.
        */
       ({ outcome, providerRefundId, refundedCents, providerStatus } =
-        await this.resolveMercadoPagoRefund(intent, charge, providerChargeId));
+        await this.resolveMercadoPagoRefund(
+          intent,
+          charge,
+          providerChargeId,
+          () => this.assertLedgerAbsorbsRefund(intent, charge),
+        ));
     } else {
       const consulted = await this.pagseguro.consultCharge(providerChargeId);
 
@@ -1237,6 +1765,13 @@ export class RefundIntentService {
         refundedCents = consulted.refundedCents;
         providerStatus = 'CANCELED';
       } else if (consulted.paid && consulted.paidChargeId) {
+        // Mesma regra do Mercado Pago: devolucao parcial ja feita no PagBank
+        // (`amount.summary.refunded > 0` com a charge ainda PAID) nunca recebe
+        // um segundo cancelamento por cima.
+        if ((consulted.refundedCents ?? 0) > 0) {
+          throw new RefundWorkerError('REFUND_PROVIDER_REFUND_ALREADY_STARTED');
+        }
+        await this.assertLedgerAbsorbsRefund(intent, charge);
         const refund = await this.pagseguro.refundPixCharge({
           providerPaidChargeId: consulted.paidChargeId,
           amountCents: intent.amountCents,
@@ -1262,18 +1797,48 @@ export class RefundIntentService {
     }
 
     if (outcome === RefundIntentOutcome.REFUNDED && charge.billId) {
-      await this.bills.reversePayment(
-        this.refundActor(intent.tenantId, intent.branchId),
-        charge.billId,
-        await this.paymentIdForCharge(intent, charge.id),
-        {
-          kind: PaymentReversalKind.REFUND,
-          amountCents: intent.amountCents,
-          reason: intent.reason,
-          providerReference: providerRefundId,
+      const paymentId = await this.paymentIdForCharge(intent, charge.id);
+      /*
+       * A COMPENSACAO DESTE INTENT JA EXISTE? — reconhecida pela CHAVE.
+       *
+       * Queda entre `reversePayment` (commitado) e a conclusao do intent: na
+       * retentativa o Mercado Pago ja responde `refunded`, e o comprovante
+       * passa a ser o id do PAGAMENTO, nao o id da DEVOLUCAO que veio no POST.
+       * `reversePayment` compara `providerReference` no replay e recusava a
+       * mesma chave com outra referencia — o intent nunca concluia e morria na
+       * fila com o dinheiro ja devolvido e o razao ja certo. A reversao com a
+       * chave deste intent E a compensacao dele; basta conferir pagamento e
+       * valor.
+       */
+      const own = await this.prisma.paymentReversal.findFirst({
+        where: {
+          tenantId: intent.tenantId,
+          branchId: intent.branchId,
+          idempotencyKey: `refund-intent:${intent.id}`,
         },
-        `refund-intent:${intent.id}`,
-      );
+        select: { paymentId: true, amountCents: true },
+      });
+      if (own) {
+        if (
+          own.paymentId !== paymentId ||
+          own.amountCents !== intent.amountCents
+        ) {
+          throw new RefundWorkerError('REFUND_LEDGER_COMPENSATION_MISMATCH');
+        }
+      } else {
+        await this.bills.reversePayment(
+          this.refundActor(intent.tenantId, intent.branchId),
+          charge.billId,
+          paymentId,
+          {
+            kind: PaymentReversalKind.REFUND,
+            amountCents: intent.amountCents,
+            reason: intent.reason,
+            providerReference: providerRefundId,
+          },
+          `refund-intent:${intent.id}`,
+        );
+      }
     }
 
     const confirmedAt = new Date();
@@ -1356,6 +1921,78 @@ export class RefundIntentService {
         outcome,
         status: RefundIntentStatus.SUCCEEDED,
       });
+    });
+  }
+
+  /**
+   * O RAZAO CONSEGUE ABSORVER ESTA DEVOLUCAO? — perguntado ANTES do POST.
+   *
+   * O worker e provider-first: devolve no PSP e so depois compensa o razao por
+   * `bills.reversePayment`, cujo teto (saldo reversivel) era a unica trava de
+   * "devolvido <= recebido". Se o pagamento ja tinha estorno no caixa — um
+   * estorno manual de Pix/cartao online lancado com qualquer comprovante, ou
+   * dinheiro devolvido no balcao —, o PSP devolvia DE NOVO, o teto recusava a
+   * compensacao e o intent morria com o dinheiro saindo duas vezes.
+   *
+   * Agora o mesmo teto e lido antes da rede: qualquer reversao ja lancada
+   * sobre o pagamento desta cobranca (inclusive a deste intent, que so existe
+   * depois de um estorno aprovado) trava o POST. Retentavel: se o estorno era
+   * nosso, a proxima consulta ve `refunded` e concilia sem POST; se era de
+   * outro caminho, o intent morre na fila e um humano decide.
+   *
+   * Cobranca sem conta (pre-pagamento do link) ou ainda sem pagamento no razao
+   * nao tem o que conferir: nada foi lancado, entao nada pode ser contado duas
+   * vezes.
+   */
+  private async assertLedgerAbsorbsRefund(
+    intent: Pick<ClaimedRefund, 'tenantId' | 'branchId' | 'amountCents'>,
+    charge: { id: string; billId: string | null },
+  ): Promise<void> {
+    if (!charge.billId) return;
+    const payment = await this.ledgerPaymentForCharge(intent, charge.id);
+    if (!payment) return;
+    const reversedCents = payment.reversals.reduce(
+      (total, reversal) => total + reversal.amountCents,
+      0,
+    );
+    if (reversedCents > 0) {
+      throw new RefundWorkerError('REFUND_LEDGER_ALREADY_REVERSED');
+    }
+    if (payment.amountCents < intent.amountCents) {
+      throw new RefundWorkerError('REFUND_LEDGER_BALANCE_SHORT');
+    }
+  }
+
+  /** O pagamento que a liquidacao registrou para a cobranca, ou null. */
+  private async ledgerPaymentForCharge(
+    intent: Pick<ClaimedRefund, 'tenantId' | 'branchId'>,
+    chargeId: string,
+  ): Promise<{
+    id: string;
+    amountCents: number;
+    reversals: Array<{ amountCents: number; idempotencyKey: string }>;
+  } | null> {
+    const command = await this.prisma.idempotencyKey.findFirst({
+      where: {
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+        scope: MONEY_COMMAND_SCOPES.legacyRegisterPayment,
+        key: `payment-charge:${chargeId}`,
+      },
+      select: { id: true },
+    });
+    if (!command) return null;
+    return this.prisma.externalPaymentRecord.findFirst({
+      where: {
+        tenantId: intent.tenantId,
+        branchId: intent.branchId,
+        idempotencyKeyId: command.id,
+      },
+      select: {
+        id: true,
+        amountCents: true,
+        reversals: { select: { amountCents: true, idempotencyKey: true } },
+      },
     });
   }
 

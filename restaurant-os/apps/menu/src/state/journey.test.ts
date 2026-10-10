@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { JourneyStep } from "../api.ts";
+import type { JourneyStep, TrackedPaymentStatus } from "../api.ts";
 import {
   advanceJourney,
   canCancel,
   isBadEnding,
   isTerminal,
   modalityOf,
+  nothingCharged,
+  primaryActionFor,
   settlesActiveOrder,
   stepFromOrderStatus,
   stepFromTracked,
@@ -256,5 +258,59 @@ test("desfecho continua sem escada, mesmo marcado como retido", () => {
   // ali sugeriria que o pedido ainda pode andar.
   for (const desfecho of ["RECUSADO", "EXPIRADO", "CANCELADO"] as const) {
     assert.equal(trailFor(desfecho, "DELIVERY", true), null, desfecho);
+  }
+});
+
+/*
+ * "NADA FOI COBRADO" SO QUANDO E VERDADE (N1 da revisao de pagamento da R5).
+ * As duas listas cobrem TODO valor que o acompanhamento devolve
+ * (`TrackedPaymentStatus | null`, `publicPaymentStatus` na API).
+ */
+const SEM_CAPTURA: ReadonlyArray<TrackedPaymentStatus | null> = [null, "EXPIRED", "CARD_REFUSED"];
+const COM_DINHEIRO_NO_MEIO: ReadonlyArray<TrackedPaymentStatus> = ["PENDING", "PAID", "REFUND_PENDING", "REFUNDED"];
+
+test('"nada foi cobrado" so vale quando o acompanhamento prova que nada foi capturado', () => {
+  for (const status of SEM_CAPTURA) {
+    assert.equal(nothingCharged(status), true, String(status));
+  }
+  // `PENDING` incluido: o Pix pode ter saido do banco e a confirmacao ainda
+  // nao ter chegado. `PAID`, `REFUND_PENDING` e `REFUNDED` sao dinheiro que
+  // entrou — devolvido ou a devolver, mas cobrado.
+  for (const status of COM_DINHEIRO_NO_MEIO) {
+    assert.equal(nothingCharged(status), false, status);
+  }
+});
+
+test("o expirado so destaca outro pedido quando nada foi cobrado", () => {
+  const comTelefone = { hasContact: true, hasPickupAddress: false };
+  const semTelefone = { hasContact: false, hasPickupAddress: false };
+  for (const status of SEM_CAPTURA) {
+    assert.equal(primaryActionFor("EXPIRADO", comTelefone, status), "again", String(status));
+    assert.equal(primaryActionFor("EXPIRADO", semTelefone, status), "again", String(status));
+  }
+  // Com dinheiro voltando, "fazer outro pedido" em destaque pediria um segundo
+  // pagamento antes de o primeiro voltar: a acao e falar com a loja.
+  for (const status of COM_DINHEIRO_NO_MEIO) {
+    assert.equal(primaryActionFor("EXPIRADO", comTelefone, status), "contact", status);
+    // Sem telefone publicado nao ha botao de contato para destacar — o pedido
+    // novo continua sendo a unica saida que existe na tela.
+    assert.equal(primaryActionFor("EXPIRADO", semTelefone, status), "again", status);
+  }
+});
+
+test("o pagamento nao muda a acao principal dos outros degraus", () => {
+  const comTelefone = { hasContact: true, hasPickupAddress: true };
+  for (const status of [...SEM_CAPTURA, ...COM_DINHEIRO_NO_MEIO]) {
+    const label = String(status);
+    assert.equal(primaryActionFor("RECUSADO", comTelefone, status), "contact", label);
+    assert.equal(primaryActionFor("CANCELADO", comTelefone, status), "contact", label);
+    assert.equal(primaryActionFor("ENTREGUE", comTelefone, status), "again", label);
+    assert.equal(primaryActionFor("PRONTO_PARA_RETIRAR", comTelefone, status), "directions", label);
+    assert.equal(primaryActionFor("EM_PREPARO", comTelefone, status), "contact", label);
+    assert.equal(
+      primaryActionFor("EM_PREPARO", { hasContact: false, hasPickupAddress: false }, status),
+      "refresh",
+      label,
+    );
   }
 });

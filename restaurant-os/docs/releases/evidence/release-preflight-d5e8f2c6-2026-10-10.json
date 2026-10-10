@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "gate": "REL-00-preflight",
+  "releaseId": null,
+  "candidate": {
+    "sha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+    "branch": "worktree-agent-ad11f7a0e8db940df",
+    "migrationPolicyBaseSha": null,
+    "schema": null,
+    "railwayInventory": null
+  },
+  "validationScope": "LOCAL_PRECONDITIONS",
+  "promotion": null,
+  "startedAt": "2026-10-10T00:23:34.544Z",
+  "finishedAt": "2026-10-10T00:23:35.780Z",
+  "result": "NO_GO",
+  "failedPhase": "versioned-candidate-manifest",
+  "runner": {
+    "node": "22.23.3",
+    "pnpm": "11.26.0",
+    "platform": "linux",
+    "arch": "x64",
+    "postgresClient": {
+      "tool": "pg_dump",
+      "source": "pg_dump --version",
+      "version": "16.14",
+      "reason": null
+    }
+  },
+  "phases": [
+    {
+      "name": "candidate-identity",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:23:34.605Z",
+      "finishedAt": "2026-10-10T00:23:34.616Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "sha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+        "branch": "worktree-agent-ad11f7a0e8db940df"
+      }
+    },
+    {
+      "name": "exact-toolchain",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:23:34.616Z",
+      "finishedAt": "2026-10-10T00:23:35.417Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "expected": {
+          "node": "22.23.3",
+          "pnpm": "11.26.0"
+        },
+        "actual": {
+          "node": "22.23.3",
+          "pnpm": "11.26.0"
+        }
+      }
+    },
+    {
+      "name": "clean-worktree",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:23:35.417Z",
+      "finishedAt": "2026-10-10T00:23:35.467Z",
+      "status": "PASS",
+      "failure": null,
+      "summary": {
+        "dirtyEntries": 0,
+        "allowlistedEntries": []
+      }
+    },
+    {
+      "name": "versioned-candidate-manifest",
+      "candidateSha": "d5e8f2c644910431e405820d0efcf6db90cd4d56",
+      "startedAt": "2026-10-10T00:23:35.467Z",
+      "finishedAt": "2026-10-10T00:23:35.780Z",
+      "status": "FAIL",
+      "failure": "inventario Railway capturedAt esta stale; candidate: services.api.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.kafka-consumer.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.menu.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.web.manifest.repositorySha256 diverge do manifesto no candidateSha; candidate: services.worker.manifest.repositorySha256 diverge do manifesto no candidateSha; can",
+      "summary": null
+    }
+  ]
+}

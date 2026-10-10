@@ -44,6 +44,7 @@ import {
   type PixOnlineRefundInput,
   type ProviderChargebackNotice,
   type ProviderDisputeSignal,
+  type ProviderReferenceSearch,
 } from './pix-online-provider.port';
 
 const BASE_URL = 'https://api.mercadopago.com';
@@ -126,6 +127,39 @@ const STATUS_PAGO = 'approved';
 const DETALHE_CREDITADO = 'accredited';
 
 const STATUS_ESTORNADO = new Set(['refunded', 'charged_back']);
+
+/** Devolucoes que o provedor recusou ou desfez: nao sao dinheiro devolvido. */
+const DEVOLUCAO_SEM_EFEITO = new Set(['rejected', 'cancelled', 'canceled']);
+
+/**
+ * QUANTAS DEVOLUCOES O PAGAMENTO LISTA EM `refunds` — inclusive as que ainda
+ * estao em andamento, que `status` e `transaction_amount_refunded` nao veem.
+ *
+ * `null` quando o campo nao veio: e "nao informado", e o worker segue com o
+ * que sempre leu. Campo PRESENTE e ilegivel conta como devolucao (1), e nao
+ * como zero: este numero so e lido por quem vai decidir se manda dinheiro de
+ * volta, e la a duvida tem de travar o POST, nunca libera-lo. Item que nao e
+ * objeto, ou sem `status` legivel, tambem conta, pelo mesmo motivo.
+ */
+export function devolucoesListadas(
+  corpo: Record<string, unknown>,
+): number | null {
+  if (
+    !('refunds' in corpo) ||
+    corpo.refunds === null ||
+    corpo.refunds === undefined
+  ) {
+    return null;
+  }
+  if (!Array.isArray(corpo.refunds)) return 1;
+  let total = 0;
+  for (const item of corpo.refunds) {
+    const status = texto(objeto(item)?.status);
+    if (status && DEVOLUCAO_SEM_EFEITO.has(status.toLowerCase())) continue;
+    total += 1;
+  }
+  return total;
+}
 
 /**
  * O STATUS CRU DO PAGAMENTO -> A DISPUTA, quando ha uma.
@@ -361,6 +395,8 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       // devolveu. Ele existe mesmo em estorno PARCIAL, entao serve tanto para
       // conferir por centavo quanto para saber que ainda ha saldo a devolver.
       refundedCents: reaisParaCentavos(corpo.transaction_amount_refunded),
+      // Devolucao em andamento ou parcial: o worker nunca manda outra por cima.
+      providerRefundCount: devolucoesListadas(corpo),
       // O executor de estorno de cartao tambem usa esta consulta. Autorizado
       // sem captura permanece sem desfecho financeiro por este caminho.
       authorizedChargeId: null,
@@ -499,6 +535,53 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
     const id = texto(escolhido.id) ?? String(escolhido.id ?? '');
     if (!id) return null;
     return { providerChargeId: id };
+  }
+
+  /**
+   * A MESMA BUSCA, SEM ESCOLHER — para quem precisa afirmar "nunca foi
+   * cobrado" ou "ja foi devolvido" (a disposicao dos estornos mortos).
+   *
+   * `complete` exige o `paging.total` do provedor igual ao numero de itens
+   * lidos e todos com id legivel. Lista truncada, paginacao ausente ou id
+   * ilegivel NAO viram "nada encontrado": viram `complete=false`, que quem
+   * classifica le como duvida. Somente GET, sem chave de idempotencia.
+   */
+  async listChargesByReference(
+    externalReference: string,
+  ): Promise<ProviderReferenceSearch> {
+    const response = await this.http.request({
+      method: 'GET',
+      url:
+        `${BASE_URL}/v1/payments/search?external_reference=` +
+        encodeURIComponent(externalReference),
+      headers: {
+        Authorization: `Bearer ${this.credential.accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_SEARCH_FAILED', response);
+    }
+    const corpo = objeto(response.body);
+    const resultados =
+      corpo && Array.isArray(corpo.results) ? corpo.results : null;
+    if (!resultados) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_SEARCH_MALFORMED',
+        'Resposta do provedor fora do contrato.',
+        true,
+      );
+    }
+    const ids = resultados.map((item) => paymentIdentifier(objeto(item)?.id));
+    const total = objeto(corpo?.paging)?.total;
+    const legiveis = ids.filter((id): id is string => id !== null);
+    return {
+      complete:
+        typeof total === 'number' &&
+        total === resultados.length &&
+        legiveis.length === resultados.length,
+      providerChargeIds: [...new Set(legiveis)],
+    };
   }
 
   async refundPixCharge(input: PixOnlineRefundInput): Promise<PixOnlineRefund> {

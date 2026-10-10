@@ -1,5 +1,8 @@
 * text=auto
 *.sh text eol=lf
+# Hook versionado do protocolo sem Actions: o `sh` do Git for Windows nao
+# aceita CRLF, e `.githooks/pre-push` nao tem extensao.
+.githooks/* text eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
@@ -8,6 +11,7 @@ restaurant-os/docs/releases/rel-00-beta-candidate.json text eol=lf
 restaurant-os/docs/releases/full-capability-sandbox.json text eol=lf
 restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json text eol=lf
 restaurant-os/docs/releases/evidence/railway-inventory-*.json text eol=lf
+restaurant-os/docs/releases/evidence/gate/*.json text eol=lf
 restaurant-os/docs/releases/go-promotion-*.template.json text eol=lf
 restaurant-os/docs/releases/evidence/go-tool-01-*.md text eol=lf
 restaurant-os/docs/releases/evidence/release-freeze-*.json text eol=lf

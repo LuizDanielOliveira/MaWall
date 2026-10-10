@@ -4402,7 +4402,8 @@ function localDayStartMs(): number {
 // Only time-dependent leaves subscribe. One page-scoped timer serves the
 // fleet; only the map and the dock chrome stay out of the tick. Pending rows
 // DO subscribe (DeliveryRow): they measure the age of `placedAt` to say
-// "ha N min" and to raise `data-waiting="long"`.
+// "ha N min" and to raise `data-waiting="long"`, through a minute projection
+// (`projectLiveClock`) that renders them only when that age changes.
 /**
  * A CORRIDA NA DOCA E UM CARTAO (26/09/2026).
  *

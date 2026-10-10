@@ -9,7 +9,9 @@
  * ancora nunca mais seja a unica coisa segurando a verdade.
  */
 export const HELP_CATALOG_RELEASE_SHA = "ea8082f9549803160d6e526798ff5d9cf86d7123";
-export const HELP_CENTER_FLAG = "HELP_CENTER_ENABLED";
+// A bandeira mora numa folha propria (`flags.ts`): o painel inteiro a importa
+// sem arrastar este inventario. O valor continua com uma fonte so.
+export { HELP_CENTER_FLAG } from "./flags.js";
 export const DASHBOARD_SECTIONS = [
     "overview",
     "sell",

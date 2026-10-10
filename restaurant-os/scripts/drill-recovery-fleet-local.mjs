@@ -26,6 +26,7 @@ import {
   financialCatalogSha256,
   financialFingerprintSha256,
   compareFinancialFingerprints,
+  manifestFinancialCatalogVersion,
 } from "../services/db-backup/src/financial-fingerprint.mjs";
 import { createProcessAdapter } from "../services/db-backup/src/process-adapter.mjs";
 import {
@@ -36,6 +37,10 @@ import {
 import { schemaIdentity } from "./lib/schema-identity.mjs";
 import { compiledIdentity } from "./drill-artifact-rollback-local.mjs";
 import { runLocalFleetSmoke } from "./lib/recovery-fleet-local.mjs";
+import {
+  assertNativeBackupSelection,
+  assertNoPendingMigrations,
+} from "./lib/recovery-backup-selection.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(root, "services/api/package.json"));
@@ -54,20 +59,17 @@ const safe = (error) =>
       ? error.message
       : "LOCAL_RESTORE_PROOF_FAILED";
 const evidenceDir = join(root, "docs/releases/evidence");
-const outputStem = `recovery-schema256-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const observed = JSON.parse(await readFile(process.argv[2], "utf8"));
-const previous = observed.backups?.[0];
 const build = JSON.parse(await readFile(process.argv[3], "utf8"));
+// O schema vem do manifesto lido E do artefato, que precisam concordar; ate
+// 09/10/2026 o numero 256 estava escrito aqui e recusava backup de outro schema.
+const { previous, migrationCount: schemaCount } = assertNativeBackupSelection({
+  observed,
+  build,
+});
+const outputStem = `recovery-schema${schemaCount}-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const source = build.sourceExport;
 const redisTools = process.argv[4];
-if (
-  previous?.migrationCountDeclared !== 256 ||
-  build.schemaIdentity?.migrationCount !== 256 ||
-  build.compilation?.exitCode !== 0 ||
-  observed.candidateSha !== build.sourceSha ||
-  previous.migrationHead !== build.schemaIdentity.migrationHead
-)
-  throw Error("UNEXPECTED_BACKUP_OR_ARTIFACT_SELECTION");
 const pgBin =
   "C:/Users/Luiz/.codex/worktrees/checkout-publico-20260922/MaWall/.tmp/restore-drill-20260922/postgresql-18.6/runtime/pgsql/bin";
 const ageBin =
@@ -76,8 +78,7 @@ const key = "C:/Users/Luiz/Documents/mawall-backup-production.agekey";
 const marker = randomUUID().replaceAll("-", "");
 const summary = {
   schemaVersion: 1,
-  scope:
-    "PRODUCTION_BACKUP_SCHEMA256_RESTORED_TO_PRIVATE_LOOPBACK_PG18_API_REDIS_THREE_WORKER_LANES",
+  scope: `PRODUCTION_BACKUP_SCHEMA${schemaCount}_RESTORED_TO_PRIVATE_LOOPBACK_PG18_API_REDIS_THREE_WORKER_LANES`,
   startedAt: new Date().toISOString(),
   sourceAccess: "R2 read only through existing watchdog credentials",
   projectId: observed.projectId,
@@ -460,7 +461,7 @@ try {
   client.destroy();
   client = null;
   console.log(
-    "restore phase: verify current migrations; native 256 backup must have none pending",
+    `restore phase: verify current migrations; native ${schemaCount} backup must have none pending`,
   );
   db = new Client({ connectionString: config.restoreDatabaseUrl });
   await db.connect();
@@ -508,24 +509,16 @@ try {
       'SELECT migration_name,checksum FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name',
     )
   ).rows;
-  const added = after.filter(
-    (row) => !before.some((old) => old.migration_name === row.migration_name),
-  );
-  const expected = [];
-  if (
-    after.length !== 256 ||
-    JSON.stringify(added.map((row) => row.migration_name)) !==
-      JSON.stringify(expected) ||
-    before.some(
-      (row) =>
-        after.find((a) => a.migration_name === row.migration_name)?.checksum !==
-        row.checksum,
-    )
-  )
-    throw new Error("ISOLATED_MIGRATION_SET_MISMATCH");
+  const added = assertNoPendingMigrations({
+    before,
+    after,
+    migrationCount: schemaCount,
+  });
   const snapshot = await native.acquireConsistentSnapshot({
     databaseUrl: config.restoreDatabaseUrl,
     signal: AbortSignal.timeout(120000),
+    // Comparado com o manifesto: o catalogo na versao DELE (ausente = 1).
+    catalogVersion: manifestFinancialCatalogVersion(manifest),
   });
   try {
     const comparison = compareFinancialFingerprints(
@@ -593,8 +586,7 @@ try {
   appReport = resultLine
     ? JSON.parse(resultLine.slice("RESTORE_APP_PROOF=".length))
     : { status: "FAILED", error: { code: "APP_PROOF_MISSING" } };
-  appReport.scope =
-    "READ_ONLY_APPLICATION_SMOKE_OVER_RESTORED_PRODUCTION_SCHEMA256_COPY";
+  appReport.scope = `READ_ONLY_APPLICATION_SMOKE_OVER_RESTORED_PRODUCTION_SCHEMA${schemaCount}_COPY`;
   appReport.limitations = appReport.limitations?.map((text) =>
     text.replaceAll("synthetic read smoke", "restored-copy read smoke"),
   );
@@ -619,6 +611,8 @@ try {
   const finalSnapshot = await native.acquireConsistentSnapshot({
     databaseUrl: config.restoreDatabaseUrl,
     signal: AbortSignal.timeout(120000),
+    // Comparado com o manifesto: o catalogo na versao DELE (ausente = 1).
+    catalogVersion: manifestFinancialCatalogVersion(manifest),
   });
   try {
     const comparison = compareFinancialFingerprints(
@@ -639,8 +633,7 @@ try {
   } finally {
     await finalSnapshot.release();
   }
-  summary.status =
-    "NATIVE_256_RESTORE_API_READ_THREE_WORKER_LANES_REDIS_RESTART_VERIFIED";
+  summary.status = `NATIVE_${schemaCount}_RESTORE_API_READ_THREE_WORKER_LANES_REDIS_RESTART_VERIFIED`;
   summary.localPreparationThroughFleetSmokeSeconds =
     Math.round((Date.now() - Date.parse(summary.startedAt)) / 10) / 100;
   summary.sources = await sourceFingerprint();

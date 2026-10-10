@@ -424,6 +424,7 @@ test("cada estado da API tem texto proprio e honesto", () => {
     ["commit-drift", /versões diferentes ao mesmo tempo/u],
     ["schema-drift", /discorda sobre a versão do banco/u],
     ["config-drift", /cópias com configurações diferentes/u],
+    ["capability-drift", /discorda sobre quais recursos estão ligados/u],
     ["unexpected", /apareceu fora do esperado/u],
     ["registry-error", /não pôde ser lido, então o vigia não sabe/u],
     ["registry-off", /não está ligado/u],

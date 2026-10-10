@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { schemaIdentity } from "../lib/schema-identity.mjs";
 
@@ -77,5 +85,66 @@ test("schema identity canoniza LF e CRLF para ser portavel entre checkouts", () 
   } finally {
     rmSync(lfDirectory, { recursive: true, force: true });
     rmSync(crlfDirectory, { recursive: true, force: true });
+  }
+});
+
+test("release:manifest schema-actual confere e regrava SO o schemaActual pelo schemaIdentity do gate", () => {
+  const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const cli = join(projectRoot, "scripts", "release-manifest.mjs");
+  const directory = mkdtempSync(join(tmpdir(), "mawall-schema-actual-"));
+  try {
+    const migrations = join(directory, "migrations");
+    mkdirSync(migrations);
+    writeFileSync(
+      join(directory, "schema.prisma"),
+      "model Base { id String @id }\n",
+    );
+    for (const name of ["20260101000000_base", "20260102000000_next"]) {
+      mkdirSync(join(migrations, name));
+      writeFileSync(join(migrations, name, "migration.sql"), `-- ${name}\n`);
+    }
+    const original = readFileSync(
+      join(projectRoot, "docs", "releases", "rel-00-beta-candidate.json"),
+      "utf8",
+    );
+    const manifestPath = join(directory, "manifest.json");
+    writeFileSync(manifestPath, original);
+    const run = (...extra) =>
+      spawnSync(
+        process.execPath,
+        [
+          cli,
+          "schema-actual",
+          `--manifest=${manifestPath}`,
+          `--migrations=${migrations}`,
+          ...extra,
+        ],
+        { encoding: "utf8" },
+      );
+
+    const stale = run();
+    assert.equal(stale.status, 1, stale.stderr);
+    assert.equal(JSON.parse(stale.stdout).status, "SCHEMA_ACTUAL_STALE");
+
+    const written = run("--write");
+    assert.equal(written.status, 0, written.stderr);
+    assert.equal(JSON.parse(written.stdout).status, "SCHEMA_ACTUAL_WRITTEN");
+    const before = JSON.parse(original);
+    const after = JSON.parse(readFileSync(manifestPath, "utf8"));
+    assert.deepEqual(after.schemaActual, {
+      source: "candidate-tree",
+      ...schemaIdentity(migrations, join(directory, "schema.prisma")),
+    });
+    // Nada alem do schemaActual muda: perfil, politica, inventario, promocao.
+    assert.deepEqual(
+      { ...after, schemaActual: null },
+      { ...before, schemaActual: null },
+    );
+
+    const current = run();
+    assert.equal(current.status, 0, current.stderr);
+    assert.equal(JSON.parse(current.stdout).status, "SCHEMA_ACTUAL_CURRENT");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });

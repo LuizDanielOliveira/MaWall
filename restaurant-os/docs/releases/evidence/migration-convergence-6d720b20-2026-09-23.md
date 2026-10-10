@@ -1,5 +1,11 @@
 # Convergência de migrations com o rollback publicado 6d720b20
 
+Estado posterior (10/10/2026): o alvo de rollback revisado passou a ser
+`d7063263`, o SHA da produção desde 04/10, com prova própria
+([convergência d7063263](migration-convergence-d7063263-2026-10-10.md)), e a
+base da política de migrations passou a ser o SHA que a produção já aplicou. O
+texto abaixo registra a prova de 23/09 como foi feita.
+
 Os **20 findings históricos em 13 migrations** têm agora uma prova de
 compatibilidade com o rollback `6d720b20a8366733af505ab9eff321d24b9018c9`.
 O fechamento é condicionado pelo gate ao artefato observado desse SHA em

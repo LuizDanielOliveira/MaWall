@@ -684,7 +684,19 @@ test("a linha pendente recebe o relogio, e a espera vem de placedAt", () => {
    * tem de nascer de `placedAt`, dado real do servidor, e de nada mais.
    */
   assert.match(linhaPendente, /clock: LiveClock;/);
-  assert.match(linhaPendente, /useDeliveryClock\(clock, true\)/);
+  /*
+   * A LINHA ASSINA O RELOGIO PELA PROJECAO (Beta.8, #420). O tique continua
+   * chegando por `clock.subscribe`, mas `projectLiveClock` so entrega um
+   * instante novo quando o minuto de espera (ou o agendamento) muda: a linha
+   * deixa de re-renderizar 59 vezes por minuto para dizer a mesma coisa. Quem
+   * prova o comportamento e `delivery-row-clock.behavior.test.mjs`; aqui fica
+   * a forma — assinatura no relogio da pagina, chave em `placedAt`.
+   */
+  assert.match(linhaPendente, /projectLiveClock\(clock, \(nowMs\) =>/);
+  assert.match(
+    linhaPendente,
+    /useSyncExternalStore\(\s*clock\.subscribe,\s*rowTime\.projection\.getSnapshot,/,
+  );
   assert.match(linhaPendente, /Date\.parse\(d\.placedAt\)/);
   assert.match(linhaPendente, /waitedMinutes >= PENDING_LONG_WAIT_MINUTES/);
   assert.match(
@@ -1285,13 +1297,16 @@ test("o comentario do relogio diz quem assina: a linha pendente assina", () => {
   assert.doesNotMatch(
     telaCrua,
     /pending rows do not render on clock ticks/,
-    "DeliveryRow assina o relogio (useDeliveryClock(clock, true)); o comentario nao pode dizer o contrario",
+    "DeliveryRow assina o relogio (pela projecao de minuto); o comentario nao pode dizer o contrario",
   );
   assert.match(
     telaCrua,
     /only the map and the dock chrome stay out of the tick/,
   );
-  assert.match(linhaPendente, /useDeliveryClock\(clock, true\)/);
+  assert.match(
+    linhaPendente,
+    /useSyncExternalStore\(\s*clock\.subscribe,\s*rowTime\.projection\.getSnapshot,/,
+  );
 });
 
 test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero conta", () => {

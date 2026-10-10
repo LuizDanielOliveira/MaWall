@@ -11,6 +11,8 @@ import {
   compareFinancialFingerprints,
   financialCatalogSha256,
   financialCatalogsEqual,
+  LATEST_FINANCIAL_CATALOG_VERSION,
+  manifestFinancialCatalogVersion,
   financialFingerprintSha256,
   normalizeFinancialCatalog,
   validateFinancialFingerprint,
@@ -203,10 +205,12 @@ async function performBackup({ config, adapter, clock, backupId, signal }) {
         adapter.acquireConsistentSnapshot({
           databaseUrl: config.databaseUrl,
           signal,
+          catalogVersion: LATEST_FINANCIAL_CATALOG_VERSION,
         }),
     );
     const financialCatalog = normalizeFinancialCatalog(
       snapshot.financialCatalog,
+      { version: LATEST_FINANCIAL_CATALOG_VERSION },
     );
     releaseSnapshot = snapshot.release;
     assertBackup(
@@ -332,6 +336,7 @@ async function performBackup({ config, adapter, clock, backupId, signal }) {
       encryptedSha256,
       restoreListEntries,
       sentinels,
+      financialCatalogVersion: LATEST_FINANCIAL_CATALOG_VERSION,
       financialCatalog,
       financialCatalogSha256: financialCatalogSha256(financialCatalog),
       financialFingerprint,
@@ -610,6 +615,9 @@ async function performRestore({
         adapter.acquireConsistentSnapshot({
           databaseUrl: config.restoreDatabaseUrl,
           signal,
+          // O catalogo do restaurado e recalculado NA VERSAO DO MANIFESTO:
+          // backup v1 compara com catalogo v1, backup v2 com v2.
+          catalogVersion: manifestFinancialCatalogVersion(manifest),
         }),
     );
     releaseSnapshot = verificationSnapshot.release;
@@ -622,6 +630,7 @@ async function performRestore({
     const actualSentinels = validateSentinels(verificationSnapshot.sentinels);
     const actualFinancialCatalog = normalizeFinancialCatalog(
       verificationSnapshot.financialCatalog,
+      { version: manifestFinancialCatalogVersion(manifest) },
     );
     assertBackup(
       financialCatalogsEqual(actualFinancialCatalog, manifest.financialCatalog),

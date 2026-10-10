@@ -698,7 +698,9 @@ function run(command, args, { env = process.env } = {}) {
     child.stdout.on("data", (chunk) => consume("stdout", chunk));
     child.stderr.on("data", (chunk) => consume("stderr", chunk));
     child.once("error", (error) => rejectPromise(error));
-    child.once("exit", (code) => {
+    // `close` e nao `exit`: so depois de os pipes terminarem o log sanitizado
+    // da fase esta completo (ver `runCaptured` em release-runner.mjs).
+    child.once("close", (code) => {
       for (const kind of ["stdout", "stderr"]) {
         if (!buffers[kind]) continue;
         const sanitized = sanitizeLogLine(buffers[kind]);

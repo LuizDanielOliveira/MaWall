@@ -1044,7 +1044,9 @@ function runCaptured(command, args, { stdin } = {}) {
       stderr += chunk;
     });
     child.once("error", (error) => rejectPromise(error));
-    child.once("exit", (code) =>
+    // `close`: so depois de os pipes terminarem a saida capturada esta
+    // inteira (ver `runCaptured` em scripts/lib/release-runner.mjs).
+    child.once("close", (code) =>
       resolvePromise({ code: code ?? 1, stdout, stderr }),
     );
     if (stdin !== undefined) {

@@ -21,6 +21,7 @@ import {
   type FleetProcessRole,
   HEARTBEAT_INTERVAL_MS,
   MEMBER_TTL_SECONDS,
+  fleetCapabilitySnapshot,
   fleetMemberKey,
   parseFleetMember,
   serializeFleetMember,
@@ -167,6 +168,10 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
       tenantGuardScopeHash: /^sha256:[a-f0-9]{64}$/.test(tenantGuard.scopeHash)
         ? tenantGuard.scopeHash
         : null,
+      // `process.env` cru nos cinco processos, de proposito (como o
+      // fingerprint acima): a API le a visao do zod com defaults e os workers
+      // nao, e so a env crua e comparavel ENTRE processos.
+      releaseCapabilities: fleetCapabilitySnapshot(process.env),
       startedAt: this.startedAt,
       seenAt: new Date().toISOString(),
     };

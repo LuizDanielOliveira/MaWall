@@ -42,6 +42,22 @@ export const to = {
     refusedTitle: 'Cartão recusado',
     refusedBody: (pix: boolean) => `Nada foi cobrado. Peça de novo com ${pix ? 'Pix ou ' : ''}outro cartão.`,
     refusedNote: 'Cartão recusado. Nada foi cobrado.',
+    // RECUSADO OU EXPIRADO COM DINHEIRO NO MEIO (N1 da revisao de pagamento
+    // da R5): "Nada foi cobrado" era falso no ticket pago, que ganha a
+    // devolucao. O corpo nao repete o bloco de pagamento — aponta para ele, que
+    // diz o trilho e o andamento. `PENDING` e o que a tela nao sabe (o Pix pode
+    // ter saido do banco agora), e ali a frase nao afirma cobranca nenhuma.
+    // Duas linhas a 360 px, como o corpo do cartao recusado.
+    endedRefundBody: 'O valor pago volta pela mesma forma. Veja abaixo.',
+    endedUnsureBody: 'Se houve cobrança, o valor volta. Veja abaixo.',
+    // CANCELADO com o pagamento ainda `PAID` (09/10/2026): quando o
+    // cancelamento abre a devolucao sozinho (a entrega paga com uma cobranca
+    // online so), o estado ja e `REFUND_PENDING`. `PAID` aqui e devolucao que
+    // passa pela loja (o caixa estorna), e a frase diz isso em vez do
+    // "Pagamento confirmado. A loja ja foi avisada." de um pedido vivo.
+    paidCancelledNote: 'Pagamento recebido. Fale com o restaurante para a devolução.',
+    // Desfecho ruim sem nada capturado (`EXPIRED`/`null`): nao ha o que pagar.
+    unpaidVoidNote: 'Este pagamento não foi concluído e não vale mais.',
     // A LINHA DO AVISO DO TOPO NOS DESFECHOS (R5, A1): recusado, cancelado,
     // expirado e cartao recusado ja dizem o porque e a saida no cartao do
     // desfecho, logo abaixo, em ate 2 linhas. O aviso cabe em 2 (titulo + esta

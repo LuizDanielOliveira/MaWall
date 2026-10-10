@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "scope": "LOCAL_SCHEMA_RECOVERY_DRILL_FILESYSTEM_OBJECT_STORE",
+  "label": "LOCAL — estação de desenvolvimento, PostgreSQL privado em loopback, destino de objetos em disco. Não é RTO/RPO de produção nem da Railway.",
+  "status": "VERIFIED",
+  "startedAt": "2026-10-10T00:56:16.088Z",
+  "currentSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+  "previousSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+  "phase": "smoke-current-code-over-forwarded-restore",
+  "operations": {
+    "R2": 0,
+    "RAILWAY": 0,
+    "PRODUCTION_DATABASE": 0,
+    "EXTERNAL_HTTP": 0
+  },
+  "objectStoreOperations": {
+    "PUT": 4,
+    "HEAD": 12,
+    "LIST": 8,
+    "GET": 13
+  },
+  "alertsRecorded": [],
+  "timings": {
+    "compile-current": 51.14,
+    "compile-previous": 49.85,
+    "source-migrate-previous": 4.44,
+    "source-seed-demo": 2.85,
+    "source-forward-migrate": 1.26,
+    "verify-latest-daily-shallow": 0.01,
+    "verify-current-deep": 0.04,
+    "restore-current": 2.34,
+    "restored-current-migrate-deploy": 1.3,
+    "restore-previous": 2.61,
+    "restored-previous-forward-migrate": 1.24
+  },
+  "artifacts": [
+    {
+      "role": "current",
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+      "sourceArchiveSha256": "909e81e8665f2c7dfa1136156dbe216afc62538d862714ae58debf06e4b2d68a",
+      "compiledJsFiles": 1006,
+      "compiledJsPathAndHashListSha256": "9d531884f6393a3814ed0eb7067a09b5c577976f1666f688052fdd2699979e88",
+      "schema": {
+        "migrationHead": "20261003120000_loja_r4_agendamento_desligado",
+        "schemaFingerprint": "sha256:11f3e297e19b2f3b",
+        "datamodelFingerprint": "sha256:8096056b26876517c8978b10554b6a1abfdaff0e7773e705ada74fd149dcec99",
+        "migrationCount": 296
+      },
+      "lockfileSha256": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd"
+    },
+    {
+      "role": "previous",
+      "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "sourceArchiveSha256": "bf8eff6bbb7d65bdf7c1eb54f9b2e4d74f448c1719ecdf53e282875bdc522c60",
+      "compiledJsFiles": 1006,
+      "compiledJsPathAndHashListSha256": "ec0b2b5571573142d8e0c9e837a39b41072d6d3c4a94e0c80c4f5bb879741a96",
+      "schema": {
+        "migrationHead": "20261002180000_loja_r1_optin_legado",
+        "schemaFingerprint": "sha256:f58c0f353e674bde",
+        "datamodelFingerprint": "sha256:f517f7045a1b7a73e951ce24b2e2c8c1227853b5cc4df59e9dc5e0eba66a634c",
+        "migrationCount": 295
+      },
+      "lockfileSha256": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd"
+    }
+  ],
+  "backups": {
+    "previous": {
+      "status": "COMMITTED",
+      "backupId": "fb4df705-6fd5-47d2-8560-b69ebdacd55c",
+      "manifestKey": "mawall-staging/daily/2026/10/20261010T005805Z_93533cfd735c9ca621f06b33fffb3361d52bb8f8_fb4df705-6fd5-47d2-8560-b69ebdacd55c.manifest.json",
+      "manifestSha256": "260555e00215f543db6b088b209f51f4e7666a5bffa64f33ca7474f0976910da",
+      "objectKey": "mawall-staging/daily/2026/10/20261010T005805Z_93533cfd735c9ca621f06b33fffb3361d52bb8f8_fb4df705-6fd5-47d2-8560-b69ebdacd55c.dump.age",
+      "producerGitSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "migration": "20261002180000_loja_r1_optin_legado",
+      "migrationCount": 295,
+      "postgresServerVersion": "16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+      "pgDumpVersion": "pg_dump (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+      "plaintextBytes": 953978,
+      "encryptedBytes": 954402,
+      "plaintextSha256": "171eaf2c573554964d4ce4f19516df1962f8751d38d8e6505efda65cfe85bd87",
+      "encryptedSha256": "82c8b2887f665c5024734fea49e77b28d66a13d315eb7461db942ec899ceaf9a",
+      "restoreListEntries": 1730,
+      "engine": "previous",
+      "financialCatalogVersion": 1,
+      "financialCatalogVersionFieldPresent": false,
+      "financialCatalogTables": 46,
+      "financialCatalogSha256": "b530c02d9c4e96113961577ea85d68e4e8de4fc58ed5da04658822370e1fffa4",
+      "financialFingerprintSha256": "441eb8fa02ebf7020368dc25e471ee2e59701919819d85d094f763dc63b7baa5",
+      "sentinels": {
+        "migrations": "295",
+        "tenants": "2",
+        "users": "6",
+        "orders": "0",
+        "bills": "0",
+        "payments": "0",
+        "cashRegisters": "2",
+        "stockMovements": "0",
+        "outboxEvents": "0",
+        "auditLogs": "1"
+      },
+      "startedAt": "2026-10-10T00:58:05.875Z",
+      "finishedAt": "2026-10-10T00:58:07.327Z",
+      "engineSeconds": 1.48
+    },
+    "current": {
+      "status": "COMMITTED",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
+      "manifestKey": "mawall-staging/daily/2026/10/20261010T005808Z_eb5582db9387ddc0f3c14bdadb69db1311acbf9e_f7efc898-40e9-4962-a08e-4e9ac09ef1fb.manifest.json",
+      "manifestSha256": "f32ec4e76cc25f4401a2722cff7dacfb14966187093a3bcf4d2076c624cc91c8",
+      "objectKey": "mawall-staging/daily/2026/10/20261010T005808Z_eb5582db9387ddc0f3c14bdadb69db1311acbf9e_f7efc898-40e9-4962-a08e-4e9ac09ef1fb.dump.age",
+      "producerGitSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+      "migration": "20261003120000_loja_r4_agendamento_desligado",
+      "migrationCount": 296,
+      "postgresServerVersion": "16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+      "pgDumpVersion": "pg_dump (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+      "plaintextBytes": 954073,
+      "encryptedBytes": 954497,
+      "plaintextSha256": "55af39a73871b9caed0a2ed0f44c11fc075b4a6dd1b8054531d0ef7fdd4f875c",
+      "encryptedSha256": "2ba1c1ad0f6dfb48e57cf535aa8e2c65a535a6960bddfb9680af7f47a05c20f6",
+      "restoreListEntries": 1730,
+      "engine": "current",
+      "financialCatalogVersion": 2,
+      "financialCatalogVersionFieldPresent": true,
+      "financialCatalogTables": 50,
+      "financialCatalogSha256": "bf2f6a70d408a3c47e1b8251480d273d41d21730af6d6a299e1127bb8eb01a40",
+      "financialFingerprintSha256": "c5a201518e26c55798d2f76c5ac1b214b20997e1231ed869ddb6b76e4e6f4e16",
+      "sentinels": {
+        "migrations": "296",
+        "tenants": "2",
+        "users": "6",
+        "orders": "0",
+        "bills": "0",
+        "payments": "0",
+        "cashRegisters": "2",
+        "stockMovements": "0",
+        "outboxEvents": "0",
+        "auditLogs": "1"
+      },
+      "startedAt": "2026-10-10T00:58:08.632Z",
+      "finishedAt": "2026-10-10T00:58:09.577Z",
+      "engineSeconds": 0.97
+    }
+  },
+  "restores": {
+    "current": {
+      "status": "VERIFIED",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
+      "migration": "20261003120000_loja_r4_agendamento_desligado",
+      "dataRestoreSeconds": 1.56,
+      "rtoSeconds": 2.29,
+      "rpoHours": 0,
+      "restoreListEntries": 1730,
+      "financialMetricsCompared": 254,
+      "restoredWithEngine": "current",
+      "database": "rec_drill_b099acbd814f47d4808d36dfc431c35a"
+    },
+    "previous": {
+      "status": "VERIFIED",
+      "backupId": "fb4df705-6fd5-47d2-8560-b69ebdacd55c",
+      "migration": "20261002180000_loja_r1_optin_legado",
+      "dataRestoreSeconds": 1.78,
+      "rtoSeconds": 2.57,
+      "rpoHours": 0,
+      "restoreListEntries": 1730,
+      "financialMetricsCompared": 230,
+      "restoredWithEngine": "current",
+      "database": "rec_drill_d5dc339fc6bc42ba90887392e537e20b"
+    }
+  },
+  "smokes": {
+    "current-restore-current-code": {
+      "role": "current",
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+      "status": "VERIFIED",
+      "requests": [
+        {
+          "label": "liveness",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "readiness under deliberately disabled jobs",
+          "status": 503,
+          "expectedStatus": 503
+        },
+        {
+          "label": "restored public menu",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "menu conditional revalidation",
+          "status": 304,
+          "expectedStatus": 304
+        },
+        {
+          "label": "unknown store rejected",
+          "status": 404,
+          "expectedStatus": 404
+        },
+        {
+          "label": "protected account route unauthenticated",
+          "status": 401,
+          "expectedStatus": 401
+        }
+      ],
+      "restoredMenu": {
+        "categoryCount": 1,
+        "itemCount": 2,
+        "everyItemAndBasePriceMatchesRestoredDatabase": true
+      },
+      "databaseReadOnlyVerified": true,
+      "blockedEgress": {},
+      "error": null,
+      "errorStage": null,
+      "wallSeconds": 2.69
+    },
+    "current-restore-previous-code": {
+      "role": "previous",
+      "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "status": "VERIFIED",
+      "requests": [
+        {
+          "label": "liveness",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "readiness under deliberately disabled jobs",
+          "status": 503,
+          "expectedStatus": 503
+        },
+        {
+          "label": "restored public menu",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "menu conditional revalidation",
+          "status": 304,
+          "expectedStatus": 304
+        },
+        {
+          "label": "unknown store rejected",
+          "status": 404,
+          "expectedStatus": 404
+        },
+        {
+          "label": "protected account route unauthenticated",
+          "status": 401,
+          "expectedStatus": 401
+        }
+      ],
+      "restoredMenu": {
+        "categoryCount": 1,
+        "itemCount": 2,
+        "everyItemAndBasePriceMatchesRestoredDatabase": true
+      },
+      "databaseReadOnlyVerified": true,
+      "blockedEgress": {},
+      "error": null,
+      "errorStage": null,
+      "wallSeconds": 2.56
+    },
+    "previous-restore-previous-code": {
+      "role": "previous",
+      "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "status": "VERIFIED",
+      "requests": [
+        {
+          "label": "liveness",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "readiness under deliberately disabled jobs",
+          "status": 503,
+          "expectedStatus": 503
+        },
+        {
+          "label": "restored public menu",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "menu conditional revalidation",
+          "status": 304,
+          "expectedStatus": 304
+        },
+        {
+          "label": "unknown store rejected",
+          "status": 404,
+          "expectedStatus": 404
+        },
+        {
+          "label": "protected account route unauthenticated",
+          "status": 401,
+          "expectedStatus": 401
+        }
+      ],
+      "restoredMenu": {
+        "categoryCount": 1,
+        "itemCount": 2,
+        "everyItemAndBasePriceMatchesRestoredDatabase": true
+      },
+      "databaseReadOnlyVerified": true,
+      "blockedEgress": {},
+      "error": null,
+      "errorStage": null,
+      "wallSeconds": 2.57
+    },
+    "forwarded-restore-current-code": {
+      "role": "current",
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+      "status": "VERIFIED",
+      "requests": [
+        {
+          "label": "liveness",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "readiness under deliberately disabled jobs",
+          "status": 503,
+          "expectedStatus": 503
+        },
+        {
+          "label": "restored public menu",
+          "status": 200,
+          "expectedStatus": 200
+        },
+        {
+          "label": "menu conditional revalidation",
+          "status": 304,
+          "expectedStatus": 304
+        },
+        {
+          "label": "unknown store rejected",
+          "status": 404,
+          "expectedStatus": 404
+        },
+        {
+          "label": "protected account route unauthenticated",
+          "status": 401,
+          "expectedStatus": 401
+        }
+      ],
+      "restoredMenu": {
+        "categoryCount": 1,
+        "itemCount": 2,
+        "everyItemAndBasePriceMatchesRestoredDatabase": true
+      },
+      "databaseReadOnlyVerified": true,
+      "blockedEgress": {},
+      "error": null,
+      "errorStage": null,
+      "wallSeconds": 2.51
+    }
+  },
+  "migrations": {
+    "sourceForward": {
+      "outputSha256": "8efb80cfd7feb1411a38ccaed0d2e1a179c14caea3b3dfa443f8509786870813",
+      "ledgerCount": 296,
+      "head": "20261003120000_loja_r4_agendamento_desligado",
+      "seconds": 1.26,
+      "scheduleEnabledBranchesAfter": 0
+    },
+    "restoredCurrentDeploy": {
+      "outputSha256": "12a3c1cd653049ccf363d5f3114c6b0d38ed88aa6628f114e5533e9dc42bce1a",
+      "ledgerCount": 296,
+      "addedMigrations": [],
+      "seconds": 1.3
+    },
+    "rollbackByRestoreThenForward": {
+      "restoredFromBackupId": "fb4df705-6fd5-47d2-8560-b69ebdacd55c",
+      "restoredMigrationCount": 295,
+      "addedMigrations": [
+        "20261003120000_loja_r4_agendamento_desligado"
+      ],
+      "existingMigrationChecksumsUnchanged": true,
+      "forwardSeconds": 1.24,
+      "outputSha256": "7896c2654b5ebaa61e155f9e8b7cfde9d3a223efd810bb056bd914ba0b8c7bcf",
+      "financialMetricsCompared": 230,
+      "financialFingerprintMatch": true,
+      "financialFingerprintSha256": "441eb8fa02ebf7020368dc25e471ee2e59701919819d85d094f763dc63b7baa5",
+      "nonMigrationSentinelsMatch": true,
+      "scheduleEnabledBranchesBeforeForward": 1,
+      "scheduleEnabledBranchesAfterForward": 0
+    }
+  },
+  "cleanup": {
+    "rec_drill_750d6396037b438a8b922f1820cf29d4": "DROPPED",
+    "rec_drill_b099acbd814f47d4808d36dfc431c35a": "DROPPED",
+    "rec_drill_6417308c9f7542a5b80b86435f7461e1": "DROPPED",
+    "mawall_test_rec_drill_7ebb9c620a614240935a8afcf4943179": "DROPPED",
+    "mawall_test_rec_drill_e2186d6edd584134893561e2a6bbdc2c": "DROPPED",
+    "rec_drill_d5dc339fc6bc42ba90887392e537e20b": "DROPPED",
+    "mawall_test_rec_drill_8413bb329ec34bf7944bc1b7007b36d1": "DROPPED",
+    "mawall_test_rec_drill_127aadedb6d6411fa2fc302c34ebe1c3": "DROPPED",
+    "role:rec_ro_6b33872abf6303f3": "DROPPED",
+    "privateDirectory": "REMOVED"
+  },
+  "notProven": [
+    "R2_S3_PROTOCOL_CREDENTIALS_OBJECT_LOCK_OR_RETENTION",
+    "PRODUCTION_DATA_OR_PRODUCTION_BACKUP",
+    "POSTGRES_18_SERVER_PARITY_WITH_PRODUCTION",
+    "RAILWAY_IMAGE_ROUTING_VOLUME_OR_DEPLOY_ROLLBACK",
+    "PRODUCTION_RTO_OR_RPO",
+    "WORKERS_REDIS_KAFKA_RECOVERY",
+    "WRITE_PATH_PAYMENT_REFUND_OR_NOTIFICATION_REPLAY",
+    "PRODUCTION_SECRETS_OR_AGE_KEY_CUSTODY",
+    "PREVIOUS_ARTIFACT_BUILT_WITH_ITS_OWN_LOCKFILE_DEPENDENCIES"
+  ],
+  "candidateHead": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+  "toolchain": {
+    "node": "v22.23.3",
+    "postgres": "postgres (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+    "pgDump": "pg_dump (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+    "pgRestore": "pg_restore (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)",
+    "age": "1.1.1",
+    "typescript": "5.9.3",
+    "postgresMajor": 16
+  },
+  "privateDirectory": "/tmp/claude-0/-home-user-MaWall/ffe6697f-acd6-564c-821f-ddca380d1c7e/scratchpad/drilltmp/mawall-artifact-rollback-kCFFSY",
+  "migrationWindow": {
+    "previousCount": 295,
+    "previousHead": "20261002180000_loja_r1_optin_legado",
+    "currentCount": 296,
+    "currentHead": "20261003120000_loja_r4_agendamento_desligado",
+    "addedMigrations": [
+      "20261003120000_loja_r4_agendamento_desligado"
+    ],
+    "lockfilesEqual": true
+  },
+  "engines": {
+    "previous": {
+      "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "latestFinancialCatalogVersion": 1,
+      "coreSha256": "a821385babdd0b3045487be7516bc6612d30f54612ab474f0e530bfab28d25c5",
+      "financialFingerprintSha256": "050537b5c673bffb27a93adb7fc9097b608a848694be7a530a0b8ff37ef392d8"
+    },
+    "current": {
+      "sourceSha": "eb5582db9387ddc0f3c14bdadb69db1311acbf9e",
+      "latestFinancialCatalogVersion": 2,
+      "coreSha256": "6c3a5a00df7d495801296a076f2e89d20821e5b1d75e563f20abbc4acfb6e8cb",
+      "financialFingerprintSha256": "88d93e7a9b4e9179c77be5ceb3a90a0e94f8317fcf59e253742c274eefe25c76"
+    }
+  },
+  "evidenceStem": "recovery-schema296-local-2026-10-10T00-56-16-088Z",
+  "target": {
+    "mode": "SHARED_LOCAL_SERVER",
+    "host": "127.0.0.1",
+    "port": 5432,
+    "databasePrefix": "rec",
+    "server": "16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)"
+  },
+  "seed": {
+    "script": "services/api/prisma/seed.ts --execute (export do commit anterior)",
+    "outputSha256": "bec980731bf8af040bd7bc6e4064299b4d42ae9d210c4348640124e09d4708c0"
+  },
+  "fixture": {
+    "syntheticTenant": "drill-tenant",
+    "storefrontSlug": "drill-fixture",
+    "products": 2,
+    "cashMovements": 2,
+    "publicScheduleEnabledForcedTrueBeforeForwardMigration": true,
+    "loyalty": {
+      "accounts": 2,
+      "pointsBalanceTotal": 155,
+      "ledgerEntries": 2,
+      "programs": 1,
+      "rewards": 1,
+      "branchRating": "48/10"
+    },
+    "personalData": "nenhum dado real; seed demo e linhas sinteticas"
+  },
+  "sourceRowCounts": {
+    "tenants": 2,
+    "branches": 2,
+    "products": 10,
+    "cashMovements": 4,
+    "users": 6,
+    "scheduleEnabledBranches": 1
+  },
+  "watchdog": {
+    "status": "HEALTHY",
+    "latestBackupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb"
+  },
+  "verify": {
+    "latestDaily": {
+      "status": "VERIFIED",
+      "depth": "manifest",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
+      "ageHours": 0,
+      "seconds": 0.01
+    },
+    "deep": {
+      "status": "VERIFIED",
+      "depth": "plaintext",
+      "backupId": "f7efc898-40e9-4962-a08e-4e9ac09ef1fb",
+      "seconds": 0.04
+    }
+  },
+  "financialCatalogCoverage": {
+    "mutation": "copia do restaurado: StoreCustomerAccount.pointsBalance + 1 na conta drill-account-1",
+    "v1": {
+      "tables": 46,
+      "metricsCompared": 230,
+      "detected": false,
+      "firstDivergence": null
+    },
+    "v2": {
+      "tables": 50,
+      "metricsCompared": 254,
+      "detected": true,
+      "firstDivergence": "StoreCustomerAccount.sum_pointsBalance"
+    }
+  },
+  "finishedAt": "2026-10-10T00:58:33.797Z",
+  "wallSeconds": 137.71,
+  "runnerSha256": "73429ca9b3432cfb932da3fabf4cfcadaca24ec50d023b8383883c2d8e85a84c",
+  "helperSources": [
+    {
+      "path": "scripts/lib/local-object-store.mjs",
+      "sha256": "d2613572b043c4942c4edef170443d942830fee9a026e8f46ec6ff0dc32b01f6"
+    },
+    {
+      "path": "scripts/lib/isolated-artifact-read-smoke.cjs",
+      "sha256": "ab48ce23bfae67141248cb2b7c1e0e8ee7b2bc785ffb629ad7f412ae6ac6088d"
+    },
+    {
+      "path": "scripts/drill-artifact-rollback-local.mjs",
+      "sha256": "cbeed43296fc5411098c91b04320e05ce45d1fd161326acf20f20e65df096b10"
+    },
+    {
+      "path": "services/db-backup/src/core.mjs",
+      "sha256": "6c3a5a00df7d495801296a076f2e89d20821e5b1d75e563f20abbc4acfb6e8cb"
+    },
+    {
+      "path": "services/db-backup/src/process-adapter.mjs",
+      "sha256": "bff399151971af7a4d99f643916024e10ac0f02b90044b57d4b283548cc719f3"
+    },
+    {
+      "path": "services/db-backup/src/financial-fingerprint.mjs",
+      "sha256": "88d93e7a9b4e9179c77be5ceb3a90a0e94f8317fcf59e253742c274eefe25c76"
+    },
+    {
+      "path": "services/db-backup/src/manifest.mjs",
+      "sha256": "25c8700daa75571cab12b8755403d5543c4ad0c59f7c187a558ce573d2e102c4"
+    }
+  ]
+}

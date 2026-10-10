@@ -8,6 +8,7 @@ import {
   FLEET_ROSTER,
   type FleetMember,
   type FleetProcessRole,
+  fleetCapabilitySnapshot,
 } from '../observability/fleet-registry';
 import type {
   FleetRegistryService,
@@ -514,6 +515,73 @@ describe('HealthController', () => {
     expect(http.status).toHaveBeenCalledWith(503);
     expect(frota.problems).toContainEqual(
       expect.objectContaining({ kind: 'stale', component: 'worker-critical' }),
+    );
+  });
+
+  it('capacidades de release divergentes entre API e workers reprovam /health/fleet com a chave nomeada', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const metrics = new MetricsService();
+    const scopedConfig = {
+      get: (key: string, fallback: unknown) =>
+        key === 'NODE_ENV'
+          ? 'production'
+          : key === 'METRICS_TOKEN'
+            ? 'certo'
+            : fallback,
+    } as unknown as ConfigService;
+    // A leitura de 26/09/2026: PUBLIC_DELIVERY true so na API.
+    const members = healthyFleetMembers().map((member) => ({
+      ...member,
+      releaseCapabilities: fleetCapabilitySnapshot({
+        PUBLIC_DELIVERY: member.component === 'api' ? 'true' : 'false',
+        PUBLIC_ADDRESS_MAP: 'true',
+      }),
+    }));
+    const controller = new HealthController(
+      prisma,
+      metrics,
+      scopedConfig,
+      outboxFixture().service,
+      fleetFixture({ configured: true, members, error: null }),
+      backgroundJobsFixture(),
+      alertPushFixture(),
+    );
+    const http = responseFixture();
+
+    const frota = await controller.fleet('Bearer certo', http.response);
+    expect(http.status).toHaveBeenCalledWith(503);
+    expect(frota.ok).toBe(false);
+    expect(frota.capabilityDrift).toEqual([
+      {
+        key: 'PUBLIC_DELIVERY',
+        values: [
+          {
+            value: 'false',
+            components: [
+              'kafka-consumer',
+              'worker-analytics',
+              'worker-critical',
+              'worker-outbound',
+            ],
+          },
+          { value: 'true', components: ['api'] },
+        ],
+      },
+    ]);
+    expect(frota.problems).toContainEqual(
+      expect.objectContaining({ kind: 'capability-drift', component: '*' }),
+    );
+    const impressoes = new Set(
+      frota.members.map((member) => member.capabilityFingerprint),
+    );
+    expect(impressoes.size).toBe(2);
+    // Nenhum nome de capacidade vira CHAVE do corpo: so valor de `key`.
+    expect(Object.keys(frota.members[0])).not.toContain('PUBLIC_ADDRESS_MAP');
+    // Deriva de capacidade nao e indisponibilidade: a metrica fica em 1.
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_dependency_ready{dependency="fleet"} 1',
     );
   });
 

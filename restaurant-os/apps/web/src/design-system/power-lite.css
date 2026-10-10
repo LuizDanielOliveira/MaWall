@@ -43,7 +43,13 @@
    TODO mundo — o ponto "ao vivo" do Inicio e o da casca pulsam uma vez, os
    demais tres. Repetir aqui com !important faria o leve pulsar MAIS que o
    cheio (o ponto de uma vez viraria tres). css-style-cost-contract e o
-   contrato de cada tela seguram as regras de origem. */
+   contrato de cada tela seguram as regras de origem.
+   Por que parar para todos: animacao infinita mantem o compositor desenhando
+   com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua
+   na tela; a animacao recomeca quando ele volta a acontecer. As cinco regras
+   de styles.css que viraram tres pulsos (`app-section-progress`, os dois
+   `production-ticket-late-pulse`, `floor-ready-pulse` e `risk-pulse`) apontam
+   para ca: o comentario longo saiu do substrato legado, que so encolhe. */
 
 /* 1b. Tela de entrada: a cena ja nasce na pose de repouso (login.css). O
    assentamento de 2,4 s e de uma vez so, mas move a imagem cheia com filtro,

@@ -806,8 +806,23 @@ export function publicPaymentStatus(
       return emitCardRefused && charge.refusedByCard === true && !charge.paidAt
         ? 'CARD_REFUSED'
         : 'EXPIRED';
-    default:
+    case PaymentChargeStatus.EXPIRED:
       return 'EXPIRED';
+    // DISPUTA E CHARGEBACK (10/10/2026). Antes caiam no `default` e viravam
+    // EXPIRED, e a tela do cliente dizia "Nada foi cobrado" sobre dinheiro que
+    // entrou. Em disputa o valor entrou e esta retido no provedor: para quem
+    // pediu, o pagamento existe. Chargeback consumado e dinheiro que voltou ao
+    // cliente por forca: para ele, e devolucao.
+    case PaymentChargeStatus.DISPUTED:
+      return 'PAID';
+    case PaymentChargeStatus.CHARGED_BACK:
+      return 'REFUNDED';
+    default: {
+      // Exaustivo de proposito: um estado novo de cobranca tem de decidir aqui
+      // o que o cliente le, em vez de cair calado em "nada foi cobrado".
+      const naoTratado: never = charge.status;
+      return naoTratado;
+    }
   }
 }
 

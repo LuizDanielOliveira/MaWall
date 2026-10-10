@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Fulfillment, JourneyStep, Store, TrackedOrder, TrackedPaymentStatus } from '../api';
+import { isBadEnding } from './journey.ts';
 
 /** Presentation only. The existing DoneScreen owns every financial effect. */
 export type OrderViewModel = Readonly<{
@@ -24,7 +25,6 @@ export type OrderViewModel = Readonly<{
   serverNowMs: number | null;
   title: string;
   body: string;
-  financialNote: string | null;
   /** Received from placement memory only; never inferred from a reopened link. */
   paymentLabel?: string | null;
   /** Safe DOM slots owned by the existing payment/receipt engine. */
@@ -77,10 +77,15 @@ export type OrderScreenProps = { view: OrderViewModel };
  * desenha a frase de pagamento no lugar do codigo.
  */
 export function doneViewFor(
-  view: Pick<OrderViewModel, 'pixCode' | 'onlineMethod' | 'awaitingPayment' | 'paymentStatus'>,
+  view: Pick<OrderViewModel, 'pixCode' | 'onlineMethod' | 'awaitingPayment' | 'paymentStatus' | 'step'>,
   rating: boolean,
 ): 'rate' | 'pix' | 'tracking' {
   if (rating) return 'rate';
+  // DESFECHO RUIM NUNCA ABRE A TELA DO PIX (09/10/2026): ela nao tem o cartao
+  // do desfecho e ensina a pagar ("Abra o app do seu banco", "Ja fiz o
+  // pagamento") — um Pix ainda PENDING num pedido recusado ou expirado
+  // mandava o cliente pagar por comida que ninguem vai fazer.
+  if (isBadEnding(view.step)) return 'tracking';
   return view.pixCode !== null ||
     (view.onlineMethod === 'PIX' && (view.awaitingPayment || view.paymentStatus === 'PENDING'))
     ? 'pix'

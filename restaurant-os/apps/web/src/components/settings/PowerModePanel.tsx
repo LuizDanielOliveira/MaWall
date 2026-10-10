@@ -47,7 +47,7 @@ export function PowerModePanel() {
     readPowerPreference(),
   );
   // O atributo e a verdade, inclusive entre render e assinatura. O React
-  // relê o snapshot ao assinar; promessa antiga nao pode inverter a legenda.
+  // rele o snapshot ao assinar; promessa antiga nao pode inverter a legenda.
   const lite = useSyncExternalStore(subscribePowerMode, isLowPowerMode, () => false);
 
   function choose(next: PowerPreference) {

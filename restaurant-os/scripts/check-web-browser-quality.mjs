@@ -2399,7 +2399,11 @@ function loginQualityFixtureScript() {
           return Promise.resolve(new Response(JSON.stringify({
             mfaRequired: true,
             challengeToken: "quality-mfa-challenge",
-            expiresAt: "2026-07-14T12:08:00.000Z",
+            // Login V5 (7f3fc8c4) honra o prazo do desafio: "desafio vencido
+            // retorna ao login" (docs/login-v5-implementation.md). Uma data
+            // fixa no passado fazia a tela voltar as credenciais antes de o
+            // gate medir o MFA; o prazo nasce cinco minutos no futuro.
+            expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
           }), {
             status: 200,
             headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -5695,11 +5699,15 @@ function browserAccessibilityAudit(colorToolsFactory) {
 
   const visualRoot = document.querySelector('[data-ui-version="2"]');
   if (visualRoot) {
+    // A unica excecao e o veu da FOTO do Login V5 (`aria-hidden`, dentro da
+    // cena decorativa) — a mesma, pelo mesmo motivo e com o mesmo seletor, de
+    // scripts/check-web-design-contract.mjs. Superficie nenhuma entra aqui.
     const gradientElements = [...visualRoot.querySelectorAll("*")]
       .filter(
         (element) =>
           visible(element) &&
           !element.closest(".leaflet-container") &&
+          !element.matches(".login-human-scene > .login-human-scene-grade") &&
           getComputedStyle(element).backgroundImage.includes("gradient("),
       )
       .slice(0, 8);
@@ -6632,8 +6640,12 @@ async function browserInteractionAudit(pathname) {
     setInputValue(email, "quality@example.invalid");
     setInputValue(password, "quality-password");
     form.requestSubmit();
+    // O V5 nao tem mais `.login-mfa-challenge`: a etapa e o painel de acesso
+    // com `data-auth-stage="mfa"`, e o campo do codigo e o grupo dentro dele.
     const challenge = await waitFor(() =>
-      document.querySelector(".login-mfa-challenge"),
+      document.querySelector(
+        '.login-access[data-auth-stage="mfa"] .login-field-group',
+      ),
     );
     const challengeVisible =
       challenge instanceof HTMLElement &&

@@ -152,6 +152,16 @@ export const LOCALE_PARTS = [
    * doca, que e da rota, fica na parte `delivery`.
    */
   "deliveryIncident",
+  /*
+   * "tableOperation" (09/10/2026): `tableOp` e `pad`, o texto do modal da
+   * mesa. So `components/table-action/` le esses ramos, e o modal so existe
+   * atras de `loadTableOperation` (OperationalDashboard), que traz a parte
+   * junto. No nucleo eles custavam ~3,1 KiB comprimidos a TODA rota do painel
+   * — e Entregas estava a 91 B do teto de script por rota. `tableOps` (o
+   * painel de pagamento da mesa) fica no nucleo: o contrato da cortesia
+   * (`waiter-authority-honesty-contract`) prende as frases dele la.
+   */
+  "tableOperation",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -186,6 +196,7 @@ const partLoaders: Record<
     runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
     deliveryRun: () => import("./locales/parts/pt-BR.deliveryRun"),
     deliveryIncident: () => import("./locales/parts/pt-BR.deliveryIncident"),
+    tableOperation: () => import("./locales/parts/pt-BR.tableOperation"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -214,6 +225,7 @@ const partLoaders: Record<
     runReceipt: () => import("./locales/parts/en-US.runReceipt"),
     deliveryRun: () => import("./locales/parts/en-US.deliveryRun"),
     deliveryIncident: () => import("./locales/parts/en-US.deliveryIncident"),
+    tableOperation: () => import("./locales/parts/en-US.tableOperation"),
   },
 };
 

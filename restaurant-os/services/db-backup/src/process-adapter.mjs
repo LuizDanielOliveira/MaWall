@@ -197,9 +197,13 @@ export function createProcessAdapter() {
       }
     },
 
-    async readFinancialCatalog(databaseUrl, signal) {
+    async readFinancialCatalog(databaseUrl, signal, catalogVersion) {
       return parseJsonScalar(
-        await psqlScalar(databaseUrl, buildFinancialCatalogSql(), signal),
+        await psqlScalar(
+          databaseUrl,
+          buildFinancialCatalogSql(catalogVersion),
+          signal,
+        ),
         "FINANCIAL_CATALOG_INVALID_JSON",
         "O PostgreSQL retornou um catalogo financeiro invalido.",
       );
@@ -217,8 +221,8 @@ export function createProcessAdapter() {
       );
     },
 
-    acquireConsistentSnapshot({ databaseUrl, signal }) {
-      return acquirePostgresSnapshot({ databaseUrl, signal });
+    acquireConsistentSnapshot({ databaseUrl, signal, catalogVersion }) {
+      return acquirePostgresSnapshot({ databaseUrl, signal, catalogVersion });
     },
 
     async pgDump({
@@ -660,7 +664,12 @@ function delay(milliseconds) {
   });
 }
 
-function acquirePostgresSnapshot({ databaseUrl, signal }) {
+function acquirePostgresSnapshot({ databaseUrl, signal, catalogVersion }) {
+  // Valida a versao ANTES de abrir conexao: versao desconhecida e erro do
+  // chamador, nao do banco.
+  const catalogSql = buildFinancialCatalogSql(catalogVersion)
+    .trim()
+    .replace(/;$/u, "");
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1"], {
       env: postgresEnvironment(databaseUrl),
@@ -808,7 +817,7 @@ SELECT 'READY';
     child.stdin.write(`
 BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ ONLY DEFERRABLE;
 SELECT 'SNAPSHOT=' || pg_export_snapshot();
-SELECT 'CATALOG=' || encode(convert_to((${buildFinancialCatalogSql().trim().replace(/;$/u, "")})::text, 'UTF8'), 'hex');
+SELECT 'CATALOG=' || encode(convert_to((${catalogSql})::text, 'UTF8'), 'hex');
 SELECT 'CATALOG_READY';
 `);
 

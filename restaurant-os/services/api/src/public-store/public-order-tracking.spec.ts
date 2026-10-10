@@ -1006,6 +1006,17 @@ describe('jornada publica do pedido', () => {
       );
     });
 
+    it('disputa e chargeback nunca viram "nada foi cobrado"', () => {
+      // O dinheiro entrou: em disputa ele esta retido, e no chargeback voltou
+      // ao cliente por forca. Nenhum dos dois e cobranca vencida.
+      expect(publicPaymentStatus({ status: 'DISPUTED', paidAt: ACEITE })).toBe(
+        'PAID',
+      );
+      expect(
+        publicPaymentStatus({ status: 'CHARGED_BACK', paidAt: ACEITE }),
+      ).toBe('REFUNDED');
+    });
+
     it('vencida e falha caem no mesmo balde, porque a acao e a mesma', () => {
       expect(publicPaymentStatus({ status: 'EXPIRED', paidAt: null })).toBe(
         'EXPIRED',

@@ -45,11 +45,7 @@
   }
 }
 
-/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
-   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
-   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
-   lista dentro de `:where()` caia no balde universal, tentada em TODO
-   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+/* `:where(escopo) .classe` (rodada 3): o porque e os modais em ui/components.css. */
 :where([data-ui-version="2"]) .menu-center,
 :where([data-ui-version="2"]) .inventory-center,
 :where([data-ui-version="2"]) .cust-page,
@@ -161,48 +157,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-/* Shared modal language: white working surface, quiet backdrop, no glow. */
-:where([data-ui-version="2"]) .cust-modal-backdrop,
-:where([data-ui-version="2"]) .inventory-dialog-backdrop,
-:where([data-ui-version="2"]) .salon-modal-backdrop,
-:where([data-ui-version="2"]) .cash-dialog-backdrop,
-:where([data-ui-version="2"]) .ndl-overlay,
-:where([data-ui-version="2"]) .rd-modal-backdrop,
-:where([data-ui-version="2"]) .doc-modal-backdrop {
-  /* Era `rgb(7 19 14 / 58%)` — verde, e nao so no salao: este seletor pinta 7
-     modais do sistema. O verde nunca foi da mesa, era do substrato. */
-  background: var(--ros-overlay);
-  background-image: none;
-  backdrop-filter: blur(4px);
-}
-
-:where([data-ui-version="2"]) .cust-modal,
-:where([data-ui-version="2"]) .inventory-dialog,
-:where([data-ui-version="2"]) .salon-modal,
-:where([data-ui-version="2"]) .cash-dialog,
-:where([data-ui-version="2"]) .ndl-modal,
-:where([data-ui-version="2"]) .rd-modal,
-:where([data-ui-version="2"]) .doc-modal {
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-lg);
-  background: var(--ros-surface);
-  background-image: none;
-  box-shadow: 0 28px 72px rgb(7 19 14 / 24%);
-}
-
-[data-ui-version="2"] :where(
-  .salon-modal-head,
-  .inventory-dialog > header,
-  .cash-dialog > header,
-  .ndl-head,
-  .rd-modal-head,
-  .doc-modal-head
-) {
-  border-block-end: 1px solid var(--ros-border);
-  background: var(--ros-canvas-soft);
-  background-image: none;
 }
 
 /* Color communicates status; shape/text remain available without color. */

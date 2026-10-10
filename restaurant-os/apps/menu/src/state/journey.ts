@@ -1,4 +1,9 @@
-import type { Fulfillment, JourneyStep, OrderStatus } from "../api";
+import type {
+  Fulfillment,
+  JourneyStep,
+  OrderStatus,
+  TrackedPaymentStatus,
+} from "../api";
 
 /**
  * A JORNADA, TRADUZIDA PARA UMA ESCADA NA TELA.
@@ -225,8 +230,11 @@ export function isTerminal(step: JourneyStep): boolean {
   );
 }
 
-/** Desfecho ruim: a tela troca o simbolo e a acao principal vira falar com a loja. */
-export function isBadEnding(step: JourneyStep): boolean {
+/**
+ * Desfecho ruim: a tela troca o simbolo e a acao principal vira falar com a loja.
+ * Aceita `null` (a tela que ainda nao leu o pedido nao terminou nada).
+ */
+export function isBadEnding(step: JourneyStep | null): boolean {
   return step === "RECUSADO" || step === "EXPIRADO" || step === "CANCELADO";
 }
 
@@ -263,6 +271,39 @@ export function showsPromise(step: JourneyStep): boolean {
 }
 
 /**
+ * "NADA FOI COBRADO" SO QUANDO E VERDADE (nota N1 da revisao de pagamento da
+ * R5).
+ *
+ * O desfecho ruim dizia "Nada foi cobrado" para todo pedido recusado ou
+ * expirado. O ticket PAGO que a loja recusa ou que expira em 6 h ganha a
+ * devolucao (`refunds.createForPublicOrderWithin`, na mesma transacao), e a
+ * tela afirmava no corpo que nada tinha sido cobrado enquanto o bloco de
+ * pagamento, logo abaixo, falava em devolucao.
+ *
+ * O que o acompanhamento PROVA que nao foi capturado (`publicPaymentStatus`
+ * na API):
+ *
+ *   `null`          o pedido nao tem cobranca online (dinheiro, maquininha);
+ *   `EXPIRED`       a cobranca venceu, falhou ou foi cancelada sem `paidAt`,
+ *                   ou o estorno fechou como NAO capturado;
+ *   `CARD_REFUSED`  o emissor recusou na hora.
+ *
+ * `PENDING` fica DE FORA de proposito: o Pix pode ter saido do banco e a
+ * confirmacao ainda nao ter chegado — o bloco de pagamento diz "se voce ja
+ * pagou, o valor volta", e o corpo nao pode desmenti-lo. `PAID`,
+ * `REFUND_PENDING` e `REFUNDED` sao dinheiro que entrou.
+ */
+export function nothingCharged(
+  paymentStatus: TrackedPaymentStatus | null,
+): boolean {
+  return (
+    paymentStatus === null ||
+    paymentStatus === "EXPIRED" ||
+    paymentStatus === "CARD_REFUSED"
+  );
+}
+
+/**
  * A UNICA acao em destaque da tela de acompanhamento.
  *
  * O defeito que esta funcao existe para impedir: "Copiar", "Compartilhar" e
@@ -278,9 +319,12 @@ export function showsPromise(step: JourneyStep): boolean {
  *                la; qualquer outro botao seria ruido em cima de uma comida
  *                esfriando.
  *   `again`      acabou e nao ha o que combinar — entregue, ou expirado sem
- *                cobranca ("nada foi cobrado", `t.track.expiredBody`).
+ *                nada cobrado (`nothingCharged`, `t.track.expiredBody`).
  *   `contact`    o pedido esta andando (falar com a loja e a unica coisa que
- *                muda alguma coisa), ou terminou mal com algo a resolver.
+ *                muda alguma coisa), ou terminou mal com algo a resolver — e
+ *                o expirado que COBROU e um desses: ha dinheiro voltando, e
+ *                "fazer outro pedido" em destaque seria pedir um segundo
+ *                pagamento antes de o primeiro voltar.
  *   `refresh`    a filial nao publicou telefone e o pedido ainda anda. Perguntar
  *                agora e honesto e util; oferecer "fazer outro pedido" no meio
  *                de um pedido em preparo seria sugerir gastar duas vezes.
@@ -288,18 +332,26 @@ export function showsPromise(step: JourneyStep): boolean {
  * `hasContact` chega de fora de proposito: quem decide se ha telefone e
  * `components/StoreContact`, que se apaga sozinho quando a filial nao publicou
  * numero. Adivinhar aqui produziria um destaque para um botao que nao existe —
- * uma tela com ZERO acoes, que e pior que tres iguais.
+ * uma tela com ZERO acoes, que e pior que tres iguais. `paymentStatus` chega
+ * pelo mesmo motivo, e e o do acompanhamento: obrigatorio, porque um padrao
+ * `null` faria todo expirado PAGO cair em "nada foi cobrado" em silencio.
  */
 export type PrimaryAction = "contact" | "directions" | "again" | "refresh";
 
 export function primaryActionFor(
   step: JourneyStep,
   reach: { hasContact: boolean; hasPickupAddress: boolean },
+  paymentStatus: TrackedPaymentStatus | null,
 ): PrimaryAction {
   if (step === "PRONTO_PARA_RETIRAR" && reach.hasPickupAddress) {
     return "directions";
   }
-  if (step === "ENTREGUE" || step === "EXPIRADO") return "again";
+  if (
+    step === "ENTREGUE" ||
+    (step === "EXPIRADO" && nothingCharged(paymentStatus))
+  ) {
+    return "again";
+  }
   if (isBadEnding(step)) return reach.hasContact ? "contact" : "again";
   if (reach.hasContact) return "contact";
   // Sem telefone. `refresh` so promete o que cumpre: em degrau TERMINAL o
