@@ -39,6 +39,11 @@ import process from "node:process";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
+import {
+  RAILWAY_PRODUCTION_ENVIRONMENT_ID,
+  RAILWAY_RELEASE_PROJECT_ID,
+} from "./lib/railway-inventory.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = resolve(ROOT, "..");
 const ARTIFACTS = join(ROOT, "artifacts", "sessao-local");
@@ -55,6 +60,9 @@ export const PRODUCAO = Object.freeze({
 });
 
 export const TOOLCHAIN = Object.freeze({ node: "v22.23.3", pnpm: "11.26.0" });
+
+/** A mesma imagem do servico `postgres` do docker-compose.yml. */
+const IMAGEM_PSQL = "postgres:16-alpine";
 
 // ---------------------------------------------------------------------------
 // Validadores puros (testados em scripts/tests/sessao-local-go.test.mjs)
@@ -164,6 +172,49 @@ export function nomeDoBanco(url) {
   } catch {
     return null;
   }
+}
+
+/**
+ * A conexao de uma URL do Postgres como variaveis PG* do processo filho, para
+ * a URL (que tem a senha) nunca entrar em argv, no terminal ou no log da
+ * etapa. A sessao sai somente leitura imposta pelo servidor.
+ */
+export function ambientePsql(url) {
+  const destino = new URL(url);
+  const ambiente = {
+    PGHOST: destino.hostname,
+    PGPORT: destino.port || "5432",
+    PGUSER: decodeURIComponent(destino.username),
+    PGPASSWORD: decodeURIComponent(destino.password),
+    PGDATABASE: decodeURIComponent(destino.pathname.replace(/^\//, "")),
+    PGOPTIONS: "-c default_transaction_read_only=on",
+    PGCONNECT_TIMEOUT: "15",
+  };
+  const sslmode = destino.searchParams.get("sslmode");
+  if (sslmode) ambiente.PGSSLMODE = sslmode;
+  return ambiente;
+}
+
+/**
+ * O comando que roda uma consulta com o `psql`: o do PATH quando existe; sem
+ * ele, o da imagem do Postgres do `docker-compose.yml` (o Docker ja e
+ * pre-requisito do roteiro). `--env NOME` sem valor faz o Docker copiar a
+ * variavel do proprio ambiente: o valor tambem nao passa por argv.
+ */
+export function comandoPsql(sql, nomesDoAmbiente, temPsqlLocal) {
+  const consulta = ["-X", "-tA", "-c", sql];
+  if (temPsqlLocal) return { comando: "psql", args: consulta };
+  return {
+    comando: "docker",
+    args: [
+      "run",
+      "--rm",
+      ...nomesDoAmbiente.flatMap((nome) => ["--env", nome]),
+      IMAGEM_PSQL,
+      "psql",
+      ...consulta,
+    ],
+  };
 }
 
 /** Previa do relatorio de liberacoes do Mercado Pago (saida JSON do parser). */
@@ -392,7 +443,14 @@ const ETAPAS = [
       const args = ["gate:attest"];
       if (process.argv.includes("--commitar-atestacao"))
         args.push("--", "--commit");
-      const resultado = executar(log, "pnpm", args);
+      // No Windows o actionlint nativo congela na etapa 11 e o gate nao tem
+      // prazo para ela. O proprio check-workflow-lint.mjs oferece a saida: as
+      // mesmas ferramentas, nas mesmas versoes, dentro do Docker.
+      const env =
+        process.platform === "win32" && !process.env.WORKFLOW_LINT_DOCKER
+          ? { WORKFLOW_LINT_DOCKER: "1" }
+          : {};
+      const resultado = executar(log, "pnpm", args, { env });
       return {
         ok: resultado.status === 0,
         detalhe: [
@@ -501,26 +559,21 @@ const ETAPAS = [
         'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL;';
       let leitura;
       if (process.env.PROD_DATABASE_URL) {
-        // Sessao somente leitura imposta pelo servidor, nao so pela intencao.
-        const env = { PGOPTIONS: "-c default_transaction_read_only=on" };
-        const a = executar(
-          log,
-          "psql",
-          [process.env.PROD_DATABASE_URL, "-tA", "-c", sqlAplicadas],
-          {
-            env,
-            silencioso: true,
-          },
-        );
-        const p = executar(
-          log,
-          "psql",
-          [process.env.PROD_DATABASE_URL, "-tA", "-c", sqlPendentes],
-          {
-            env,
-            silencioso: true,
-          },
-        );
+        // A URL vai so pelo ambiente do processo filho: `executar` grava a
+        // linha de comando no terminal e no log, e ela tem a senha do banco.
+        const env = ambientePsql(process.env.PROD_DATABASE_URL);
+        const temPsqlLocal =
+          spawnSync("psql", ["--version"], { encoding: "utf8" }).status === 0;
+        const consultar = (sql) => {
+          const { comando, args } = comandoPsql(
+            sql,
+            Object.keys(env),
+            temPsqlLocal,
+          );
+          return executar(log, comando, args, { env, silencioso: true });
+        };
+        const a = consultar(sqlAplicadas);
+        const p = consultar(sqlPendentes);
         if (a.status !== 0 || p.status !== 0) {
           return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
         }
@@ -529,7 +582,9 @@ const ETAPAS = [
           aplicadas,
           head,
           pendentes: p.stdout.trim(),
-          via: "psql read-only",
+          via: temPsqlLocal
+            ? "psql read-only"
+            : `psql read-only (imagem ${IMAGEM_PSQL})`,
         };
       } else {
         console.log(
@@ -822,11 +877,23 @@ const ETAPAS = [
       // nem pelo terminal; vai direto para um env-file 0600 que e zerado no fim.
       appendFileSync(
         log,
-        "$ railway variables --service db-backup-watchdog --kv (saida nao registrada)\n",
+        "$ railway variables --service db-backup-watchdog --environment <production> --project <release> --kv (saida nao registrada)\n",
       );
+      // Projeto e ambiente explicitos: o `railway link` desta pasta pode estar
+      // em outro ambiente (homologacao), e ai o comando leria as variaveis
+      // erradas ou nenhuma, sem avisar.
       const vars = spawnSync(
         "railway",
-        ["variables", "--service", "db-backup-watchdog", "--kv"],
+        [
+          "variables",
+          "--service",
+          "db-backup-watchdog",
+          "--environment",
+          RAILWAY_PRODUCTION_ENVIRONMENT_ID,
+          "--project",
+          RAILWAY_RELEASE_PROJECT_ID,
+          "--kv",
+        ],
         {
           cwd: ROOT,
           encoding: "utf8",
@@ -836,7 +903,7 @@ const ETAPAS = [
       if (vars.status !== 0)
         return {
           ok: false,
-          detalhe: ["railway variables falhou (railway link/login?)"],
+          detalhe: ["railway variables falhou (railway login?)"],
         };
       const permitidas =
         /^(BACKUP_ENVIRONMENT|BACKUP_PREFIX|R2_ENDPOINT|R2_BUCKET|R2_REGION|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=/;
@@ -1171,7 +1238,8 @@ const ETAPAS = [
       return {
         ok: false,
         detalhe: [
-          "1) Merge da PR #422 SO com a atestacao PASS do gate e o preflight acima.",
+          "0) Os commits da fase B (inventario, Program Truth) mudam a arvore: ateste de novo no HEAD final (--etapa=gate --commitar-atestacao) e confira com `pnpm gate:verify-attestation HEAD`.",
+          "1) Merge da PR #422 SO com essa atestacao PASS e o preflight acima.",
           "2) Backups: deploy do db-backup-watchdog ANTES do mawall-backup (catalogo financeiro v2).",
           "3) Na mesma janela: PUBLIC_DELIVERY, PUBLIC_ADDRESS_MAP, PUBLIC_CARD_ONLINE, PUBLIC_PIX_ONLINE = true nos 4 workers (docs/runbooks/railway-inventory.md, 'Alinhar as capacidades').",
           "4) Depois rode --etapa=frota e confirme um ciclo NOVO do canario HEALTHY.",

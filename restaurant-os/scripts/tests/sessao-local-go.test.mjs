@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import {
   PRODUCAO,
+  ambientePsql,
+  comandoPsql,
   idsAusentesNaDeclaracao,
   nomeDoBanco,
   resumirDisposicao,
@@ -140,6 +142,47 @@ test("nome do banco sai da URL (para o --confirm-db)", () => {
     "railway",
   );
   assert.equal(nomeDoBanco("nao-e-url"), null);
+});
+
+test("consulta de producao: a URL do banco nunca entra na linha de comando", () => {
+  const usuario = "leitor";
+  const segredo = ["s", "3", "gr", "edo"].join("");
+  const url = new URL("postgresql://host.exemplo:10052/railway");
+  url.username = usuario;
+  url.password = `${segredo}/+`;
+  url.searchParams.set("sslmode", "require");
+
+  const ambiente = ambientePsql(url.href);
+  assert.deepEqual(ambiente, {
+    PGHOST: "host.exemplo",
+    PGPORT: "10052",
+    PGUSER: usuario,
+    PGPASSWORD: `${segredo}/+`,
+    PGDATABASE: "railway",
+    PGOPTIONS: "-c default_transaction_read_only=on",
+    PGCONNECT_TIMEOUT: "15",
+    PGSSLMODE: "require",
+  });
+
+  // O roteiro grava a linha de comando no terminal e no log: nem o psql do
+  // PATH nem o do Docker podem receber a senha, o host ou a URL em argv.
+  for (const temPsqlLocal of [true, false]) {
+    const { comando, args } = comandoPsql(
+      "SELECT 1;",
+      Object.keys(ambiente),
+      temPsqlLocal,
+    );
+    const linha = [comando, ...args].join(" ");
+    assert.equal(comando, temPsqlLocal ? "psql" : "docker");
+    assert.ok(!linha.includes(segredo), linha);
+    assert.ok(!linha.includes("host.exemplo"), linha);
+    assert.ok(!linha.includes("postgresql://"), linha);
+    assert.ok(linha.endsWith("-X -tA -c SELECT 1;"), linha);
+  }
+  // No Docker cada variavel entra so pelo nome, sem `=valor`.
+  const docker = comandoPsql("SELECT 1;", Object.keys(ambiente), false).args;
+  assert.ok(docker.includes("PGPASSWORD"));
+  assert.ok(!docker.some((arg) => arg.includes("=")));
 });
 
 test("previa do relatorio de liberacoes: aceito e saldo consistente", () => {
