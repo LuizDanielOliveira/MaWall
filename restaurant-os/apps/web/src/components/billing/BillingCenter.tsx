@@ -500,6 +500,12 @@ export function BillingCenter({
      * `useLayoutEffect` que corre de novo quando a lista chega (e o palco
      * monta); o observador continua cuidando do que muda depois (a fita do
      * caixa, a barra condensando), esse sim num quadro.
+     *
+     * A medida sincrona so basta porque o palco nao tem transicao
+     * (`transition-property: none` em `.bil-stage`, billing-v2.css): com
+     * movimento reduzido o shell da 0,01 ms de transicao a todo `*`, e a
+     * troca da reserva pela medida seria interpolada — o primeiro quadro
+     * pintaria a reserva assim mesmo.
      */
     const apply = () => {
       const workspace = root.querySelector<HTMLElement>(".bil-stage");
