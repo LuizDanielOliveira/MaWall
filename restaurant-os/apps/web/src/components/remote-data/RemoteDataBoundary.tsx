@@ -20,6 +20,40 @@ function formatUpdatedAt(value: number): string | null {
   return formatDateTime(value);
 }
 
+/*
+ * CADA RAMO E UM NO PROPRIO, NUNCA O MESMO <div> REAPROVEITADO.
+ *
+ * Os ramos abaixo devolvem um `<div>` na mesma posicao. Sem `key`, o React
+ * reaproveita o no e so troca a classe: o quadro de "Carregando" (padding,
+ * altura minima, borda, sombra) VIRA a raiz do conteudo. Com movimento
+ * reduzido isso nao e inocente. `foundations.css`, `design-100.css`,
+ * `operations-shell-v2.css` e `commerce-v2.css` poem
+ * `transition-duration: 0.01ms !important` em todo `*`, e com
+ * `transition-property` no valor inicial (`all`) cada troca de classe vira
+ * uma transicao de 0,01 ms de padding, altura minima e companhia. Quando um
+ * quadro e pintado no comeco dela, o conteudo nasce dentro do padding do
+ * quadro de carregamento e salta para o lugar no quadro seguinte. (O modo
+ * deterministico do portao, `transition-duration: 0s !important` em `*`,
+ * perde para essas regras por especificidade: o portao ve o mesmo quadro.)
+ *
+ * Na Conta, `.bil-stage > .remote-data-boundary` e uma caixa de verdade: o
+ * recibo inteiro nascia 26 x 22 px para dentro (o padding de
+ * `.bil-stage > .remote-data-state`) e saltava. Eram 0,16 de CLS num quadro
+ * so, e o portao do navegador reprovava `/app/billing` em uma execucao a
+ * cada ~13 (0,18 a 0,22 contra o teto de 0,1), conforme o quadro caisse.
+ *
+ * Com uma chave por ramo, trocar de estado troca o NO. Elemento novo nao tem
+ * estilo anterior, entao nao ha transicao e nada se desloca. O conteudo tem
+ * uma chave so para pronto, vazio e velho: a reconsulta em segundo plano
+ * continua sem remontar os filhos.
+ */
+const BRANCH_KEY = {
+  loading: "remote-data-loading",
+  forbidden: "remote-data-forbidden",
+  terminal: "remote-data-terminal",
+  content: "remote-data-content",
+} as const;
+
 export function RemoteDataBoundary({
   state,
   updatedAt = 0,
@@ -67,6 +101,7 @@ export function RemoteDataBoundary({
   if (state === "initial-loading") {
     return (
       <div
+        key={BRANCH_KEY.loading}
         className="remote-data-state is-initial"
         data-remote-state={state}
         role="status"
@@ -88,6 +123,7 @@ export function RemoteDataBoundary({
   if (state === "forbidden") {
     return (
       <div
+        key={BRANCH_KEY.forbidden}
         className="remote-data-state is-terminal is-forbidden"
         data-remote-state={state}
         role="alert"
@@ -105,6 +141,7 @@ export function RemoteDataBoundary({
   if (state === "failed" || state === "unavailable") {
     return (
       <div
+        key={BRANCH_KEY.terminal}
         className={`remote-data-state is-terminal is-${state}`}
         data-remote-state={state}
         role="alert"
@@ -134,6 +171,7 @@ export function RemoteDataBoundary({
 
   return (
     <div
+      key={BRANCH_KEY.content}
       className={`remote-data-boundary state-${state}`}
       data-remote-state={state}
       data-surface={surface}

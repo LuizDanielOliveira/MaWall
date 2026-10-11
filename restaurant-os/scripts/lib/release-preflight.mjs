@@ -28,6 +28,7 @@ import {
   MigrationPolicyFailure,
   verifyCandidateMigrationPolicy,
 } from "./release-runner.mjs";
+import { summarizeScopeContext } from "./release-scope.mjs";
 
 /**
  * Subconjunto ordenado de REL00_REQUIRED_PHASES que constitui pre-condicao.
@@ -181,6 +182,7 @@ export async function executeReleasePreflight({
         railwayInventory: evidence.candidate.railwayInventory,
         promotion: evidence.promotion,
         rollbackTargets: Object.keys(candidateManifest.services).length,
+        releaseScope: summarizeScopeContext(verified.scopeContext),
       };
     },
     "candidate-migration-policy": async () => {

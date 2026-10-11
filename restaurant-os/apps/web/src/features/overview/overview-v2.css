@@ -1192,6 +1192,14 @@
 .ros-overview-trend-primary > strong.is-unknown { color: var(--ros-overview-text-soft); font-size: 1.05rem; letter-spacing: 0; }
 .ros-overview-shift-signals dd.is-state,
 .ros-overview-horizon-stats dd.is-state { color: var(--ros-overview-text-soft); font-size: 0.78rem; font-weight: 640; }
+/* A linha do numero fica reservada enquanto ele nao chega: "atualizando"
+   ocupa a mesma altura que o valor (1,3 rem x 1,05, a regra de
+   `.ros-overview-shift-signals dd`). Sem isto os sinais do turno cresciam
+   9 px quando a leitura chegava, e o bloco de abertura, centralizado ao
+   lado, descia 4,5 px. A sobra fica ACIMA do texto: o cartao empilha de
+   baixo para cima (`column-reverse`), entao "atualizando" continua colado
+   ao rotulo, onde sempre esteve. */
+.ros-overview-shift-signals dd.is-state { display: flex; flex-direction: column; justify-content: flex-end; min-block-size: calc(1.3rem * 1.05); }
 .ros-overview-count small { display: block; margin-top: 2px; color: var(--ros-overview-text-soft); font-size: 0.64rem; font-weight: 640; letter-spacing: 0; }
 .ros-overview-decisions-more { margin-top: 12px; }
 .ros-overview-trend-primary > p { margin: 0; color: var(--ros-overview-text-soft); font-size: 0.75rem; line-height: 1.5; }

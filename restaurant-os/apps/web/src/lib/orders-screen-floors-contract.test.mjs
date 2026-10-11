@@ -180,6 +180,18 @@ test("o Caixa continua com o piso de antes, e a Conta mede o palco", () => {
     /100dvh - var\(--bil-workspace-top, 10rem\) -\s*var\(--bil-content-bottom, 2\.25rem\)/,
     "o palco da Conta mede o que sobra da janela",
   );
+  /*
+   * A medida entra seca. Com movimento reduzido o shell da
+   * `transition-duration: 0.01ms !important` a todo `*`; sem
+   * `transition-property: none`, a troca da altura de reserva pela medida
+   * vira transicao de `block-size` e o primeiro quadro pinta a reserva (o
+   * rodape do livro saltava 49 px em 1366 x 768 a cada carga).
+   */
+  assert.equal(
+    declared(stage[0]?.body ?? "", "transition-property"),
+    "none",
+    "a altura medida do palco da Conta nao pode ser interpolada",
+  );
 });
 
 test("a linha quieta dos pedidos do link quebra em vez de cortar", () => {

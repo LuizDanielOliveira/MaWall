@@ -37,6 +37,23 @@ async function picker() {
   return { ...app, quotations, queryKeys, value: () => value, move: (point) => act(async () => { mapProps.onPinMove(point); }) };
 }
 
+// Auditoria de testes (item 12, fase 2, continuacao): o que
+// `i18n-raw-text-contract` procurava no texto (`candidate.feeEstimated`).
+test("a taxa da lista e dita como estimativa; so o ponto escolhido e cotado por rota", async () => {
+  candidates[0].feeEstimated = true;
+  const app = await picker();
+  try {
+    const [estimated, plain] = app.element.querySelectorAll(".addr-option-meta em");
+    assert.equal(estimated.textContent, "delivery.address.feeEstimated");
+    assert.equal(estimated.getAttribute("title"), "delivery.address.feeEstimatedHint");
+    assert.equal(plain.textContent, "800", "sem a marca, o valor e o valor");
+    assert.equal(plain.getAttribute("title"), null);
+  } finally {
+    delete candidates[0].feeEstimated;
+    await app.unmount();
+  }
+});
+
 test("late pin quotation cannot replace a newer chosen house", async () => {
   const app = await picker();
   try {

@@ -708,10 +708,25 @@ function StatValue({
   state: OverviewSourceState;
   value: number | string;
 }) {
+  /*
+   * UM NO POR ESTADO, NUNCA O MESMO <dd> COM OUTRA CLASSE.
+   *
+   * Sem chave o React trocava so a classe e o texto do mesmo `<dd>`. Com
+   * movimento reduzido o shell da `transition-duration: 0.01ms !important` a
+   * todo `*` (com `transition-property` em `all`), entao a troca de
+   * `.is-state` (0,78 rem) para o valor (1,3 rem) virava uma transicao de
+   * `font-size`: o numero chegava pintado no tamanho do "atualizando" e
+   * crescia no quadro seguinte. Os sinais do turno ganhavam 9 px, o bloco de
+   * abertura (centralizado) descia 4,5 px e o portao media 0,0023 de CLS em
+   * toda carga de /app/overview. Elemento novo nao tem estilo anterior: nao
+   * ha transicao. A altura da linha fica reservada em overview-v2.css.
+   */
   return state === "ready" ? (
-    <dd>{value}</dd>
+    <dd key="value">{value}</dd>
   ) : (
-    <dd className="is-state">{t(`overview.state.${state}`)}</dd>
+    <dd key="state" className="is-state">
+      {t(`overview.state.${state}`)}
+    </dd>
   );
 }
 

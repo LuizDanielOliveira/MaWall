@@ -1572,6 +1572,32 @@ test("o recibo vazio e 'Escolha uma conta', a marca em baixo-relevo e os atalhos
   );
 });
 
+test("a primeira pagina entra no quadro em que chega, sem esperar o efeito", () => {
+  /*
+   * O efeito que guarda a pagina em `queueSource` e passivo e pode cair
+   * depois de uma pintura. Na primeira chegada isso pintava o palco com a
+   * fila vazia: o recibo vazio sem os atalhos, centralizado, crescia de 128
+   * para 361 px no quadro seguinte e subia 116 px (0,017 de CLS em algumas
+   * cargas). A fila e a lista leem `shownSource`, que e a pagina da
+   * consulta enquanto `queueSource` ainda e `QUEUE_NOT_YET` — nunca a de
+   * espera (`placeholderData`).
+   */
+  assert.match(
+    centro,
+    /const shownSource =\s*queueSource === QUEUE_NOT_YET && bills && !billsArePlaceholder\s*\?\s*bills\s*:\s*queueSource;/,
+  );
+  assert.match(centro, /buildBillQueue\(shownSource, now\)/);
+  assert.match(
+    centro,
+    /loading=\{listQuery\.isLoading \|\| shownSource === QUEUE_NOT_YET\}/,
+  );
+  assert.doesNotMatch(
+    centro,
+    /buildBillQueue\(queueSource|queueSource === QUEUE_NOT_YET\}/,
+    "a fila voltou a esperar o efeito para mostrar a primeira pagina",
+  );
+});
+
 test("o esqueleto da fila tem a forma do que vem: fio mudo e tiquetes de 4,5 rem em cascata", () => {
   const lista = semComentarios(ler(billing, "BillsList.tsx"));
   const esqueleto = lista.slice(

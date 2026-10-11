@@ -1,0 +1,13 @@
+# Quem pode assinar o recibo GO local (formato allowed_signers do OpenSSH).
+#
+# Decisão: docs/releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md
+# Conferido por: pnpm release:verify-go (Node e ssh-keygen -Y verify).
+#
+# Uma linha por chave, só ssh-ed25519, restrita ao namespace do recibo:
+#   <principal> namespaces="mawall-go-local" ssh-ed25519 <chave pública em base64> <comentário>
+#
+# VAZIO DE PROPÓSITO. Enquanto não houver linha de chave, nenhum recibo GO
+# verifica: o primeiro passo do dono é acrescentar a própria chave pública
+# (o conteúdo de ~/.ssh/id_ed25519.pub) num commit dele. Este arquivo está
+# dentro do sujeito do candidato: trocar a chave depois da assinatura
+# invalida o recibo.
