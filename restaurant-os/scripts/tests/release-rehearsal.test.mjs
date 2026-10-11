@@ -464,7 +464,12 @@ test("separa a base da policy de migrations dos rollbacks por servico", () => {
 
   const forgedBase = releaseReport();
   const forgedBindings = releaseBindings(forgedBase);
-  forgedBase.migrationPolicyBaseSha = TARGET_SHA;
+  // Logo depois de um squash na main, HEAD^ E a base declarada no manifesto
+  // (foi assim em d6a68ddf, com base 00403de6): forjar a base com HEAD^ nao
+  // forjava nada e o teste reprovava so na ponta da main. O valor forjado so
+  // precisa ser um SHA diferente da base.
+  forgedBase.migrationPolicyBaseSha =
+    TARGET_SHA === MIGRATION_BASE_SHA ? "d".repeat(40) : TARGET_SHA;
   assert.ok(
     releaseRehearsalProblems(forgedBase, forgedBindings).includes(
       "RELEASE_CANDIDATE_MANIFEST_BASE_SHA_MISMATCH",

@@ -1,0 +1,178 @@
+{
+  "geradoEm": "2026-10-11T00:23:56.533Z",
+  "head": "dcaba2cc7ff4253ee5f6cd6330d948ae29f1acfd",
+  "branch": "relatorio/go-sessao-local-2026-10-10",
+  "node": "v22.23.3",
+  "etapas": [
+    {
+      "id": "preparar",
+      "fase": "A",
+      "status": "PASS",
+      "em": "2026-10-10T13:20:16.143Z",
+      "detalhe": [
+        "HEAD 6f0fb349a8b0f50bd4091a8e9ce2bb608ff7b70e (permis/great-pasteur-ktpk60)",
+        "Docker 29.5.2"
+      ]
+    },
+    {
+      "id": "gate",
+      "fase": "A",
+      "status": "FAIL",
+      "em": "2026-10-10T22:09:16.876Z",
+      "detalhe": [
+        "FAIL: a atestacao e o log ficam em artifacts/gate-attest/<sha>/ — mande os dois"
+      ]
+    },
+    {
+      "id": "navegador",
+      "fase": "A",
+      "status": "PASS",
+      "em": "2026-10-10T18:49:16.271Z",
+      "detalhe": [
+        "painel claro: saida 0",
+        "painel --theme=dark: saida 0",
+        "o cardapio: pnpm check:menu:browser (Chromium local) — as frentes ja rodaram os estados de mensagem"
+      ]
+    },
+    {
+      "id": "producao-identidade",
+      "fase": "B",
+      "status": "PASS",
+      "em": "2026-10-11T00:20:58.228Z",
+      "detalhe": [
+        "{\"commit\":\"d6a68ddfbc7e60f550044540ec30e327522be0c3\",\"migrationHead\":\"20261010120000_ia_acoes_confirmadas_no_chat\",\"schemaFingerprint\":\"sha256:798d1f8f9c824760\"}"
+      ]
+    },
+    {
+      "id": "producao-migrations",
+      "fase": "B",
+      "status": "PASS",
+      "em": "2026-10-11T00:21:03.148Z",
+      "detalhe": [
+        "298 aplicadas, head 20261010120000_ia_acoes_confirmadas_no_chat, 0 falhadas, 0 sem aplicacao (2 revertida(s) no historico)"
+      ]
+    },
+    {
+      "id": "estornos-leitura",
+      "fase": "B",
+      "status": "PASS",
+      "em": "2026-10-10T18:52:22.288Z",
+      "detalhe": [
+        "total 9; por classe {\"UNKNOWN\":8,\"NEVER_CHARGED\":1}",
+        "conciliaveis pela prova do PSP: 1",
+        "encerraveis pela sua declaracao: 8",
+        "exigem decisao: 8"
+      ]
+    },
+    {
+      "id": "estornos-pix-real",
+      "fase": "B",
+      "status": "PASS",
+      "em": "2026-10-10T18:52:28.639Z",
+      "detalhe": [
+        "veredito CONFIRMED_REFUNDED_ONCE (ver tabela no runbook de estornos)"
+      ]
+    },
+    {
+      "id": "estornos-conciliar-psp",
+      "fase": "C",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "estornos-declaracao",
+      "fase": "C",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "backups-manifestos",
+      "fase": "B",
+      "status": "FAIL",
+      "em": "2026-10-10T18:49:50.089Z",
+      "detalhe": [
+        "backup 7c8b93f6-d2fd-4ac4-a9d4-b358ad9ed7b4: head 20261009120000_ia_chave_neutra_do_tenant / 297",
+        "backup d6b9c573-c9bc-486c-88fa-1c87dc91acb6: head 20261003120000_loja_r4_agendamento_desligado / 296",
+        "backup 075f03b7-db27-4b6e-8c38-59931fab0e04: head 20261003120000_loja_r4_agendamento_desligado / 296"
+      ]
+    },
+    {
+      "id": "backups-check",
+      "fase": "B",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "backups-restore",
+      "fase": "B",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "volume-desanexado",
+      "fase": "B",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "inventario",
+      "fase": "B",
+      "status": "PASS",
+      "em": "2026-10-10T21:26:37.373Z",
+      "detalhe": [
+        "inventario e manifesto regravados: revise o diff e commite"
+      ]
+    },
+    {
+      "id": "program-truth",
+      "fase": "B",
+      "status": "PASS",
+      "em": "2026-10-10T21:27:16.299Z",
+      "detalhe": [
+        "projetado em 3b7716df9cfe5f065d9073687fbc14d0a5f3f9db; revise o diff e commite"
+      ]
+    },
+    {
+      "id": "preflight",
+      "fase": "B",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "liberacoes-previa",
+      "fase": "C",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "publicar",
+      "fase": "D",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    },
+    {
+      "id": "frota",
+      "fase": "D",
+      "status": "PASS",
+      "em": "2026-10-11T00:22:17.084Z",
+      "detalhe": [
+        "frota coerente"
+      ]
+    },
+    {
+      "id": "rollback-ensaio",
+      "fase": "E",
+      "status": "NAO_RODADA",
+      "em": null,
+      "detalhe": []
+    }
+  ]
+}
