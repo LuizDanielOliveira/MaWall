@@ -1,6 +1,10 @@
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
+import { PairTerminalDto } from './payment-terminals.controller';
 import { PaymentTerminalsService } from './payment-terminals.service';
 import { pointUnavailable } from './point-terminal.port';
 
@@ -89,6 +93,12 @@ describe('PaymentTerminalsService: reconciliacao e traducao das recusas', () => 
     });
     expect(primeira.data.acceptsRemoteOrders).toBe(false);
     expect(primeira.data.lastSeenAt).toBeInstanceOf(Date);
+    // O retrato devolvido e lido DEPOIS da reconciliacao: a tela o adota
+    // inteiro, e um retrato de antes mostraria o modo velho.
+    const escritas = prisma.paymentTerminal.updateMany.mock.invocationCallOrder;
+    const leituras = prisma.paymentTerminal.findMany.mock.invocationCallOrder;
+    expect(leituras.length).toBeGreaterThan(0);
+    expect(Math.min(...leituras)).toBeGreaterThan(Math.max(...escritas));
   });
 
   it('provedor fora do ar em discover vira 503 com o setimo motivo, nunca 500 em ingles', async () => {
@@ -152,5 +162,50 @@ describe('PaymentTerminalsService: reconciliacao e traducao das recusas', () => 
       response: { reason: 'PROVIDER_UNREACHABLE' },
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('parear com o provedor recusando a troca de modo vira 503 traduzido, sem linha nova', async () => {
+    const { service, prisma } = build({
+      enableRemoteOrders: jest
+        .fn()
+        .mockRejectedValue(
+          new IntegrationAdapterError(
+            'MERCADOPAGO_POINT_MODE_FAILED',
+            'Provedor recusou com HTTP 504.',
+            true,
+          ),
+        ),
+    });
+
+    const recusa = await service
+      .pair(USER, { deviceId: 'DEV_1', label: 'Salao' })
+      .catch((error: unknown) => error);
+    expect(recusa).toBeInstanceOf(ServiceUnavailableException);
+    expect(recusa).toMatchObject({
+      response: {
+        code: 'POINT_TERMINAL_UNAVAILABLE',
+        reason: 'PROVIDER_UNREACHABLE',
+      },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * O teto do apelido e o mesmo nos dois lados: o painel corta e conta ate 40
+ * (`point-terminal-panel.behavior`), e o DTO recusa o 41o caractere. Antes o
+ * campo aceitava 60 e o servidor devolvia 400.
+ */
+describe('PairTerminalDto: o apelido tem o teto que o painel mostra', () => {
+  const dto = (label: string) =>
+    validate(plainToInstance(PairTerminalDto, { deviceId: 'PAX_A910', label }));
+
+  it('aceita 40 caracteres e recusa 41, e recusa vazio', async () => {
+    await expect(dto('x'.repeat(40))).resolves.toHaveLength(0);
+    const longo = await dto('x'.repeat(41));
+    expect(longo.map((erro) => erro.property)).toEqual(['label']);
+    expect(longo[0]?.constraints).toHaveProperty('maxLength');
+    const vazio = await dto('');
+    expect(vazio[0]?.constraints).toHaveProperty('minLength');
   });
 });
