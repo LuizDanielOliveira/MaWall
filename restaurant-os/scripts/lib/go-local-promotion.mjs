@@ -46,6 +46,7 @@ import {
   MANDATORY_RESIDUAL_RISKS,
   RELEASE_SCOPE_REPO_PATH,
   deployedInputsMatch,
+  loadScopeContextFromTree,
 } from "./release-scope.mjs";
 import { RAILWAY_RELEASE_SERVICES } from "./railway-inventory.mjs";
 import {
@@ -395,10 +396,31 @@ export async function evaluateGoPromotion({
       `versioned-candidate-manifest: ${String(error?.message ?? error).slice(0, 2000)}`,
     );
   }
-  const manifest = verified?.candidateManifest ?? null;
-  const inventory = verified?.railwayInventory ?? null;
-  const scopeContext = verified?.scopeContext ?? null;
-  if (verified) {
+  let manifest = verified?.candidateManifest ?? null;
+  let inventory = verified?.railwayInventory ?? null;
+  let scopeContext = verified?.scopeContext ?? null;
+  if (!verified) {
+    // A fase reprovou (e ja esta na lista). Para dizer o que MAIS falta, le
+    // manifesto, inventario e escopo direto da arvore — so para o relatorio:
+    // sem a fase PASS nao ha recibo.
+    try {
+      manifest = JSON.parse(
+        git.text(["show", `${target}:${CANDIDATE_MANIFEST_REPO_PATH}`]),
+      );
+      inventory = JSON.parse(
+        git.text(["show", `${target}:${RAILWAY_INVENTORY_REPO_PATH}`]),
+      );
+      scopeContext = await (deps.loadScopeContext ?? loadScopeContextFromTree)({
+        git: asyncGit,
+        candidateSha: target,
+        manifest,
+        inventory,
+      });
+    } catch {
+      // o problema da fase ja foi registrado
+    }
+  }
+  if (manifest) {
     if ((manifest?.promotion?.blockerCodes ?? ["?"]).length > 0) {
       problems.push(
         `manifesto ainda com bloqueios ${JSON.stringify(manifest?.promotion?.blockerCodes)}`,
