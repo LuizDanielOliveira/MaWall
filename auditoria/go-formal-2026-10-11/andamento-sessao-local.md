@@ -72,7 +72,7 @@ tcp-proxy`.
 | ---- | --------- |
 | Passo 3, `chave-dono` | `PASS`. O dono gerou a chave no terminal dele; a etapa registrou só a parte pública como `luiz@mawall`. Impressão digital `SHA256:oQci3FyeQFMSlQ9+BqLN1VQ8tZk9tm7iYH0o44+Lcto`, igual à do terminal. Commit `ab48cbf6`. |
 | Teste de `allowed_signers` | Prendia o arquivo versionado vazio e reprovou com a chave registrada. Passou a prender exatamente esta chave (principal, namespace e impressão digital). 58/58 nos testes de recibo, promoção, roteiro e escopo. |
-| Declaração final | O dono preencheu `Titular: Luiz Daniel`. Cópia byte a byte em `C:UsersLuizDocumentsmawall-declaracao-estornos-2026-10-11.txt` (caminho sem espaços), sha256 `4d4ee278…0cec9`, 971 bytes. Prévia somente leitura: mesmos 8 por declaração (R$ 63,00) e 1 pelo PSP (R$ 1,00), nenhuma cobrança paga, zero escrita. |
+| Declaração final | O dono preencheu `Titular: Luiz Daniel`. Cópia byte a byte em `C:\Users\Luiz\Documents\mawall-declaracao-estornos-2026-10-11.txt` (caminho sem espaços), sha256 `4d4ee278…0cec9`, 971 bytes. Prévia somente leitura: mesmos 8 por declaração (R$ 63,00) e 1 pelo PSP (R$ 1,00), nenhuma cobrança paga, zero escrita. |
 
 Falta só o dono escrever `CONCILIAR` e `ENCERRAR` no chat.
 
@@ -108,7 +108,7 @@ mostra os 8 aplicados, e a releitura confirma.
 | ---- | --------- |
 | Atestação da #432 (`bcccace1`) | Iniciada às 18:34 a pedido, depois de três checagens rápidas limpas (Program Truth, TruffleHog no intervalo, testes novos sem caminho que quebra no Windows). **Interrompida pelo dono**: a #432 foi fechada às 18:35 e a Sinapse entra pela #430. Nada foi commitado nem enviado para `permis/great-pasteur-ktpk60`. |
 | `volume-copia`, 1ª tentativa (19:00) | O dono escreveu `COPIAR`. O dump saiu inteiro (pg_dumpall 0, age 0, decifrado com 3.537 bytes), mas a etapa reprovou a própria conferência e apagou a cópia. Causa: o leitor do dump guardava a primeira e a última linha cruas, que num `pg_dumpall` de verdade são `--`. Corrigido em `97a0ac36`. |
-| `volume-copia` (19:02) | `PASS`. Cópia cifrada em `C:UsersLuizmawall-copiaspostgres-volume-gYAq-20261011T190257Z.sql.gz.age`, 1.106 bytes, sha256 `39e874d9…b8c9`, 1 banco no dump. Decifrada com a identidade do dono e conferida. Recibo em `docs/releases/evidence/volume-postgres-gyaq-copia-20261011T190349Z.json`. |
+| `volume-copia` (19:02) | `PASS`. Cópia cifrada em `C:\Users\Luiz\mawall-copias\postgres-volume-gYAq-20261011T190257Z.sql.gz.age`, 1.106 bytes, sha256 `39e874d9…b8c9`, 1 banco no dump. Decifrada com a identidade do dono e conferida. Recibo em `docs/releases/evidence/volume-postgres-gyaq-copia-20261011T190349Z.json`. |
 | TCP Proxy | Aberto só durante cada tentativa (cerca de 1 minuto) e apagado. Nenhum proxy aberto. |
 | `super-admin` (19:04) | O dono trocou a senha de `admin@demo.com`. Releitura: **`PASS`, `SEGURO`: senha própria e MFA ativo.** Sem `--registrar`. |
 
@@ -154,10 +154,8 @@ Depois: `--etapa=volume-desanexado --apagado`.
 
 ### O que ficou com o dono
 
-- **Gerar a chave do GO** no terminal dele (a pasta `.ssh` já existe):
-  `ssh-keygen -t ed25519 -C "mawall go" -f $HOME\.ssh\mawall_go_ed25519`.
 - **Volume:** guardar num segundo lugar, fora desta máquina, a cópia
-  (`C:UsersLuizmawall-copias`) e a identidade (`copias.age`). Depois
+  (`C:\Users\Luiz\mawall-copias\`) e a identidade (`copias.age`). Depois
   apagar no painel o serviço `copia-volume-gyaq` e o volume
   `postgres-volume-gYAq`, e avisar a sessão local.
 
