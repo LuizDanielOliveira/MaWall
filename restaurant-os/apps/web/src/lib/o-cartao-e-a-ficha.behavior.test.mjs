@@ -4,17 +4,25 @@ import { JSDOM } from "jsdom";
 import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 /*
- * O CLIQUE NO VALOR SELECIONA O CARTAO (defeito achado na auditoria de testes,
- * item 12, fase 2, 11/10/2026).
+ * O CLIQUE NO CARTAO RESPONDE, E A FOTO NAO APAGA A PESSOA — montado
+ * (auditoria de testes, item 12, fase 2, continuacao).
  *
- * O conserto de 18/09 ("eu fico clicando no card e nada muda") trocou a
- * parada incondicional do `.rd-row-actions` por `paraSoNoBotao`, que para o
- * evento so quando ele nasce de algo interativo, procurado com
- * `closest('button, a, ..., [role="button"]')`. Mas o proprio cartao e
- * `role="button"`: subindo do texto do valor, o `closest` chegava nele e a
- * parada voltava a valer para todo clique. A Central real, montada aqui com
- * a fila (pendente) e a pilha (atribuida), clica no VALOR e cobra a selecao;
- * e apertar o botao continua sem selecionar a linha por baixo.
+ * `o-clique-no-card-responde.contract` e `a-foto-nao-apaga-a-pessoa.contract`
+ * liam o texto do `RoutesDeliveries`: o `onClick={paraSoNoBotao}` nos
+ * conteineres, as palavras do `closest()`, a ausencia de `selected &&` antes
+ * do "...", o `referrerPolicy` dentro do `<img>` e a ordem iniciais-antes-da-
+ * foto. Aqui a Central real roda com a fila (pendente) e a pilha (atribuida),
+ * e a prova e o que o operador ve: clicar no VALOR (texto puro dentro de
+ * `.rd-row-actions`) seleciona o cartao; apertar "Atribuir" nao seleciona a
+ * linha por baixo e a brasa acende so no botao; o "..." existe antes da
+ * selecao e abri-lo seleciona; a ficha do entregador com foto mantem as
+ * iniciais no DOM e pede a foto sem contar de onde. Relato do dono
+ * (18/09/2026): "eu fico clicando no card e nada muda".
+ *
+ * O primeiro caso achou um defeito (consertado em 11/10/2026): o proprio
+ * cartao e `role="button"`, e o `closest` do guarda, subindo do texto do
+ * valor, chegava nele — a parada voltava a valer para todo clique. O contrato
+ * de texto passava verde com o defeito.
  */
 registerTsxHooks({
   stubs: {
@@ -104,14 +112,24 @@ function snapshot() {
     serverNow: now,
     liveTraffic: false,
     mapboxToken: "public-fixture-token",
-    origin: { lat: -23.5, lng: -47.4, name: "Matriz", addressLabel: "Rua da loja" },
+    origin: {
+      lat: -23.5,
+      lng: -47.4,
+      name: "Matriz",
+      addressLabel: "Rua da loja",
+    },
     deliveryConfig: { zones: [], maxKm: 10 },
     couriers: [
       courier("courier-ana", "Ana Souza", "https://fotos.example/ana.jpg", 1),
       courier("courier-bia", "Bia Lima", null, 0),
     ],
     deliveries: [
-      delivery(now, { id: "pending-a", code: "A", customerName: "Cliente A", status: "PENDING" }),
+      delivery(now, {
+        id: "pending-a",
+        code: "A",
+        customerName: "Cliente A",
+        status: "PENDING",
+      }),
       delivery(now, {
         id: "assigned-b",
         code: "B",
@@ -173,10 +191,17 @@ async function mount(t) {
     },
   };
   const originals = new Map(
-    Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]),
+    Object.keys(globals).map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]),
   );
   for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+    });
   const { createRoot } = await import("react-dom/client");
   const root = createRoot(dom.window.document.getElementById("root"));
   const client = new QueryClient({
@@ -191,7 +216,8 @@ async function mount(t) {
       else delete globalThis[key];
     }
   });
-  const flush = () => React.act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+  const flush = () =>
+    React.act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
   await React.act(async () =>
     root.render(
       React.createElement(
@@ -199,7 +225,12 @@ async function mount(t) {
         { client },
         React.createElement(RoutesDeliveries, {
           token: "test-session",
-          permissions: ["delivery.view", "delivery.assign", "delivery.dispatch", "delivery.cancel"],
+          permissions: [
+            "delivery.view",
+            "delivery.assign",
+            "delivery.dispatch",
+            "delivery.cancel",
+          ],
           realtimeActive: true,
         }),
       ),
@@ -212,8 +243,15 @@ async function mount(t) {
   // Clique de verdade: pointerdown e click nascem no alvo e sobem a arvore.
   const press = async (element) => {
     await React.act(async () => {
-      element.dispatchEvent(new dom.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
-      element.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
+      element.dispatchEvent(
+        new dom.window.MouseEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      element.dispatchEvent(
+        new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }),
+      );
     });
     await flush();
   };
@@ -231,7 +269,11 @@ test("clicar no VALOR, texto puro no canto das acoes, seleciona o cartao — nas
     const money = card.querySelector(".rd-row-actions .rd-row-money b");
     assert.ok(money, "o valor mora no conteiner de acoes");
     await view.press(money);
-    assert.equal(selected(view.row(id)), true, `clicar no valor de ${id} nao selecionou o cartao`);
+    assert.equal(
+      selected(view.row(id)),
+      true,
+      `clicar no valor de ${id} nao selecionou o cartao`,
+    );
   }
 });
 
@@ -242,13 +284,81 @@ test("apertar o botao do cartao nao seleciona a linha por baixo (brasa so no bot
   assert.ok(assign, "a fila tem Atribuir");
   // O icone DENTRO do botao tambem e o botao.
   await view.press(assign.querySelector(".rd-btn-av") ?? assign);
-  assert.equal(selected(view.row("pending-a")), false, "Atribuir acendeu a linha tambem");
-  // A brasa do toque acende no botao, e so nele.
-  assert.equal(view.row("pending-a").querySelector(".rd-btn-act").classList.contains("is-pressed"), true);
-  assert.equal(view.row("pending-a").classList.contains("is-pressed"), false, "brasa dupla: botao e linha");
   assert.equal(
-    view.row("pending-a").querySelector(".rd-btn-act").getAttribute("aria-expanded"),
+    selected(view.row("pending-a")),
+    false,
+    "Atribuir acendeu a linha tambem",
+  );
+  // A brasa do toque acende no botao, e so nele.
+  assert.equal(
+    view
+      .row("pending-a")
+      .querySelector(".rd-btn-act")
+      .classList.contains("is-pressed"),
+    true,
+  );
+  assert.equal(
+    view.row("pending-a").classList.contains("is-pressed"),
+    false,
+    "brasa dupla: botao e linha",
+  );
+  assert.equal(
+    view
+      .row("pending-a")
+      .querySelector(".rd-btn-act")
+      .getAttribute("aria-expanded"),
     "true",
     "o botao respondeu",
   );
+});
+
+test('o "..." existe antes da selecao, e abri-lo seleciona o cartao — nas duas familias', async (t) => {
+  const view = await mount(t);
+  for (const id of ["pending-a", "assigned-b"]) {
+    const card = view.row(id);
+    assert.equal(selected(card), false);
+    const more = card.querySelector(".rd-btn-more");
+    assert.ok(more, `o "..." de ${id} so nasce depois de selecionar`);
+    await view.press(more);
+    const after = view.row(id);
+    assert.equal(
+      selected(after),
+      true,
+      `abrir o "..." de ${id} nao selecionou o cartao`,
+    );
+    assert.equal(
+      after.querySelector(".rd-btn-more").getAttribute("aria-expanded"),
+      "true",
+    );
+    assert.ok(after.querySelector(".rd-row-more"), "o menu abriu");
+  }
+});
+
+test("a ficha com foto mantem as iniciais no DOM e pede a foto sem contar de onde", async (t) => {
+  const view = await mount(t);
+  const chips = [...view.doc.querySelectorAll(".rd-courier")];
+  const chip = (name) =>
+    chips.find(
+      (node) => node.querySelector(".rd-courier-nm")?.textContent === name,
+    );
+  const ana = chip("Ana Souza");
+  const bia = chip("Bia Lima");
+  assert.ok(ana && bia, "as duas fichas estao na doca");
+  const avatar = ana.querySelector(".rd-courier-av");
+  assert.equal(
+    avatar.querySelector("b")?.textContent,
+    "AS",
+    "a ficha com foto perdeu as iniciais",
+  );
+  const photo = avatar.querySelector("img.rd-courier-photo");
+  assert.ok(photo, "a foto nao foi desenhada");
+  assert.equal(photo.getAttribute("src"), "https://fotos.example/ana.jpg");
+  assert.equal(photo.getAttribute("referrerpolicy"), "no-referrer");
+  // Link morto: o navegador nao desenha a foto, e o que sobra sao as iniciais.
+  await React.act(async () => {
+    photo.dispatchEvent(new view.window.Event("error"));
+  });
+  assert.equal(ana.querySelector(".rd-courier-av b")?.textContent, "AS");
+  assert.equal(bia.querySelector(".rd-courier-av b")?.textContent, "BL");
+  assert.ok(bia.querySelector(".rd-courier-av img") == null);
 });
