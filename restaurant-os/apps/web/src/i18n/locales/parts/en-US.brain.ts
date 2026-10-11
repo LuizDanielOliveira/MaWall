@@ -433,6 +433,7 @@ const enUSBrain: BrainResource = {
         web: "Searching the web",
         settings: "Checking the settings",
         reservations: "Checking the reservations",
+        chart: "Building the chart",
         planDish: "Drafting the dish preview",
         prepareDish: "Putting the dish together",
         prepareDishChange: "Preparing the dish change",
