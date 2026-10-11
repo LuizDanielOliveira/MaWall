@@ -3,7 +3,7 @@
 Diário da sessão local (máquina do dono), no formato pedido por
 [`CONTINUAR-SESSAO-LOCAL.md`](CONTINUAR-SESSAO-LOCAL.md). Horas em UTC.
 
-## Sessão de 11/10/2026, depois do merge (16:00 a 16:45)
+## Sessão de 11/10/2026, depois do merge (16:00 a 17:15)
 
 A PR #431 foi mesclada pela sessão da nuvem às 16:00:12 como `2152bf3e`
 (squash; `git diff 2152bf3e 64753c79` vazio; `gate-verify-attestation
@@ -76,19 +76,45 @@ tcp-proxy`.
 
 Falta só o dono escrever `CONCILIAR` e `ENCERRAR` no chat.
 
-### Defeitos do roteiro achados nesta rodada (não corrigidos)
+### Estornos fechados e volume montado (17:00 a 17:15)
+
+O dono escreveu no chat "ENCERRAR E CONCILIAR!" e autorizou, com as ações
+nomeadas, configurar o serviço temporário em produção (comando de partida,
+anexar o volume, trocar a imagem para `postgres`, senha nova, TCP Proxy).
+
+| Item | Resultado |
+| ---- | --------- |
+| `estornos-leitura` (17:03) | Os mesmos 9 ids; a declaração cita os 8. |
+| `estornos-conciliar-psp`, 1ª tentativa (17:04) | **Falhou antes de gravar:** o motivo, com espaços, chegou partido à ferramenta (`Argumento invalido: conferida`). Corrigido no roteiro em `59afb1d6`. |
+| `estornos-conciliar-psp` (17:06) | `PASS`: 1 aplicado (sandbox, R$ 1,00, `NEVER_CHARGED`), 0 falhas, 0 escritas no provedor. |
+| `estornos-declaracao` (17:06) | `PASS`: 8 aplicados por declaração (`APPLIED_OWNER_ATTESTATION`), 0 falhas, 0 escritas no provedor. Declaração sha256 `4d4ee278…0cec9`, autor `Luiz`. |
+| `estornos-leitura` (17:07) | **Total 0.** Sem `--registrar`, como pedido. |
+| Serviço temporário | Comando de partida definido às 17:08; a trava da sessão liberou depois da autorização nomeada. |
+| Volume | `postgres-volume-gYAq` anexado a `copia-volume-gyaq` às 17:08:31, em `/var/lib/postgresql/data`. A Railway não recusou. |
+| O que há no volume | `pgdata/PG_VERSION` = 18. Arquivos de 07/08/2026 22:17; última atividade do banco em 07/08/2026 22:22 UTC. |
+| Postgres temporário | Imagem `postgres:18` (18.6), `PGDATA=/var/lib/postgresql/data/pgdata`. Log: "Skipping initialization" e "ready to accept connections". Senha nova definida pelo socket local na partida, sem `railway ssh`; fica só na variável do serviço temporário. |
+| Conteúdo, lido em sessão somente leitura | Dois bancos, `postgres` e `railway`, cerca de 7,5 MB cada, **zero tabelas de usuário** nos dois, só o esquema `public` e a extensão `plpgsql`, 1 papel. O volume guarda um Postgres vazio. |
+| TCP Proxy | Aberto duas vezes por cerca de 15 s para essa leitura e apagado em seguida. Nenhum proxy aberto agora. |
+
+Falta o dono escrever `COPIAR` para a etapa `volume-copia`.
+
+O texto "8 estorno(s) ... nenhum foi alterado" que a ferramenta imprime no fim
+da aplicação por declaração é genérico: o relatório `declaracao-aplicada.json`
+mostra os 8 aplicados, e a releitura confirma.
+
+### Defeitos do roteiro achados nesta rodada
 
 | Onde | O que acontece |
 | ---- | -------------- |
-| `estornos-declaracao`, caminho com espaço | No Windows, `--declaracao=` com espaço no caminho chega partido à ferramenta (`Argumento invalido: Documento`). A declaração precisa de um caminho sem espaços. |
-| `estornos-declaracao`, prévia que falha | A etapa não confere a saída da prévia: mesmo com a prévia reprovada ela diz "Previa gravada" e pede `ENCERRAR`. Com o caminho quebrado a aplicação também falharia, então nada seria gravado, mas a pergunta não devia aparecer. |
+| Argumento com espaço (Windows) | `--declaracao=` com espaço no caminho e o `--reason=` das duas etapas de escrita chegavam partidos à ferramenta. **Corrigido em `59afb1d6`**, com dois testes (um passa por um `.cmd` de verdade). |
+| `estornos-declaracao`, prévia que falha | A etapa pedia `ENCERRAR` mesmo com a prévia reprovada. **Corrigido em `59afb1d6`**: sem prévia, para sem perguntar. |
+| Mensagem final da ferramenta de estornos | Depois de aplicar por declaração ela ainda imprime "nenhum foi alterado". Não corrigido. |
 
 ### O que não foi feito, e por quê
 
 | Item | Por quê |
 | ---- | ------- |
-| Passo 4, `estornos-conciliar-psp` e `estornos-declaracao` | Gravam no banco de produção. Falta a palavra de confirmação do dono. |
-| Passo 6, volume | Parado na negativa do classificador, com o serviço temporário criado e vazio. |
+| Passo 6, cópia do volume | Tudo montado; falta a palavra `COPIAR` do dono. Depois da cópia conferida, ele apaga o serviço e o volume no painel. |
 
 ### Commits
 
@@ -98,6 +124,7 @@ Falta só o dono escrever `CONCILIAR` e `ENCERRAR` no chat.
 | `f309459a` | `go/w1-provas` | O diário da manhã, reaplicado sobre a `main` nova. |
 | `c13b28d0` | `go/w1-provas` | Diário da rodada depois do merge. |
 | `ab48cbf6` | `go/w1-provas` | Chave pública do dono e o teste que a prende. |
+| `59afb1d6` | `go/w1-provas` | Roteiro: argumento com espaço no Windows e prévia que falha. |
 
 ### O que ficou com o dono
 
@@ -106,11 +133,8 @@ Falta só o dono escrever `CONCILIAR` e `ENCERRAR` no chat.
   senha". Depois a sessão local repete `--etapa=super-admin`.
 - **Gerar a chave do GO** no terminal dele (a pasta `.ssh` já existe):
   `ssh-keygen -t ed25519 -C "mawall go" -f $HOME\.ssh\mawall_go_ed25519`.
-- **Estornos:** escrever `CONCILIAR` e `ENCERRAR` no chat.
-- **Volume:** autorizar no chat, com as ações nomeadas, a configuração do
-  serviço `copia-volume-gyaq` (comando de partida, anexar o volume, trocar a
-  imagem, senha nova, TCP Proxy), ou fazer no painel. Guardar uma segunda
-  cópia de `copias.age` fora desta máquina. Apagar o serviço e o volume no
+- **Volume:** escrever `COPIAR`. Guardar uma segunda cópia de `copias.age`
+  fora desta máquina. Apagar o serviço `copia-volume-gyaq` e o volume no
   painel só depois da cópia conferida.
 
 ## Sessão de 11/10/2026, antes do merge (12:00 a 15:30)
