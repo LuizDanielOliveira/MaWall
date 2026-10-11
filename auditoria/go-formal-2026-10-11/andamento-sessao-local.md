@@ -3,7 +3,7 @@
 Diário da sessão local (máquina do dono), no formato pedido por
 [`CONTINUAR-SESSAO-LOCAL.md`](CONTINUAR-SESSAO-LOCAL.md). Horas em UTC.
 
-## Sessão de 11/10/2026, depois do merge (16:00 a 17:15)
+## Sessão de 11/10/2026, depois do merge (16:00 a 19:05)
 
 A PR #431 foi mesclada pela sessão da nuvem às 16:00:12 como `2152bf3e`
 (squash; `git diff 2152bf3e 64753c79` vazio; `gate-verify-attestation
@@ -102,6 +102,29 @@ O texto "8 estorno(s) ... nenhum foi alterado" que a ferramenta imprime no fim
 da aplicação por declaração é genérico: o relatório `declaracao-aplicada.json`
 mostra os 8 aplicados, e a releitura confirma.
 
+### PR #432 e cópia do volume (18:30 a 19:05)
+
+| Item | Resultado |
+| ---- | --------- |
+| Atestação da #432 (`bcccace1`) | Iniciada às 18:34 a pedido, depois de três checagens rápidas limpas (Program Truth, TruffleHog no intervalo, testes novos sem caminho que quebra no Windows). **Interrompida pelo dono**: a #432 foi fechada às 18:35 e a Sinapse entra pela #430. Nada foi commitado nem enviado para `permis/great-pasteur-ktpk60`. |
+| `volume-copia`, 1ª tentativa (19:00) | O dono escreveu `COPIAR`. O dump saiu inteiro (pg_dumpall 0, age 0, decifrado com 3.537 bytes), mas a etapa reprovou a própria conferência e apagou a cópia. Causa: o leitor do dump guardava a primeira e a última linha cruas, que num `pg_dumpall` de verdade são `--`. Corrigido em `97a0ac36`. |
+| `volume-copia` (19:02) | `PASS`. Cópia cifrada em `C:UsersLuizmawall-copiaspostgres-volume-gYAq-20261011T190257Z.sql.gz.age`, 1.106 bytes, sha256 `39e874d9…b8c9`, 1 banco no dump. Decifrada com a identidade do dono e conferida. Recibo em `docs/releases/evidence/volume-postgres-gyaq-copia-20261011T190349Z.json`. |
+| TCP Proxy | Aberto só durante cada tentativa (cerca de 1 minuto) e apagado. Nenhum proxy aberto. |
+
+Falta o dono guardar a cópia e a identidade num segundo lugar e apagar no
+painel o serviço `copia-volume-gyaq` e o volume `postgres-volume-gYAq`.
+Depois: `--etapa=volume-desanexado --apagado`.
+
+### Quando a #430 entrar na `main` (pedido do dono, 11/10)
+
+1. No `go/w1-provas`: `git fetch origin`, `git merge origin/main`.
+2. `git cherry-pick ba882281` (ajustes do GO para medir a Sinapse; só scripts
+   e docs) e `node --test scripts/tests/*.test.mjs`. A correção do Windows
+   que vale é a `59afb1d6`.
+3. Com os 7 serviços no SHA novo (M): re-etiquetar o vigia com M, rodar
+   `frota` e `producao-identidade`, trocar `PRODUCAO.sha` para M com recibo
+   e seguir o guia.
+
 ### Defeitos do roteiro achados nesta rodada
 
 | Onde | O que acontece |
@@ -109,12 +132,13 @@ mostra os 8 aplicados, e a releitura confirma.
 | Argumento com espaço (Windows) | `--declaracao=` com espaço no caminho e o `--reason=` das duas etapas de escrita chegavam partidos à ferramenta. **Corrigido em `59afb1d6`**, com dois testes (um passa por um `.cmd` de verdade). |
 | `estornos-declaracao`, prévia que falha | A etapa pedia `ENCERRAR` mesmo com a prévia reprovada. **Corrigido em `59afb1d6`**: sem prévia, para sem perguntar. |
 | Mensagem final da ferramenta de estornos | Depois de aplicar por declaração ela ainda imprime "nenhum foi alterado". Não corrigido. |
+| Leitor do dump do volume | Lia a primeira e a última linha cruas do `pg_dumpall`, que são `--`; reprovava todo dump de verdade. **Corrigido em `97a0ac36`**; o que o recibo exige não mudou, e o teste passou a usar o formato medido nas versões 16.14 e 18. |
 
 ### O que não foi feito, e por quê
 
 | Item | Por quê |
 | ---- | ------- |
-| Passo 6, cópia do volume | Tudo montado; falta a palavra `COPIAR` do dono. Depois da cópia conferida, ele apaga o serviço e o volume no painel. |
+| Passo 6, apagar o volume | A cópia está feita e conferida. Apagar o serviço temporário e o volume é do dono, no painel. |
 
 ### Commits
 
@@ -125,6 +149,7 @@ mostra os 8 aplicados, e a releitura confirma.
 | `c13b28d0` | `go/w1-provas` | Diário da rodada depois do merge. |
 | `ab48cbf6` | `go/w1-provas` | Chave pública do dono e o teste que a prende. |
 | `59afb1d6` | `go/w1-provas` | Roteiro: argumento com espaço no Windows e prévia que falha. |
+| `97a0ac36` | `go/w1-provas` | Roteiro: o leitor do dump lê um `pg_dumpall` de verdade. |
 
 ### O que ficou com o dono
 
@@ -133,9 +158,10 @@ mostra os 8 aplicados, e a releitura confirma.
   senha". Depois a sessão local repete `--etapa=super-admin`.
 - **Gerar a chave do GO** no terminal dele (a pasta `.ssh` já existe):
   `ssh-keygen -t ed25519 -C "mawall go" -f $HOME\.ssh\mawall_go_ed25519`.
-- **Volume:** escrever `COPIAR`. Guardar uma segunda cópia de `copias.age`
-  fora desta máquina. Apagar o serviço `copia-volume-gyaq` e o volume no
-  painel só depois da cópia conferida.
+- **Volume:** guardar num segundo lugar, fora desta máquina, a cópia
+  (`C:UsersLuizmawall-copias`) e a identidade (`copias.age`). Depois
+  apagar no painel o serviço `copia-volume-gyaq` e o volume
+  `postgres-volume-gYAq`, e avisar a sessão local.
 
 ## Sessão de 11/10/2026, antes do merge (12:00 a 15:30)
 

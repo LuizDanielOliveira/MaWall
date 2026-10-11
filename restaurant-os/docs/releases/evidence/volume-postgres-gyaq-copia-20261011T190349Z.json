@@ -1,0 +1,27 @@
+{
+  "volumeId": "fb3de47d-ff31-4bad-8906-c2912a402935",
+  "volumeNome": "postgres-volume-gYAq",
+  "feitoEm": "2026-10-11T19:03:49.723Z",
+  "servidorPostgres": 18,
+  "dumpall": "postgres:18-alpine",
+  "dump": {
+    "bytes": 3537,
+    "cabecalho": "-- PostgreSQL database cluster dump",
+    "rodape": "-- PostgreSQL database cluster dump complete",
+    "bancos": 1,
+    "codigoDeSaida": 0
+  },
+  "cifrado": {
+    "codigoDeSaida": 0,
+    "arquivo": "postgres-volume-gYAq-20261011T190257Z.sql.gz.age",
+    "destinatario": "age1vnpqcndwwmdnc6jfzddaq379f4g8fcdlvyu7g22leujlrakx85wqxldrwz",
+    "cabecalho": "age-encryption.org/v1",
+    "sha256": "39e874d97028dd57a8e77e7465cad6f73e3b5ef2b47c4fe0de461f7b76dfb8c9",
+    "bytes": 1106
+  },
+  "conferencia": {
+    "bytes": 3537,
+    "rodape": "-- PostgreSQL database cluster dump complete",
+    "codigoDeSaida": 0
+  }
+}
