@@ -97,7 +97,7 @@ test("entrada de mercadoria dispensa o motivo", async () => {
   try {
     await env.fill("2", "");
     await env.submit();
-    assert.equal(env.error(), null);
+    assert.ok(env.error() == null);
     assert.equal(env.saved.length, 1);
     assert.equal("reason" in env.saved[0], false);
   } finally {

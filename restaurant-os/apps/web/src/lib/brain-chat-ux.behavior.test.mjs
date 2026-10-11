@@ -253,9 +253,8 @@ test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a q
         }),
       );
     });
-    assert.equal(
-      document.activeElement,
-      focusable[0],
+    assert.ok(
+      document.activeElement === focusable[0],
       "Tab no ultimo volta ao primeiro",
     );
     await act(async () => {
@@ -268,9 +267,8 @@ test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a q
         }),
       );
     });
-    assert.equal(
-      document.activeElement,
-      last,
+    assert.ok(
+      document.activeElement === last,
       "Shift+Tab no primeiro vai ao ultimo",
     );
     await act(async () => {
@@ -283,7 +281,7 @@ test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a q
       );
     });
     assert.ok(dialog() == null);
-    assert.equal(document.activeElement, trigger);
+    assert.ok(document.activeElement === trigger);
   } finally {
     await env.close();
   }

@@ -160,7 +160,7 @@ test("o modal abre fora da arvore do app num portador V2 marcado como portal", a
     const carrier = dialog.closest('[data-ui-version="2"]');
     assert.ok(carrier, "os tokens V2 resolvem no modal");
     assert.equal(carrier.getAttribute("data-ui-scope"), "portal");
-    assert.equal(carrier.parentElement, document.body);
+    assert.ok(carrier.parentElement === document.body);
   } finally {
     await view.unmount();
     if (previousStyle)

@@ -393,7 +393,7 @@ test("finalizar com a sessao ja fechada no servidor termina em sucesso, sem repe
       [],
       "nada a fechar de novo",
     );
-    assert.equal(view.toast(), null);
+    assert.ok(view.toast() == null);
   } finally {
     await view.cleanup();
   }
@@ -483,11 +483,7 @@ test("o erro da transferencia nasce dentro da folha aberta e some ao trocar de d
       sheet().querySelector("footer .wt-sheet-error").getAttribute("role"),
       "alert",
     );
-    assert.equal(
-      view.toast(),
-      null,
-      "o erro nao cai na pagina, atras da folha",
-    );
+    assert.ok(view.toast() == null, "o erro nao cai na pagina, atras da folha");
     assert.equal(
       targets()[0].getAttribute("aria-pressed"),
       "true",
@@ -658,7 +654,7 @@ test("finalizar entrega o status final ao servidor: fecha a sessao e nao forca D
     await waitFor(() => view.navigations.includes("/tables"));
     assert.ok(view.names().includes("closeTableSession"));
     assert.equal(view.names().includes("updateTableStatus"), false);
-    assert.equal(view.toast(), null);
+    assert.ok(view.toast() == null);
   } finally {
     await view.cleanup();
   }
@@ -706,9 +702,8 @@ test("conta zerada com rascunho aberto nao oferece finalizar; sem rascunho, ofer
     await waitFor(() =>
       withDraft.element.querySelector("details.wt-secondary-actions"),
     );
-    assert.equal(
-      finishButton(withDraft),
-      null,
+    assert.ok(
+      finishButton(withDraft) == null,
       "o rascunho precisa ser resolvido antes",
     );
   } finally {
