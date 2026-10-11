@@ -1663,9 +1663,22 @@ function releaseBindings(
    * de uma coincidencia entre fixture e producao. Declarar o delta aqui torna a
    * dependencia explicita e faz o teste medir a fixture que ele mesmo montou.
    */
+  /*
+   * O MESMO MOTIVO, DESDE 11/10/2026, para mais dois codigos. O manifesto real
+   * passou a ser derivado COM o escopo W1 (`release-scope-w1.json` na arvore),
+   * que tira `FULL_CAPABILITY_SANDBOX_BLOCKED` e
+   * `PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING` quando o escopo prova que nao
+   * se aplicam. O ensaio REL-01 (`release-rehearsal.mjs`), que e o caminho do
+   * executor do Actions, nao carrega escopo e continua derivando pela regra
+   * antiga — de proposito: o caminho do Actions segue conservador (ver
+   * docs/releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md). A
+   * fixture declara o delta para medir o que o REL-01 deriva.
+   */
   candidateManifest.promotion.blockerCodes = [
     ...new Set([
       ...candidateManifest.promotion.blockerCodes,
+      "FULL_CAPABILITY_SANDBOX_BLOCKED",
+      "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
       "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE",
     ]),
   ].sort();

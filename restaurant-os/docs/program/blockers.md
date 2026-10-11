@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: d6a68ddfbc7e60f550044540ec30e327522be0c3
-generated_at: 2026-10-10
+baseline_sha: c2ad64f3cf909e0ead0bd4584435da7995c7a134
+generated_at: 2026-10-11
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 1054
+source_snapshot_drift: 1063
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 1054 commits atrás de `d6a68ddf`.
+> O snapshot está 1063 commits atrás de `c2ad64f3`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -57,6 +57,22 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 | Negócio, hardware e segurança externa |      5 |       5 |                 0 |
 | **Total**                             | **30** |  **23** |             **7** |
 
+## Escopo W1
+
+O [escopo W1](../releases/release-scope-w1.json) é o que está ligado em
+produção, e nada além (decisão delegada pelo dono em 11/10/2026:
+[decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). Cada parede
+abaixo diz se conta para ele: `IN_SCOPE` exige a prova nomeada para o GO;
+`OUT_OF_SCOPE` não bloqueia o W1 porque a capacidade dela está desligada e a
+trava nomeada a segura — e a leitura `escopo-producao` prova isso antes da
+promoção. Classificar não fecha parede: as `OUT_OF_SCOPE` continuam abertas para
+qualquer escopo que as ligue.
+
+| Classificação  | Paredes | Abertas |
+| -------------- | ------: | ------: |
+| `IN_SCOPE`     |      12 |       5 |
+| `OUT_OF_SCOPE` |      18 |      18 |
+
 ---
 
 ## A — Governança e release scope
@@ -65,6 +81,8 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
+- **Escopo W1:** `IN_SCOPE` — Governança do merge vale para tudo que vai para
+  produção. Na promoção: `gate-attestation`, `assinatura-do-dono`.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator
 - **Destrava:** `CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates
   G-1/G1.
@@ -100,6 +118,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
+- **Escopo W1:** `IN_SCOPE` — É este arquivo: o escopo W1 versionado, carregado
+  pelo avaliador do release. Provas de produção: `escopo-producao`. Na promoção:
+  `programa-verdade`.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Business
 - **Destrava:** nove capabilities W1; gate G2.
 - **Evidência de resolução:** `EV-20260825-PGM-GIT-GOV-001-002`.
@@ -130,9 +151,24 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   re-medida sobre a main final e mesclada por último. Nenhum blocker trata do
   manifesto especificamente; a observação fica aqui, no grupo de release scope.
   Leitura de código, sem produção; a resolução declarada acima não muda.
+- **Observação 11/10/2026 (escopo versionado):** A contradição acima tem
+  resposta por artefato, não por declaração: o escopo W1 existe versionado em
+  [`release-scope-w1.json`](../releases/release-scope-w1.json), com estado
+  `LIVE`, decidido por delegação do dono
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). O
+  avaliador do release (`scripts/lib/release-scope.mjs`, chamado pela fase
+  `versioned-candidate-manifest` do preflight e do verify) carrega o escopo da
+  árvore do candidato, recusa o escopo que deixe de classificar qualquer parede,
+  P0 ou capacidade, e avalia os gates G-1 a G6 sobre ele com as provas de
+  `docs/releases/evidence/go-w1/`. Cada parede abaixo traz a classificação
+  `Escopo W1`. A resolução declarada continua histórica; o que muda é que o
+  escopo passou a ser observável no candidato.
 
 ### `BLK-SUPPORT-ACCESS-001` · Acesso de suporte agindo como o cliente
 
+- **Escopo W1:** `OUT_OF_SCOPE` — IMPERSONATION_ENABLED fica false por parede de
+  código (SUP_01_NOT_CERTIFIED). Trava: `WALL_CODE:SUP_01_NOT_CERTIFIED`,
+  `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Security/Legal — **dono a
   nomear**
 - **Destrava:** `IMPERSONATION_ENABLED`.
@@ -151,12 +187,18 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   script que mascara segredos; já registrado por relato na #365) e
   `IMPERSONATION_ENABLED=false` nos cinco serviços de backend. A lista de
   super-admin é uma identidade de demonstração e é quem pode emitir o grant do
-  iFood; ação do dono: trocar por conta real com MFA e conferir que a conta de
-  demonstração não existe (ou está desativada) no banco de produção. Não muda o
-  estado deste blocker, que é de política: a impersonação continua desligada.
+  iFood. Em 11/10/2026 o dono decidiu mantê-la
+  ([decisão](../releases/super-admin-decisao-do-dono-2026-10-11.md)); a
+  pendência passa a ser o veredito `SEGURO` (senha que não é de semente e MFA
+  ativo), não a troca do e-mail. Não muda o estado deste blocker, que é de
+  política: a impersonação continua desligada.
 
 ### `BLK-ACTIONS-DISABLED-001` · GitHub Actions sem execução de jobs — causa administrativa ainda não comprovada
 
+- **Escopo W1:** `IN_SCOPE` — O CI do release é a atestação local (decisão de
+  09/10) e a promoção é a local assinada (decisão de 11/10). Na promoção:
+  `gate-attestation`, `security-local-todas`, `release-preflight`,
+  `release-verify`.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator/Owner. O
   identificador histórico foi preservado, mas a leitura de 21/09 confirma
   enabled=true e workflows active; não se afirma desligamento atual.
@@ -203,6 +245,17 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   capabilities que ele trava: a promoção GO continua exigindo executor
   protegido, OIDC e CodeQL, sem equivalente local, e as lacunas listadas na
   decisão não viram waiver.
+- **Observação 11/10/2026 (decisão do dono):** O dono decidiu que o GO formal
+  também fica sem o Actions
+  ([decisão](../releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md)):
+  "github actions nao sera liberado agora, só daqui 1 mes, mas precisa ficar go
+  SEM ELE!". A promoção passa a ser local e assinada pelo dono
+  (`pnpm release:promote`, conferida por `pnpm release:verify-go`), exigindo
+  atestação do gate, faixas de segurança locais, preflight e verify PASS e as
+  provas de produção do escopo W1 no mesmo sujeito. CodeQL, proveniência OIDC e
+  proteção de branch imposta pelo servidor continuam sem equivalente e ficam
+  escritos como risco residual no recibo. Os workflows não mudam; quando o
+  Actions voltar, os dois caminhos coexistem. Não muda o estado deste blocker.
 
 ## B — Operação e infraestrutura
 
@@ -210,6 +263,8 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
+- **Escopo W1:** `IN_SCOPE` — O dono precisa saber quando a produção quebra.
+  Provas de produção: `vigia-pos-release`, `canario-sintetico`.
 - **Estado/dono:** Responsável confirmado: Luiz. Recebimento humano comprovado
   por resposta direta; SLA de incidente ainda não medido.
 - **Destrava:** `OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates
@@ -245,6 +300,8 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
+- **Escopo W1:** `IN_SCOPE` — Isolamento entre contas vale para toda produção.
+  Provas de produção: `frota`. Na promoção: `release-verify`.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Security/SRE/Owner
 - **Destrava:** `TEN-GUARD-001`; gate G1.
 - **Evidência de resolução:** `EV-20260823-TEN-GUARD-001-003`,
@@ -276,6 +333,10 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
+- **Escopo W1:** `IN_SCOPE` — Estorno parado é dinheiro de cliente; a classe
+  financeira da fila morta precisa de disposição fechada. Os 71.042 envelopes
+  não financeiros de 23/09 (ticks que se substituem) não entram: ver a decisão.
+  Provas de produção: `estornos-disposicao`.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Incident Commander/Owner
 - **Destrava:** `OPS-DLQ-001`; gate G1.
 - **Ação humana:** aprovar change record por classe/lote após diagnóstico
@@ -289,6 +350,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
+- **Escopo W1:** `IN_SCOPE` — Recuperação de dados da produção viva. Provas de
+  produção: `backups-tres-naturais`, `backup-verify`, `restore-producao`,
+  `ensaio-rollback`. Na promoção: `release-preflight`.
 - **Estado/dono:** `BLOCKED_BACKUP_OWNER` · Owner/Infrastructure Provider
 - **Destrava:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`, `PILOT-JOURNEY-001`,
   `CERT-RELIABILITY-001`; gates G1/G2/G6.
@@ -377,6 +441,12 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-IFOOD-001` · Homologação e merchant real do iFood
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Sem loja autorizada e sem grant de produção;
+  integração genérica atrás de INT-01. Trava: `WALL_CODE:INT_01_NOT_CERTIFIED`,
+  `PRODUCTION_GRANT:IntegrationProductionGrant`, `READING:escopo-producao`.
+- **O dono confere:** IFOOD_ORDERS_ENABLED continua true. Durante o W1 não emita
+  grant de produção; se quiser a parede por variável, desligue a flag (o freio
+  está em BETA_PROFILE_CANARY_REVERSIBLE e não custa evidência).
 - **Estado/dono:** `BLOCKED_EXTERNAL_HOMOLOGATION` · Integrations/Business Owner
   · readiness `D3_PARTIAL`
 - **Destrava:** dez capabilities, incluindo Integration Hub/QA de escala; gates
@@ -428,9 +498,11 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   idêntica nos cinco serviços de backend; `IFOOD_ORDERS_ENABLED=true` e
   `INTEGRATION_SYNC_ENABLED=true` nos cinco. São os passos 1 e 3 do roteiro de
   ativação, por relato. Achado: `SUPER_ADMIN_EMAILS=admin@demo.com` na API de
-  produção, e é essa lista que pode emitir o grant (passo 5); antes de qualquer
-  grant, trocar por conta real com MFA. Nenhuma loja autorizada, Verificar
-  acesso, grant ou pedido real.
+  produção, e é essa lista que pode emitir o grant (passo 5). Em 11/10/2026 o
+  dono decidiu manter o e-mail
+  ([decisão](../releases/super-admin-decisao-do-dono-2026-10-11.md)); antes de
+  qualquer grant, o veredito `SEGURO` (senha própria e MFA). Nenhuma loja
+  autorizada, Verificar acesso, grant ou pedido real.
 - **Observação 26/09 (leitura da sessão local):** Na
   [leitura de 26/09](../releases/evidence/release-76f89a87-smoke-2026-09-26.json),
   a API de produção serve 76f89a87 com head
@@ -477,6 +549,8 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
+- **Escopo W1:** `IN_SCOPE` — Mapa e endereço estão na loja pública. Provas de
+  produção: `smoke-producao`. Na promoção: `release-verify`.
 - **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/Platform
 - **Destrava:** `SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates
   G1/G2.
@@ -505,6 +579,11 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 - **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
   29/08.
+- **Escopo W1:** `IN_SCOPE` — E-mail transacional ligado em produção
+  (MAIL_ENABLED=true, resend). Provas de produção: `escopo-producao`.
+- **O dono confere:** Parede RESOLVED_PROVEN pela fonte legada, mas a evidência
+  EV-20260825-MAIL-001-005 não está no repositório e o W1 não exige envio real
+  novo.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform
 - **Destrava:** `MAIL-001`; gates G2/G3.
 - **Evidência de resolução:** `EV-20260825-MAIL-001-005`.
@@ -547,6 +626,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-META-001` · WhatsApp oficial
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Sem WhatsApp oficial; a conta do cliente por
+  código resolve false sem canal real. Trava:
+  `RUNTIME_PREREQUISITE:PUBLIC_CUSTOMER_LOGIN`, `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_EXTERNAL_HOMOLOGATION` · Owner/Marketing/Privacy ·
   readiness `D0_UNKNOWN`
 - **Destrava:** `WA-OFFICIAL-001`, `WA-AI-001`, `GROW-META-001`; gates G3/G5.
@@ -558,6 +640,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-MARKETPLACE-002` · Segundo marketplace
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Não existe segundo marketplace no código
+  publicado; escrita externa atrás de INT-01. Trava:
+  `WALL_CODE:INT_01_NOT_CERTIFIED`.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Business/Integrations
 - **Destrava:** `MKT-SELECT-001`, `MKT-SECOND-001`, `MKT-PORTFOLIO-001`; gate
   G5.
@@ -568,6 +653,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-PUBLIC-LINK-001` · Revalidação do link público para cupom e vale
 
+- **Escopo W1:** `IN_SCOPE` — Cupom e vale na porta estão ligados nos cinco
+  serviços. Provas de produção: `smoke-producao`. Na promoção:
+  `navegador-loja-w1`, `release-verify`.
 - **Estado/dono:** `AWAITING_PUBLICATION_VALIDATION` · Luiz / responsável pela
   integração. Merge autorizado em 22/09; capacidade habilitável em código, com
   ativação e prova publicada ainda pendentes. CI remoto indisponível não foi
@@ -622,6 +710,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-PIX-001` · Provider Pix, merchant e KYC
 
+- **Escopo W1:** `IN_SCOPE` — Pix online recebe dinheiro real. Provas de
+  produção: `pix-estorno-real`, `conciliacao-d1`, `estornos-disposicao`. Na
+  promoção: `navegador-loja-w1`, `release-verify`.
 - **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/Finance/Payments
 - **Destrava:** `PAY-PIX-PILOT-001`, `CHK-PIX-001`, `PAY-PIX-PROD-001`; gates
   G2/G5.
@@ -701,6 +792,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Sem cobrança SaaS automática:
+  BILLING_LIFECYCLE_ENABLED desligado. Trava: `ENV:BILLING_LIFECYCLE_ENABLED`,
+  `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_DECISION` · Business/Finance
 - **Destrava:** `BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3.
 - **Ação humana:** aprovar provider, planos, limites, dunning, nota e suspensão
@@ -711,6 +805,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-FISCAL-001` · Provider fiscal, UF e regime
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Sem NFC-e: emissão desligada e o schema recusa
+  produção sem certificação. Trava: `ENV:NFCE_ISSUANCE_ENABLED`,
+  `ENV:NUVEM_FISCAL_ENABLED`, `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Accountant/Fiscal
   Specialist
 - **Destrava:** cinco capabilities fiscais; gate G6.
@@ -722,6 +819,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-TEF-001` · Rail e kit físico de TEF
 
+- **Escopo W1:** `OUT_OF_SCOPE` — TERMINAL_PAYMENTS resolve false em produção
+  por parede. Trava: `WALL_CODE:BLK_TEF_001_NOT_CERTIFIED`, `ENV:TEF_ENABLED`,
+  `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner
 - **Destrava:** `PAY-TEF-001`, `KIOSK-001`; gate G6.
 - **Ação humana:** selecionar rail/provider e disponibilizar device/lab.
@@ -731,6 +831,11 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-CARD-001` · Provider de cartão e escopo PCI
 
+- **Escopo W1:** `IN_SCOPE` — Cartão online recebe dinheiro real. Provas de
+  produção: `conciliacao-d1`, `estornos-disposicao`. Na promoção:
+  `navegador-loja-w1`, `release-verify`.
+- **O dono confere:** 3DS produtivo e chargeback não se fabricam: o W1 não os
+  certifica. A parede continua aberta para eles.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Payments/Legal
 - **Destrava:** `PAY-CARD-001`, `CHK-CARD-001`; gate G6.
 - **Ação humana:** aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI.
@@ -763,6 +868,13 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-PRIVACY-001` · Matriz de tratamento e responsável
 
+- **Escopo W1:** `OUT_OF_SCOPE` — As 21 capacidades que a parede destrava
+  (conversas, provedor e ferramentas de IA, ajuda) estão fora do W1 e os gates
+  dela são G3/G5/G6. Trava: `TENANT_FLAG:AI_LLM_ENABLED`,
+  `TENANT_FLAG:HELP_CENTER_ENABLED`, `READING:escopo-producao`.
+- **O dono confere:** A produção trata dado pessoal hoje (endereço, telefone). O
+  GO W1 NÃO é declaração de conformidade LGPD: revisão jurídica do DPA e do
+  aviso, endereço da sede e tabletop continuam pendentes.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/Legal/Privacy
 - **Destrava:** 21 capabilities, agora incluindo conversas, provider/tools de IA
   e Help; gates G3/G5/G6.
@@ -809,6 +921,12 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-AI-CLAUDE-001` · Contrato, segredo, custo e canary do Claude
 
+- **Escopo W1:** `OUT_OF_SCOPE` — O W1 é a Sinapse determinística; nenhuma conta
+  com AI_LLM_ENABLED. Trava: `TENANT_FLAG:AI_LLM_ENABLED`,
+  `READING:escopo-producao`.
+- **O dono confere:** Você liberou o Claude em produção em 09/10. Se alguma
+  conta estiver com o Claude ligado, a prova escopo-producao reprova: desligue
+  para o W1 ou traga BLK-AI-CLAUDE-001 para o escopo com a prova do canário.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Privacy/FinOps ·
   readiness `D2_DISCOVERED`
 - **Destrava:** `AI_PRODUCTION_APPROVED_PROVIDER=anthropic` junto de
@@ -839,6 +957,10 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-AI-RETIRE-001` · Retirada controlada da OpenAI
 
+- **Escopo W1:** `OUT_OF_SCOPE` — OpenAI recusada pelo preflight de produção;
+  retirada é limpeza, não capacidade. Trava:
+  `WALL_CODE:AI_EXTERNAL_PROVIDER_NOT_CERTIFIED`,
+  `WALL_CODE:AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED`.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security/Release
 - **Destrava:** remoção de `core-ai/providers/openai/*`, das variáveis
   `OPENAI_*` e da dependência `openai`; gate G6.
@@ -851,6 +973,8 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-HELP-CONTENT-001` · Conteúdo da ajuda sem revisão de domínio
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Central de ajuda desligada por conta. Trava:
+  `TENANT_FLAG:HELP_CENTER_ENABLED`, `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_DECISION` · Product/Customer Operations/Domain
   Owners
 - **Destrava:** `HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate
@@ -863,6 +987,9 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-HELP-SCOPE-001` · Scope LIVE próprio para Help/AI
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Central de ajuda desligada por conta; precisa
+  de escopo próprio, não o W1. Trava: `TENANT_FLAG:HELP_CENTER_ENABLED`,
+  `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Product/Business/Security
 - **Destrava:** `HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate
   G5.
@@ -875,6 +1002,12 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-AI-MODES-001` · Modos shadow e autonomous da IA
 
+- **Escopo W1:** `OUT_OF_SCOPE` — shadow e autonomous resolvem off em produção
+  por parede; confirm fica fora do W1 pela leitura. Trava:
+  `WALL_CODE:AI_01_AI_02_NOT_CERTIFIED`, `ENV:AI_MODE`,
+  `READING:escopo-producao`.
+- **O dono confere:** AI_MODE=confirm não tem parede de código (é decisão sua,
+  10/10). O W1 exige read-only; trocar para confirm é mudança de escopo.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security — **dono a
   nomear**
 - **Destrava:** `AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual:
@@ -901,6 +1034,10 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-DESIGN-PARTNERS-001` · Restaurantes e unidade piloto
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Piloto medido com restaurantes parceiros é
+  G2/G3/G4; o W1 não promete piloto nem métrica antes/depois. Trava:
+  `NO_CAPABILITY`.
+- **O dono confere:** Não há flag: o W1 não pode ser vendido como piloto medido.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Product/Sales
 - **Destrava:** 15 capabilities e gates G2/G3/G4.
 - **Ação humana:** recrutar 3–5 restaurantes, uma unidade e sponsor; assinar
@@ -918,6 +1055,8 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-PRICING-001` · Oferta, limites e suporte
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Sem oferta paga nem cobrança automática no W1.
+  Trava: `ENV:BILLING_LIFECYCLE_ENABLED`, `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Business
 - **Destrava:** 11 capabilities; gates G3/G4.
 - **Ação humana:** aprovar packaging versionado, preço, limites, pass-through e
@@ -936,6 +1075,12 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-HARDWARE-LAB-001` · Matriz mínima de dispositivos
 
+- **Escopo W1:** `OUT_OF_SCOPE` — O W1 não certifica aparelho: impressão do
+  Desktop, offline, kiosk e TEF ficam fora; garçom e KDS rodam no navegador.
+  Trava: `NO_PUBLIC_DISTRIBUTION:desktop-windows`,
+  `WALL_CODE:BLK_TEF_001_NOT_CERTIFIED`.
+- **O dono confere:** O teste físico no celular (GPS, teclado, perda de conexão)
+  continua pendente; o W1 não o substitui.
 - **Estado/dono:** `BLOCKED_HARDWARE` · Owner/Customer Operations
 - **Destrava:** sete capabilities de print/offline/waiter/kiosk/TEF; gates
   G5/G6.
@@ -945,6 +1090,10 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-PENTEST-001` · Pentest autenticado independente
 
+- **Escopo W1:** `OUT_OF_SCOPE` — Pentest independente é certificação G6
+  (CERT-SECURITY-001), não condição do W1. Trava: `NO_CAPABILITY`.
+- **O dono confere:** Risco residual explícito: produção sem pentest autenticado
+  independente.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Security
 - **Destrava:** `CERT-SECURITY-001`; gate G6.
 - **Ação humana:** contratar auditor e aprovar ambiente, escopo, janela e
@@ -954,6 +1103,10 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
 
 ### `BLK-SELF-SERVICE-001` · Entrada por autoatendimento
 
+- **Escopo W1:** `OUT_OF_SCOPE` — SELF_SERVICE_ONBOARDING resolve false por
+  parede e SELF_SIGNUP_ENABLED é recusado em produção. Trava:
+  `WALL_CODE:SELF_SERVICE_ONBOARDING_NOT_CERTIFIED`, `ENV:SELF_SIGNUP_ENABLED`,
+  `READING:escopo-producao`.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Business — **dono a nomear**
 - **Destrava:** `SELF_SERVICE_ONBOARDING`.
 - **Ação humana:** decidir se um restaurante entra sozinho, sem contato humano,
