@@ -416,6 +416,9 @@ test("finalizar le a conta do servidor: saldo que o cache nao viu recusa antes d
     };
     await click(view.element.querySelector(".wt-now-action button"));
     await waitFor(() => view.toast());
+    // A recusa e da propria tela e diz O QUE falta; antes ela sumia atras da
+    // frase generica de "nao foi possivel finalizar".
+    assert.equal(view.toast(), "waiter.detail.errors.openAmount");
     assert.ok(view.names().includes("billBySession"), "a conta foi relida");
     assert.deepEqual(
       view.names().filter((name) => /^close/.test(name)),

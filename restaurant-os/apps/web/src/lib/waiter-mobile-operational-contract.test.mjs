@@ -328,7 +328,7 @@ test("mesa com rascunho precisa resolver o pedido antes de encerrar", () => {
   );
   assert.match(
     finish,
-    /if \(draftOrder\) throw new Error\(t\("waiter\.detail\.hintDraft"\)\)/,
+    /if \(draftOrder\) throw new WaiterRefusal\(t\("waiter\.detail\.hintDraft"\)\)/,
   );
 });
 
