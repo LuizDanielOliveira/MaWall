@@ -5,19 +5,30 @@ import {
   React,
   act,
   click,
+  flush,
   input,
   loadComponent,
   mount,
   waitFor,
 } from "./test-support/component-harness.mjs";
+import { loadCatalogWithParts } from "./locale-catalog.mjs";
+import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 const require = createRequire(import.meta.url);
+const i18next = require("i18next");
 const {
   QueryClient,
   QueryClientProvider,
   useQuery,
 } = require("@tanstack/react-query");
 const clone = (value) => structuredClone(value);
+/*
+ * "Este no nao esta na tela", sem entregar o no ao assert: quando a assercao
+ * falha com um no do jsdom, a mensagem de erro inspeciona a arvore inteira e o
+ * processo estoura a memoria em vez de reprovar.
+ */
+const absent = (node, message = "elemento nao deveria estar na tela") =>
+  assert.equal(node == null, true, message);
 const balance = (bill) =>
   bill ? Math.max(0, bill.totalCents - bill.paidCents) : 0;
 const ALL = [
@@ -35,10 +46,14 @@ async function setup({
   committedCloseError = false,
   bill: billOverrides = {},
   demoMode = false,
+  translate = (key, args) => key + (args ? JSON.stringify(args) : ""),
+  otherTables = [],
 } = {}) {
   const calls = [],
     paths = [],
     splitRequests = [];
+  // Mesa da rota, mutavel: `view.goTo()` troca de mesa como a navegacao faz.
+  const params = { tableId: "table-1" };
   const server = {
     bill: {
       id: "bill-1",
@@ -74,7 +89,12 @@ async function setup({
       currentSessionId: server.sessionStatus === "OPEN" ? "session-1" : null,
       sessions: server.sessionStatus === "OPEN" ? [session()] : [],
     },
+    ...otherTables.map((other) => clone(other)),
   ];
+  const otherSession = (id) =>
+    otherTables.flatMap((other) => other.sessions).find((row) => row.id === id);
+  const billOf = (id) =>
+    otherSession(id) ? clone(otherSession(id).bill) : clone(server.bill);
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
@@ -144,12 +164,10 @@ async function setup({
   };
   const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
     "react-i18next": {
-      useTranslation: () => ({
-        t: (key, args) => key + (args ? JSON.stringify(args) : ""),
-      }),
+      useTranslation: () => ({ t: translate }),
     },
     "react-router-dom": {
-      useParams: () => ({ tableId: "table-1" }),
+      useParams: () => params,
       useNavigate: () => (path) => paths.push(path),
     },
     "../../auth/use-auth": {
@@ -203,15 +221,17 @@ async function setup({
         useQuery({
           queryKey: ["table-session-detail", id],
           enabled: Boolean(id),
-          queryFn: session,
-          initialData: id ? session : undefined,
+          queryFn: () => clone(otherSession(id)) ?? session(),
+          initialData: id
+            ? () => clone(otherSession(id)) ?? session()
+            : undefined,
         }),
       useBillBySession: (id) =>
         useQuery({
           queryKey: ["bill", "session", id],
           enabled: Boolean(id),
-          queryFn: () => clone(server.bill),
-          initialData: id ? () => clone(server.bill) : undefined,
+          queryFn: () => billOf(id),
+          initialData: id ? () => billOf(id) : undefined,
         }),
     },
   });
@@ -229,6 +249,12 @@ async function setup({
       [...view.element.querySelectorAll("button")].find((node) =>
         node.textContent.startsWith(`waiter.checkout.${key}`),
       ),
+    amountField: () =>
+      view.element.querySelector('[aria-label="waiter.checkout.amountTitle"]'),
+    async goTo(tableId) {
+      params.tableId = tableId;
+      await view.render({});
+    },
     async publishBill(changes) {
       Object.assign(server.bill, changes);
       await act(async () => {
@@ -237,6 +263,9 @@ async function setup({
           clone(server.bill),
         );
       });
+      // O react-query avisa os observadores num setTimeout(0): sem esperar a
+      // volta, a tela ainda mostra a conta anterior.
+      await flush();
     },
     async cleanup() {
       await view.unmount();
@@ -268,7 +297,7 @@ test("receipt retains its payment but shows the current bill balance after anoth
       view.element.querySelector(".wt-payment-receipt").textContent,
       /money:1000/,
     );
-    assert.equal(view.button("continuePayment"), undefined);
+    absent(view.button("continuePayment"));
     assert.deepEqual(
       view.calls.filter((call) => call === "register-payment"),
       ["register-payment"],
@@ -287,7 +316,7 @@ test("new balance during close confirmation replaces it with explicit continue a
     assert.ok(view.button("confirmRelease"));
     await view.publishBill({ totalCents: 2500, status: "PARTIALLY_PAID" });
     await waitFor(() => view.button("continuePayment"));
-    assert.equal(view.button("confirmRelease"), undefined);
+    absent(view.button("confirmRelease"));
     assert.match(
       view.element.querySelector(".wt-payment-balance").textContent,
       /successRemainingmoney:500/,
@@ -298,7 +327,7 @@ test("new balance during close confirmation replaces it with explicit continue a
         .value,
       "5.00",
     );
-    assert.equal(view.element.querySelector(".wt-amount-stale"), null);
+    absent(view.element.querySelector(".wt-amount-stale"));
     assert.equal(view.button("register").disabled, false);
     assert.equal(view.calls.includes("close-session"), false);
   } finally {
@@ -321,7 +350,7 @@ for (const [status, key] of [
         view.element.textContent,
         new RegExp(`waiter.checkout.${key}`),
       );
-      assert.equal(view.button("confirmRelease"), undefined);
+      absent(view.button("confirmRelease"));
       assert.equal(view.button("backToFloor").disabled, false);
       assert.equal(view.client.getQueryData(["tables"])[0].sessions.length, 0);
       assert.deepEqual(view.calls, [
@@ -353,7 +382,7 @@ test("close retry verified as committed uses verified table status without a sec
       view.calls.filter((call) => call === "read-session").length,
       2,
     );
-    assert.equal(view.element.querySelector(".wt-toast-error"), null);
+    absent(view.element.querySelector(".wt-toast-error"));
   } finally {
     await view.cleanup();
   }
@@ -373,7 +402,7 @@ test("missing close permission does not authorize closure from an already settle
       /waiter.checkout.errors.releasePermission/,
     );
     await click(view.button("finishTable"));
-    assert.equal(view.button("confirmRelease"), undefined);
+    absent(view.button("confirmRelease"));
     assert.equal(view.calls.length, 0);
   } finally {
     await view.cleanup();
@@ -392,7 +421,7 @@ test("closing re-reads the server balance and refuses unseen debt before any clo
       ),
     );
     assert.deepEqual(view.calls, ["read-bill"]);
-    assert.equal(view.button("backToFloor"), undefined);
+    absent(view.button("backToFloor"));
   } finally {
     await view.cleanup();
   }
@@ -406,20 +435,52 @@ test("closing re-reads the server balance and refuses unseen debt before any clo
  * Os casos abaixo afirmam o que o garcom ve e o que vai ao servidor.
  */
 for (const [label, history] of [
-  ["valor ja pago", { paidCents: 500, status: "PARTIALLY_PAID", payments: [{ id: "p-1", method: "CASH", amountCents: 500 }] }],
-  ["registro de pagamento sem valor pago restante", { payments: [{ id: "p-estornado", method: "CASH", amountCents: 500 }] }],
-  ["pagamento dentro de um quinhao", {
-    splits: [
-      { id: "s-1", name: "Ana", totalCents: 1000, isPaid: false, payments: [{ id: "sp-1", method: "PENDING", amountCents: 1000 }] },
-      { id: "s-2", name: "Bia", totalCents: 1000, isPaid: false, payments: [] },
-    ],
-  }],
+  [
+    "valor ja pago",
+    {
+      paidCents: 500,
+      status: "PARTIALLY_PAID",
+      payments: [{ id: "p-1", method: "CASH", amountCents: 500 }],
+    },
+  ],
+  [
+    "registro de pagamento sem valor pago restante",
+    { payments: [{ id: "p-estornado", method: "CASH", amountCents: 500 }] },
+  ],
+  [
+    "pagamento dentro de um quinhao",
+    {
+      splits: [
+        {
+          id: "s-1",
+          name: "Ana",
+          totalCents: 1000,
+          isPaid: false,
+          payments: [{ id: "sp-1", method: "PENDING", amountCents: 1000 }],
+        },
+        {
+          id: "s-2",
+          name: "Bia",
+          totalCents: 1000,
+          isPaid: false,
+          payments: [],
+        },
+      ],
+    },
+  ],
 ]) {
   test(`divisao trava depois de qualquer historico de pagamento: ${label}`, async () => {
     const view = await setup({ bill: history });
     try {
-      assert.ok(view.element.querySelector(".wt-split-lock"), "aviso de divisao travada");
-      assert.equal(Boolean(view.element.querySelector(".wt-split-toggle")), false, "sem botao de dividir");
+      assert.ok(
+        view.element.querySelector(".wt-split-lock"),
+        "aviso de divisao travada",
+      );
+      assert.equal(
+        Boolean(view.element.querySelector(".wt-split-toggle")),
+        false,
+        "sem botao de dividir",
+      );
     } finally {
       await view.cleanup();
     }
@@ -439,7 +500,9 @@ test("conta sem pagamento nenhum continua divisivel", async () => {
 test("divisao por item manda ao servidor um grupo por pessoa, com billItemId e quantidade", async () => {
   const view = await setup({
     bill: {
-      items: [{ id: "item-1", nameSnapshot: "Burger", quantity: 3, totalCents: 2000 }],
+      items: [
+        { id: "item-1", nameSnapshot: "Burger", quantity: 3, totalCents: 2000 },
+      ],
     },
   });
   try {
@@ -459,8 +522,14 @@ test("divisao por item manda ao servidor um grupo por pessoa, com billItemId e q
         request: {
           mode: "BY_ITEM",
           groups: [
-            { name: 'waiter.checkout.splitPersonName{"count":1}', items: [{ billItemId: "item-1", quantity: 2 }] },
-            { name: 'waiter.checkout.splitPersonName{"count":2}', items: [{ billItemId: "item-1", quantity: 1 }] },
+            {
+              name: 'waiter.checkout.splitPersonName{"count":1}',
+              items: [{ billItemId: "item-1", quantity: 2 }],
+            },
+            {
+              name: 'waiter.checkout.splitPersonName{"count":2}',
+              items: [{ billItemId: "item-1", quantity: 1 }],
+            },
           ],
         },
       },
@@ -498,7 +567,9 @@ test("metodos de pagamento formam um radiogroup com um unico marcado", async () 
         radio.getAttribute("aria-checked") === "true" ? [index] : [],
       );
     assert.equal(checked().length, 1);
-    const other = radios.findIndex((radio) => radio.getAttribute("aria-checked") !== "true");
+    const other = radios.findIndex(
+      (radio) => radio.getAttribute("aria-checked") !== "true",
+    );
     await click(radios[other]);
     assert.deepEqual(checked(), [other]);
   } finally {
@@ -514,10 +585,227 @@ test("recibo mostra o aplicado e o troco que o servidor gravou, nao a estimativa
     view.server.bill.paidCents = 1500;
     await click(view.button("register"));
     await waitFor(() => view.element.querySelector(".wt-payment-balance"));
-    const balanceText = view.element.querySelector(".wt-payment-balance").textContent;
+    const balanceText = view.element.querySelector(
+      ".wt-payment-balance",
+    ).textContent;
     assert.match(balanceText, /appliedmoney:500(?!\d)/);
     assert.match(balanceText, /changeToCustomermoney:1500/);
   } finally {
     await view.cleanup();
   }
 });
+
+/*
+ * O VALOR NO CAMPO E DO GARCOM — o que `waiter-amount-authority-contract`
+ * prendia por regex, agora montado (auditoria de testes, item 12, fase 2,
+ * continuacao). O defeito de origem: um efeito reescrevia o campo a cada
+ * mudanca do restante; o cliente entrega R$ 200, o garcom digita, a conta se
+ * move por baixo e o troco sai errado. Nao sobrescrever nao basta: a mutacao
+ * le o restante VIVO no clique, entao a faixa "a conta mudou" precisa TRAVAR a
+ * CTA ate o garcom aceitar o novo valor.
+ */
+test("conta que muda por baixo preserva o valor digitado e trava a CTA ate o garcom aceitar o novo restante", async () => {
+  const view = await setup();
+  try {
+    // Chegada: o campo nasce com o restante e a CTA viva (o defeito do campo
+    // vazio e da CTA cinza era exatamente aqui).
+    assert.equal(view.amountField().value, "20.00");
+    assert.equal(view.button("register").disabled, false);
+
+    await input(view.amountField(), "15.00");
+    await view.publishBill({ totalCents: 3000 });
+
+    assert.equal(
+      view.amountField().value,
+      "15.00",
+      "o valor digitado nao some",
+    );
+    const stale = view.element.querySelector(".wt-amount-stale");
+    assert.ok(stale, "a faixa de conta alterada aparece");
+    assert.equal(stale.getAttribute("role"), "alert");
+    assert.match(
+      stale.textContent,
+      /waiter\.checkout\.remainingChanged\{"amount":"money:3000"\}/,
+    );
+    assert.equal(view.button("register").disabled, true, "a faixa trava a CTA");
+    await click(view.button("register"));
+    assert.equal(view.calls.includes("register-payment"), false);
+
+    await click(view.button("useNewRemaining"));
+    assert.equal(view.amountField().value, "30.00");
+    absent(view.element.querySelector(".wt-amount-stale"));
+    assert.equal(view.button("register").disabled, false);
+    await click(view.button("register"));
+    await waitFor(() => view.calls.includes("register-payment"));
+    assert.equal(view.server.bill.paidCents, 3000);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+// "Parcial" so propoe a metade quando o campo esta vazio ou cobre a conta.
+for (const [atalho, digitado, esperado] of [
+  ["totalPayment", "12.00", "30.00"],
+  ["partialPayment", "40.00", "15.00"],
+  ["quickExact", "12.00", "30.00"],
+]) {
+  test(`atalho de valor ${atalho} re-semeia o campo E reancora o restante observado`, async () => {
+    const view = await setup();
+    try {
+      await view.publishBill({ totalCents: 3000 });
+      await input(view.amountField(), digitado);
+      assert.ok(view.element.querySelector(".wt-amount-stale"));
+      await click(view.button(atalho));
+      assert.equal(view.amountField().value, esperado);
+      absent(
+        view.element.querySelector(".wt-amount-stale"),
+        "o atalho e intencao do garcom: a faixa sai",
+      );
+      assert.equal(view.button("register").disabled, false);
+    } finally {
+      await view.cleanup();
+    }
+  });
+}
+
+test("escolher o quinhao re-semeia o campo com o restante daquela parte, sem travar a CTA", async () => {
+  const view = await setup({
+    bill: {
+      splits: [
+        {
+          id: "s-1",
+          name: "Ana",
+          totalCents: 1200,
+          isPaid: false,
+          payments: [],
+        },
+        {
+          id: "s-2",
+          name: "Bia",
+          totalCents: 800,
+          isPaid: false,
+          payments: [],
+        },
+      ],
+    },
+  });
+  try {
+    const chips = () => [
+      ...view.element.querySelectorAll(".wt-payment-targets button"),
+    ];
+    assert.equal(chips().length, 2);
+    await click(chips()[1]);
+    assert.equal(chips()[1].getAttribute("aria-pressed"), "true");
+    assert.equal(view.amountField().value, "8.00");
+    absent(view.element.querySelector(".wt-amount-stale"));
+    assert.equal(view.button("register").disabled, false);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("pagamento que deu certo reancora o campo no novo restante, e o proximo nasce destravado", async () => {
+  const view = await setup();
+  try {
+    await input(view.amountField(), "5.00");
+    await click(view.button("register"));
+    await waitFor(() => view.button("continuePayment"));
+    await click(view.button("continuePayment"));
+    assert.equal(view.amountField().value, "15.00");
+    absent(view.element.querySelector(".wt-amount-stale"));
+    assert.equal(view.button("register").disabled, false);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("trocar de mesa nao carrega o recibo nem o valor da mesa anterior", async () => {
+  const otherBill = {
+    id: "bill-2",
+    tableSessionId: "session-2",
+    status: "PAYMENT_REQUESTED",
+    totalCents: 4200,
+    paidCents: 0,
+    subtotalCents: 4200,
+    serviceFeeCents: 0,
+    discountCents: 0,
+    payments: [],
+    splits: [],
+    items: [],
+  };
+  const view = await setup({
+    otherTables: [
+      {
+        id: "table-2",
+        code: "02",
+        status: "WAITING_PAYMENT",
+        currentSessionId: "session-2",
+        sessions: [
+          {
+            id: "session-2",
+            tableId: "table-2",
+            status: "OPEN",
+            partySize: 2,
+            orders: [],
+            bill: otherBill,
+            table: { id: "table-2", status: "WAITING_PAYMENT" },
+          },
+        ],
+      },
+    ],
+  });
+  try {
+    await input(view.amountField(), "5.00");
+    await click(view.button("register"));
+    await waitFor(() => view.button("continuePayment"));
+    assert.ok(view.element.querySelector(".wt-payment-receipt"));
+
+    await view.goTo("table-2");
+    await waitFor(() => view.amountField());
+    absent(
+      view.element.querySelector(".wt-payment-receipt"),
+      "o recibo da mesa 01 nao aparece na mesa 02",
+    );
+    assert.equal(
+      view.amountField().value,
+      "42.00",
+      "o campo nasce com o restante da mesa nova",
+    );
+    absent(view.element.querySelector(".wt-amount-stale"));
+    assert.equal(view.button("register").disabled, false);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+/*
+ * A faixa so serve se disser QUAL e o novo restante, nos dois idiomas. Monta a
+ * tela com o i18next real e o catalogo real do garcom (nucleo + parte), em vez
+ * de procurar `{{amount}}` no texto do arquivo de traducao.
+ */
+registerTsxHooks();
+for (const locale of ["pt-BR", "en-US"]) {
+  test(`a faixa de conta alterada diz o novo restante em ${locale}`, async () => {
+    const catalog = await loadCatalogWithParts(locale, ["waiter"]);
+    const i18n = i18next.createInstance();
+    await i18n.init({
+      lng: locale,
+      resources: { [locale]: { translation: catalog } },
+      interpolation: { escapeValue: false },
+    });
+    const view = await setup({ translate: i18n.t.bind(i18n) });
+    try {
+      await view.publishBill({ totalCents: 3000 });
+      const stale = view.element.querySelector(".wt-amount-stale");
+      assert.ok(stale);
+      const frase = stale.querySelector("span").textContent;
+      const botao = stale.querySelector("button").textContent;
+      assert.match(frase, /money:3000/, "a frase interpola o novo restante");
+      assert.doesNotMatch(frase, /waiter\.checkout|\{\{/);
+      assert.ok(botao.trim().length > 0);
+      assert.doesNotMatch(botao, /waiter\.checkout/);
+    } finally {
+      await view.cleanup();
+    }
+  });
+}
