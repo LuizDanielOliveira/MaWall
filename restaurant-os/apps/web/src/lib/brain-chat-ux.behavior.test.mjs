@@ -1,0 +1,382 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import {
+  React,
+  act,
+  click,
+  deferred,
+  input,
+  loadComponent,
+  mount,
+  waitFor,
+} from "./test-support/component-harness.mjs";
+import { catalogValue, loadCatalogWithParts } from "./locale-catalog.mjs";
+
+/*
+ * O CHAT DA SINAPSE: PARAR, REPETIR, COPIAR, DIZER SE SERVIU, E O HISTORICO
+ * COMO DIALOGO — montado (auditoria de testes, item 12, fase 2, continuacao).
+ *
+ * `ai-chat-ux-contract.test.mjs` montava um "retrato" de `includes()` no texto
+ * do `BrainChat` (aria-modal, `event.key === "Escape"`, `!== "Tab"`, o
+ * `htmlFor`, o `aria-live`, os `aria-label` dos botoes) e no texto do
+ * `api.ts` (`clientRequestId`, `cancelAssistantChat`). Aqui o `BrainChat` real
+ * roda com react-query real: a pergunta sai com a identidade do pedido e a
+ * conversa do servidor; parar cancela ESSE pedido no servidor; a resposta tem
+ * copiar, util / nao util e repetir, com rotulos; o historico e um dialogo
+ * modal que prende o Tab e devolve o foco no Escape; e as frases existem nos
+ * dois idiomas. A folha (container queries) e o `import()` do chat seguem no
+ * contrato reduzido.
+ */
+const require = createRequire(import.meta.url);
+const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const h = React.createElement;
+const translate = (key, values) =>
+  values && typeof values === "object" && Object.keys(values).length > 0
+    ? `${key}${JSON.stringify(values)}`
+    : key;
+
+let server;
+const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
+  "react-i18next": { useTranslation: () => ({ t: translate }) },
+  "../../lib/api": {
+    api: {
+      brainAgents: async () => [],
+      assistantChatHistory: async () => server.history,
+      assistantChatMessages: async () => [],
+      assistantChat: (_token, body, signal) => {
+        server.asked.push({ ...body });
+        const reply = deferred();
+        server.replies.push(reply);
+        signal?.addEventListener("abort", () =>
+          reply.reject(
+            Object.assign(new Error("aborted"), { name: "AbortError" }),
+          ),
+        );
+        return reply.promise;
+      },
+      cancelAssistantChat: async (token, requestId) => {
+        server.cancelled.push([token, requestId]);
+      },
+      assistantFeedback: async (_token, payload) => {
+        server.feedback.push(payload);
+        return {};
+      },
+    },
+  },
+  "../../lib/operator-error": {
+    operatorErrorMessage: (_error, _t, fallback) => fallback,
+  },
+  "./Markdown": {
+    Markdown: ({ content, text, source }) =>
+      h("span", { "data-markdown": true }, content ?? text ?? source ?? ""),
+  },
+  "./ChatActionCards": { ChatActionCards: () => null },
+  "./agents": {
+    AGENT_COLOR: {},
+    AGENT_FALLBACK_ICON: () => null,
+    AGENT_ICON: {},
+    SINAPSE_NAME: "Sinapse",
+  },
+  "../../ui/formatters": {
+    branchDateKey: () => "2026-10-11",
+    currentBranchDateKey: () => "2026-10-11",
+    formatMonthDay: () => "11/10",
+    formatTime: () => "12:00",
+  },
+});
+
+window.matchMedia ??= () => ({
+  matches: false,
+  addEventListener() {},
+  removeEventListener() {},
+});
+// O jsdom nao rola: o chat rola ate a ultima resposta.
+window.HTMLElement.prototype.scrollTo ??= function scrollTo() {};
+Object.defineProperty(navigator, "clipboard", {
+  configurable: true,
+  value: { writeText: async (text) => server.copied.push(text) },
+});
+
+async function open() {
+  server = {
+    asked: [],
+    replies: [],
+    cancelled: [],
+    feedback: [],
+    copied: [],
+    history: [
+      {
+        id: "c-1",
+        title: "Onde esta o gargalo?",
+        updatedAt: "2026-10-11T12:00:00.000Z",
+      },
+      {
+        id: "c-2",
+        title: "Quanto vendemos?",
+        updatedAt: "2026-10-11T12:05:00.000Z",
+      },
+    ],
+  };
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: Infinity },
+    },
+  });
+  const view = await mount(BrainChat, { token: "tok", onBack() {} }, (child) =>
+    h(QueryClientProvider, { client }, child),
+  );
+  const q = (selector) => view.element.querySelector(selector);
+  return {
+    view,
+    q,
+    button: (label) =>
+      [...view.element.querySelectorAll("button")].find(
+        (node) => node.getAttribute("aria-label") === label,
+      ) ?? null,
+    async ask(question) {
+      await input(q("#sinapse-chat-question"), question);
+      await act(async () => {
+        q(".bchat-composer").dispatchEvent(
+          new window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+      });
+    },
+    async close() {
+      await view.unmount();
+      client.clear();
+    },
+  };
+}
+
+test("a pergunta sai com a identidade do pedido, e parar cancela ESSE pedido no servidor", async () => {
+  const env = await open();
+  try {
+    const label = env.q('label[for="sinapse-chat-question"]');
+    assert.ok(label, "o campo tem rotulo");
+    assert.ok(env.q('[aria-live="polite"]'), "a resposta e anunciada");
+    await env.ask("onde esta o gargalo?");
+    assert.equal(server.asked.length, 1);
+    assert.equal(server.asked[0].question, "onde esta o gargalo?");
+    assert.equal(typeof server.asked[0].clientRequestId, "string");
+    assert.ok(server.asked[0].clientRequestId.length > 0);
+    assert.equal(
+      "history" in server.asked[0],
+      false,
+      "a conversa mora no servidor",
+    );
+    const stop = env.button("brain.chat.stopAria");
+    assert.ok(stop, "enquanto pensa, ha como parar");
+    await click(stop);
+    await waitFor(() => server.cancelled.length === 1);
+    assert.deepEqual(server.cancelled[0], [
+      "tok",
+      server.asked[0].clientRequestId,
+    ]);
+    // A resposta interrompida diz que foi interrompida e oferece repetir a MESMA pergunta.
+    const retry = () =>
+      [
+        ...env.view.element.querySelectorAll(".bchat-answer-actions button"),
+      ].find((node) => node.textContent.includes("brain.chat.retry"));
+    await waitFor(() => retry(), "repetir aparece na resposta interrompida");
+    assert.match(env.view.element.textContent, /brain\.chat\.interrupted/);
+    await click(retry());
+    assert.equal(server.asked.length, 2);
+    assert.equal(server.asked[1].question, "onde esta o gargalo?");
+  } finally {
+    await env.close();
+  }
+});
+
+test("a resposta tem copiar, util / nao util e repetir; a seguinte continua a mesma conversa", async () => {
+  const env = await open();
+  try {
+    await env.ask("quanto vendemos?");
+    await act(async () =>
+      server.replies[0].resolve({
+        conversationId: "conv-9",
+        answer: "R$ 1.000",
+        source: "llm",
+        sources: [],
+        toolsUsed: [],
+        feedbackDecisionId: "dec-1",
+        actions: [],
+      }),
+    );
+    await waitFor(() => env.button("brain.chat.copyResponse"));
+    await click(env.button("brain.chat.copyResponse"));
+    assert.deepEqual(server.copied, ["R$ 1.000"]);
+    await click(env.button("brain.chat.feedbackUsefulAria"));
+    await waitFor(() => server.feedback.length === 1);
+    assert.ok(env.button("brain.chat.feedbackNotUsefulAria"));
+    assert.equal(
+      [
+        ...env.view.element.querySelectorAll(".bchat-answer-actions button"),
+      ].some((node) => node.textContent.includes("brain.chat.retry")),
+      false,
+      "resposta boa nao oferece repetir",
+    );
+    await env.ask("e ontem?");
+    assert.equal(server.asked[1].conversationId, "conv-9");
+    assert.notEqual(
+      server.asked[1].clientRequestId,
+      server.asked[0].clientRequestId,
+    );
+  } finally {
+    await env.close();
+  }
+});
+
+test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a quem abriu", async () => {
+  const env = await open();
+  try {
+    const trigger = env.q('button[title="brain.chat.historyTitle"]');
+    trigger.focus();
+    await click(trigger);
+    const dialog = () => env.q('.bchat-history[role="dialog"]');
+    await waitFor(
+      () => dialog()?.querySelectorAll(".bchat-history-item").length === 2,
+    );
+    assert.equal(dialog().getAttribute("aria-modal"), "true");
+    const focusable = [
+      ...dialog().querySelectorAll(".bchat-history-panel button"),
+    ];
+    const last = focusable.at(-1);
+    last.focus();
+    await act(async () => {
+      document.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          key: "Tab",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    assert.equal(
+      document.activeElement,
+      focusable[0],
+      "Tab no ultimo volta ao primeiro",
+    );
+    await act(async () => {
+      document.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          key: "Tab",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    assert.equal(
+      document.activeElement,
+      last,
+      "Shift+Tab no primeiro vai ao ultimo",
+    );
+    await act(async () => {
+      document.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    assert.ok(dialog() == null);
+    assert.equal(document.activeElement, trigger);
+  } finally {
+    await env.close();
+  }
+});
+
+test("as frases dos botoes existem nos dois idiomas", async () => {
+  const expected = {
+    "pt-BR": {
+      stopAria: "Parar resposta",
+      retry: "Tentar novamente",
+      copyResponse: "Copiar resposta",
+      feedbackUsefulAria: "Resposta útil",
+    },
+    "en-US": {
+      stopAria: "Stop response",
+      retry: "Try again",
+      copyResponse: "Copy response",
+      feedbackUsefulAria: "Useful response",
+    },
+  };
+  for (const [locale, values] of Object.entries(expected)) {
+    const catalog = await loadCatalogWithParts(locale, ["brain"]);
+    for (const [key, value] of Object.entries(values)) {
+      assert.equal(
+        catalogValue(catalog, `brain.chat.${key}`),
+        value,
+        `${locale} brain.chat.${key}`,
+      );
+    }
+    assert.equal(
+      typeof catalogValue(catalog, "brain.chat.feedbackNotUsefulAria"),
+      "string",
+    );
+  }
+});
+
+test("o cliente manda a pergunta com a conversa e a identidade do pedido, e cancela por ela", async (t) => {
+  const http = loadComponent("lib/http-contract.ts");
+  const errors = loadComponent("lib/api-error.ts", {
+    "./http-contract.ts": http,
+  });
+  const { api } = loadComponent("lib/api.ts", {
+    "./config": { config: { apiUrl: "http://fixture.invalid" } },
+    "../i18n": { __esModule: true, default: { t: (key) => key } },
+    "./payment-intent-idempotency.js": {},
+    "./cursor-page.js": {},
+    "./auth-refresh-policy.js": {},
+    "./http-contract": http,
+    "./api-error.ts": errors,
+  });
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    const headers = new Headers(init.headers);
+    sent.push({
+      path: new URL(String(url)).pathname,
+      method: init.method ?? "GET",
+      body: init.body ? JSON.parse(init.body) : null,
+      key: headers.get("Idempotency-Key"),
+    });
+    return new Response(
+      JSON.stringify({
+        conversationId: "conv-1",
+        answer: "ok",
+        cancelled: true,
+      }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  };
+  await api.assistantChat("tok", {
+    question: "e hoje?",
+    conversationId: "conv-1",
+    clientRequestId: "req-1",
+  });
+  await api.cancelAssistantChat("tok", "req-1");
+  assert.deepEqual(sent[0], {
+    path: "/assistant/chat",
+    method: "POST",
+    body: {
+      question: "e hoje?",
+      conversationId: "conv-1",
+      clientRequestId: "req-1",
+    },
+    key: "req-1",
+  });
+  assert.deepEqual(
+    { path: sent[1].path, method: sent[1].method },
+    { path: "/assistant/chat/requests/req-1", method: "DELETE" },
+  );
+});
