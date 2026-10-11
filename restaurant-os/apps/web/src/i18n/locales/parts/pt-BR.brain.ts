@@ -411,6 +411,7 @@ const ptBRBrain = {
       step: {
         think: "Entendendo o pedido",
         thinkDeep: "Pensando a fundo",
+        thinkMore: "Cruzando o que encontrei",
         write: "Escrevendo a resposta",
         tool: "Consultando os dados",
         situation: "Olhando o salão agora",

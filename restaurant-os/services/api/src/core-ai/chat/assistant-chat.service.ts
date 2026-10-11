@@ -89,6 +89,7 @@ import {
 } from './business-read-model';
 import {
   CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_CONTINUE_INSTRUCTION,
   CHAT_PROMPT_VERSION,
   CHAT_SYSTEM_PROMPT,
 } from './chat-prompt';
@@ -171,9 +172,21 @@ export interface AssistantChatInput {
   deepThinking?: boolean;
 }
 
-const MAX_TOOL_ROUNDS = 2;
+/**
+ * Rodadas em que o modelo ainda pode pedir ferramentas. A primeira traz o
+ * que a pergunta obviamente precisa; as seguintes, o que a primeira revelou
+ * (o detalhe de um prato, outro periodo, o grafico). Depois da ultima, a
+ * chamada seguinte so conclui.
+ */
+export const MAX_TOOL_ROUNDS = 3;
 /** Uma visao geral pede situacao, dinheiro, movimento e pendencias juntas. */
 const MAX_TOOLS_PER_ROUND = 6;
+/**
+ * Com menos que isto ate o prazo da pergunta, nao se oferece mais rodada de
+ * ferramentas: ler mais e ainda escrever nao caberia, e a resposta cairia no
+ * modo deterministico. A primeira rodada sempre oferece.
+ */
+export const MIN_MS_FOR_TOOL_ROUND = 12_000;
 const MAX_HISTORY = 10;
 
 /**
@@ -1327,6 +1340,7 @@ export class AssistantChatService {
           progress,
           deepThinking: Boolean(input.deepThinking),
           contextInstructions: ambient?.text ?? null,
+          deadlineAt,
           onTruncated: (toolName) => incompleteSources.add(toolName),
         });
         signal.throwIfAborted();
@@ -1522,6 +1536,8 @@ export class AssistantChatService {
     deepThinking?: boolean;
     /** O contexto desta pergunta (ver `chat-context.ts`), fora do cache. */
     contextInstructions?: string | null;
+    /** O prazo da pergunta: perto dele, nao se oferece mais ferramenta. */
+    deadlineAt?: Date | null;
     /** A saida desta ferramenta chegou cortada ao modelo (ver `truncado`). */
     onTruncated?: (toolName: string) => void;
   }): Promise<{ answer: string }> {
@@ -1537,6 +1553,7 @@ export class AssistantChatService {
       progress,
       deepThinking = false,
       contextInstructions,
+      deadlineAt,
       onTruncated,
     } = params;
     const input: AiProviderInputItem[] = [
@@ -1553,10 +1570,16 @@ export class AssistantChatService {
     ];
     const originalRefByAlias = new Map<string, string>();
     const aliasByOriginalRef = new Map<string, string>();
+    // A rodada seguinte ainda pode pedir ferramenta? Decidido uma vez, ao
+    // fechar a rodada anterior, para a instrucao e a chamada concordarem.
+    let toolsAllowed = true;
 
-    for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+    for (let round = 0; ; round += 1) {
       signal.throwIfAborted();
-      const step = round === 0 ? 'think' : 'write';
+      // "think" e o primeiro olhar; "think:N" cruza o que voltou e pode pedir
+      // mais; "write" e a chamada que so pode concluir.
+      const step =
+        round === 0 ? 'think' : toolsAllowed ? `think:${round + 1}` : 'write';
       progress?.start(step);
       const response = await this.provider.run(
         { tenantId, branchId, subjectId },
@@ -1568,14 +1591,14 @@ export class AssistantChatService {
           // Igual em todas as rodadas da pergunta: o prefixo segue estavel.
           ...(contextInstructions ? { contextInstructions } : {}),
           input,
-          // A lista inteira segue nas DUAS rodadas; a ultima so proibe o uso.
-          // O Claude recusa historico com chamada de ferramenta sem as
+          // A lista inteira segue em TODAS as rodadas; a ultima so proibe o
+          // uso. O Claude recusa historico com chamada de ferramenta sem as
           // definicoes, e trocar `tools` no meio invalidaria o raciocinio e o
           // cache da rodada anterior.
           tools: availableTools,
-          toolChoice: round === 0 ? 'auto' : 'none',
+          toolChoice: toolsAllowed ? 'auto' : 'none',
           // O orcamento cobre o raciocinio (sempre ligado nos modelos atuais)
-          // e as claims estruturadas; esforco baixo cabe no prazo de 24 s.
+          // e as claims estruturadas; esforco baixo cabe no prazo normal.
           // "Pensar mais a fundo" sobe o esforco e usa o prazo estendido.
           maxOutputTokens: deepThinking ? 12_000 : 8_000,
           reasoningEffort: deepThinking ? 'medium' : 'low',
@@ -1595,7 +1618,8 @@ export class AssistantChatService {
         throw new AiProviderError('invalid_response', response.provider, false);
       }
 
-      if (round + 1 >= MAX_TOOL_ROUNDS) {
+      // Pediu ferramenta onde so podia concluir: o laco nao roda para sempre.
+      if (!toolsAllowed) {
         throw new AiProviderError('invalid_tool', response.provider, false);
       }
 
@@ -1610,7 +1634,7 @@ export class AssistantChatService {
           index < MAX_TOOLS_PER_ROUND
             ? runTool(toolCall.name, toolCall.arguments)
             : Promise.resolve({
-                error: `limite de ${MAX_TOOLS_PER_ROUND} ferramentas por pergunta`,
+                error: `limite de ${MAX_TOOLS_PER_ROUND} ferramentas por rodada`,
               }),
         ),
       );
@@ -1635,13 +1659,21 @@ export class AssistantChatService {
           ...(privacyScope === 'catalog' ? { privacyScope } : {}),
         });
       }
+      // Mais uma rodada de ferramentas so se ainda ha rodada e tempo para ler
+      // e depois escrever; senao a proxima chamada conclui.
+      const remainingMs = deadlineAt
+        ? deadlineAt.getTime() - Date.now()
+        : Number.POSITIVE_INFINITY;
+      toolsAllowed =
+        round + 1 < MAX_TOOL_ROUNDS && remainingMs >= MIN_MS_FOR_TOOL_ROUND;
       input.push({
         type: 'message',
         role: 'user',
-        content: CHAT_CONCLUDE_INSTRUCTION,
+        content: toolsAllowed
+          ? CHAT_CONTINUE_INSTRUCTION
+          : CHAT_CONCLUDE_INSTRUCTION,
       });
     }
-    throw new AiProviderError('invalid_response', 'deterministic', false);
   }
 
   /** Ver `MOTIVO_DO_FALLBACK`. */

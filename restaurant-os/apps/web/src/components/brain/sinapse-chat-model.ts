@@ -51,6 +51,9 @@ export function stepLabelKey(
       ? "brain.sinapse.step.thinkDeep"
       : "brain.sinapse.step.think";
   }
+  // Rodada seguinte ("think:2", "think:3"): cruza o que as ferramentas
+  // trouxeram e pode pedir mais.
+  if (step.key.startsWith("think:")) return "brain.sinapse.step.thinkMore";
   if (step.key === "write") return "brain.sinapse.step.write";
   return (step.tool && TOOL_STEP_KEYS[step.tool]) || "brain.sinapse.step.tool";
 }

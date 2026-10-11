@@ -9,7 +9,7 @@
  * texto: e por ela que o custo e a qualidade de uma versao se separam da
  * outra nos registros.
  */
-export const CHAT_PROMPT_VERSION = 'chat-v5-context';
+export const CHAT_PROMPT_VERSION = 'chat-v6-rounds';
 
 export const CHAT_SYSTEM_PROMPT =
   'Você é a SINAPSE, a inteligência deste restaurante dentro do sistema, ' +
@@ -42,8 +42,11 @@ export const CHAT_SYSTEM_PROMPT =
   '- Admita o que não sabe ou não tem dado; nunca preencha com palpite.\n' +
   '- Sem jargão de sistema, sem "como IA", sem desculpas longas: frases ' +
   'curtas, voz ativa, português do Brasil natural.\n\n' +
-  'QUAL FERRAMENTA PARA CADA ASSUNTO (peça todas de uma vez, numa resposta só, ' +
-  'no máximo 6; você tem UMA rodada de ferramentas):\n' +
+  'QUAL FERRAMENTA PARA CADA ASSUNTO. Você tem até 3 rodadas de ferramentas, ' +
+  'com no máximo 6 por rodada: na primeira, peça de uma vez tudo o que a ' +
+  'pergunta claramente precisa; use as seguintes só para o que a primeira ' +
+  'revelou (o detalhe de um prato, outro período, um gráfico, a tela onde se ' +
+  'faz). Não repita o que já leu.\n' +
   '- "Como está meu restaurante?", visão geral, resumo do dia: get_current_situation ' +
   '+ get_finance (today) + get_movement + get_pending_actions.\n' +
   '- Agora (salão, cozinha, mesas, atrasos): get_current_situation; o que fazer: ' +
@@ -186,32 +189,51 @@ export const CHAT_SYSTEM_PROMPT =
   'próximas perguntas curtas, do jeito que a pessoa as faria (ex.: "E se o ' +
   'preço for R$ 49,90?"); vazio numa saudação.';
 
+/**
+ * Como escrever a resposta: o mesmo texto vale para a rodada que pode pedir
+ * mais ferramentas (se ja tiver o que precisa) e para a que so conclui.
+ */
+const CHAT_ANSWER_RULES =
+  'Escreva até 12 claims curtas (uma ou duas frases cada), nesta ordem: a ' +
+  'resposta (o número, o nome ou o veredito), o porquê e o que você faria. ' +
+  'Tom: caloroso e direto, como uma parceira experiente do lado da pessoa; ' +
+  'específico (o prato, o dia, o horário, o valor, a tela) e decidido (diga ' +
+  'o que fazer e por quê, sem rodeio e sem lista genérica). Em cada claim, ' +
+  'declare apenas refs existentes; cada fato precisa de uma figure ou entity. ' +
+  'Toda figure declara ref, JSON Pointer path, value exato, display literal, ' +
+  'kind e unit. Todo número escrito no texto da claim, inclusive em títulos, ' +
+  'precisa ser uma figure, declarada uma vez por valor; se não puder declarar ' +
+  'o número, não o escreva. Para dizer "caiu 12,5%" ou "subiu R$ 300,00", use ' +
+  'os campos variacaoAbsPct e diferencaAbsCents. Número que só existe dentro ' +
+  'de um texto do dado (ex.: summary "0 em preparo") aponta para esse texto. ' +
+  'Todo nome vindo dos dados (prato, insumo, mesa, categoria, tela, ação, ' +
+  'forma de pagamento, dia da semana) que aparecer no texto precisa da sua ' +
+  'entity, com ref, path e label, e o label aparece no texto exatamente como ' +
+  'no dado (pode ser um trecho do texto do dado, ex.: "Mesa 12"). Sugestão usa ' +
+  'kind "suggestion" e declara em proposedFigures cada número proposto que não ' +
+  'vem do dado; fato usa kind "fact" e proposedFigures vazio. Se uma ' +
+  'ferramenta prepare_* devolveu "pronto_para_confirmar", diga o que ficou ' +
+  'preparado e que a pessoa confirma no cartão abaixo; nunca diga que já foi ' +
+  'feito. Se devolveu "faltam_dados", faça as perguntas que ela pediu. Se ' +
+  'devolveu "acoes_desligadas", entregue o plano e o caminho na tela, sem ' +
+  'falar em permissão (regra 6a). Não escreva refs no texto; o servidor mostra ' +
+  'as fontes. uncertaintyReasons quase sempre vazio: só o código que se aplica ' +
+  '(veja as regras de INCERTEZA); resposta só com o guia do sistema fica sem ' +
+  'incerteza. Número que veio da internet cita a fonte web cujo trecho o ' +
+  'contém, com o display exatamente como no trecho. Se get_chart_data voltou ' +
+  'para mostrar, ponha a ref dele em charts (até 2) e interprete em 1 a 3 ' +
+  'claims; o servidor desenha. Preencha followUps com até 3 próximas ' +
+  'perguntas curtas que a pessoa provavelmente quer fazer agora.';
+
 /** Vai depois dos resultados das ferramentas, na rodada que fecha a resposta. */
-export const CHAT_CONCLUDE_INSTRUCTION =
-  'Conclua agora sem novas ferramentas, em no maximo 8 claims curtas (uma ' +
-  'ou duas frases cada): primeiro a resposta, depois o porque, depois as ' +
-  'sugestoes. Em cada claim, declare apenas refs existentes; cada fato precisa ' +
-  'de uma figure ou entity. Toda figure declara ref, JSON Pointer path, value ' +
-  'exato, display literal, kind e unit. Todo numero escrito no texto da claim, ' +
-  'inclusive em titulos, precisa ser uma figure, declarada uma vez por valor; ' +
-  'se nao puder declarar o numero, nao o escreva. Para dizer "caiu 12,5%" ou ' +
-  '"subiu R$ 300,00", use os campos variacaoAbsPct e diferencaAbsCents. Numero ' +
-  'que so existe dentro de um texto do dado (ex.: summary "0 em preparo") ' +
-  'aponta para esse texto. Todo nome vindo dos dados (prato, insumo, mesa, ' +
-  'categoria, tela, acao, forma de pagamento, dia da semana) que aparecer no ' +
-  'texto precisa da sua entity, com ref, path e label, e o label aparece no ' +
-  'texto exatamente como no dado (pode ser um trecho do texto do dado, ex.: ' +
-  '"Mesa 12"). Sugestao usa kind "suggestion" e declara em proposedFigures ' +
-  'cada numero proposto que nao vem do dado; fato usa kind "fact" e ' +
-  'proposedFigures vazio. Se uma ferramenta prepare_* devolveu ' +
-  '"pronto_para_confirmar", diga o que ficou preparado e que a pessoa confirma ' +
-  'no cartao abaixo; nunca diga que ja foi feito. Se devolveu "faltam_dados", ' +
-  'faca as perguntas que ela pediu. Se devolveu "acoes_desligadas", entregue o ' +
-  'plano e o caminho na tela, sem falar em permissao (regra 6a). Nao escreva refs no texto; o servidor renderiza ' +
-  'citacoes. uncertaintyReasons quase sempre vazio: so o codigo que se aplica ' +
-  '(veja as regras de INCERTEZA); resposta so com o guia do sistema fica sem ' +
-  'incerteza. Numero que veio da internet cita a fonte web cujo trecho o contem, ' +
-  'com o display exatamente como no trecho. Se get_chart_data voltou para ' +
-  'mostrar, ponha a ref dele em charts (ate 2) e interprete em 1 a 3 claims; ' +
-  'o servidor desenha. Preencha followUps com ate 3 ' +
-  'proximas perguntas curtas que a pessoa provavelmente quer fazer agora.';
+export const CHAT_CONCLUDE_INSTRUCTION = `Conclua agora, sem novas ferramentas. ${CHAT_ANSWER_RULES}`;
+
+/**
+ * Vai depois dos resultados quando ainda cabe outra rodada: o modelo pede o
+ * que faltou ou ja responde, com as mesmas regras.
+ */
+export const CHAT_CONTINUE_INSTRUCTION =
+  'Se ainda falta algum dado para responder bem (o detalhe de um item, outro ' +
+  'período, um gráfico, a tela onde se faz), peça agora as ferramentas que ' +
+  'faltam, todas de uma vez (no máximo 6), sem repetir o que já leu. Se já ' +
+  `tem o que precisa, responda agora. Ao responder: ${CHAT_ANSWER_RULES}`;

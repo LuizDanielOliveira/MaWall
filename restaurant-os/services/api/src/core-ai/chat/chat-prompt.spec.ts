@@ -2,7 +2,11 @@ import {
   PERMISSION_GRANT_PATH,
   permissionLabel,
 } from '../common/permission-label';
-import { CHAT_CONCLUDE_INSTRUCTION, CHAT_SYSTEM_PROMPT } from './chat-prompt';
+import {
+  CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_CONTINUE_INSTRUCTION,
+  CHAT_SYSTEM_PROMPT,
+} from './chat-prompt';
 
 /**
  * O CONTRATO DO PROMPT. O texto e livre para melhorar, mas algumas frases
@@ -81,6 +85,22 @@ describe('prompt da Sinapse', () => {
         'Nunca diga que não sabe ou não pode mostrar gráficos',
       );
     });
+  });
+
+  it('ate 3 rodadas de ferramentas; a resposta pede ate 12 claims, calorosa, especifica e decidida', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain('até 3 rodadas de ferramentas');
+    expect(CHAT_SYSTEM_PROMPT).not.toContain('UMA rodada');
+    for (const instruction of [
+      CHAT_CONCLUDE_INSTRUCTION,
+      CHAT_CONTINUE_INSTRUCTION,
+    ]) {
+      expect(instruction).toContain('até 12 claims');
+      expect(instruction).toMatch(/caloroso.*específico.*decidido/s);
+    }
+    expect(CHAT_CONCLUDE_INSTRUCTION).toMatch(/^Conclua agora, sem novas/);
+    expect(CHAT_CONTINUE_INSTRUCTION).toContain(
+      'peça agora as ferramentas que faltam',
+    );
   });
 
   it('explica o contexto da pergunta e a ref do retrato ao vivo', () => {

@@ -405,6 +405,7 @@ const enUSBrain: BrainResource = {
       step: {
         think: "Understanding the request",
         thinkDeep: "Thinking it through",
+        thinkMore: "Connecting what I found",
         write: "Writing the answer",
         tool: "Checking the data",
         situation: "Looking at the floor right now",

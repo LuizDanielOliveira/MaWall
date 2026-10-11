@@ -2,7 +2,12 @@ import {
   AssistantChatService,
   WEB_RESEARCH_BUDGET_MS,
 } from './assistant-chat.service';
-import { CHAT_SYSTEM_PROMPT } from './chat-prompt';
+import {
+  CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_CONTINUE_INSTRUCTION,
+  CHAT_SYSTEM_PROMPT,
+} from './chat-prompt';
+import { AI_CHAT_DEADLINE_MS } from './chat-execution.policy';
 import type {
   AiProviderContext,
   AiProviderRequest,
@@ -20,9 +25,10 @@ import type {
  *    e marcada `source: 'deterministic'` e NENHUMA chamada de provider ocorre;
  * 2. `get_pending_actions` usa o probe puro `peekPending` — a leitura do chat
  *    nunca dispara a expiracao/exposicao que pertence ao job com fence;
- * 3. o laco de provider respeita MAX_TOOL_ROUNDS: a segunda rodada proibe
- *    ferramentas (mesma lista, `toolChoice: 'none'`) e um modelo que insiste
- *    em ferramenta cai no fallback deterministico em vez de rodar para sempre.
+ * 3. o laco de provider respeita MAX_TOOL_ROUNDS: depois de tres rodadas de
+ *    ferramentas a chamada seguinte proibe ferramentas (mesma lista,
+ *    `toolChoice: 'none'`) e um modelo que insiste em ferramenta cai no
+ *    fallback deterministico em vez de rodar para sempre.
  */
 
 type ToolRecommendation = {
@@ -76,6 +82,8 @@ function makeService(options: {
   config?: Record<string, unknown>;
   assertEnabled?: jest.Mock;
   menu?: Record<string, unknown>;
+  /** Prazo que o governador da a pergunta (padrao: o prazo normal). */
+  deadlineMs?: number;
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -151,7 +159,10 @@ function makeService(options: {
         _input: unknown,
         operation: (signal: AbortSignal, deadlineAt: Date) => Promise<unknown>,
       ) =>
-        operation(new AbortController().signal, new Date(Date.now() + 24_000)),
+        operation(
+          new AbortController().signal,
+          new Date(Date.now() + (options.deadlineMs ?? AI_CHAT_DEADLINE_MS)),
+        ),
     ),
     cancel: jest.fn().mockReturnValue(false),
   };
@@ -245,10 +256,14 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     expect(h.actions.pending).not.toHaveBeenCalled();
   });
 
-  it('a segunda rodada proibe ferramentas e a insistencia cai no fallback', async () => {
+  // Mudanca intencional (11/10/2026): eram duas chamadas (uma rodada de
+  // ferramentas); agora sao ate tres rodadas e uma chamada que so conclui.
+  it('ate tres rodadas de ferramentas; a chamada seguinte so conclui e a insistencia cai no fallback', async () => {
     const h = makeService({
       providerEnabled: true,
       responses: [
+        toolResponse('get_current_situation'),
+        toolResponse('get_current_situation'),
         toolResponse('get_current_situation'),
         toolResponse('get_current_situation'),
       ],
@@ -258,19 +273,65 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
       source: string;
     };
 
-    expect(h.providerRun).toHaveBeenCalledTimes(2);
-    const primeiraRodada = h.providerRun.mock.calls[0][1];
-    const segundaRodada = h.providerRun.mock.calls[1][1];
-    // A lista de ferramentas e a MESMA nas duas rodadas (o Claude recusa
+    expect(h.providerRun).toHaveBeenCalledTimes(4);
+    const rounds = h.providerRun.mock.calls.map((call) => call[1]);
+    expect(rounds.map((round) => round.toolChoice)).toEqual([
+      'auto',
+      'auto',
+      'auto',
+      'none',
+    ]);
+    // A lista de ferramentas e a MESMA em todas as rodadas (o Claude recusa
     // historico com chamada de ferramenta sem as definicoes, e mudar `tools`
     // invalidaria o raciocinio e o cache); so a escolha muda para `none`.
-    expect(segundaRodada.tools).toEqual(primeiraRodada.tools);
-    expect(segundaRodada.toolChoice).toBe('none');
-    // Modelo que pede ferramenta alem do teto nao roda a terceira rodada:
-    // vira resposta deterministica com motivo, nunca um laco.
+    for (const round of rounds) expect(round.tools).toEqual(rounds[0].tools);
+    // Entre as rodadas, a instrucao diz se ainda pode pedir ou se conclui
+    // (o historico e append-only: a ultima chamada traz a conversa inteira).
+    expect(userMessages(rounds[3])).toEqual([
+      'E agora?',
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONCLUDE_INSTRUCTION,
+    ]);
+    // Modelo que pede ferramenta alem do teto nao roda outra rodada: vira
+    // resposta deterministica com motivo, nunca um laco.
     expect(reply.source).toBe('deterministic');
+    // A tela viu cada rodada: o primeiro olhar, as seguintes e a conclusao.
+    const lastSnapshot = h.conversations.recordProgress.mock.calls.at(
+      -1,
+    ) as unknown[];
+    const steps = (
+      lastSnapshot[0] as { progress: { steps: Array<{ key: string }> } }
+    ).progress.steps.map((step) => step.key);
+    expect(steps).toEqual(
+      expect.arrayContaining(['think', 'think:2', 'think:3', 'write']),
+    );
+  });
+
+  it('perto do prazo da pergunta, a rodada seguinte so conclui', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      deadlineMs: 11_000,
+      responses: [toolResponse('get_current_situation'), textResponse()],
+    });
+
+    await h.service.ask(askInput('E agora?'));
+
+    const rounds = h.providerRun.mock.calls.map((call) => call[1]);
+    // A primeira rodada sempre pode ler; com menos de 12 s nao ha outra.
+    expect(rounds.map((round) => round.toolChoice)).toEqual(['auto', 'none']);
+    expect(userMessages(rounds[1])).toEqual([
+      'E agora?',
+      CHAT_CONCLUDE_INSTRUCTION,
+    ]);
   });
 });
+
+function userMessages(request: AiProviderRequest): string[] {
+  return request.input.flatMap((item) =>
+    item.type === 'message' && item.role === 'user' ? [item.content] : [],
+  );
+}
 
 /**
  * A cadeia inteira com respostas no formato que o Claude devolve em producao:

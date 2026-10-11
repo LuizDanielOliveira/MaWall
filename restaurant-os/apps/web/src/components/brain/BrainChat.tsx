@@ -155,9 +155,9 @@ function askSinapse(
     token,
     body,
     idempotencyKey: body.clientRequestId,
-    // Web e "pensar mais a fundo" tem prazo de 55 s no servidor; as outras
-    // perguntas, 24 s. O cliente espera um pouco mais que o servidor.
-    timeoutMs: body.webSearch || body.deepThinking ? 60_000 : 25_000,
+    // Web e "pensar mais a fundo" tem prazo de 75 s no servidor; as outras
+    // perguntas, 40 s. O cliente espera 5 s a mais que o servidor.
+    timeoutMs: body.webSearch || body.deepThinking ? 80_000 : 45_000,
     signal,
   });
 }

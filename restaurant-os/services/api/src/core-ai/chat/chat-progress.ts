@@ -28,7 +28,7 @@ export type ChatProgressSnapshot = Readonly<{
 
 export type ChatRequestPhase = 'running' | 'completed' | 'stopped' | 'unknown';
 
-export const CHAT_PROGRESS_MAX_STEPS = 16;
+export const CHAT_PROGRESS_MAX_STEPS = 24;
 const DETAIL_CHARS = 120;
 
 export class ChatProgressTracker {
