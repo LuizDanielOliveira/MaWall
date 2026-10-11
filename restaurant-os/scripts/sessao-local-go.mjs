@@ -870,20 +870,49 @@ function pastaDaEtapa(id) {
  * shell (os argumentos nao passam por interpretacao), exceto `pnpm` no
  * Windows, que e um .cmd.
  */
+/**
+ * Argumentos para um comando que so roda pelo shell no Windows (`pnpm`, `npx`
+ * e `railway` sao `.cmd`). Com shell, o spawn junta os argumentos com espaco
+ * e SEM aspas: `--reason=Disposicao conferida no PSP` chegava a ferramenta
+ * como cinco argumentos, e ela recusava (medido em 11/10/2026, na conciliacao
+ * dos estornos; o mesmo com `--declaracao=` num caminho com espaco). Cada
+ * argumento vazio, com espaco ou com caractere que o cmd interpreta vai entre
+ * aspas duplas; a barra invertida no fim e dobrada, senao ela escaparia a
+ * aspa que fecha. Aspa dupla e `%` dentro do argumento nao tem forma segura no
+ * cmd: recusa em vez de adivinhar. O resto passa como sempre passou.
+ */
+export function argumentosParaShellDoWindows(args) {
+  return args.map((arg) => {
+    const texto = String(arg);
+    if (/["%]/u.test(texto)) {
+      throw new Error(
+        `argumento com aspa dupla ou % nao passa pelo shell do Windows: ${texto}`,
+      );
+    }
+    if (texto !== "" && !/[\s&|<>^()!]/u.test(texto)) return texto;
+    return `"${texto.replace(/\\+$/u, (barras) => barras + barras)}"`;
+  });
+}
+
 function executar(log, comando, args, opcoes = {}) {
   const linha = `$ ${comando} ${args.join(" ")}`;
   console.log(linha);
   appendFileSync(log, `${linha}\n`);
-  const resultado = spawnSync(comando, args, {
-    cwd: opcoes.cwd ?? ROOT,
-    env: { ...process.env, ...(opcoes.env ?? {}) },
-    encoding: "utf8",
-    shell:
-      process.platform === "win32" &&
-      ["pnpm", "npx", "railway"].includes(comando),
-    maxBuffer: 256 * 1024 * 1024,
-    input: opcoes.input,
-  });
+  const peloShell =
+    process.platform === "win32" &&
+    ["pnpm", "npx", "railway"].includes(comando);
+  const resultado = spawnSync(
+    comando,
+    peloShell ? argumentosParaShellDoWindows(args) : args,
+    {
+      cwd: opcoes.cwd ?? ROOT,
+      env: { ...process.env, ...(opcoes.env ?? {}) },
+      encoding: "utf8",
+      shell: peloShell,
+      maxBuffer: 256 * 1024 * 1024,
+      input: opcoes.input,
+    },
+  );
   const saida = `${resultado.stdout ?? ""}${resultado.stderr ?? ""}`;
   appendFileSync(log, saida);
   if (!opcoes.silencioso) process.stdout.write(saida);
@@ -1654,13 +1683,23 @@ const ETAPAS = [
         };
       }
       const previa = join(pasta, "previa.json");
-      executar(log, "pnpm", [
+      const previaFeita = executar(log, "pnpm", [
         "--filter",
         "api",
         "refunds:dead-letter-disposition",
         `--owner-statement-file=${resolve(arquivo)}`,
         `--output=${previa}`,
       ]);
+      // Sem previa nao ha o que confirmar: em 11/10/2026 a previa reprovou
+      // (caminho com espaco) e a etapa perguntou ENCERRAR assim mesmo.
+      if (previaFeita.status !== 0 || !existsSync(previa)) {
+        return {
+          ok: false,
+          detalhe: [
+            `a previa falhou (saida ${previaFeita.status}); nada foi perguntado nem gravado`,
+          ],
+        };
+      }
       const banco = nomeDoBanco(process.env.DATABASE_URL);
       const ok = await confirmar(
         `Previa gravada em ${previa}. Encerrar ${ids.length} estorno(s) no banco "${banco}" pela sua declaracao?`,

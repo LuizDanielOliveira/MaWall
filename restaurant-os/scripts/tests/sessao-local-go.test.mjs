@@ -896,3 +896,78 @@ test("chave do dono: so ssh-ed25519, principal sem espaco, comentario nao versio
     null,
   );
 });
+
+test("argumentos pelo shell do Windows: espaco e caractere do cmd vao entre aspas, o resto fica igual", async () => {
+  const { argumentosParaShellDoWindows } =
+    await import("../sessao-local-go.mjs");
+  assert.deepEqual(
+    argumentosParaShellDoWindows([
+      "--filter",
+      "api",
+      "--intent=a,b",
+      "--reason=Disposicao conferida no PSP em 2026-10-11",
+      "--owner-statement-file=C:\Users\Luiz\Novo(a) Documento de Texto.txt",
+      "--destino=C:\com espaco\\",
+      "",
+    ]),
+    [
+      "--filter",
+      "api",
+      "--intent=a,b",
+      '"--reason=Disposicao conferida no PSP em 2026-10-11"',
+      '"--owner-statement-file=C:\Users\Luiz\Novo(a) Documento de Texto.txt"',
+      '"--destino=C:\com espaco\\\\"',
+      '""',
+    ],
+  );
+  assert.throws(
+    () => argumentosParaShellDoWindows(['--x="y"']),
+    /aspa dupla ou %/u,
+  );
+  assert.throws(
+    () => argumentosParaShellDoWindows(["--x=%PATH%"]),
+    /aspa dupla ou %/u,
+  );
+});
+
+test(
+  "argumentos pelo shell do Windows: chegam inteiros a um .cmd que repassa %*, como o pnpm",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const { argumentosParaShellDoWindows } =
+      await import("../sessao-local-go.mjs");
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const pasta = mkdtempSync(join(tmpdir(), "mawall-shell-"));
+    try {
+      writeFileSync(
+        join(pasta, "eco.mjs"),
+        "process.stdout.write(JSON.stringify(process.argv.slice(2)));\n",
+      );
+      writeFileSync(join(pasta, "eco.cmd"), '@node "%~dp0eco.mjs" %*\r\n');
+      const args = [
+        "--apply",
+        "--intent=a,b",
+        "--reason=Disposicao conferida no PSP em 2026-10-11",
+        "--owner-statement-file=C:\Users\Luiz\Novo(a) Documento de Texto.txt",
+      ];
+      const rodar = (lista) =>
+        spawnSync(`"${join(pasta, "eco.cmd")}"`, lista, {
+          encoding: "utf8",
+          shell: process.platform === "win32",
+        });
+      // O defeito: sem aspas o motivo chega partido em varios argumentos.
+      assert.notEqual(rodar(args).stdout, JSON.stringify(args));
+      const certo = rodar(argumentosParaShellDoWindows(args));
+      assert.equal(certo.status, 0, certo.stderr);
+      assert.deepEqual(JSON.parse(certo.stdout), args);
+    } finally {
+      rmSync(pasta, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
+    }
+  },
+);
