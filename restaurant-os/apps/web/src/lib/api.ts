@@ -6897,7 +6897,8 @@ export type LearningArm = {
 
 // Degrau 3: "Pergunte ao cerebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-export type ChatSource = { ref: string; label: string };
+/** `url` so existe na fonte da internet (`web:N`): o link da pagina citada. */
+export type ChatSource = { ref: string; label: string; url?: string };
 export type ChatClaim = {
   text: string;
   refs: string[];
@@ -6924,7 +6925,55 @@ export type ChatReply = {
   requestId: string;
   /** Acoes preparadas pela Sinapse que a pessoa confirma (AI_MODE=confirm). */
   actions?: ChatActionCard[];
+  /** Ate 3 perguntas de continuacao, sem ref nem promessa. */
+  followUps?: string[];
 };
+/** O que a conversa pode oferecer a esta conta, antes da primeira pergunta. */
+export type ChatCapabilities = { webSearch: boolean; deepThinking: boolean };
+/** Um passo real da resposta (pensar, ler o cardapio, pesquisar, escrever). */
+export type ChatProgressStep = {
+  key: string;
+  tool: string | null;
+  state: "running" | "done" | "failed";
+  detail: string | null;
+};
+export type ChatProgress = {
+  status: "running" | "completed" | "stopped" | "unknown";
+  steps: ChatProgressStep[];
+};
+export type ChatActionDishItem = {
+  nome: string;
+  quantidade: string;
+  situacao: "estoque" | "pouco" | "sem_estoque" | "novo";
+  nota: string;
+  custo: string | null;
+};
+export type ChatActionChange = {
+  campo: string;
+  antes: string | null;
+  depois: string;
+  nota: string | null;
+};
+/** Os mesmos fatos das linhas do cartao, em campos; `etapas` na ordem real. */
+export type ChatActionDetail =
+  | {
+      tipo: "prato";
+      nome: string;
+      preco: string;
+      partes: string[];
+      itens: ChatActionDishItem[];
+      custo: string | null;
+      margem: string | null;
+      cmv: number | null;
+      porcoes: number;
+      etapas: string[];
+    }
+  | {
+      tipo: "mudancas";
+      alvo: string | null;
+      mudancas: ChatActionChange[];
+      etapas: string[];
+    };
 export type ChatActionStatus =
   | "PROPOSED"
   | "EXECUTING"
@@ -6942,6 +6991,8 @@ export type ChatActionCard = {
   expiresAt: string;
   resultado: string | null;
   link: string | null;
+  /** Rascunho antigo (ou API antiga) nao traz: o cartao usa as linhas. */
+  detalhe?: ChatActionDetail | null;
 };
 export type ChatConversationSummary = {
   id: string;
@@ -6956,6 +7007,12 @@ export type ChatHistoryMessage = ChatMessage & {
   id: string;
   createdAt: string;
   actions?: ChatActionCard[];
+  /** So na resposta da Sinapse: o que a tela mostrou quando ela chegou. */
+  source?: "llm" | "deterministic";
+  sources?: ChatSource[];
+  claims?: ChatClaim[];
+  followUps?: string[];
+  feedbackDecisionId?: string | null;
 };
 
 // Catalogo fechado de acoes executaveis da IA (v2 — mesa, cozinha, cardapio, compra).

@@ -372,6 +372,9 @@ describe('secret vault rotation (dual-key rewrap)', () => {
     },
   );
 
+  // Prazo proprio: sozinho o arquivo inteiro roda em ~3 s, mas na suite de
+  // integracao completa, numa maquina pequena, este teste passou dos 5 s
+  // padrao do Jest duas vezes seguidas (11/10/2026) sem nada errado nele.
   it('gate de drenagem: fatia por tenant nao autoriza revogar o env global e drained vacuo recusa', async () => {
     // Versoes proprias deste teste (v11/v12) para o veredito GLOBAL nao
     // colidir com refs de outras fixtures no mesmo schema descartavel.
@@ -523,7 +526,7 @@ describe('secret vault rotation (dual-key rewrap)', () => {
         await prisma.tenant.deleteMany({ where: { id: otherTenantId } });
       });
     }
-  });
+  }, 20_000);
 
   ti(
     'FAULT_INJECTION: KMS cai no meio da conexao — nenhuma das duas refs e re-selada (nada parcial) e ambas continuam abrindo com v1',

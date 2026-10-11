@@ -40,16 +40,29 @@ test("mounted AI materializations refresh without revision events and pause in t
       };
     },
   });
+  /*
+   * Desde 11/10/2026 a Sinapse abre primeiro, e o inicio dela le as mesmas
+   * materializacoes derivadas (perfil, economia, autonomia) que o Comando do
+   * turno le. O que se mede aqui nao mudou: o que esta na tela e reconsultado
+   * pelo relogio de 5 min, e para com a aba escondida.
+   */
+  const revisions = (inputs) =>
+    [inputs.profile, inputs.economics, inputs.autonomy]
+      .map((item) => item?.revision ?? "loading")
+      .join(",");
   const { BrainCenter } = loadComponent("components/brain/BrainCenter.tsx", {
     "../../lib/api": { api },
     "../../lib/operator-error": { operatorErrorMessage: () => "error" },
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
-    "../../lib/retryable-lazy": { retryableLazyComponent: () => () => null },
+    "../../auth/use-auth": { useAuth: () => ({ user: { name: "Teste" } }) },
+    "./SinapseOrb": { SinapseOrb: () => null },
+    "./sinapse-home-model": { useSinapseHome: revisions },
+    "../../lib/retryable-lazy": {
+      retryableLazyComponent: () => ({ home }) =>
+        React.createElement("output", null, home),
+    },
     "./ShiftCommand": {
-      ShiftCommand: ({ profile, economics, autonomy }) => React.createElement(
-        "output", null,
-        [profile, economics, autonomy].map((item) => item?.revision ?? "loading").join(","),
-      ),
+      ShiftCommand: (props) => React.createElement("output", null, revisions(props)),
     },
   });
   focusManager.setFocused(true);

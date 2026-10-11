@@ -407,7 +407,18 @@ test("cada gaveta da Sinapse busca so o que mostra, e so quando abre", async () 
     "../../lib/api": { api },
     "../../lib/operator-error": { operatorErrorMessage: () => "error" },
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
-    "../../lib/retryable-lazy": { retryableLazyComponent: () => () => null },
+    // A conversa (lazy) fica de fora, mas o cabecalho dela leva a troca
+    // Sinapse/Turno: o substituto desenha so isso.
+    "../../lib/retryable-lazy": {
+      retryableLazyComponent:
+        () =>
+        ({ headerStart }) =>
+          headerStart ?? null,
+    },
+    // O inicio da Sinapse (saudacao, pulso) nao e o que este teste mede.
+    "../../auth/use-auth": { useAuth: () => ({ user: { name: "Teste" } }) },
+    "./SinapseOrb": { SinapseOrb: () => null },
+    "./sinapse-home-model": { useSinapseHome: () => null },
     "./ShiftCommand": {
       ShiftCommand: ({ onDrawerChange }) => {
         changeDrawer = onDrawerChange;
@@ -450,6 +461,11 @@ test("cada gaveta da Sinapse busca so o que mostra, e so quando abre", async () 
   const shared = { diagnostics: ["brainDaily"] };
   const gated = new Set(Object.values(drawers).flat());
   try {
+    // A Sinapse abre primeiro; as gavetas moram na aba Turno.
+    const turno = () =>
+      view.element.querySelector('.cmd-view[aria-pressed="false"]');
+    await waitFor(() => turno(), "a troca para o Turno");
+    await click(turno());
     await waitFor(
       () => calls.includes("brainState") && typeof changeDrawer === "function",
     );

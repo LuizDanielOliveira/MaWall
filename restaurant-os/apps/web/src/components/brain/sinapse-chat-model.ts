@@ -1,0 +1,259 @@
+import type { ChatClaim, ChatProgressStep, ChatSource } from "../../lib/api";
+
+/*
+ * A CONVERSA DA SINAPSE, SEM REACT.
+ *
+ * Tudo aqui e funcao pura sobre o que o servidor devolve: o rotulo de cada
+ * passo real, a numeracao das fontes, os blocos da resposta com as citacoes
+ * e os numeros que tem fonte. A tela so desenha; o que pode mentir (qual
+ * numero tem fonte, qual fonte e da internet) se decide aqui e se testa.
+ *
+ * Comentario sem acento de proposito (catraca de i18n).
+ */
+
+export type Translator = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
+
+/** Ferramenta do servidor -> o que a pessoa le no passo. */
+const TOOL_STEP_KEYS: Readonly<Record<string, string>> = {
+  get_current_situation: "brain.sinapse.step.situation",
+  get_forecast: "brain.sinapse.step.forecast",
+  get_operating_profile: "brain.sinapse.step.profile",
+  get_ai_performance: "brain.sinapse.step.performance",
+  get_pending_actions: "brain.sinapse.step.pending",
+  get_reviewed_help: "brain.sinapse.step.help",
+  get_menu: "brain.sinapse.step.menu",
+  get_sales: "brain.sinapse.step.sales",
+  get_inventory: "brain.sinapse.step.inventory",
+  get_learned_patterns: "brain.sinapse.step.patterns",
+  get_ai_impact: "brain.sinapse.step.impact",
+  get_what_works: "brain.sinapse.step.whatWorks",
+  get_delivery_ops: "brain.sinapse.step.delivery",
+  get_finance: "brain.sinapse.step.finance",
+  get_movement: "brain.sinapse.step.movement",
+  get_system_guide: "brain.sinapse.step.guide",
+  get_account: "brain.sinapse.step.account",
+  search_web: "brain.sinapse.step.web",
+  get_settings: "brain.sinapse.step.settings",
+  prepare_create_dish: "brain.sinapse.step.prepareDish",
+  prepare_update_dish: "brain.sinapse.step.prepareDishChange",
+  prepare_settings_change: "brain.sinapse.step.prepareSettings",
+};
+
+export function stepLabelKey(
+  step: Pick<ChatProgressStep, "key" | "tool">,
+  deepThinking = false,
+): string {
+  if (step.key === "think") {
+    return deepThinking
+      ? "brain.sinapse.step.thinkDeep"
+      : "brain.sinapse.step.think";
+  }
+  if (step.key === "write") return "brain.sinapse.step.write";
+  return (step.tool && TOOL_STEP_KEYS[step.tool]) || "brain.sinapse.step.tool";
+}
+
+export function isWebStep(step: Pick<ChatProgressStep, "tool">): boolean {
+  return step.tool === "search_web";
+}
+
+/** A Sinapse esta pesquisando na web agora? O orbe ganha o azul. */
+export function searchingWeb(steps: readonly ChatProgressStep[]): boolean {
+  return steps.some((step) => isWebStep(step) && step.state === "running");
+}
+
+/**
+ * Junta o andamento novo ao que a tela ja mostrava.
+ *
+ * A consulta pode chegar fora de ordem (uma resposta lenta depois de uma
+ * rapida) ou vazia (a linha da pergunta ainda nao existe). Passo conhecido
+ * nunca some e nunca volta de "feito" para "rodando".
+ */
+export function mergeSteps(
+  current: readonly ChatProgressStep[],
+  incoming: readonly ChatProgressStep[],
+): ChatProgressStep[] {
+  const byKey = new Map(current.map((step) => [step.key, step]));
+  for (const step of incoming) {
+    const known = byKey.get(step.key);
+    if (known && known.state !== "running" && step.state === "running") {
+      continue;
+    }
+    byKey.set(step.key, known ? { ...known, ...step } : step);
+  }
+  return [...byKey.values()];
+}
+
+/** Quando a resposta chega, o que ainda girava terminou junto com ela. */
+export function settleSteps(
+  steps: readonly ChatProgressStep[],
+): ChatProgressStep[] {
+  return steps.map((step) =>
+    step.state === "running" ? { ...step, state: "done" } : step,
+  );
+}
+
+export type SourceKind = "web" | "table" | "data";
+
+export function sourceKind(ref: string): SourceKind {
+  if (ref.startsWith("web:")) return "web";
+  if (ref.startsWith("table:")) return "table";
+  return "data";
+}
+
+/** O link so sai se for http(s): fonte da web nunca vira `javascript:`. */
+export function safeSourceUrl(source: ChatSource): string | null {
+  if (sourceKind(source.ref) !== "web" || !source.url) return null;
+  try {
+    const url = new URL(source.url);
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Numeracao das fontes: a ordem da lista de fontes, de 1 em diante. */
+export function citationIndex(
+  sources: readonly ChatSource[],
+): Map<string, number> {
+  return new Map(sources.map((source, index) => [source.ref, index + 1]));
+}
+
+export type AnswerBlock = {
+  kind: "fact" | "suggestion" | "uncertainty" | "text";
+  text: string;
+  /** Numeros das fontes que sustentam o bloco (ordem crescente). */
+  citations: number[];
+  /** Numeros exibidos que tem fonte: so estes ganham o selo. */
+  highlights: string[];
+};
+
+/** Prefixos que o servidor escreve na resposta (pt-BR, ver chat-claims). */
+// O "a" com til vem por codigo: a catraca de i18n conta acento literal, e a
+// frase e do servidor, nao texto de tela.
+const SUGGESTION_PREFIX = `Sugest${String.fromCharCode(0xe3)}o: `;
+const UNCERTAINTY_PREFIX = "Incerteza: ";
+
+/**
+ * A resposta da Sinapse e uma afirmacao por paragrafo, na ordem das claims
+ * validadas (o servidor monta assim). Cada paragrafo reencontra a sua claim
+ * pelo texto e herda as fontes e os numeros dela. Paragrafo sem claim
+ * (resposta deterministica, aviso de incerteza) nao ganha citacao: citar sem
+ * claim seria inventar de onde veio.
+ */
+export function answerBlocks(
+  answer: string,
+  claims: readonly ChatClaim[],
+  sources: readonly ChatSource[],
+): AnswerBlock[] {
+  const index = citationIndex(sources);
+  const pending = [...claims];
+  return answer
+    .split(/\n{2,}/)
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((block): AnswerBlock => {
+      if (block.startsWith(UNCERTAINTY_PREFIX)) {
+        return {
+          kind: "uncertainty",
+          text: block.slice(UNCERTAINTY_PREFIX.length),
+          citations: [],
+          highlights: [],
+        };
+      }
+      const suggestion = block.startsWith(SUGGESTION_PREFIX);
+      const text = suggestion ? block.slice(SUGGESTION_PREFIX.length) : block;
+      const at = pending.findIndex(
+        (claim) =>
+          claim.text.trim().length > 0 && text.startsWith(claim.text.trim()),
+      );
+      if (at < 0) {
+        return {
+          kind: suggestion ? "suggestion" : "text",
+          text,
+          citations: [],
+          highlights: [],
+        };
+      }
+      const [claim] = pending.splice(at, 1);
+      const citations = [
+        ...new Set(
+          claim.refs
+            .map((ref) => index.get(ref))
+            .filter((value): value is number => typeof value === "number"),
+        ),
+      ].sort((a, b) => a - b);
+      const highlights = [
+        ...new Set(
+          claim.figures
+            .map((figure) => figure.display.trim())
+            .filter((display) => display.length > 0 && text.includes(display)),
+        ),
+      ];
+      return {
+        kind: suggestion ? "suggestion" : "fact",
+        text,
+        citations,
+        highlights,
+      };
+    });
+}
+
+/** Quebra o texto nos numeros com fonte, do mais longo para o mais curto. */
+export function splitHighlights(
+  text: string,
+  highlights: readonly string[],
+): Array<{ text: string; highlight: boolean }> {
+  const tokens = [...new Set(highlights)]
+    .filter((token) => token.length > 0)
+    .sort((a, b) => b.length - a.length);
+  if (tokens.length === 0) return [{ text, highlight: false }];
+  const pattern = new RegExp(
+    `(${tokens.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+  );
+  return text
+    .split(pattern)
+    .filter((part) => part.length > 0)
+    .map((part) => ({ text: part, highlight: tokens.includes(part) }));
+}
+
+/** Primeiro nome, para a saudacao. Nome vazio ou so espaco: sem nome. */
+export function firstName(name: string | null | undefined): string | null {
+  const first = name?.trim().split(/\s+/)[0] ?? "";
+  return first.length > 0 ? first : null;
+}
+
+export type DayPart = "morning" | "afternoon" | "evening";
+
+/** Hora na filial (nao no navegador): quem viaja nao recebe bom dia a noite. */
+export function dayPart(now: Date, timeZone: string): DayPart {
+  let hour = now.getHours();
+  try {
+    const formatted = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      hourCycle: "h23",
+      timeZone,
+    }).format(now);
+    const parsed = Number.parseInt(formatted, 10);
+    if (Number.isFinite(parsed)) hour = parsed;
+  } catch {
+    // Fuso desconhecido: fica a hora do aparelho.
+  }
+  if (hour >= 5 && hour < 12) return "morning";
+  if (hour >= 12 && hour < 18) return "afternoon";
+  return "evening";
+}
+
+/** O titulo da conversa e a primeira pergunta, curta. */
+export function conversationTitle(
+  firstQuestion: string | null | undefined,
+  max = 60,
+): string | null {
+  const text = firstQuestion?.replace(/\s+/g, " ").trim() ?? "";
+  if (!text) return null;
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}

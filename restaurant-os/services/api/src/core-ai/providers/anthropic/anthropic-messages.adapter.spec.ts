@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type {
-  AiProviderInputItem,
-  AiProviderInvocation,
+import {
+  AI_WEB_RESEARCH_MAX_CALLS,
+  type AiProviderInputItem,
+  type AiProviderInvocation,
 } from '../ai-provider.port';
 import {
   AnthropicMessagesAdapter,
@@ -100,6 +101,7 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
       toolUse: true,
       structuredOutput: true,
       cancellation: true,
+      webResearch: true,
     });
   });
 
@@ -512,6 +514,209 @@ describe('toClaudeJsonSchema', () => {
       },
       required: ['unit', 'kind', 'tags'],
       additionalProperties: false,
+    });
+  });
+});
+
+describe('AnthropicMessagesAdapter: pesquisa na web da Sinapse', () => {
+  const research = {
+    workload: 'chat' as const,
+    promptVersion: 'web-research-v1',
+    modelClass: 'default' as const,
+    instructions: 'Pesquise e cite.',
+    query: 'preço shitake atacado kg',
+    maxSearches: 3,
+    maxOutputTokens: 3_000,
+    reasoningEffort: 'low' as const,
+    location: { country: 'BR', timezone: 'America/Sao_Paulo' },
+    safetyIdentifier: '',
+  };
+
+  const researchReply = (overrides: Record<string, unknown> = {}) =>
+    message({
+      content: [
+        { type: 'thinking', thinking: 'busca', signature: 'sig' },
+        {
+          type: 'server_tool_use',
+          id: 'srvtoolu_1',
+          name: 'web_search',
+          input: { query: 'preço shitake atacado kg' },
+        },
+        {
+          type: 'web_search_tool_result',
+          tool_use_id: 'srvtoolu_1',
+          content: [
+            {
+              type: 'web_search_result',
+              url: 'https://exemplo.com.br/hortifruti',
+              title: 'Cotação hortifruti',
+              page_age: '2 dias',
+              encrypted_content: 'cifrado',
+            },
+            {
+              type: 'web_search_result',
+              url: 'javascript:alert(1)',
+              title: 'Ruim',
+              page_age: null,
+              encrypted_content: 'x',
+            },
+          ],
+        },
+        { type: 'text', text: 'No atacado, ', citations: null },
+        {
+          type: 'text',
+          text: 'o shitake sai entre R$ 55 e R$ 65 o quilo',
+          citations: [
+            {
+              type: 'web_search_result_location',
+              url: 'https://exemplo.com.br/hortifruti',
+              title: 'Cotação hortifruti',
+              cited_text: 'Shitake fresco: R$ 55 a R$ 65 o kg nesta semana.',
+              encrypted_index: 'idx',
+            },
+          ],
+        },
+        { type: 'text', text: '.', citations: null },
+      ],
+      usage: {
+        ...usage,
+        server_tool_use: { web_search_requests: 2, web_fetch_requests: 0 },
+      },
+      ...overrides,
+    });
+
+  it('busca com a ferramenta de filtro dinamico, regiao aproximada e teto de buscas', async () => {
+    const { adapter, sent } = harness({}, researchReply());
+    await adapter.research(research);
+    expect(sent()).toMatchObject({
+      model: 'claude-opus-5-5',
+      max_tokens: 3_000,
+      tools: [
+        {
+          type: 'web_search_20260209',
+          name: 'web_search',
+          max_uses: 3,
+          user_location: {
+            type: 'approximate',
+            country: 'BR',
+            timezone: 'America/Sao_Paulo',
+          },
+        },
+      ],
+      messages: [
+        {
+          role: 'user',
+          content: [{ type: 'text', text: 'preço shitake atacado kg' }],
+        },
+      ],
+      output_config: { effort: 'low' },
+    });
+    // Sem saida estruturada: as citacoes so existem em texto livre.
+    expect(
+      (sent().output_config as Record<string, unknown>).format,
+    ).toBeUndefined();
+  });
+
+  it('devolve o texto, cada trecho citado, os resultados e as buscas cobradas', async () => {
+    const { adapter } = harness({}, researchReply());
+    const result = await adapter.research(research);
+    expect(result.text).toBe(
+      'No atacado, o shitake sai entre R$ 55 e R$ 65 o quilo.',
+    );
+    expect(result.citations).toEqual([
+      {
+        url: 'https://exemplo.com.br/hortifruti',
+        title: 'Cotação hortifruti',
+        citedText: 'Shitake fresco: R$ 55 a R$ 65 o kg nesta semana.',
+      },
+    ]);
+    // Endereco que nao e http(s) nunca chega a tela.
+    expect(result.results).toEqual([
+      {
+        url: 'https://exemplo.com.br/hortifruti',
+        title: 'Cotação hortifruti',
+        pageAge: '2 dias',
+      },
+    ]);
+    expect(result.searches).toEqual(['preço shitake atacado kg']);
+    expect(result.usage.webSearchRequests).toBe(2);
+    expect(JSON.stringify(result)).not.toContain('cifrado');
+  });
+
+  it('retoma o turno pausado devolvendo o que veio, sem mensagem extra', async () => {
+    const paused = message({
+      stop_reason: 'pause_turn',
+      content: [
+        {
+          type: 'server_tool_use',
+          id: 'srvtoolu_1',
+          name: 'web_search',
+          input: { query: 'preço shitake atacado kg' },
+        },
+      ],
+    });
+    const { adapter, create } = harness({}, researchReply());
+    create.mockImplementationOnce(() => ({
+      withResponse: () => Promise.resolve({ data: paused, request_id: 'r0' }),
+    }));
+    const result = await adapter.research(research);
+    expect(create).toHaveBeenCalledTimes(2);
+    const second = (create.mock.calls[1] as unknown[])[0] as {
+      messages: Array<{ role: string; content: unknown[] }>;
+    };
+    expect(second.messages).toHaveLength(2);
+    expect(second.messages[1]).toEqual({
+      role: 'assistant',
+      content: paused.content,
+    });
+    expect(result.searches).toEqual([
+      'preço shitake atacado kg',
+      'preço shitake atacado kg',
+    ]);
+  });
+
+  it('nao retoma o turno pausado quando a busca da pesquisa ja foi gasta', async () => {
+    const paused = message({
+      stop_reason: 'pause_turn',
+      content: [
+        {
+          type: 'server_tool_use',
+          id: 'srvtoolu_1',
+          name: 'web_search',
+          input: { query: 'preço shitake atacado kg' },
+        },
+      ],
+      usage: {
+        ...usage,
+        server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 },
+      },
+    });
+    const { adapter, create } = harness({}, paused);
+    // Retomar faria outra busca (o `max_uses` vale por chamada).
+    await expect(
+      adapter.research({ ...research, maxSearches: 1 }),
+    ).rejects.toMatchObject({ code: 'invalid_response' });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pesquisa para no teto de chamadas que a reserva de custo cobre', async () => {
+    const { adapter, create } = harness(
+      {},
+      message({ stop_reason: 'pause_turn', content: [] }),
+    );
+    await expect(adapter.research(research)).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+    expect(create).toHaveBeenCalledTimes(AI_WEB_RESEARCH_MAX_CALLS);
+  });
+
+  it('recusa por politica vira erro de recusa, nao resposta vazia', async () => {
+    const { adapter } = harness(
+      {},
+      message({ stop_reason: 'refusal', content: [] }),
+    );
+    await expect(adapter.research(research)).rejects.toMatchObject({
+      code: 'refused',
     });
   });
 });

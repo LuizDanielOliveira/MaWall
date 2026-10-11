@@ -82,6 +82,7 @@ function makeService(
   responses: AiProviderResponse[],
   serverHistory: Array<{ role: 'user' | 'assistant'; content: string }> = [],
   evidence: { gather?: jest.Mock } = {},
+  extraPrisma: Record<string, Record<string, jest.Mock>> = {},
 ) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -90,7 +91,7 @@ function makeService(
   for (const response of responses) {
     providerRun.mockResolvedValueOnce(response);
   }
-  const prisma = {
+  const basePrisma: Record<string, Record<string, jest.Mock>> = {
     branch: {
       findUnique: jest.fn().mockResolvedValue({
         locale: 'pt-BR',
@@ -107,6 +108,13 @@ function makeService(
       findMany: jest.fn(),
     },
   };
+  // Modelos extras se somam aos de base (branch ganha findFirst sem perder
+  // o findUnique da regionalizacao).
+  const prisma = Object.fromEntries(
+    [...new Set([...Object.keys(basePrisma), ...Object.keys(extraPrisma)])].map(
+      (model) => [model, { ...basePrisma[model], ...extraPrisma[model] }],
+    ),
+  );
   const provider = { enabled: true, run: providerRun };
   const conversations = {
     resolveOwnedConversation: jest
@@ -251,6 +259,54 @@ describe('AssistantChatService security boundary', () => {
     expect(appendInput.requiredPermissions).toEqual(
       expect.arrayContaining(['report.view', 'customer.view']),
     );
+  });
+
+  it('adds the permissions behind the account sections and counts it read to the persisted footprint', async () => {
+    const { service, conversations } = makeService(
+      [toolResponse('get_account'), textResponse('conta lida')],
+      [],
+      {},
+      {
+        tenant: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ publicNetworkName: 'Cantina Exemplo' }),
+        },
+        branch: {
+          findFirst: jest.fn().mockResolvedValue({
+            name: 'Centro',
+            publicStoreLabel: null,
+            timezone: 'America/Sao_Paulo',
+            currency: 'BRL',
+            locale: 'pt-BR',
+          }),
+          count: jest.fn().mockResolvedValue(1),
+        },
+        userRole: { findMany: jest.fn().mockResolvedValue([]) },
+        integrationConnection: { findMany: jest.fn().mockResolvedValue([]) },
+        paymentProviderAccount: {
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
+        product: { count: jest.fn().mockResolvedValue(84) },
+        category: { count: jest.fn().mockResolvedValue(9) },
+        kitchenStation: { count: jest.fn().mockResolvedValue(2) },
+      },
+    );
+
+    await service.ask({
+      ...askInput('O que voce sabe da minha conta?'),
+      permissions: ['report.view', 'settings.view', 'product.view'],
+    });
+
+    // Integracoes (settings.view) e o tamanho do cardapio (product.view)
+    // entraram na resposta: quem a ler depois precisa das duas.
+    const appendInput = conversations.appendAssistantMessage.mock.calls[0][0];
+    expect(appendInput.decisionLog.toolsUsed).toContain('get_account');
+    expect([...appendInput.requiredPermissions].sort()).toEqual([
+      'product.view',
+      'report.view',
+      'settings.view',
+    ]);
   });
 
   it('treats tool output as untrusted data in the system instruction', () => {

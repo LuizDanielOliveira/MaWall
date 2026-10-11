@@ -49,7 +49,87 @@ describe('AiController chat permission context', () => {
       requestId: '11111111-1111-4111-8111-111111111111',
       idempotencyKey: '11111111-1111-4111-8111-111111111111',
       permissions: ['report.view', 'delivery.view'],
+      // Sem os botoes ligados, nada de web nem de pensamento estendido.
+      webSearch: false,
+      deepThinking: false,
     });
+  });
+
+  it('passes the per-question web search and deep thinking choices', () => {
+    const chat = { ask: jest.fn().mockReturnValue({ answer: 'ok' }) };
+    const controller = new AiController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      chat as never,
+      {} as never,
+      {} as never,
+    );
+    const request = {
+      header: jest.fn().mockReturnValue('11111111-1111-4111-8111-111111111111'),
+      authUser: { permissions: ['report.view'] },
+    } as unknown as AuthenticatedRequest;
+
+    void controller.askChat(
+      {
+        sub: 'user-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'a@b.c',
+      },
+      {
+        question: 'Quanto custa o shitake no atacado?',
+        clientRequestId: '11111111-1111-4111-8111-111111111111',
+        webSearch: true,
+        deepThinking: true,
+      },
+      request,
+    );
+
+    expect(chat.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ webSearch: true, deepThinking: true }),
+    );
+  });
+
+  it('reads the chat capabilities for the current subject only', () => {
+    const chat = {
+      capabilities: jest
+        .fn()
+        .mockResolvedValue({ webSearch: true, deepThinking: true }),
+    };
+    const controller = new AiController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      chat as never,
+      {} as never,
+      {} as never,
+    );
+    void controller.chatCapabilities({
+      sub: 'user-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      email: 'a@b.c',
+    });
+    expect(chat.capabilities).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      subjectId: 'user-1',
+    });
+    const handler = Object.getOwnPropertyDescriptor(
+      AiController.prototype,
+      'chatCapabilities',
+    )?.value as object;
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(
+      'chat/capabilities',
+    );
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
+      'report.view',
+    ]);
   });
 });
 
