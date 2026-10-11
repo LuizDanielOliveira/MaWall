@@ -23,21 +23,23 @@ import { join } from 'node:path';
  * coluna de planejamento, e a coluna do que foi cobrado so aceita escrita
  * quando esta nula.
  *
- * Continua sendo um teste de ESTRUTURA (le o fonte, nao roda o servico) porque
- * o comportamento ja tem prova propria com banco de verdade, em
- * `delivery/delivery-charged-distance.integration.spec.ts`. O que este arquivo
- * guarda e o leitor de amanha: quem for escrever a conferencia de taxa esbarra
- * aqui antes de escolher a coluna errada.
+ * O CODIGO SAIU DAQUI (auditoria de testes, item 12, fase 2, continuacao):
+ * as escritas do despacho sao executadas em
+ * `delivery/dispatch-writes-charged-distance.spec.ts` (a funcao pura
+ * `buildDispatchWrites`, campo a campo), o otimizador da fila em
+ * `delivery/courier-queue-order.spec.ts` e o aceite do link em
+ * `public-store/public-order-inbox-delivery-run.spec.ts`; com banco de
+ * verdade, `delivery/delivery-charged-distance.integration.spec.ts`. Fica so
+ * o SCHEMA: a nulidade das colunas nao existe em tempo de execucao (o DMMF do
+ * cliente gerado nao a carrega), e e ela que diz "pedido nascido sem
+ * cotacao" — quem for escrever a conferencia de taxa esbarra aqui antes de
+ * escolher a coluna errada.
  */
 describe('a distancia cobrada e a de planejamento sao campos diferentes', () => {
   const raiz = join(__dirname, '..', '..');
   const ler = (caminho: string) => readFileSync(join(raiz, caminho), 'utf8');
 
   const schema = ler(join('prisma', 'schema.prisma'));
-  const inbox = ler(
-    join('src', 'public-store', 'public-order-inbox.service.ts'),
-  );
-  const delivery = ler(join('src', 'delivery', 'delivery.service.ts'));
 
   it('o ticket guarda a distancia e a taxa que ela gerou', () => {
     const bloco = schema.slice(
@@ -58,91 +60,5 @@ describe('a distancia cobrada e a de planejamento sao campos diferentes', () => 
     expect(bloco).toContain('model DeliveryOrder');
     expect(bloco).toMatch(/distanceMeters\s+Int\?/);
     expect(bloco).toMatch(/plannedLegMeters\s+Int\?/);
-  });
-
-  it('o planejamento escreve na coluna de planejamento, nunca na cobrada', () => {
-    /*
-     * O OTIMIZADOR EM DOIS TEMPOS (Entregas V3 5.2): o metodo le e delega a
-     * `planQueueOrder` (puro) e a `persistQueueOrder` (a escrita), que moram
-     * em `courier-queue-order.ts`. A pergunta e a mesma sobre o conjunto: o
-     * metodo mais o modulo que ele chama.
-     */
-    const metodo = delivery.slice(
-      delivery.indexOf('async optimizeCourierRoute'),
-      delivery.indexOf('async location'),
-    );
-    expect(metodo).toContain('planQueueOrder(');
-    expect(metodo).toContain('persistQueueOrder(');
-    const otimizador =
-      metodo + ler(join('src', 'delivery', 'courier-queue-order.ts'));
-    // Guarda contra fatia vazia: sem o metodo, os `not.toMatch` passariam a
-    // aprovar um arquivo que nem contem o codigo em questao.
-    expect(otimizador).toContain('optimizeRoute(');
-    expect(otimizador).toMatch(/plannedLegMeters/);
-    expect(otimizador).not.toMatch(/\bdistanceMeters:/);
-    expect(otimizador).not.toMatch(/\betaMinutes:/);
-  });
-
-  it('o despacho so preenche a cobrada quando ela ainda nao existe', () => {
-    /*
-     * O NUCLEO CANONICO DA SAIDA (Entregas V3 8.7): o despacho manual e a
-     * aplicacao do plano da Sinapse montam as escritas das paradas pela MESMA
-     * funcao pura, `buildDispatchWrites`, no fim do arquivo. A pergunta e a
-     * mesma sobre o conjunto: o metodo (que mede e delega) mais a funcao.
-     */
-    const metodo = delivery.slice(
-      delivery.indexOf('async dispatch('),
-      delivery.indexOf('async routeOptions('),
-    );
-    expect(metodo).toContain('buildDispatchWrites(');
-    const construtor = delivery.slice(
-      delivery.indexOf('export function buildDispatchWrites('),
-    );
-    const despacho = metodo + construtor;
-    expect(despacho).toContain('this.routing.routes(');
-    /*
-     * ESTAS DUAS ASSERCOES ERAM FOTOGRAFIA DE NOME (19/09/2026).
-     *
-     * Elas casavam `route.distanceMeters` e `delivery.distanceMeters == null`
-     * — e o docblock deste arquivo, dez linhas acima, jura que as assercoes
-     * sao "pela INVARIANTE, e nao pelo nome da variavel". Quando o despacho
-     * passou a ENCADEAR as pernas, `route` virou `perna` e `delivery` virou
-     * `parada`: a regra nao mudou uma virgula, e o teste ficou vermelho pelo
-     * motivo errado. Um teste que reprova em renomeacao e aprova quando
-     * alguem reintroduz o defeito por outro caminho nao esta guardando nada.
-     *
-     * Agora sao TRES perguntas sobre a forma, e nenhuma sobre o nome — e
-     * juntas elas pegam mais do que as duas antigas pegavam.
-     */
-    // (a) A medicao do roteirizador sempre vai para a coluna de planejamento.
-    expect(despacho).toMatch(/plannedLegMeters:\s*\w+\.distanceMeters/);
-    /*
-     * (b) O PAYLOAD DA ESCRITA NAO TOCA NA COLUNA COBRADA, NUNCA. Ele so
-     * espalha um objeto montado sob condicao — e e por isso que nao existe
-     * caminho no despacho que sobrescreva a prova do preco. Esta e a
-     * assercao que a versao antiga NAO fazia: ela conferia que existia uma
-     * guarda em algum lugar, nao que a escrita direta tinha sumido.
-     */
-    // O payload e o das escritas por parada, montado pela funcao pura.
-    const payload = construtor.slice(
-      construtor.indexOf('data: {'),
-      construtor.indexOf('} satisfies Prisma.DeliveryOrderUpdateInput'),
-    );
-    expect(payload).toContain('routeGeometry:');
-    expect(payload).not.toMatch(/(?<![A-Za-z])distanceMeters:/);
-    /*
-     * (c) E a coluna cobrada so e escrita LOGO DEPOIS de uma pergunta sobre
-     * ela estar nula. E esta condicao que impede o pedido do link de perder a
-     * prova do preco um clique depois da atribuicao.
-     */
-    expect(despacho).toMatch(
-      /\w+\.distanceMeters == null[\s\S]{0,240}\{\s*distanceMeters:/,
-    );
-  });
-
-  it('o aceite copia a distancia da cotacao para a corrida', () => {
-    // O ticket continua sendo o registro do que o cliente aceitou; a corrida
-    // recebe uma copia que, agora, ninguem reescreve.
-    expect(inbox).toMatch(/distanceMeters:\s*ticket\.distanceMeters/);
   });
 });
