@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "kind": "mawall.go-w1.proof",
+  "proofId": "pix-estorno-real",
+  "proofKind": "pix-refund-confirmed",
+  "stage": "estornos-pix-real",
+  "observedAt": "2026-10-11T20:50:19.389Z",
+  "recordedAt": "2026-10-11T20:50:19.392Z",
+  "head": "6c4a021416703ad7c467693592b8a6a27c96853a",
+  "productionSha": "8c09488981bf32078c2aa7e385131346edd3fbd3",
+  "payload": {
+    "lidoEm": "2026-10-11T20:50:19.389Z",
+    "paymentId": "180817615060",
+    "verdict": "CONFIRMED_REFUNDED_ONCE"
+  }
+}
