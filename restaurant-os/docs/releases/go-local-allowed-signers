@@ -6,8 +6,9 @@
 # Uma linha por chave, só ssh-ed25519, restrita ao namespace do recibo:
 #   <principal> namespaces="mawall-go-local" ssh-ed25519 <chave pública em base64> <comentário>
 #
-# VAZIO DE PROPÓSITO. Enquanto não houver linha de chave, nenhum recibo GO
-# verifica: o primeiro passo do dono é acrescentar a própria chave pública
-# (o conteúdo de ~/.ssh/id_ed25519.pub) num commit dele. Este arquivo está
-# dentro do sujeito do candidato: trocar a chave depois da assinatura
-# invalida o recibo.
+# Sem linha de chave, nenhum recibo GO verifica. A chave abaixo é a do dono,
+# gerada no terminal dele em 11/10/2026 e registrada pela etapa `chave-dono`
+# do roteiro (impressão digital SHA256:oQci3FyeQFMSlQ9+BqLN1VQ8tZk9tm7iYH0o44+Lcto).
+# Este arquivo está dentro do sujeito do candidato: trocar a chave depois da
+# assinatura invalida o recibo.
+luiz@mawall namespaces="mawall-go-local" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINx8Wc3slaw4gIbsJkO4CYM7UL6txv6SIrLrD13K44R5 dono

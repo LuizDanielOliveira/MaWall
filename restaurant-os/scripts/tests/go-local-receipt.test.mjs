@@ -97,17 +97,30 @@ test("allowed_signers: so ed25519, comentarios ignorados, namespaces respeitados
   assert.deepEqual(parsed.entries[0].namespaces, ["mawall-go-local"]);
   assert.match(parsed.problems.join("\n"), /so ssh-ed25519/u);
   assert.match(parsed.problems.join("\n"), /incompleta/u);
-  assert.equal(
-    parseAllowedSigners(
-      readFileSync(
-        new URL(
-          "../../docs/releases/go-local-allowed-signers",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    ).entries.length,
-    0,
+  // O arquivo versionado tem UMA chave: a do dono, registrada em 11/10/2026
+  // pela etapa `chave-dono` (ate ali este teste prendia o arquivo vazio). A
+  // impressao digital e a que o `ssh-keygen` mostrou no terminal dele. Trocar
+  // ou acrescentar chave e decisao do dono e muda este valor.
+  const versionado = parseAllowedSigners(
+    readFileSync(
+      new URL("../../docs/releases/go-local-allowed-signers", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(versionado.problems, []);
+  assert.deepEqual(
+    versionado.entries.map((entry) => ({
+      principals: entry.principals,
+      namespaces: entry.namespaces,
+      fingerprint: entry.fingerprint,
+    })),
+    [
+      {
+        principals: ["luiz@mawall"],
+        namespaces: ["mawall-go-local"],
+        fingerprint: "SHA256:oQci3FyeQFMSlQ9+BqLN1VQ8tZk9tm7iYH0o44+Lcto",
+      },
+    ],
   );
 });
 
