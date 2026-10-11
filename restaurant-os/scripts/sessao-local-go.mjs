@@ -76,6 +76,10 @@ import {
   PROOF_VALIDATORS,
   scopeProductionReadingProblems,
 } from "./lib/release-scope.mjs";
+import {
+  GO_SIGNATURE_NAMESPACE,
+  parseAllowedSigners,
+} from "./lib/go-local-receipt.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = resolve(ROOT, "..");
@@ -430,6 +434,85 @@ export const SQL_MESA_QR = `${[
 /** Um token com a forma de QR de mesa (`TABLE_TOKEN_SHAPE`) que nao existe. */
 export function tokenDeMesaInexistente() {
   return `sonda-go-${randomBytes(18).toString("base64url")}`;
+}
+
+/**
+ * A LOJA DAS SONDAS, quando o dono nao informa `--loja` nem
+ * `PUBLIC_STORE_SLUG`: a primeira loja publicada (slug ACTIVE e
+ * `Branch.publicOrderingEnabled`, o mesmo portao do resolvedor publico) cuja
+ * filial tem a capacidade que a sonda testa. O slug e publico; a consulta e so
+ * leitura, como as contagens.
+ */
+export const CAPACIDADES_DA_SONDA = Object.freeze({
+  "conta-cliente-senha": "publicCustomerLoginEnabled",
+  "mesa-qr": "publicOrderAcceptsTable",
+});
+
+export function sqlDaLojaDaSonda(etapa) {
+  const capacidade = CAPACIDADES_DA_SONDA[etapa];
+  if (!capacidade) throw new Error(`etapa sem sonda de loja: ${etapa}`);
+  return `SELECT 'loja=' || s."slug" FROM "BranchStorefrontSlug" s JOIN "Branch" b ON b."tenantId" = s."tenantId" AND b."id" = s."branchId" JOIN "BranchSettings" c ON c."tenantId" = s."tenantId" AND c."branchId" = s."branchId" WHERE s."status" = 'ACTIVE' AND b."publicOrderingEnabled" AND c."${capacidade}" ORDER BY s."createdAt", s."slug" LIMIT 1;`;
+}
+
+/** O slug da linha `loja=<slug>`, so se tiver a forma que a API aceita. */
+export function lerLojaDaSonda(texto) {
+  for (const linha of String(texto ?? "").split(/\r?\n/)) {
+    const valor = linha.trim();
+    if (!valor.startsWith("loja=")) continue;
+    const slug = valor.slice("loja=".length);
+    return /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(slug) ? slug : null;
+  }
+  return null;
+}
+
+/** `--loja`, `PUBLIC_STORE_SLUG` ou a primeira loja publicada que serve. */
+function lojaDaSonda(etapa, consultar) {
+  const informada = opcao("loja") ?? process.env.PUBLIC_STORE_SLUG;
+  if (informada) return { loja: informada, problema: null };
+  const r = consultar(sqlDaLojaDaSonda(etapa));
+  if (r.status !== 0) {
+    return { loja: null, problema: "psql falhou; veja o log da etapa" };
+  }
+  const loja = lerLojaDaSonda(r.stdout);
+  if (loja) console.log(`    loja da sonda (descoberta no banco): ${loja}`);
+  return {
+    loja,
+    problema: loja
+      ? null
+      : `nenhuma loja publicada com ${CAPACIDADES_DA_SONDA[etapa]} ligado; ligue na filial ou informe --loja=<slug>`,
+  };
+}
+
+/**
+ * A linha de `docs/releases/go-local-allowed-signers` para a chave publica do
+ * dono, conferida pelo MESMO parser do verificador. O comentario da chave
+ * (usuario@maquina) nao e versionado: vira `dono`.
+ */
+export function linhaDoSignatario({ principal, chavePublica }) {
+  if (!/^[A-Za-z0-9._@-]+$/.test(String(principal ?? ""))) {
+    return {
+      linha: null,
+      fingerprint: null,
+      problemas: [`principal invalido: ${String(principal)}`],
+    };
+  }
+  const [tipo, base64] = String(chavePublica ?? "")
+    .trim()
+    .split(/\s+/);
+  if (!tipo || !base64) {
+    return {
+      linha: null,
+      fingerprint: null,
+      problemas: ["chave publica vazia ou ilegivel"],
+    };
+  }
+  const linha = `${principal} namespaces="${GO_SIGNATURE_NAMESPACE}" ${tipo} ${base64} dono`;
+  const { entries, problems } = parseAllowedSigners(linha);
+  return {
+    linha: problems.length ? null : linha,
+    fingerprint: entries[0]?.fingerprint ?? null,
+    problemas: problems,
+  };
 }
 
 /** A leitura crua da mesa a partir da sonda e das contagens do banco. */
@@ -2388,25 +2471,18 @@ const ETAPAS = [
       "Conta do cliente por senha: entrada sem captcha recusada pela producao e senhas so em Argon2id (so leitura)",
     async rodar(pasta, log) {
       exigirAmbiente(["PROD_DATABASE_URL"]);
-      const loja = opcao("loja") ?? process.env.PUBLIC_STORE_SLUG;
-      if (!loja) {
-        return {
-          ok: false,
-          detalhe: [
-            "informe --loja=<slug> de uma loja cuja filial tem a conta do cliente ligada (ou PUBLIC_STORE_SLUG)",
-          ],
-        };
-      }
+      const consultar = consultaSomenteLeitura(
+        log,
+        process.env.PROD_DATABASE_URL,
+      );
+      const { loja, problema } = lojaDaSonda("conta-cliente-senha", consultar);
+      if (!loja) return { ok: false, detalhe: [problema] };
       const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
       // Decisao do dono de 11/10/2026 ("Incluir no GO"). A sonda nao tem
       // captcha: a producao precisa recusar ANTES de olhar conta ou senha.
       const sonda = await postJson(
         `${origem}/api/public/v1/s/${encodeURIComponent(loja)}/auth/password/login`,
         SONDA_ENTRADA_POR_SENHA,
-      );
-      const consultar = consultaSomenteLeitura(
-        log,
-        process.env.PROD_DATABASE_URL,
       );
       const contas = consultar(SQL_CONTA_CLIENTE_SENHA);
       if (contas.status !== 0) {
@@ -2454,22 +2530,15 @@ const ETAPAS = [
       "Mesa pelo QR: um QR ativo por mesa, pedido de mesa sem aceite automatico, sem cupom e sem cobranca online (so leitura)",
     async rodar(pasta, log) {
       exigirAmbiente(["PROD_DATABASE_URL"]);
-      const loja = opcao("loja") ?? process.env.PUBLIC_STORE_SLUG;
-      if (!loja) {
-        return {
-          ok: false,
-          detalhe: [
-            "informe --loja=<slug> de uma loja publicada (ou PUBLIC_STORE_SLUG)",
-          ],
-        };
-      }
-      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
-      const sonda = await getJson(
-        `${origem}/api/public/v1/s/${encodeURIComponent(loja)}/table/${tokenDeMesaInexistente()}`,
-      );
       const consultar = consultaSomenteLeitura(
         log,
         process.env.PROD_DATABASE_URL,
+      );
+      const { loja, problema } = lojaDaSonda("mesa-qr", consultar);
+      if (!loja) return { ok: false, detalhe: [problema] };
+      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
+      const sonda = await getJson(
+        `${origem}/api/public/v1/s/${encodeURIComponent(loja)}/table/${tokenDeMesaInexistente()}`,
       );
       const mesas = consultar(SQL_MESA_QR);
       if (mesas.status !== 0) {
@@ -2833,6 +2902,59 @@ const ETAPAS = [
             ],
         payload,
         observadoEm: fim,
+      };
+    },
+  },
+  {
+    id: "chave-dono",
+    fase: "F",
+    escreve:
+      "acrescenta a sua chave PUBLICA em docs/releases/go-local-allowed-signers (a privada nunca sai da sua maquina)",
+    titulo:
+      "Registrar a chave publica que assina o recibo GO (--principal=luiz@mawall [--publica=<arquivo .pub>])",
+    async rodar(_pasta, log) {
+      // Sem o Actions nao existe terceiro que ateste quem promoveu: o recibo
+      // GO e assinado pela chave do dono, e so as chaves deste arquivo valem.
+      const principal = opcao("principal") ?? "luiz@mawall";
+      const publica =
+        opcao("publica") ?? join(homedir(), ".ssh", "mawall_go_ed25519.pub");
+      if (!existsSync(publica)) {
+        return {
+          ok: false,
+          detalhe: [
+            `nao achei ${publica}`,
+            'no SEU terminal (fora do chat, a senha e so sua): ssh-keygen -t ed25519 -C "mawall go" -f ~/.ssh/mawall_go_ed25519',
+            "depois rode esta etapa de novo",
+          ],
+        };
+      }
+      const { linha, fingerprint, problemas } = linhaDoSignatario({
+        principal,
+        chavePublica: readFileSync(publica, "utf8"),
+      });
+      if (!linha) return { ok: false, detalhe: problemas };
+      const arquivo = join(
+        ROOT,
+        "docs",
+        "releases",
+        "go-local-allowed-signers",
+      );
+      const atual = readFileSync(arquivo, "utf8");
+      const registradas = parseAllowedSigners(atual).entries;
+      if (registradas.some((entrada) => entrada.fingerprint === fingerprint)) {
+        return {
+          ok: true,
+          detalhe: [`chave ${fingerprint} ja registrada; nada mudou`],
+        };
+      }
+      writeFileSync(arquivo, `${atual.replace(/\n*$/, "\n")}${linha}\n`);
+      appendFileSync(log, `chave-dono: ${principal} ${fingerprint}\n`);
+      return {
+        ok: true,
+        detalhe: [
+          `${principal} ${fingerprint} registrada`,
+          "commite docs/releases/go-local-allowed-signers com as provas (o arquivo entra no sujeito do candidato)",
+        ],
       };
     },
   },

@@ -341,6 +341,7 @@ test("o roteiro lista a fase F e marca as etapas que viram prova", () => {
     "canario",
     "vigia",
     "rollback-medir",
+    "chave-dono",
     "status-go",
     "promover-go",
     "verificar-go",
@@ -816,4 +817,82 @@ test("volume: o recibo so vale com dump completo, arquivo do age e conferencia q
   );
   assert.equal(volume?.name, VOLUME_DESANEXADO.nome);
   assert.equal(volume?.serviceName, null);
+});
+
+/*
+ * O DONO SO DIZ O QUE SO ELE SABE (11/10/2026). A loja das sondas sai do
+ * banco quando nao e informada, e a chave publica entra no arquivo de
+ * signatarios pelo mesmo parser do verificador.
+ */
+test("loja das sondas: o SQL usa o portao do resolvedor publico e as colunas reais", async () => {
+  const { CAPACIDADES_DA_SONDA, lerLojaDaSonda, sqlDaLojaDaSonda } =
+    await import("../sessao-local-go.mjs");
+  const schema = readFileSync(
+    join(API_SRC, "..", "prisma", "schema.prisma"),
+    "utf8",
+  );
+  assert.match(
+    fonteDaApi("public-store/public-store-resolver.service.ts"),
+    /if \(!branch\?\.publicOrderingEnabled\) throw this\.notFound\(\);/u,
+  );
+  assert.match(schema, /^\s+publicOrderingEnabled\s+Boolean/mu);
+  assert.match(schema, /^model BranchStorefrontSlug \{/mu);
+  for (const [etapa, capacidade] of Object.entries(CAPACIDADES_DA_SONDA)) {
+    assert.match(schema, new RegExp(`^\\s+${capacidade}\\s+Boolean`, "mu"));
+    const sql = sqlDaLojaDaSonda(etapa);
+    assert.match(sql, new RegExp(`AND c\\."${capacidade}" ORDER BY`, "u"));
+    assert.match(sql, /s\."status" = 'ACTIVE' AND b\."publicOrderingEnabled"/u);
+  }
+  assert.throws(() => sqlDaLojaDaSonda("smoke"));
+  assert.equal(lerLojaDaSonda("\nloja=casa-do-ze\n"), "casa-do-ze");
+  assert.equal(lerLojaDaSonda("loja=x"), null);
+  assert.equal(lerLojaDaSonda("loja=Casa do Ze"), null);
+  assert.equal(lerLojaDaSonda(""), null);
+});
+
+test("chave do dono: so ssh-ed25519, principal sem espaco, comentario nao versionado", async () => {
+  const { generateKeyPairSync } = await import("node:crypto");
+  const { linhaDoSignatario } = await import("../sessao-local-go.mjs");
+  const { parseAllowedSigners } = await import("../lib/go-local-receipt.mjs");
+  const cru = Buffer.from(
+    generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" }).x,
+    "base64url",
+  );
+  const campo = (bytes) => {
+    const tamanho = Buffer.alloc(4);
+    tamanho.writeUInt32BE(bytes.length);
+    return Buffer.concat([tamanho, bytes]);
+  };
+  const blob = Buffer.concat([
+    campo(Buffer.from("ssh-ed25519")),
+    campo(cru),
+  ]).toString("base64");
+  const ok = linhaDoSignatario({
+    principal: "luiz@mawall",
+    chavePublica: `ssh-ed25519 ${blob} luiz@macbook-de-casa\n`,
+  });
+  assert.deepEqual(ok.problemas, []);
+  assert.equal(
+    ok.linha,
+    `luiz@mawall namespaces="mawall-go-local" ssh-ed25519 ${blob} dono`,
+  );
+  assert.ok(!ok.linha.includes("macbook"));
+  const lida = parseAllowedSigners(ok.linha).entries[0];
+  assert.deepEqual(lida.namespaces, ["mawall-go-local"]);
+  assert.equal(lida.fingerprint, ok.fingerprint);
+  assert.match(
+    linhaDoSignatario({
+      principal: "luiz@mawall",
+      chavePublica: `ssh-rsa ${blob} x`,
+    }).problemas.join(),
+    /so ssh-ed25519/u,
+  );
+  assert.equal(
+    linhaDoSignatario({ principal: "luiz mawall", chavePublica: blob }).linha,
+    null,
+  );
+  assert.equal(
+    linhaDoSignatario({ principal: "luiz@mawall", chavePublica: "" }).linha,
+    null,
+  );
 });

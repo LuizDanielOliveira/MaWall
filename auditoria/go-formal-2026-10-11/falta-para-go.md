@@ -39,9 +39,9 @@ sessão
 
 1. **Mesa pelo QR e conta do cliente por senha: "Incluir no GO".** Nada a
    desligar: as duas ficam `true` nos cinco serviços e o perfil beta já
-   declara isso. Pede só uma loja para as sondas: o slug de uma loja publicada
-   cuja filial tem a conta do cliente ligada (`--loja=<slug>` ou
-   `PUBLIC_STORE_SLUG`).
+   declara isso. As sondas acham a loja sozinhas (só leitura): a primeira loja
+   publicada cuja filial tem a capacidade testada. `--loja=<slug>` continua
+   valendo para escolher outra.
 2. **IA com o Claude: "Só leitura no GO".** `AI_MODE=read-only` nos cinco
    serviços (não `confirm`). Pede, **a partir de hoje**:
    - o Claude ligado na sua conta (Recursos → IA, `AI_LLM_ENABLED`);
@@ -80,14 +80,10 @@ Não capture inventário com o serviço temporário de pé.
 
 ### 2. Mesclar na `main` o que está pronto
 
-Na ordem, cada uma com a atestação do gate no HEAD da branch (protocolo de
-09/10):
-
-1. PR #428 (`relatorio/go-sessao-local-2026-10-10`): reancora o Program Truth e
-   corrige `gate:attest --commit`.
-2. `permis/great-pasteur-ktpk60`: decisão do super-admin e a etapa
-   `super-admin`.
-3. Esta branch.
+A PR #428 já está na `main` (`2c9b7a6f`). Falta a PR #429
+(`permis/great-pasteur-ktpk60`), com a atestação do gate no HEAD da branch
+(protocolo de 09/10): a sessão local roda `gate:attest -- --commit` e faz push
+da atestação; a sessão da nuvem confere e mescla (squash, árvore igual).
 
 **Isto republica a produção.** `services/api/scripts/` (super-admin) e
 `restaurant-os/package.json` (esta branch) estão nos `watchPatterns` da API,
@@ -116,12 +112,21 @@ gravam `PRODUCAO.sha` e o avaliador exige que ele seja o SHA do inventário.
 
 ### 4. A chave do dono
 
+Sem o Actions não há terceiro que ateste quem promoveu o GO. Quem atesta é o
+dono: o recibo é assinado pela chave dele, e só as chaves de
+`docs/releases/go-local-allowed-signers` valem. No terminal do dono, fora do
+chat, porque a senha da chave é só dele:
+
 ```bash
-ssh-keygen -t ed25519 -C "luiz go mawall" -f ~/.ssh/mawall_go_ed25519
+ssh-keygen -t ed25519 -C "mawall go" -f ~/.ssh/mawall_go_ed25519
 ```
 
-Uma linha em `docs/releases/go-local-allowed-signers`:
-`luiz@mawall namespaces="mawall-go-local" ssh-ed25519 AAAA... luiz`. Commite.
+Depois a sessão local registra a parte pública (a privada nunca sai da
+máquina) e commita o arquivo:
+
+```bash
+node scripts/sessao-local-go.mjs --etapa=chave-dono     # luiz@mawall; idempotente
+```
 
 ### 5. Estornos (fase C: escreve no banco de produção, com sua confirmação)
 
@@ -193,8 +198,8 @@ node scripts/sessao-local-go.mjs --etapa=producao-identidade --registrar   # ide
 node scripts/sessao-local-go.mjs --etapa=producao-migrations --registrar   # ledger-migrations (PROD_DATABASE_URL)
 node scripts/sessao-local-go.mjs --etapa=frota --registrar                 # frota (enforce nos cinco)
 node scripts/sessao-local-go.mjs --etapa=escopo-producao --registrar       # escopo-producao (METRICS_TOKEN, PROD_DATABASE_URL, railway login)
-node scripts/sessao-local-go.mjs --etapa=conta-cliente-senha --loja=<slug> --registrar   # sonda sem captcha = 400 CAPTCHA_FAILED; senhas em Argon2id
-node scripts/sessao-local-go.mjs --etapa=mesa-qr --loja=<slug> --registrar               # um QR ativo por mesa; pedido de mesa sem automático, cupom ou cobrança online
+node scripts/sessao-local-go.mjs --etapa=conta-cliente-senha --registrar   # loja achada no banco; sonda sem captcha = 400 CAPTCHA_FAILED; senhas em Argon2id
+node scripts/sessao-local-go.mjs --etapa=mesa-qr --registrar               # loja achada no banco; um QR ativo por mesa; pedido de mesa sem automático, cupom ou cobrança online
 node scripts/sessao-local-go.mjs --etapa=ia-claude --registrar             # canário de 7 dias (>= 10 conversas), teto por conta, p95 < 24 s, registro de prompts
 node scripts/sessao-local-go.mjs --etapa=smoke --registrar                 # smoke-producao
 node scripts/sessao-local-go.mjs --etapa=canario --registrar               # canario-sintetico: 2 ciclos naturais depois da volta (~30 min)
@@ -286,4 +291,5 @@ janela de 24 h, e o `release:verify` sozinho leva horas). Realista: 14/10.
 | o socket local do Postgres temporário pede senha | passo 5 do runbook do volume | parar: o `pg_hba.conf` do volume não é o do template |
 | pouco uso do Claude na janela | `ia-claude`: menos de 10 conversas de chat em 7 dias | usar o chat com o Claude na sua conta e repetir a leitura |
 | a sonda da conta por senha responde 404 | `conta-cliente-senha` | a filial da loja não tem a conta do cliente ligada; usar outra `--loja` |
+| nenhuma loja serve para a sonda | `nenhuma loja publicada com ... ligado` | ligar a capacidade numa filial publicada, ou informar `--loja` |
 | o eval roda num código de IA diferente | `ia-claude-eval` recusa antes de chamar o Claude | rodar no checkout da `main` publicada, com `PRODUCAO.sha` atualizado |
