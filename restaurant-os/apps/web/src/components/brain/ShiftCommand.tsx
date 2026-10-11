@@ -184,6 +184,12 @@ export type ShiftCommandProps = {
   /** Abre a conversa; a pergunta digitada na barra vai junto. */
   onAsk: (question?: string) => void;
   chatOpen: boolean;
+  /**
+   * A troca entre Sinapse e Turno (11/10/2026). Mora DENTRO do cabecalho e
+   * na altura dele: uma faixa propria acima do painel empurrava a decisao
+   * para baixo da dobra no tablet deitado (gate de navegador).
+   */
+  viewSwitch?: ReactNode;
   onOpenTable?: (tableId: string) => void;
   onOpenCash?: () => void;
   /**
@@ -484,6 +490,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
         da leitura.
       */}
       <header className="cmd-top">
+        {props.viewSwitch}
         <div className="cmd-top-id">
           <p>
             <strong>

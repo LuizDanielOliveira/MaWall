@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsOptional,
   IsString,
   IsUUID,
@@ -18,6 +19,16 @@ export class AssistantChatDto {
 
   @IsUUID('4')
   clientRequestId!: string;
+
+  /** "Pesquisar na web" ligado nesta pergunta. */
+  @IsOptional()
+  @IsBoolean()
+  webSearch?: boolean;
+
+  /** "Pensar mais a fundo" ligado nesta pergunta. */
+  @IsOptional()
+  @IsBoolean()
+  deepThinking?: boolean;
 }
 
 export class ShareAssistantChatDto {

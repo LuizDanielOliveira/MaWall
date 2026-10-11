@@ -245,6 +245,85 @@ describe('private AI conversations', () => {
     expect(h.tx.aiChatConversationShare.upsert).not.toHaveBeenCalled();
   });
 
+  it('reopens an answer with the same sources, citations and follow-ups it was shown with', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-2',
+      title: 'Private',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const at = new Date('2026-10-11T21:14:00.000Z');
+    h.prisma.aiChatMessage.findMany.mockResolvedValueOnce([
+      {
+        id: 'question-1',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-2',
+        role: 'USER',
+        content: 'Quanto custa o shitake?',
+        source: null,
+        metadata: null,
+        createdAt: at,
+      },
+      {
+        id: 'answer-1',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-2',
+        role: 'ASSISTANT',
+        content: 'O shitake sai a R$ 60/kg.',
+        source: 'llm',
+        metadata: {
+          sources: [
+            {
+              ref: 'web:1',
+              label: 'exemplo.com.br · Atacado',
+              url: 'https://exemplo.com.br/a',
+            },
+          ],
+          claims: [],
+          followUps: ['Quanto eu ganharia por mes?'],
+          feedbackDecisionId: 'decision-9',
+        },
+        createdAt: at,
+      },
+    ]);
+
+    const messages = await h.service.messages({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-2',
+      conversationId: 'conversation-1',
+    });
+
+    expect(messages[0]).toEqual({
+      id: 'question-1',
+      role: 'user',
+      content: 'Quanto custa o shitake?',
+      createdAt: at.toISOString(),
+    });
+    expect(messages[1]).toEqual({
+      id: 'answer-1',
+      role: 'assistant',
+      content: 'O shitake sai a R$ 60/kg.',
+      createdAt: at.toISOString(),
+      source: 'llm',
+      sources: [
+        {
+          ref: 'web:1',
+          label: 'exemplo.com.br · Atacado',
+          url: 'https://exemplo.com.br/a',
+        },
+      ],
+      claims: [],
+      followUps: ['Quanto eu ganharia por mes?'],
+      feedbackDecisionId: 'decision-9',
+    });
+  });
+
   it('rechecks the footprint after reading messages so a future answer cannot race into the response', async () => {
     const h = harness();
     const base = {

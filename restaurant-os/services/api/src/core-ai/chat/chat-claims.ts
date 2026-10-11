@@ -51,7 +51,12 @@ export type StructuredChatClaim = Readonly<{
 type StructuredChatAnswer = Readonly<{
   claims: readonly StructuredChatClaim[];
   uncertaintyReasons: readonly ChatUncertaintyReasonCode[];
+  followUps: readonly string[];
 }>;
+
+/** Ate 3 proximas perguntas curtas; viram botoes "Continuar" na tela. */
+export const CHAT_FOLLOW_UP_LIMIT = 3;
+const FOLLOW_UP_CHARS = 120;
 
 // As descricoes dizem ao modelo as MESMAS regras que `displayMatchesFigure`
 // e `validateClaim` aplicam. Sem elas o modelo inventava `unit: "unidades"`
@@ -156,8 +161,14 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
         type: 'array',
         items: { type: 'string', enum: [...CHAT_UNCERTAINTY_REASON_CODES] },
       },
+      followUps: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'Ate 3 proximas perguntas curtas (ate 12 palavras) que a pessoa provavelmente quer fazer agora, escritas como ela falaria, em primeira pessoa. Vazio numa saudacao.',
+      },
     },
-    required: ['claims', 'uncertaintyReasons'],
+    required: ['claims', 'uncertaintyReasons', 'followUps'],
     additionalProperties: false,
   },
 };
@@ -167,6 +178,7 @@ export type ValidatedChatClaims = Readonly<{
   claims: readonly StructuredChatClaim[];
   refused: number;
   uncertainty: string;
+  followUps: readonly string[];
 }>;
 
 const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
@@ -179,7 +191,7 @@ const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
 };
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -227,6 +239,9 @@ export function validateStructuredChatAnswer(
     claims: supported,
     refused,
     uncertainty,
+    // Pergunta sugerida nao e fato, mas tambem nao carrega ref nem promessa:
+    // a que cita uma ref crua fica de fora.
+    followUps: parsed.followUps,
   };
 }
 
@@ -549,9 +564,14 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
   } catch {
     return null;
   }
+  if (!isRecord(value)) return null;
+  // Respostas gravadas antes de existir `followUps` (e o teste ao vivo antigo)
+  // trazem so as duas chaves: valem, sem perguntas sugeridas.
+  const keys = Object.hasOwn(value, 'followUps')
+    ? ['claims', 'uncertaintyReasons', 'followUps']
+    : ['claims', 'uncertaintyReasons'];
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ['claims', 'uncertaintyReasons']) ||
+    !hasExactKeys(value, keys) ||
     !Array.isArray(value.claims) ||
     value.claims.length > 12 ||
     !Array.isArray(value.uncertaintyReasons) ||
@@ -582,7 +602,28 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
   return {
     claims,
     uncertaintyReasons: uncertaintyReasons as ChatUncertaintyReasonCode[],
+    followUps: parseFollowUps(value.followUps),
   };
+}
+
+function parseFollowUps(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const followUps: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const text = item.replace(/\s+/g, ' ').trim();
+    if (
+      !text ||
+      text.length > FOLLOW_UP_CHARS ||
+      INLINE_REF_PATTERN.test(text) ||
+      followUps.includes(text)
+    ) {
+      continue;
+    }
+    followUps.push(text);
+    if (followUps.length >= CHAT_FOLLOW_UP_LIMIT) break;
+  }
+  return followUps;
 }
 
 function parseClaim(value: unknown): StructuredChatClaim | null {
@@ -676,6 +717,7 @@ function invalidStructuredAnswer(): ValidatedChatClaims {
     claims: [],
     refused: 1,
     uncertainty: UNCERTAINTY_TEXT.PROVIDER_LIMITATION,
+    followUps: [],
   };
 }
 

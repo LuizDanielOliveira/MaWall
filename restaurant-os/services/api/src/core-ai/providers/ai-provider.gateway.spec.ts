@@ -3,11 +3,18 @@ import {
   type AiProviderErrorCode,
 } from './ai-provider.errors';
 import { AiProviderGateway } from './ai-provider.gateway';
-import type {
-  AiProviderId,
-  AiProviderInvocation,
-  AiProviderRequest,
-  AiProviderResponse,
+import {
+  estimateProviderAiCostCents,
+  maximumWebResearchCostCents,
+  webSearchCostCents,
+} from '../common/ai-cost';
+import { redactAiText } from '../common/ai-privacy';
+import {
+  AI_WEB_RESEARCH_MAX_CALLS,
+  type AiProviderId,
+  type AiProviderInvocation,
+  type AiProviderRequest,
+  type AiProviderResponse,
 } from './ai-provider.port';
 
 const request: AiProviderRequest = {
@@ -395,5 +402,139 @@ describe('AiProviderGateway contract and fault handling', () => {
     expect(h.telemetry.success).toHaveBeenCalledWith(
       expect.objectContaining({ quotaReconciled: false }),
     );
+  });
+});
+
+describe('AiProviderGateway: pesquisa na web da Sinapse', () => {
+  const webRequest = {
+    workload: 'chat' as const,
+    promptVersion: 'web-research-v1',
+    modelClass: 'default' as const,
+    instructions: 'Pesquise e cite.',
+    query: 'preço shitake atacado joao@exemplo.com',
+    maxSearches: 3,
+    maxOutputTokens: 3_000,
+  };
+  const webUsage = {
+    inputTokens: 1_000,
+    cachedInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    outputTokens: 100,
+    webSearchRequests: 2,
+  };
+
+  function webHarness(
+    options: { webResearch?: boolean; tenantFlag?: boolean } = {},
+  ) {
+    const base = harness(
+      'anthropic',
+      () => Promise.resolve(success('anthropic')),
+      {
+        tenantFlag: options.tenantFlag,
+      },
+    );
+    const research = jest.fn((input: { query: string }) => {
+      base.events.push(`research:${input.query}`);
+      return Promise.resolve({
+        provider: 'anthropic' as const,
+        model: 'claude-opus-5-5',
+        responseId: 'msg-web',
+        requestId: null,
+        text: 'ok',
+        citations: [],
+        results: [],
+        searches: ['q'],
+        searchErrors: [],
+        usage: webUsage,
+      });
+    });
+    Object.assign(base.provider.capabilities, {
+      webResearch: options.webResearch !== false,
+    });
+    if (options.webResearch !== false) {
+      Object.assign(base.provider, { research });
+    }
+    return { ...base, research };
+  }
+
+  it('cobra as buscas junto com os tokens e reserva o pior caso das buscas', async () => {
+    const { gateway, quota, telemetry } = webHarness();
+    await gateway.research(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      webRequest,
+    );
+
+    const reserved = (quota.reserveCall.mock.calls[0] as unknown[])[0] as {
+      maximumCostCents: number;
+    };
+    expect(reserved.maximumCostCents).toBeGreaterThan(webSearchCostCents(3));
+    // A reserva cobre todas as chamadas que uma pesquisa pode fazer (a
+    // primeira e a retomada): o gasto real nunca passa do reservado.
+    const perCall = maximumWebResearchCostCents({
+      provider: 'anthropic',
+      model: 'anthropic-model',
+      requestPayload: {
+        ...webRequest,
+        instructions: redactAiText(webRequest.instructions),
+        query: redactAiText(webRequest.query),
+      },
+      maximumOutputTokens: webRequest.maxOutputTokens,
+      maxSearches: webRequest.maxSearches,
+    });
+    expect(reserved.maximumCostCents).toBe(perCall * AI_WEB_RESEARCH_MAX_CALLS);
+    expect(quota.finalizeCall).toHaveBeenCalledWith(
+      expect.anything(),
+      estimateProviderAiCostCents({
+        provider: 'anthropic',
+        model: 'claude-opus-5-5',
+        ...webUsage,
+      }) + webSearchCostCents(2),
+    );
+    expect(telemetry.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('tira dado pessoal da consulta antes de ela sair para o provedor', async () => {
+    const { gateway, research } = webHarness();
+    await gateway.research(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      webRequest,
+    );
+    const sent = (research.mock.calls[0] as unknown[])[0] as { query: string };
+    expect(sent.query).not.toContain('joao@exemplo.com');
+  });
+
+  it('o interruptor da conta vale antes de reservar ou pesquisar', async () => {
+    const { gateway, quota, research } = webHarness({ tenantFlag: false });
+    await expect(
+      gateway.research(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        webRequest,
+      ),
+    ).rejects.toMatchObject({ code: 'disabled' });
+    expect(quota.reserveCall).not.toHaveBeenCalled();
+    expect(research).not.toHaveBeenCalled();
+  });
+
+  it('provedor sem pesquisa na web falha fechado e nao e oferecido', async () => {
+    const { gateway, quota } = webHarness({ webResearch: false });
+    expect(gateway.webResearchAvailable).toBe(false);
+    await expect(
+      gateway.research(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        webRequest,
+      ),
+    ).rejects.toMatchObject({ code: 'misconfigured' });
+    expect(quota.reserveCall).not.toHaveBeenCalled();
+  });
+
+  it('teto de buscas fora do intervalo nao chega ao provedor', async () => {
+    const { gateway, research } = webHarness();
+    await expect(
+      gateway.research(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        { ...webRequest, maxSearches: 9 },
+      ),
+    ).rejects.toMatchObject({ code: 'misconfigured' });
+    expect(research).not.toHaveBeenCalled();
   });
 });

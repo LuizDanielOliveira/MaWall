@@ -546,3 +546,47 @@ describe('structured chat claim validator', () => {
     );
   });
 });
+
+describe('perguntas sugeridas (followUps)', () => {
+  const answer = (followUps?: unknown) =>
+    JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'Posso analisar o cardápio e o estoque.',
+          refs: [],
+          figures: [],
+          entities: [],
+          proposedFigures: [],
+        },
+      ],
+      uncertaintyReasons: [],
+      ...(followUps === undefined ? {} : { followUps }),
+    });
+
+  it('o schema pede as perguntas e o validador devolve ate 3, limpas', () => {
+    expect(CHAT_STRUCTURED_OUTPUT.schema.required).toContain('followUps');
+    const validated = validateStructuredChatAnswer(
+      answer([
+        'E se o preço for R$ 49,90?',
+        '  Quais   pratos vendem menos? ',
+        'Mostre sales:branch-1',
+        'E se o preço for R$ 49,90?',
+        'Como fecho o caixa?',
+        'Uma quarta pergunta valida',
+      ]),
+      new Map(),
+    );
+    expect(validated.followUps).toEqual([
+      'E se o preço for R$ 49,90?',
+      'Quais pratos vendem menos?',
+      'Como fecho o caixa?',
+    ]);
+  });
+
+  it('resposta antiga, sem a chave, continua valida e sem sugestoes', () => {
+    const validated = validateStructuredChatAnswer(answer(), new Map());
+    expect(validated.claims).toHaveLength(1);
+    expect(validated.followUps).toEqual([]);
+  });
+});

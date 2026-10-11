@@ -1,4 +1,7 @@
-import { AssistantChatService } from './assistant-chat.service';
+import {
+  AssistantChatService,
+  WEB_RESEARCH_BUDGET_MS,
+} from './assistant-chat.service';
 import type {
   AiProviderContext,
   AiProviderRequest,
@@ -68,6 +71,9 @@ function makeService(options: {
   prisma?: Record<string, unknown>;
   reports?: { overview: jest.Mock };
   chatActions?: Record<string, unknown>;
+  research?: jest.Mock;
+  config?: Record<string, unknown>;
+  assertEnabled?: jest.Mock;
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -107,7 +113,14 @@ function makeService(options: {
     peekPending: jest.fn().mockResolvedValue(options.pendingActions ?? []),
     pending: jest.fn(),
   };
-  const provider = { enabled: options.providerEnabled, run: providerRun };
+  const provider = {
+    enabled: options.providerEnabled,
+    run: providerRun,
+    webResearchAvailable: Boolean(options.research),
+    research: options.research ?? jest.fn(),
+    assertEnabled:
+      options.assertEnabled ?? jest.fn().mockResolvedValue(undefined),
+  };
   const conversations = {
     resolveOwnedConversation: jest
       .fn()
@@ -128,6 +141,7 @@ function makeService(options: {
     ),
     abortRequest: jest.fn().mockResolvedValue({ count: 1 }),
     isCancellationRequested: jest.fn().mockResolvedValue(false),
+    recordProgress: jest.fn().mockResolvedValue({ count: 1 }),
   };
   const governor = {
     run: jest.fn(
@@ -158,8 +172,12 @@ function makeService(options: {
     { search: jest.fn().mockResolvedValue([]) } as never,
     (options.reports ?? {}) as never,
     (options.chatActions ?? { enabled: () => false }) as never,
+    undefined,
+    {
+      get: (key: string) => options.config?.[key],
+    } as never,
   );
-  return { service, providerRun, evidence, actions, conversations };
+  return { service, providerRun, evidence, actions, conversations, provider };
 }
 
 function askInput(question: string) {
@@ -696,5 +714,393 @@ describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
     );
     expect(offered).toContain('get_finance');
     expect(offered?.some((name) => name.startsWith('prepare_'))).toBe(false);
+  });
+});
+
+describe('AssistantChatService: inteligencia externa com fonte', () => {
+  const claude = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const searchCall = claude([
+    {
+      type: 'tool_call',
+      callId: 'toolu_web',
+      name: 'search_web',
+      arguments: { query: 'preço shitake atacado kg' },
+    },
+  ]);
+  const answer = (claims: object[], followUps: string[] = []) => {
+    const text = JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons: [],
+      followUps,
+    });
+    return claude(
+      [{ type: 'message', role: 'assistant', content: text }],
+      text,
+    );
+  };
+  const research = () =>
+    jest.fn().mockResolvedValue({
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-web',
+      requestId: 'req-web',
+      text: 'No atacado, o shitake sai entre R$ 55 e R$ 65 o quilo.',
+      citations: [
+        {
+          url: 'https://exemplo.com.br/hortifruti',
+          title: 'Cotação hortifruti',
+          citedText: 'Shitake fresco: R$ 55 a R$ 65 o kg nesta semana.',
+        },
+      ],
+      results: [
+        {
+          url: 'https://exemplo.com.br/hortifruti',
+          title: 'Cotação hortifruti',
+          pageAge: '2 dias',
+        },
+      ],
+      searches: ['preço shitake atacado kg'],
+      searchErrors: [],
+      usage: {
+        inputTokens: 10,
+        cachedInputTokens: 0,
+        cacheWriteInputTokens: 0,
+        outputTokens: 5,
+        webSearchRequests: 1,
+      },
+    });
+  const priceClaim = {
+    text: 'O shitake sai entre R$ 55 e R$ 65 o quilo no atacado.',
+    refs: ['source:1'],
+    figures: [
+      {
+        ref: 'source:1',
+        path: '/trechos/0',
+        value: 5_500,
+        display: 'R$ 55',
+        kind: 'currency_minor',
+        unit: 'BRL',
+      },
+      {
+        ref: 'source:1',
+        path: '/trechos/0',
+        value: 6_500,
+        display: 'R$ 65',
+        kind: 'currency_minor',
+        unit: 'BRL',
+      },
+    ],
+    entities: [],
+  };
+
+  it('com a pesquisa ligada, o numero da web passa pela fonte e a resposta traz o link', async () => {
+    const webResearch = research();
+    const h = makeService({
+      providerEnabled: true,
+      research: webResearch,
+      responses: [searchCall, answer([priceClaim], ['E se eu comprar 5 kg?'])],
+    });
+
+    const reply = (await h.service.ask({
+      ...askInput('Quanto custa o shitake no atacado?'),
+      webSearch: true,
+    })) as {
+      claims: unknown[];
+      sources: Array<{ ref: string; url?: string }>;
+      followUps?: string[];
+      toolsUsed: string[];
+    };
+
+    const firstTools = h.providerRun.mock.calls[0][1].tools ?? [];
+    expect(firstTools.map((tool) => tool.name)).toContain('search_web');
+    expect(webResearch).toHaveBeenCalledWith(
+      { tenantId: 'tenant-1', branchId: 'branch-1', subjectId: 'user-1' },
+      expect.objectContaining({
+        query: 'preço shitake atacado kg',
+        // Cada chamada faz UMA busca; o teto da pergunta conta as chamadas.
+        maxSearches: 1,
+        location: { country: 'BR', timezone: 'America/Sao_Paulo' },
+      }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
+    );
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.sources).toEqual([
+      {
+        ref: 'web:1',
+        label: 'exemplo.com.br · Cotação hortifruti',
+        url: 'https://exemplo.com.br/hortifruti',
+      },
+    ]);
+    expect(reply.followUps).toEqual(['E se eu comprar 5 kg?']);
+    // A tela viu o passo real da pesquisa, com o site de onde veio.
+    const progress = h.conversations.recordProgress.mock.calls.map(
+      (call: unknown[]) =>
+        (call[0] as { progress: { steps: Array<Record<string, unknown>> } })
+          .progress.steps,
+    );
+    expect(progress.at(-1)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'tool:search_web',
+          state: 'done',
+          detail: 'exemplo.com.br',
+        }),
+      ]),
+    );
+  });
+
+  it('numero da web que nao esta no trecho da fonte e recusado', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      research: research(),
+      responses: [
+        searchCall,
+        answer([
+          {
+            ...priceClaim,
+            text: 'O shitake sai a R$ 50 o quilo no atacado.',
+            figures: [
+              {
+                ref: 'source:1',
+                path: '/trechos/0',
+                value: 5_000,
+                display: 'R$ 50',
+                kind: 'currency_minor',
+                unit: 'BRL',
+              },
+            ],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask({
+      ...askInput('Quanto custa o shitake no atacado?'),
+      webSearch: true,
+    })) as { claims: unknown[]; answer: string };
+
+    expect(reply.claims).toHaveLength(0);
+    expect(reply.answer).not.toContain('R$ 50');
+  });
+
+  it('sem a pessoa ligar a pesquisa, a ferramenta nem e oferecida', async () => {
+    const webResearch = research();
+    const h = makeService({
+      providerEnabled: true,
+      research: webResearch,
+      responses: [answer([])],
+    });
+
+    await h.service.ask(askInput('Quanto custa o shitake no atacado?'));
+
+    const tools = h.providerRun.mock.calls[0][1].tools ?? [];
+    expect(tools.map((tool) => tool.name)).not.toContain('search_web');
+    expect(webResearch).not.toHaveBeenCalled();
+  });
+
+  it('AI_WEB_SEARCH=off tira a ferramenta mesmo com o botao ligado', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      research: research(),
+      config: { AI_WEB_SEARCH: 'off' },
+      responses: [answer([])],
+    });
+
+    await h.service.ask({
+      ...askInput('Quanto custa o shitake no atacado?'),
+      webSearch: true,
+    });
+
+    const tools = h.providerRun.mock.calls[0][1].tools ?? [];
+    expect(tools.map((tool) => tool.name)).not.toContain('search_web');
+  });
+
+  it('o teto de buscas vale para a pergunta inteira, ate com chamadas paralelas', async () => {
+    const webResearch = research();
+    const parallel = claude(
+      ['shitake', 'shimeji', 'salmão'].map((item, index) => ({
+        type: 'tool_call' as const,
+        callId: `toolu_web_${index}`,
+        name: 'search_web',
+        arguments: { query: `preço ${item} atacado kg` },
+      })),
+    );
+    const h = makeService({
+      providerEnabled: true,
+      research: webResearch,
+      config: { AI_WEB_SEARCH_MAX_SEARCHES: 2 },
+      responses: [parallel, answer([])],
+    });
+
+    const reply = (await h.service.ask({
+      ...askInput('Compare o atacado de shitake, shimeji e salmão'),
+      webSearch: true,
+    })) as { source: string };
+
+    expect(reply.source).toBe('llm');
+    expect(webResearch).toHaveBeenCalledTimes(2);
+    const results = JSON.stringify(
+      h.providerRun.mock.calls[1][1].input.filter(
+        (item) => item.type === 'tool_result',
+      ),
+    );
+    expect(results).toContain('limite de pesquisas na web desta pergunta');
+  });
+
+  it('a pesquisa que passa do prazo dela vira aviso e para de gastar; a resposta segue', async () => {
+    jest.useFakeTimers();
+    try {
+      let researchSignal: AbortSignal | undefined;
+      const webResearch = jest.fn(
+        (
+          _context: unknown,
+          _request: unknown,
+          options: { signal: AbortSignal },
+        ) =>
+          new Promise((_resolve, reject) => {
+            researchSignal = options.signal;
+            options.signal.addEventListener(
+              'abort',
+              () => reject(new Error('aborted')),
+              { once: true },
+            );
+          }),
+      );
+      const h = makeService({
+        providerEnabled: true,
+        research: webResearch,
+        responses: [
+          searchCall,
+          answer([
+            {
+              text: 'A pesquisa não respondeu a tempo; sigo com o que tenho.',
+              refs: [],
+              figures: [],
+              entities: [],
+            },
+          ]),
+        ],
+      });
+
+      const running = h.service.ask({
+        ...askInput('Quanto custa o shitake no atacado?'),
+        webSearch: true,
+      }) as Promise<{ source: string }>;
+      await jest.advanceTimersByTimeAsync(WEB_RESEARCH_BUDGET_MS);
+      const reply = await running;
+
+      // Nao caiu no modo deterministico: o modelo recebeu o aviso e respondeu.
+      expect(reply.source).toBe('llm');
+      expect(researchSignal?.aborted).toBe(true);
+      const toolResult = h.providerRun.mock.calls[1][1].input.find(
+        (item) => item.type === 'tool_result',
+      );
+      expect(JSON.stringify(toolResult)).toContain('não respondeu a tempo');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a pesquisa que falha vira aviso para o modelo e a resposta continua', async () => {
+    const { AiProviderError } = jest.requireActual<
+      typeof import('../providers/ai-provider.errors')
+    >('../providers/ai-provider.errors');
+    const webResearch = jest
+      .fn()
+      .mockRejectedValue(
+        new AiProviderError('rate_limited', 'anthropic', true),
+      );
+    const h = makeService({
+      providerEnabled: true,
+      research: webResearch,
+      responses: [
+        searchCall,
+        answer([
+          {
+            text: 'Não consegui pesquisar agora; tento de novo em instantes.',
+            refs: [],
+            figures: [],
+            entities: [],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask({
+      ...askInput('Quanto custa o shitake no atacado?'),
+      webSearch: true,
+    })) as { source: string };
+
+    expect(reply.source).toBe('llm');
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    expect(JSON.stringify(toolResult)).toContain('rate_limited');
+    const steps = h.conversations.recordProgress.mock.calls.at(-1) as unknown[];
+    expect(
+      (steps[0] as { progress: { steps: Array<Record<string, unknown>> } })
+        .progress.steps,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'tool:search_web', state: 'failed' }),
+      ]),
+    );
+  });
+});
+
+describe('AssistantChatService: o que a conversa oferece a conta', () => {
+  const who = {
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    subjectId: 'user-1',
+  };
+
+  it('com o modelo ligado para a conta, oferece web e pensar mais a fundo', async () => {
+    const h = makeService({ providerEnabled: true, research: jest.fn() });
+    await expect(h.service.capabilities(who)).resolves.toEqual({
+      webSearch: true,
+      deepThinking: true,
+    });
+    expect(h.provider.assertEnabled).toHaveBeenCalledWith(who);
+  });
+
+  it('conta com a IA de rede desligada nao ve nenhum dos dois botoes', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      research: jest.fn(),
+      assertEnabled: jest.fn().mockRejectedValue(new Error('disabled')),
+    });
+    await expect(h.service.capabilities(who)).resolves.toEqual({
+      webSearch: false,
+      deepThinking: false,
+    });
+  });
+
+  it('AI_WEB_SEARCH=off tira so a web', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      research: jest.fn(),
+      config: { AI_WEB_SEARCH: 'off' },
+    });
+    await expect(h.service.capabilities(who)).resolves.toEqual({
+      webSearch: false,
+      deepThinking: true,
+    });
   });
 });

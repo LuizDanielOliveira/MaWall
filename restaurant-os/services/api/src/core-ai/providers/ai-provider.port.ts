@@ -97,6 +97,8 @@ export interface AiProviderUsage {
   /** Parte da entrada gravada no cache nesta chamada (cobrada com premio). */
   cacheWriteInputTokens: number;
   outputTokens: number;
+  /** Buscas na web cobradas a parte (pesquisa externa da Sinapse). */
+  webSearchRequests?: number;
 }
 
 export interface AiProviderResponse {
@@ -119,6 +121,64 @@ export interface AiProviderCapabilities {
   toolUse: boolean;
   structuredOutput: boolean;
   cancellation: boolean;
+  /** Pesquisa na web com fontes citadas, feita do lado do provedor. */
+  webResearch?: boolean;
+}
+
+/**
+ * Uma pergunta para a internet, feita numa chamada separada do laco do chat:
+ * o provedor busca, le e responde em texto com CITACOES. O laco do chat so
+ * recebe o texto e os trechos citados, nunca o conteudo bruto das paginas.
+ */
+export interface AiWebResearchRequest {
+  workload: AiWorkload;
+  promptVersion: string;
+  modelClass: AiModelClass;
+  instructions: string;
+  query: string;
+  maxSearches: number;
+  maxOutputTokens: number;
+  reasoningEffort?: AiReasoningEffort;
+  /** Regiao aproximada para resultados locais. Nunca endereco nem cidade da pessoa. */
+  location?: Readonly<{ country?: string; timezone?: string }> | null;
+}
+
+/**
+ * Uma pesquisa faz no maximo esta quantidade de chamadas ao provedor: a
+ * primeira e uma retomada de turno pausado. A reserva de custo do gateway
+ * cobre exatamente isso, entao o gasto real nunca passa do reservado.
+ */
+export const AI_WEB_RESEARCH_MAX_CALLS = 2;
+
+export interface AiWebResearchInvocation extends AiWebResearchRequest {
+  safetyIdentifier: string;
+  signal?: AbortSignal;
+}
+
+export interface AiWebCitation {
+  url: string;
+  title: string | null;
+  /** Trecho literal da pagina que sustenta a frase citada. */
+  citedText: string;
+}
+
+export interface AiWebSearchResultSummary {
+  url: string;
+  title: string;
+  pageAge: string | null;
+}
+
+export interface AiWebResearchResponse {
+  provider: AiProviderId;
+  model: string;
+  responseId: string;
+  requestId: string | null;
+  text: string;
+  citations: readonly AiWebCitation[];
+  results: readonly AiWebSearchResultSummary[];
+  searches: readonly string[];
+  searchErrors: readonly string[];
+  usage: AiProviderUsage;
 }
 
 export interface AiProviderDescriptor {
@@ -139,4 +199,6 @@ export interface AiProviderPort {
    */
   billableAttempts?(modelClass: AiModelClass): number;
   createResponse(input: AiProviderInvocation): Promise<AiProviderResponse>;
+  /** So existe quando `capabilities.webResearch` e verdadeiro. */
+  research?(input: AiWebResearchInvocation): Promise<AiWebResearchResponse>;
 }
