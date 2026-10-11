@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const execute = promisify(execFile);
 const project = "e479532f-934b-48c4-a03b-e4fb52b685e2";
+// O caminho do CLI da maquina do dono continua o padrao; `RAILWAY_CLI_JS`
+// troca para outra instalacao (etapa `canario` do roteiro, 11/10/2026).
 const railway =
+  process.env.RAILWAY_CLI_JS ??
   "C:/Users/Luiz/AppData/Roaming/npm/node_modules/@railway/cli/bin/railway.js";
 const report = {
   schemaVersion: 1,

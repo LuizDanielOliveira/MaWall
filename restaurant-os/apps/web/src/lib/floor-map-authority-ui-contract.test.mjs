@@ -2,39 +2,38 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+/*
+ * O que sobrou do contrato da autoridade do mapa ativo (auditoria de testes,
+ * item 12, fase 2, continuacao): a costura DENTRO do editor (FloorMapCanvas,
+ * 5,6 mil linhas), do salao (SalonView + plano espacial, 3,9 mil linhas), do
+ * AppShell e do OperationalDashboard. Montar qualquer um deles para afirmar
+ * "nao abre consulta propria", "escreve so depois de ensureActiveMap" ou
+ * "agrega as fontes" pede a cena inteira (canvas, 3D, sockets) — fora de
+ * proporcao para o que se afirma; as funcoes puras que eles chamam ja sao
+ * executadas em `floor-map-authority.test`.
+ *
+ * O resto virou execucao: `floor-map-authority-ui.behavior` monta o
+ * `FloorSection` real (uma consulta, sem retry, 60 s so com a aba visivel,
+ * janela de 2 min; so o 404 confirmado oferece criar, e so a quem edita;
+ * criado, o cache ja diz que existe; salao e editor recebem a mesma
+ * autoridade e o mesmo refetch) e o `RemoteDataGroup` real (paralelo e
+ * aninhado).
+ */
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-const [floorSection, canvas, salon, shell, dashboard, remoteGroup] =
-  await Promise.all([
-    read("../features/floor/FloorSection.tsx"),
-    read("../components/floor-map/FloorMapCanvas.tsx"),
-    // O plano espacial saiu do componente em 03/09/2026 (`salon-spatial-plan.ts`);
-    // o contrato le os dois, porque a propriedade e a mesma.
-    Promise.all([
-      read("../components/floor-map/SalonView.tsx"),
-      read("../components/floor-map/salon-spatial-plan.ts"),
-    ]).then((parts) => parts.join("\n")),
-    read("../components/layout/AppShell.tsx"),
-    read("../pages/OperationalDashboard.tsx"),
-    read("../components/remote-data/RemoteDataGroup.tsx"),
-  ]);
+const [canvas, salon, shell, dashboard] = await Promise.all([
+  read("../components/floor-map/FloorMapCanvas.tsx"),
+  // O plano espacial saiu do componente em 03/09/2026 (`salon-spatial-plan.ts`);
+  // o contrato le os dois, porque a propriedade e a mesma.
+  Promise.all([
+    read("../components/floor-map/SalonView.tsx"),
+    read("../components/floor-map/salon-spatial-plan.ts"),
+  ]).then((parts) => parts.join("\n")),
+  read("../components/layout/AppShell.tsx"),
+  read("../pages/OperationalDashboard.tsx"),
+]);
 
-test("one active-map query owns HTTP classification for Floor, Canvas and Salon", () => {
-  assert.match(floorSection, /queryKey: \["floor-map", "active"\]/);
-  assert.match(
-    floorSection,
-    /parseActiveFloorMap\(await api\.activeFloorMap\(token as string\)\)/,
-  );
-  assert.match(floorSection, /retry: false/);
-  assert.match(floorSection, /deriveFloorMapAuthorityState\(\{/);
-  assert.match(floorSection, /staleAfterMs: 2 \* 60_000/);
-  // Caso do print de 14/08/2026: sem cadencia garantida MENOR que a janela de
-  // 2min, dataUpdatedAt envelhecia alem dela e "stale-refetch" (comandos
-  // bloqueados) ficava permanente no salao. W/2 com pausa em aba oculta.
-  assert.match(
-    floorSection,
-    /queryKey: \["floor-map", "active"\][\s\S]*?refetchInterval: 60_000,\s*refetchIntervalInBackground: false/,
-  );
+test("Canvas and Salon consume the section's active-map authority instead of owning one", () => {
   assert.doesNotMatch(canvas, /queryKey: \["floor-map", "active"\]/);
   assert.doesNotMatch(salon, /queryKey: \["floor-map", "active"\]/);
   for (const child of [canvas, salon]) {
@@ -44,15 +43,7 @@ test("one active-map query owns HTTP classification for Floor, Canvas and Salon"
   }
 });
 
-test("floor-map creation and dependent writes stay behind known authority", () => {
-  assert.match(
-    floorSection,
-    /if \(!token \|\| !canEditMap \|\| !canCreateFloorMap\(activeMapAuthority\)\) return;/,
-  );
-  assert.match(
-    floorSection,
-    /seedDefaultFloorMap\(token\)[\s\S]*queryClient\.setQueryData\(\["floor-map", "active"\], seededMap\)/,
-  );
+test("editor writes stay behind known authority", () => {
   assert.match(canvas, /return resolveWritableFloorMap\(\{/);
   assert.match(canvas, /state: activeMapAuthority/);
   assert.match(canvas, /if \(!canEdit\) \{[\s\S]*floor_map_edit_forbidden/);
@@ -122,11 +113,7 @@ test("Salon never invents a normal map and gives auxiliary failures separate bou
   }
 });
 
-test("RemoteDataGroup and AppShell preserve independent sources", () => {
-  assert.match(remoteGroup, /layout\?: "nested" \| "parallel"/);
-  assert.match(remoteGroup, /sources\.map\(\(source\) =>/);
-  assert.match(remoteGroup, /key=\{source\.surface\}/);
-  assert.match(remoteGroup, /for \(let index = sources\.length - 1/);
+test("AppShell and the dashboard preserve independent sources", () => {
   assert.match(shell, /aggregateRemoteDataSources\(\s*dataSources/);
   assert.match(dashboard, /dataSources=\{activeRemoteSources\}/);
   assert.match(

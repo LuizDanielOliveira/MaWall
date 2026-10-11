@@ -103,6 +103,15 @@ type VisibleOrder = {
   items?: VisibleOrderItem[];
 };
 
+/**
+ * Recusa que a PROPRIA tela formula, ja na lingua do garcom ("a conta ainda tem
+ * valor em aberto", "envie ou cancele o rascunho"). `mutationError` mostra a
+ * frase dela como mostra a de um `ApiError`; um `Error` qualquer (rede, bug)
+ * continua caindo na frase generica da acao. Ate aqui as recusas locais eram
+ * `Error` e sumiam atras de "Nao foi possivel finalizar a mesa".
+ */
+class WaiterRefusal extends Error {}
+
 export function WaiterTableDetail() {
   const { t } = useTranslation();
   const { tableId } = useParams();
@@ -246,13 +255,17 @@ export function WaiterTableDetail() {
   const mutationError = (fallback: string) => (err: unknown) => {
     haptic("error");
     setNotice(null);
-    setError(err instanceof ApiError ? err.message : fallback);
+    setError(
+      err instanceof ApiError || err instanceof WaiterRefusal
+        ? err.message
+        : fallback,
+    );
   };
 
   const openSession = useMutation({
     mutationFn: () => {
       if (demoMode) {
-        throw new Error(t("waiter.demo.readOnly"));
+        throw new WaiterRefusal(t("waiter.demo.readOnly"));
       }
       return api.openTableSession(token ?? "", {
         tableId: tableId as string,
@@ -431,8 +444,9 @@ export function WaiterTableDetail() {
    */
   const finishTable = useMutation({
     mutationFn: async () => {
-      if (!session) throw new Error(t("waiter.detail.errors.noSession"));
-      if (draftOrder) throw new Error(t("waiter.detail.hintDraft"));
+      if (!session)
+        throw new WaiterRefusal(t("waiter.detail.errors.noSession"));
+      if (draftOrder) throw new WaiterRefusal(t("waiter.detail.hintDraft"));
       if (demoMode) return;
 
       const currentSession = await api.tableSession(token ?? "", session.id);
@@ -443,7 +457,7 @@ export function WaiterTableDetail() {
         : null;
 
       if (currentBill && billRemainingCents(currentBill) > 0) {
-        throw new Error(t("waiter.detail.errors.openAmount"));
+        throw new WaiterRefusal(t("waiter.detail.errors.openAmount"));
       }
 
       if (
@@ -508,13 +522,14 @@ export function WaiterTableDetail() {
    */
   const deliverReady = useMutation({
     mutationFn: async () => {
-      if (!session) throw new Error(t("waiter.detail.errors.noSession"));
+      if (!session)
+        throw new WaiterRefusal(t("waiter.detail.errors.noSession"));
       if (demoMode) return { delivered: 0, total: 0, failed: 0 };
       const tickets = activeOrders
         .flatMap((order) => order.kitchenTickets ?? [])
         .filter((ticket) => ticket.status === "READY");
       if (tickets.length === 0) {
-        throw new Error(t("waiter.detail.errors.noReadyTicket"));
+        throw new WaiterRefusal(t("waiter.detail.errors.noReadyTicket"));
       }
       let delivered = 0;
       let firstError: unknown = null;

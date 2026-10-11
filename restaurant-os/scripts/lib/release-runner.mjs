@@ -35,6 +35,10 @@ import {
   normalizeRailwayRepositoryManifest,
 } from "./railway-inventory.mjs";
 import { schemaIdentity } from "./schema-identity.mjs";
+import {
+  describeScopeContext,
+  loadScopeContextFromTree,
+} from "./release-scope.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 
@@ -545,6 +549,19 @@ export async function verifyVersionedCandidateManifest({
       git,
     })),
   );
+  // Escopo de release (11/10/2026): com `docs/releases/release-scope-w1.json`
+  // na arvore do candidato, os bloqueios de programa saem da avaliacao dos
+  // gates sobre o escopo e das provas versionadas; sem ele, regra antiga.
+  // Escopo presente e invalido reprova a fase — nunca relaxa em silencio.
+  const scopeContext = await loadScopeContextFromTree({
+    git,
+    candidateSha,
+    manifest: candidateManifest,
+    inventory: railwayInventory,
+  });
+  if (scopeContext && scopeContext.problems.length > 0) {
+    inventoryProblems.push(...describeScopeContext(scopeContext));
+  }
   inventoryProblems.push(
     ...candidateInventoryBindingProblems({
       manifest: candidateManifest,
@@ -552,6 +569,7 @@ export async function verifyVersionedCandidateManifest({
       inventoryText: railwayInventoryBytes,
       sandboxProfile,
       candidateSha,
+      scopeContext,
     }),
   );
   // A base da politica de migrations e o SHA que a producao ja aplicou, lido
@@ -622,5 +640,6 @@ export async function verifyVersionedCandidateManifest({
     actualSchema,
     railwayInventory,
     sandboxProfile,
+    scopeContext,
   };
 }

@@ -138,6 +138,18 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * decidido. Mesmo tratamento das outras: o perfil declara `"true"` e o freio
  * `"false"` fica aqui, porque desligar o portal precisa continuar barato.
  *
+ * A MESA PELO QR (`PUBLIC_TABLE`) E A CONTA DO CLIENTE POR SENHA
+ * (`PUBLIC_CUSTOMER_PASSWORD_LOGIN`) ENTRARAM EM 11/10/2026, por decisao do
+ * dono naquele dia ("Incluir no GO"): as duas ja estavam `true` nos cinco
+ * servicos desde antes da leitura de 10/10/2026
+ * (`docs/releases/evidence/capacidades-publicas-alinhadas-2026-10-10.md`),
+ * contra um perfil que dizia `"false"` so porque ninguem tinha decidido. O
+ * perfil declara a decisao; as provas que o GO exige delas estao no escopo W1
+ * (`docs/releases/release-scope-w1.json`: suites do gate e as leituras de
+ * producao `mesa-qr` e `conta-cliente-senha`). Mesmo tratamento do portal: o
+ * freio `"false"` fica aqui. A conta por CODIGO (`PUBLIC_CUSTOMER_LOGIN`)
+ * continua `"false"` e fora daqui.
+ *
  * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar cada
  * chave (leia antes de acrescentar mais uma):
  *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
@@ -168,6 +180,8 @@ export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   PUBLIC_DELIVERY: "false",
   PUBLIC_ADDRESS_MAP: "false",
   COURIER_LINK: "false",
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "false",
+  PUBLIC_TABLE: "false",
 });
 
 /**
@@ -291,14 +305,19 @@ export const BETA_PROFILE = Object.freeze({
   // Freio "false" em BETA_PROFILE_CANARY_REVERSIBLE. Continua dependente de
   // DELIVERY_ENABLED no runtime e no preflight.
   COURIER_LINK: "true",
-  // LOJA APP V5 (29/09/2026, D29). As duas nascem desligadas no beta e sao
-  // decisao do dono, nao parede de certificacao. O login do cliente, alem da
-  // env, exige captcha ativo + canal real (whatsapp|sms) + credencial do cofre
-  // — a parede externa W2/W3 do plano; ate la a env fica "false" nos cinco
-  // servicos (W6). A mesa pelo QR espera o fluxo de abrir a mesa (W8).
+  // LOJA APP V5 (29/09/2026, D29). Decisao do dono, nao parede de
+  // certificacao. O login do cliente POR CODIGO, alem da env, exige captcha
+  // ativo + canal real (whatsapp|sms) + credencial do cofre — a parede externa
+  // W2/W3 do plano; ate la a env fica "false" nos cinco servicos (W6).
   PUBLIC_CUSTOMER_LOGIN: "false",
-  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "false",
-  PUBLIC_TABLE: "false",
+  // CONTA POR SENHA E MESA PELO QR (decisao do dono de 11/10/2026, "Incluir
+  // no GO"). Ate esta data as duas linhas diziam "false" enquanto a producao
+  // rodava `true` nos cinco servicos. A senha so sobe com captcha ativo na API
+  // (`PUBLIC_CUSTOMER_PASSWORD_CAPTCHA_REQUIRED`); a mesa so aceita pedido com
+  // `publicOrderAcceptsTable` na filial e uma TableSession ABERTA. Freio
+  // "false" em BETA_PROFILE_CANARY_REVERSIBLE; provas no escopo W1.
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "true",
+  PUBLIC_TABLE: "true",
 });
 
 export const BETA_BRANCH_CAPABILITIES = Object.freeze({
@@ -1981,6 +2000,73 @@ export function migrationPolicyBaseProblems({ manifest, inventory }) {
 }
 
 /**
+ * OS QUATRO BLOQUEIOS DE PROGRAMA, COM E SEM ESCOPO DE RELEASE (11/10/2026).
+ *
+ * SEM `scopeContext` (nenhum `docs/releases/release-scope-w1.json` na arvore
+ * do candidato) a regra e a de sempre, e ela e a direcao segura:
+ * `PROGRAM_GATES_INCONCLUSIVE` e `PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING`
+ * saem sempre, o sandbox integral bloqueia por qualquer adaptador e o
+ * inventario PARCIAL bloqueia por existir.
+ *
+ * COM o escopo carregado (`scripts/lib/release-scope.mjs`,
+ * `loadScopeContextFromTree`), cada um passa a sair de uma avaliacao:
+ *   - PROGRAM_GATES_INCONCLUSIVE: algum gate aplicavel ao escopo (G-1..G6) tem
+ *     prova versionada ausente ou invalida em `docs/releases/evidence/go-w1/`;
+ *   - PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING: o source do Program Truth nao
+ *     declara a autoridade REPO_VERSIONED_OWNER_SIGNED apontando para este
+ *     escopo e para a decisao do dono (o control plane v4 externo nunca foi
+ *     versionado; a autoridade passa a ser o repositorio mais o recibo
+ *     assinado pelo dono);
+ *   - FULL_CAPABILITY_SANDBOX_BLOCKED: algum adaptador bloqueado do perfil
+ *     integral e exigido em sandbox pelo escopo (os do W1 estao fora do escopo
+ *     ou provados em producao, e essa prova conta no gate);
+ *   - RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL: o inventario e PARCIAL e algum
+ *     finding nao tem explicacao mecanica (ver `explainInventoryFindings`).
+ * Escopo presente mas invalido nao relaxa nada: volta aos quatro bloqueios.
+ */
+function scopedProgramBlockerCodes({
+  inventory,
+  sandboxProfile,
+  scopeContext,
+}) {
+  const codes = new Set();
+  const blockingAdapters = sandboxProfile?.blockingAdapters ?? [];
+  const partial = inventory?.state === "AUTHENTICATED_PARTIAL";
+  if (!scopeContext || (scopeContext.problems ?? []).length > 0) {
+    codes.add("PROGRAM_GATES_INCONCLUSIVE");
+    codes.add("PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING");
+    if (blockingAdapters.length > 0)
+      codes.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
+    if (partial) codes.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
+    return [...codes];
+  }
+  if (scopeContext.gateEvaluation?.inconclusive !== false) {
+    codes.add("PROGRAM_GATES_INCONCLUSIVE");
+  }
+  if ((scopeContext.authorityProblems ?? ["sem autoridade"]).length > 0) {
+    codes.add("PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING");
+  }
+  const adapters = scopeContext.scope?.sandboxAdapters ?? {};
+  if (
+    blockingAdapters.some(
+      (adapter) =>
+        !["OUT", "PRODUCTION_PROOF"].includes(adapters[adapter]?.scope),
+    )
+  ) {
+    codes.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
+  }
+  const findings = scopeContext.inventoryFindings ?? [];
+  if (
+    partial &&
+    (findings.length !== (inventory?.findings?.length ?? 0) ||
+      findings.some((finding) => finding.explained !== true))
+  ) {
+    codes.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
+  }
+  return [...codes];
+}
+
+/**
  * Os codigos de bloqueio que o estado observado IMPOE ao manifesto — a mesma
  * derivacao que `candidateInventoryBindingProblems` confere contra
  * `promotion.blockerCodes`. Exportada para que religar o manifesto a um
@@ -1992,17 +2078,11 @@ export function derivedPromotionBlockerCodes({
   inventory,
   sandboxProfile,
   candidateSha = null,
+  scopeContext = null,
 }) {
-  const derivedBlockers = new Set([
-    "PROGRAM_GATES_INCONCLUSIVE",
-    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
-  ]);
-  if ((sandboxProfile?.blockingAdapters ?? []).length > 0) {
-    derivedBlockers.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
-  }
-  if (inventory?.state === "AUTHENTICATED_PARTIAL") {
-    derivedBlockers.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
-  }
+  const derivedBlockers = new Set(
+    scopedProgramBlockerCodes({ inventory, sandboxProfile, scopeContext }),
+  );
   for (const service of RELEASE_SERVICES) {
     const observed = inventory?.services?.[service];
     const rollback = manifest?.services?.[service]?.rollback;
@@ -2035,6 +2115,7 @@ export function candidateInventoryBindingProblems({
   inventoryText,
   sandboxProfile,
   candidateSha = null,
+  scopeContext = null,
 }) {
   const problems = [];
   const inventoryBytes = byteSourceBuffer(inventoryText);
@@ -2112,6 +2193,7 @@ export function candidateInventoryBindingProblems({
     inventory,
     sandboxProfile,
     candidateSha,
+    scopeContext,
   });
   const declared = Array.isArray(manifest?.promotion?.blockerCodes)
     ? manifest.promotion.blockerCodes

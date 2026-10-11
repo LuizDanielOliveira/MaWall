@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const productionSource = readFileSync(
-  new URL("../components/production/ProductionTicketCard.tsx", import.meta.url),
-  "utf8",
-);
+/*
+ * Auditoria de testes (item 12, fase 2, continuacao): o gatilho do cartao do
+ * KDS (botao com nome que seleciona uma vez so) e o botao de imprimir que fica
+ * ocupado e focavel enquanto carrega viraram
+ * `interactive-card-triggers.behavior`, com os componentes reais montados.
+ * Ficam aqui o anel de foco das folhas e os cartoes das reservas: as frases
+ * dos gatilhos das reservas sao texto cru no componente (o portao de i18n as
+ * conta) e prova-las montadas pede a central de reservas inteira.
+ */
 const reservationsSource = readFileSync(
   new URL("../components/reservations/ReservationsCenter.tsx", import.meta.url),
-  "utf8",
-);
-const printButtonSource = readFileSync(
-  new URL("../components/documents/PrintButton.tsx", import.meta.url),
   "utf8",
 );
 const globalStyles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -20,16 +21,7 @@ const customerStyles = readFileSync(
   "utf8",
 );
 
-test("production ticket exposes a dedicated keyboard trigger outside nested actions", () => {
-  assert.match(productionSource, /className="production-ticket-select"/);
-  assert.match(
-    productionSource,
-    /aria-label=\{t\("kds\.ticket\.openDetails"/,
-  );
-  assert.match(
-    productionSource,
-    /className="production-ticket-select"[\s\S]+event\.stopPropagation\(\);[\s\S]+onSelect\(ticket\.id\)/,
-  );
+test("production ticket trigger keeps a visible focus ring", () => {
   assert.match(globalStyles, /\.production-ticket-select:focus-visible/);
 });
 
@@ -44,10 +36,4 @@ test("reservation and waitlist cards expose named keyboard triggers", () => {
     (reservationsSource.match(/event\.stopPropagation\(\)/g)?.length ?? 0) >= 2,
   );
   assert.match(customerStyles, /\.rsv-card-select:focus-visible/);
-});
-
-test("async document preview keeps its launcher focusable for restoration", () => {
-  assert.match(printButtonSource, /aria-disabled=\{loading\}/);
-  assert.match(printButtonSource, /aria-busy=\{loading\}/);
-  assert.doesNotMatch(printButtonSource, /\sdisabled=\{loading\}/);
 });

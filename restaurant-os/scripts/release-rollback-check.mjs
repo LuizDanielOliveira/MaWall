@@ -18,6 +18,7 @@ import {
   parseStrictJsonBytes,
 } from "./lib/release-runner.mjs";
 import { assessRollbackReadiness } from "./lib/release-rollback-check.mjs";
+import { loadScopeContextFromTree } from "./lib/release-scope.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(projectRoot, "..");
@@ -75,10 +76,22 @@ try {
   // assessRollbackReadiness reprova headSha null com mensagem propria.
 }
 
+// O mesmo contexto de escopo que o preflight usa para derivar os bloqueios
+// (sem `docs/releases/release-scope-w1.json` no HEAD, regra antiga).
+const scopeContext = headSha
+  ? await loadScopeContextFromTree({
+      git,
+      candidateSha: headSha,
+      manifest,
+      inventory,
+    })
+  : null;
+
 const assessment = await assessRollbackReadiness(manifest, inventory, {
   headSha,
   inventoryText,
   sandboxProfile,
+  scopeContext,
   commitExists: async (sha) =>
     (await git.exitCode(["cat-file", "-e", `${sha}^{commit}`])) === 0,
   isAncestor: async (ancestor, descendant) =>

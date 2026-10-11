@@ -7,6 +7,7 @@ import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/hanken-grotesk";
 import "@fontsource-variable/jetbrains-mono";
 import { initI18n } from "./i18n";
+import { awaitBootFonts } from "./lib/boot-fonts";
 import { Providers } from "./app/providers";
 import {
   SafeErrorBoundary,
@@ -88,7 +89,11 @@ const root = createRoot(rootElement);
 
 // O catalogo do idioma base registra ANTES do primeiro render — nenhum
 // componente ve chave crua e o entry nao carrega os dois idiomas inteiros.
-void initI18n()
+// As fontes da tela de boot sao pedidas JUNTO, e o primeiro render espera as
+// duas coisas: o boot nunca pinta com a fonte de reserva para trocar no
+// quadro seguinte (ver lib/boot-fonts.ts). A espera de fonte tem teto e nunca
+// falha, entao so o idioma decide entre o painel e a tela de falha.
+void Promise.all([initI18n(), awaitBootFonts()])
   .then(() => {
     root.render(
       <StrictMode>

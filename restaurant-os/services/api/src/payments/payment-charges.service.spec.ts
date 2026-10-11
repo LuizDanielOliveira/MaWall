@@ -579,6 +579,27 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
   });
 
   /*
+   * O REUSO SO VALE SOB O LOCK DA CONTA (auditoria de testes, item 12, fase 2,
+   * continuacao). Sem o `FOR UPDATE` antes da busca, dois toques simultaneos
+   * no Pix procuram a cobranca ativa ao mesmo tempo, nenhum acha a do outro e
+   * a conta ganha dois QR. `golden-money-loop-contract` prendia o nome
+   * `lockBillForUpdate` em qualquer lugar do arquivo; aqui se afirma a ORDEM.
+   */
+  it('procura a cobranca ativa so depois de travar a conta', async () => {
+    const { service, prisma } = buildService({});
+    await service.createPixCharge(USER, 'bill-1', { amountCents: 5000 });
+    const lookups = prisma.paymentCharge.findFirst.mock;
+    const activeLookup = lookups.calls.findIndex((call: unknown[]) => {
+      const args = call[0] as { where?: { status?: unknown } } | undefined;
+      return Boolean(args?.where?.status);
+    });
+    expect(activeLookup).toBeGreaterThanOrEqual(0);
+    const locks = prisma.$queryRaw.mock.invocationCallOrder;
+    expect(locks.length).toBeGreaterThan(0);
+    expect(locks[0]).toBeLessThan(lookups.invocationCallOrder[activeLookup]);
+  });
+
+  /*
    * A COBRANCA CONTESTADA SEGURA O QR NOVO (02/09/2026).
    *
    * A busca de "cobranca ativa deste alvo" nasceu lendo PENDING/PAID. O

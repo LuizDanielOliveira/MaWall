@@ -33,6 +33,27 @@ const platformPage = read("../pages/PlatformAccountsPage.tsx");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
 
+test("KPI da plataforma: o esqueleto ocupa a linha do numero", () => {
+  /*
+   * O esqueleto de `KpiValue` mede 28 px; a linha do numero, 1lh (41 px em
+   * 768 de largura). Sem o piso, os subtitulos dos seis cartoes desciam 13 px
+   * no quadro em que a leitura chegava (medido em /platform, 11/10/2026).
+   */
+  assert.ok(has(platformPage, "<Skeleton width={64} height={28} />"));
+  const folha = read("../features/platform/platform-v2.css").replace(
+    /\r\n/g,
+    "\n",
+  );
+  const inicio = folha.indexOf(
+    '[data-ui-version="2"] .pc-kpis .ds-metric-value {',
+  );
+  assert.notEqual(inicio, -1, "a regra do valor do KPI sumiu");
+  assert.match(
+    folha.slice(inicio, folha.indexOf("}", inicio)),
+    /min-block-size: 1lh;/,
+  );
+});
+
 test("KPI da plataforma: zero e um fato lido, travessao e ausencia de leitura", () => {
   // O defeito original, reproduzido para provar que ele existia de verdade:
   // `??` liga mais forte que `? :`, entao a expressao virava

@@ -699,6 +699,146 @@ describe('BillsService workflow guards', () => {
     expect(tx.tableSessionEvent.create).not.toHaveBeenCalled();
   });
 
+  /*
+   * Auditoria de testes (item 12, fase 2, continuacao): a mesa que SAIU de
+   * "aguardando pagamento" (consumo retomado por outro garcom) recusa o
+   * fechamento mesmo na mesma mesa e sessao — antes so o texto
+   * `currentSession.table.status !== TableStatus.WAITING_PAYMENT` era
+   * procurado (waiter-backend-concurrency-contract).
+   */
+  it('refuses to close when the locked table is no longer waiting for payment', async () => {
+    const paidBill = {
+      ...bill,
+      status: BillStatus.PAID,
+      subtotalCents: 1_000,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 1_000,
+      paidCents: 1_000,
+      orderId: null,
+      session: {
+        ...bill.session,
+        table: { ...bill.session.table, status: TableStatus.WAITING_PAYMENT },
+      },
+    };
+    const lockedBill = {
+      ...paidBill,
+      items: [{ totalCents: 1_000 }],
+      payments: [
+        {
+          method: PaymentMethod.PIX_EXTERNAL,
+          amountCents: 1_000,
+          reversals: [],
+        },
+      ],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      bill: {
+        findUnique: jest.fn().mockResolvedValue(lockedBill),
+        update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve({ ...lockedBill, ...data }),
+        ),
+      },
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: paidBill.tableSessionId,
+          status: TableSessionStatus.OPEN,
+          tableId: paidBill.session.tableId,
+          table: {
+            id: paidBill.session.tableId,
+            status: TableStatus.OCCUPIED,
+            currentSessionId: paidBill.tableSessionId,
+          },
+          bill: { id: paidBill.id },
+        }),
+      },
+      orderItem: { findMany: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const { service } = createService({
+      bill: { findFirst: jest.fn().mockResolvedValue(paidBill) },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    });
+
+    await expect(service.close(user as never, paidBill.id, {})).rejects.toThrow(
+      'O atendimento mudou enquanto a conta era fechada. Atualize e tente novamente.',
+    );
+    expect(tx.bill.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: BillStatus.CLOSED,
+        }) as unknown,
+      }),
+    );
+    expect(tx.tableSessionEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses to resume when the locked table already belongs to another session', async () => {
+    const resumableBill = {
+      ...bill,
+      status: BillStatus.PAYMENT_REQUESTED,
+      subtotalCents: 1_000,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: 1_000,
+      paidCents: 0,
+    };
+    const lockedBill = {
+      ...resumableBill,
+      items: [{ totalCents: 1_000 }],
+      payments: [],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      bill: {
+        findUnique: jest.fn().mockResolvedValue(lockedBill),
+        update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve({ ...lockedBill, ...data }),
+        ),
+      },
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: resumableBill.tableSessionId,
+          status: TableSessionStatus.OPEN,
+          tableId: resumableBill.session.tableId,
+          table: {
+            ...resumableBill.session.table,
+            status: TableStatus.WAITING_PAYMENT,
+            currentSessionId: 'session-other',
+          },
+        }),
+      },
+      restaurantTable: { update: jest.fn() },
+      tableStatusHistory: { create: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const { service } = createService({
+      bill: { findFirst: jest.fn().mockResolvedValue(resumableBill) },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    });
+
+    await expect(
+      service.resume(user as never, resumableBill.id),
+    ).rejects.toThrow(
+      'O atendimento mudou enquanto a conta era retomada. Atualize e tente novamente.',
+    );
+    expect(tx.bill.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: BillStatus.OPEN }) as unknown,
+      }),
+    );
+    expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+  });
+
   it('commits the AI receipt in the same transaction as requesting the bill', async () => {
     const lease = { executionId: 'execution-1', leaseToken: 'lease-1' };
     const tx = {
