@@ -60,6 +60,29 @@ describe('prompt da Sinapse', () => {
     });
   });
 
+  describe('graficos', () => {
+    it('ela mostra graficos: pede a serie e poe a ref em charts', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain('você MOSTRA gráficos na conversa');
+      expect(CHAT_SYSTEM_PROMPT).toContain('get_chart_data');
+      expect(CHAT_SYSTEM_PROMPT).toContain('ref do resultado em charts');
+      expect(CHAT_SYSTEM_PROMPT).toContain('"Desde que a conta existe"');
+      expect(CHAT_SYSTEM_PROMPT).toContain('de 1 a 3 claims que interpretam');
+      expect(CHAT_CONCLUDE_INSTRUCTION).toContain('em charts');
+    });
+
+    it('nunca diz que nao desenha nem manda montar planilha', () => {
+      // A resposta de 11/10/2026: "nao consigo desenhar graficos" e
+      // "monte uma planilha". O prompt nao pode nem sugerir isso.
+      for (const text of [CHAT_SYSTEM_PROMPT, CHAT_CONCLUDE_INSTRUCTION]) {
+        expect(text).not.toMatch(/n[ãa]o consigo desenhar/i);
+        expect(text).not.toMatch(/planilha|excel/i);
+      }
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'Nunca diga que não sabe ou não pode mostrar gráficos',
+      );
+    });
+  });
+
   it('explica o contexto da pergunta e a ref do retrato ao vivo', () => {
     expect(CHAT_SYSTEM_PROMPT).toContain('"CONTEXTO DESTA PERGUNTA"');
     expect(CHAT_SYSTEM_PROMPT).toContain('live:agora');

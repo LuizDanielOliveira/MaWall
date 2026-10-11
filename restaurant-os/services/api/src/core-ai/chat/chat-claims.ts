@@ -1,4 +1,5 @@
 import type { AiStructuredOutput } from '../providers/ai-provider.port';
+import { CHAT_CHART_LIMIT, type ChatChartRequest } from './chat-charts';
 
 export const CHAT_UNCERTAINTY_REASON_CODES = [
   'WINDOW_LIMITED',
@@ -52,6 +53,7 @@ type StructuredChatAnswer = Readonly<{
   claims: readonly StructuredChatClaim[];
   uncertaintyReasons: readonly ChatUncertaintyReasonCode[];
   followUps: readonly string[];
+  charts: readonly ChatChartRequest[];
 }>;
 
 /** Ate 3 proximas perguntas curtas; viram botoes "Continuar" na tela. */
@@ -169,8 +171,35 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
         description:
           'Ate 3 proximas perguntas curtas (ate 12 palavras) que a pessoa provavelmente quer fazer agora, escritas como ela falaria, em primeira pessoa. Vazio numa saudacao.',
       },
+      charts: {
+        type: 'array',
+        description:
+          'Ate 2 graficos para mostrar na conversa: a ref de um resultado de get_chart_data DESTA pergunta. O servidor desenha a partir do dado; voce so escolhe qual. Vazio quando nao ha grafico.',
+        items: {
+          type: 'object',
+          properties: {
+            ref: {
+              type: 'string',
+              description: 'A ref do resultado de get_chart_data.',
+            },
+            kind: {
+              type: ['string', 'null'],
+              enum: ['bar', 'line', null],
+              description:
+                'line para evolucao no tempo (mes, semana, dia, hora); bar para comparar categorias. null deixa o servidor escolher.',
+            },
+            title: {
+              type: ['string', 'null'],
+              description:
+                'Titulo curto, sem numeros; null usa o titulo do dado.',
+            },
+          },
+          required: ['ref', 'kind', 'title'],
+          additionalProperties: false,
+        },
+      },
     },
-    required: ['claims', 'uncertaintyReasons', 'followUps'],
+    required: ['claims', 'uncertaintyReasons', 'followUps', 'charts'],
     additionalProperties: false,
   },
 };
@@ -181,6 +210,11 @@ export type ValidatedChatClaims = Readonly<{
   refused: number;
   uncertainty: string;
   followUps: readonly string[];
+  /**
+   * Os graficos que o modelo pediu (so ref, tipo e titulo). Quem confere a
+   * ref contra o dado desta pergunta e monta os pontos e `chat-charts.ts`.
+   */
+  charts: readonly ChatChartRequest[];
 }>;
 
 /**
@@ -220,7 +254,7 @@ export type ChatValidationOptions = Readonly<{
 }>;
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -275,6 +309,7 @@ export function validateStructuredChatAnswer(
     // Pergunta sugerida nao e fato, mas tambem nao carrega ref nem promessa:
     // a que cita uma ref crua fica de fora.
     followUps: parsed.followUps,
+    charts: parsed.charts,
   };
 }
 
@@ -735,11 +770,14 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
     return null;
   }
   if (!isRecord(value)) return null;
-  // Respostas gravadas antes de existir `followUps` (e o teste ao vivo antigo)
-  // trazem so as duas chaves: valem, sem perguntas sugeridas.
-  const keys = Object.hasOwn(value, 'followUps')
-    ? ['claims', 'uncertaintyReasons', 'followUps']
-    : ['claims', 'uncertaintyReasons'];
+  // Respostas gravadas antes de existir `followUps` ou `charts` (e o teste ao
+  // vivo antigo) trazem menos chaves: valem, sem perguntas nem graficos.
+  const keys = [
+    'claims',
+    'uncertaintyReasons',
+    ...(Object.hasOwn(value, 'followUps') ? ['followUps'] : []),
+    ...(Object.hasOwn(value, 'charts') ? ['charts'] : []),
+  ];
   if (
     !hasExactKeys(value, keys) ||
     !Array.isArray(value.claims) ||
@@ -769,11 +807,45 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
     if (!claim) return null;
     claims.push(claim);
   }
+  const charts = parseChartRequests(value.charts);
+  if (!charts) return null;
   return {
     claims,
     uncertaintyReasons: uncertaintyReasons as ChatUncertaintyReasonCode[],
     followUps: parseFollowUps(value.followUps),
+    charts,
   };
+}
+
+/**
+ * Pedido de grafico: so ref, tipo e titulo. Formato errado invalida a
+ * resposta como qualquer outro campo do contrato; pedido alem do limite e
+ * ignorado.
+ */
+function parseChartRequests(value: unknown): ChatChartRequest[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return null;
+  const requests: ChatChartRequest[] = [];
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      !hasExactKeys(item, ['ref', 'kind', 'title']) ||
+      typeof item.ref !== 'string' ||
+      !item.ref.trim() ||
+      (item.kind !== null && item.kind !== 'bar' && item.kind !== 'line') ||
+      (item.title !== null && typeof item.title !== 'string')
+    ) {
+      return null;
+    }
+    if (requests.length < CHAT_CHART_LIMIT) {
+      requests.push({
+        ref: item.ref.trim(),
+        kind: item.kind,
+        title: item.title,
+      });
+    }
+  }
+  return requests;
 }
 
 function parseFollowUps(value: unknown): string[] {
@@ -915,6 +987,7 @@ function invalidStructuredAnswer(): ValidatedChatClaims {
     refused: 1,
     uncertainty: UNCERTAINTY_TEXT.PROVIDER_LIMITATION,
     followUps: [],
+    charts: [],
   };
 }
 

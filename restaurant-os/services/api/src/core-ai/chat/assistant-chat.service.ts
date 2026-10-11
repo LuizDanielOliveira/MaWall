@@ -102,6 +102,12 @@ import {
   buildAmbientContext,
   type AmbientContext,
 } from './chat-context';
+import { readChartData, type ChartData } from './chart-read-model';
+import {
+  buildChatCharts,
+  type ChatChart,
+  type StoredChart,
+} from './chat-charts';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O provider selecionado responde com
@@ -139,6 +145,11 @@ export interface ChatReply {
   actions?: readonly ChatActionCard[];
   /** Proximas perguntas sugeridas ("Continuar"). */
   followUps?: readonly string[];
+  /**
+   * Graficos montados pelo servidor a partir de `get_chart_data` desta
+   * pergunta (o modelo so escolhe qual). Ausente quando nao ha grafico.
+   */
+  charts?: readonly ChatChart[];
   conversationId?: string;
   messageId?: string;
   requestId?: string;
@@ -191,7 +202,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -234,6 +245,8 @@ export function unavailableToolError(
 const CATALOG_PRIVACY_TOOLS: ReadonlySet<string> = new Set([
   'get_menu',
   'get_inventory',
+  // Rotulo do grafico por produto e o nome do prato.
+  'get_chart_data',
   'prepare_create_dish',
   'prepare_update_dish',
 ]);
@@ -306,6 +319,42 @@ function withToolRef(ref: string, value: unknown): Record<string, unknown> {
     return { ref, ...(value as Record<string, unknown>) };
   }
   return { ref, data: value };
+}
+
+/**
+ * O resumo do grafico para o truth guard: cada ponto com o valor ja formatado
+ * (dinheiro como dinheiro), para "outubro fechou em R$ 4.823,50" achar o
+ * numero na evidencia citada.
+ */
+export function chartEvidenceSummary(
+  data: ChartData,
+  regionalization: Regionalization,
+): string {
+  const format = (value: number) =>
+    data.unidade === 'currency_minor'
+      ? formatMoney(value, regionalization)
+      : data.unidade === 'percent'
+        ? `${value}%`
+        : String(value);
+  const resumo = data.resumo;
+  const parts = [
+    `${data.titulo} de ${data.periodo.de} a ${data.periodo.ate}:`,
+    data.serie
+      .map((point) => `${point.rotulo} ${format(point.valor)}`)
+      .join('; '),
+    ...(resumo.total !== undefined ? [`total ${format(resumo.total)}`] : []),
+    ...(resumo.ticketMedioNoPeriodo !== undefined
+      ? [`ticket médio no período ${format(resumo.ticketMedioNoPeriodo)}`]
+      : []),
+    ...(resumo.maior
+      ? [`maior ${resumo.maior.rotulo} ${format(resumo.maior.valor)}`]
+      : []),
+    ...(resumo.menor
+      ? [`menor ${resumo.menor.rotulo} ${format(resumo.menor.valor)}`]
+      : []),
+  ];
+  // Local ao servidor (nao vai ao modelo): cabe ate a serie diaria de um ano.
+  return parts.join(' ').slice(0, 20_000);
 }
 
 function collectToolEvidence(
@@ -739,6 +788,9 @@ export class AssistantChatService {
       });
     });
     const toolCallCount = new Map<string, number>();
+    // Series de grafico lidas NESTA pergunta: so delas o servidor monta o
+    // grafico que a resposta mostra (ver `chat-charts.ts`).
+    const storedCharts = new Map<string, StoredChart>();
     // Fontes desta pergunta que avisaram dado cortado, com erro ou faltando:
     // so com uma delas a resposta pode dizer "dados incompletos".
     const incompleteSources = new Set<string>();
@@ -773,6 +825,7 @@ export class AssistantChatService {
             }
             const now = new Date();
             let output: unknown;
+            let chartSummary: Evidence | null = null;
             switch (name) {
               case 'get_current_situation': {
                 const gathered = await this.evidence.gather(
@@ -904,6 +957,53 @@ export class AssistantChatService {
                 });
                 sourceRefs.set(movement.ref, 'Movimento e projeção');
                 output = movement;
+                break;
+              }
+              case 'get_chart_data': {
+                if (
+                  input.agrupar === 'produto' &&
+                  !permissions.includes('product.view')
+                ) {
+                  output = {
+                    status: 'sem_permissao',
+                    mensagem: `Por produto, ${missingPermissionSentence(['product.view'])}`,
+                  };
+                  break;
+                }
+                const chart = await readChartData(
+                  { prisma: this.prisma, reports: this.reports },
+                  {
+                    tenantId,
+                    branchId,
+                    timeZone: regionalization.timeZone,
+                    currency: regionalization.currency,
+                    now,
+                    metrica: input.metrica,
+                    agrupar: input.agrupar,
+                    de: input.de,
+                    ate: input.ate,
+                  },
+                );
+                if (!chart.ok) {
+                  output = chart.problem;
+                  break;
+                }
+                // Grafico por produto mostra nome de prato: quem ler depois
+                // precisa ver o cardapio.
+                if (chart.agrupar === 'produto') {
+                  requiredPermissions.add('product.view');
+                }
+                storedCharts.set(chart.data.ref, {
+                  data: chart.data,
+                  grouping: chart.agrupar,
+                });
+                sourceRefs.set(chart.data.ref, chart.data.titulo);
+                chartSummary = {
+                  ref: chart.data.ref,
+                  kind: 'chart',
+                  summary: chartEvidenceSummary(chart.data, regionalization),
+                };
+                output = chart.data;
                 break;
               }
               case 'get_menu': {
@@ -1177,6 +1277,7 @@ export class AssistantChatService {
               regionalization,
               claimEvidence,
             );
+            if (chartSummary) guardEvidence.set(chartSummary.ref, chartSummary);
             return safeOutput;
           },
           aiToolTimeoutMs(name),
@@ -1196,6 +1297,7 @@ export class AssistantChatService {
     let claims: readonly StructuredChatClaim[] = [];
     let uncertainty: string;
     let followUps: readonly string[] = [];
+    let charts: readonly ChatChart[] = [];
 
     if (this.provider.enabled) {
       // O contexto ja estava sendo lido; aqui so se espera o resto dele. O
@@ -1237,6 +1339,8 @@ export class AssistantChatService {
         claims = validated.claims;
         uncertainty = validated.uncertainty;
         followUps = validated.followUps;
+        // Os pontos saem do dado guardado desta pergunta; ref desconhecida cai.
+        charts = buildChatCharts(validated.charts, storedCharts);
         source = 'llm';
       } catch (error) {
         signal.throwIfAborted();
@@ -1275,7 +1379,11 @@ export class AssistantChatService {
 
     // LLM: somente refs das claims que sobreviveram aos dois guards. Fallback:
     // refs literais do template determinístico (com o sinal agregado de salão).
-    const citedClaimRefs = new Set(claims.flatMap((claim) => claim.refs));
+    const citedClaimRefs = new Set([
+      ...claims.flatMap((claim) => claim.refs),
+      // O grafico mostrado e fonte da resposta, citado ou nao numa claim.
+      ...charts.map((chart) => chart.ref),
+    ]);
     const shortToken = (ref: string) => ref.split(':')[1]?.slice(0, 8) ?? ref;
     const sources: ChatSource[] = [...sourceRefs.entries()]
       .filter(
@@ -1304,6 +1412,7 @@ export class AssistantChatService {
       uncertainty,
       feedbackDecisionId: null,
       ...(followUps.length > 0 ? { followUps } : {}),
+      ...(charts.length > 0 ? { charts } : {}),
       ...(preparedActionIds.length > 0
         ? {
             actions: await this.chatActions.cards(

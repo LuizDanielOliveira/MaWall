@@ -585,6 +585,206 @@ describe('AssistantChatService: contexto da pergunta', () => {
   });
 });
 
+describe('AssistantChatService: graficos na conversa', () => {
+  const claude = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const chartCall = (args: Record<string, unknown>) =>
+    claude([
+      {
+        type: 'tool_call',
+        callId: 'toolu_chart',
+        name: 'get_chart_data',
+        arguments: { de: null, ate: null, ...args },
+      },
+    ]);
+  const answer = (charts: object[], claims: object[] = []) => {
+    const text = JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons: [],
+      followUps: [],
+      charts,
+    });
+    return claude(
+      [{ type: 'message', role: 'assistant', content: text }],
+      text,
+    );
+  };
+  const chartPrisma = () => ({
+    $queryRaw: jest.fn().mockResolvedValue([
+      { bucket: '2026-08-01', total: 9_800_000n, count: 410n },
+      { bucket: '2026-09-01', total: 8_100_000n, count: 350n },
+    ]),
+    bill: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ closedAt: new Date('2026-08-03T22:00Z') }),
+    },
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timezone: 'America/Sao_Paulo',
+      }),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ createdAt: new Date('2026-08-01T12:00Z') }),
+    },
+    orderItem: { findMany: jest.fn().mockResolvedValue([]) },
+  });
+  const bestMonth = {
+    text: 'Agosto foi o seu melhor mês, com R$ 98.000,00.',
+    refs: ['source:1'],
+    figures: [
+      {
+        ref: 'source:1',
+        path: '/resumo/maior/valor',
+        value: 9_800_000,
+        display: 'R$ 98.000,00',
+        kind: 'currency_minor',
+        unit: 'BRL',
+      },
+    ],
+    entities: [],
+  };
+
+  it('"me mande um grafico desde que a conta existe": o servidor desenha do dado', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: chartPrisma(),
+      responses: [
+        chartCall({ metrica: 'faturamento', agrupar: 'mes' }),
+        answer([{ ref: 'source:1', kind: null, title: null }], [bestMonth]),
+      ],
+    });
+
+    const reply = (await h.service.ask(
+      askInput('me mande um gráfico desde que a conta existe por favor'),
+    )) as {
+      answer: string;
+      source: string;
+      charts?: Array<Record<string, unknown>>;
+      sources: Array<{ ref: string; label: string }>;
+    };
+
+    expect(reply.source).toBe('llm');
+    expect(reply.answer).toBe('Agosto foi o seu melhor mês, com R$ 98.000,00.');
+    expect(reply.charts).toEqual([
+      {
+        id: expect.any(String) as unknown,
+        kind: 'line',
+        title: 'Faturamento por mês',
+        unit: 'currency_minor',
+        currency: 'BRL',
+        points: [
+          { label: 'ago/26', value: 9_800_000 },
+          { label: 'set/26', value: 8_100_000 },
+          { label: 'out/26', value: 0 },
+        ],
+        ref: 'chart:faturamento:mes:2026-08-01:2026-10-11',
+        note: 'outubro ainda em andamento',
+        period: { from: '2026-08-01', to: '2026-10-11' },
+      },
+    ]);
+    expect(reply.sources).toEqual([
+      {
+        ref: 'chart:faturamento:mes:2026-08-01:2026-10-11',
+        label: 'Faturamento por mês',
+      },
+    ]);
+    // O grafico vai junto da resposta gravada: reabrir a conversa o mostra.
+    const persisted = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      reply: { charts?: unknown[] };
+    };
+    expect(persisted.reply.charts).toEqual(reply.charts);
+  });
+
+  it('ref que nao veio desta pergunta nao vira grafico', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: chartPrisma(),
+      responses: [
+        chartCall({ metrica: 'faturamento', agrupar: 'mes' }),
+        answer([
+          {
+            ref: 'chart:faturamento:mes:2020-01-01:2026-10-11',
+            kind: 'bar',
+            title: null,
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('mostra o gráfico'))) as {
+      charts?: unknown[];
+    };
+
+    expect(reply.charts).toBeUndefined();
+  });
+
+  it('por produto sem ver o cardapio: diz a permissao e nao le nada', async () => {
+    const prisma = chartPrisma();
+    const h = makeService({
+      providerEnabled: true,
+      prisma,
+      responses: [
+        chartCall({ metrica: 'faturamento', agrupar: 'produto' }),
+        answer([]),
+      ],
+    });
+
+    await h.service.ask(askInput('gráfico por produto'));
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    expect(toolResult?.type === 'tool_result' && toolResult.output).toContain(
+      'Visualizar produtos',
+    );
+    expect(prisma.orderItem.findMany).not.toHaveBeenCalled();
+  });
+
+  it('por produto, a conversa passa a exigir ver o cardapio', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: chartPrisma(),
+      responses: [
+        chartCall({ metrica: 'pedidos', agrupar: 'produto' }),
+        answer([]),
+      ],
+    });
+
+    await h.service.ask({
+      ...askInput('gráfico por produto'),
+      permissions: ['report.view', 'product.view'],
+    });
+
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    expect([...appended.requiredPermissions].sort()).toEqual([
+      'product.view',
+      'report.view',
+    ]);
+  });
+});
+
 describe('AssistantChatService: "dados incompletos" so com aviso da fonte', () => {
   // Nome sem digito: "Prato 0" faria o 0 virar numero a declarar.
   const letters = (index: number): string =>

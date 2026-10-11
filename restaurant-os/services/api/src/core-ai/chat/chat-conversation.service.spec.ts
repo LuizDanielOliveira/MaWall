@@ -324,6 +324,72 @@ describe('private AI conversations', () => {
     });
   });
 
+  it('reopens an answer with the chart it showed, and drops a malformed one', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-2',
+      title: 'Private',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const chart = {
+      id: '6f1c0d5e-0000-4000-8000-000000000001',
+      kind: 'line',
+      title: 'Faturamento por mês',
+      unit: 'currency_minor',
+      currency: 'BRL',
+      points: [
+        { label: 'ago/26', value: 9_800_000 },
+        { label: 'set/26', value: 8_100_000 },
+      ],
+      ref: 'chart:faturamento:mes:2026-08-01:2026-10-11',
+      note: 'outubro ainda em andamento',
+      period: { from: '2026-08-01', to: '2026-10-11' },
+    };
+    const at = new Date('2026-10-11T21:14:00.000Z');
+    h.prisma.aiChatMessage.findMany.mockResolvedValueOnce([
+      {
+        id: 'answer-1',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-2',
+        role: 'ASSISTANT',
+        content: 'Agosto foi o seu melhor mês.',
+        source: 'llm',
+        metadata: {
+          sources: [],
+          claims: [],
+          followUps: [],
+          charts: [chart, { id: 'x', kind: 'pie', points: 'nada' }],
+        },
+        createdAt: at,
+      },
+      {
+        id: 'answer-0',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-2',
+        role: 'ASSISTANT',
+        content: 'Resposta antiga, de antes dos graficos.',
+        source: 'llm',
+        metadata: { sources: [], claims: [] },
+        createdAt: at,
+      },
+    ]);
+
+    const messages = await h.service.messages({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-2',
+      conversationId: 'conversation-1',
+    });
+
+    expect(messages[0].charts).toEqual([chart]);
+    expect(messages[1]).not.toHaveProperty('charts');
+  });
+
   it('rechecks the footprint after reading messages so a future answer cannot race into the response', async () => {
     const h = harness();
     const base = {
@@ -439,6 +505,84 @@ describe('private AI conversations', () => {
     expect(updateArgument).toMatchObject({
       data: { requiredPermissions: { push: ['inventory.view'] } },
     });
+  });
+
+  it('grava os graficos da resposta junto dela, para o historico mostrar', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.findFirst.mockResolvedValueOnce(null);
+    h.prisma.aiChatConversation.findFirst.mockResolvedValueOnce({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      title: 'Private',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    h.prisma.user.findFirst.mockResolvedValueOnce({
+      id: 'user-a',
+      roles: [
+        { role: { permissions: [{ permission: { key: 'report.view' } }] } },
+      ],
+    });
+    h.tx.aiChatMessage.create.mockResolvedValueOnce({
+      id: 'answer-1',
+      conversationId: 'conversation-1',
+      createdByUserId: 'user-a',
+      role: 'ASSISTANT',
+      content: 'Resposta',
+      source: 'llm',
+      metadata: null,
+      createdAt: new Date(),
+    });
+    const chart = {
+      id: '6f1c0d5e-0000-4000-8000-000000000002',
+      kind: 'bar' as const,
+      title: 'Contas fechadas por canal',
+      unit: 'count' as const,
+      currency: null,
+      points: [{ label: 'Salão', value: 20 }],
+      ref: 'chart:contas:canal:2026-09-12:2026-10-11',
+      note: null,
+      period: { from: '2026-09-12', to: '2026-10-11' },
+    };
+
+    await h.service.appendAssistantMessage({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-a',
+      conversationId: 'conversation-1',
+      replyToMessageId: 'question-1',
+      requestLeaseToken: 'lease-1',
+      reply: {
+        answer: 'Resposta',
+        source: 'llm',
+        toolsUsed: ['get_chart_data'],
+        sources: [],
+        claims: [],
+        uncertainty: '',
+        feedbackDecisionId: null,
+        charts: [chart],
+      },
+      requiredPermissions: ['report.view'],
+      decisionLog: {
+        questionChars: 8,
+        answerChars: 8,
+        source: 'llm',
+        toolsUsed: ['get_chart_data'],
+        refs: [],
+        latencyMs: 1,
+      },
+    });
+
+    expect(h.tx.aiChatMessage.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          metadata: expect.objectContaining({ charts: [chart] }) as unknown,
+        }) as unknown,
+      }),
+    );
   });
 
   it('shares only with an active user in the same tenant and branch and audits it', async () => {

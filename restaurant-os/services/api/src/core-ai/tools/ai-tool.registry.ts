@@ -1,5 +1,6 @@
 import type { AiToolDefinition } from '../providers/ai-provider.port';
 import { FINANCE_PERIODS } from '../chat/business-read-model';
+import { CHART_GROUPINGS, CHART_METRICS } from '../chat/chart-read-model';
 import { RECIPE_UNITS } from '../chat-actions/chat-action-drafts';
 import { AI_EDITABLE_SETTINGS } from '../chat-actions/settings-catalog';
 
@@ -249,6 +250,38 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
       },
       strict: true,
     },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_chart_data',
+      description:
+        'Série pronta para GRÁFICO, tirada do sistema: faturamento, pedidos, ticket médio ou contas fechadas, agrupados por mês, semana, dia, dia da semana, hora, canal, forma de pagamento (só faturamento) ou produto (faturamento ou itens vendidos). Períodos sem venda valem zero. Sem datas, "mes" vai da primeira venda (ou da criação da unidade) até hoje, "semana" cobre 12 semanas e o resto os últimos 30 dias. Para MOSTRAR o gráfico na conversa, ponha a ref do resultado em charts.',
+      parameters: {
+        type: 'object',
+        properties: {
+          metrica: { type: 'string', enum: [...CHART_METRICS] },
+          agrupar: { type: 'string', enum: [...CHART_GROUPINGS] },
+          de: {
+            type: ['string', 'null'],
+            description:
+              'Início AAAA-MM-DD no fuso da filial; null usa o padrão do agrupamento.',
+          },
+          ate: {
+            type: ['string', 'null'],
+            description: 'Fim AAAA-MM-DD, inclusive; null é hoje.',
+          },
+        },
+        required: ['metrica', 'agrupar', 'de', 'ate'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    // Por produto o servidor confere tambem product.view (e a pegada da
+    // conversa passa a exigi-la).
     permissions: ['report.view'],
     owner: 'core-ai',
     timeoutMs: 8_000,

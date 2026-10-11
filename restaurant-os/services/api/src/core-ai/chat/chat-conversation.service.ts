@@ -18,6 +18,7 @@ import {
   type ChatActionCard,
 } from '../chat-actions/chat-action.service';
 import { AI_CHAT_EXTENDED_DEADLINE_MS } from './chat-execution.policy';
+import { parseStoredCharts, type ChatChart } from './chat-charts';
 import {
   chatRequestPhase,
   parseChatProgress,
@@ -34,6 +35,8 @@ export type ChatHistoryMessage = ChatMessage &
     sources?: ChatReply['sources'];
     claims?: ChatReply['claims'];
     followUps?: readonly string[];
+    /** Os graficos que a resposta mostrou (gravados com ela). */
+    charts?: readonly ChatChart[];
     feedbackDecisionId?: string | null;
   }>;
 
@@ -315,6 +318,9 @@ export class ChatConversationService {
                 sources: reply.sources,
                 claims: reply.claims,
                 followUps: reply.followUps ?? [],
+                ...(reply.charts && reply.charts.length > 0
+                  ? { charts: reply.charts }
+                  : {}),
                 feedbackDecisionId: reply.feedbackDecisionId,
               }
             : {}),
@@ -577,6 +583,7 @@ export class ChatConversationService {
               feedbackDecisionId: reply.feedbackDecisionId,
               actions: reply.actions ?? [],
               followUps: reply.followUps ?? [],
+              charts: reply.charts ?? [],
             } as unknown as Prisma.InputJsonValue,
           },
         });
@@ -1042,6 +1049,7 @@ function replyFromRow(row: MessageRow): ChatReply {
     !Array.isArray(row.metadata)
       ? (row.metadata as Record<string, unknown>)
       : {};
+  const charts = parseStoredCharts(metadata.charts);
   return {
     answer: row.content,
     source: row.source === 'llm' ? 'llm' : 'deterministic',
@@ -1059,6 +1067,8 @@ function replyFromRow(row: MessageRow): ChatReply {
         ? metadata.feedbackDecisionId
         : null,
     followUps: arrayOfStrings(metadata.followUps).slice(0, 3),
+    // Resposta gravada antes dos graficos nao tem o campo: fica sem grafico.
+    ...(charts.length > 0 ? { charts } : {}),
   };
 }
 

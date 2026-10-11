@@ -42,7 +42,7 @@ export type DayRange = Readonly<{
 type ReportsReader = Pick<ReportsService, 'overview'>;
 type Overview = Awaited<ReturnType<ReportsService['overview']>>;
 
-const PAYMENT_LABELS: ReadonlyArray<
+export const PAYMENT_LABELS: ReadonlyArray<
   readonly [keyof Overview['payments'], string]
 > = [
   ['cashCents', 'Dinheiro'],
@@ -58,7 +58,7 @@ const PAYMENT_LABELS: ReadonlyArray<
   ['channelPrepaidCents', 'Pago no aplicativo de delivery'],
 ];
 
-const CHANNEL_LABELS: Readonly<Record<string, string>> = {
+export const CHANNEL_LABELS: Readonly<Record<string, string>> = {
   DINE_IN: 'Salão',
   COUNTER: 'Balcão',
   TAKEAWAY: 'Retirada',
@@ -228,7 +228,7 @@ export function comparison(atual: number, anterior: number, money: boolean) {
 }
 
 /** Os relatorios so leem tenant e filial do usuario. */
-function reportScope(tenantId: string, branchId: string): JwtPayload {
+export function reportScope(tenantId: string, branchId: string): JwtPayload {
   return {
     sub: 'sinapse',
     tenantId,

@@ -861,3 +861,93 @@ describe('perguntas sugeridas (followUps)', () => {
     expect(validated.followUps).toEqual([]);
   });
 });
+
+describe('graficos pedidos na resposta (charts)', () => {
+  const answer = (extra: Record<string, unknown>) =>
+    JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'Veja a evolução no gráfico abaixo.',
+          refs: [],
+          figures: [],
+          entities: [],
+          proposedFigures: [],
+        },
+      ],
+      uncertaintyReasons: [],
+      followUps: [],
+      ...extra,
+    });
+  const ref = 'chart:faturamento:mes:2026-06-01:2026-10-11';
+  const channels = 'chart:contas:canal:2026-09-12:2026-10-11';
+
+  it('o schema pede os graficos so por ref, tipo e titulo (nenhum numero)', () => {
+    expect(CHAT_STRUCTURED_OUTPUT.schema.required).toContain('charts');
+    const charts = CHAT_STRUCTURED_OUTPUT.schema.properties?.charts;
+    expect(Object.keys(charts?.items?.properties ?? {}).sort()).toEqual([
+      'kind',
+      'ref',
+      'title',
+    ]);
+  });
+
+  it('devolve ate 2 pedidos; o servidor confere a ref depois', () => {
+    const validated = validateStructuredChatAnswer(
+      answer({
+        charts: [
+          { ref, kind: 'line', title: null },
+          { ref: channels, kind: null, title: 'Canais' },
+          { ref, kind: 'bar', title: null },
+        ],
+      }),
+      new Map(),
+    );
+    expect(validated.claims).toHaveLength(1);
+    expect(validated.charts).toEqual([
+      { ref, kind: 'line', title: null },
+      { ref: channels, kind: null, title: 'Canais' },
+    ]);
+  });
+
+  it('pedido com numero ou tipo fora do contrato invalida a resposta', () => {
+    for (const chart of [
+      { ref, kind: 'pie', title: null },
+      { ref, kind: 'line', title: null, points: [{ label: 'out', value: 1 }] },
+      { ref: '', kind: 'line', title: null },
+    ]) {
+      const validated = validateStructuredChatAnswer(
+        answer({ charts: [chart] }),
+        new Map(),
+      );
+      expect(validated.claims).toHaveLength(0);
+      expect(validated.charts).toEqual([]);
+    }
+  });
+
+  it('resposta gravada antes dos graficos continua valida, sem grafico', () => {
+    const validated = validateStructuredChatAnswer(answer({}), new Map());
+    expect(validated.claims).toHaveLength(1);
+    expect(validated.charts).toEqual([]);
+  });
+
+  it('ref de grafico escrita no texto e recusada como qualquer ref', () => {
+    const validated = validateStructuredChatAnswer(
+      answer({
+        claims: [
+          {
+            kind: 'fact',
+            text: `Veja ${ref}.`,
+            refs: [],
+            figures: [],
+            entities: [],
+            proposedFigures: [],
+          },
+        ],
+        charts: [],
+      }),
+      new Map(),
+    );
+    expect(validated.claims).toHaveLength(0);
+  });
+});
