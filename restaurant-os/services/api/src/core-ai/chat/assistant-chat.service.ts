@@ -76,9 +76,11 @@ import {
 } from './chat-web-research';
 import { ReportsService } from '../../reports/reports.service';
 import {
+  CHAT_ACTIONS_OFF_MESSAGE,
   ChatActionService,
   type ChatActionCard,
 } from '../chat-actions/chat-action.service';
+import { missingPermissionSentence } from '../common/permission-label';
 import {
   FINANCE_PERIODS,
   readFinance,
@@ -205,6 +207,23 @@ export function canUseChatTool(
   permissions: readonly string[],
 ): boolean {
   return canUseAiChatTool(toolName, permissions);
+}
+
+/**
+ * Ferramenta fora do alcance desta pessoa: o modelo ouve QUAL permissao
+ * falta (pelo nome da tela de cargos) e onde se libera, para repassar com
+ * honestidade em vez de "procure um administrador".
+ */
+export function unavailableToolError(
+  toolName: string,
+  permissions: readonly string[],
+): string {
+  const missing = aiChatRequiredPermissions(toolName).filter(
+    (permission) => !permissions.includes(permission),
+  );
+  return missing.length > 0
+    ? `ferramenta indisponível para esta sessão: ${missingPermissionSentence(missing)}`
+    : 'ferramenta indisponível para esta sessão';
 }
 
 /**
@@ -731,7 +750,7 @@ export class AssistantChatService {
       input: Record<string, unknown> = {},
     ): Promise<unknown> => {
       if (!canUseChatTool(name, permissions)) {
-        return { error: 'ferramenta indisponível para esta sessão' };
+        return { error: unavailableToolError(name, permissions) };
       }
       const call = (toolCallCount.get(name) ?? 0) + 1;
       toolCallCount.set(name, call);
@@ -983,6 +1002,7 @@ export class AssistantChatService {
                     timeZone: regionalization.timeZone,
                     locale: regionalization.locale,
                     now,
+                    actionsEnabled,
                   },
                 );
                 // Plano, equipe e contagens saem de telas protegidas: quem ler
@@ -1114,8 +1134,11 @@ export class AssistantChatService {
               case 'prepare_update_dish':
               case 'prepare_settings_change': {
                 if (!actionsEnabled) {
+                  // Modo da instalacao (so leitura), nao falta de permissao:
+                  // sem `error`, para nao virar "dados incompletos".
                   output = {
-                    error: 'ferramenta indisponível para esta sessão',
+                    status: 'acoes_desligadas',
+                    mensagem: CHAT_ACTIONS_OFF_MESSAGE,
                   };
                   break;
                 }

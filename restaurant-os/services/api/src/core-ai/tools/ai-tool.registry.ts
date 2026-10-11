@@ -286,7 +286,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_account',
       description:
-        'A conta: nome público do restaurante, unidades, o cargo da pessoa e o que ela pode confirmar, plano e uso da Sinapse, equipe por cargo, integrações (iFood, nota fiscal, Mercado Pago), implantação e o tamanho do cadastro. Seções que a pessoa não pode ver voltam em "ocultas".',
+        'A conta: nome público do restaurante, unidades, o cargo da pessoa, o que ela pode alterar pelas telas e se as ações da Sinapse estão ligadas, plano e uso da Sinapse, equipe por cargo, integrações (iFood, nota fiscal, Mercado Pago), implantação e o tamanho do cadastro. Seções que a pessoa não pode ver voltam em "ocultas".',
       parameters: emptyParameters(),
       strict: true,
     },

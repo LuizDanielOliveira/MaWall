@@ -17,6 +17,7 @@ import {
   resolveReleaseCapabilitiesFrom,
 } from '../../config/release-capabilities';
 import { PrismaService } from '../../database/prisma.service';
+import { missingPermissionSentence } from '../common/permission-label';
 import { RecipesService } from '../../inventory/recipes.service';
 import { IngredientsService } from '../../inventory/ingredients.service';
 import { ProductsService } from '../../products/products.service';
@@ -39,6 +40,14 @@ import { AI_EDITABLE_SETTINGS, displaySettingValue } from './settings-catalog';
 
 /** Tempo para a pessoa ler, responder a Sinapse e confirmar. */
 const ACTION_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * O que a Sinapse ouve quando pede para preparar uma acao com as acoes
+ * desligadas (AI_MODE sem confirmacao). Diz que e o modo da instalacao, nao
+ * falta de permissao, e qual e a parte util que continua cabendo a ela.
+ */
+export const CHAT_ACTIONS_OFF_MESSAGE =
+  'As ações da Sinapse estão desligadas nesta instalação (modo só leitura): ela não prepara nem faz mudanças. Isso não é falta de permissão de ninguém. Entregue o plano completo e o caminho exato na tela para a pessoa fazer a mudança.';
 
 export type ChatActionStatus =
   'PROPOSED' | 'EXECUTING' | 'EXECUTED' | 'CANCELLED' | 'FAILED' | 'EXPIRED';
@@ -110,11 +119,12 @@ export class ChatActionService {
   ) {
     const draftRef = `action:${randomUUID()}`;
     if (!this.enabled()) {
+      // Modo da instalacao, nao permissao de ninguem: a resposta certa e o
+      // plano e o caminho na tela, nunca "procure um administrador".
       return {
         ref: draftRef,
         status: 'indisponivel',
-        mensagem:
-          'As ações da Sinapse estão desligadas neste ambiente; a pessoa faz a mudança pela tela.',
+        mensagem: CHAT_ACTIONS_OFF_MESSAGE,
       };
     }
     const draft = await this.draft(ctx, tool, input);
@@ -133,7 +143,7 @@ export class ChatActionService {
       return {
         ref: draftRef,
         status: 'sem_permissao',
-        mensagem: `Esta pessoa não tem a permissão ${missing.join(' e ')}; um administrador pode liberar ou fazer a mudança.`,
+        mensagem: `Esta pessoa não pode confirmar esta ação: ${missingPermissionSentence(missing)} Até lá, entregue o plano e o caminho na tela para quem tem a permissão fazer.`,
       };
     }
     const action = await this.prisma.aiChatAction.create({

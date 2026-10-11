@@ -147,6 +147,12 @@ describe('ChatActionService: preparar', () => {
       changes: [{ setting: 'serviceFeePercent', value: '12' }],
     });
     expect(out.status).toBe('indisponivel');
+    // Modo da instalacao, nao permissao: nada de mandar procurar administrador.
+    const { mensagem } = out as { mensagem?: string };
+    expect(mensagem).toContain('modo só leitura');
+    expect(mensagem).toContain('não é falta de permissão');
+    expect(mensagem).toContain('caminho exato na tela');
+    expect(mensagem).not.toMatch(/administrador/i);
     expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();
   });
 
@@ -182,6 +188,14 @@ describe('ChatActionService: preparar', () => {
       { changes: [{ setting: 'serviceFeePercent', value: '12' }] },
     );
     expect(out).toMatchObject({ status: 'sem_permissao' });
+    // Diz qual permissao falta, pelo nome da tela de cargos, e onde se libera.
+    const { mensagem } = out as { mensagem?: string };
+    expect(mensagem).toContain(
+      'falta a permissão "Gerenciar configurações da filial"',
+    );
+    expect(mensagem).toContain(
+      'Quem tem "Gerenciar perfis e permissões" libera em Configurações > Usuários e cargos.',
+    );
     expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();
   });
 });

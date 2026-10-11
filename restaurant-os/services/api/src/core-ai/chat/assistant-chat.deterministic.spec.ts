@@ -1017,6 +1017,66 @@ describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
     expect(offered).toContain('get_finance');
     expect(offered?.some((name) => name.startsWith('prepare_'))).toBe(false);
   });
+
+  it('so leitura: preparar volta como modo da instalacao, nunca como falta de permissao', async () => {
+    const h = makeService({ providerEnabled: true, responses: responses() });
+
+    const reply = (await h.service.ask(ownerInput())) as {
+      actions?: unknown[];
+    };
+
+    const toolResult = JSON.stringify(
+      h.providerRun.mock.calls[1][1].input.find(
+        (item) => item.type === 'tool_result',
+      ),
+    );
+    expect(toolResult).toContain('acoes_desligadas');
+    expect(toolResult).toContain('modo só leitura');
+    expect(toolResult).toContain('não é falta de permissão');
+    expect(toolResult).not.toMatch(
+      /indisponível para esta sessão|administrador/,
+    );
+    expect(reply.actions).toBeUndefined();
+  });
+
+  it('leitura sem permissao: diz qual permissao falta e onde se libera', async () => {
+    const deliveryCall = {
+      ...responses()[0],
+      items: [
+        {
+          type: 'tool_call' as const,
+          callId: 'toolu_d',
+          name: 'get_delivery_ops',
+          arguments: {},
+        },
+      ],
+      toolCalls: [
+        {
+          type: 'tool_call' as const,
+          callId: 'toolu_d',
+          name: 'get_delivery_ops',
+          arguments: {},
+        },
+      ],
+    };
+    const h = makeService({
+      providerEnabled: true,
+      responses: [deliveryCall, responses()[1]],
+    });
+
+    await h.service.ask(askInput('Como está o delivery?'));
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    const { error } = JSON.parse(
+      toolResult?.type === 'tool_result' ? toolResult.output : '{}',
+    ) as { error?: string };
+    expect(error).toBe(
+      'ferramenta indisponível para esta sessão: falta a permissão "Visualizar delivery". ' +
+        'Quem tem "Gerenciar perfis e permissões" libera em Configurações > Usuários e cargos.',
+    );
+  });
 });
 
 describe('AssistantChatService: inteligencia externa com fonte', () => {

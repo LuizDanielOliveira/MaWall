@@ -35,6 +35,12 @@ export type AccountReadInput = Readonly<{
   timeZone: string;
   locale: string;
   now: Date;
+  /**
+   * As acoes da Sinapse (preparar e a pessoa confirmar) existem nesta
+   * instalacao. Sem elas a leitura nao diz o que a pessoa "pode confirmar":
+   * isso fazia a Sinapse prometer um cartao que nunca vinha.
+   */
+  actionsEnabled?: boolean;
 }>;
 
 export const ACCOUNT_SECTIONS = [
@@ -220,11 +226,29 @@ export async function readAccount(
       ref: `${ref}:voce`,
       cargos: [...new Set(myRoles.map((entry) => entry.role.name))],
       permissoes: permissions.length,
-      podeConfirmar: {
+      // O que a pessoa muda pelas telas, pela permissao dela.
+      podeAlterarPelasTelas: {
         cardapio: can('product.manage'),
         estoque: can('inventory.manage'),
         configuracoes: can('settings.manage'),
       },
+      // "Pode confirmar" so existe quando as acoes da Sinapse existem; no
+      // modo so leitura a leitura diz isso, e que nao e falta de permissao.
+      ...(input.actionsEnabled
+        ? {
+            podeConfirmar: {
+              cardapio: can('product.manage'),
+              estoque: can('inventory.manage'),
+              configuracoes: can('settings.manage'),
+            },
+          }
+        : {
+            acoesDaSinapse: {
+              situacao: 'desligadas',
+              motivo:
+                'modo só leitura desta instalação: a Sinapse lê, analisa e planeja, e a mudança é feita pelas telas; não é falta de permissão',
+            },
+          }),
     },
     ...(plano ? { plano } : {}),
     ...(equipe ? { equipe } : {}),

@@ -7,8 +7,12 @@ import {
   resolveBranchDateRange,
   type Regionalization,
 } from '@restaurant-os/money-core';
-import { PERMISSION_CATALOG } from '../../auth/rbac-catalog';
 import type { PrismaService } from '../../database/prisma.service';
+import {
+  PERMISSION_GRANT_PATH,
+  PERMISSION_GRANTER,
+  permissionLabel,
+} from '../common/permission-label';
 import { localClock, shiftDateKey } from './business-read-model';
 
 /**
@@ -443,11 +447,11 @@ function modeLines(input: AmbientContextInput): string[] {
         `Sem permissão para confirmar: ${missing
           .map(
             (action) =>
-              `${action.label} (permissão "${permissionName(action.permission)}")`,
+              `${action.label} (permissão "${permissionLabel(action.permission)}")`,
           )
-          .join(
-            '; ',
-          )}. Quem libera é quem cuida dos cargos, em Configurações > Usuários e cargos.`,
+          .join('; ')}. Quem tem "${permissionLabel(
+          PERMISSION_GRANTER,
+        )}" libera em ${PERMISSION_GRANT_PATH}.`,
       );
     }
   } else {
@@ -488,10 +492,6 @@ function settle<T>(
       done(null);
     }
   });
-}
-
-function permissionName(key: string): string {
-  return PERMISSION_CATALOG.find((entry) => entry.key === key)?.name ?? key;
 }
 
 function hhmm(clock: { hour: number; minuteOfDay: number }): string {
