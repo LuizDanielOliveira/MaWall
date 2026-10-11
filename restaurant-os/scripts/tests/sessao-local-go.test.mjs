@@ -715,27 +715,61 @@ test("volume: pg_dumpall da versao do servidor ou mais novo; senao a imagem da m
 });
 
 test("volume: o leitor do dump conta bancos e acha o rodape, com linhas partidas entre pedacos", async () => {
-  const { novoLeitorDeDump } = await import("../sessao-local-go.mjs");
-  const texto = [
+  const { novoLeitorDeDump, validarReciboDaCopia, VOLUME_DESANEXADO } =
+    await import("../sessao-local-go.mjs");
+  // O formato de verdade, medido com o pg_dumpall 16.14 e 18 em 11/10/2026:
+  // o titulo e o rodape vem entre linhas `--` soltas, e as versoes novas
+  // acrescentam \restrict. A fixture antiga comecava direto no titulo, coisa
+  // que o pg_dumpall nunca escreve, e por isso o defeito nao aparecia aqui.
+  const linhas = [
+    "--",
     "-- PostgreSQL database cluster dump",
+    "--",
+    "",
+    "\\restrict AbC123",
     "",
     "CREATE DATABASE railway WITH TEMPLATE = template0;",
     "\\connect railway",
     "CREATE TABLE x (id int);",
     "CREATE DATABASE outro WITH TEMPLATE = template0;",
-    "-- PostgreSQL database cluster dump complete",
     "",
-  ].join("\n");
-  const leitor = novoLeitorDeDump();
-  const bytes = Buffer.from(texto);
-  for (let i = 0; i < bytes.length; i += 7)
-    leitor.push(bytes.subarray(i, i + 7));
-  assert.deepEqual(leitor.resultado(), {
-    bytes: bytes.length,
+    "\\unrestrict AbC123",
+    "",
+    "--",
+    "-- PostgreSQL database cluster dump complete",
+    "--",
+    "",
+  ];
+  const ler = (texto) => {
+    const leitor = novoLeitorDeDump();
+    const bytes = Buffer.from(texto);
+    for (let i = 0; i < bytes.length; i += 7)
+      leitor.push(bytes.subarray(i, i + 7));
+    return { lido: leitor.resultado(), bytes: bytes.length };
+  };
+  const inteiro = ler(linhas.join("\n"));
+  assert.deepEqual(inteiro.lido, {
+    bytes: inteiro.bytes,
     cabecalho: "-- PostgreSQL database cluster dump",
     rodape: "-- PostgreSQL database cluster dump complete",
     bancos: 2,
   });
+  // Dump cortado antes do rodape continua reprovando no recibo.
+  const cortado = ler(linhas.slice(0, 12).join("\n")).lido;
+  assert.equal(cortado.rodape, "\\unrestrict AbC123");
+  assert.ok(
+    validarReciboDaCopia({
+      volumeId: VOLUME_DESANEXADO.id,
+      dump: { ...cortado, codigoDeSaida: 0 },
+    }).includes("o dump nao terminou (sem o rodape do pg_dumpall)"),
+  );
+  // Um arquivo que nao e do pg_dumpall continua reprovando no cabecalho.
+  assert.ok(
+    validarReciboDaCopia({
+      volumeId: VOLUME_DESANEXADO.id,
+      dump: { ...ler("--\n-- outra coisa\n--\n").lido, codigoDeSaida: 0 },
+    }).includes("o texto nao comeca como um dump do pg_dumpall"),
+  );
 });
 
 test("volume: o recibo so vale com dump completo, arquivo do age e conferencia que bate", async () => {

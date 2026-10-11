@@ -741,8 +741,14 @@ export function escolherDumpall({ servidorNum, versaoLocal }) {
 
 /**
  * Le o texto do dump enquanto ele passa (nada e guardado): bytes, a primeira
- * linha, a ultima linha nao vazia e quantos bancos foram criados. O
+ * e a ultima linha com conteudo e quantos bancos foram criados. O
  * `pg_dumpall` so escreve o rodape "dump complete" quando termina.
+ *
+ * O `pg_dumpall` embrulha o titulo e o rodape em linhas `--` soltas (medido
+ * nas versoes 16.14 e 18 em 11/10/2026): a primeira e a ultima linha do
+ * arquivo sao `--`, nao o texto. Ler a linha crua reprovava todo dump de
+ * verdade, inclusive o do volume gYAq, que tinha saido inteiro. Linha vazia e
+ * `--` solto sao moldura e nao contam; o que o recibo exige continua igual.
  */
 export function novoLeitorDeDump() {
   let bytes = 0;
@@ -752,8 +758,11 @@ export function novoLeitorDeDump() {
   let resto = "";
   const linha = (texto) => {
     const limpa = texto.replace(/\r$/, "");
-    if (primeira === null) primeira = limpa;
-    if (limpa.trim()) ultima = limpa.trim();
+    const conteudo = limpa.trim();
+    if (conteudo !== "" && conteudo !== "--") {
+      if (primeira === null) primeira = limpa;
+      ultima = conteudo;
+    }
     if (/^CREATE DATABASE /.test(limpa)) bancos += 1;
   };
   return {
