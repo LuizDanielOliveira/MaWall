@@ -20,12 +20,27 @@ function loadCatalogPages(): HelpPage[] {
   return JSON.parse(json) as HelpPage[];
 }
 
+type Acao = {
+  acao: string;
+  area?: string;
+  voceTemPermissao: boolean;
+  permissaoNecessaria: string | null;
+};
+type Tela = { ref: string; tela: string; acoes?: Acao[]; areas?: string[] };
+
 describe('mapa do sistema da Sinapse', () => {
   let pages: HelpPage[];
 
   beforeAll(() => {
     pages = loadCatalogPages();
   });
+
+  const screenOf = (
+    guide: ReturnType<typeof buildSystemGuide>,
+    pageId: string,
+  ) =>
+    guide.telas.find((screen) => screen.ref === `help:screen:${pageId}`) as
+      Tela | undefined;
 
   it('toda tela do catalogo que o gestor ou a equipe usa tem nome e proposito', () => {
     const screens = pages
@@ -47,22 +62,157 @@ describe('mapa do sistema da Sinapse', () => {
       permissions: ['cash_register.view'],
       query: 'como fecho o caixa no fim do dia?',
     });
-    const cash = guide.telas.find(
-      (screen) => screen.ref === 'help:screen:dashboard.cash',
-    );
+    const cash = screenOf(guide, 'dashboard.cash');
     expect(cash).toMatchObject({
       tela: 'Caixa',
       caminho: '/app/cash',
       paraQueServe: 'Turnos e conferência',
       voceTemAcesso: true,
     });
-    expect(cash).toHaveProperty('acoes');
-    const acoes = (cash as { acoes: Array<Record<string, unknown>> }).acoes;
-    expect(acoes).toContainEqual({
-      acao: 'Encerrar turno',
+    // O botao real da tela e "Fechar turno" (era "Encerrar turno" no
+    // catalogo, que nao existia na interface).
+    expect(cash?.acoes).toContainEqual({
+      acao: 'Fechar turno',
       voceTemPermissao: false,
       permissaoNecessaria: 'shift.manage',
     });
+    expect(cash?.acoes?.map((acao) => acao.acao)).toEqual(
+      expect.arrayContaining([
+        'Abrir caixa',
+        'Entrada',
+        'Saída',
+        'Sangria',
+        'Ajuste',
+        'Fechar caixa',
+        'Abrir turno',
+      ]),
+    );
+  });
+
+  it('"crie um prato novo, uma lasanha" detalha o Cardapio com o cadastro e a ficha', () => {
+    const guide = buildSystemGuide({
+      pages,
+      permissions: ['product.view', 'product.manage', 'inventory.view'],
+      query: 'crie um prato novo, uma lasanha',
+    });
+    const menu = screenOf(guide, 'dashboard.menu');
+    expect(menu?.areas).toEqual(
+      expect.arrayContaining([
+        'Produtos',
+        'Ficha técnica',
+        'Modificadores',
+        'Produção',
+        'Vitrine do cliente',
+      ]),
+    );
+    expect(menu?.acoes).toEqual(
+      expect.arrayContaining([
+        {
+          acao: 'Novo produto',
+          area: 'Produtos',
+          voceTemPermissao: true,
+          permissaoNecessaria: 'product.manage',
+        },
+        {
+          acao: 'Salvar ficha',
+          area: 'Ficha técnica',
+          voceTemPermissao: false,
+          permissaoNecessaria: 'inventory.manage',
+        },
+        expect.objectContaining({ acao: 'Nova categoria' }),
+        expect.objectContaining({ acao: 'Pausar' }),
+        expect.objectContaining({ acao: 'Disponibilizar' }),
+      ]),
+    );
+  });
+
+  it('a tela pedida pelo nome sai sempre com os botoes, mesmo com outro assunto', () => {
+    const guide = buildSystemGuide({
+      pages,
+      permissions: ['inventory.view'],
+      query: 'xyz',
+      screen: 'estoque',
+    });
+    const inventory = screenOf(guide, 'dashboard.inventory');
+    expect(inventory?.acoes?.map((acao) => acao.acao)).toEqual(
+      expect.arrayContaining([
+        'Novo ingrediente',
+        'Entrada',
+        'Saída',
+        'Ajustar',
+        'Perda',
+        'Novo fornecedor',
+        'Novo pedido',
+        'Receber compra',
+        'Cadastrar ficha',
+      ]),
+    );
+    expect(
+      inventory?.acoes?.find((acao) => acao.acao === 'Novo fornecedor'),
+    ).toMatchObject({
+      area: 'Fornecedores',
+      permissaoNecessaria: 'supplier.manage',
+    });
+  });
+
+  it.each([
+    [
+      'dashboard.kitchen',
+      'Cozinha',
+      ['Iniciar preparo', 'Marcar pronto', 'Entregue ao salão'],
+    ],
+    [
+      'dashboard.bar',
+      'Bar',
+      ['Iniciar preparo', 'Marcar pronto', 'Entregue ao salão'],
+    ],
+    [
+      'dashboard.delivery',
+      'Rotas & Entregas',
+      ['Atribuir', 'Saiu', 'Otimizar', 'Cadastrar'],
+    ],
+    [
+      'dashboard.customers',
+      'Clientes',
+      ['Novo cliente', 'Editar', 'Exportar dados'],
+    ],
+    [
+      'dashboard.reservations',
+      'Reservas',
+      ['Nova reserva', 'Confirmar', 'No-show', 'Chamar cliente'],
+    ],
+    [
+      'dashboard.orders',
+      'Pedidos',
+      ['Novo pedido', 'Aceitar pedido', 'Cancelar pedido'],
+    ],
+    [
+      'dashboard.floor',
+      'Mapa do salão',
+      [
+        'Abrir mesa',
+        'Fechar conta',
+        'Registrar pagamento',
+        'Marcar como limpa',
+      ],
+    ],
+    [
+      'dashboard.settings',
+      'Configurações',
+      ['Criar usuário', 'Criar cargo', 'Salvar permissões'],
+    ],
+  ])('%s (%s) traz os botoes reais', (pageId, tela, acoes) => {
+    const guide = buildSystemGuide({
+      pages,
+      permissions: [],
+      query: '',
+      screen: tela,
+    });
+    const screen = screenOf(guide, pageId);
+    expect(screen?.tela).toBe(tela);
+    expect(screen?.acoes?.map((acao) => acao.acao)).toEqual(
+      expect.arrayContaining(acoes),
+    );
   });
 
   it('nao entrega o passo a passo que ainda nao foi revisado', () => {
@@ -73,14 +223,27 @@ describe('mapa do sistema da Sinapse', () => {
     });
     expect(JSON.stringify(guide)).not.toMatch(/"steps"|"whenToUse"/);
     expect(guide.observacao).toContain('não foi revisado');
+    // A observacao diz o que o mapa e; nao fala em dado faltando.
+    expect(guide.observacao).not.toMatch(/incomplet|estrutural/i);
   });
 
   it('sem assunto reconhecido devolve o mapa curto de todas as telas', () => {
     const guide = buildSystemGuide({ pages, permissions: [], query: 'xyz' });
     expect(guide.telas.length).toBe(Object.keys(SYSTEM_SCREENS).length);
     expect(guide.telas.every((screen) => !('acoes' in screen))).toBe(true);
-    expect(guide.telas.map((screen) => screen.tela)).toContain(
+    // O menu chama a tela da IA de "Sinapse" desde 11/10/2026.
+    expect(guide.telas.map((screen) => screen.tela)).toContain('Sinapse');
+    expect(guide.telas.map((screen) => screen.tela)).not.toContain(
       'Comando do turno',
     );
+  });
+
+  it('a tela da Sinapse explica a conversa e a aba Turno', () => {
+    const guide = buildSystemGuide({ pages, permissions: [], query: 'xyz' });
+    expect(screenOf(guide, 'dashboard.ai')).toMatchObject({
+      tela: 'Sinapse',
+      paraQueServe: 'Pergunte, decida e acompanhe o turno',
+      detalhe: expect.stringContaining('aba Turno') as unknown,
+    });
   });
 });

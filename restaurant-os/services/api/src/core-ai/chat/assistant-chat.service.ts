@@ -797,6 +797,10 @@ export class AssistantChatService {
                       ? input.query
                       : question,
                   permissions,
+                  screen:
+                    typeof input.tela === 'string' && input.tela.trim()
+                      ? input.tela.trim().slice(0, 60)
+                      : null,
                 });
                 sourceRefs.set(guide.ref, 'Mapa do sistema');
                 for (const screen of guide.telas) {

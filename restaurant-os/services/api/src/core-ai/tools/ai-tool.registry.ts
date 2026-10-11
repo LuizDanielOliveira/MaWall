@@ -258,7 +258,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_system_guide',
       description:
-        'Mapa do sistema: cada tela, o caminho, para que serve, as áreas e ações, a permissão de cada uma e se esta pessoa tem acesso. Para "onde fica", "como faço" e "como funciona".',
+        'Mapa do sistema: cada tela, o caminho, para que serve, as áreas (abas e painéis) e os botões de cada uma, com a área onde o botão fica, a permissão de cada um e se esta pessoa tem acesso. Para "onde fica", "como faço" e "como funciona", e para dar o passo a passo do que a pessoa vai fazer na tela.',
       parameters: {
         type: 'object',
         properties: {
@@ -266,8 +266,13 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
             type: 'string',
             description: 'O assunto da dúvida, ex.: "fechar o caixa".',
           },
+          tela: {
+            type: ['string', 'null'],
+            description:
+              'Nome da tela, se você já sabe qual é (ex.: "Cardápio", "Estoque", "Caixa"): ela sai sempre com os botões. null deixa o guia escolher pelo assunto.',
+          },
         },
-        required: ['query'],
+        required: ['query', 'tela'],
         additionalProperties: false,
       },
       strict: true,
