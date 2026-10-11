@@ -8,34 +8,23 @@ import test from "node:test";
  * LF: sem isto ele reprova nesta maquina e passa no CI — o falso vermelho que
  * ensina a ignorar o CI. Mesma cura de
  * `platform-provisioning-contract.test.mjs`; nenhuma assercao muda.
+ *
+ * Desde a auditoria de testes (item 12, fase 2, continuacao) so a COSTURA DO
+ * SALAO fica aqui: o `SalonView` tem 3,9 mil linhas e cena espacial, e
+ * monta-lo para afirmar quais comandos e chaves ele usa esta fora de proporcao.
+ * O servidor da juncao (serializavel, recusa de conta dividida, cobrada ou
+ * recebida, travas ordenadas) e a rota com `table.session.merge` viraram
+ * execucao em `table-sessions.service.spec` e `route-authority-inventory.spec`.
  */
 const readFile = async (alvo, opcoes) => {
   const bruto = await bytesDoArquivoAsync(alvo, opcoes);
   return typeof bruto === "string" ? bruto.replace(/\r\n/g, "\n") : bruto;
 };
 
-const [salonSource, apiSource, controllerSource, serviceSource] =
-  await Promise.all([
-    readFile(
-      new URL("../components/floor-map/SalonView.tsx", import.meta.url),
-      "utf8",
-    ),
-    readFile(new URL("./api.ts", import.meta.url), "utf8"),
-    readFile(
-      new URL(
-        "../../../../services/api/src/table-sessions/table-sessions.controller.ts",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-    readFile(
-      new URL(
-        "../../../../services/api/src/table-sessions/table-sessions.service.ts",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  ]);
+const salonSource = await readFile(
+  new URL("../components/floor-map/SalonView.tsx", import.meta.url),
+  "utf8",
+);
 
 test("the floor map operates waitlist and reservations instead of only displaying them", () => {
   assert.match(salonSource, /api\.callWaitlist/);
@@ -62,25 +51,7 @@ test("reservation badges never bypass the reservation permission gate", () => {
   assert.doesNotMatch(reservationQuery, /showReservationBadges/);
 });
 
-test("transfer and merge are explicit permissioned commands in UI and API", () => {
+test("transfer and merge are explicit permissioned commands in the salon", () => {
   assert.match(salonSource, /can\("table\.session\.transfer"\)/);
   assert.match(salonSource, /can\("table\.session\.merge"\)/);
-  assert.match(apiSource, /mergeTableSession\(/);
-  assert.match(
-    controllerSource,
-    /@RequirePermissions\('table\.session\.merge'\)/,
-  );
-  assert.match(controllerSource, /@Patch\(':id\/merge'\)/);
-});
-
-test("merge serializes competing writes and refuses partially monetized sessions", () => {
-  assert.match(
-    serviceSource,
-    /isolationLevel: Prisma\.TransactionIsolationLevel\.Serializable/,
-  );
-  assert.match(serviceSource, /lockRestaurantTableForUpdate/);
-  assert.match(serviceSource, /lockBillForUpdate/);
-  assert.match(serviceSource, /payments\.length > 0/);
-  assert.match(serviceSource, /splits\.length > 0/);
-  assert.match(serviceSource, /paymentCharges\.length > 0/);
 });

@@ -2,6 +2,7 @@ import {
   BillStatus,
   KitchenTicketStatus,
   OrderStatus,
+  Prisma,
   StationType,
   TableSessionStatus,
   TableStatus,
@@ -789,6 +790,43 @@ describe('TableSessionsService merge', () => {
       'Nao e possivel juntar mesas depois de dividir, cobrar ou receber a conta.',
     );
     expect(fixture.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  // Auditoria de testes (item 12, fase 2, continuacao): divisao e cobranca
+  // externa recusam SOZINHAS — antes so o texto `splits.length > 0` e
+  // `paymentCharges.length > 0` era procurado (floor-operations-contract).
+  it.each([
+    ['uma divisao', { splits: [{ id: 'split-1' }] }],
+    ['uma cobranca externa', { paymentCharges: [{ id: 'charge-1' }] }],
+    ['um pagamento sem valor somado', { payments: [{ id: 'payment-1' }] }],
+  ])('refuses to merge a bill with only %s', async (_label, monetized) => {
+    const fixture = createMergeService({
+      bill: { ...session('x', 'x', 'x', 'bill-source').bill, ...monetized },
+    });
+
+    await expect(
+      fixture.service.merge(user as never, fixture.source.id, {
+        targetSessionId: fixture.target.id,
+      }),
+    ).rejects.toThrow(
+      'Nao e possivel juntar mesas depois de dividir, cobrar ou receber a conta.',
+    );
+    expect(fixture.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('runs the merge transaction as serializable', async () => {
+    const fixture = createMergeService();
+
+    await fixture.service.merge(user as never, fixture.source.id, {
+      targetSessionId: fixture.target.id,
+    });
+
+    expect(fixture.prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      }),
+    );
   });
 
   it.each([
