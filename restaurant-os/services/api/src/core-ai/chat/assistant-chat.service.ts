@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   checkedAddCents,
   formatMoney,
@@ -55,6 +56,20 @@ import {
 import { readBranchRegionalization } from '../../settings/branch-regionalization';
 import { ReviewedHelpService } from '../help/reviewed-help.service';
 import { readClosedProductSales } from './sales-read-model';
+import { EntitlementsService } from '../../commercial/entitlements.service';
+import { readAccount } from './account-read-model';
+import { ChatProgressTracker } from './chat-progress';
+import {
+  AI_CHAT_DEADLINE_MS,
+  AI_CHAT_EXTENDED_DEADLINE_MS,
+} from './chat-execution.policy';
+import {
+  buildWebResearchOutput,
+  countryFromLocale,
+  WEB_RESEARCH_INSTRUCTIONS,
+  WEB_RESEARCH_PROMPT_VERSION,
+  type WebRefCounter,
+} from './chat-web-research';
 import { ReportsService } from '../../reports/reports.service';
 import {
   ChatActionService,
@@ -88,6 +103,8 @@ export interface ChatMessage {
 export interface ChatSource {
   ref: string;
   label: string;
+  /** So nas fontes da internet: o endereco da pagina citada. */
+  url?: string;
 }
 
 export interface ChatReply {
@@ -100,6 +117,8 @@ export interface ChatReply {
   feedbackDecisionId: string | null;
   /** Acoes preparadas nesta resposta, para a pessoa confirmar (AI_MODE=confirm). */
   actions?: readonly ChatActionCard[];
+  /** Proximas perguntas sugeridas ("Continuar"). */
+  followUps?: readonly string[];
   conversationId?: string;
   messageId?: string;
   requestId?: string;
@@ -115,6 +134,10 @@ export interface AssistantChatInput {
   requestId: string;
   idempotencyKey: string;
   permissions: readonly string[];
+  /** A pessoa ligou "Pesquisar na web" nesta pergunta. */
+  webSearch?: boolean;
+  /** A pessoa ligou "Pensar mais a fundo" nesta pergunta. */
+  deepThinking?: boolean;
 }
 
 const MAX_TOOL_ROUNDS = 2;
@@ -139,7 +162,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -424,7 +447,69 @@ export class AssistantChatService {
     private readonly reviewedHelp: ReviewedHelpService,
     private readonly reports: ReportsService,
     private readonly chatActions: ChatActionService,
+    private readonly entitlements?: EntitlementsService,
+    private readonly config?: ConfigService,
   ) {}
+
+  /**
+   * A pesquisa na web existe nesta instalacao? `AI_WEB_SEARCH=off` tira a
+   * ferramenta de todo mundo; com ela ligada, cada pessoa liga por pergunta.
+   */
+  webSearchAvailable(): boolean {
+    return (
+      (this.config?.get<string>('AI_WEB_SEARCH') ?? 'on') === 'on' &&
+      this.provider.webResearchAvailable
+    );
+  }
+
+  /** Buscas por pesquisa (cada uma custa a parte); padrao 3, teto 5. */
+  private webMaxSearches(): number {
+    const configured = Number(
+      this.config?.get<number>('AI_WEB_SEARCH_MAX_SEARCHES') ?? 3,
+    );
+    return Number.isInteger(configured) && configured >= 1 && configured <= 5
+      ? configured
+      : 3;
+  }
+
+  /** Andamento ao vivo da pergunta, so para quem perguntou. */
+  progress(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    requestId: string;
+  }) {
+    return this.conversations.readProgress({
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      subjectId: input.subjectId,
+      clientRequestId: input.requestId,
+    });
+  }
+
+  /**
+   * O que a tela pode oferecer a esta conta antes da primeira pergunta. O
+   * botao de pesquisa na web e o de pensar mais a fundo so aparecem quando o
+   * modelo de rede esta ligado para a conta (mesmo interruptor do `run`) e,
+   * no caso da web, quando a instalacao pesquisa de verdade.
+   */
+  async capabilities(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+  }): Promise<{ webSearch: boolean; deepThinking: boolean }> {
+    const llm = await this.provider
+      .assertEnabled({
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        subjectId: input.subjectId,
+      })
+      .then(
+        () => true,
+        () => false,
+      );
+    return { webSearch: llm && this.webSearchAvailable(), deepThinking: llm };
+  }
 
   ask(input: AssistantChatInput): Promise<ChatReply> {
     let requestLeaseToken: string | null = null;
@@ -434,6 +519,10 @@ export class AssistantChatService {
         subjectId: input.subjectId,
         requestId: input.requestId,
         idempotencyKey: input.idempotencyKey,
+        deadlineMs:
+          input.webSearch || input.deepThinking
+            ? AI_CHAT_EXTENDED_DEADLINE_MS
+            : AI_CHAT_DEADLINE_MS,
       },
       (signal, deadlineAt) =>
         this.executeAsk(input, signal, deadlineAt, (leaseToken) => {
@@ -543,12 +632,33 @@ export class AssistantChatService {
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
     const requiredPermissions = new Set<string>(['report.view']);
-    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem.
+    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem. A
+    // pesquisa na web so entra quando a instalacao permite E a pessoa pediu.
     const actionsEnabled = this.chatActions?.enabled() ?? false;
+    const webSearchOn = Boolean(input.webSearch) && this.webSearchAvailable();
     const availableTools = aiChatToolsForPermissions(permissions).filter(
-      (tool) => actionsEnabled || !isPreparingTool(tool.name),
+      (tool) =>
+        (actionsEnabled || !isPreparingTool(tool.name)) &&
+        (webSearchOn || tool.name !== 'search_web'),
     );
     const preparedActionIds: string[] = [];
+    const webRefCounter: WebRefCounter = { next: 0 };
+    const webUrls = new Map<string, string>();
+    const leaseToken = userMessage.requestLeaseToken;
+    // O que a tela mostra enquanto a pergunta roda: cada passo e uma chamada
+    // real. Harness sem a gravacao simplesmente nao grava.
+    const progress = new ChatProgressTracker(async (snapshot) => {
+      if (typeof this.conversations.recordProgress !== 'function') return;
+      await this.conversations.recordProgress({
+        tenantId,
+        branchId,
+        subjectId,
+        clientRequestId,
+        requestLeaseToken: leaseToken,
+        progress: snapshot,
+      });
+    });
+    const toolCallCount = new Map<string, number>();
 
     // Coletor de refs: tudo que uma ferramenta devolve alimenta as "fontes"
     // clicáveis + serve de guard leve (a UI mostra no que a resposta se apoia).
@@ -559,267 +669,391 @@ export class AssistantChatService {
       if (!canUseChatTool(name, permissions)) {
         return { error: 'ferramenta indisponível para esta sessão' };
       }
-      const result = await withAiToolTimeout(
-        signal,
-        async () => {
-          toolsUsed.add(name);
-          for (const permission of aiChatRequiredPermissions(name)) {
-            requiredPermissions.add(permission);
-          }
-          const now = new Date();
-          let output: unknown;
-          switch (name) {
-            case 'get_current_situation': {
-              const gathered = await this.evidence.gather(
-                tenantId,
-                branchId,
-                now,
-              );
-              const visibleEvidence = gathered.evidence.filter((item) =>
-                canExposeChatEvidence(item.kind, permissions),
-              );
-              for (const item of visibleEvidence) {
-                requiredPermissions.add(permissionForChatEvidence(item.kind));
-                sourceRefs.set(item.ref, item.summary);
-                guardEvidence.set(item.ref, item);
-              }
-              output = {
-                riskLevel: gathered.riskLevel,
-                evidence: visibleEvidence,
-              };
-              break;
+      const call = (toolCallCount.get(name) ?? 0) + 1;
+      toolCallCount.set(name, call);
+      const progressKey = call > 1 ? `tool:${name}:${call}` : `tool:${name}`;
+      progress.start(
+        progressKey,
+        name,
+        name === 'search_web' && typeof input.query === 'string'
+          ? input.query
+          : null,
+      );
+      let result: unknown;
+      try {
+        result = await withAiToolTimeout(
+          signal,
+          async () => {
+            toolsUsed.add(name);
+            for (const permission of aiChatRequiredPermissions(name)) {
+              requiredPermissions.add(permission);
             }
-            case 'get_forecast': {
-              const [forecast, accuracy] = await Promise.all([
-                this.forecast.peekLatest(tenantId, branchId),
-                this.forecastAccuracy.latest(tenantId, branchId),
-              ]);
-              const ref = `forecast:${branchId}`;
-              sourceRefs.set(ref, 'Previsão de ocupação');
-              output = { ref, forecast, accuracy };
-              break;
-            }
-            case 'get_operating_profile': {
-              const ref = `profile:${branchId}`;
-              sourceRefs.set(ref, 'Perfil operacional');
-              output = {
-                ref,
-                profile: await this.patterns.peekProfile(tenantId, branchId),
-              };
-              break;
-            }
-            case 'get_ai_performance': {
-              const ref = `ai-performance:${branchId}`;
-              sourceRefs.set(ref, 'Desempenho da IA');
-              output = {
-                ref,
-                performance: await this.feedback.evaluate(tenantId, branchId),
-              };
-              break;
-            }
-            case 'get_pending_actions': {
-              const pending = await this.actions.peekPending(
-                tenantId,
-                branchId,
-                now,
-              );
-              for (const rec of pending) {
-                const data = rec.actionData as { ref?: string } | null;
-                if (data?.ref) sourceRefs.set(data.ref, rec.title);
-              }
-              output = { actions: pending };
-              break;
-            }
-            case 'get_reviewed_help': {
-              const procedures = await this.reviewedHelp.search({
-                tenantId,
-                query:
-                  typeof input.query === 'string' && input.query.trim()
-                    ? input.query
-                    : question,
-                permissions,
-              });
-              for (const procedure of procedures) {
-                for (const step of procedure.steps) {
-                  sourceRefs.set(step.ref, procedure.title);
+            const now = new Date();
+            let output: unknown;
+            switch (name) {
+              case 'get_current_situation': {
+                const gathered = await this.evidence.gather(
+                  tenantId,
+                  branchId,
+                  now,
+                );
+                const visibleEvidence = gathered.evidence.filter((item) =>
+                  canExposeChatEvidence(item.kind, permissions),
+                );
+                for (const item of visibleEvidence) {
+                  requiredPermissions.add(permissionForChatEvidence(item.kind));
+                  sourceRefs.set(item.ref, item.summary);
+                  guardEvidence.set(item.ref, item);
                 }
+                output = {
+                  riskLevel: gathered.riskLevel,
+                  evidence: visibleEvidence,
+                };
+                break;
               }
-              output = { procedures };
-              break;
-            }
-            case 'get_system_guide': {
-              const guide = await this.reviewedHelp.systemGuide({
-                query:
-                  typeof input.query === 'string' && input.query.trim()
-                    ? input.query
-                    : question,
-                permissions,
-              });
-              sourceRefs.set(guide.ref, 'Mapa do sistema');
-              for (const screen of guide.telas) {
-                sourceRefs.set(screen.ref, `Tela ${screen.tela}`);
+              case 'get_forecast': {
+                const [forecast, accuracy] = await Promise.all([
+                  this.forecast.peekLatest(tenantId, branchId),
+                  this.forecastAccuracy.latest(tenantId, branchId),
+                ]);
+                const ref = `forecast:${branchId}`;
+                sourceRefs.set(ref, 'Previsão de ocupação');
+                output = { ref, forecast, accuracy };
+                break;
               }
-              output = guide;
-              break;
-            }
-            case 'get_finance': {
-              const period: FinancePeriod = FINANCE_PERIODS.includes(
-                input.period as FinancePeriod,
-              )
-                ? (input.period as FinancePeriod)
-                : 'today';
-              const finance = await readFinance(
-                { prisma: this.prisma, reports: this.reports },
-                {
+              case 'get_operating_profile': {
+                const ref = `profile:${branchId}`;
+                sourceRefs.set(ref, 'Perfil operacional');
+                output = {
+                  ref,
+                  profile: await this.patterns.peekProfile(tenantId, branchId),
+                };
+                break;
+              }
+              case 'get_ai_performance': {
+                const ref = `ai-performance:${branchId}`;
+                sourceRefs.set(ref, 'Desempenho da IA');
+                output = {
+                  ref,
+                  performance: await this.feedback.evaluate(tenantId, branchId),
+                };
+                break;
+              }
+              case 'get_pending_actions': {
+                const pending = await this.actions.peekPending(
+                  tenantId,
+                  branchId,
+                  now,
+                );
+                for (const rec of pending) {
+                  const data = rec.actionData as { ref?: string } | null;
+                  if (data?.ref) sourceRefs.set(data.ref, rec.title);
+                }
+                output = { actions: pending };
+                break;
+              }
+              case 'get_reviewed_help': {
+                const procedures = await this.reviewedHelp.search({
+                  tenantId,
+                  query:
+                    typeof input.query === 'string' && input.query.trim()
+                      ? input.query
+                      : question,
+                  permissions,
+                });
+                for (const procedure of procedures) {
+                  for (const step of procedure.steps) {
+                    sourceRefs.set(step.ref, procedure.title);
+                  }
+                }
+                output = { procedures };
+                break;
+              }
+              case 'get_system_guide': {
+                const guide = await this.reviewedHelp.systemGuide({
+                  query:
+                    typeof input.query === 'string' && input.query.trim()
+                      ? input.query
+                      : question,
+                  permissions,
+                });
+                sourceRefs.set(guide.ref, 'Mapa do sistema');
+                for (const screen of guide.telas) {
+                  sourceRefs.set(screen.ref, `Tela ${screen.tela}`);
+                }
+                output = guide;
+                break;
+              }
+              case 'get_finance': {
+                const period: FinancePeriod = FINANCE_PERIODS.includes(
+                  input.period as FinancePeriod,
+                )
+                  ? (input.period as FinancePeriod)
+                  : 'today';
+                const finance = await readFinance(
+                  { prisma: this.prisma, reports: this.reports },
+                  {
+                    tenantId,
+                    branchId,
+                    timeZone: regionalization.timeZone,
+                    now,
+                    period,
+                  },
+                );
+                sourceRefs.set(
+                  finance.ref,
+                  `Financeiro: ${finance.periodo.descricao}`,
+                );
+                output = finance;
+                break;
+              }
+              case 'get_movement': {
+                const movement = await readMovement(this.prisma, {
                   tenantId,
                   branchId,
                   timeZone: regionalization.timeZone,
                   now,
-                  period,
-                },
-              );
-              sourceRefs.set(
-                finance.ref,
-                `Financeiro: ${finance.periodo.descricao}`,
-              );
-              output = finance;
-              break;
-            }
-            case 'get_movement': {
-              const movement = await readMovement(this.prisma, {
-                tenantId,
-                branchId,
-                timeZone: regionalization.timeZone,
-                now,
-                days: Number(input.days) || 28,
-              });
-              sourceRefs.set(movement.ref, 'Movimento e projeção');
-              output = movement;
-              break;
-            }
-            case 'get_menu': {
-              output = await this.toolMenu(tenantId, branchId, now, sourceRefs);
-              break;
-            }
-            case 'get_sales': {
-              const ref = `sales:${branchId}`;
-              sourceRefs.set(ref, 'Vendas por produto');
-              output = withToolRef(
-                ref,
-                await this.toolSales(
-                  tenantId,
-                  branchId,
-                  now,
-                  Number(input.days) || 30,
-                ),
-              );
-              break;
-            }
-            case 'get_inventory': {
-              const ref = `inventory:${branchId}`;
-              sourceRefs.set(ref, 'Estoque de insumos');
-              output = withToolRef(
-                ref,
-                await this.toolInventory(tenantId, branchId),
-              );
-              break;
-            }
-            case 'get_learned_patterns': {
-              const hyp = await this.consolidation
-                .latest(tenantId, branchId)
-                .catch(() => null);
-              const ref = `learning:${branchId}`;
-              sourceRefs.set(ref, 'Padrões observados');
-              output = {
-                ref,
-                patterns: (hyp?.items ?? []).map((h) => h.statement),
-              };
-              break;
-            }
-            case 'get_ai_impact': {
-              const ref = `ai-impact:${branchId}`;
-              sourceRefs.set(ref, 'Impacto medido da IA');
-              output = {
-                ref,
-                impact: await this.economics.report(tenantId, branchId, 7, now),
-              };
-              break;
-            }
-            case 'get_what_works': {
-              const ref = `learning:${branchId}`;
-              sourceRefs.set(ref, 'Crédito das recomendações');
-              output = {
-                ref,
-                arms: await this.bandit.report(tenantId, branchId),
-              };
-              break;
-            }
-            case 'get_delivery_ops': {
-              const ref = `delivery:${branchId}`;
-              sourceRefs.set(ref, 'Operação de delivery');
-              output = withToolRef(
-                ref,
-                await this.toolDelivery(
+                  days: Number(input.days) || 28,
+                });
+                sourceRefs.set(movement.ref, 'Movimento e projeção');
+                output = movement;
+                break;
+              }
+              case 'get_menu': {
+                output = await this.toolMenu(
                   tenantId,
                   branchId,
                   now,
                   sourceRefs,
-                  regionalization,
-                ),
-              );
-              break;
-            }
-            case 'get_settings': {
-              output = await this.chatActions.readSettings(
-                tenantId,
-                branchId,
-                subjectId,
-              );
-              sourceRefs.set(`settings:${branchId}`, 'Configurações da filial');
-              break;
-            }
-            case 'prepare_create_dish':
-            case 'prepare_update_dish':
-            case 'prepare_settings_change': {
-              if (!actionsEnabled) {
-                output = { error: 'ferramenta indisponível para esta sessão' };
+                );
                 break;
               }
-              const prepared = await this.chatActions.prepare(
-                {
+              case 'get_sales': {
+                const ref = `sales:${branchId}`;
+                sourceRefs.set(ref, 'Vendas por produto');
+                output = withToolRef(
+                  ref,
+                  await this.toolSales(
+                    tenantId,
+                    branchId,
+                    now,
+                    Number(input.days) || 30,
+                  ),
+                );
+                break;
+              }
+              case 'get_inventory': {
+                const ref = `inventory:${branchId}`;
+                sourceRefs.set(ref, 'Estoque de insumos');
+                output = withToolRef(
+                  ref,
+                  await this.toolInventory(tenantId, branchId),
+                );
+                break;
+              }
+              case 'get_learned_patterns': {
+                const hyp = await this.consolidation
+                  .latest(tenantId, branchId)
+                  .catch(() => null);
+                const ref = `learning:${branchId}`;
+                sourceRefs.set(ref, 'Padrões observados');
+                output = {
+                  ref,
+                  patterns: (hyp?.items ?? []).map((h) => h.statement),
+                };
+                break;
+              }
+              case 'get_ai_impact': {
+                const ref = `ai-impact:${branchId}`;
+                sourceRefs.set(ref, 'Impacto medido da IA');
+                output = {
+                  ref,
+                  impact: await this.economics.report(
+                    tenantId,
+                    branchId,
+                    7,
+                    now,
+                  ),
+                };
+                break;
+              }
+              case 'get_what_works': {
+                const ref = `learning:${branchId}`;
+                sourceRefs.set(ref, 'Crédito das recomendações');
+                output = {
+                  ref,
+                  arms: await this.bandit.report(tenantId, branchId),
+                };
+                break;
+              }
+              case 'get_delivery_ops': {
+                const ref = `delivery:${branchId}`;
+                sourceRefs.set(ref, 'Operação de delivery');
+                output = withToolRef(
+                  ref,
+                  await this.toolDelivery(
+                    tenantId,
+                    branchId,
+                    now,
+                    sourceRefs,
+                    regionalization,
+                  ),
+                );
+                break;
+              }
+              case 'get_account': {
+                const account = await readAccount(
+                  {
+                    prisma: this.prisma,
+                    entitlements: this.entitlements ?? null,
+                  },
+                  {
+                    tenantId,
+                    branchId,
+                    subjectId,
+                    permissions,
+                    timeZone: regionalization.timeZone,
+                    locale: regionalization.locale,
+                    now,
+                  },
+                );
+                sourceRefs.set(account.ref, 'Sua conta');
+                output = account;
+                break;
+              }
+              case 'search_web': {
+                const query =
+                  typeof input.query === 'string'
+                    ? input.query.replace(/\s+/g, ' ').trim().slice(0, 200)
+                    : '';
+                if (!webSearchOn || !query) {
+                  output = {
+                    error: webSearchOn
+                      ? 'consulta vazia'
+                      : 'pesquisa na web desligada nesta pergunta',
+                  };
+                  break;
+                }
+                try {
+                  const research = await this.provider.research(
+                    { tenantId, branchId, subjectId },
+                    {
+                      workload: 'chat',
+                      promptVersion: WEB_RESEARCH_PROMPT_VERSION,
+                      modelClass: 'default',
+                      instructions: WEB_RESEARCH_INSTRUCTIONS,
+                      query,
+                      maxSearches: this.webMaxSearches(),
+                      maxOutputTokens: 3_000,
+                      reasoningEffort: 'low',
+                      location: {
+                        country: countryFromLocale(regionalization.locale),
+                        timezone: regionalization.timeZone,
+                      },
+                    },
+                    { signal },
+                  );
+                  const web = buildWebResearchOutput(
+                    query,
+                    research,
+                    webRefCounter,
+                  );
+                  for (const fonte of web.fontes) {
+                    webUrls.set(fonte.ref, fonte.url);
+                    sourceRefs.set(
+                      fonte.ref,
+                      `${fonte.site} · ${fonte.titulo}`.slice(0, 160),
+                    );
+                  }
+                  progress.finish(
+                    progressKey,
+                    'done',
+                    [...new Set(web.fontes.map((fonte) => fonte.site))]
+                      .slice(0, 3)
+                      .join(', ') || null,
+                  );
+                  output = web;
+                } catch (error) {
+                  signal.throwIfAborted();
+                  const providerError =
+                    error instanceof AiProviderError
+                      ? error.code
+                      : 'upstream_failure';
+                  this.logger.warn(
+                    JSON.stringify({
+                      event: 'ai_chat_web_research_failed',
+                      providerError,
+                    }),
+                  );
+                  progress.finish(progressKey, 'failed');
+                  output = {
+                    error: 'a pesquisa na web não respondeu agora',
+                    motivo: providerError,
+                  };
+                }
+                break;
+              }
+              case 'get_settings': {
+                output = await this.chatActions.readSettings(
                   tenantId,
                   branchId,
                   subjectId,
-                  conversationId: conversation.id,
-                  permissions,
-                  regionalization,
-                },
-                name,
-                input,
-              );
-              if (prepared.status === 'pronto_para_confirmar') {
-                preparedActionIds.push(prepared.ref.slice('action:'.length));
-                sourceRefs.set(prepared.ref, prepared.titulo ?? 'Ação');
+                );
+                sourceRefs.set(
+                  `settings:${branchId}`,
+                  'Configurações da filial',
+                );
+                break;
               }
-              output = prepared;
-              break;
+              case 'prepare_create_dish':
+              case 'prepare_update_dish':
+              case 'prepare_settings_change': {
+                if (!actionsEnabled) {
+                  output = {
+                    error: 'ferramenta indisponível para esta sessão',
+                  };
+                  break;
+                }
+                const prepared = await this.chatActions.prepare(
+                  {
+                    tenantId,
+                    branchId,
+                    subjectId,
+                    conversationId: conversation.id,
+                    permissions,
+                    regionalization,
+                  },
+                  name,
+                  input,
+                );
+                if (prepared.status === 'pronto_para_confirmar') {
+                  preparedActionIds.push(prepared.ref.slice('action:'.length));
+                  sourceRefs.set(prepared.ref, prepared.titulo ?? 'Ação');
+                }
+                output = prepared;
+                break;
+              }
+              default:
+                output = { error: 'ferramenta desconhecida' };
             }
-            default:
-              output = { error: 'ferramenta desconhecida' };
-          }
 
-          const safeOutput = sanitizeAiPayload(output);
-          collectToolEvidence(
-            safeOutput,
-            name,
-            guardEvidence,
-            regionalization,
-            claimEvidence,
-          );
-          return safeOutput;
-        },
-        aiToolTimeoutMs(name),
-      );
+            const safeOutput = sanitizeAiPayload(output);
+            collectToolEvidence(
+              safeOutput,
+              name,
+              guardEvidence,
+              regionalization,
+              claimEvidence,
+            );
+            return safeOutput;
+          },
+          aiToolTimeoutMs(name),
+        );
+      } catch (error) {
+        progress.finish(progressKey, 'failed');
+        throw error;
+      }
+      progress.finish(progressKey, 'done');
       signal.throwIfAborted();
       return result;
     };
@@ -829,6 +1063,7 @@ export class AssistantChatService {
     let source: 'llm' | 'deterministic';
     let claims: readonly StructuredChatClaim[] = [];
     let uncertainty: string;
+    let followUps: readonly string[] = [];
 
     if (this.provider.enabled) {
       try {
@@ -841,6 +1076,8 @@ export class AssistantChatService {
           availableTools,
           subjectId,
           signal,
+          progress,
+          Boolean(input.deepThinking),
         );
         signal.throwIfAborted();
         const validated = validateStructuredChatAnswer(
@@ -850,6 +1087,7 @@ export class AssistantChatService {
         answer = validated.answer;
         claims = validated.claims;
         uncertainty = validated.uncertainty;
+        followUps = validated.followUps;
         source = 'llm';
       } catch (error) {
         signal.throwIfAborted();
@@ -900,7 +1138,11 @@ export class AssistantChatService {
               answer.includes(shortToken(ref)))),
       )
       .slice(0, 8)
-      .map(([ref, label]) => ({ ref, label }));
+      .map(([ref, label]) => {
+        const url = webUrls.get(ref);
+        return url ? { ref, label, url } : { ref, label };
+      });
+    void progress.close();
 
     const reply: ChatReply = {
       // O guard ja conferiu cada citacao; para o gestor elas viram as fontes
@@ -912,6 +1154,7 @@ export class AssistantChatService {
       claims,
       uncertainty,
       feedbackDecisionId: null,
+      ...(followUps.length > 0 ? { followUps } : {}),
       ...(preparedActionIds.length > 0
         ? {
             actions: await this.chatActions.cards(
@@ -1017,6 +1260,8 @@ export class AssistantChatService {
     availableTools: AiToolDefinition[],
     subjectId: string,
     signal: AbortSignal,
+    progress?: ChatProgressTracker,
+    deepThinking = false,
   ): Promise<{ answer: string }> {
     const input: AiProviderInputItem[] = [
       ...history.slice(-MAX_HISTORY).map((message): AiProviderInputItem => ({
@@ -1035,6 +1280,8 @@ export class AssistantChatService {
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
       signal.throwIfAborted();
+      const step = round === 0 ? 'think' : 'write';
+      progress?.start(step);
       const response = await this.provider.run(
         { tenantId, branchId, subjectId },
         {
@@ -1051,13 +1298,15 @@ export class AssistantChatService {
           toolChoice: round === 0 ? 'auto' : 'none',
           // O orcamento cobre o raciocinio (sempre ligado nos modelos atuais)
           // e as claims estruturadas; esforco baixo cabe no prazo de 24 s.
-          maxOutputTokens: 8_000,
-          reasoningEffort: 'low',
+          // "Pensar mais a fundo" sobe o esforco e usa o prazo estendido.
+          maxOutputTokens: deepThinking ? 12_000 : 8_000,
+          reasoningEffort: deepThinking ? 'medium' : 'low',
           output: CHAT_STRUCTURED_OUTPUT,
         },
         { signal },
       );
       signal.throwIfAborted();
+      progress?.finish(step);
 
       if (response.toolCalls.length === 0) {
         if (response.text) {

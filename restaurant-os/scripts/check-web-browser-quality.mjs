@@ -95,7 +95,9 @@ const testedPages = [
   // `.syn-center` era o painel "IA operacional", substituido pelo Comando do
   // turno em 16/08/2026. Seletor antigo aqui nao reprovava: fazia o gate abortar
   // por timeout ANTES de auditar, que e a forma silenciosa de perder cobertura.
-  { path: "/app/ai", readySelector: ".cmd" },
+  // Desde 11/10/2026 a Sinapse abre primeiro (o turno e uma aba dela): a rota
+  // esta pronta quando o campo de pergunta da Sinapse existe.
+  { path: "/app/ai", readySelector: ".brain-chat .bchat-composer" },
   { path: "/app/tables", readySelector: ".table-directory-page" },
   // Seletores alinhados ao KDS dual-mode (kds/KdsSection.tsx) e a torre de
   // controle (components/alerts/AlertsCenter.tsx). Os anteriores
@@ -4355,6 +4357,9 @@ function authenticatedQualityFixtureScript() {
       },
     },
     "/api/assistant/recommendations": [],
+    // A Sinapse nova pergunta, antes da primeira pergunta, o que pode oferecer
+    // (pesquisa na web, pensar mais a fundo): o inicio desenha os dois botoes.
+    "/api/assistant/chat/capabilities": { webSearch: true, deepThinking: true },
     "/api/brain/profile": null,
     "/api/brain/forecast": null,
     "/api/orders": { data: [], total: 0, page: 1, limit: 50 },
@@ -7113,27 +7118,140 @@ async function browserInteractionAudit(pathname) {
   }
 
   /*
-   * COMANDO DO TURNO.
+   * A SINAPSE E O COMANDO DO TURNO (redesenho de 11/10/2026).
    *
-   * A auditoria anterior contava seis abas e trocava de painel. As abas sairam
-   * com o painel "IA operacional" em 16/08/2026, e contar aba nunca foi o que
-   * importava: media a existencia de um menu, nao a utilidade da tela.
+   * A rota `/app/ai` abre na SINAPSE: a esfera, a saudacao, o pulso do turno,
+   * o campo de pergunta e no maximo tres sugestoes. O Comando do turno inteiro
+   * mora na aba "Turno". O que se mede aqui, no navegador, onde so pode ser
+   * respondido com pixel:
    *
-   * O que se mede aqui e o DIAGNOSTICO que motivou a troca, no navegador, onde
-   * ele so pode ser respondido com pixel:
+   *   - a Sinapse e a primeira tela, e o campo de pergunta cabe nela;
+   *   - a tela nao rola por fora (cada parte rola dentro de si);
+   *   - nenhum alvo de acao abaixo de 44px, nas duas abas;
+   *   - no Turno, a decisao continua aparecendo sem rolagem;
+   *   - a pergunta feita na barra do Turno volta para a Sinapse;
+   *   - gaveta abre e Esc devolve o foco (leitura saiu do modal).
    *
-   *   - a decisao aparece sem rolagem (era o defeito principal);
-   *   - a conversa convive com o painel em vez de engoli-lo;
-   *   - gaveta abre e Esc devolve o foco (leitura saiu do modal);
-   *   - nenhum alvo de acao abaixo de 44px.
-   *
-   * O contraste do botao coral — a medicao de 2,44:1 que abriu o redesenho —
-   * NAO e re-checado aqui: a varredura generica de texto deste mesmo arquivo ja
-   * passa por todo elemento visivel da rota, inclusive esse botao. Repetir aqui
-   * criaria uma segunda regua para divergir da primeira.
+   * Historia: ate 16/08/2026 havia seis abas de painel; ate 11/10/2026 a
+   * conversa abria numa coluna ao lado do painel. O contraste do botao coral
+   * (a medicao de 2,44:1 que abriu o redesenho do turno) continua coberto pela
+   * varredura generica de texto deste arquivo.
    */
   if (pathname === "/app/ai") {
-    const page = document.querySelector(".cmd");
+    const smallTargetsIn = (selectorList) =>
+      [...document.querySelectorAll(selectorList)]
+        .filter((node) => isVisible(node))
+        .filter((node) => {
+          const bounds = node.getBoundingClientRect();
+          return bounds.height < 44 || bounds.width < 44;
+        })
+        .map((node) => selector(node))
+        .slice(0, 5);
+
+    /* ---- a Sinapse e a primeira tela ---- */
+    const chat = document.querySelector(".brain-chat");
+    const greeting = document.querySelector(".brain-chat .bchat-greeting");
+    const composer = document.querySelector(".brain-chat .bchat-composer");
+    const composerBounds = composer?.getBoundingClientRect() ?? null;
+    const composerAboveFold = Boolean(
+      composerBounds &&
+        composerBounds.top >= 0 &&
+        composerBounds.bottom <= window.innerHeight + 1,
+    );
+    const nudges = [...document.querySelectorAll(".brain-chat .bchat-nudge")].filter(
+      (node) => isVisible(node),
+    );
+    const workspace = document.querySelector(".cmd-workspace");
+    const workspaceFits = workspace
+      ? Math.round(workspace.getBoundingClientRect().height) <=
+        window.innerHeight + 2
+      : false;
+    /*
+     * ROLAR A PAGINA NAO PODE MEXER NA SINAPSE: o workspace tem a altura da
+     * janela e quem rola e o transcript, dentro dela. Mede-se o efeito.
+     */
+    const headBefore = document
+      .querySelector(".brain-chat .bchat-head")
+      ?.getBoundingClientRect().top;
+    window.scrollBy(0, 600);
+    await waitFor(() => true, 120);
+    const headAfter = document
+      .querySelector(".brain-chat .bchat-head")
+      ?.getBoundingClientRect().top;
+    window.scrollTo(0, 0);
+    const headShift =
+      headBefore == null || headAfter == null
+        ? null
+        : Math.abs(Math.round(headAfter - headBefore));
+    const sinapseSmallTargets = smallTargetsIn(
+      ".brain-chat button, .cmd-views .cmd-view",
+    );
+    result.checks.push({
+      name: "sinapse-home",
+      chatVisible: isVisible(chat),
+      greetingVisible: isVisible(greeting),
+      composerVisible: isVisible(composer),
+      composerTop: composerBounds ? Math.round(composerBounds.top) : null,
+      composerAboveFold,
+      nudges: nudges.length,
+      workspaceFitsViewport: workspaceFits,
+      headShiftPx: headShift,
+      smallTargets: sinapseSmallTargets,
+    });
+    if (!isVisible(chat)) {
+      failures.push("the Sinapse is not the first view of /app/ai");
+    }
+    if (!isVisible(greeting)) {
+      failures.push("the Sinapse home opens without its greeting");
+    }
+    if (!isVisible(composer)) {
+      failures.push("the Sinapse opens without a reachable composer");
+    }
+    if (window.innerHeight >= 560 && !composerAboveFold) {
+      failures.push(
+        "the Sinapse composer is not inside the first screen (top " +
+          (composerBounds ? Math.round(composerBounds.top) : "none") +
+          "px, viewport " +
+          window.innerHeight +
+          "px)",
+      );
+    }
+    if (nudges.length > 3) {
+      failures.push(
+        `the Sinapse home shows ${nudges.length} suggestions instead of at most 3`,
+      );
+    }
+    if (!workspaceFits) {
+      failures.push(
+        "the Sinapse workspace is taller than the viewport, so the page scrolls instead of the transcript",
+      );
+    }
+    if (headShift != null && headShift > 4) {
+      failures.push(
+        `scrolling the page moved the Sinapse header by ${headShift}px`,
+      );
+    }
+    if (sinapseSmallTargets.length > 0) {
+      failures.push(
+        "Sinapse action below 44px: " + sinapseSmallTargets.join(", "),
+      );
+    }
+
+    /* ---- o turno e uma aba ---- */
+    const viewButton = (pressed) =>
+      [...document.querySelectorAll(".cmd-views .cmd-view")].find(
+        (node) =>
+          isVisible(node) && node.getAttribute("aria-pressed") === pressed,
+      );
+    const toTurno = viewButton("false");
+    if (toTurno instanceof HTMLElement) toTurno.click();
+    const page = await waitFor(() => {
+      const candidate = document.querySelector(".cmd");
+      return isVisible(candidate) ? candidate : null;
+    }, 5_000);
+    const chatHiddenInTurno = !isVisible(
+      document.querySelector(".cmd-chat-pane"),
+    );
     /*
      * As quatro primeiras secoes existem SEMPRE. As de decisao dependem de
      * haver decisao: num turno calmo, `cmd-focus` e `cmd-queue` dao lugar a
@@ -7142,25 +7260,15 @@ async function browserInteractionAudit(pathname) {
      */
     const FIXAS = ["cmd-top", "cmd-ask", "cmd-headline", "cmd-live"];
     const missing = FIXAS.filter((name) => !document.querySelector("." + name));
-
     const focusNode = document.querySelector(".cmd-focus");
     const allClearNode = document.querySelector(".cmd-allclear");
     if (!focusNode && !allClearNode) {
       missing.push("cmd-focus|cmd-allclear");
     }
-
     /*
-     * A REGUA DA DOBRA.
-     *
-     * A pergunta "o que eu faco agora?" tem de ser RESPONDIDA dentro da
-     * primeira tela — e num turno calmo a resposta e "nada, e por isto". Por
-     * isso a regua mede o bloco que responde, seja ele a prioridade ou a faixa
-     * de turno calmo.
-     *
-     * Mede-se o TOPO, e nao se o bloco cabe inteiro: um cartao alto com muita
-     * evidencia pode continuar depois da dobra desde que a pessoa veja que ele
-     * existe e o que ele pede. O que nao pode e precisar rolar para descobrir
-     * que ha uma decisao esperando — que era o comportamento anterior.
+     * A REGUA DA DOBRA: a pergunta "o que eu faco agora?" tem de ser
+     * RESPONDIDA dentro da primeira tela do Turno — e num turno calmo a
+     * resposta e "nada, e por isto". Mede-se o TOPO do bloco que responde.
      */
     const respostaNode = focusNode ?? allClearNode;
     const focusTop = respostaNode
@@ -7168,17 +7276,28 @@ async function browserInteractionAudit(pathname) {
       : -1;
     const foldHeight = window.innerHeight;
     const decisionAboveFold = focusTop >= 0 && focusTop < foldHeight;
-
+    const turnoSmallTargets = [
+      ...document.querySelectorAll(".cmd .ds-btn, .cmd-menu > summary"),
+    ]
+      .filter((node) => isVisible(node))
+      .filter((node) => node.getBoundingClientRect().height < 44)
+      .map((node) => selector(node))
+      .slice(0, 5);
     result.checks.push({
       name: "shift-command-layout",
-      pageVisible: isVisible(page),
+      opened: Boolean(page),
+      chatHiddenInTurno,
       missingSections: missing,
       focusTop,
       foldHeight,
       decisionAboveFold,
+      smallTargets: turnoSmallTargets,
     });
-    if (!isVisible(page)) {
-      failures.push("shift command page is not visible");
+    if (!page) {
+      failures.push("the Turno view does not show the shift command");
+    }
+    if (page && !chatHiddenInTurno) {
+      failures.push("the Sinapse stays visible over the Turno view");
     }
     if (missing.length > 0) {
       failures.push("shift command is missing sections: " + missing.join(", "));
@@ -7193,183 +7312,40 @@ async function browserInteractionAudit(pathname) {
           "px)",
       );
     }
-
-    /* ---- alvos de acao ---- */
-    const smallTargets = [
-      ...document.querySelectorAll(".cmd .ds-btn, .cmd-menu > summary"),
-    ]
-      .filter((node) => isVisible(node))
-      .filter((node) => node.getBoundingClientRect().height < 44)
-      .map((node) => selector(node))
-      .slice(0, 5);
-    result.checks.push({
-      name: "shift-command-targets",
-      smallTargets,
-    });
-    if (smallTargets.length > 0) {
+    if (turnoSmallTargets.length > 0) {
       failures.push(
-        "shift command action below 44px: " + smallTargets.join(", "),
+        "shift command action below 44px: " + turnoSmallTargets.join(", "),
       );
     }
 
-    /* ---- a conversa convive com o painel ---- */
+    /* ---- a pergunta da barra do Turno volta para a Sinapse ---- */
     const askButton = [
       ...document.querySelectorAll(".cmd-ask button[type='submit']"),
     ][0];
     if (askButton instanceof HTMLElement) {
       askButton.click();
     }
-    const chatPane = await waitFor(() => {
-      const candidate = document.querySelector(".cmd-chat-pane");
+    const backToSinapse = await waitFor(() => {
+      const candidate = document.querySelector(".cmd-chat-pane .bchat-composer");
       return isVisible(candidate) ? candidate : null;
     }, 5_000);
-    // Em telas largas o painel PRECISA continuar visivel ao lado. Abaixo de
-    // 980px a folha manda a conversa ocupar tudo de proposito — duas colunas
-    // ali produzem duas colunas ruins —, entao a regua muda com a largura.
-    const wideEnoughForBoth = window.innerWidth > 980;
-    const panelStillVisible = isVisible(document.querySelector(".cmd"));
-    // O chat e chunk lazy montado so com a conversa aberta: o compositor chega
-    // um instante depois do painel. Esperar nao afrouxa a regua.
-    const composerVisible = Boolean(
-      await waitFor(() => {
-        const candidate = document.querySelector(
-          ".cmd-chat-pane .bchat-composer",
-        );
-        return isVisible(candidate) ? candidate : null;
-      }, 5_000),
-    );
-    /*
-     * ROLAR O PAINEL NAO PODE MEXER NA CONVERSA.
-     *
-     * O defeito relatado: ao rolar, o cabecalho da conversa subia junto e
-     * sumia. A causa era `position: sticky` num elemento quase da altura da
-     * janela — sticky so gruda dentro do espaco que sobra, e nao sobrava
-     * nenhum. Aqui se mede o efeito, nao a propriedade CSS: rola-se o painel e
-     * confere-se que o topo da conversa NAO se moveu.
-     */
-    const workspace = document.querySelector(".cmd-workspace");
-    const chatHeadAntes = document
-      .querySelector(".cmd-chat-pane .bchat-head")
-      ?.getBoundingClientRect().top;
-    const painel = document.querySelector(".cmd");
-    /*
-     * O PAINEL PRECISA PODER ROLAR — e nao basta MANDAR rolar.
-     *
-     * Ate 16/08/2026 esta sonda so atribuia `scrollTop` e seguia. Atribuir a um
-     * elemento que nao rola e um no-op SILENCIOSO: o gate passava enquanto a
-     * tela, na pratica, cortava a faixa AO VIVO no pe da janela sem deixar
-     * chegar nela. Agora se le de volta.
-     */
-    const painelAltura = painel ? painel.scrollHeight : 0;
-    const painelVisivel = painel ? painel.clientHeight : 0;
-    const painelPrecisaRolar = painelAltura - painelVisivel > 8;
-    if (painel) painel.scrollTop = 600;
-    window.scrollBy(0, 600);
-    await waitFor(() => true, 120);
-    const painelRolou = painel ? painel.scrollTop > 0 : false;
-    const chatHeadDepois = document
-      .querySelector(".cmd-chat-pane .bchat-head")
-      ?.getBoundingClientRect().top;
-    const deslocamento =
-      chatHeadAntes == null || chatHeadDepois == null
-        ? null
-        : Math.abs(Math.round(chatHeadDepois - chatHeadAntes));
-    const workspaceCabe = workspace
-      ? Math.round(workspace.getBoundingClientRect().height) <=
-        window.innerHeight + 2
-      : false;
-    window.scrollTo(0, 0);
-    if (painel) painel.scrollTop = 0;
-
+    const panelHiddenAfterAsk = !isVisible(document.querySelector(".cmd"));
     result.checks.push({
-      name: "shift-command-workspace",
-      opened: Boolean(chatPane),
-      wideEnoughForBoth,
-      panelStillVisible,
-      composerVisible,
-      chatHeadShiftPx: deslocamento,
-      workspaceFitsViewport: workspaceCabe,
-      panelScrollHeight: painelAltura,
-      panelClientHeight: painelVisivel,
-      panelNeedsScroll: painelPrecisaRolar,
-      panelDidScroll: painelRolou,
-      workspaceHeight: workspace
-        ? Math.round(workspace.getBoundingClientRect().height)
-        : null,
-      viewportHeight: window.innerHeight,
-
-      workspaceHasChatClass: Boolean(
-        workspace && workspace.classList.contains("is-chat-open"),
-      ),
-      /*
-       * O ULTIMO BLOCO DO PAINEL, medido contra a borda de baixo da caixa.
-       *
-       * `scrollHeight` mente quando um filho tem altura imposta (`block-size:
-       * 100%`) e o texto dele transborda: o pai acha que cabe tudo, e o corte
-       * so aparece para quem olha. Comparar o RETANGULO do ultimo bloco com o
-       * rodape do painel pega isso.
-       */
-      lastBlockBottomOverflowPx: (() => {
-        const ultimo = document.querySelector(".cmd-live");
-        if (!ultimo || !painel) return null;
-        return Math.round(
-          ultimo.getBoundingClientRect().bottom -
-            painel.getBoundingClientRect().bottom,
-        );
-      })(),
+      name: "shift-command-ask-returns-to-sinapse",
+      backToSinapse: Boolean(backToSinapse),
+      panelHiddenAfterAsk,
     });
-    if (wideEnoughForBoth && painelPrecisaRolar && !painelRolou) {
-      failures.push(
-        `the shift panel has ${painelAltura - painelVisivel}px of content past its bottom edge and does not scroll`,
-      );
-    }
-    /*
-     * O painel nao pode ser MAIOR que a caixa que o contem: se for, quem corta
-     * e o `overflow: hidden` do workspace, e o conteudo cortado fica
-     * inalcancavel — rolar nao resolve, porque o excesso esta FORA do container
-     * de rolagem, e nao dentro dele.
-     */
-    if (
-      wideEnoughForBoth &&
-      workspace &&
-      painelVisivel > Math.round(workspace.getBoundingClientRect().height) + 2
-    ) {
-      failures.push(
-        `the shift panel (${painelVisivel}px) overflows its workspace box (${Math.round(workspace.getBoundingClientRect().height)}px), so the clipped part cannot be reached by scrolling`,
-      );
-    }
-    if (!chatPane) {
-      failures.push("shift command does not open the Sinapse workspace");
-    }
-    if (wideEnoughForBoth && !panelStillVisible) {
-      failures.push(
-        "the Sinapse workspace replaces the shift command instead of sitting beside it",
-      );
-    }
-    if (!composerVisible) {
-      failures.push("the Sinapse workspace opens without a reachable composer");
-    }
-    if (wideEnoughForBoth && !workspaceCabe) {
-      failures.push(
-        "the Sinapse workspace is taller than the viewport, so the page scrolls instead of each pane",
-      );
-    }
-    if (wideEnoughForBoth && deslocamento != null && deslocamento > 4) {
-      failures.push(
-        `scrolling the panel moved the conversation by ${deslocamento}px — the panes are not scrolling independently`,
-      );
-    }
-
-    const backButton = document.querySelector(".cmd-chat-pane .bchat-back");
-    if (backButton instanceof HTMLElement) {
-      backButton.click();
-      await waitFor(
-        () => !document.querySelector(".cmd-chat-pane") || null,
-        4_000,
-      );
+    if (!backToSinapse) {
+      failures.push("asking from the Turno bar does not bring the Sinapse back");
     }
 
     /* ---- ler acontece em gaveta, e Esc fecha ---- */
+    const toTurnoAgain = viewButton("false");
+    if (toTurnoAgain instanceof HTMLElement) toTurnoAgain.click();
+    await waitFor(() => {
+      const candidate = document.querySelector(".cmd");
+      return isVisible(candidate) ? candidate : null;
+    }, 5_000);
     const panelsMenu = document.querySelector(".cmd-menu");
     if (panelsMenu instanceof HTMLDetailsElement) {
       panelsMenu.open = true;
@@ -7413,6 +7389,13 @@ async function browserInteractionAudit(pathname) {
     if (drawer && !drawerClosed) {
       failures.push("Escape does not close the shift command drawer");
     }
+    // A rota termina como abriu: na Sinapse.
+    const backHome = viewButton("false");
+    if (backHome instanceof HTMLElement) backHome.click();
+    await waitFor(() => {
+      const candidate = document.querySelector(".cmd-chat-pane .bchat-composer");
+      return isVisible(candidate) ? candidate : null;
+    }, 5_000);
   }
 
   if (pathname === "/app/floor") {
@@ -8256,12 +8239,12 @@ async function browserInteractionAudit(pathname) {
     await auditRouteTransition({
       href: "/app/ai",
       originSelector: ".salon-page",
-      readySelector: ".cmd",
+      readySelector: ".brain-chat",
       label: "dark-route-transition-floor-to-ai",
     });
     await auditRouteTransition({
       href: "/app/floor",
-      originSelector: ".cmd",
+      originSelector: ".brain-chat",
       readySelector: ".salon-page",
       label: "dark-route-transition-ai-to-floor",
     });

@@ -6,6 +6,8 @@ import { redactAiText, sanitizeAiPayload } from '../common/ai-privacy';
 import {
   estimateProviderAiCostCents,
   maximumProviderAiCostCents,
+  maximumWebResearchCostCents,
+  webSearchCostCents,
 } from '../common/ai-cost';
 import { AiUsageQuotaService } from '../common/ai-usage-quota.service';
 import { CostGuardService } from '../common/cost-guard.service';
@@ -18,6 +20,8 @@ import type {
   AiProviderRequest,
   AiProviderResponse,
   AiToolDefinition,
+  AiWebResearchRequest,
+  AiWebResearchResponse,
 } from './ai-provider.port';
 import { AiProviderTelemetry } from './ai-provider.telemetry';
 import { ProviderRouterService } from './provider-router.service';
@@ -160,6 +164,142 @@ export class AiProviderGateway {
     }
   }
 
+  /** A pesquisa na web pode ser oferecida nesta instalacao? */
+  get webResearchAvailable(): boolean {
+    const provider = this.router.active();
+    return Boolean(
+      provider?.capabilities.webResearch &&
+      typeof provider.research === 'function',
+    );
+  }
+
+  /**
+   * Pesquisa na web: mesmo interruptor por conta, mesma reserva de custo e
+   * cota, mesma telemetria do `run`. O custo das buscas entra na conta junto
+   * com os tokens.
+   */
+  async research(
+    context: AiProviderContext,
+    request: AiWebResearchRequest,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AiWebResearchResponse> {
+    options.signal?.throwIfAborted();
+    const provider = this.router.active();
+    if (!provider) {
+      throw new AiProviderError('disabled', 'deterministic', false);
+    }
+    if (!provider.capabilities.webResearch || !provider.research) {
+      throw new AiProviderError('misconfigured', provider.id, false);
+    }
+    await this.assertTenantProviderEnabled(context, provider.id);
+    options.signal?.throwIfAborted();
+    if (
+      !Number.isInteger(request.maxSearches) ||
+      request.maxSearches < 1 ||
+      request.maxSearches > 5 ||
+      !Number.isInteger(request.maxOutputTokens) ||
+      request.maxOutputTokens < 1 ||
+      request.maxOutputTokens > 32_000 ||
+      !request.query.trim()
+    ) {
+      throw new AiProviderError('misconfigured', 'deterministic', false);
+    }
+    const safetyIdentifier = this.safetyIdentifier(context, provider.id);
+    const safeRequest: AiWebResearchRequest = {
+      ...request,
+      instructions: redactAiText(request.instructions),
+      query: redactAiText(request.query),
+    };
+    const model = provider.modelFor(safeRequest.modelClass);
+    const descriptor = {
+      id: provider.id,
+      model,
+      capabilities: provider.capabilities,
+    } as const;
+    const telemetryRequest = webResearchTelemetryRequest(safeRequest);
+    const attempts = Math.max(
+      1,
+      provider.billableAttempts?.(safeRequest.modelClass) ?? 1,
+    );
+    const maximumCostCents =
+      maximumWebResearchCostCents({
+        provider: provider.id,
+        model,
+        requestPayload: safeRequest,
+        maximumOutputTokens: safeRequest.maxOutputTokens,
+        maxSearches: safeRequest.maxSearches,
+      }) * attempts;
+    if (
+      !(await this.costGuard.withinBudget(context.tenantId, maximumCostCents))
+    ) {
+      throw new AiProviderError('budget_exceeded', provider.id, false);
+    }
+    options.signal?.throwIfAborted();
+    let lease;
+    try {
+      lease = await this.quota.reserveCall({
+        tenantId: context.tenantId,
+        branchId: context.branchId,
+        maximumCostCents,
+      });
+    } catch {
+      throw new AiProviderError('quota_denied', provider.id, false);
+    }
+
+    const startedAt = Date.now();
+    try {
+      const response = await provider.research({
+        ...safeRequest,
+        safetyIdentifier,
+        signal: options.signal,
+      });
+      const actualCostCents =
+        estimateProviderAiCostCents({
+          provider: response.provider,
+          model: response.model,
+          inputTokens: response.usage.inputTokens,
+          cachedInputTokens: response.usage.cachedInputTokens,
+          cacheWriteInputTokens: response.usage.cacheWriteInputTokens,
+          outputTokens: response.usage.outputTokens,
+        }) + webSearchCostCents(response.usage.webSearchRequests ?? 0);
+      const quotaReconciled = await this.finalizeSuccess(
+        lease,
+        actualCostCents,
+      );
+      await this.telemetry.success({
+        context,
+        request: telemetryRequest,
+        response: {
+          provider: response.provider,
+          model: response.model,
+          responseId: response.responseId,
+          requestId: response.requestId,
+          text: '',
+          items: [],
+          toolCalls: [],
+          usage: response.usage,
+        },
+        latencyMs: Date.now() - startedAt,
+        costCents: actualCostCents,
+        quotaReconciled,
+      });
+      return response;
+    } catch (error) {
+      const normalized = asAiProviderError(error, provider.id);
+      const quotaReconciled = await this.finalizeFailure(lease);
+      await this.telemetry.failure({
+        context,
+        descriptor,
+        request: telemetryRequest,
+        error: normalized,
+        latencyMs: Date.now() - startedAt,
+        reservedCostCents: maximumCostCents,
+        quotaReconciled,
+      });
+      throw normalized;
+    }
+  }
+
   private async assertTenantProviderEnabled(
     context: AiProviderContext,
     provider: AiProviderId,
@@ -261,6 +401,36 @@ export class AiProviderGateway {
       JSON.stringify({ event: 'ai_quota_finalize_failed', errorType }),
     );
   }
+}
+
+/**
+ * A telemetria grava o formato do pedido (carga, versao do prompt, nomes de
+ * ferramenta), nunca o texto. A pesquisa entra com a ferramenta `web_search`.
+ */
+function webResearchTelemetryRequest(
+  request: AiWebResearchRequest,
+): AiProviderRequest {
+  return {
+    workload: request.workload,
+    promptVersion: request.promptVersion,
+    modelClass: request.modelClass,
+    input: [{ type: 'message', role: 'user', content: '' }],
+    tools: [
+      {
+        name: 'web_search',
+        description: '',
+        parameters: {
+          type: 'object',
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+        strict: true,
+      },
+    ],
+    maxOutputTokens: request.maxOutputTokens,
+    reasoningEffort: request.reasoningEffort,
+  };
 }
 
 function sanitizeRequest(request: AiProviderRequest): AiProviderRequest {

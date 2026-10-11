@@ -1325,6 +1325,16 @@ export const envSchema = z
     // `default`: numa recusa por política, a própria API refaz o pedido no
     // modelo recomendado (mesma chamada). `off` desliga o fallback.
     ANTHROPIC_REFUSAL_FALLBACK: z.enum(['default', 'off']).default('default'),
+    // Pesquisa na web da Sinapse (busca do Claude, US$ 10 a cada 1.000
+    // buscas). `on`: cada pessoa liga por pergunta; `off`: some para todos.
+    AI_WEB_SEARCH: z.enum(['on', 'off']).default('on'),
+    // Buscas por pesquisa; cada uma e cobrada a parte.
+    AI_WEB_SEARCH_MAX_SEARCHES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(5)
+      .default(3),
     // O default do SDK é 10 min / 2 retries. Numa rota HTTP síncrona com laço
     // de tool-use, isso vira uma requisição de dezenas de minutos.
     ANTHROPIC_TIMEOUT_MS: z.coerce

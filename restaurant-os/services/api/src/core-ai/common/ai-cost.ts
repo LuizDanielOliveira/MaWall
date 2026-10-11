@@ -160,6 +160,47 @@ export function maximumProviderAiCostCents(input: {
   });
 }
 
+/**
+ * Pesquisa na web da Sinapse: a Anthropic cobra US$ 10 a cada 1.000 buscas,
+ * alem dos tokens (o filtro dinamico da versao 20260209 nao cobra o codigo que
+ * roda para filtrar). Cada busca tambem traz resultados para a entrada; a
+ * reserva assume este teto por busca, que nunca subestima.
+ */
+const WEB_SEARCH_USD_PER_REQUEST = 0.01;
+export const WEB_SEARCH_INPUT_TOKENS_ALLOWANCE = 40_000;
+
+export function webSearchCostCents(requests: number): number {
+  const searches = nonNegativeInteger(requests);
+  if (searches === 0) return 0;
+  return Math.ceil(
+    searches * WEB_SEARCH_USD_PER_REQUEST * USD_TO_BRL_REFERENCE * 100,
+  );
+}
+
+export function maximumWebResearchCostCents(input: {
+  provider: AiProviderId;
+  model: string;
+  requestPayload: unknown;
+  maximumOutputTokens: number;
+  maxSearches: number;
+}): number {
+  const serialized = JSON.stringify(input.requestPayload) ?? '';
+  const searches = nonNegativeInteger(input.maxSearches);
+  const maximumInputTokens =
+    Buffer.byteLength(serialized, 'utf8') +
+    searches * WEB_SEARCH_INPUT_TOKENS_ALLOWANCE;
+  return (
+    estimateProviderAiCostCents({
+      provider: input.provider,
+      model: input.model,
+      inputTokens: maximumInputTokens,
+      cachedInputTokens: 0,
+      cacheWriteInputTokens: maximumInputTokens,
+      outputTokens: input.maximumOutputTokens,
+    }) + webSearchCostCents(searches)
+  );
+}
+
 function resolvePrice(provider: AiProviderId, model: string): TokenPrice {
   const families =
     provider === 'anthropic'

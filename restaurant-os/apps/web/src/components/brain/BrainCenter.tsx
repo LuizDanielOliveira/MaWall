@@ -1,18 +1,31 @@
 import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../../auth/use-auth";
 import { api, type AiVerdict } from "../../lib/api";
 import { forecastRefetchDelayMs } from "../../lib/forecast-refresh";
 import "./brain-legacy.css";
 import { ShiftCommand } from "./ShiftCommand";
 import { listOf, useSource } from "./brain-sources";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { SinapseOrb } from "./SinapseOrb";
+import { firstName } from "./sinapse-chat-model";
+import { useSinapseHome, type SinapseHomeInputs } from "./sinapse-home-model";
 
 const BrainChat = retryableLazyComponent(() =>
   import("./BrainChat").then((module) => ({ default: module.BrainChat })),
 );
+
+type SinapseView = "sinapse" | "turno";
 
 /*
  * O painel "IA operacional" (`BrainDashboard`) FOI SUBSTITUIDO em 16/08/2026
@@ -32,6 +45,12 @@ const BrainChat = retryableLazyComponent(() =>
  * "memoria", procura "o que eu faco agora". O conteudo continua todo acessivel,
  * mas em GAVETAS abertas sob demanda — e por isso as consultas que so alimentam
  * gaveta agora dependem de `openDrawer` em vez de `activeTab`.
+ *
+ * Em 11/10/2026 a SINAPSE virou a tela (redesenho aprovado pelo dono): ela
+ * abre primeiro, com o turno resumido no inicio dela, e o Comando do turno
+ * inteiro mora na aba "Turno". As duas abas sao a MESMA tela: a conversa
+ * fica montada (escondida) enquanto a pessoa consulta o turno, e a pergunta
+ * feita na barra do turno chega na conversa sem se perder.
  */
 
 export function BrainCenter({
@@ -63,17 +82,30 @@ export function BrainCenter({
   const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>(
     {},
   );
-  const [chatOpen, setChatOpen] = useState(false);
+  const { user } = useAuth();
+  const [view, setView] = useState<SinapseView>("sinapse");
+  const chatOpen = view === "sinapse";
   const [ask, setAsk] = useState<{ question: string | null; nonce: number }>({
     question: null,
     nonce: 0,
   });
   const [openDrawer, setOpenDrawer] = useState<string | null>(null);
 
+  /*
+   * As gavetas so existem no Turno. Voltar para a Sinapse fecha a gaveta
+   * aberta, senao a consulta que so ela usa (piloto, conselho, cardapio)
+   * continuaria rodando atras de uma tela que ninguem esta vendo.
+   */
+  function showView(next: SinapseView) {
+    setView(next);
+    if (next === "sinapse") setOpenDrawer(null);
+  }
+
   // Launcher global: qualquer tela pode chamar a Sinapse e cair na conversa.
   useEffect(() => {
     if (openChatSignal && openChatSignal > 0) {
-      setChatOpen(true);
+      setView("sinapse");
+      setOpenDrawer(null);
     }
   }, [openChatSignal]);
 
@@ -386,154 +418,232 @@ export function BrainCenter({
   }
 
   /*
-   * A CONVERSA E UM WORKSPACE, NAO UMA COLUNA DE 400px.
+   * O INICIO DA SINAPSE LE AS MESMAS FONTES DO TURNO.
    *
-   * A gaveta antiga tinha largura fixa: espremia o painel de um lado e nao
-   * cabia uma resposta com evidencia do outro — as duas coisas ao mesmo tempo,
-   * que e o pior resultado possivel. Agora a divisao e proporcional (60/40) e o
-   * painel ao lado sabe que encolheu, entao ele mesmo se reorganiza em vez de
-   * so espremer as colunas que tinha.
+   * A saudacao, o pulso e as sugestoes saem das mesmas consultas (com o mesmo
+   * estado de cada uma) que o Comando do turno usa: o inicio nunca mostra um
+   * numero que o turno nao mostraria.
+   */
+  const homeInputs = useMemo<SinapseHomeInputs>(
+    () => ({
+      token,
+      realtimeActive,
+      brain,
+      briefing,
+      sources: shiftSources,
+      actionRecommendations: listOf(actionRecsSource),
+      givenVerdict,
+      initiative: initiativeSource.data,
+      forecast: forecastSource.data,
+      economics: economicsSource.data,
+      resolution: evalQuery.data?.resolution ?? null,
+      autonomy: autonomySource.data,
+      profile: profileSource.data,
+      stock: stockSource.data,
+    }),
+    [
+      token,
+      realtimeActive,
+      brain,
+      briefing,
+      shiftSources,
+      actionRecsSource,
+      givenVerdict,
+      initiativeSource,
+      forecastSource,
+      economicsSource,
+      evalQuery.data,
+      autonomySource,
+      profileSource,
+      stockSource,
+    ],
+  );
+
+  /*
+   * A TROCA ENTRE SINAPSE E TURNO.
    *
-   * Em telas estreitas a conversa ocupa tudo: fingir duas colunas onde nao
-   * cabem produz duas colunas ruins em vez de uma boa.
+   * Botoes com `aria-pressed` num grupo rotulado: sao duas vistas da mesma
+   * tela, nao abas de documentos diferentes. Na Sinapse a troca mora no
+   * cabecalho da conversa; no Turno, no cabecalho do painel, na altura dele.
+   */
+  const viewSwitch = (
+    <div
+      className="cmd-views"
+      role="group"
+      aria-label={t("brain.sinapse.view.aria")}
+    >
+      <button
+        type="button"
+        className="cmd-view"
+        aria-pressed={view === "sinapse"}
+        onClick={() => showView("sinapse")}
+      >
+        <SinapseOrb state="still" size="mini" />
+        {t("brain.sinapse.view.sinapse")}
+      </button>
+      <button
+        type="button"
+        className="cmd-view"
+        aria-pressed={view === "turno"}
+        onClick={() => showView("turno")}
+      >
+        {t("brain.sinapse.view.turno")}
+      </button>
+    </div>
+  );
+
+  /*
+   * A CONVERSA E A TELA, E O TURNO E UMA ABA DELA.
+   *
+   * Ate 11/10/2026 a conversa abria numa coluna ao lado do painel (60/40).
+   * Agora ela ocupa o workspace inteiro, com a altura da janela; cada parte
+   * rola dentro de si. O Turno so e montado na aba dele, e a conversa fica
+   * montada (escondida) no Turno para nao perder o que estava sendo dito.
    */
   return (
     <div
       ref={workspaceRef}
       className={`cmd-workspace${chatOpen ? " is-chat-open" : ""}`}
     >
-      <ShiftCommand
-        token={token}
-        realtimeActive={realtimeActive}
-        canViewBranch={canViewBranch}
-        brain={brain}
-        briefing={briefing}
-        sources={shiftSources}
-        learning={learningQuery.data ?? null}
-        resolution={evalQuery.data?.resolution ?? null}
-        profile={profileSource.data}
-        forecast={forecastSource.data}
-        actionRecommendations={listOf(actionRecsSource)}
-        agents={listOf(agentsSource)}
-        council={councilQuery.data ?? null}
-        councilLoading={councilQuery.isFetching || councilMutation.isPending}
-        onDeliberate={() => councilMutation.mutate()}
-        menu={menuQuery.data ?? null}
-        stock={stockSource.data}
-        daily={dailyQuery.data ?? null}
-        dailyLoading={dailyQuery.isFetching || dailyMutation.isPending}
-        onRefreshDaily={() => dailyMutation.mutate()}
-        benchmark={benchmarkQuery.data ?? null}
-        episodes={listOf(episodesSource)}
-        metacognition={metacognitionQuery.data ?? null}
-        hypotheses={hypothesesQuery.data ?? null}
-        initiative={initiativeSource.data}
-        initiativeBusy={initiativeMutation.isPending}
-        canManageInitiative={canManageInitiative}
-        onInitiativeConfig={
-          canManageInitiative
-            ? (patch) => initiativeMutation.mutate(patch)
-            : undefined
-        }
-        learningArms={learningArmsQuery.data ?? []}
-        observedAssociationArms={observedAssociationQuery.data ?? []}
-        economics={economicsSource.data}
-        autonomy={autonomySource.data}
-        autopilot={autopilotQuery.data ?? null}
-        canManageAutopilot={canManageAutopilot}
-        autopilotBusy={
-          autopilotMutation.isPending || autopilotEmergencyMutation.isPending
-        }
-        autopilotError={
-          autopilotEmergencyMutation.isError
-            ? operatorErrorMessage(
-                autopilotEmergencyMutation.error,
-                t,
-                t("brain.center.autopilotError"),
-              )
-            : autopilotMutation.isError
+      {!chatOpen && (
+        <ShiftCommand
+          token={token}
+          realtimeActive={realtimeActive}
+          canViewBranch={canViewBranch}
+          brain={brain}
+          briefing={briefing}
+          sources={shiftSources}
+          learning={learningQuery.data ?? null}
+          resolution={evalQuery.data?.resolution ?? null}
+          profile={profileSource.data}
+          forecast={forecastSource.data}
+          actionRecommendations={listOf(actionRecsSource)}
+          agents={listOf(agentsSource)}
+          council={councilQuery.data ?? null}
+          councilLoading={councilQuery.isFetching || councilMutation.isPending}
+          onDeliberate={() => councilMutation.mutate()}
+          menu={menuQuery.data ?? null}
+          stock={stockSource.data}
+          daily={dailyQuery.data ?? null}
+          dailyLoading={dailyQuery.isFetching || dailyMutation.isPending}
+          onRefreshDaily={() => dailyMutation.mutate()}
+          benchmark={benchmarkQuery.data ?? null}
+          episodes={listOf(episodesSource)}
+          metacognition={metacognitionQuery.data ?? null}
+          hypotheses={hypothesesQuery.data ?? null}
+          initiative={initiativeSource.data}
+          initiativeBusy={initiativeMutation.isPending}
+          canManageInitiative={canManageInitiative}
+          onInitiativeConfig={
+            canManageInitiative
+              ? (patch) => initiativeMutation.mutate(patch)
+              : undefined
+          }
+          learningArms={learningArmsQuery.data ?? []}
+          observedAssociationArms={observedAssociationQuery.data ?? []}
+          economics={economicsSource.data}
+          autonomy={autonomySource.data}
+          autopilot={autopilotQuery.data ?? null}
+          canManageAutopilot={canManageAutopilot}
+          autopilotBusy={
+            autopilotMutation.isPending || autopilotEmergencyMutation.isPending
+          }
+          autopilotError={
+            autopilotEmergencyMutation.isError
               ? operatorErrorMessage(
-                  autopilotMutation.error,
+                  autopilotEmergencyMutation.error,
                   t,
                   t("brain.center.autopilotError"),
                 )
-              : null
-        }
-        onToggleAutopilot={(actionKey, enabled) => {
-          if (canManageAutopilot) {
-            autopilotMutation.mutate({ actionKey, enabled });
+              : autopilotMutation.isError
+                ? operatorErrorMessage(
+                    autopilotMutation.error,
+                    t,
+                    t("brain.center.autopilotError"),
+                  )
+                : null
           }
-        }}
-        onEmergencyStopAutopilot={() => {
-          if (canManageAutopilot) autopilotEmergencyMutation.mutate("stop");
-        }}
-        onResumeAutopilot={() => {
-          if (canManageAutopilot) autopilotEmergencyMutation.mutate("resume");
-        }}
-        actionBusy={
-          applyActionMutation.isPending || dismissActionMutation.isPending
-        }
-        actionError={
-          applyActionMutation.isError
-            ? operatorErrorMessage(
-                applyActionMutation.error,
-                t,
-                t("brain.center.applyError"),
-              )
-            : null
-        }
-        onApplyAction={(id) => applyActionMutation.mutate(id)}
-        onDismissAction={(id) => dismissActionMutation.mutate(id)}
-        givenVerdict={givenVerdict}
-        feedbackPending={feedbackMutation.isPending}
-        onFeedback={handleFeedback}
-        onAsk={(question) => {
-          setAsk((current) => ({
-            question: question ?? null,
-            nonce: current.nonce + 1,
-          }));
-          setChatOpen(true);
-        }}
-        chatOpen={chatOpen}
-        onOpenTable={onOpenTable}
-        onOpenCash={onOpenCash}
-        onDrawerChange={setOpenDrawer}
-      />
-
-      {/*
-        A conversa so entra na arvore quando aberta. Manter o chat montado e
-        escondido custaria as consultas dele rodando para sempre atras de uma
-        tela que ninguem esta vendo.
-      */}
-      {chatOpen && (
-        <aside
-          className="cmd-chat-pane"
-          aria-label={t("brain.chat.dockAria", "Conversa com a Sinapse")}
-        >
-          <Suspense
-            fallback={
-              <div
-                className="cmd-chat-loading"
-                role="status"
-                aria-live="polite"
-              >
-                {t("shift.ask.preparing")}
-              </div>
+          onToggleAutopilot={(actionKey, enabled) => {
+            if (canManageAutopilot) {
+              autopilotMutation.mutate({ actionKey, enabled });
             }
-          >
-            <BrainChat
-              token={token}
-              onBack={() => {
-                setChatOpen(false);
-                setAsk({ question: null, nonce: 0 });
-              }}
-              onOpenTable={onOpenTable}
-              initialQuestion={ask.question}
-              askNonce={ask.nonce}
-            />
-          </Suspense>
-        </aside>
+          }}
+          onEmergencyStopAutopilot={() => {
+            if (canManageAutopilot) autopilotEmergencyMutation.mutate("stop");
+          }}
+          onResumeAutopilot={() => {
+            if (canManageAutopilot) autopilotEmergencyMutation.mutate("resume");
+          }}
+          actionBusy={
+            applyActionMutation.isPending || dismissActionMutation.isPending
+          }
+          actionError={
+            applyActionMutation.isError
+              ? operatorErrorMessage(
+                  applyActionMutation.error,
+                  t,
+                  t("brain.center.applyError"),
+                )
+              : null
+          }
+          onApplyAction={(id) => applyActionMutation.mutate(id)}
+          onDismissAction={(id) => dismissActionMutation.mutate(id)}
+          givenVerdict={givenVerdict}
+          feedbackPending={feedbackMutation.isPending}
+          onFeedback={handleFeedback}
+          onAsk={(question) => {
+            setAsk((current) => ({
+              question: question ?? null,
+              nonce: current.nonce + 1,
+            }));
+            showView("sinapse");
+          }}
+          chatOpen={false}
+          viewSwitch={viewSwitch}
+          onOpenTable={onOpenTable}
+          onOpenCash={onOpenCash}
+          onDrawerChange={setOpenDrawer}
+        />
       )}
+
+      <aside
+        className="cmd-chat-pane"
+        hidden={!chatOpen}
+        aria-label={t("brain.chat.dockAria", "Conversa com a Sinapse")}
+      >
+        <Suspense
+          fallback={
+            <div className="cmd-chat-loading" role="status" aria-live="polite">
+              {t("shift.ask.preparing")}
+            </div>
+          }
+        >
+          <SinapsePane
+            homeInputs={homeInputs}
+            token={token}
+            onOpenTable={onOpenTable}
+            initialQuestion={ask.question}
+            askNonce={ask.nonce}
+            userName={firstName(user?.name)}
+            headerStart={viewSwitch}
+          />
+        </Suspense>
+      </aside>
     </div>
   );
+}
+
+/**
+ * O inicio e calculado aqui, ao lado da conversa, e nao no BrainCenter: o
+ * relogio de 30 s do inicio redesenha so a conversa, nunca o painel do turno.
+ */
+function SinapsePane({
+  homeInputs,
+  ...chat
+}: { homeInputs: SinapseHomeInputs } & Omit<
+  ComponentProps<typeof BrainChat>,
+  "home"
+>) {
+  const home = useSinapseHome(homeInputs);
+  return <BrainChat {...chat} home={home} />;
 }

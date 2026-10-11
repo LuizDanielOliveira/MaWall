@@ -25,6 +25,7 @@ import {
   draftCreateDish,
   draftSettingsChange,
   draftUpdateDish,
+  type ChatActionDetail,
   type ChatActionKey,
   type ChatActionPreview,
   type CreateDishInput,
@@ -53,6 +54,8 @@ export type ChatActionCard = Readonly<{
   expiresAt: string;
   resultado: string | null;
   link: string | null;
+  /** Campos para o cartao desenhar; rascunho antigo nao tem. */
+  detalhe: ChatActionDetail | null;
 }>;
 
 export type PrepareContext = Readonly<{
@@ -481,5 +484,6 @@ export function toCard(action: AiChatAction): ChatActionCard {
     expiresAt: action.expiresAt.toISOString(),
     resultado: result?.mensagem ?? null,
     link: result?.link ?? null,
+    detalhe: preview.detalhe ?? null,
   };
 }

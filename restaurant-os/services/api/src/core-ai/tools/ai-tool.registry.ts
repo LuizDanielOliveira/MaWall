@@ -279,6 +279,45 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: {
+      name: 'get_account',
+      description:
+        'A conta: nome público do restaurante, unidades, o cargo da pessoa e o que ela pode confirmar, plano e uso da Sinapse, equipe por cargo, integrações (iFood, nota fiscal, Mercado Pago), implantação e o tamanho do cadastro. Seções que a pessoa não pode ver voltam em "ocultas".',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'search_web',
+      description:
+        'Pesquisa na INTERNET o que está fora do restaurante: preço de mercado de insumo, tendência, concorrência na região, lei e regra (vigilância sanitária, nota fiscal, trabalhista), receita e técnica, fornecedor, notícia. Devolve fontes com o trecho literal de cada página. Nunca use para dados do próprio restaurante e nunca ponha na consulta nome, telefone, documento ou dado de cliente.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description:
+              'Consulta curta e específica em português, como num buscador (ex.: "preço shitake atacado kg outubro 2026").',
+          },
+        },
+        required: ['query'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    // A busca roda do lado do provedor e le paginas: leva mais que uma leitura
+    // do banco. So entra na lista quando a pessoa liga a pesquisa na web.
+    timeoutMs: 30_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
       name: 'get_settings',
       description:
         'Configurações da filial que a Sinapse pode ler e preparar para mudar: chave, nome e valor atual.',

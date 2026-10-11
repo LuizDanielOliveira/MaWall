@@ -31,7 +31,7 @@ const readFile = async (alvo, opcoes) => {
  *   4. O impacto so e afirmado quando foi medido.
  *   5. O erro do provedor nao ocupa a operacao.
  *   6. Ler nao acontece dentro de modal.
- *   7. A conversa convive com o painel, em proporcao.
+ *   7. A Sinapse e a tela e o turno e uma aba dela (desde 11/10/2026).
  *   8. O texto operacional nao encolhe abaixo de 14px e o alvo nao abaixo de 44.
  */
 
@@ -247,60 +247,60 @@ test("conteúdo longo abre em gaveta; modal só confirma ação", () => {
 });
 
 /**
- * 7. A CONVERSA CONVIVE COM O PAINEL, EM PROPORCAO.
+ * 7. A SINAPSE E A TELA, E O TURNO E UMA ABA DELA.
  *
- * A gaveta de 400px fixos espremia o painel E nao cabia uma resposta com
- * evidencia — os dois defeitos ao mesmo tempo. Agora e 60/40 proporcional, o
- * painel sabe que encolheu, e a pergunta digitada na barra viaja junto.
+ * Ate 11/10/2026 a conversa abria numa coluna ao lado do painel (60/40). No
+ * redesenho aprovado pelo dono a Sinapse abre primeiro, com o turno resumido
+ * no inicio dela, e o Comando do turno inteiro mora na aba "Turno". O que este
+ * bloco guarda e o que continua valendo dos dois desenhos:
+ *
+ * - nenhuma coluna de largura fixa (a de 400px espremia tudo);
+ * - cada parte rola dentro de si, sem `sticky` (que nao segura nada quando o
+ *   elemento tem quase a altura da janela);
+ * - a pergunta digitada na barra do turno chega na conversa, e perguntar a
+ *   MESMA coisa duas vezes manda duas vezes (o contador);
+ * - trocar de aba nao apaga a conversa: ela fica montada e escondida.
  */
-test("a conversa é um workspace proporcional e recebe a pergunta da barra", () => {
+test("a Sinapse é a tela, o turno é uma aba, e a pergunta da barra chega na conversa", () => {
   assert.match(center, /className=\{`cmd-workspace\$\{chatOpen/);
-  assert.match(center, /<ShiftCommand/);
-  assert.match(center, /\{chatOpen && \(/);
-  assert.doesNotMatch(
-    center,
-    /if \(chatOpen\) \{\s*return/,
-    "a conversa voltou a substituir o painel inteiro",
-  );
+  assert.match(center, /const chatOpen = view === "sinapse";/);
+  assert.match(center, /useState<SinapseView>\("sinapse"\)/);
+  // O turno so e montado na aba dele; a conversa fica montada e escondida.
+  assert.match(center, /\{!chatOpen && \(\s*<ShiftCommand/);
+  assert.match(center, /className="cmd-chat-pane"\s+hidden=\{!chatOpen\}/);
+  assert.match(styles, /\.cmd-chat-pane\[hidden\] \{\s*display: none;/);
 
-  assert.match(styles, /\.cmd-workspace\.is-chat-open \{/);
-  // A regra é PROPORCIONAL com um mínimo — os números exatos são design e
-  // podem mudar; a coluna de largura fixa é o que não pode voltar.
+  // A Sinapse ocupa o workspace: uma coluna, a altura da janela, sem rolar
+  // por fora. Nenhuma coluna de largura fixa volta.
+  assert.match(styles, /\.cmd-workspace\.is-chat-open \{[^}]*overflow: hidden/s);
   assert.match(
     styles,
-    /grid-template-columns: minmax\(0, [\d.]+fr\) minmax\([\d.]+rem, [\d.]+fr\)/,
+    /\.cmd-workspace\.is-chat-open \{[^}]*grid-template-columns: minmax\(0, 1fr\)/s,
   );
   assert.doesNotMatch(
     styles,
     /grid-template-columns: minmax\(0, 1fr\) \d+px/,
     "a coluna de largura fixa voltou",
   );
-
-  /*
-   * CADA PAINEL ROLA DENTRO DE SI.
-   *
-   * A versão anterior deixava a página inteira rolar e prendia a conversa com
-   * `position: sticky` — que não segura nada quando o elemento tem quase a
-   * altura da janela, porque não sobra espaço onde grudar. Ao rolar, o
-   * cabeçalho da conversa subia e sumia. Se `sticky` voltar aqui, volta o
-   * mesmo comportamento.
-   */
   assert.doesNotMatch(
     styles,
     /\.cmd-chat-pane \{[^}]*position: sticky/s,
     "a conversa voltou a depender de sticky em vez de rolar sozinha",
   );
-  assert.match(styles, /\.cmd-workspace\.is-chat-open > \.cmd \{[^}]*overflow-y: auto/s);
-  assert.match(styles, /\.cmd-workspace\.is-chat-open \{[^}]*overflow: hidden/s);
 
-  // Com a conversa aberta o painel vira coluna unica em vez de espremer duas.
-  assert.match(styles, /\.cmd-workspace\.is-chat-open \.cmd-focus/);
+  // Voltar para a Sinapse fecha a gaveta do turno: a consulta que so a gaveta
+  // usa nao pode continuar rodando atras de uma tela escondida.
+  assert.match(
+    center,
+    /function showView\(next: SinapseView\) \{\s*setView\(next\);\s*if \(next === "sinapse"\) setOpenDrawer\(null\);/,
+  );
 
   // A barra abre a conversa levando o texto; o contador evita que perguntar a
   // MESMA coisa duas vezes nao mande nada na segunda.
   assert.match(page, /props\.onAsk\(question\.length > 0 \? question : undefined\)/);
   assert.match(center, /nonce: current\.nonce \+ 1/);
   assert.match(center, /askNonce=\{ask\.nonce\}/);
+  assert.match(center, /showView\("sinapse"\);\s*\}\}\s*chatOpen=\{false\}/);
 });
 
 /**

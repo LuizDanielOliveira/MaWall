@@ -68,6 +68,15 @@ jurídica e está no [README](./README.md#o-que-ainda-fica-em-aberto-e-não-trav
    com a permissão de quem confirmou, e fica na auditoria
    (`ai.chat_action.executed`). Detalhes em
    [ai-confirm-mode-2026-10-10.md](../releases/ai-confirm-mode-2026-10-10.md).
+   **Pesquisa na web, desde 11/10/2026**: quando a pessoa liga "Pesquisar na
+   web" numa pergunta, a Sinapse pode mandar ao Claude uma CONSULTA curta para
+   a busca da Anthropic (que usa um provedor de busca dela). A consulta é
+   escrita pelo modelo a partir de dados já minimizados (sem nome, telefone,
+   documento nem endereço de cliente) e passa de novo pela redação de PII
+   antes de sair; a região vai só como país e fuso. Volta o texto da página
+   citada, que é tratado como dado de terceiros. Custo: US$ 10 a cada 1.000
+   buscas, além dos tokens. `AI_WEB_SEARCH=off` desliga para todos. Detalhes
+   em [sinapse-nova-2026-10-11.md](../releases/sinapse-nova-2026-10-11.md).
 
 Cada confirmação leva a data em que foi lida; relato do dono é relato, leitura
 do painel é leitura. Registro da noite de 25/09:

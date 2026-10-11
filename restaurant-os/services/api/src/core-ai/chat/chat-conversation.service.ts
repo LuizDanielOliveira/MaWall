@@ -17,11 +17,31 @@ import {
   toCard,
   type ChatActionCard,
 } from '../chat-actions/chat-action.service';
-import { AI_CHAT_DEADLINE_MS } from './chat-execution.policy';
+import { AI_CHAT_EXTENDED_DEADLINE_MS } from './chat-execution.policy';
+import {
+  chatRequestPhase,
+  parseChatProgress,
+  type ChatProgressSnapshot,
+} from './chat-progress';
+
+/** Uma mensagem da conversa reaberta; a da Sinapse traz o que a tela mostrou. */
+export type ChatHistoryMessage = ChatMessage &
+  Readonly<{
+    id: string;
+    createdAt: string;
+    actions?: ChatActionCard[];
+    source?: ChatReply['source'];
+    sources?: ChatReply['sources'];
+    claims?: ChatReply['claims'];
+    followUps?: readonly string[];
+    feedbackDecisionId?: string | null;
+  }>;
 
 const MAX_CONTEXT_MESSAGES = 10;
 const MAX_CONTEXT_CHARS = 12_000;
-const REQUEST_LEASE_MS = AI_CHAT_DEADLINE_MS;
+// O lease acompanha o prazo da pergunta (que pode ser o estendido); o teto e
+// o maior prazo possivel, para uma pergunta longa nao perder o lease no meio.
+const REQUEST_LEASE_MS = AI_CHAT_EXTENDED_DEADLINE_MS;
 
 type ChatRow = {
   id: string;
@@ -246,15 +266,7 @@ export class ChatConversationService {
     branchId: string;
     subjectId: string;
     conversationId: string;
-  }): Promise<
-    Array<
-      ChatMessage & {
-        id: string;
-        createdAt: string;
-        actions?: ChatActionCard[];
-      }
-    >
-  > {
+  }): Promise<Array<ChatHistoryMessage>> {
     await this.requireReadable(input);
     const rows = await this.db().aiChatMessage.findMany({
       where: {
@@ -285,15 +297,27 @@ export class ChatConversationService {
     );
     return rows
       .filter((row) => row.role === 'USER' || row.role === 'ASSISTANT')
-      .map((row) => {
+      .map((row): ChatHistoryMessage => {
         const cards = metadataActionIds(row.metadata)
           .map((id) => cardById.get(id))
           .filter((card): card is ChatActionCard => Boolean(card));
+        // A resposta reaberta mostra as mesmas fontes, citacoes e
+        // continuacoes de quando chegou: tudo ja estava gravado na linha.
+        const reply = row.role === 'ASSISTANT' ? replyFromRow(row) : null;
         return {
           id: row.id,
           role: row.role === 'USER' ? 'user' : 'assistant',
           content: row.content,
           createdAt: row.createdAt.toISOString(),
+          ...(reply
+            ? {
+                source: reply.source,
+                sources: reply.sources,
+                claims: reply.claims,
+                followUps: reply.followUps ?? [],
+                feedbackDecisionId: reply.feedbackDecisionId,
+              }
+            : {}),
           ...(cards.length > 0 ? { actions: cards } : {}),
         };
       });
@@ -552,6 +576,7 @@ export class ChatConversationService {
               uncertainty: reply.uncertainty,
               feedbackDecisionId: reply.feedbackDecisionId,
               actions: reply.actions ?? [],
+              followUps: reply.followUps ?? [],
             } as unknown as Prisma.InputJsonValue,
           },
         });
@@ -616,6 +641,60 @@ export class ChatConversationService {
       if (!message) throw error;
       return { message, reply: replyFromRow(message), created: false };
     }
+  }
+
+  /**
+   * Andamento ao vivo da pergunta (ver chat-progress.ts). So grava enquanto
+   * ESTE processamento segura o lease: uma replica que perdeu a pergunta nao
+   * sobrescreve o andamento de quem a retomou.
+   */
+  recordProgress(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    clientRequestId: string;
+    requestLeaseToken: string;
+    progress: ChatProgressSnapshot;
+  }) {
+    return this.db().aiChatMessage.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+        clientRequestId: input.clientRequestId,
+        role: 'USER',
+        requestStatus: 'CLAIMED',
+        requestLeaseToken: input.requestLeaseToken,
+      },
+      data: {
+        metadata: {
+          progress: input.progress,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  /** So o dono da pergunta le o andamento dela. */
+  async readProgress(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    clientRequestId: string;
+  }) {
+    const row = await this.db().aiChatMessage.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+        clientRequestId: input.clientRequestId,
+        role: 'USER',
+      },
+      select: { requestStatus: true, metadata: true },
+    });
+    return {
+      status: chatRequestPhase(row?.requestStatus),
+      steps: parseChatProgress(row?.metadata),
+    };
   }
 
   requestCancellation(input: {
@@ -979,6 +1058,7 @@ function replyFromRow(row: MessageRow): ChatReply {
       typeof metadata.feedbackDecisionId === 'string'
         ? metadata.feedbackDecisionId
         : null,
+    followUps: arrayOfStrings(metadata.followUps).slice(0, 3),
   };
 }
 
@@ -1050,13 +1130,18 @@ function arrayOfStrings(value: unknown): string[] {
     : [];
 }
 
-function isChatSource(value: unknown): value is { ref: string; label: string } {
+function isChatSource(
+  value: unknown,
+): value is { ref: string; label: string; url?: string } {
   return Boolean(
     value &&
     typeof value === 'object' &&
     'ref' in value &&
     typeof value.ref === 'string' &&
     'label' in value &&
-    typeof value.label === 'string',
+    typeof value.label === 'string' &&
+    (!('url' in value) ||
+      value.url === undefined ||
+      (typeof value.url === 'string' && /^https?:\/\//i.test(value.url))),
   );
 }

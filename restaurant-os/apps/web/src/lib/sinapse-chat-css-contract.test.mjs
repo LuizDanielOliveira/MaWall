@@ -164,19 +164,32 @@ test("a rolagem pertence ao transcript; cabecalho e compositor nao saem da tela"
 
 test("tipografia em rem, e o campo de pergunta em 1rem (zoom do iOS)", () => {
   assert.doesNotMatch(chatCss, /font-size:\s*[\d.]+px/);
-  assert.match(rule(chatCss, ".bchat-composer input"), /font-size: 1rem/);
+  // O campo virou area de texto (11/10/2026): cresce com a pergunta longa.
+  // O piso de 16px vale para o campo do rodape e para o do inicio.
+  assert.match(rule(chatCss, ".bchat-composer textarea"), /font: 500 1rem\//);
+  assert.match(
+    rule(chatCss, ".bchat-composer.is-home textarea"),
+    /font-size: 1\.125rem/,
+  );
 });
 
 test("toda acao do chat tem alvo de 2.75rem (44px)", () => {
   for (const selector of [
-    ".bchat-back",
     ".bchat-tool-btn",
-    ".bchat-suggestions button",
+    ".bchat-toggle",
+    ".bchat-followups button",
     ".bchat-history-item",
-    ".bchat-composer input",
+    ".bchat-composer textarea",
   ]) {
     assert.match(rule(chatCss, selector), /min-block-size: 2\.75rem/, selector);
   }
+  // As sugestoes do inicio sao cartoes inteiros, bem maiores que o alvo.
+  assert.match(rule(chatCss, ".bchat-nudge"), /min-block-size: 7rem/);
+  // Confirmar, ajustar e cancelar a acao preparada dividem a mesma regra.
+  assert.match(
+    chatCss,
+    /\.bchat-action-confirm,\n\.bchat-action-adjust,\n\.bchat-action-cancel \{[^}]*min-block-size: 2\.75rem/,
+  );
   for (const selector of [
     ".bchat-composer button",
     ".bchat-history-head button",

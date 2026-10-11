@@ -24,11 +24,58 @@ export const CHAT_ACTION_KEYS = [
 ] as const;
 export type ChatActionKey = (typeof CHAT_ACTION_KEYS)[number];
 
+/** Um insumo da ficha tecnica, como o cartao desenha a linha. */
+export type ChatActionDishItem = Readonly<{
+  nome: string;
+  quantidade: string;
+  situacao: 'estoque' | 'pouco' | 'sem_estoque' | 'novo';
+  nota: string;
+  custo: string | null;
+}>;
+
+export type ChatActionChange = Readonly<{
+  campo: string;
+  antes: string | null;
+  depois: string;
+  nota: string | null;
+}>;
+
+/**
+ * OS MESMOS FATOS DAS LINHAS, EM CAMPOS.
+ *
+ * As linhas continuam sendo o texto do cartao (e o que a Sinapse le); o
+ * detalhe so deixa a tela desenhar a ficha, o CMV e o antes/depois sem
+ * reinterpretar frase. `etapas` e a ordem real da execucao no servidor.
+ */
+export type ChatActionDetail =
+  | Readonly<{
+      tipo: 'prato';
+      nome: string;
+      preco: string;
+      partes: readonly string[];
+      itens: readonly ChatActionDishItem[];
+      custo: string | null;
+      margem: string | null;
+      cmv: number | null;
+      porcoes: number;
+      etapas: readonly string[];
+    }>
+  | Readonly<{
+      tipo: 'mudancas';
+      alvo: string | null;
+      mudancas: readonly ChatActionChange[];
+      etapas: readonly string[];
+    }>;
+
 export type ChatActionPreview = Readonly<{
   titulo: string;
   linhas: readonly string[];
   avisos: readonly string[];
+  detalhe?: ChatActionDetail;
 }>;
+
+/** Abaixo disso o cartao avisa que o insumo acaba logo. */
+const FEW_PORTIONS = 20;
 
 /** Insumo que entra no estoque junto com o prato (ids so existem depois). */
 export type NewIngredientPlan = Readonly<{
@@ -173,6 +220,43 @@ function reaisToCents(value: number | null): number | null {
 
 function formatQuantity(quantity: number, unit: RecipeUnit): string {
   return `${quantity.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${unit}`;
+}
+
+/** Porcao pequena em kg ou l le melhor em g ou ml: "150 g", nao "0,15 kg". */
+function portionQuantity(quantity: number, unit: RecipeUnit): string {
+  if (unit === 'kg' && quantity < 1)
+    return formatQuantity(decimal3(quantity * 1000), 'g');
+  if (unit === 'l' && quantity < 1)
+    return formatQuantity(decimal3(quantity * 1000), 'ml');
+  return formatQuantity(quantity, unit);
+}
+
+function stockItem(
+  name: string,
+  quantity: number,
+  unit: RecipeUnit,
+  currentStock: number,
+  costCents: number | null,
+  regionalization: Regionalization,
+): ChatActionDishItem {
+  const portions = Math.floor(currentStock / quantity);
+  return {
+    nome: name,
+    quantidade: portionQuantity(quantity, unit),
+    situacao:
+      portions < 1
+        ? 'sem_estoque'
+        : portions < FEW_PORTIONS
+          ? 'pouco'
+          : 'estoque',
+    nota:
+      portions < 1
+        ? 'sem estoque agora'
+        : portions < FEW_PORTIONS
+          ? `dá para ${portions} ${portions === 1 ? 'porção' : 'porções'}`
+          : 'no estoque',
+    custo: costCents === null ? null : money(costCents, regionalization),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -490,6 +574,7 @@ export async function draftCreateDish(
     quantity: number;
   }> = [];
   const recipeLines: string[] = [];
+  const items: ChatActionDishItem[] = [];
   let recipeCostCents = 0;
   const unpriced: string[] = [];
   const portions: number[] = [];
@@ -583,6 +668,18 @@ export async function draftCreateDish(
         unpriced.push(existingIngredient.name);
       }
       portions.push(Number(existingIngredient.currentStock) / quantity);
+      items.push(
+        stockItem(
+          existingIngredient.name,
+          quantity,
+          ingredientUnit,
+          Number(existingIngredient.currentStock),
+          existingIngredient.averageCostCents > 0
+            ? Math.round(quantity * existingIngredient.averageCostCents)
+            : null,
+          regionalization,
+        ),
+      );
       if (quantity > HIGH_PORTION[ingredientUnit]) {
         avisos.push(
           `${formatQuantity(quantity, ingredientUnit)} de ${existingIngredient.name} por porção é muito; confira a unidade.`,
@@ -653,6 +750,22 @@ export async function draftCreateDish(
       unpriced.push(planned.plan.name);
     }
     portions.push(planned.plan.currentStock / quantity);
+    items.push({
+      nome: planned.plan.name,
+      quantidade: portionQuantity(quantity, plannedUnit),
+      situacao: 'novo',
+      nota:
+        planned.plan.currentStock > 0
+          ? `novo · entram ${formatQuantity(planned.plan.currentStock, plannedUnit)}`
+          : 'novo no estoque',
+      custo:
+        planned.plan.averageCostCents > 0
+          ? money(
+              Math.round(quantity * planned.plan.averageCostCents),
+              regionalization,
+            )
+          : null,
+    });
     if (quantity > HIGH_PORTION[plannedUnit]) {
       avisos.push(
         `${formatQuantity(quantity, plannedUnit)} de ${planned.plan.name} por porção é muito; confira a unidade.`,
@@ -723,6 +836,28 @@ export async function draftCreateDish(
     ...costLine,
     stockLine,
   ];
+  // A ordem de `execute` no servico: insumos, categoria, prato, ficha.
+  const etapas = [
+    ...newIngredients.map((plan) => `Cadastrando ${plan.name} no estoque`),
+    ...(createCategoryName
+      ? [`Criando a categoria ${createCategoryName}`]
+      : []),
+    `Criando o prato ${name}`,
+    ...(recipe.length > 0 ? ['Salvando a ficha técnica'] : []),
+  ];
+  const detalhe: ChatActionDetail = {
+    tipo: 'prato',
+    nome: name,
+    preco: money(priceCents, regionalization),
+    partes: [categoryLabel, stationLabel, ...(prep ? [`${prep} min`] : [])],
+    itens: items,
+    custo: costCents > 0 ? money(costCents, regionalization) : null,
+    margem:
+      costCents > 0 ? money(priceCents - costCents, regionalization) : null,
+    cmv: costCents > 0 ? Math.round((costCents / priceCents) * 100) : null,
+    porcoes: possible,
+    etapas,
+  };
   return {
     ok: true,
     actionKey: 'menu.create_dish',
@@ -743,7 +878,7 @@ export async function draftCreateDish(
       })),
       recipe,
     } satisfies CreateDishPayload,
-    preview: { titulo: `Criar o prato "${name}"`, linhas, avisos },
+    preview: { titulo: `Criar o prato "${name}"`, linhas, avisos, detalhe },
     permissions: ['product.manage', 'inventory.manage'],
   };
 }
@@ -812,6 +947,14 @@ export async function draftUpdateDish(
   const opcoes: Record<string, string[]> = {};
   const changes: Record<string, unknown> = {};
   const linhas: string[] = [];
+  const mudancas: ChatActionChange[] = [];
+  const change = (
+    campo: string,
+    antes: string | null,
+    depois: string,
+    nota: string | null = null,
+  ) => mudancas.push({ campo, antes, depois, nota });
+  const yesNo = (value: boolean) => (value ? 'sim' : 'não');
 
   if (input.newName !== null) {
     const name = input.newName.replace(/\s+/g, ' ').trim();
@@ -828,6 +971,7 @@ export async function draftUpdateDish(
     } else if (name !== product.name) {
       changes.name = name;
       linhas.push(`Nome: ${product.name} → ${name}`);
+      change('Nome', product.name, name);
     }
   }
   const priceCents = reaisToCents(input.priceReais);
@@ -843,6 +987,12 @@ export async function draftUpdateDish(
       linhas.push(
         `Preço: ${money(product.priceCents, regionalization)} → ${money(priceCents, regionalization)} (${variation > 0 ? '+' : ''}${variation}%)`,
       );
+      change(
+        'Preço',
+        money(product.priceCents, regionalization),
+        money(priceCents, regionalization),
+        `${variation > 0 ? '+' : ''}${variation}%`,
+      );
     }
   }
   if (input.description !== null) {
@@ -850,12 +1000,18 @@ export async function draftUpdateDish(
     if (description !== product.description) {
       changes.description = description;
       linhas.push(`Descrição: ${description ?? 'sem descrição'}`);
+      change('Descrição', product.description, description ?? 'sem descrição');
     }
   }
   if (input.available !== null && input.available !== product.isAvailable) {
     changes.isAvailable = input.available;
     linhas.push(
       `Disponível para venda: ${product.isAvailable ? 'sim' : 'não'} → ${input.available ? 'sim' : 'não'}`,
+    );
+    change(
+      'Disponível para venda',
+      yesNo(product.isAvailable),
+      yesNo(input.available),
     );
   }
   if (input.category !== null) {
@@ -864,6 +1020,12 @@ export async function draftUpdateDish(
       if (category.item.id !== product.categoryId) {
         changes.categoryId = category.item.id;
         linhas.push(`Categoria: ${category.item.name}`);
+        change(
+          'Categoria',
+          categories.find((item) => item.id === product.categoryId)?.name ??
+            null,
+          category.item.name,
+        );
       }
     } else {
       problemas.push(`Qual categoria?`);
@@ -876,6 +1038,12 @@ export async function draftUpdateDish(
       if (station.item.id !== product.kitchenStationId) {
         changes.kitchenStationId = station.item.id;
         linhas.push(`Praça: ${station.item.name}`);
+        change(
+          'Praça',
+          stations.find((item) => item.id === product.kitchenStationId)?.name ??
+            null,
+          station.item.name,
+        );
       }
     } else {
       problemas.push(`Qual praça?`);
@@ -912,6 +1080,12 @@ export async function draftUpdateDish(
               'O preço novo vale para os próximos pedidos e é enviado aos canais de venda ligados ao prato.',
             ]
           : [],
+      detalhe: {
+        tipo: 'mudancas',
+        alvo: product.name,
+        mudancas,
+        etapas: [`Salvando o prato ${product.name}`],
+      },
     },
     permissions: ['product.manage'],
   };
@@ -952,6 +1126,7 @@ export function draftSettingsChange(
   const changes: Record<string, SettingsValue> = {};
   const linhas: string[] = [];
   const avisos: string[] = [];
+  const mudancas: ChatActionChange[] = [];
   for (const { setting, value } of requested) {
     const normalized = normalizeSettingValue(
       setting,
@@ -968,6 +1143,12 @@ export function draftSettingsChange(
     linhas.push(
       `${field.label}: ${displaySettingValue(setting, before)} → ${displaySettingValue(setting, normalized.value)}`,
     );
+    mudancas.push({
+      campo: field.label,
+      antes: displaySettingValue(setting, before),
+      depois: displaySettingValue(setting, normalized.value),
+      nota: null,
+    });
     if (field.sensivel) {
       avisos.push(
         `${field.label} é um controle de dinheiro do salão e do caixa.`,
@@ -995,6 +1176,12 @@ export function draftSettingsChange(
           : `Mudar ${linhas.length} configurações`,
       linhas,
       avisos,
+      detalhe: {
+        tipo: 'mudancas',
+        alvo: null,
+        mudancas,
+        etapas: ['Salvando as configurações'],
+      },
     },
     permissions: ['settings.manage'],
   };
