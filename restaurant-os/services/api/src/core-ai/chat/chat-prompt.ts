@@ -53,7 +53,10 @@ export const CHAT_SYSTEM_PROMPT =
   'get_pending_actions.\n' +
   '- Dinheiro (faturamento, ticket médio, formas de pagamento, descontos, estornos, ' +
   'cancelamentos, CMV, margem, caixa aberto, contas em aberto): get_finance com o ' +
-  'período pedido (hoje, ontem, 7 ou 30 dias, este mês, mês passado).\n' +
+  'período pedido (hoje, ontem, 7 ou 30 dias, este mês, mês passado) ou, ' +
+  'para qualquer outro intervalo ("setembro", "o feriado", "de 1º a 15"), ' +
+  'com de/ate em AAAA-MM-DD (até 366 dias). Vendas por produto num intervalo: ' +
+  'get_sales com de/ate.\n' +
   '- Movimento (dias e horários fortes e fracos, pico, canais, clientes, ' +
   'permanência, giro de mesa): get_movement.\n' +
   '- GRÁFICO, evolução, "mês a mês", "desde que a conta existe", comparação ' +

@@ -248,16 +248,28 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
     definition: {
       name: 'get_sales',
-      description: 'Vendas por produto em uma janela de até noventa dias.',
+      description:
+        'Vendas por produto (quantidade e valor, o que mais vende e o que não vendeu nada): nos últimos N dias (até 90) ou num intervalo por data (até 366 dias).',
       parameters: {
         type: 'object',
         properties: {
           days: {
             type: ['number', 'null'],
-            description: 'Janela em dias; null usa trinta dias.',
+            description:
+              'Janela em dias até hoje; null usa trinta dias. Ignorado quando "de" vem preenchido.',
+          },
+          de: {
+            type: ['string', 'null'],
+            description:
+              'Início do intervalo, AAAA-MM-DD no fuso da filial; null usa "days".',
+          },
+          ate: {
+            type: ['string', 'null'],
+            description:
+              'Fim do intervalo, AAAA-MM-DD, inclusive; null é hoje.',
           },
         },
-        required: ['days'],
+        required: ['days', 'de', 'ate'],
         additionalProperties: false,
       },
       strict: true,
@@ -333,7 +345,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_finance',
       description:
-        'Dinheiro: faturamento, ticket médio, contas, formas de pagamento, descontos, estornos, cancelamentos, CMV e margem, com comparação já calculada; hoje e este mês trazem também o caixa aberto e o valor em aberto.',
+        'Dinheiro: faturamento, ticket médio, contas, formas de pagamento, descontos, estornos, cancelamentos, CMV e margem, com comparação já calculada; hoje, este mês e intervalos que chegam a hoje trazem também o caixa aberto e o valor em aberto.',
       parameters: {
         type: 'object',
         properties: {
@@ -341,10 +353,20 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
             type: 'string',
             enum: [...FINANCE_PERIODS],
             description:
-              'today (hoje até agora, contra o mesmo dia da semana passada até o mesmo horário), yesterday, last_7_days, last_30_days, this_month ou last_month.',
+              'today (hoje até agora, contra o mesmo dia da semana passada até o mesmo horário), yesterday, last_7_days, last_30_days, this_month ou last_month. Ignorado quando "de" vem preenchido.',
+          },
+          de: {
+            type: ['string', 'null'],
+            description:
+              'Início de um intervalo por data, AAAA-MM-DD no fuso da filial (até 366 dias); compara com o mesmo número de dias logo antes. null usa "period".',
+          },
+          ate: {
+            type: ['string', 'null'],
+            description:
+              'Fim do intervalo, AAAA-MM-DD, inclusive; null é hoje.',
           },
         },
-        required: ['period'],
+        required: ['period', 'de', 'ate'],
         additionalProperties: false,
       },
       strict: true,

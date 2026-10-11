@@ -1046,6 +1046,83 @@ describe('AssistantChatService: a ficha tecnica de um prato', () => {
   });
 });
 
+describe('AssistantChatService: intervalo por data no dinheiro e nas vendas', () => {
+  const call = (name: string, args: Record<string, unknown>) =>
+    ({
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-1',
+      requestId: 'req-1',
+      text: '',
+      items: [{ type: 'tool_call', callId: 'toolu_r', name, arguments: args }],
+      toolCalls: [
+        { type: 'tool_call', callId: 'toolu_r', name, arguments: args },
+      ],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    }) satisfies AiProviderResponse;
+  const resultOf = (h: ReturnType<typeof makeService>) => {
+    const item = h.providerRun.mock.calls[1][1].input.find(
+      (entry) => entry.type === 'tool_result',
+    );
+    return JSON.parse(
+      item?.type === 'tool_result' ? item.output : '{}',
+    ) as Record<string, unknown>;
+  };
+
+  it('intervalo grande demais volta como problema, sem ler o relatorio', async () => {
+    const overview = jest.fn();
+    const h = makeService({
+      providerEnabled: true,
+      reports: { overview },
+      responses: [
+        call('get_finance', {
+          period: 'today',
+          de: '2024-01-01',
+          ate: '2026-10-01',
+        }),
+        textResponse(),
+      ],
+    });
+
+    await h.service.ask(askInput('quanto faturei desde 2024?'));
+
+    expect(resultOf(h)).toEqual({
+      status: 'parametros_invalidos',
+      mensagem: 'O intervalo pode ter no máximo 366 dias; divida em partes.',
+    });
+    expect(overview).not.toHaveBeenCalled();
+  });
+
+  it('vendas por produto de um intervalo leem so as contas fechadas nele', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const h = makeService({
+      providerEnabled: true,
+      prisma: {
+        orderItem: { findMany },
+        product: { findMany: jest.fn().mockResolvedValue([]) },
+      },
+      responses: [
+        call('get_sales', { days: null, de: '2026-09-01', ate: '2026-09-30' }),
+        textResponse(),
+      ],
+    });
+
+    await h.service.ask({
+      ...askInput('o que mais vendeu em setembro?'),
+      permissions: ['report.view', 'product.view'],
+    });
+
+    const where = JSON.stringify((findMany.mock.calls as unknown[][])[0][0]);
+    // 01/09 00:00 e 30/09 23:59:59.999 em Sao Paulo (UTC-3).
+    expect(where).toContain('"gte":"2026-09-01T03:00:00.000Z"');
+    expect(where).toContain('"lte":"2026-10-01T02:59:59.999Z"');
+    expect(resultOf(h)).toMatchObject({
+      windowDays: 30,
+      periodo: { de: '2026-09-01', ate: '2026-09-30' },
+    });
+  });
+});
+
 describe('AssistantChatService: dinheiro com fato e sugestao', () => {
   const overview = {
     period: { from: '', to: '' },

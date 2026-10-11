@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   checkedAddCents,
   formatMoney,
+  localDateKey,
   resolveBranchDateRange,
   type Regionalization,
 } from '@restaurant-os/money-core';
@@ -84,7 +85,9 @@ import {
   FINANCE_PERIODS,
   readFinance,
   readMovement,
+  resolveToolRange,
   type FinancePeriod,
+  type ToolDateRange,
 } from './business-read-model';
 import {
   CHAT_CONCLUDE_INSTRUCTION,
@@ -954,6 +957,19 @@ export class AssistantChatService {
                 )
                   ? (input.period as FinancePeriod)
                   : 'today';
+                // Intervalo por data (de/ate) vale no lugar do periodo.
+                const range = resolveToolRange(
+                  input.de,
+                  input.ate,
+                  localDateKey(now, regionalization.timeZone),
+                );
+                if (range && 'problem' in range) {
+                  output = {
+                    status: 'parametros_invalidos',
+                    mensagem: range.problem,
+                  };
+                  break;
+                }
                 const finance = await readFinance(
                   { prisma: this.prisma, reports: this.reports },
                   {
@@ -962,6 +978,7 @@ export class AssistantChatService {
                     timeZone: regionalization.timeZone,
                     now,
                     period,
+                    range,
                   },
                 );
                 sourceRefs.set(
@@ -1056,6 +1073,18 @@ export class AssistantChatService {
                 break;
               }
               case 'get_sales': {
+                const range = resolveToolRange(
+                  input.de,
+                  input.ate,
+                  localDateKey(now, regionalization.timeZone),
+                );
+                if (range && 'problem' in range) {
+                  output = {
+                    status: 'parametros_invalidos',
+                    mensagem: range.problem,
+                  };
+                  break;
+                }
                 const ref = `sales:${branchId}`;
                 sourceRefs.set(ref, 'Vendas por produto');
                 output = withToolRef(
@@ -1065,6 +1094,8 @@ export class AssistantChatService {
                     branchId,
                     now,
                     Number(input.days) || 30,
+                    range,
+                    regionalization.timeZone,
                   ),
                 );
                 break;
@@ -1771,7 +1802,30 @@ export class AssistantChatService {
     branchId: string,
     now: Date,
     days: number,
+    range: ToolDateRange | null,
+    timeZone: string,
   ): Promise<unknown> {
+    if (range) {
+      // Dias inteiros no fuso da filial; o fim nunca passa de agora.
+      const window = resolveBranchDateRange({
+        from: range.from,
+        to: range.to,
+        timeZone,
+      });
+      const through = new Date(
+        Math.min(window.endExclusiveAt.getTime() - 1, now.getTime()),
+      );
+      return {
+        ...(await readClosedProductSales(this.prisma, {
+          tenantId,
+          branchId,
+          since: window.startAt,
+          through,
+          windowDays: window.days,
+        })),
+        periodo: { de: range.from, ate: range.to },
+      };
+    }
     const window = Math.max(1, Math.min(90, Math.round(days)));
     const since = new Date(now.getTime() - window * 24 * 60 * 60 * 1000);
     return readClosedProductSales(this.prisma, {
