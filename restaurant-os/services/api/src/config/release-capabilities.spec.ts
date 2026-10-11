@@ -373,6 +373,61 @@ describe('release capabilities', () => {
         );
       }
     });
+
+    /*
+     * A CONTA POR SENHA ENTROU NO GO W1 em 11/10/2026 (decisao do dono:
+     * "Incluir no GO"; docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md).
+     * A recusa de boot sem captcha e a trava que impede a rota de entrada
+     * existir como maquina de tentativa de senha; ate aqui nenhum teste a
+     * prendia. A sonda de producao do escopo (`conta-cliente-senha`) mede o
+     * mesmo do lado de fora: entrada sem token responde 400 CAPTCHA_FAILED.
+     */
+    it('a conta por SENHA exige captcha ativo no processo que serve a rota, e so nele', () => {
+      const pedido = { ...storefront, PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true' };
+      const contradicao = {
+        code: 'PUBLIC_CUSTOMER_PASSWORD_CAPTCHA_REQUIRED',
+        name: 'PUBLIC_CUSTOMER_PASSWORD_LOGIN',
+      };
+      for (const role of [undefined, 'api']) {
+        expect(
+          releaseCapabilityIssues({ ...pedido, FLEET_PROCESS_ROLE: role }),
+        ).toEqual([contradicao]);
+        const completo = {
+          ...pedido,
+          ...captchaAtivo,
+          FLEET_PROCESS_ROLE: role,
+        };
+        expect(releaseCapabilityIssues(completo)).toEqual([]);
+        expect(
+          resolveReleaseCapabilities({ ...completo, NODE_ENV: 'production' }),
+        ).toMatchObject({
+          PUBLIC_CUSTOMER_PASSWORD_LOGIN: true,
+          PUBLIC_CUSTOMER_LOGIN: false,
+        });
+      }
+      // Os workers nao servem rota anonima: a chave existe nos cinco, o
+      // captcha so na API, e o deploy deles nao cai por isso.
+      for (const role of ['critical', 'outbound', 'analytics', 'kafka']) {
+        expect(
+          releaseCapabilityIssues({ ...pedido, FLEET_PROCESS_ROLE: role }),
+        ).toEqual([]);
+      }
+      // Sem storefront, a cascata cobra antes de tudo.
+      expect(
+        releaseCapabilityIssues({
+          ...explicitOff,
+          ...captchaAtivo,
+          PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true',
+        }),
+      ).toEqual(
+        expect.arrayContaining([
+          {
+            code: 'PUBLIC_STOREFRONT_REQUIRED',
+            name: 'PUBLIC_CUSTOMER_PASSWORD_LOGIN',
+          },
+        ]),
+      );
+    });
   });
 
   it('o portal do entregador so abre com o modulo de entregas ligado', () => {

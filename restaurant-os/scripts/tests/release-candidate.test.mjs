@@ -1475,7 +1475,10 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
  * (docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md), com o
  * piloto ainda pendente. Ainda em 09/10/2026 o portal do entregador fez a
  * oitava, pela decisao do dono daquele dia
- * (docs/releases/courier-link-decisao-do-dono-2026-10-09.md).
+ * (docs/releases/courier-link-decisao-do-dono-2026-10-09.md). Em 11/10/2026 a
+ * conta do cliente por senha e a mesa pelo QR fizeram a nona e a decima, pela
+ * decisao do dono daquele dia ("Incluir no GO";
+ * docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md).
  */
 test("mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado", () => {
   assert.deepEqual(Object.keys(BETA_PROFILE_CANARY_REVERSIBLE).sort(), [
@@ -1484,8 +1487,10 @@ test("mapa reversivel so aceita o desligado, e so para o que o perfil declara li
     "PUBLIC_ADDRESS_MAP",
     "PUBLIC_CARD_ONLINE",
     "PUBLIC_COUPON",
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN",
     "PUBLIC_DELIVERY",
     "PUBLIC_PIX_ONLINE",
+    "PUBLIC_TABLE",
     "PUBLIC_VOUCHER_ON_DELIVERY",
   ]);
   for (const [key, reversal] of Object.entries(

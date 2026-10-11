@@ -6,16 +6,22 @@ import test from "node:test";
  * Familia 4 da varredura: texto cru que o portao de i18n nao via, perda de
  * estoque sem motivo, e o preco previo do candidato de endereco sem dizer que
  * e estimativa.
+ *
+ * Auditoria de testes (item 12, fase 2, continuacao): a perda com motivo e a
+ * taxa estimada viraram comportamento executado —
+ * `estoque-perda-com-motivo.behavior` (o dialogo real nao grava perda, saida
+ * ou ajuste sem motivo de 3 letras), `address-precision.behavior` (a lista
+ * diz "estimativa" com a explicacao; so o ponto escolhido e cotado) e
+ * `services/api/src/delivery/address-candidates-estimated-fee.spec.ts` (o
+ * servico real marca `feeEstimated`). As chaves existem nos dois idiomas pelo
+ * `i18n-static-keys.contract`. Ficam as reservas (a funcao das acoes nao e
+ * exportada; prova-la pede montar a central inteira) e o portao de i18n, que
+ * e governanca do gate.
  */
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const reservations = read("../components/reservations/ReservationsCenter.tsx");
-const inventory = read("../components/inventory/InventoryDialogs.tsx");
-const picker = read("../components/delivery/AddressPicker.tsx");
 const gate = read("../../../../scripts/check-i18n-adoption.mjs");
 const baseline = JSON.parse(read("../../../../scripts/baselines/i18n-adoption.json"));
-const deliveryService = read("../../../../services/api/src/delivery/delivery.service.ts");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
 const ptBRReservations = read("../i18n/locales/parts/pt-BR.reservations.ts");
 const enUSReservations = read("../i18n/locales/parts/en-US.reservations.ts");
 
@@ -58,19 +64,4 @@ test("o portao de i18n conta texto JSX alem de acento, e a baseline registra o e
   assert.ok(baseline.jsxText && typeof baseline.jsxText.total === "number");
   const soma = Object.values(baseline.jsxText.files).reduce((a, b) => a + b, 0);
   assert.equal(soma, baseline.jsxText.total, "total de texto JSX inconsistente com os arquivos");
-});
-
-test("perda de estoque exige motivo como a saida manual", () => {
-  assert.match(inventory, /if \(mode !== "in" && reason\.trim\(\)\.length < 3\) \{/);
-  assert.doesNotMatch(inventory, /mode !== "waste" && reason/);
-});
-
-test("o preco previo do candidato e marcado como estimativa; o ponto escolhido e cotado por rota", () => {
-  assert.match(deliveryService, /feeEstimated: true as const,/);
-  assert.match(picker, /candidate\.feeEstimated/);
-  assert.match(picker, /delivery\.address\.feeEstimatedHint/);
-  for (const key of ["feeEstimated", "feeEstimatedHint"]) {
-    assert.match(ptBR, new RegExp(`^\\s+${key}:`, "m"), `pt-BR sem ${key}`);
-    assert.match(enUS, new RegExp(`^\\s+${key}:`, "m"), `en-US sem ${key}`);
-  }
 });

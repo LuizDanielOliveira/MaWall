@@ -233,3 +233,67 @@ test("an older unresolved receipt blocks the current document without asking abo
   await click(document.querySelector(".doc-modal-close"));
   assert.deepEqual(state.closed, [{ impresso: false }]);
 });
+
+/*
+ * Auditoria de testes (item 12, fase 2, continuacao): o que
+ * `waiter-offline-contract` prendia por regex no `handlePrint` e no
+ * `escposPath && thermalPrintingSupported()`, agora no PrintButton montado.
+ */
+test("imprimir pelo navegador nao carimba: so o SIM depois do afterprint grava", async (t) => {
+  const { state } = await setup(t, () => ({ status: "submitted" }));
+  const previousPrint = window.print;
+  let printed = 0;
+  window.print = () => {
+    printed += 1;
+  };
+  t.after(() => {
+    window.print = previousPrint;
+  });
+  await click(button("documents.preview.print"));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
+  assert.equal(printed, 1, "o dialogo do sistema abriu");
+  assert.deepEqual(state.audit, ["document.previewed"], "o clique nao e papel");
+  await act(async () => {
+    window.dispatchEvent(new window.Event("afterprint"));
+  });
+  assert.ok(paperQuestion(), "afterprint pergunta, nao responde");
+  assert.deepEqual(state.audit, ["document.previewed"]);
+  await click(button("documents.preview.paperYes"));
+  assert.deepEqual(state.audit, ["document.previewed", "document.printed"]);
+});
+
+test("sem ponte do desktop nem WebSerial, a termica nao e oferecida", async (t) => {
+  active = {
+    audit: [],
+    closed: [],
+    sends: [],
+    serial: [],
+    settings: 0,
+    payloadRequests: 0,
+  };
+  const previousBridge = window.mawallDesktop;
+  const previousSerial = navigator.serial;
+  delete window.mawallDesktop;
+  delete navigator.serial;
+  const ui = await mount(PrintButton, {
+    load: async () => ({
+      type: "kitchen_ticket",
+      title: "Comanda de teste",
+      layout: "thermal80",
+      data: {},
+    }),
+    reference: { type: "order", id: "fixture-order" },
+    escposPath: "kitchen-ticket/fixture-order",
+  });
+  t.after(async () => {
+    await ui.unmount();
+    window.mawallDesktop = previousBridge;
+    if (previousSerial !== undefined) navigator.serial = previousSerial;
+  });
+  await click(ui.element.querySelector(".doc-print-btn"));
+  assert.ok(
+    button("documents.preview.print"),
+    "o caminho do navegador continua",
+  );
+  assert.equal(button("documents.preview.thermal"), undefined);
+});

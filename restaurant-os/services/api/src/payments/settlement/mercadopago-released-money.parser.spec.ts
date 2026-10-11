@@ -597,6 +597,22 @@ describe('relatorio de liberacoes do Mercado Pago: parser', () => {
     expect(JSON.stringify(report).length).toBeLessThan(4_000);
   });
 
+  it('o NOME de uma coluna ignorada tambem tem teto de 64 (ele vai para o recibo)', () => {
+    // O cabecalho e texto do arquivo como qualquer celula: um nome de 5 mil
+    // caracteres viraria 5 mil caracteres persistidos no recibo do import.
+    const longName = `EXTRA_${'N'.repeat(5_000)}`;
+    const report = parseReleasedMoneyCsv(
+      [
+        `${HEADER};${longName}`,
+        `${OPENING};`,
+        `${PAYMENT};valor`,
+        `${CLOSING};`,
+        '',
+      ].join('\n'),
+    );
+    expect(report.ignoredColumns).toEqual([longName.slice(0, 64)]);
+  });
+
   it('splitSemicolonLine respeita aspas e aspas duplicadas', () => {
     expect(splitSemicolonLine('a;"b;c";"d""e";f ')).toEqual([
       'a',

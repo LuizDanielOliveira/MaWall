@@ -1,4 +1,6 @@
+import { ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { MercadoPagoLinkController } from './mercadopago-oauth.controller';
 import {
   MercadoPagoLinkError,
   MercadoPagoOAuthService,
@@ -188,6 +190,44 @@ describe('MercadoPagoOAuthService: o que o painel afirma', () => {
           lastErrorCode: 'OPERATOR:conta pessoal',
         }),
       }),
+    );
+  });
+});
+
+/**
+ * A recusa da conta suspensa so e traduzida na tela se chegar com o CODIGO
+ * (`MERCADOPAGO_ACCOUNT_SUSPENDED`); antes isso era afirmado lendo o texto do
+ * controller (payment-account-panel-contract).
+ */
+describe('MercadoPagoLinkController: a recusa da conta suspensa chega com codigo', () => {
+  it('ACCOUNT_SUSPENDED vira 409 MERCADOPAGO_ACCOUNT_SUSPENDED, depois do segundo fator', async () => {
+    const oauth = {
+      beginLink: jest
+        .fn()
+        .mockRejectedValue(
+          new MercadoPagoLinkError('ACCOUNT_SUSPENDED', 'Vinculo suspenso.'),
+        ),
+    };
+    const stepUp = { require: jest.fn().mockResolvedValue(undefined) };
+    const controller = new MercadoPagoLinkController(
+      oauth as never,
+      stepUp as never,
+    );
+
+    const recusa = await controller
+      .link(
+        { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' } as never,
+        {},
+      )
+      .catch((error: unknown) => error);
+
+    expect(recusa).toBeInstanceOf(ConflictException);
+    expect((recusa as ConflictException).getResponse()).toMatchObject({
+      code: 'MERCADOPAGO_ACCOUNT_SUSPENDED',
+    });
+    expect(stepUp.require).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: 'user-1' }),
+      'payment.account.link',
     );
   });
 });
