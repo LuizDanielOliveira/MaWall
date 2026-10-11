@@ -507,6 +507,51 @@ export function BrainChat({
     [token],
   );
 
+  /*
+   * A ESFERA OLHA PARA QUEM ESTA USANDO. No inicio, o brilho da esfera grande
+   * desliza de leve na direcao do cursor (como se ela girasse para a luz) e
+   * volta ao centro quando ele sai. Sem estado React: duas variaveis CSS por
+   * quadro, so com mouse, e nada com movimento reduzido.
+   */
+  useEffect(() => {
+    const root = rootRef.current;
+    const orb = heroOrbRef.current;
+    if (!isHome || !root || !orb) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    let lookX = 0;
+    let lookY = 0;
+    const apply = () => {
+      frame = 0;
+      orb.style.setProperty("--bchat-look-x", lookX.toFixed(3));
+      orb.style.setProperty("--bchat-look-y", lookY.toFixed(3));
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(apply);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      const rect = orb.getBoundingClientRect();
+      const reach = Math.max(window.innerWidth, window.innerHeight) * 0.45;
+      const clamp = (value: number) => Math.max(-1, Math.min(1, value));
+      lookX = clamp((event.clientX - (rect.left + rect.width / 2)) / reach);
+      lookY = clamp((event.clientY - (rect.top + rect.height / 2)) / reach);
+      schedule();
+    };
+    const onLeave = () => {
+      lookX = 0;
+      lookY = 0;
+      schedule();
+    };
+    root.addEventListener("pointermove", onMove);
+    root.addEventListener("pointerleave", onLeave);
+    return () => {
+      root.removeEventListener("pointermove", onMove);
+      root.removeEventListener("pointerleave", onLeave);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [isHome]);
+
   // O campo cresce com o texto (ate um teto) e volta a uma linha quando vazio.
   useLayoutEffect(() => {
     const field = textareaRef.current;

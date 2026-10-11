@@ -420,6 +420,22 @@ html[data-ros-power="lite"] .brain-chat {
   animation-play-state: var(--bchat-play, running);
 }
 
+/*
+ * A esfera grande olha para o cursor: o brilho corre na direcao dele (a luz
+ * gira) e a bola inteira se inclina poucos pixels. Variaveis escritas pelo
+ * BrainChat; sem elas, tudo fica no centro.
+ */
+.bchat-orb.is-hero .bchat-orb-ball {
+  translate: calc(var(--bchat-look-x, 0) * 0.3125rem)
+    calc(var(--bchat-look-y, 0) * 0.3125rem);
+  transition: translate 1.1s var(--bchat-ease-enter);
+}
+
+.bchat-orb.is-hero .bchat-orb-shine {
+  translate: calc(var(--bchat-look-x, 0) * 34%) calc(var(--bchat-look-y, 0) * 34%);
+  transition: translate 1.1s var(--bchat-ease-enter);
+}
+
 /* Na grande, o brilho acompanha o tamanho e fica dentro do trilho. */
 .bchat-orb.is-hero .bchat-orb-halo {
   inset: -8%;
