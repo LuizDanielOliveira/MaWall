@@ -68,17 +68,11 @@ test("cada linha da visao geral tem rotulo nos dois catalogos", () => {
   }
 });
 
-test("os quatro mapas exaustivos do painel ganharam o pre-pago do marketplace", () => {
-  for (const [file, ns] of [
-    ["../components/cash/cash.utils.ts", "cash.paymentMethod"],
-    ["../components/billing/billing.utils.ts", "billing.paymentMethod"],
-    ["../components/documents/documents.utils.ts", "documents.payment"],
-    ["./../ui/status.ts", "ui.status.paymentMethod"],
-  ]) {
-    const source = read(file);
-    assert.match(source, new RegExp(`CHANNEL_PREPAID: ['"]${ns.replace(".", "\\.")}\\.channelPrepaid['"]`), file);
-    for (const [name, locale] of [["pt-BR", ptBR], ["en-US", enUS]]) {
-      assert.ok(locale.includes("channelPrepaid:"), `${name} channelPrepaid`);
-    }
-  }
-});
+/*
+ * "Os quatro mapas exaustivos ganharam o pre-pago do marketplace" saiu daqui
+ * (auditoria de testes, item 12, fase 2, continuacao): o
+ * `payment-method-labels.behavior.test.mjs` chama os quatro rotuladores reais
+ * com o i18next e o catalogo reais para TODO metodo do enum do servidor, nos
+ * dois idiomas. O que fica acima e o cruzamento enum x tipo x lista da visao
+ * geral, que nao existe em tempo de execucao.
+ */
