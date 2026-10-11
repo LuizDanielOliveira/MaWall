@@ -12,6 +12,17 @@
  *   node scripts/sessao-local-go.mjs --etapa=<id>    # roda UMA etapa
  *   node scripts/sessao-local-go.mjs --fase=A        # roda as etapas da fase, em ordem
  *   node scripts/sessao-local-go.mjs --resumo        # grava o resumo para mandar de volta
+ *   node scripts/sessao-local-go.mjs --etapa=<id> --registrar
+ *        # e, se a etapa passar e for uma prova do escopo W1, grava o envelope
+ *        # da prova em docs/releases/evidence/go-w1/<prova>/ (commit seu)
+ *
+ * GO FORMAL SEM ACTIONS (11/10/2026). As etapas que produzem prova de
+ * producao do escopo W1 (`docs/releases/release-scope-w1.json`) declaram
+ * `prova`; com `--registrar`, a leitura crua vira um envelope versionado que o
+ * preflight e o `release:promote` revalidam com os MESMOS validadores
+ * (`PROOF_VALIDATORS` em scripts/lib/release-scope.mjs). A fase F e a
+ * promocao assinada pelo dono. Ordem e motivo de cada passo:
+ * auditoria/go-formal-2026-10-11/falta-para-go.md.
  *
  * Regras que o script impoe:
  *  - LEITURA POR PADRAO. Toda etapa que escreve (em producao, no repositorio ou
@@ -43,7 +54,15 @@ import { WEB_PUBLIC_CONFIG_KEYS } from "../apps/web/src/lib/public-config-finger
 import {
   RAILWAY_PRODUCTION_ENVIRONMENT_ID,
   RAILWAY_RELEASE_PROJECT_ID,
+  RAILWAY_RELEASE_SERVICE_DEFINITIONS,
 } from "./lib/railway-inventory.mjs";
+import {
+  GO_PROOF_DIR,
+  GO_PROOF_KIND,
+  GO_PROOF_SCHEMA_VERSION,
+  PROOF_VALIDATORS,
+  scopeProductionReadingProblems,
+} from "./lib/release-scope.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = resolve(ROOT, "..");
@@ -250,6 +269,94 @@ export function validarPreviaLiberacoes(previa) {
     problemas.push("saldo inicial + movimento != saldo final");
   }
   return problemas;
+}
+
+/** Origens publicas de producao (as mesmas da sonda de SHA publicado). */
+export const ORIGENS = Object.freeze({
+  web:
+    process.env.PUBLISHED_WEB_ORIGIN ?? "https://restaurant-os.up.railway.app",
+  menu:
+    process.env.PUBLISHED_STOREFRONT_ORIGIN ??
+    "https://storefront-production-aa20.up.railway.app",
+});
+
+/** `2026-10-13T10:00:00.123Z` -> `20261013T100000Z` (nome do envelope). */
+export function carimboCompacto(iso) {
+  return iso.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+}
+
+/**
+ * O envelope versionado de uma prova do escopo W1. A leitura crua vai inteira
+ * em `payload`; quem decide se ela prova algo e o validador, de novo, no
+ * preflight e na promocao — nunca o `ok` desta etapa.
+ */
+export function envelopeDeProva({
+  prova,
+  etapa,
+  payload,
+  observadoEm,
+  head,
+  producaoSha = PRODUCAO.sha,
+  registradoEm = new Date().toISOString(),
+}) {
+  return {
+    schemaVersion: GO_PROOF_SCHEMA_VERSION,
+    kind: GO_PROOF_KIND,
+    proofId: prova.id,
+    proofKind: prova.kind,
+    stage: etapa,
+    observedAt: observadoEm,
+    recordedAt: registradoEm,
+    head,
+    productionSha: producaoSha,
+    payload,
+  };
+}
+
+/** Caminho do envelope, relativo a `restaurant-os/`. */
+export function caminhoDaProva(prova, registradoEm) {
+  return `${GO_PROOF_DIR.replace(/^restaurant-os\//, "")}/${prova.id}/${carimboCompacto(registradoEm)}.json`;
+}
+
+/**
+ * So os nomes da allowlist saem da saida do `railway variables --kv` (que
+ * traz segredos): o resto nunca e guardado. Nome ausente vira null.
+ */
+export function lerVariaveisPermitidas(texto, nomes) {
+  const valores = Object.fromEntries(nomes.map((nome) => [nome, null]));
+  for (const linha of String(texto ?? "").split(/\r?\n/)) {
+    const igual = linha.indexOf("=");
+    if (igual < 1) continue;
+    const nome = linha.slice(0, igual).trim();
+    if (Object.hasOwn(valores, nome))
+      valores[nome] = linha.slice(igual + 1).trim();
+  }
+  return valores;
+}
+
+/** `AI_LLM_ENABLED=0` por linha -> { AI_LLM_ENABLED: 0 }; ausente conta 0. */
+export function contarFlagsPorConta(texto, chaves) {
+  const contagens = Object.fromEntries(chaves.map((chave) => [chave, 0]));
+  for (const linha of String(texto ?? "").split(/\r?\n/)) {
+    const [chave, valor] = linha.trim().split("=");
+    if (Object.hasOwn(contagens, chave) && /^\d+$/.test(valor ?? "")) {
+      contagens[chave] = Number(valor);
+    }
+  }
+  return contagens;
+}
+
+/** O contexto local dos validadores: PRODUCAO e o alvo de rollback versionado. */
+export function contextoLocalDasProvas(manifesto) {
+  return {
+    productionSha: PRODUCAO.sha,
+    migrationHead: PRODUCAO.migrationHead,
+    migrationCount: PRODUCAO.migrationCount,
+    schemaFingerprint: PRODUCAO.schemaFingerprint,
+    rollbackTargetSha: manifesto?.migrationPolicy?.rollbackTargetSha ?? null,
+    capturedAt: null,
+    currentDeploymentAt: null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -552,6 +659,7 @@ const ETAPAS = [
   {
     id: "producao-identidade",
     fase: "B",
+    prova: { id: "identidade-api", kind: "api-identity" },
     titulo:
       "CHECK-PROD-API-IDENTITY: a API serve o SHA, o head e o fingerprint de PRODUCAO",
     async rodar(pasta) {
@@ -568,21 +676,25 @@ const ETAPAS = [
             schemaFingerprint: corpo.schemaFingerprint,
           }
         : null;
+      const leitura = { lidoEm: agora(), status, ...resumo };
       writeFileSync(
         join(pasta, "api-health-version.json"),
-        `${JSON.stringify({ lidoEm: agora(), status, ...resumo }, null, 2)}\n`,
+        `${JSON.stringify(leitura, null, 2)}\n`,
       );
       const problemas =
         status === 200 ? validarIdentidadeApi(corpo) : [`HTTP ${status}`];
       return {
         ok: problemas.length === 0,
         detalhe: problemas.length ? problemas : [JSON.stringify(resumo)],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
       };
     },
   },
   {
     id: "producao-migrations",
     fase: "B",
+    prova: { id: "ledger-migrations", kind: "migration-ledger" },
     titulo:
       "CHECK-PROD-LEDGER: o banco de producao aplicou todas as migrations de PRODUCAO",
     async rodar(pasta, log) {
@@ -646,9 +758,10 @@ const ETAPAS = [
           via: "railway connect (digitado)",
         };
       }
+      leitura = { lidoEm: agora(), ...leitura };
       writeFileSync(
         join(pasta, "prisma-migrations-producao.json"),
-        `${JSON.stringify({ lidoEm: agora(), ...leitura }, null, 2)}\n`,
+        `${JSON.stringify(leitura, null, 2)}\n`,
       );
       const problemas = validarLedgerMigrations(leitura);
       return {
@@ -661,12 +774,15 @@ const ETAPAS = [
           : [
               `${leitura.aplicadas} aplicadas, head ${leitura.head}, 0 falhadas, 0 sem aplicacao (${leitura.revertidasHistoricas} revertida(s) no historico)`,
             ],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
       };
     },
   },
   {
     id: "estornos-leitura",
     fase: "B",
+    prova: { id: "estornos-disposicao", kind: "refund-disposition-closed" },
     titulo:
       "Estornos mortos: leitura e classificacao (so GET no Mercado Pago, nada gravado)",
     async rodar(pasta, log) {
@@ -685,12 +801,15 @@ const ETAPAS = [
       if (!existsSync(saida))
         return { ok: false, detalhe: [`sem relatorio (saida ${r.status})`] };
       const resumo = resumirDisposicao(JSON.parse(readFileSync(saida, "utf8")));
+      const lidoEm = agora();
       writeFileSync(
         join(pasta, "resumo.json"),
         `${JSON.stringify(resumo, null, 2)}\n`,
       );
       return {
         ok: true,
+        payload: { lidoEm, resumo },
+        observadoEm: lidoEm,
         detalhe: [
           `total ${resumo.total}; por classe ${JSON.stringify(resumo.porClasse)}`,
           `conciliaveis pela prova do PSP: ${resumo.conciliaveisPeloPsp.length}`,
@@ -703,6 +822,7 @@ const ETAPAS = [
   {
     id: "estornos-pix-real",
     fase: "B",
+    prova: { id: "pix-estorno-real", kind: "pix-refund-confirmed" },
     titulo:
       "Pix real 180817615060: confirmar que a devolucao saiu UMA vez (so leitura)",
     async rodar(pasta, log) {
@@ -729,15 +849,19 @@ const ETAPAS = [
         "CONFIRMED_REFUNDED_ONCE",
         "PSP_REFUNDED_RECORDED_OUTSIDE_INTENT",
       ];
+      const lidoEm = agora();
       return {
         ok: aceitos.includes(verdict),
         detalhe: [`veredito ${verdict} (ver tabela no runbook de estornos)`],
+        payload: { lidoEm, paymentId: PRODUCAO.pixRealPaymentId, verdict },
+        observadoEm: lidoEm,
       };
     },
   },
   {
     id: "super-admin",
     fase: "B",
+    prova: { id: "super-admin-seguro", kind: "super-admin-safe" },
     titulo:
       "Super-admin de producao: senha que nao e de semente e MFA ativo (so leitura)",
     async rodar(pasta, log) {
@@ -777,6 +901,8 @@ const ETAPAS = [
               ]
             : ["SEGURO: senha propria e MFA ativo"]
           : ["saida ilegivel; veja o log da etapa"],
+        payload: veredito ? { lidoEm: agora(), ...veredito } : null,
+        observadoEm: agora(),
       };
     },
   },
@@ -906,8 +1032,8 @@ const ETAPAS = [
   {
     id: "backups-manifestos",
     fase: "B",
-    titulo:
-      "Tres backups diarios naturais no schema 296 (manifestos e head, so leitura)",
+    prova: { id: "backups-tres-naturais", kind: "backups-three" },
+    titulo: `Tres backups diarios naturais no schema ${PRODUCAO.migrationCount} (manifestos e head, so leitura)`,
     async rodar(_pasta, log) {
       const evid = join(ROOT, "docs", "releases", "evidence");
       const antes = ultimoArquivo(evid, "recovery-backups-readonly-");
@@ -937,11 +1063,13 @@ const ETAPAS = [
       }
       if (
         new Set(
-          backups.map((b) => String(b.createdAt ?? b.backupId).slice(0, 10)),
+          backups.map((b) =>
+            String(b.backupStartedAt ?? b.createdAt ?? b.backupId).slice(0, 10),
+          ),
         ).size < 3
       ) {
         problemas.push(
-          "menos de tres dias distintos — espere o cron de mais dias no schema 296",
+          `menos de tres dias distintos — espere o cron de mais dias no schema ${PRODUCAO.migrationCount}`,
         );
       }
       return {
@@ -949,12 +1077,15 @@ const ETAPAS = [
         detalhe: problemas.length
           ? problemas
           : [`evidencia ${depois} (commite-a)`],
+        payload: e,
+        observadoEm: e.finishedAt,
       };
     },
   },
   {
     id: "backups-check",
     fase: "B",
+    prova: { id: "backup-verify", kind: "backup-verify" },
     titulo:
       "backup:check --latest daily com a credencial de LEITURA do watchdog (imagem Docker)",
     async rodar(pasta, log) {
@@ -1082,7 +1213,9 @@ const ETAPAS = [
             PRODUCAO.migrationHead,
           )
         ) {
-          problemas.push("migration do backup nao e o head 296");
+          problemas.push(
+            `migration do backup nao e o head ${PRODUCAO.migrationHead}`,
+          );
         }
         if (Number(relatorio.ageHours) > 30)
           problemas.push(`ageHours ${relatorio.ageHours} > 30`);
@@ -1093,6 +1226,8 @@ const ETAPAS = [
             : [
                 `VERIFIED; copie ${copia} para docs/releases/evidence/backup-verify-production-<AAAA-MM-DD>.json`,
               ],
+          payload: relatorio,
+          observadoEm: relatorio.finishedAt,
         };
       } finally {
         writeFileSync(envFile, "");
@@ -1104,8 +1239,8 @@ const ETAPAS = [
     id: "backups-restore",
     fase: "B",
     manual: true,
-    titulo:
-      "Restore de um dos tres backups no schema 296 (docs/runbooks/backup-r2.md, caminho padrao)",
+    prova: { id: "restore-producao", kind: "restore" },
+    titulo: `Restore de um dos tres backups no schema ${PRODUCAO.migrationCount} (docs/runbooks/backup-r2.md, caminho padrao)`,
     async rodar() {
       const relatorio = opcao("relatorio");
       if (!relatorio) {
@@ -1137,8 +1272,10 @@ const ETAPAS = [
           ? problemas
           : [
               `VERIFIED; rpoHours ${r.rpoHours}, rtoSeconds ${r.rtoSeconds}`,
-              "guarde os bytes em docs/releases/evidence/restore-schema296-production-<AAAA-MM-DD>.json e rode pnpm db:drill:audit",
+              `guarde os bytes em docs/releases/evidence/restore-schema${PRODUCAO.migrationCount}-production-<AAAA-MM-DD>.json e rode pnpm db:drill:audit`,
             ],
+        payload: r,
+        observadoEm: r.finishedAt,
       };
     },
   },
@@ -1271,6 +1408,7 @@ const ETAPAS = [
   {
     id: "liberacoes-previa",
     fase: "C",
+    prova: { id: "conciliacao-d1", kind: "settlement-d1-preview" },
     titulo:
       "Conciliacao D+1: previa do relatorio de liberacoes (sem banco, sem rede)",
     async rodar(pasta, log) {
@@ -1311,6 +1449,8 @@ const ETAPAS = [
           : [
               "aceito; importe pelo painel (Configuracoes > Recebimento > Liberacoes) e anote o recibo — docs/runbooks/conciliacao-d1-mercadopago.md §4-§7",
             ],
+        payload: { lidoEm: agora(), previa },
+        observadoEm: agora(),
       };
     },
   },
@@ -1336,6 +1476,7 @@ const ETAPAS = [
   {
     id: "frota",
     fase: "D",
+    prova: { id: "frota", kind: "fleet" },
     titulo:
       "Frota coerente: /api/health/fleet sem capability-drift (depois de publicar)",
     async rodar(pasta) {
@@ -1345,14 +1486,30 @@ const ETAPAS = [
         `${origem}/api/health/fleet`,
         process.env.METRICS_TOKEN,
       );
+      // Membros so com identidade e modo do guarda: nada de configuracao.
+      const leitura = {
+        lidoEm: agora(),
+        status,
+        ok: corpo?.ok,
+        capabilityDrift: corpo?.capabilityDrift,
+        problems: corpo?.problems,
+        members: (corpo?.members ?? []).map((membro) => ({
+          component: membro.component,
+          commit: membro.commit,
+          migrationHead: membro.migrationHead,
+          tenantGuardMode: membro.tenantGuardMode,
+        })),
+      };
       writeFileSync(
         join(pasta, "fleet.json"),
-        `${JSON.stringify({ lidoEm: agora(), status, ok: corpo?.ok, capabilityDrift: corpo?.capabilityDrift, problems: corpo?.problems }, null, 2)}\n`,
+        `${JSON.stringify(leitura, null, 2)}\n`,
       );
       const problemas = corpo ? validarFrota(corpo) : [`HTTP ${status}`];
       return {
         ok: status === 200 && problemas.length === 0,
         detalhe: problemas.length ? problemas : ["frota coerente"],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
       };
     },
   },
@@ -1367,12 +1524,466 @@ const ETAPAS = [
         ok: false,
         detalhe: [
           "siga docs/runbooks/blk-backup-001-fechamento.md §4 (ida e volta, dois terminais, release:smoke)",
-          "guarde docs/releases/evidence/api-rollback-rto-production-<data>.json e o artifacts/rollback/*",
+          "a medida que vira prova: --etapa=rollback-medir --direcao=ida --sha=<alvo> ANTES de clicar Redeploy; depois --direcao=volta --sha=<producao> --registrar",
+        ],
+      };
+    },
+  },
+  {
+    id: "escopo-producao",
+    fase: "B",
+    prova: { id: "escopo-producao", kind: "scope-production" },
+    titulo:
+      "Producao dentro do escopo W1: capacidades resolvidas, flags por conta, grants do iFood e variaveis dos 5 servicos (so leitura)",
+    async rodar(pasta, log) {
+      exigirAmbiente(["METRICS_TOKEN", "PROD_DATABASE_URL"]);
+      const escopo = JSON.parse(
+        readFileSync(
+          join(ROOT, "docs", "releases", "release-scope-w1.json"),
+          "utf8",
+        ),
+      );
+      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
+      const versao = await getJson(
+        `${origem}/api/health/version`,
+        process.env.METRICS_TOKEN,
+      );
+      const frota = await getJson(
+        `${origem}/api/health/fleet`,
+        process.env.METRICS_TOKEN,
+      );
+      // Banco: sessao somente leitura imposta pelo servidor, URL so no ambiente.
+      const env = ambientePsql(process.env.PROD_DATABASE_URL);
+      const temPsqlLocal =
+        spawnSync("psql", ["--version"], { encoding: "utf8" }).status === 0;
+      const consultar = (sql) => {
+        const { comando, args } = comandoPsql(
+          sql,
+          Object.keys(env),
+          temPsqlLocal,
+        );
+        return executar(log, comando, args, { env, silencioso: true });
+      };
+      const chavesPorConta = Object.keys(escopo.tenantFlags);
+      const flags = consultar(
+        'SELECT s.key::text || \'=\' || count(*) FILTER (WHERE s."afterEnabled") FROM (SELECT DISTINCT ON ("tenantId", key) "tenantId", key, "afterEnabled" FROM "TenantFeatureFlagEvent" ORDER BY "tenantId", key, revision DESC) s GROUP BY s.key;',
+      );
+      const grants = consultar(
+        'SELECT count(*) FROM "IntegrationProductionGrant" WHERE "revokedAt" IS NULL AND "expiresAt" > now();',
+      );
+      if (flags.status !== 0 || grants.status !== 0) {
+        return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
+      }
+      // Railway: a saida do `--kv` tem segredos; so a allowlist sai daqui.
+      const nomes = Object.keys(escopo.environmentFlags.flags);
+      const ambiente = {};
+      for (const servico of escopo.environmentFlags.services) {
+        const nome = RAILWAY_RELEASE_SERVICE_DEFINITIONS[servico].railwayName;
+        appendFileSync(
+          log,
+          `$ railway variables --service ${nome} --kv (saida nao registrada; so a allowlist)\n`,
+        );
+        const vars = spawnSync(
+          "railway",
+          [
+            "variables",
+            "--service",
+            nome,
+            "--environment",
+            RAILWAY_PRODUCTION_ENVIRONMENT_ID,
+            "--project",
+            RAILWAY_RELEASE_PROJECT_ID,
+            "--kv",
+          ],
+          { cwd: ROOT, encoding: "utf8", shell: process.platform === "win32" },
+        );
+        if (vars.status !== 0) {
+          return {
+            ok: false,
+            detalhe: [`railway variables falhou em ${nome} (railway login?)`],
+          };
+        }
+        ambiente[servico] = lerVariaveisPermitidas(vars.stdout, nomes);
+      }
+      const leitura = {
+        lidoEm: agora(),
+        version: {
+          status: versao.status,
+          commit: versao.corpo?.commit ?? null,
+          featureFlags: versao.corpo?.featureFlags ?? null,
+        },
+        fleet: {
+          status: frota.status,
+          capabilityDrift: frota.corpo?.capabilityDrift ?? null,
+        },
+        tenantFlags: contarFlagsPorConta(flags.stdout, chavesPorConta),
+        productionGrants: {
+          IntegrationProductionGrant: Number(grants.stdout.trim()),
+        },
+        environment: ambiente,
+      };
+      writeFileSync(
+        join(pasta, "escopo-producao.json"),
+        `${JSON.stringify(leitura, null, 2)}\n`,
+      );
+      const problemas = scopeProductionReadingProblems(escopo, leitura, {
+        productionSha: PRODUCAO.sha,
+      });
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? [
+              ...problemas,
+              "cada linha acima e uma capacidade fora do escopo W1 ligada, ou dentro dele desligada: decida (ver a decisao do escopo)",
+            ]
+          : ["producao dentro do escopo W1"],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
+      };
+    },
+  },
+  {
+    id: "smoke",
+    fase: "D",
+    prova: { id: "smoke-producao", kind: "release-smoke" },
+    titulo: "release:smoke em producao no SHA de PRODUCAO (API, painel e loja)",
+    async rodar(_pasta, log) {
+      exigirAmbiente(["METRICS_TOKEN"]);
+      const pastaSmoke = join(ROOT, "artifacts", "release", "smoke");
+      const antes = ultimoArquivo(pastaSmoke, "smoke-production-");
+      executar(log, "pnpm", [
+        "release:smoke",
+        "--env",
+        "production",
+        "--base-url",
+        ORIGENS.menu,
+        "--admin-url",
+        ORIGENS.web,
+        "--api-url",
+        process.env.API_ORIGIN ?? PRODUCAO.apiOrigin,
+        "--expected-sha",
+        PRODUCAO.sha,
+      ]);
+      const depois = ultimoArquivo(pastaSmoke, "smoke-production-");
+      if (!depois || depois === antes)
+        return { ok: false, detalhe: ["smoke sem evidencia nova"] };
+      const relatorio = JSON.parse(readFileSync(depois, "utf8"));
+      return {
+        ok: relatorio.result === "PASS",
+        detalhe: [`smoke ${relatorio.result} (${depois})`],
+        payload: relatorio,
+        observadoEm: relatorio.finishedAt,
+      };
+    },
+  },
+  {
+    id: "canario",
+    fase: "D",
+    prova: { id: "canario-sintetico", kind: "synthetic-canary" },
+    titulo:
+      "Monitor sintetico: duas jornadas naturais HEALTHY depois do deployment atual (so leitura de log)",
+    async rodar(_pasta, log) {
+      const evid = join(ROOT, "docs", "releases", "evidence");
+      const antes = ultimoArquivo(evid, "synthetic-recovery-natural-");
+      executar(log, "node", ["scripts/observe-recovery-synthetic.mjs"]);
+      const depois = ultimoArquivo(evid, "synthetic-recovery-natural-");
+      if (!depois || depois === antes)
+        return { ok: false, detalhe: ["sem leitura nova do sintetico"] };
+      const relatorio = JSON.parse(readFileSync(depois, "utf8"));
+      return {
+        ok: relatorio.status === "VERIFIED_TWO_RECENT_NATURAL_JOURNEYS",
+        detalhe: [`${relatorio.status} (${depois})`],
+        payload: relatorio,
+        observadoEm: relatorio.finishedAt,
+      };
+    },
+  },
+  {
+    id: "vigia",
+    fase: "D",
+    prova: { id: "vigia-pos-release", kind: "watchdog-after-grace" },
+    titulo:
+      "Vigia externo: os checks da producao saudaveis e na identidade do release, depois da tolerancia (so leitura do KV)",
+    async rodar(_pasta, log) {
+      const evid = join(ROOT, "docs", "releases", "evidence");
+      const prefixo = `watchdog-recovery-after-grace-${PRODUCAO.sha.slice(0, 8)}-`;
+      const antes = ultimoArquivo(evid, prefixo);
+      executar(log, "node", [
+        "scripts/observe-recovery-watchdog.mjs",
+        PRODUCAO.sha,
+      ]);
+      const depois = ultimoArquivo(evid, prefixo);
+      if (!depois || depois === antes)
+        return { ok: false, detalhe: ["sem leitura nova do vigia"] };
+      const relatorio = JSON.parse(readFileSync(depois, "utf8"));
+      return {
+        ok:
+          relatorio.outcome === "HEALTHY_EXACT_RELEASE_STATES_READ_AFTER_GRACE",
+        detalhe: [
+          `${relatorio.outcome} (${depois}); OBSERVED_NOT_YET_FINAL = espere a tolerancia de 20 min e rode de novo`,
+        ],
+        payload: relatorio,
+        observadoEm: relatorio.finishedAt,
+      };
+    },
+  },
+  {
+    id: "rollback-medir",
+    fase: "E",
+    prova: { id: "ensaio-rollback", kind: "rollback-rehearsal" },
+    titulo:
+      "Cronometro do ensaio de rollback: rode ANTES de clicar Redeploy (--direcao=ida|volta --sha=<alvo>)",
+    async rodar(pasta, log) {
+      exigirAmbiente(["METRICS_TOKEN"]);
+      const direcao = opcao("direcao");
+      const alvo = opcao("sha");
+      if (
+        !["ida", "volta"].includes(direcao ?? "") ||
+        !/^[0-9a-f]{40}$/.test(alvo ?? "")
+      ) {
+        return {
+          ok: false,
+          detalhe: [
+            "passe --direcao=ida --sha=<alvo de rollback do manifesto> (e depois --direcao=volta --sha=<PRODUCAO>)",
+            "o cronometro comeca AGORA: so entao clique Redeploy na Railway (API, 4 workers, consumidor, painel e loja)",
+          ],
+        };
+      }
+      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
+      const inicio = agora();
+      console.log(
+        `Cronometro ${direcao} iniciado em ${inicio}. Clique Redeploy agora; espero a API servir ${alvo.slice(0, 12)} (ate 15 min).`,
+      );
+      let corpo = null;
+      const limite = Date.now() + 15 * 60_000;
+      while (Date.now() < limite) {
+        try {
+          corpo = (
+            await getJson(
+              `${origem}/api/health/version`,
+              process.env.METRICS_TOKEN,
+            )
+          ).corpo;
+        } catch {
+          corpo = null;
+        }
+        if (corpo?.commit === alvo) break;
+        await new Promise((resolver) => setTimeout(resolver, 5_000));
+      }
+      const fim = agora();
+      if (corpo?.commit !== alvo)
+        return { ok: false, detalhe: [`a API nao serviu ${alvo} em 15 min`] };
+      const pastaSmoke = join(ROOT, "artifacts", "release", "smoke");
+      const antes = ultimoArquivo(pastaSmoke, "smoke-production-");
+      executar(log, "pnpm", [
+        "release:smoke",
+        "--env",
+        "production",
+        "--base-url",
+        ORIGENS.menu,
+        "--admin-url",
+        ORIGENS.web,
+        "--api-url",
+        origem,
+        "--expected-sha",
+        alvo,
+      ]);
+      const depois = ultimoArquivo(pastaSmoke, "smoke-production-");
+      const smoke =
+        depois && depois !== antes
+          ? JSON.parse(readFileSync(depois, "utf8"))
+          : null;
+      const perna = {
+        direction: direcao,
+        target: alvo,
+        startedAt: inicio,
+        finishedAt: fim,
+        rtoSeconds: Number(
+          ((Date.parse(fim) - Date.parse(inicio)) / 1000).toFixed(1),
+        ),
+        observedCommit: corpo.commit,
+        migrationHead: corpo.migrationHead ?? null,
+        smoke: smoke
+          ? {
+              result: smoke.result,
+              expectedSha: smoke.expectedSha,
+              finishedAt: smoke.finishedAt,
+            }
+          : null,
+      };
+      const pastaPernas = join(ARTIFACTS, "rollback-pernas");
+      mkdirSync(pastaPernas, { recursive: true });
+      writeFileSync(
+        join(pastaPernas, `${direcao}.json`),
+        `${JSON.stringify(perna, null, 2)}\n`,
+      );
+      writeFileSync(
+        join(pasta, `${direcao}.json`),
+        `${JSON.stringify(perna, null, 2)}\n`,
+      );
+      if (direcao === "ida") {
+        return {
+          ok: perna.smoke?.result === "PASS",
+          detalhe: [
+            `ida em ${perna.rtoSeconds} s; smoke ${perna.smoke?.result ?? "ausente"}. Agora: --direcao=volta --sha=${PRODUCAO.sha} e Redeploy do deployment atual`,
+          ],
+        };
+      }
+      const idaArquivo = join(pastaPernas, "ida.json");
+      if (!existsSync(idaArquivo))
+        return { ok: false, detalhe: ["rode a ida antes da volta"] };
+      const payload = {
+        legs: [JSON.parse(readFileSync(idaArquivo, "utf8")), perna],
+      };
+      const manifesto = JSON.parse(
+        readFileSync(
+          join(ROOT, "docs", "releases", "rel-00-beta-candidate.json"),
+          "utf8",
+        ),
+      );
+      const problemas = PROOF_VALIDATORS["rollback-rehearsal"](
+        payload,
+        contextoLocalDasProvas(manifesto),
+      );
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? problemas
+          : [
+              `ida ${payload.legs[0].rtoSeconds} s, volta ${perna.rtoSeconds} s, smoke PASS nas duas pontas`,
+            ],
+        payload,
+        observadoEm: fim,
+      };
+    },
+  },
+  {
+    id: "status-go",
+    fase: "F",
+    titulo:
+      "O que ainda falta para o GO (release:promote --status, nao escreve nada)",
+    async rodar(_pasta, log) {
+      const r = executar(log, "node", [
+        "scripts/release-promote.mjs",
+        "--status",
+      ]);
+      return {
+        ok: r.status === 0,
+        detalhe: [
+          r.status === 0
+            ? "todas as condicoes do GO passam no HEAD"
+            : "veja a lista acima: cada linha e uma condicao faltando",
+        ],
+      };
+    },
+  },
+  {
+    id: "promover-go",
+    fase: "F",
+    escreve:
+      "escreve docs/releases/evidence/go/<HEAD>/ (recibo e copias das evidencias) e, com --assinar, a assinatura",
+    titulo:
+      "Promover o GO: recibo canonico assinado pela chave do dono (--principal=<id> --assinar=<chave>)",
+    async rodar(_pasta, log) {
+      const principal = opcao("principal");
+      const chave = opcao("assinar");
+      if (!principal) {
+        return {
+          ok: false,
+          detalhe: [
+            "passe --principal=<id em docs/releases/go-local-allowed-signers> [--assinar=<chave privada ed25519>]",
+          ],
+        };
+      }
+      const ok = await confirmar(
+        "Vai escrever o recibo GO deste HEAD e, com --assinar, assinar com a sua chave.",
+        "PROMOVER",
+      );
+      if (!ok) return { ok: false, detalhe: ["cancelado por voce"] };
+      const args = ["scripts/release-promote.mjs", `--principal=${principal}`];
+      if (chave) args.push(`--assinar=${chave}`);
+      // A senha da chave e pedida no terminal pelo ssh-keygen.
+      const r = spawnSync("node", args, { cwd: ROOT, stdio: "inherit" });
+      appendFileSync(log, `$ node ${args.join(" ")} -> ${r.status}\n`);
+      return {
+        ok: r.status === 0,
+        detalhe: [
+          r.status === 0
+            ? "recibo escrito: commite docs/releases/evidence/go/, rode gate:attest -- --commit e --etapa=verificar-go"
+            : "recusado: rode --etapa=status-go",
+        ],
+      };
+    },
+  },
+  {
+    id: "verificar-go",
+    fase: "F",
+    titulo: "Conferir o GO assinado no HEAD (release:verify-go)",
+    async rodar(_pasta, log) {
+      const r = executar(log, "node", [
+        "scripts/release-verify-go.mjs",
+        "HEAD",
+      ]);
+      return {
+        ok: r.status === 0,
+        detalhe: [
+          r.status === 0 ? "GO VERIFICADO" : "nao verificado: veja o log",
         ],
       };
     },
   },
 ];
+
+/**
+ * Grava o envelope da prova em docs/releases/evidence/go-w1/ SO se o validador
+ * do escopo aceita a leitura com o contexto local (PRODUCAO e o alvo de
+ * rollback versionado). O frescor contra o inventario e conferido depois, no
+ * preflight e na promocao.
+ */
+function registrarProva(etapa, resultado) {
+  if (!resultado.payload || !resultado.observadoEm) {
+    console.log(
+      `    prova ${etapa.prova.id} NAO registrada: a etapa nao devolveu leitura`,
+    );
+    return;
+  }
+  const manifesto = JSON.parse(
+    readFileSync(
+      join(ROOT, "docs", "releases", "rel-00-beta-candidate.json"),
+      "utf8",
+    ),
+  );
+  const escopo = JSON.parse(
+    readFileSync(
+      join(ROOT, "docs", "releases", "release-scope-w1.json"),
+      "utf8",
+    ),
+  );
+  const problemas = PROOF_VALIDATORS[etapa.prova.kind](
+    resultado.payload,
+    contextoLocalDasProvas(manifesto),
+    escopo,
+  );
+  if (problemas.length > 0) {
+    console.log(
+      `    prova ${etapa.prova.id} NAO registrada: ${problemas.join("; ")}`,
+    );
+    return;
+  }
+  const registradoEm = agora();
+  const envelope = envelopeDeProva({
+    prova: etapa.prova,
+    etapa: etapa.id,
+    payload: resultado.payload,
+    observadoEm: resultado.observadoEm,
+    head: headAtual(),
+    registradoEm,
+  });
+  const relativo = caminhoDaProva(etapa.prova, registradoEm);
+  mkdirSync(dirname(join(ROOT, relativo)), { recursive: true });
+  writeFileSync(join(ROOT, relativo), `${JSON.stringify(envelope, null, 2)}\n`);
+  console.log(`    prova ${etapa.prova.id} registrada: ${relativo} (commite)`);
+}
 
 function ultimoResumo(etapa) {
   if (!existsSync(ARTIFACTS)) return null;
@@ -1403,6 +2014,9 @@ async function rodarEtapa(etapa) {
   }
   const status = resultado.ok ? "PASS" : etapa.manual ? "PENDENTE" : "FAIL";
   registrar(etapa.id, { status, detalhe: resultado.detalhe, pasta });
+  if (resultado.ok && etapa.prova && process.argv.includes("--registrar")) {
+    registrarProva(etapa, resultado);
+  }
   console.log(`--- ${etapa.id}: ${status}`);
   for (const linha of resultado.detalhe ?? []) console.log(`    ${linha}`);
   return resultado.ok;
@@ -1411,12 +2025,12 @@ async function rodarEtapa(etapa) {
 function listar() {
   const estado = lerEstado();
   console.log(`Sessao local do GO — HEAD ${headAtual()} (${branchAtual()})\n`);
-  for (const fase of ["A", "B", "C", "D", "E"]) {
+  for (const fase of ["A", "B", "C", "D", "E", "F"]) {
     console.log(`Fase ${fase}`);
     for (const etapa of ETAPAS.filter((e) => e.fase === fase)) {
       const feito = estado.etapas[etapa.id];
       console.log(
-        `  ${(feito?.status ?? "—").padEnd(8)} ${etapa.id.padEnd(24)} ${etapa.titulo}${etapa.escreve ? " [escreve]" : ""}${etapa.manual ? " [manual]" : ""}`,
+        `  ${(feito?.status ?? "—").padEnd(8)} ${etapa.id.padEnd(24)} ${etapa.titulo}${etapa.escreve ? " [escreve]" : ""}${etapa.manual ? " [manual]" : ""}${etapa.prova ? ` [prova ${etapa.prova.id}]` : ""}`,
       );
     }
   }

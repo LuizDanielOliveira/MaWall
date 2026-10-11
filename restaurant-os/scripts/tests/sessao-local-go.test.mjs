@@ -243,3 +243,108 @@ test("etapa desconhecida sai com 2", () => {
   });
   assert.equal(r.status, 2);
 });
+
+/*
+ * GO FORMAL SEM ACTIONS (11/10/2026): o envelope que o roteiro grava com
+ * `--registrar` e exatamente o que o avaliador do escopo aceita, e a leitura
+ * das variaveis da Railway so guarda a allowlist.
+ */
+test("o envelope gravado pelo roteiro e aceito pelo avaliador do escopo W1", async () => {
+  const {
+    caminhoDaProva,
+    carimboCompacto,
+    contextoLocalDasProvas,
+    envelopeDeProva,
+  } = await import("../sessao-local-go.mjs");
+  const { evaluateProofs } = await import("../lib/release-scope.mjs");
+  const { SCOPE, CONTEXT, validPayloads } =
+    await import("./helpers/go-w1-fixtures.mjs");
+  assert.equal(carimboCompacto("2026-10-14T10:01:02.345Z"), "20261014T100102Z");
+  const [observadoEm, payload] = validPayloads()["identidade-api"];
+  const registradoEm = "2026-10-14T10:05:00.000Z";
+  const prova = { id: "identidade-api", kind: "api-identity" };
+  const envelope = envelopeDeProva({
+    prova,
+    etapa: "producao-identidade",
+    payload,
+    observadoEm,
+    head: "1".repeat(40),
+    producaoSha: CONTEXT.productionSha,
+    registradoEm,
+  });
+  const caminho = caminhoDaProva(prova, registradoEm);
+  assert.equal(
+    caminho,
+    "docs/releases/evidence/go-w1/identidade-api/20261014T100500Z.json",
+  );
+  const resultado = evaluateProofs({
+    scope: SCOPE,
+    entries: [
+      {
+        path: `restaurant-os/${caminho}`,
+        mode: "100644",
+        bytes: Buffer.from(`${JSON.stringify(envelope, null, 2)}\n`),
+      },
+    ],
+    context: CONTEXT,
+  });
+  const identidade = resultado.proofs.find(
+    (item) => item.id === "identidade-api",
+  );
+  assert.equal(identidade.status, "PASS", JSON.stringify(identidade.problems));
+  // O contexto local vem de PRODUCAO e do alvo de rollback versionado.
+  const local = contextoLocalDasProvas({
+    migrationPolicy: { rollbackTargetSha: "0".repeat(40) },
+  });
+  assert.equal(local.productionSha, PRODUCAO.sha);
+  assert.equal(local.rollbackTargetSha, "0".repeat(40));
+  assert.equal(local.capturedAt, null);
+});
+
+test("variaveis da Railway: so a allowlist sai da saida com segredos; flags por conta ausentes contam zero", async () => {
+  const { lerVariaveisPermitidas, contarFlagsPorConta } =
+    await import("../sessao-local-go.mjs");
+  const saida = [
+    "DATABASE_URL=postgresql://usuario:senha@host/db",
+    "BILLING_LIFECYCLE_ENABLED=false",
+    "AI_MODE=read-only",
+    "SECRETS_MASTER_KEY=nao-pode-sair",
+  ].join("\n");
+  const lidas = lerVariaveisPermitidas(saida, [
+    "BILLING_LIFECYCLE_ENABLED",
+    "AI_MODE",
+    "TEF_ENABLED",
+  ]);
+  assert.deepEqual(lidas, {
+    BILLING_LIFECYCLE_ENABLED: "false",
+    AI_MODE: "read-only",
+    TEF_ENABLED: null,
+  });
+  assert.ok(!JSON.stringify(lidas).includes("senha"));
+  assert.deepEqual(
+    contarFlagsPorConta("AI_LLM_ENABLED=2\nOUTRA=9\n", [
+      "AI_LLM_ENABLED",
+      "HELP_CENTER_ENABLED",
+    ]),
+    { AI_LLM_ENABLED: 2, HELP_CENTER_ENABLED: 0 },
+  );
+});
+
+test("o roteiro lista a fase F e marca as etapas que viram prova", () => {
+  const r = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  for (const etapa of [
+    "escopo-producao",
+    "smoke",
+    "canario",
+    "vigia",
+    "rollback-medir",
+    "status-go",
+    "promover-go",
+    "verificar-go",
+  ]) {
+    assert.match(r.stdout, new RegExp(etapa));
+  }
+  assert.match(r.stdout, /Fase F/);
+  assert.match(r.stdout, /\[prova escopo-producao\]/);
+});
