@@ -192,6 +192,18 @@
         var(--bil-content-bottom, 2.25rem)
     )
   );
+  /*
+   * A ALTURA MEDIDA ENTRA SECA, NUNCA INTERPOLADA. A primeira medida
+   * (`useLayoutEffect` em `BillingCenter.tsx`) le o palco ainda com os
+   * valores de reserva e so entao escreve as variaveis; com movimento
+   * reduzido, o `transition-duration: 0.01ms !important` que o shell poe em
+   * todo `*` transforma essa troca numa transicao de `block-size`, e o
+   * primeiro quadro pinta o palco com a altura de reserva (49 px mais curto
+   * em 1366 x 768: o rodape do livro e o recibo saltavam, 0,01 de CLS em
+   * toda carga). O palco nunca teve transicao propria: sem propriedade, nao
+   * ha o que interpolar.
+   */
+  transition-property: none;
 }
 
 /* ---------------------------------- livro ------------------------------- */
