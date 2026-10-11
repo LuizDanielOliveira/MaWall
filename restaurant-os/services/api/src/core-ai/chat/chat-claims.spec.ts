@@ -66,7 +66,10 @@ describe('structured chat claim validator', () => {
     expect(result.claims).toHaveLength(1);
     expect(result.answer).toContain('Picanha vendeu 4 unidades.');
     expect(result.answer).toContain('(sales:branch-1)');
-    expect(result.answer).toContain('somente a janela consultada');
+    // Texto novo (11/10/2026): portugues de gente, com acento.
+    expect(result.answer).toContain(
+      'Incerteza: Considerei só o período consultado.',
+    );
     expect(result.uncertainty).not.toContain('WINDOW_LIMITED');
     expect(result.refused).toBe(0);
   });
@@ -414,7 +417,7 @@ describe('structured chat claim validator', () => {
         guide,
       ).claims;
 
-    it('um nome que aparece em varios lugares do dado e declarado uma vez', () => {
+    it('tela e botao do mapa do sistema sao vocabulario da tela; declarados, sao conferidos', () => {
       const tela = {
         ref: 'help:screen:dashboard.cash',
         path: '/tela',
@@ -426,8 +429,23 @@ describe('structured chat claim validator', () => {
         label: 'Encerrar turno',
       };
       expect(cash([tela, acao])).toHaveLength(1);
-      // Nome dos dados sem nenhuma declaracao continua recusado.
-      expect(cash([tela])).toEqual([]);
+      // Mudou em 11/10/2026 (de proposito): o botao que existe no guia nao
+      // precisa mais de entity para aparecer no texto. Exigir derrubava o
+      // passo a passo verdadeiro; botao inventado nao estaria nos dados de
+      // qualquer jeito.
+      expect(cash([tela])).toHaveLength(1);
+      // Declarado, o nome continua conferido contra o dado: botao que nao
+      // existe naquele caminho e recusado.
+      expect(
+        cash([
+          tela,
+          {
+            ref: 'help:screen:dashboard.cash',
+            path: '/acoes/0/acao',
+            label: 'Fechar caixa agora',
+          },
+        ]),
+      ).toEqual([]);
     });
 
     it('a direcao escrita pelo servidor nao exige entity', () => {
@@ -450,6 +468,146 @@ describe('structured chat claim validator', () => {
           },
         ]),
         guide,
+      );
+      expect(result.claims).toHaveLength(1);
+    });
+  });
+
+  describe('frase natural com palavra da tela (producao, 11/10/2026)', () => {
+    // O que estava na evidencia quando as duas frases cairam: o mapa do
+    // sistema (com a area "Agora" da tela da Sinapse e a tela "Caixa"), a
+    // conta (cargo "Caixa") e o cardapio.
+    const evidence = new Map<string, unknown>([
+      [
+        'help:system-map',
+        {
+          ref: 'help:system-map',
+          telas: [
+            {
+              ref: 'help:screen:dashboard.ai',
+              tela: 'Sinapse',
+              areas: ['Agora', 'Previsão'],
+            },
+            {
+              ref: 'help:screen:dashboard.cash',
+              tela: 'Caixa',
+              areas: ['Turnos'],
+            },
+          ],
+        },
+      ],
+      [
+        'help:screen:dashboard.ai',
+        {
+          ref: 'help:screen:dashboard.ai',
+          tela: 'Sinapse',
+          areas: ['Agora', 'Previsão'],
+        },
+      ],
+      [
+        'account:branch-1:voce',
+        { ref: 'account:branch-1:voce', cargos: ['Caixa', 'Gerente'] },
+      ],
+      [
+        'menu:prod-1',
+        {
+          ref: 'menu:prod-1',
+          name: 'Lasanha Bolonhesa',
+          category: 'Massas',
+          priceCents: 5_490,
+        },
+      ],
+      [
+        'finance:branch-1',
+        {
+          ref: 'finance:branch-1',
+          recebimentos: {
+            porForma: [{ forma: 'Dinheiro', valorCents: 1_000 }],
+          },
+        },
+      ],
+    ]);
+    const prose = (text: string) =>
+      validateStructuredChatAnswer(
+        answer([{ text, refs: [], figures: [], entities: [] }]),
+        evidence,
+      );
+
+    it.each([
+      'Posso te ajudar a montar a lasanha agora mesmo.',
+      'Antes de fechar o dia, confira o caixa com calma.',
+      'Se quiser, eu cruzo isso com o dinheiro que entrou e com a conta de cada mesa.',
+    ])('aceita: %s', (text) => {
+      const result = prose(text);
+      expect(result.claims).toHaveLength(1);
+      expect(result.refused).toBe(0);
+      expect(result.answer).toBe(text);
+    });
+
+    it('nome de prato dos dados e numero continuam exigindo lastro', () => {
+      for (const text of [
+        // Prato que existe no cardapio, afirmado sem citar.
+        'A Lasanha Bolonhesa é a que mais sai.',
+        // Categoria que existe nos dados.
+        'Coloque o prato em Massas.',
+        // Numero sem figure.
+        'Hoje saíram 40 lasanhas.',
+      ]) {
+        const result = prose(text);
+        expect(result.claims).toEqual([]);
+        expect(result.refused).toBe(1);
+      }
+    });
+
+    it('prato inventado declarado como entity e recusado', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A Lasanha Especial custa R$ 54,90.',
+            refs: ['menu:prod-1'],
+            figures: [
+              {
+                ref: 'menu:prod-1',
+                path: '/priceCents',
+                value: 5_490,
+                display: 'R$ 54,90',
+                kind: 'currency_minor',
+                unit: 'BRL',
+              },
+            ],
+            entities: [
+              { ref: 'menu:prod-1', path: '/name', label: 'Lasanha Especial' },
+            ],
+          },
+        ]),
+        evidence,
+      );
+      expect(result.claims).toEqual([]);
+      expect(result.refused).toBe(1);
+    });
+
+    it('o mesmo fato com o prato real declarado passa', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A Lasanha Bolonhesa custa R$ 54,90.',
+            refs: ['menu:prod-1'],
+            figures: [
+              {
+                ref: 'menu:prod-1',
+                path: '/priceCents',
+                value: 5_490,
+                display: 'R$ 54,90',
+                kind: 'currency_minor',
+                unit: 'BRL',
+              },
+            ],
+            entities: [
+              { ref: 'menu:prod-1', path: '/name', label: 'Lasanha Bolonhesa' },
+            ],
+          },
+        ]),
+        evidence,
       );
       expect(result.claims).toHaveLength(1);
     });
@@ -537,6 +695,119 @@ describe('structured chat claim validator', () => {
     });
   });
 
+  describe('incerteza so quando se aplica', () => {
+    const guide = new Map<string, unknown>([
+      [
+        'help:screen:dashboard.menu',
+        {
+          ref: 'help:screen:dashboard.menu',
+          tela: 'Cardápio',
+          acoes: [{ acao: 'Novo produto' }],
+        },
+      ],
+      ...evidence,
+    ]);
+    const guideClaim = {
+      text: 'No Cardápio, clique em Novo produto.',
+      refs: ['help:screen:dashboard.menu'],
+      figures: [],
+      entities: [
+        { ref: 'help:screen:dashboard.menu', path: '/tela', label: 'Cardápio' },
+      ],
+    };
+
+    it('resposta tirada so do guia das telas nao ganha linha de incerteza', () => {
+      const result = validateStructuredChatAnswer(
+        answer([guideClaim], ['DATA_INCOMPLETE', 'WINDOW_LIMITED']),
+        guide,
+        { dataIncomplete: true },
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.uncertainty).toBe('');
+      expect(result.answer).not.toContain('Incerteza');
+    });
+
+    it('"dados incompletos" exige que uma fonte desta pergunta tenha avisado', () => {
+      const palpite = validateStructuredChatAnswer(
+        answer([claim()], ['DATA_INCOMPLETE']),
+        evidence,
+      );
+      expect(palpite.uncertainty).toBe('');
+
+      const avisado = validateStructuredChatAnswer(
+        answer([claim()], ['DATA_INCOMPLETE']),
+        evidence,
+        { dataIncomplete: true },
+      );
+      expect(avisado.uncertainty).toBe(
+        'Parte dos dados consultados veio incompleta.',
+      );
+      expect(avisado.answer).toContain(
+        'Incerteza: Parte dos dados consultados veio incompleta.',
+      );
+    });
+
+    it('codigo de fonte de dados sem dado citado sai; o de falta de dado fica', () => {
+      const conversa = {
+        text: 'Ainda não tenho movimento de hoje para comparar.',
+        refs: [],
+        figures: [],
+        entities: [],
+      };
+      const result = validateStructuredChatAnswer(
+        answer([conversa], ['COST_UNKNOWN', 'NO_CURRENT_EVIDENCE']),
+        evidence,
+      );
+      expect(result.uncertainty).toBe(
+        'Não há dado atual suficiente para afirmar mais que isso.',
+      );
+    });
+
+    it('todo texto de incerteza e portugues com acento, sem frase de relatorio', () => {
+      const result = validateStructuredChatAnswer(
+        answer(
+          [claim()],
+          ['WINDOW_LIMITED', 'COST_UNKNOWN', 'FORECAST_UNCERTAIN'],
+        ),
+        evidence,
+      );
+      expect(result.uncertainty).toBe(
+        'Considerei só o período consultado. Alguns itens ainda não têm custo cadastrado; custo e margem podem estar incompletos. É uma previsão: o resultado real pode variar.',
+      );
+      expect(result.uncertainty).not.toMatch(/\bHa dados|conclusao|nao /);
+    });
+
+    it('nada validado: a resposta diz que nao ha evidencia, nao so a incerteza', () => {
+      const result = validateStructuredChatAnswer(
+        answer(
+          [claim({ text: 'Picanha vendeu 999 unidades.', figures: [] })],
+          ['WINDOW_LIMITED'],
+        ),
+        evidence,
+      );
+      expect(result.claims).toEqual([]);
+      expect(result.answer.startsWith('Não há evidência suficiente')).toBe(
+        true,
+      );
+    });
+
+    it('o schema explica cada codigo ao modelo', () => {
+      const description = JSON.stringify(
+        CHAT_STRUCTURED_OUTPUT.schema.properties?.uncertaintyReasons,
+      );
+      for (const code of [
+        'WINDOW_LIMITED',
+        'DATA_INCOMPLETE',
+        'COST_UNKNOWN',
+        'FORECAST_UNCERTAIN',
+        'NO_CURRENT_EVIDENCE',
+      ]) {
+        expect(description).toContain(`${code} =`);
+      }
+      expect(description).toContain('nunca pela observacao do guia');
+    });
+  });
+
   it('declares a strict provider schema with exact pointer-bound structures', () => {
     expect(CHAT_STRUCTURED_OUTPUT.strict).toBe(true);
     expect(CHAT_STRUCTURED_OUTPUT.schema.additionalProperties).toBe(false);
@@ -588,5 +859,108 @@ describe('perguntas sugeridas (followUps)', () => {
     const validated = validateStructuredChatAnswer(answer(), new Map());
     expect(validated.claims).toHaveLength(1);
     expect(validated.followUps).toEqual([]);
+  });
+});
+
+describe('graficos pedidos na resposta (charts)', () => {
+  const answer = (extra: Record<string, unknown>) =>
+    JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'Veja a evolução no gráfico abaixo.',
+          refs: [],
+          figures: [],
+          entities: [],
+          proposedFigures: [],
+        },
+      ],
+      uncertaintyReasons: [],
+      followUps: [],
+      ...extra,
+    });
+  const ref = 'chart:faturamento:mes:2026-06-01:2026-10-11';
+  const channels = 'chart:contas:canal:2026-09-12:2026-10-11';
+
+  it('o schema pede os graficos so por ref, tipo e titulo (nenhum numero)', () => {
+    expect(CHAT_STRUCTURED_OUTPUT.schema.required).toContain('charts');
+    const charts = CHAT_STRUCTURED_OUTPUT.schema.properties?.charts;
+    const properties = charts?.items?.properties ?? {};
+    expect(Object.keys(properties).sort()).toEqual(['kind', 'ref', 'title']);
+    // Sem uniao com null: cada uma pesa no teto do modo estrito do pedido.
+    expect(properties.kind).toMatchObject({
+      type: 'string',
+      enum: ['auto', 'bar', 'line'],
+    });
+    expect(properties.title?.type).toBe('string');
+  });
+
+  it('devolve ate 2 pedidos; "auto" e titulo vazio ficam com o servidor', () => {
+    const validated = validateStructuredChatAnswer(
+      answer({
+        charts: [
+          { ref, kind: 'line', title: '' },
+          { ref: channels, kind: 'auto', title: 'Canais' },
+          { ref, kind: 'bar', title: '' },
+        ],
+      }),
+      new Map(),
+    );
+    expect(validated.claims).toHaveLength(1);
+    expect(validated.charts).toEqual([
+      { ref, kind: 'line', title: null },
+      { ref: channels, kind: null, title: 'Canais' },
+    ]);
+  });
+
+  it('o formato anterior, com null, continua valido', () => {
+    const validated = validateStructuredChatAnswer(
+      answer({ charts: [{ ref: channels, kind: null, title: null }] }),
+      new Map(),
+    );
+    expect(validated.charts).toEqual([
+      { ref: channels, kind: null, title: null },
+    ]);
+  });
+
+  it('pedido com numero ou tipo fora do contrato invalida a resposta', () => {
+    for (const chart of [
+      { ref, kind: 'pie', title: null },
+      { ref, kind: 'line', title: null, points: [{ label: 'out', value: 1 }] },
+      { ref: '', kind: 'line', title: null },
+    ]) {
+      const validated = validateStructuredChatAnswer(
+        answer({ charts: [chart] }),
+        new Map(),
+      );
+      expect(validated.claims).toHaveLength(0);
+      expect(validated.charts).toEqual([]);
+    }
+  });
+
+  it('resposta gravada antes dos graficos continua valida, sem grafico', () => {
+    const validated = validateStructuredChatAnswer(answer({}), new Map());
+    expect(validated.claims).toHaveLength(1);
+    expect(validated.charts).toEqual([]);
+  });
+
+  it('ref de grafico escrita no texto e recusada como qualquer ref', () => {
+    const validated = validateStructuredChatAnswer(
+      answer({
+        claims: [
+          {
+            kind: 'fact',
+            text: `Veja ${ref}.`,
+            refs: [],
+            figures: [],
+            entities: [],
+            proposedFigures: [],
+          },
+        ],
+        charts: [],
+      }),
+      new Map(),
+    );
+    expect(validated.claims).toHaveLength(0);
   });
 });

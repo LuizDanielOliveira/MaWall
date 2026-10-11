@@ -104,7 +104,7 @@ function harness() {
   return { prisma, entitlements };
 }
 
-const input = (permissions: string[]) => ({
+const input = (permissions: string[], actionsEnabled = false) => ({
   tenantId: 'tenant-1',
   branchId: 'branch-1',
   subjectId: 'user-1',
@@ -112,6 +112,7 @@ const input = (permissions: string[]) => ({
   timeZone: 'America/Sao_Paulo',
   locale: 'pt-BR',
   now,
+  actionsEnabled,
 });
 
 describe('readAccount: a conta para a Sinapse', () => {
@@ -119,18 +120,21 @@ describe('readAccount: a conta para a Sinapse', () => {
     const { prisma, entitlements } = harness();
     const account = await readAccount(
       { prisma: prisma as never, entitlements },
-      input([
-        'report.view',
-        'settings.manage',
-        'settings.view',
-        'role.view',
-        'product.view',
-        'product.manage',
-        'inventory.view',
-        'table.view',
-        'delivery.view',
-        'customer.view',
-      ]),
+      input(
+        [
+          'report.view',
+          'settings.manage',
+          'settings.view',
+          'role.view',
+          'product.view',
+          'product.manage',
+          'inventory.view',
+          'table.view',
+          'delivery.view',
+          'customer.view',
+        ],
+        true,
+      ),
     );
 
     expect(account.restaurante).toMatchObject({
@@ -140,6 +144,11 @@ describe('readAccount: a conta para a Sinapse', () => {
     });
     expect(account.voce).toMatchObject({
       cargos: ['Gerente'],
+      podeAlterarPelasTelas: {
+        cardapio: true,
+        estoque: false,
+        configuracoes: true,
+      },
       podeConfirmar: { cardapio: true, estoque: false, configuracoes: true },
     });
     expect(account.plano).toMatchObject({
@@ -172,6 +181,29 @@ describe('readAccount: a conta para a Sinapse', () => {
       clientesAtivos: 1_200,
     });
     expect(account.ocultas).toEqual([]);
+  });
+
+  it('com as acoes desligadas (so leitura), nao promete o que a pessoa "pode confirmar"', async () => {
+    const { prisma, entitlements } = harness();
+    const account = await readAccount(
+      { prisma: prisma as never, entitlements },
+      input(['report.view', 'product.manage', 'settings.manage']),
+    );
+
+    expect(account.voce).not.toHaveProperty('podeConfirmar');
+    expect(account.voce).toMatchObject({
+      podeAlterarPelasTelas: {
+        cardapio: true,
+        estoque: false,
+        configuracoes: true,
+      },
+      acoesDaSinapse: { situacao: 'desligadas' },
+    });
+    const { acoesDaSinapse } = account.voce as {
+      acoesDaSinapse?: { motivo: string };
+    };
+    expect(acoesDaSinapse?.motivo).toContain('não é falta de permissão');
+    expect(acoesDaSinapse?.motivo).not.toMatch(/administrador/i);
   });
 
   it('so com report.view, as secoes protegidas ficam em "ocultas" e nada vira zero', async () => {

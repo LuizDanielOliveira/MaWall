@@ -1,0 +1,119 @@
+import {
+  PERMISSION_GRANT_PATH,
+  permissionLabel,
+} from '../common/permission-label';
+import {
+  CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_CONTINUE_INSTRUCTION,
+  CHAT_SYSTEM_PROMPT,
+} from './chat-prompt';
+
+/**
+ * O CONTRATO DO PROMPT. O texto e livre para melhorar, mas algumas frases
+ * sao promessas de produto que um teste precisa segurar.
+ */
+describe('prompt da Sinapse', () => {
+  describe('o que ela consegue fazer, com honestidade', () => {
+    it('em so leitura, nao culpa permissao nem manda procurar administrador', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain('a) SÓ LEITURA');
+      expect(CHAT_SYSTEM_PROMPT).toContain('isso NÃO é falta de permissão');
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'nunca diga que a pessoa precisa de permissão ou de um administrador por causa disso',
+      );
+      // A frase antiga mandava "quem pode liberar (um administrador)" para
+      // qualquer coisa que a Sinapse nao fazia.
+      expect(CHAT_SYSTEM_PROMPT).not.toContain('(um administrador)');
+      expect(CHAT_SYSTEM_PROMPT).not.toContain(
+        'as ações estão desligadas ou a pessoa não tem a permissão',
+      );
+    });
+
+    it('em so leitura, entrega a parte util: o plano e o caminho na tela', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'o plano pronto para executar e o caminho exato na tela',
+      );
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'get_menu, get_inventory e get_system_guide juntos',
+      );
+    });
+
+    it('sem a permissao de uma acao, diz qual falta e onde se libera', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'b) AÇÕES LIGADAS, mas a pessoa não pode confirmar',
+      );
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        `"${permissionLabel('role.manage')}"`,
+      );
+      expect(CHAT_SYSTEM_PROMPT).toContain(PERMISSION_GRANT_PATH);
+    });
+
+    it('com a permissao e as acoes ligadas, prepara e a pessoa confirma', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'c) AÇÕES LIGADAS e a pessoa pode: você PREPARA, a pessoa CONFIRMA',
+      );
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'NUNCA diga que algo foi criado ou mudado',
+      );
+    });
+
+    it('em so leitura, o prato novo vira previa num cartao, nunca "criado"', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain('chame plan_dish');
+      expect(CHAT_SYSTEM_PROMPT).toContain('mostra a PRÉVIA num cartão');
+      expect(CHAT_CONCLUDE_INSTRUCTION).toContain('"previa_pronta"');
+      expect(CHAT_CONCLUDE_INSTRUCTION).toContain(
+        'nunca diga que o prato foi criado',
+      );
+    });
+
+    it('ferramenta de preparar ausente nao vira "voce nao tem acesso"', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'a ausência delas segue a regra 6, não é falta de permissão',
+      );
+      expect(CHAT_CONCLUDE_INSTRUCTION).toContain('"acoes_desligadas"');
+    });
+  });
+
+  describe('graficos', () => {
+    it('ela mostra graficos: pede a serie e poe a ref em charts', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain('você MOSTRA gráficos na conversa');
+      expect(CHAT_SYSTEM_PROMPT).toContain('get_chart_data');
+      expect(CHAT_SYSTEM_PROMPT).toContain('ref do resultado em charts');
+      expect(CHAT_SYSTEM_PROMPT).toContain('"Desde que a conta existe"');
+      expect(CHAT_SYSTEM_PROMPT).toContain('de 1 a 3 claims que interpretam');
+      expect(CHAT_CONCLUDE_INSTRUCTION).toContain('em charts');
+    });
+
+    it('nunca diz que nao desenha nem manda montar planilha', () => {
+      // A resposta de 11/10/2026: "nao consigo desenhar graficos" e
+      // "monte uma planilha". O prompt nao pode nem sugerir isso.
+      for (const text of [CHAT_SYSTEM_PROMPT, CHAT_CONCLUDE_INSTRUCTION]) {
+        expect(text).not.toMatch(/n[ãa]o consigo desenhar/i);
+        expect(text).not.toMatch(/planilha|excel/i);
+      }
+      expect(CHAT_SYSTEM_PROMPT).toContain(
+        'Nunca diga que não sabe ou não pode mostrar gráficos',
+      );
+    });
+  });
+
+  it('ate 3 rodadas de ferramentas; a resposta pede ate 12 claims, calorosa, especifica e decidida', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain('até 3 rodadas de ferramentas');
+    expect(CHAT_SYSTEM_PROMPT).not.toContain('UMA rodada');
+    for (const instruction of [
+      CHAT_CONCLUDE_INSTRUCTION,
+      CHAT_CONTINUE_INSTRUCTION,
+    ]) {
+      expect(instruction).toContain('até 12 claims');
+      expect(instruction).toMatch(/caloroso.*específico.*decidido/s);
+    }
+    expect(CHAT_CONCLUDE_INSTRUCTION).toMatch(/^Conclua agora, sem novas/);
+    expect(CHAT_CONTINUE_INSTRUCTION).toContain(
+      'peça agora as ferramentas que faltam',
+    );
+  });
+
+  it('explica o contexto da pergunta e a ref do retrato ao vivo', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain('"CONTEXTO DESTA PERGUNTA"');
+    expect(CHAT_SYSTEM_PROMPT).toContain('live:agora');
+  });
+});

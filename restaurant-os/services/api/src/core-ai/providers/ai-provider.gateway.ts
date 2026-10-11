@@ -444,8 +444,34 @@ function sanitizeRequest(request: AiProviderRequest): AiProviderRequest {
     instructions: request.instructions
       ? redactAiText(request.instructions)
       : undefined,
+    contextInstructions: request.contextInstructions
+      ? sanitizeContextInstructions(request.contextInstructions)
+      : undefined,
     input: request.input.map(sanitizeInputItem),
   };
+}
+
+/**
+ * O contexto mistura texto e uma linha de JSON (o retrato ao vivo). O texto
+ * passa pela redacao de sempre; a linha de JSON passa como dado estruturado,
+ * igual ao resultado de ferramenta: senao um valor em centavos com oito
+ * digitos virava "[telefone removido]" e o modelo perdia o numero.
+ */
+function sanitizeContextInstructions(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+        try {
+          return JSON.stringify(sanitizeAiPayload(JSON.parse(trimmed)));
+        } catch {
+          // Nao era JSON: segue como texto.
+        }
+      }
+      return redactAiText(line);
+    })
+    .join('\n');
 }
 
 function sanitizeInputItem(item: AiProviderInputItem): AiProviderInputItem {
@@ -453,11 +479,16 @@ function sanitizeInputItem(item: AiProviderInputItem): AiProviderInputItem {
     return { ...item, content: redactAiText(item.content) };
   }
   if (item.type === 'tool_result') {
+    // O escopo de catalogo so solta a regra do rotulo "Nome" (prato nao e
+    // pessoa); e-mail, telefone, documento e endereco caem do mesmo jeito.
+    const scope = item.privacyScope === 'catalog' ? 'catalog' : 'default';
     let output: string;
     try {
-      output = JSON.stringify(sanitizeAiPayload(JSON.parse(item.output)));
+      output = JSON.stringify(
+        sanitizeAiPayload(JSON.parse(item.output), scope),
+      );
     } catch {
-      output = redactAiText(item.output);
+      output = redactAiText(item.output, scope);
     }
     return { ...item, output };
   }

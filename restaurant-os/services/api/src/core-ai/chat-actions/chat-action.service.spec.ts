@@ -147,6 +147,12 @@ describe('ChatActionService: preparar', () => {
       changes: [{ setting: 'serviceFeePercent', value: '12' }],
     });
     expect(out.status).toBe('indisponivel');
+    // Modo da instalacao, nao permissao: nada de mandar procurar administrador.
+    const { mensagem } = out as { mensagem?: string };
+    expect(mensagem).toContain('modo só leitura');
+    expect(mensagem).toContain('não é falta de permissão');
+    expect(mensagem).toContain('caminho exato na tela');
+    expect(mensagem).not.toMatch(/administrador/i);
     expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();
   });
 
@@ -182,7 +188,131 @@ describe('ChatActionService: preparar', () => {
       { changes: [{ setting: 'serviceFeePercent', value: '12' }] },
     );
     expect(out).toMatchObject({ status: 'sem_permissao' });
+    // Diz qual permissao falta, pelo nome da tela de cargos, e onde se libera.
+    const { mensagem } = out as { mensagem?: string };
+    expect(mensagem).toContain(
+      'falta a permissão "Gerenciar configurações da filial"',
+    );
+    expect(mensagem).toContain(
+      'Quem tem "Gerenciar perfis e permissões" libera em Configurações > Usuários e cargos.',
+    );
     expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChatActionService: previa de prato (plan_dish)', () => {
+  const regionalization = {
+    locale: 'pt-BR',
+    currency: 'BRL',
+    timeZone: 'America/Sao_Paulo',
+  };
+  const catalog = () => {
+    const h = harness({ aiMode: 'read-only' });
+    Object.assign(h.prisma, {
+      product: { findMany: jest.fn().mockResolvedValue([]) },
+      category: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'cat-1', name: 'Massas', isActive: true }]),
+      },
+      kitchenStation: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'station-1', name: 'Cozinha' }]),
+      },
+      ingredient: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'ing-massa',
+            name: 'Massa de lasanha',
+            unit: 'KG',
+            averageCostCents: 2_400,
+            currentStock: 5,
+            isActive: true,
+          },
+          {
+            id: 'ing-molho',
+            name: 'Molho bolonhesa',
+            unit: 'KG',
+            averageCostCents: 3_000,
+            currentStock: 4,
+            isActive: true,
+          },
+        ]),
+      },
+      branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
+    return h;
+  };
+  const lasanha = {
+    name: 'Lasanha bolonhesa',
+    priceReais: 54.9,
+    category: 'Massas',
+    createCategoryIfMissing: false,
+    station: null,
+    description: null,
+    preparationTimeMinutes: null,
+    ingredients: [
+      {
+        name: 'Massa de lasanha',
+        quantity: 150,
+        unit: 'g',
+        newIngredient: null,
+      },
+      {
+        name: 'Molho bolonhesa',
+        quantity: 200,
+        unit: 'g',
+        newIngredient: null,
+      },
+    ],
+  };
+
+  it('em so leitura, monta a previa inteira e nao grava nada', async () => {
+    const h = catalog();
+    const planned = await h.service.planDish(
+      { tenantId: 'tenant-1', branchId: 'branch-1', regionalization },
+      lasanha,
+    );
+
+    expect(planned.output).toMatchObject({
+      status: 'previa_pronta',
+      titulo: 'Prévia do prato "Lasanha bolonhesa"',
+    });
+    expect(String(planned.output.ref)).toMatch(/^plan:[0-9a-f-]{36}$/);
+    expect(planned.card).toMatchObject({
+      status: 'PREVIEW',
+      actionKey: 'menu.create_dish',
+      titulo: 'Prévia do prato "Lasanha bolonhesa"',
+      link: '/app/menu',
+      resultado: null,
+      detalhe: expect.objectContaining({
+        tipo: 'prato',
+        nome: 'Lasanha bolonhesa',
+        preco: 'R$ 54,90',
+        // 0,15 kg x R$ 24 + 0,2 kg x R$ 30 = R$ 9,60.
+        custo: 'R$ 9,60',
+        cmv: 17,
+      }) as unknown,
+    });
+    // O id nao e UUID: a rota de confirmacao recusa antes de tudo.
+    expect(planned.card?.id).toMatch(/^preview:/);
+    expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();
+  });
+
+  it('faltando dado, devolve as perguntas e nenhum cartao', async () => {
+    const h = catalog();
+    const planned = await h.service.planDish(
+      { tenantId: 'tenant-1', branchId: 'branch-1', regionalization },
+      { ...lasanha, priceReais: null },
+    );
+    expect(planned.card).toBeNull();
+    expect(planned.output).toMatchObject({
+      status: 'faltam_dados',
+      problemas: expect.arrayContaining([
+        'Qual o preço de venda do prato?',
+      ]) as unknown,
+    });
   });
 });
 

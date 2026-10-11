@@ -6991,13 +6991,18 @@ export type ChatActionDetail =
       mudancas: ChatActionChange[];
       etapas: string[];
     };
+/**
+ * `PREVIEW`: previa de prato da Sinapse em modo so leitura. Nada foi gravado
+ * e o cartao nunca tem confirmar (o id nem e de acao).
+ */
 export type ChatActionStatus =
   | "PROPOSED"
   | "EXECUTING"
   | "EXECUTED"
   | "CANCELLED"
   | "FAILED"
-  | "EXPIRED";
+  | "EXPIRED"
+  | "PREVIEW";
 export type ChatActionCard = {
   id: string;
   actionKey: string;

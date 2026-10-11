@@ -1,7 +1,14 @@
+import { Prisma } from '@prisma/client';
 import {
   AssistantChatService,
   WEB_RESEARCH_BUDGET_MS,
 } from './assistant-chat.service';
+import {
+  CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_CONTINUE_INSTRUCTION,
+  CHAT_SYSTEM_PROMPT,
+} from './chat-prompt';
+import { AI_CHAT_DEADLINE_MS } from './chat-execution.policy';
 import type {
   AiProviderContext,
   AiProviderRequest,
@@ -19,9 +26,10 @@ import type {
  *    e marcada `source: 'deterministic'` e NENHUMA chamada de provider ocorre;
  * 2. `get_pending_actions` usa o probe puro `peekPending` — a leitura do chat
  *    nunca dispara a expiracao/exposicao que pertence ao job com fence;
- * 3. o laco de provider respeita MAX_TOOL_ROUNDS: a segunda rodada proibe
- *    ferramentas (mesma lista, `toolChoice: 'none'`) e um modelo que insiste
- *    em ferramenta cai no fallback deterministico em vez de rodar para sempre.
+ * 3. o laco de provider respeita MAX_TOOL_ROUNDS: depois de tres rodadas de
+ *    ferramentas a chamada seguinte proibe ferramentas (mesma lista,
+ *    `toolChoice: 'none'`) e um modelo que insiste em ferramenta cai no
+ *    fallback deterministico em vez de rodar para sempre.
  */
 
 type ToolRecommendation = {
@@ -74,6 +82,9 @@ function makeService(options: {
   research?: jest.Mock;
   config?: Record<string, unknown>;
   assertEnabled?: jest.Mock;
+  menu?: Record<string, unknown>;
+  /** Prazo que o governador da a pergunta (padrao: o prazo normal). */
+  deadlineMs?: number;
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -149,7 +160,10 @@ function makeService(options: {
         _input: unknown,
         operation: (signal: AbortSignal, deadlineAt: Date) => Promise<unknown>,
       ) =>
-        operation(new AbortController().signal, new Date(Date.now() + 24_000)),
+        operation(
+          new AbortController().signal,
+          new Date(Date.now() + (options.deadlineMs ?? AI_CHAT_DEADLINE_MS)),
+        ),
     ),
     cancel: jest.fn().mockReturnValue(false),
   };
@@ -161,7 +175,7 @@ function makeService(options: {
     {} as never,
     {} as never,
     actions as never,
-    {} as never,
+    (options.menu ?? {}) as never,
     {} as never,
     {} as never,
     {} as never,
@@ -243,10 +257,14 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     expect(h.actions.pending).not.toHaveBeenCalled();
   });
 
-  it('a segunda rodada proibe ferramentas e a insistencia cai no fallback', async () => {
+  // Mudanca intencional (11/10/2026): eram duas chamadas (uma rodada de
+  // ferramentas); agora sao ate tres rodadas e uma chamada que so conclui.
+  it('ate tres rodadas de ferramentas; a chamada seguinte so conclui e a insistencia cai no fallback', async () => {
     const h = makeService({
       providerEnabled: true,
       responses: [
+        toolResponse('get_current_situation'),
+        toolResponse('get_current_situation'),
         toolResponse('get_current_situation'),
         toolResponse('get_current_situation'),
       ],
@@ -256,19 +274,65 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
       source: string;
     };
 
-    expect(h.providerRun).toHaveBeenCalledTimes(2);
-    const primeiraRodada = h.providerRun.mock.calls[0][1];
-    const segundaRodada = h.providerRun.mock.calls[1][1];
-    // A lista de ferramentas e a MESMA nas duas rodadas (o Claude recusa
+    expect(h.providerRun).toHaveBeenCalledTimes(4);
+    const rounds = h.providerRun.mock.calls.map((call) => call[1]);
+    expect(rounds.map((round) => round.toolChoice)).toEqual([
+      'auto',
+      'auto',
+      'auto',
+      'none',
+    ]);
+    // A lista de ferramentas e a MESMA em todas as rodadas (o Claude recusa
     // historico com chamada de ferramenta sem as definicoes, e mudar `tools`
     // invalidaria o raciocinio e o cache); so a escolha muda para `none`.
-    expect(segundaRodada.tools).toEqual(primeiraRodada.tools);
-    expect(segundaRodada.toolChoice).toBe('none');
-    // Modelo que pede ferramenta alem do teto nao roda a terceira rodada:
-    // vira resposta deterministica com motivo, nunca um laco.
+    for (const round of rounds) expect(round.tools).toEqual(rounds[0].tools);
+    // Entre as rodadas, a instrucao diz se ainda pode pedir ou se conclui
+    // (o historico e append-only: a ultima chamada traz a conversa inteira).
+    expect(userMessages(rounds[3])).toEqual([
+      'E agora?',
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONCLUDE_INSTRUCTION,
+    ]);
+    // Modelo que pede ferramenta alem do teto nao roda outra rodada: vira
+    // resposta deterministica com motivo, nunca um laco.
     expect(reply.source).toBe('deterministic');
+    // A tela viu cada rodada: o primeiro olhar, as seguintes e a conclusao.
+    const lastSnapshot = h.conversations.recordProgress.mock.calls.at(
+      -1,
+    ) as unknown[];
+    const steps = (
+      lastSnapshot[0] as { progress: { steps: Array<{ key: string }> } }
+    ).progress.steps.map((step) => step.key);
+    expect(steps).toEqual(
+      expect.arrayContaining(['think', 'think:2', 'think:3', 'write']),
+    );
+  });
+
+  it('perto do prazo da pergunta, a rodada seguinte so conclui', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      deadlineMs: 11_000,
+      responses: [toolResponse('get_current_situation'), textResponse()],
+    });
+
+    await h.service.ask(askInput('E agora?'));
+
+    const rounds = h.providerRun.mock.calls.map((call) => call[1]);
+    // A primeira rodada sempre pode ler; com menos de 12 s nao ha outra.
+    expect(rounds.map((round) => round.toolChoice)).toEqual(['auto', 'none']);
+    expect(userMessages(rounds[1])).toEqual([
+      'E agora?',
+      CHAT_CONCLUDE_INSTRUCTION,
+    ]);
   });
 });
+
+function userMessages(request: AiProviderRequest): string[] {
+  return request.input.flatMap((item) =>
+    item.type === 'message' && item.role === 'user' ? [item.content] : [],
+  );
+}
 
 /**
  * A cadeia inteira com respostas no formato que o Claude devolve em producao:
@@ -417,6 +481,710 @@ describe('AssistantChatService com o Claude (cadeia completa)', () => {
     expect(reply.sources.map((entry) => entry.ref).sort()).toEqual([
       'load:branch-1',
       'table:t10',
+    ]);
+  });
+});
+
+describe('AssistantChatService: contexto da pergunta', () => {
+  const salonPrisma = {
+    restaurantTable: { count: jest.fn().mockResolvedValue(20) },
+    tableSession: {
+      aggregate: jest.fn().mockResolvedValue({
+        _count: { _all: 12 },
+        _sum: { partySize: 31 },
+      }),
+    },
+    bill: {
+      count: jest.fn().mockResolvedValue(7),
+      aggregate: jest.fn().mockResolvedValue({
+        _sum: { totalCents: 0 },
+        _count: { _all: 0 },
+      }),
+    },
+  };
+  const answer = (claims: object[]): AiProviderResponse => {
+    const text = JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons: [],
+    });
+    return {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-1',
+      requestId: 'req-1',
+      text,
+      items: [{ type: 'message', role: 'assistant', content: text }],
+      toolCalls: [],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    };
+  };
+
+  it('vai ao modelo em todas as rodadas, igual, separado das instrucoes fixas', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [toolResponse('get_current_situation'), textResponse()],
+    });
+
+    await h.service.ask(askInput('E agora?'));
+
+    const [first, second] = h.providerRun.mock.calls.map((call) => call[1]);
+    expect(first.contextInstructions).toContain('CONTEXTO DESTA PERGUNTA');
+    expect(first.contextInstructions).toMatch(/Hoje: \S+, \d{2}\/\d{2}\/\d{4}/);
+    // Producao roda AI_MODE=read-only: o modelo sabe disso antes de responder.
+    expect(first.contextInstructions).toContain('SÓ LEITURA');
+    expect(second.contextInstructions).toBe(first.contextInstructions);
+    // As instrucoes fixas seguem identicas para todo mundo (o cache delas).
+    expect(first.instructions).toBe(CHAT_SYSTEM_PROMPT);
+    expect(second.instructions).toBe(CHAT_SYSTEM_PROMPT);
+  });
+
+  it('o numero do retrato ao vivo e citavel e vira a fonte "Agora no restaurante"', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: salonPrisma,
+      responses: [
+        answer([
+          {
+            text: 'Agora são 12 mesas ativas, com 31 pessoas sentadas.',
+            refs: ['live:agora'],
+            figures: [
+              {
+                ref: 'live:agora',
+                path: '/salao/mesasAtivas',
+                value: 12,
+                display: '12',
+                kind: 'count',
+                unit: null,
+              },
+              {
+                ref: 'live:agora',
+                path: '/salao/pessoasSentadas',
+                value: 31,
+                display: '31',
+                kind: 'count',
+                unit: null,
+              },
+            ],
+            entities: [],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('Como está o salão?'))) as {
+      answer: string;
+      claims: unknown[];
+      sources: Array<{ ref: string; label: string }>;
+      requiredPermissions?: unknown;
+    };
+
+    expect(h.providerRun.mock.calls[0][1].contextInstructions).toContain(
+      '"mesasAtivas":12',
+    );
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.answer).toBe(
+      'Agora são 12 mesas ativas, com 31 pessoas sentadas.',
+    );
+    expect(reply.sources).toEqual([
+      { ref: 'live:agora', label: 'Agora no restaurante' },
+    ]);
+    // O retrato sai do que report.view ja mostra: a pegada nao cresce.
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    expect(appended.requiredPermissions).toEqual(['report.view']);
+  });
+
+  it('numero que nao esta no retrato e recusado', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: salonPrisma,
+      responses: [
+        answer([
+          {
+            text: 'Agora são 15 mesas ativas.',
+            refs: ['live:agora'],
+            figures: [
+              {
+                ref: 'live:agora',
+                path: '/salao/mesasAtivas',
+                value: 15,
+                display: '15',
+                kind: 'count',
+                unit: null,
+              },
+            ],
+            entities: [],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('Como está o salão?'))) as {
+      answer: string;
+      claims: unknown[];
+    };
+
+    expect(reply.claims).toHaveLength(0);
+    expect(reply.answer).not.toContain('15 mesas');
+  });
+
+  it('sem provider de rede o contexto nem e lido', async () => {
+    const tableCount = jest.fn().mockResolvedValue(20);
+    const h = makeService({
+      providerEnabled: false,
+      prisma: { ...salonPrisma, restaurantTable: { count: tableCount } },
+    });
+
+    await h.service.ask(askInput('Como está o salão?'));
+
+    expect(tableCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('AssistantChatService: graficos na conversa', () => {
+  const claude = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const chartCall = (args: Record<string, unknown>) =>
+    claude([
+      {
+        type: 'tool_call',
+        callId: 'toolu_chart',
+        name: 'get_chart_data',
+        arguments: { de: '', ate: '', ...args },
+      },
+    ]);
+  const answer = (charts: object[], claims: object[] = []) => {
+    const text = JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons: [],
+      followUps: [],
+      charts,
+    });
+    return claude(
+      [{ type: 'message', role: 'assistant', content: text }],
+      text,
+    );
+  };
+  const chartPrisma = () => ({
+    $queryRaw: jest.fn().mockResolvedValue([
+      { bucket: '2026-08-01', total: 9_800_000n, count: 410n },
+      { bucket: '2026-09-01', total: 8_100_000n, count: 350n },
+    ]),
+    bill: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ closedAt: new Date('2026-08-03T22:00Z') }),
+    },
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timezone: 'America/Sao_Paulo',
+      }),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ createdAt: new Date('2026-08-01T12:00Z') }),
+    },
+    orderItem: { findMany: jest.fn().mockResolvedValue([]) },
+  });
+  const bestMonth = {
+    text: 'Agosto foi o seu melhor mês, com R$ 98.000,00.',
+    refs: ['source:1'],
+    figures: [
+      {
+        ref: 'source:1',
+        path: '/resumo/maior/valor',
+        value: 9_800_000,
+        display: 'R$ 98.000,00',
+        kind: 'currency_minor',
+        unit: 'BRL',
+      },
+    ],
+    entities: [],
+  };
+
+  it('"me mande um grafico desde que a conta existe": o servidor desenha do dado', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: chartPrisma(),
+      responses: [
+        chartCall({ metrica: 'faturamento', agrupar: 'mes' }),
+        answer([{ ref: 'source:1', kind: 'auto', title: '' }], [bestMonth]),
+      ],
+    });
+
+    const reply = (await h.service.ask(
+      askInput('me mande um gráfico desde que a conta existe por favor'),
+    )) as {
+      answer: string;
+      source: string;
+      charts?: Array<Record<string, unknown>>;
+      sources: Array<{ ref: string; label: string }>;
+    };
+
+    expect(reply.source).toBe('llm');
+    expect(reply.answer).toBe('Agosto foi o seu melhor mês, com R$ 98.000,00.');
+    expect(reply.charts).toEqual([
+      {
+        id: expect.any(String) as unknown,
+        kind: 'line',
+        title: 'Faturamento por mês',
+        unit: 'currency_minor',
+        currency: 'BRL',
+        points: [
+          { label: 'ago/26', value: 9_800_000 },
+          { label: 'set/26', value: 8_100_000 },
+          { label: 'out/26', value: 0 },
+        ],
+        ref: 'chart:faturamento:mes:2026-08-01:2026-10-11',
+        note: 'outubro ainda em andamento',
+        period: { from: '2026-08-01', to: '2026-10-11' },
+      },
+    ]);
+    expect(reply.sources).toEqual([
+      {
+        ref: 'chart:faturamento:mes:2026-08-01:2026-10-11',
+        label: 'Faturamento por mês',
+      },
+    ]);
+    // O grafico vai junto da resposta gravada: reabrir a conversa o mostra.
+    const persisted = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      reply: { charts?: unknown[] };
+    };
+    expect(persisted.reply.charts).toEqual(reply.charts);
+  });
+
+  it('ref que nao veio desta pergunta nao vira grafico', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: chartPrisma(),
+      responses: [
+        chartCall({ metrica: 'faturamento', agrupar: 'mes' }),
+        answer([
+          {
+            ref: 'chart:faturamento:mes:2020-01-01:2026-10-11',
+            kind: 'bar',
+            title: '',
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('mostra o gráfico'))) as {
+      charts?: unknown[];
+    };
+
+    expect(reply.charts).toBeUndefined();
+  });
+
+  it('por produto sem ver o cardapio: diz a permissao e nao le nada', async () => {
+    const prisma = chartPrisma();
+    const h = makeService({
+      providerEnabled: true,
+      prisma,
+      responses: [
+        chartCall({ metrica: 'faturamento', agrupar: 'produto' }),
+        answer([]),
+      ],
+    });
+
+    await h.service.ask(askInput('gráfico por produto'));
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    expect(toolResult?.type === 'tool_result' && toolResult.output).toContain(
+      'Visualizar produtos',
+    );
+    expect(prisma.orderItem.findMany).not.toHaveBeenCalled();
+  });
+
+  it('por produto, a conversa passa a exigir ver o cardapio', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: chartPrisma(),
+      responses: [
+        chartCall({ metrica: 'pedidos', agrupar: 'produto' }),
+        answer([]),
+      ],
+    });
+
+    await h.service.ask({
+      ...askInput('gráfico por produto'),
+      permissions: ['report.view', 'product.view'],
+    });
+
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    expect([...appended.requiredPermissions].sort()).toEqual([
+      'product.view',
+      'report.view',
+    ]);
+  });
+});
+
+describe('AssistantChatService: "dados incompletos" so com aviso da fonte', () => {
+  // Nome sem digito: "Prato 0" faria o 0 virar numero a declarar.
+  const letters = (index: number): string =>
+    (index >= 26 ? letters(Math.floor(index / 26) - 1) : '') +
+    String.fromCharCode(65 + (index % 26));
+  const product = (index: number) => ({
+    id: `p${index}`,
+    name: `Prato ${letters(index)}`,
+    priceCents: 4_000,
+    costCents: 1_000,
+    recipe: null,
+    isAvailable: true,
+    category: { name: `Categoria com um nome bem comprido ${'x'.repeat(80)}` },
+  });
+  const menuCall: AiProviderResponse = {
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text: '',
+    items: [
+      { type: 'tool_call', callId: 'toolu_1', name: 'get_menu', arguments: {} },
+    ],
+    toolCalls: [
+      { type: 'tool_call', callId: 'toolu_1', name: 'get_menu', arguments: {} },
+    ],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  };
+  const priceAnswer = (): AiProviderResponse => {
+    const text = JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'O Prato A custa R$ 40,00.',
+          refs: ['source:1'],
+          figures: [
+            {
+              ref: 'source:1',
+              path: '/priceCents',
+              value: 4_000,
+              display: 'R$ 40,00',
+              kind: 'currency_minor',
+              unit: 'BRL',
+            },
+          ],
+          entities: [{ ref: 'source:1', path: '/name', label: 'Prato A' }],
+          proposedFigures: [],
+        },
+      ],
+      uncertaintyReasons: ['DATA_INCOMPLETE'],
+    });
+    return {
+      ...menuCall,
+      responseId: 'msg-2',
+      text,
+      items: [{ type: 'message', role: 'assistant', content: text }],
+      toolCalls: [],
+    };
+  };
+  const ask = async (count: number) => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [menuCall, priceAnswer()],
+      prisma: {
+        product: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue(
+              Array.from({ length: count }, (_, index) => product(index)),
+            ),
+          // O cardapio conta o total a parte (a lista tem teto).
+          count: jest.fn().mockResolvedValue(count),
+        },
+      },
+      menu: { currentMatrix: jest.fn().mockResolvedValue(null) },
+    });
+    return (await h.service.ask({
+      ...askInput('quanto custa o prato A?'),
+      permissions: ['report.view', 'product.view'],
+    })) as { claims: unknown[]; uncertainty: string; answer: string };
+  };
+
+  it('cardapio que chegou cortado ao modelo permite a ressalva', async () => {
+    const reply = await ask(400);
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.uncertainty).toBe(
+      'Parte dos dados consultados veio incompleta.',
+    );
+  });
+
+  it('cardapio inteiro: a mesma ressalva do modelo e descartada', async () => {
+    const reply = await ask(3);
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.uncertainty).toBe('');
+    expect(reply.answer).not.toContain('Incerteza');
+  });
+});
+
+describe('AssistantChatService: a ficha tecnica de um prato', () => {
+  const menuCall = (produto: string | null): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text: '',
+    items: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_menu',
+        name: 'get_menu',
+        arguments: { produto },
+      },
+    ],
+    toolCalls: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_menu',
+        name: 'get_menu',
+        arguments: { produto },
+      },
+    ],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const lasanha = {
+    id: 'p1',
+    name: 'Lasanha Bolonhesa',
+    priceCents: 5_490,
+    costCents: 0,
+    isAvailable: true,
+    category: { name: 'Massas' },
+    recipe: {
+      items: [
+        {
+          ingredientId: 'ing-1',
+          quantity: new Prisma.Decimal(0.15),
+          ingredient: {
+            name: 'Massa de lasanha',
+            averageCostCents: 2_400,
+            unit: 'KG',
+          },
+        },
+      ],
+    },
+  };
+  const ask = async (permissions: string[]) => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [menuCall('lasanha'), textResponse()],
+      prisma: {
+        product: {
+          findMany: jest
+            .fn()
+            .mockResolvedValueOnce([{ id: 'p1', name: 'Lasanha Bolonhesa' }])
+            .mockResolvedValueOnce([lasanha]),
+          count: jest.fn().mockResolvedValue(1),
+        },
+      },
+      menu: { currentMatrix: jest.fn().mockResolvedValue(null) },
+    });
+    await h.service.ask({
+      ...askInput('qual a ficha da lasanha?'),
+      permissions,
+    });
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    return {
+      output: toolResult?.type === 'tool_result' ? toolResult.output : '',
+      footprint: [...appended.requiredPermissions].sort(),
+    };
+  };
+
+  it('quem ve o estoque recebe a ficha, e a conversa passa a exigir ver o estoque', async () => {
+    const { output, footprint } = await ask([
+      'report.view',
+      'product.view',
+      'inventory.view',
+    ]);
+    expect(output).toContain('Massa de lasanha');
+    expect(footprint).toEqual([
+      'inventory.view',
+      'product.view',
+      'report.view',
+    ]);
+  });
+
+  it('quem so ve o cardapio recebe o prato sem a ficha, e a pegada nao cresce', async () => {
+    const { output, footprint } = await ask(['report.view', 'product.view']);
+    expect(output).toContain('Lasanha Bolonhesa');
+    expect(output).not.toContain('Massa de lasanha');
+    expect(output).toContain('Visualizar estoque');
+    expect(footprint).toEqual(['product.view', 'report.view']);
+  });
+});
+
+describe('AssistantChatService: intervalo por data no dinheiro e nas vendas', () => {
+  const call = (name: string, args: Record<string, unknown>) =>
+    ({
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-1',
+      requestId: 'req-1',
+      text: '',
+      items: [{ type: 'tool_call', callId: 'toolu_r', name, arguments: args }],
+      toolCalls: [
+        { type: 'tool_call', callId: 'toolu_r', name, arguments: args },
+      ],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    }) satisfies AiProviderResponse;
+  const resultOf = (h: ReturnType<typeof makeService>) => {
+    const item = h.providerRun.mock.calls[1][1].input.find(
+      (entry) => entry.type === 'tool_result',
+    );
+    return JSON.parse(
+      item?.type === 'tool_result' ? item.output : '{}',
+    ) as Record<string, unknown>;
+  };
+
+  it('intervalo grande demais volta como problema, sem ler o relatorio', async () => {
+    const overview = jest.fn();
+    const h = makeService({
+      providerEnabled: true,
+      reports: { overview },
+      responses: [
+        call('get_finance', {
+          period: 'today',
+          de: '2024-01-01',
+          ate: '2026-10-01',
+        }),
+        textResponse(),
+      ],
+    });
+
+    await h.service.ask(askInput('quanto faturei desde 2024?'));
+
+    expect(resultOf(h)).toEqual({
+      status: 'parametros_invalidos',
+      mensagem: 'O intervalo pode ter no máximo 366 dias; divida em partes.',
+    });
+    expect(overview).not.toHaveBeenCalled();
+  });
+
+  it('vendas por produto de um intervalo leem so as contas fechadas nele', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const h = makeService({
+      providerEnabled: true,
+      prisma: {
+        orderItem: { findMany },
+        product: { findMany: jest.fn().mockResolvedValue([]) },
+      },
+      responses: [
+        call('get_sales', { days: null, de: '2026-09-01', ate: '2026-09-30' }),
+        textResponse(),
+      ],
+    });
+
+    await h.service.ask({
+      ...askInput('o que mais vendeu em setembro?'),
+      permissions: ['report.view', 'product.view'],
+    });
+
+    const where = JSON.stringify((findMany.mock.calls as unknown[][])[0][0]);
+    // 01/09 00:00 e 30/09 23:59:59.999 em Sao Paulo (UTC-3).
+    expect(where).toContain('"gte":"2026-09-01T03:00:00.000Z"');
+    expect(where).toContain('"lte":"2026-10-01T02:59:59.999Z"');
+    expect(resultOf(h)).toMatchObject({
+      windowDays: 30,
+      periodo: { de: '2026-09-01', ate: '2026-09-30' },
+    });
+  });
+});
+
+describe('AssistantChatService: reservas sem nome', () => {
+  const call: AiProviderResponse = {
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text: '',
+    items: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_res',
+        name: 'get_reservations',
+        arguments: { de: '', ate: '' },
+      },
+    ],
+    toolCalls: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_res',
+        name: 'get_reservations',
+        arguments: { de: '', ate: '' },
+      },
+    ],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  };
+
+  it('so quem gerencia reservas tem a ferramenta, e a conversa passa a exigir isso', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        startsAt: new Date('2026-10-17T23:00:00Z'),
+        partySize: 6,
+        status: 'CONFIRMED',
+        table: null,
+      },
+    ]);
+    const without = makeService({
+      providerEnabled: true,
+      responses: [textResponse()],
+    });
+    await without.service.ask(askInput('quantas reservas no sábado?'));
+    expect(
+      without.providerRun.mock.calls[0][1].tools?.map((tool) => tool.name),
+    ).not.toContain('get_reservations');
+
+    const h = makeService({
+      providerEnabled: true,
+      prisma: { reservation: { findMany } },
+      responses: [call, textResponse()],
+    });
+    await h.service.ask({
+      ...askInput('quantas reservas no sábado?'),
+      permissions: ['report.view', 'reservation.manage'],
+    });
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    expect([...appended.requiredPermissions].sort()).toEqual([
+      'report.view',
+      'reservation.manage',
     ]);
   });
 });
@@ -701,6 +1469,48 @@ describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
     expect(chatActions.confirm).not.toHaveBeenCalled();
   });
 
+  it('o prato no resultado do cardapio chega ao modelo inteiro (escopo de catalogo)', async () => {
+    const updateCall = {
+      type: 'tool_call' as const,
+      callId: 'toolu_2',
+      name: 'prepare_update_dish',
+      arguments: { dish: 'Lasanha Bolonhesa', newName: 'Lasanha da Casa' },
+    };
+    const chatActions = {
+      enabled: () => true,
+      prepare: jest.fn().mockResolvedValue({
+        ref: 'action:0b5a6c1e-2222-4222-8222-222222222222',
+        status: 'faltam_dados',
+        problemas: ['Nome: Lasanha Bolonhesa → Lasanha da Casa'],
+      }),
+      cards: jest.fn().mockResolvedValue([]),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      responses: [
+        {
+          ...responses()[0],
+          items: [updateCall],
+          toolCalls: [updateCall],
+        },
+        responses()[1],
+      ],
+      chatActions,
+    });
+
+    await h.service.ask({
+      ...ownerInput(),
+      question: 'mude o nome da lasanha',
+    });
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    expect(toolResult).toMatchObject({ privacyScope: 'catalog' });
+    expect(JSON.stringify(toolResult)).toContain('Lasanha Bolonhesa');
+    expect(JSON.stringify(toolResult)).not.toContain('pessoa removida');
+  });
+
   it('sem o modo, as ferramentas de preparar nem sao oferecidas', async () => {
     const h = makeService({
       providerEnabled: true,
@@ -714,6 +1524,208 @@ describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
     );
     expect(offered).toContain('get_finance');
     expect(offered?.some((name) => name.startsWith('prepare_'))).toBe(false);
+  });
+
+  it('so leitura: preparar volta como modo da instalacao, nunca como falta de permissao', async () => {
+    const h = makeService({ providerEnabled: true, responses: responses() });
+
+    const reply = (await h.service.ask(ownerInput())) as {
+      actions?: unknown[];
+    };
+
+    const toolResult = JSON.stringify(
+      h.providerRun.mock.calls[1][1].input.find(
+        (item) => item.type === 'tool_result',
+      ),
+    );
+    expect(toolResult).toContain('acoes_desligadas');
+    expect(toolResult).toContain('modo só leitura');
+    expect(toolResult).toContain('não é falta de permissão');
+    expect(toolResult).not.toMatch(
+      /indisponível para esta sessão|administrador/,
+    );
+    expect(reply.actions).toBeUndefined();
+  });
+
+  it('leitura sem permissao: diz qual permissao falta e onde se libera', async () => {
+    const deliveryCall = {
+      ...responses()[0],
+      items: [
+        {
+          type: 'tool_call' as const,
+          callId: 'toolu_d',
+          name: 'get_delivery_ops',
+          arguments: {},
+        },
+      ],
+      toolCalls: [
+        {
+          type: 'tool_call' as const,
+          callId: 'toolu_d',
+          name: 'get_delivery_ops',
+          arguments: {},
+        },
+      ],
+    };
+    const h = makeService({
+      providerEnabled: true,
+      responses: [deliveryCall, responses()[1]],
+    });
+
+    await h.service.ask(askInput('Como está o delivery?'));
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    const { error } = JSON.parse(
+      toolResult?.type === 'tool_result' ? toolResult.output : '{}',
+    ) as { error?: string };
+    expect(error).toBe(
+      'ferramenta indisponível para esta sessão: falta a permissão "Visualizar delivery". ' +
+        'Quem tem "Gerenciar perfis e permissões" libera em Configurações > Usuários e cargos.',
+    );
+  });
+});
+
+describe('AssistantChatService: previa de prato em so leitura (plan_dish)', () => {
+  const previewCard = {
+    id: 'preview:6f1c0d5e-0000-4000-8000-000000000003',
+    actionKey: 'menu.create_dish',
+    status: 'PREVIEW',
+    titulo: 'Prévia do prato "Lasanha bolonhesa"',
+    linhas: ['Preço: R$ 54,90'],
+    avisos: [],
+    expiresAt: new Date().toISOString(),
+    resultado: null,
+    link: '/app/menu',
+    detalhe: null,
+  };
+  const planCall = {
+    type: 'tool_call' as const,
+    callId: 'toolu_plan',
+    name: 'plan_dish',
+    arguments: { name: 'Lasanha bolonhesa', priceReais: 54.9 },
+  };
+  const narration = JSON.stringify({
+    claims: [
+      {
+        kind: 'fact',
+        text: 'Montei a prévia do prato no cartão abaixo; nada foi criado.',
+        refs: [],
+        figures: [],
+        entities: [],
+        proposedFigures: [],
+      },
+    ],
+    uncertaintyReasons: [],
+  });
+  const claude = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const readerInput = () => ({
+    ...askInput('cria uma lasanha bolonhesa a 54,90'),
+    permissions: [
+      'report.view',
+      'product.view',
+      'product.manage',
+      'inventory.view',
+    ],
+  });
+
+  it('so leitura: oferece a previa, que volta como cartao PREVIEW sem gravar acao', async () => {
+    const chatActions = {
+      enabled: () => false,
+      planDish: jest.fn().mockResolvedValue({
+        output: {
+          ref: 'plan:6f1c0d5e-0000-4000-8000-000000000003',
+          status: 'previa_pronta',
+          titulo: previewCard.titulo,
+          linhas: previewCard.linhas,
+          avisos: [],
+        },
+        card: previewCard,
+      }),
+      prepare: jest.fn(),
+      cards: jest.fn(),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      chatActions,
+      responses: [
+        claude([planCall]),
+        claude(
+          [{ type: 'message', role: 'assistant', content: narration }],
+          narration,
+        ),
+      ],
+    });
+
+    const reply = (await h.service.ask(readerInput())) as {
+      actions?: unknown[];
+      answer: string;
+    };
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('plan_dish');
+    expect(offered?.some((name) => name.startsWith('prepare_'))).toBe(false);
+    expect(chatActions.planDish).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'tenant-1', branchId: 'branch-1' }),
+      planCall.arguments,
+    );
+    expect(reply.actions).toEqual([previewCard]);
+    expect(chatActions.prepare).not.toHaveBeenCalled();
+    expect(chatActions.cards).not.toHaveBeenCalled();
+    // A previa vai gravada junto da resposta (sem linha de acao no banco).
+    const persisted = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      reply: { actions?: unknown[] };
+    };
+    expect(persisted.reply.actions).toEqual([previewCard]);
+  });
+
+  it('com o rascunho de verdade disponivel, a previa nao e oferecida', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      chatActions: { enabled: () => true },
+      responses: [textResponse()],
+    });
+
+    await h.service.ask(readerInput());
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('prepare_create_dish');
+    expect(offered).not.toContain('plan_dish');
+  });
+
+  it('sem ver o estoque, a previa nao entra na lista', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [textResponse()],
+    });
+
+    await h.service.ask({
+      ...readerInput(),
+      permissions: ['report.view', 'product.view'],
+    });
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).not.toContain('plan_dish');
   });
 });
 

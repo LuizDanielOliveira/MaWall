@@ -1,5 +1,9 @@
-import type { AiToolDefinition } from '../providers/ai-provider.port';
+import type {
+  AiJsonSchema,
+  AiToolDefinition,
+} from '../providers/ai-provider.port';
 import { FINANCE_PERIODS } from '../chat/business-read-model';
+import { CHART_GROUPINGS, CHART_METRICS } from '../chat/chart-read-model';
 import { RECIPE_UNITS } from '../chat-actions/chat-action-drafts';
 import { AI_EDITABLE_SETTINGS } from '../chat-actions/settings-catalog';
 
@@ -22,6 +26,114 @@ const emptyParameters = () => ({
   required: [],
   additionalProperties: false,
 });
+
+/**
+ * O cadastro de prato novo com a ficha tecnica: o MESMO formato serve para
+ * preparar a acao (`prepare_create_dish`) e para a previa que nao grava nada
+ * (`plan_dish`), e o servidor valida os dois pelo mesmo motor.
+ */
+const CREATE_DISH_PARAMETERS: AiJsonSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string', description: 'Nome do prato.' },
+    priceReais: {
+      type: ['number', 'null'],
+      description:
+        'Preço de venda em reais (ex.: 49.9); null se a pessoa ainda não disse.',
+    },
+    category: {
+      type: ['string', 'null'],
+      description: 'Nome da categoria do cardápio.',
+    },
+    createCategoryIfMissing: {
+      type: 'boolean',
+      description: 'true só se a pessoa pediu uma categoria nova.',
+    },
+    station: {
+      type: ['string', 'null'],
+      description:
+        'Praça de produção (ex.: Cozinha); null deixa o servidor escolher se houver só uma.',
+    },
+    description: { type: ['string', 'null'] },
+    preparationTimeMinutes: { type: ['number', 'null'] },
+    ingredients: {
+      type: 'array',
+      description:
+        'Ficha técnica por UMA porção vendida. Insumo que já está no estoque vai pelo nome, com newIngredient null; insumo que não existe vai com newIngredient preenchido com o que a pessoa disse.',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          quantity: {
+            type: 'number',
+            description: 'Quanto vai em uma porção, na unidade abaixo.',
+          },
+          unit: { type: 'string', enum: [...RECIPE_UNITS] },
+          newIngredient: {
+            type: ['object', 'null'],
+            description:
+              'Só para insumo que NÃO existe no estoque: o cadastro dele. Não invente custo nem estoque; pergunte.',
+            properties: {
+              unit: {
+                type: 'string',
+                enum: [...RECIPE_UNITS],
+                description:
+                  'Unidade em que o estoque controla o insumo (como ele é comprado).',
+              },
+              costPerUnitReais: {
+                type: ['number', 'null'],
+                description: 'Custo por unidade de controle, em reais.',
+              },
+              packageQuantity: {
+                type: ['number', 'null'],
+                description:
+                  'Se a pessoa deu o preço do pacote: o tamanho do pacote.',
+              },
+              packageUnit: {
+                type: ['string', 'null'],
+                enum: [...RECIPE_UNITS],
+              },
+              packagePriceReais: { type: ['number', 'null'] },
+              currentStock: {
+                type: ['number', 'null'],
+                description:
+                  'Quanto há agora, na unidade de controle; null se a pessoa não disse.',
+              },
+              minimumStock: {
+                type: ['number', 'null'],
+                description:
+                  'Estoque mínimo para alerta, na unidade de controle.',
+              },
+            },
+            required: [
+              'unit',
+              'costPerUnitReais',
+              'packageQuantity',
+              'packageUnit',
+              'packagePriceReais',
+              'currentStock',
+              'minimumStock',
+            ],
+            additionalProperties: false,
+          },
+        },
+        required: ['name', 'quantity', 'unit', 'newIngredient'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: [
+    'name',
+    'priceReais',
+    'category',
+    'createCategoryIfMissing',
+    'station',
+    'description',
+    'preparationTimeMinutes',
+    'ingredients',
+  ],
+  additionalProperties: false,
+};
 
 export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
@@ -113,8 +225,19 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_menu',
       description:
-        'Cardápio ativo, preços, custos, margens e engenharia de menu.',
-      parameters: emptyParameters(),
+        'Cardápio ativo: preço, custo, margem e engenharia de menu, com o total real de pratos. Com "produto", traz os pratos com esse nome e a ficha técnica de cada um (insumo, quantidade por porção e custo; só para quem vê o estoque).',
+      parameters: {
+        type: 'object',
+        properties: {
+          produto: {
+            type: 'string',
+            description:
+              'Parte do nome do prato (ex.: "lasanha"), sem acento ou caixa; vazio ("") traz o cardápio inteiro.',
+          },
+        },
+        required: ['produto'],
+        additionalProperties: false,
+      },
       strict: true,
     },
     permissions: ['product.view'],
@@ -125,16 +248,28 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
     definition: {
       name: 'get_sales',
-      description: 'Vendas por produto em uma janela de até noventa dias.',
+      description:
+        'Vendas por produto (quantidade e valor, o que mais vende e o que não vendeu nada): nos últimos N dias (até 90) ou num intervalo por data (até 366 dias).',
       parameters: {
         type: 'object',
         properties: {
           days: {
             type: ['number', 'null'],
-            description: 'Janela em dias; null usa trinta dias.',
+            description:
+              'Janela em dias até hoje; null usa trinta dias. Ignorado quando "de" vem preenchido.',
+          },
+          de: {
+            type: 'string',
+            description:
+              'Início do intervalo, AAAA-MM-DD no fuso da filial; vazio ("") usa "days".',
+          },
+          ate: {
+            type: 'string',
+            description:
+              'Fim do intervalo, AAAA-MM-DD, inclusive; vazio ("") é hoje.',
           },
         },
-        required: ['days'],
+        required: ['days', 'de', 'ate'],
         additionalProperties: false,
       },
       strict: true,
@@ -147,7 +282,8 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
     definition: {
       name: 'get_inventory',
-      description: 'Saldo, mínimo e risco de ruptura dos insumos ativos.',
+      description:
+        'Estoque: saldo, mínimo, custo médio e valor parado de cada insumo, o valor total em estoque, o risco de ruptura e o resumo das compras (pedidos em aberto, próxima entrega, recebidas nos últimos 30 dias).',
       parameters: emptyParameters(),
       strict: true,
     },
@@ -207,9 +343,38 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: {
+      name: 'get_reservations',
+      description:
+        'Reservas em números, sem nome nem telefone: quantas e quantas pessoas por dia e por horário, por status, o tamanho dos grupos, o não comparecimento e as próximas (com a mesa). Sem datas: hoje e os próximos 6 dias.',
+      parameters: {
+        type: 'object',
+        properties: {
+          de: {
+            type: 'string',
+            description:
+              'Primeiro dia, AAAA-MM-DD no fuso da filial (pode ser no futuro); vazio ("") usa hoje.',
+          },
+          ate: {
+            type: 'string',
+            description:
+              'Último dia, inclusive (até 62 dias de agenda); vazio ("") cobre uma semana a partir de "de".',
+          },
+        },
+        required: ['de', 'ate'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['reservation.manage'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
       name: 'get_finance',
       description:
-        'Dinheiro: faturamento, ticket médio, contas, formas de pagamento, descontos, estornos, cancelamentos, CMV e margem, com comparação já calculada; hoje e este mês trazem também o caixa aberto e o valor em aberto.',
+        'Dinheiro: faturamento, ticket médio, contas, formas de pagamento, descontos, estornos, cancelamentos, CMV e margem, com comparação já calculada; hoje, este mês e intervalos que chegam a hoje trazem também o caixa aberto e o valor em aberto.',
       parameters: {
         type: 'object',
         properties: {
@@ -217,10 +382,20 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
             type: 'string',
             enum: [...FINANCE_PERIODS],
             description:
-              'today (hoje até agora, contra o mesmo dia da semana passada até o mesmo horário), yesterday, last_7_days, last_30_days, this_month ou last_month.',
+              'today (hoje até agora, contra o mesmo dia da semana passada até o mesmo horário), yesterday, last_7_days, last_30_days, this_month ou last_month. Ignorado quando "de" vem preenchido.',
+          },
+          de: {
+            type: 'string',
+            description:
+              'Início de um intervalo por data, AAAA-MM-DD no fuso da filial (até 366 dias); compara com o mesmo número de dias logo antes. Vazio ("") usa "period".',
+          },
+          ate: {
+            type: 'string',
+            description:
+              'Fim do intervalo, AAAA-MM-DD, inclusive; vazio ("") é hoje.',
           },
         },
-        required: ['period'],
+        required: ['period', 'de', 'ate'],
         additionalProperties: false,
       },
       strict: true,
@@ -256,9 +431,41 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: {
+      name: 'get_chart_data',
+      description:
+        'Série pronta para GRÁFICO, tirada do sistema: faturamento, pedidos, ticket médio ou contas fechadas, agrupados por mês, semana, dia, dia da semana, hora, canal, forma de pagamento (só faturamento) ou produto (faturamento ou itens vendidos). Períodos sem venda valem zero. Sem datas, "mes" vai da primeira venda (ou da criação da unidade) até hoje, "semana" cobre 12 semanas e o resto os últimos 30 dias. Para MOSTRAR o gráfico na conversa, ponha a ref do resultado em charts.',
+      parameters: {
+        type: 'object',
+        properties: {
+          metrica: { type: 'string', enum: [...CHART_METRICS] },
+          agrupar: { type: 'string', enum: [...CHART_GROUPINGS] },
+          de: {
+            type: 'string',
+            description:
+              'Início AAAA-MM-DD no fuso da filial; vazio ("") usa o padrão do agrupamento.',
+          },
+          ate: {
+            type: 'string',
+            description: 'Fim AAAA-MM-DD, inclusive; vazio ("") é hoje.',
+          },
+        },
+        required: ['metrica', 'agrupar', 'de', 'ate'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    // Por produto o servidor confere tambem product.view (e a pegada da
+    // conversa passa a exigi-la).
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
       name: 'get_system_guide',
       description:
-        'Mapa do sistema: cada tela, o caminho, para que serve, as áreas e ações, a permissão de cada uma e se esta pessoa tem acesso. Para "onde fica", "como faço" e "como funciona".',
+        'Mapa do sistema: cada tela, o caminho, para que serve, as áreas (abas e painéis) e os botões de cada uma, com a área onde o botão fica, a permissão de cada um e se esta pessoa tem acesso. Para "onde fica", "como faço" e "como funciona", e para dar o passo a passo do que a pessoa vai fazer na tela.',
       parameters: {
         type: 'object',
         properties: {
@@ -266,8 +473,13 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
             type: 'string',
             description: 'O assunto da dúvida, ex.: "fechar o caixa".',
           },
+          tela: {
+            type: 'string',
+            description:
+              'Nome da tela, se você já sabe qual é (ex.: "Cardápio", "Estoque", "Caixa"): ela sai sempre com os botões. Vazio ("") deixa o guia escolher pelo assunto.',
+          },
         },
-        required: ['query'],
+        required: ['query', 'tela'],
         additionalProperties: false,
       },
       strict: true,
@@ -281,7 +493,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_account',
       description:
-        'A conta: nome público do restaurante, unidades, o cargo da pessoa e o que ela pode confirmar, plano e uso da Sinapse, equipe por cargo, integrações (iFood, nota fiscal, Mercado Pago), implantação e o tamanho do cadastro. Seções que a pessoa não pode ver voltam em "ocultas".',
+        'A conta: nome público do restaurante, unidades, o cargo da pessoa, o que ela pode alterar pelas telas e se as ações da Sinapse estão ligadas, plano e uso da Sinapse, equipe por cargo, integrações (iFood, nota fiscal, Mercado Pago), implantação e o tamanho do cadastro. Seções que a pessoa não pode ver voltam em "ocultas".',
       parameters: emptyParameters(),
       strict: true,
     },
@@ -334,114 +546,27 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
       name: 'prepare_create_dish',
       description:
         'Prepara um prato novo no cardápio com a ficha técnica; insumos que não existem entram no estoque junto. NÃO cria nada: o servidor valida, calcula custo, CMV e porções, e devolve o que falta perguntar ou um cartão que a pessoa confirma.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: { type: 'string', description: 'Nome do prato.' },
-          priceReais: {
-            type: ['number', 'null'],
-            description:
-              'Preço de venda em reais (ex.: 49.9); null se a pessoa ainda não disse.',
-          },
-          category: {
-            type: ['string', 'null'],
-            description: 'Nome da categoria do cardápio.',
-          },
-          createCategoryIfMissing: {
-            type: 'boolean',
-            description: 'true só se a pessoa pediu uma categoria nova.',
-          },
-          station: {
-            type: ['string', 'null'],
-            description:
-              'Praça de produção (ex.: Cozinha); null deixa o servidor escolher se houver só uma.',
-          },
-          description: { type: ['string', 'null'] },
-          preparationTimeMinutes: { type: ['number', 'null'] },
-          ingredients: {
-            type: 'array',
-            description:
-              'Ficha técnica por UMA porção vendida. Insumo que já está no estoque vai pelo nome, com newIngredient null; insumo que não existe vai com newIngredient preenchido com o que a pessoa disse.',
-            items: {
-              type: 'object',
-              properties: {
-                name: { type: 'string' },
-                quantity: {
-                  type: 'number',
-                  description: 'Quanto vai em uma porção, na unidade abaixo.',
-                },
-                unit: { type: 'string', enum: [...RECIPE_UNITS] },
-                newIngredient: {
-                  type: ['object', 'null'],
-                  description:
-                    'Só para insumo que NÃO existe no estoque: o cadastro dele. Não invente custo nem estoque; pergunte.',
-                  properties: {
-                    unit: {
-                      type: 'string',
-                      enum: [...RECIPE_UNITS],
-                      description:
-                        'Unidade em que o estoque controla o insumo (como ele é comprado).',
-                    },
-                    costPerUnitReais: {
-                      type: ['number', 'null'],
-                      description: 'Custo por unidade de controle, em reais.',
-                    },
-                    packageQuantity: {
-                      type: ['number', 'null'],
-                      description:
-                        'Se a pessoa deu o preço do pacote: o tamanho do pacote.',
-                    },
-                    packageUnit: {
-                      type: ['string', 'null'],
-                      enum: [...RECIPE_UNITS],
-                    },
-                    packagePriceReais: { type: ['number', 'null'] },
-                    currentStock: {
-                      type: ['number', 'null'],
-                      description:
-                        'Quanto há agora, na unidade de controle; null se a pessoa não disse.',
-                    },
-                    minimumStock: {
-                      type: ['number', 'null'],
-                      description:
-                        'Estoque mínimo para alerta, na unidade de controle.',
-                    },
-                  },
-                  required: [
-                    'unit',
-                    'costPerUnitReais',
-                    'packageQuantity',
-                    'packageUnit',
-                    'packagePriceReais',
-                    'currentStock',
-                    'minimumStock',
-                  ],
-                  additionalProperties: false,
-                },
-              },
-              required: ['name', 'quantity', 'unit', 'newIngredient'],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: [
-          'name',
-          'priceReais',
-          'category',
-          'createCategoryIfMissing',
-          'station',
-          'description',
-          'preparationTimeMinutes',
-          'ingredients',
-        ],
-        additionalProperties: false,
-      },
+      parameters: CREATE_DISH_PARAMETERS,
       strict: true,
     },
     permissions: ['product.manage'],
     owner: 'core-ai',
     timeoutMs: 8_000,
     risk: 'prepares_write',
+  },
+  {
+    definition: {
+      name: 'plan_dish',
+      description:
+        'PRÉVIA de prato novo, sem criar nada: com o que a pessoa disse (nome, preço, categoria, praça, insumos e quantidade por porção), o servidor confere o estoque e calcula a ficha técnica, o custo, o CMV e as porções que o estoque permite, e mostra a prévia num cartão (sem botão de confirmar). Devolve o que falta perguntar ou a prévia pronta. Use quando não houver prepare_create_dish (modo só leitura ou sem permissão de confirmar).',
+      parameters: CREATE_DISH_PARAMETERS,
+      strict: true,
+    },
+    // So le cardapio e estoque (nomes, custo, saldo): a previa nao grava.
+    permissions: ['product.view', 'inventory.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
   },
   {
     definition: {
@@ -544,6 +669,28 @@ export function aiChatToolsForPermissions(
   return AI_CHAT_TOOL_CATALOG.filter((policy) =>
     canUseAiChatTool(policy.definition.name, permissions),
   ).map((policy) => policy.definition);
+}
+
+/**
+ * A lista que uma pergunta do chat recebe: o que as permissoes liberam, sem
+ * as ferramentas que preparam acao quando o modo nao confirma, sem a busca na
+ * web desligada e sem a previa de prato quando o rascunho de verdade esta na
+ * lista (a previa e para quem nao pode, ou nao tem como, confirmar).
+ */
+export function aiChatToolsForQuestion(input: {
+  permissions: readonly string[];
+  actionsEnabled: boolean;
+  webSearchOn: boolean;
+}): AiToolDefinition[] {
+  const preparesDishes =
+    input.actionsEnabled &&
+    canUseAiChatTool('prepare_create_dish', input.permissions);
+  return aiChatToolsForPermissions(input.permissions).filter(
+    (tool) =>
+      (input.actionsEnabled || !isPreparingTool(tool.name)) &&
+      (input.webSearchOn || tool.name !== 'search_web') &&
+      !(preparesDishes && tool.name === 'plan_dish'),
+  );
 }
 
 export function aiChatRequiredPermissions(toolName: string): readonly string[] {

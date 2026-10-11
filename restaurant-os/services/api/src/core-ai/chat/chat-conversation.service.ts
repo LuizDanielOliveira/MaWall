@@ -14,10 +14,12 @@ import type { ChatMessage, ChatReply } from './assistant-chat.service';
 import type { AiChatAction } from '@prisma/client';
 import type { StructuredChatClaim } from './chat-claims';
 import {
+  PREVIEW_CARD_PREFIX,
   toCard,
   type ChatActionCard,
 } from '../chat-actions/chat-action.service';
 import { AI_CHAT_EXTENDED_DEADLINE_MS } from './chat-execution.policy';
+import { parseStoredCharts, type ChatChart } from './chat-charts';
 import {
   chatRequestPhase,
   parseChatProgress,
@@ -34,6 +36,8 @@ export type ChatHistoryMessage = ChatMessage &
     sources?: ChatReply['sources'];
     claims?: ChatReply['claims'];
     followUps?: readonly string[];
+    /** Os graficos que a resposta mostrou (gravados com ela). */
+    charts?: readonly ChatChart[];
     feedbackDecisionId?: string | null;
   }>;
 
@@ -298,8 +302,12 @@ export class ChatConversationService {
     return rows
       .filter((row) => row.role === 'USER' || row.role === 'ASSISTANT')
       .map((row): ChatHistoryMessage => {
-        const cards = metadataActionIds(row.metadata)
-          .map((id) => cardById.get(id))
+        // Na ordem em que a resposta mostrou: acao preparada volta com o
+        // estado de agora; previa (`plan_dish`) volta como foi gravada.
+        const cards = metadataActionEntries(row.metadata)
+          .map((entry) =>
+            typeof entry === 'string' ? cardById.get(entry) : entry,
+          )
           .filter((card): card is ChatActionCard => Boolean(card));
         // A resposta reaberta mostra as mesmas fontes, citacoes e
         // continuacoes de quando chegou: tudo ja estava gravado na linha.
@@ -315,6 +323,9 @@ export class ChatConversationService {
                 sources: reply.sources,
                 claims: reply.claims,
                 followUps: reply.followUps ?? [],
+                ...(reply.charts && reply.charts.length > 0
+                  ? { charts: reply.charts }
+                  : {}),
                 feedbackDecisionId: reply.feedbackDecisionId,
               }
             : {}),
@@ -577,6 +588,7 @@ export class ChatConversationService {
               feedbackDecisionId: reply.feedbackDecisionId,
               actions: reply.actions ?? [],
               followUps: reply.followUps ?? [],
+              charts: reply.charts ?? [],
             } as unknown as Prisma.InputJsonValue,
           },
         });
@@ -1042,6 +1054,10 @@ function replyFromRow(row: MessageRow): ChatReply {
     !Array.isArray(row.metadata)
       ? (row.metadata as Record<string, unknown>)
       : {};
+  const charts = parseStoredCharts(metadata.charts);
+  // A previa nao muda depois de gravada: a resposta repetida a traz como era.
+  // Acao preparada continua fora daqui (o estado dela e lido do banco).
+  const previews = metadataPreviewCards(row.metadata);
   return {
     answer: row.content,
     source: row.source === 'llm' ? 'llm' : 'deterministic',
@@ -1059,21 +1075,65 @@ function replyFromRow(row: MessageRow): ChatReply {
         ? metadata.feedbackDecisionId
         : null,
     followUps: arrayOfStrings(metadata.followUps).slice(0, 3),
+    // Resposta gravada antes dos graficos nao tem o campo: fica sem grafico.
+    ...(charts.length > 0 ? { charts } : {}),
+    ...(previews.length > 0 ? { actions: previews } : {}),
   };
 }
 
-function metadataActionIds(metadata: unknown): string[] {
+/**
+ * As acoes gravadas na resposta, na ordem: o id de uma acao preparada (o
+ * cartao vem do banco, com o estado de agora) ou o cartao inteiro de uma
+ * previa, que nao tem linha no banco e nunca muda.
+ */
+function metadataActionEntries(
+  metadata: unknown,
+): Array<string | ChatActionCard> {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
     return [];
   }
   const actions = (metadata as Record<string, unknown>).actions;
   if (!Array.isArray(actions)) return [];
-  return actions.flatMap((action) =>
-    action &&
-    typeof action === 'object' &&
-    typeof (action as Record<string, unknown>).id === 'string'
+  return actions.flatMap((action): Array<string | ChatActionCard> => {
+    if (isPreviewCard(action)) return [action];
+    return action &&
+      typeof action === 'object' &&
+      typeof (action as Record<string, unknown>).id === 'string' &&
+      !((action as Record<string, unknown>).id as string).startsWith(
+        PREVIEW_CARD_PREFIX,
+      )
       ? [(action as Record<string, unknown>).id as string]
-      : [],
+      : [];
+  });
+}
+
+/** Previa gravada com a resposta: so a forma conhecida, sempre `PREVIEW`. */
+function isPreviewCard(value: unknown): value is ChatActionCard {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const card = value as Record<string, unknown>;
+  return (
+    typeof card.id === 'string' &&
+    card.id.startsWith(PREVIEW_CARD_PREFIX) &&
+    card.status === 'PREVIEW' &&
+    typeof card.actionKey === 'string' &&
+    typeof card.titulo === 'string' &&
+    arrayOfStrings(card.linhas).length ===
+      (Array.isArray(card.linhas) ? card.linhas.length : -1) &&
+    arrayOfStrings(card.avisos).length ===
+      (Array.isArray(card.avisos) ? card.avisos.length : -1) &&
+    (card.link === null || typeof card.link === 'string')
+  );
+}
+
+function metadataActionIds(metadata: unknown): string[] {
+  return metadataActionEntries(metadata).filter(
+    (entry): entry is string => typeof entry === 'string',
+  );
+}
+
+function metadataPreviewCards(metadata: unknown): ChatActionCard[] {
+  return metadataActionEntries(metadata).filter(
+    (entry): entry is ChatActionCard => typeof entry !== 'string',
   );
 }
 

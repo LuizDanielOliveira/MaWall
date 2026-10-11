@@ -1,10 +1,22 @@
 import { createHash } from 'node:crypto';
 
+/**
+ * Onde o texto nasceu. `catalog` e dado ESTRUTURADO de cardapio, estoque e
+ * ficha tecnica (o que a Sinapse le das telas de Cardapio e Estoque): ali
+ * "Nome: Lasanha Bolonhesa" e um prato, nunca uma pessoa, e a regra do rotulo
+ * "Nome" apagava o prato ("Nome [pessoa removida]") e a Sinapse respondia sem
+ * saber de qual prato falava. Todas as outras regras (e-mail, telefone,
+ * documento, endereco, coordenadas e os rotulos Cliente, Contato e
+ * Entregador) continuam valendo tambem para o catalogo.
+ */
+export type AiPrivacyScope = 'default' | 'catalog';
+
+const PERSON_LABEL_PATTERN =
+  /\b(Cliente|cliente|Contato|contato|Entregador|entregador)\s*[:=-]?\s+\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,3}/gu;
+const NAME_LABEL_PATTERN =
+  /\b(Nome|nome)\s*[:=-]?\s+\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,3}/gu;
+
 const PII_PATTERNS: Array<[RegExp, string]> = [
-  [
-    /\b(Cliente|cliente|Nome|nome|Contato|contato|Entregador|entregador)\s*[:=-]?\s+\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,3}/gu,
-    '$1 [pessoa removida]',
-  ],
   [/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email removido]'],
   [
     /(?:\+?55[\s.-]?)?(?:\(?\d{2}\)?[\s.-]?)?(?:9[\s.-]?)?\d{4}[\s.-]?\d{4}\b/g,
@@ -41,8 +53,14 @@ export function aiPseudonym(kind: string, stableId: string): string {
  * provedor ou da observabilidade. Dados estruturados devem ser minimizados na
  * origem; este filtro cobre PII acidental em perguntas, notas e summaries.
  */
-export function redactAiText(value: string): string {
-  let redacted = value;
+export function redactAiText(
+  value: string,
+  scope: AiPrivacyScope = 'default',
+): string {
+  let redacted = value.replace(PERSON_LABEL_PATTERN, '$1 [pessoa removida]');
+  if (scope !== 'catalog') {
+    redacted = redacted.replace(NAME_LABEL_PATTERN, '$1 [pessoa removida]');
+  }
   for (const [pattern, replacement] of PII_PATTERNS) {
     redacted = redacted.replace(pattern, replacement);
   }
@@ -53,8 +71,11 @@ export function redactAiText(value: string): string {
  * Sanitiza recursivamente resultados de ferramentas antes de serializa-los para
  * um provedor externo. Datas e valores operacionais permanecem utilizaveis.
  */
-export function sanitizeAiPayload(value: unknown): unknown {
-  if (typeof value === 'string') return redactAiText(value);
+export function sanitizeAiPayload(
+  value: unknown,
+  scope: AiPrivacyScope = 'default',
+): unknown {
+  if (typeof value === 'string') return redactAiText(value, scope);
   if (
     value === null ||
     typeof value === 'number' ||
@@ -63,14 +84,16 @@ export function sanitizeAiPayload(value: unknown): unknown {
     return value;
   }
   if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map((item) => sanitizeAiPayload(item));
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeAiPayload(item, scope));
+  }
   if (typeof value !== 'object') return null;
 
   const output: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
     output[key] = SENSITIVE_KEYS.test(key)
       ? '[dado pessoal removido]'
-      : sanitizeAiPayload(item);
+      : sanitizeAiPayload(item, scope);
   }
   return output;
 }

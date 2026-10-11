@@ -1,10 +1,15 @@
-export const AI_CHAT_DEADLINE_MS = 24_000;
+/**
+ * Prazo de uma pergunta comum. Cabem ate tres rodadas de ferramentas e a
+ * resposta (o laco para de oferecer ferramentas quando falta pouco: ver
+ * `MIN_MS_FOR_TOOL_ROUND` no servico). O cliente espera 5 s a mais.
+ */
+export const AI_CHAT_DEADLINE_MS = 40_000;
 /**
  * Prazo quando a pessoa liga a pesquisa na web ou o pensamento mais fundo:
  * a busca le paginas do lado do provedor e o raciocinio vai mais longe. O
- * cliente espera um pouco mais que isto.
+ * cliente espera 5 s a mais que isto.
  */
-export const AI_CHAT_EXTENDED_DEADLINE_MS = 55_000;
+export const AI_CHAT_EXTENDED_DEADLINE_MS = 75_000;
 export const AI_CHAT_TOOL_TIMEOUT_MS = 5_000;
 export const AI_CHAT_USER_RATE_LIMIT = 8;
 export const AI_CHAT_USER_RATE_WINDOW_MS = 60_000;
