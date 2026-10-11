@@ -161,6 +161,24 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     expect(options()).toEqual({ signal });
   });
 
+  it('sends the per-question context as a second system block, after the cached one', async () => {
+    const { adapter, sent } = harness();
+    await adapter.createResponse({
+      ...invocation,
+      contextInstructions: 'CONTEXTO DESTA PERGUNTA\nHoje: domingo.',
+    });
+    // O prompt fixo segue com o breakpoint dele (prefixo igual para todos);
+    // o contexto muda a cada pergunta e vem depois, sem breakpoint proprio.
+    expect(sent().system).toEqual([
+      {
+        type: 'text',
+        text: 'Use tools only.',
+        cache_control: { type: 'ephemeral' },
+      },
+      { type: 'text', text: 'CONTEXTO DESTA PERGUNTA\nHoje: domingo.' },
+    ]);
+  });
+
   it('opts into the server refusal fallback on Opus and reserves two attempts', async () => {
     const { adapter, sent } = harness();
     await adapter.createResponse(invocation);

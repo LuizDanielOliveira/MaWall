@@ -85,12 +85,21 @@ import {
   readMovement,
   type FinancePeriod,
 } from './business-read-model';
-import { CHAT_CONCLUDE_INSTRUCTION, CHAT_SYSTEM_PROMPT } from './chat-prompt';
+import {
+  CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_PROMPT_VERSION,
+  CHAT_SYSTEM_PROMPT,
+} from './chat-prompt';
 import {
   boundChatToolContext,
   reportsIncompleteData,
   wasTruncated,
 } from './chat-tool-context';
+import {
+  AMBIENT_LIVE_REF,
+  buildAmbientContext,
+  type AmbientContext,
+} from './chat-context';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O provider selecionado responde com
@@ -180,7 +189,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -594,6 +603,47 @@ export class AssistantChatService {
       requestId,
       permissions,
     } = input;
+    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem. A
+    // pesquisa na web so entra quando a instalacao permite E a pessoa pediu.
+    const actionsEnabled = this.chatActions?.enabled() ?? false;
+    const webSearchOn = Boolean(input.webSearch) && this.webSearchAvailable();
+    // O fuso da filial e o contexto da pergunta (data, conta, modo, retrato
+    // ao vivo) comecam a ser lidos ja, em paralelo com a conversa e o
+    // historico: o modelo so espera o que ainda faltar.
+    const regionalizationRead = readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    // A falha continua aparecendo no `await` mais abaixo, como antes; isto so
+    // evita uma rejeicao sem dono enquanto a conversa e resolvida.
+    regionalizationRead.catch(() => undefined);
+    const ambientRead: Promise<AmbientContext | null> = this.provider.enabled
+      ? regionalizationRead
+          .then((regionalization) =>
+            buildAmbientContext(
+              {
+                prisma: this.prisma,
+                pendingActions: (tenant, branch, now) =>
+                  this.actions.peekPending(tenant, branch, now),
+              },
+              {
+                tenantId,
+                branchId,
+                subjectId,
+                permissions,
+                now: new Date(),
+                regionalization,
+                actionsEnabled,
+                webSearch: {
+                  available: this.webSearchAvailable(),
+                  on: webSearchOn,
+                },
+                deepThinking: Boolean(input.deepThinking),
+              },
+            ),
+          )
+          .catch(() => null)
+      : Promise.resolve(null);
     const conversation = await this.conversations.resolveOwnedConversation({
       tenantId,
       branchId,
@@ -637,20 +687,13 @@ export class AssistantChatService {
       });
     }
 
-    const regionalization = await readBranchRegionalization(this.prisma, {
-      tenantId,
-      branchId,
-    });
+    const regionalization = await regionalizationRead;
     signal.throwIfAborted();
     const sourceRefs = new Map<string, string>();
     const guardEvidence = new Map<string, Evidence>();
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
     const requiredPermissions = new Set<string>(['report.view']);
-    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem. A
-    // pesquisa na web so entra quando a instalacao permite E a pessoa pediu.
-    const actionsEnabled = this.chatActions?.enabled() ?? false;
-    const webSearchOn = Boolean(input.webSearch) && this.webSearchAvailable();
     const availableTools = aiChatToolsForPermissions(permissions).filter(
       (tool) =>
         (actionsEnabled || !isPreparingTool(tool.name)) &&
@@ -1132,6 +1175,20 @@ export class AssistantChatService {
     let followUps: readonly string[] = [];
 
     if (this.provider.enabled) {
+      // O contexto ja estava sendo lido; aqui so se espera o resto dele. O
+      // retrato ao vivo vira evidencia citavel como saida de ferramenta.
+      const ambient = await ambientRead;
+      signal.throwIfAborted();
+      if (ambient?.live) {
+        collectToolEvidence(
+          sanitizeAiPayload(ambient.live),
+          'live',
+          guardEvidence,
+          regionalization,
+          claimEvidence,
+        );
+        sourceRefs.set(AMBIENT_LIVE_REF, 'Agora no restaurante');
+      }
       try {
         const result = await this.runLlm({
           tenantId,
@@ -1144,6 +1201,7 @@ export class AssistantChatService {
           signal,
           progress,
           deepThinking: Boolean(input.deepThinking),
+          contextInstructions: ambient?.text ?? null,
           onTruncated: (toolName) => incompleteSources.add(toolName),
         });
         signal.throwIfAborted();
@@ -1330,6 +1388,8 @@ export class AssistantChatService {
     signal: AbortSignal;
     progress?: ChatProgressTracker;
     deepThinking?: boolean;
+    /** O contexto desta pergunta (ver `chat-context.ts`), fora do cache. */
+    contextInstructions?: string | null;
     /** A saida desta ferramenta chegou cortada ao modelo (ver `truncado`). */
     onTruncated?: (toolName: string) => void;
   }): Promise<{ answer: string }> {
@@ -1344,6 +1404,7 @@ export class AssistantChatService {
       signal,
       progress,
       deepThinking = false,
+      contextInstructions,
       onTruncated,
     } = params;
     const input: AiProviderInputItem[] = [
@@ -1369,9 +1430,11 @@ export class AssistantChatService {
         { tenantId, branchId, subjectId },
         {
           workload: 'chat',
-          promptVersion: 'chat-v4-claims',
+          promptVersion: CHAT_PROMPT_VERSION,
           modelClass: 'default',
           instructions: CHAT_SYSTEM_PROMPT,
+          // Igual em todas as rodadas da pergunta: o prefixo segue estavel.
+          ...(contextInstructions ? { contextInstructions } : {}),
           input,
           // A lista inteira segue nas DUAS rodadas; a ultima so proibe o uso.
           // O Claude recusa historico com chamada de ferramenta sem as

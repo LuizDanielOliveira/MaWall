@@ -429,6 +429,37 @@ describe('AiProviderGateway contract and fault handling', () => {
     expect(generic).not.toContain('marina@example.com');
   });
 
+  it('redige o contexto da pergunta e preserva os numeros da linha de JSON', async () => {
+    const h = harness('anthropic', () => Promise.resolve(success('anthropic')));
+    await h.gateway.run(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      {
+        ...request,
+        contextInstructions: [
+          'CONTEXTO DESTA PERGUNTA',
+          'Restaurante: "Cantina", contato marina@example.com.',
+          JSON.stringify({
+            ref: 'live:agora',
+            caixa: { faturamentoHojeCents: 12_345_678 },
+            obs: 'ligue 11 99876-5432',
+          }),
+        ].join('\n'),
+      },
+    );
+
+    const sent =
+      h.provider.createResponse.mock.calls[0][0].contextInstructions ?? '';
+    expect(sent).not.toContain('marina@example.com');
+    expect(sent).not.toContain('99876-5432');
+    // Valor em centavos com oito digitos nao e telefone: o dado chega inteiro.
+    expect(sent).toContain('"faturamentoHojeCents":12345678');
+    expect(sent.split('\n')).toHaveLength(3);
+    // As instrucoes fixas continuam separadas (e em cache no adaptador).
+    expect(h.provider.createResponse.mock.calls[0][0].instructions).toBe(
+      'Use only supplied facts.',
+    );
+  });
+
   it('does not mask a provider success when reconciliation logging fails', async () => {
     const h = harness('openai', () => Promise.resolve(success('openai')), {
       safetySecret: 's'.repeat(32),

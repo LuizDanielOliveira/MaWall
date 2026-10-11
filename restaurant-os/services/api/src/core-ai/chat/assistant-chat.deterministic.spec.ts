@@ -2,6 +2,7 @@ import {
   AssistantChatService,
   WEB_RESEARCH_BUDGET_MS,
 } from './assistant-chat.service';
+import { CHAT_SYSTEM_PROMPT } from './chat-prompt';
 import type {
   AiProviderContext,
   AiProviderRequest,
@@ -419,6 +420,168 @@ describe('AssistantChatService com o Claude (cadeia completa)', () => {
       'load:branch-1',
       'table:t10',
     ]);
+  });
+});
+
+describe('AssistantChatService: contexto da pergunta', () => {
+  const salonPrisma = {
+    restaurantTable: { count: jest.fn().mockResolvedValue(20) },
+    tableSession: {
+      aggregate: jest.fn().mockResolvedValue({
+        _count: { _all: 12 },
+        _sum: { partySize: 31 },
+      }),
+    },
+    bill: {
+      count: jest.fn().mockResolvedValue(7),
+      aggregate: jest.fn().mockResolvedValue({
+        _sum: { totalCents: 0 },
+        _count: { _all: 0 },
+      }),
+    },
+  };
+  const answer = (claims: object[]): AiProviderResponse => {
+    const text = JSON.stringify({
+      claims: claims.map((item) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        ...item,
+      })),
+      uncertaintyReasons: [],
+    });
+    return {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-1',
+      requestId: 'req-1',
+      text,
+      items: [{ type: 'message', role: 'assistant', content: text }],
+      toolCalls: [],
+      usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+    };
+  };
+
+  it('vai ao modelo em todas as rodadas, igual, separado das instrucoes fixas', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [toolResponse('get_current_situation'), textResponse()],
+    });
+
+    await h.service.ask(askInput('E agora?'));
+
+    const [first, second] = h.providerRun.mock.calls.map((call) => call[1]);
+    expect(first.contextInstructions).toContain('CONTEXTO DESTA PERGUNTA');
+    expect(first.contextInstructions).toMatch(/Hoje: \S+, \d{2}\/\d{2}\/\d{4}/);
+    // Producao roda AI_MODE=read-only: o modelo sabe disso antes de responder.
+    expect(first.contextInstructions).toContain('SÓ LEITURA');
+    expect(second.contextInstructions).toBe(first.contextInstructions);
+    // As instrucoes fixas seguem identicas para todo mundo (o cache delas).
+    expect(first.instructions).toBe(CHAT_SYSTEM_PROMPT);
+    expect(second.instructions).toBe(CHAT_SYSTEM_PROMPT);
+  });
+
+  it('o numero do retrato ao vivo e citavel e vira a fonte "Agora no restaurante"', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: salonPrisma,
+      responses: [
+        answer([
+          {
+            text: 'Agora são 12 mesas ativas, com 31 pessoas sentadas.',
+            refs: ['live:agora'],
+            figures: [
+              {
+                ref: 'live:agora',
+                path: '/salao/mesasAtivas',
+                value: 12,
+                display: '12',
+                kind: 'count',
+                unit: null,
+              },
+              {
+                ref: 'live:agora',
+                path: '/salao/pessoasSentadas',
+                value: 31,
+                display: '31',
+                kind: 'count',
+                unit: null,
+              },
+            ],
+            entities: [],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('Como está o salão?'))) as {
+      answer: string;
+      claims: unknown[];
+      sources: Array<{ ref: string; label: string }>;
+      requiredPermissions?: unknown;
+    };
+
+    expect(h.providerRun.mock.calls[0][1].contextInstructions).toContain(
+      '"mesasAtivas":12',
+    );
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.answer).toBe(
+      'Agora são 12 mesas ativas, com 31 pessoas sentadas.',
+    );
+    expect(reply.sources).toEqual([
+      { ref: 'live:agora', label: 'Agora no restaurante' },
+    ]);
+    // O retrato sai do que report.view ja mostra: a pegada nao cresce.
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    expect(appended.requiredPermissions).toEqual(['report.view']);
+  });
+
+  it('numero que nao esta no retrato e recusado', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      prisma: salonPrisma,
+      responses: [
+        answer([
+          {
+            text: 'Agora são 15 mesas ativas.',
+            refs: ['live:agora'],
+            figures: [
+              {
+                ref: 'live:agora',
+                path: '/salao/mesasAtivas',
+                value: 15,
+                display: '15',
+                kind: 'count',
+                unit: null,
+              },
+            ],
+            entities: [],
+          },
+        ]),
+      ],
+    });
+
+    const reply = (await h.service.ask(askInput('Como está o salão?'))) as {
+      answer: string;
+      claims: unknown[];
+    };
+
+    expect(reply.claims).toHaveLength(0);
+    expect(reply.answer).not.toContain('15 mesas');
+  });
+
+  it('sem provider de rede o contexto nem e lido', async () => {
+    const tableCount = jest.fn().mockResolvedValue(20);
+    const h = makeService({
+      providerEnabled: false,
+      prisma: { ...salonPrisma, restaurantTable: { count: tableCount } },
+    });
+
+    await h.service.ask(askInput('Como está o salão?'));
+
+    expect(tableCount).not.toHaveBeenCalled();
   });
 });
 

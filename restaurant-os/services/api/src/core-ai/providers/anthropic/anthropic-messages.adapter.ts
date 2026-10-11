@@ -4,6 +4,7 @@ import type {
   BetaContentBlockParam,
   BetaMessage,
   BetaMessageParam,
+  BetaTextBlockParam,
   BetaTool,
   BetaUsage,
   BetaWebSearchTool20260209,
@@ -157,16 +158,10 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       messages: this.toClaudeMessages(input.input),
       // System estavel com breakpoint proprio: as instrucoes do chat e o
       // catalogo de ferramentas sao iguais entre perguntas e contas, entao o
-      // prefixo tools+system e lido do cache a 5% do preco de entrada.
-      system: input.instructions
-        ? [
-            {
-              type: 'text',
-              text: input.instructions,
-              cache_control: { type: 'ephemeral' },
-            },
-          ]
-        : undefined,
+      // prefixo tools+system e lido do cache a 5% do preco de entrada. O
+      // contexto da pergunta (data, conta, modo) muda sempre: vai num bloco
+      // seguinte, DEPOIS do breakpoint, para nao invalidar o prefixo fixo.
+      system: claudeSystem(input.instructions, input.contextInstructions),
       // Sem ferramentas a API recusa `tool_choice`; com elas, a lista inteira
       // segue em todas as rodadas (mudar `tools` invalidaria o thinking).
       ...(tools.length > 0
@@ -514,6 +509,28 @@ function claudeEffort(
   // esforco minimo e `low`.
   if (!requested) return fallback;
   return requested === 'none' ? 'low' : requested;
+}
+
+/**
+ * Instrucoes fixas com breakpoint de cache; o contexto da pergunta num bloco
+ * a parte, depois do breakpoint e sem `cache_control` proprio (o breakpoint
+ * automatico do fim do pedido ainda o reaproveita entre as rodadas da mesma
+ * pergunta, porque ele nao muda dentro dela).
+ */
+function claudeSystem(
+  instructions: string | undefined,
+  context: string | undefined,
+): BetaTextBlockParam[] | undefined {
+  const blocks: BetaTextBlockParam[] = [];
+  if (instructions) {
+    blocks.push({
+      type: 'text',
+      text: instructions,
+      cache_control: { type: 'ephemeral' },
+    });
+  }
+  if (context) blocks.push({ type: 'text', text: context });
+  return blocks.length > 0 ? blocks : undefined;
 }
 
 /**

@@ -88,6 +88,13 @@ export interface AiProviderRequest {
   promptVersion: string;
   modelClass: AiModelClass;
   instructions?: string;
+  /**
+   * Contexto desta chamada (data, conta, modo da Sinapse, retrato ao vivo).
+   * Vai DEPOIS de `instructions` e fora do cache delas: as instrucoes fixas
+   * sao iguais para todo mundo e ficam em cache; este muda a cada pergunta.
+   * Uma linha que e um objeto JSON e sanitizada como dado estruturado.
+   */
+  contextInstructions?: string;
   input: readonly AiProviderInputItem[];
   tools?: readonly AiToolDefinition[];
   toolChoice?: 'auto' | 'none';
