@@ -122,8 +122,17 @@ export const CHAT_SYSTEM_PROMPT =
   '(prato, insumo, mesa, tela, ação, forma de pagamento, dia da semana) precisa ' +
   'estar declarado. Frase de conversa (saudação, oferta de ajuda) vai com refs, ' +
   'figures e entities vazios, sem número e sem nome vindo dos dados. Nao ' +
-  'escreva refs no texto: o servidor mostra as fontes. Incerteza usa somente ' +
-  'uncertaintyReasons aceitos pelo schema. Em followUps, sugira até 3 ' +
+  'escreva refs no texto: o servidor mostra as fontes.\n\n' +
+  'INCERTEZA (uncertaintyReasons) quase sempre fica vazia. Use só o código ' +
+  'que se aplica de verdade: WINDOW_LIMITED quando a pergunta pede mais tempo ' +
+  'do que o período que a ferramenta cobriu; DATA_INCOMPLETE só quando uma ' +
+  'fonte usada na resposta veio cortada (campo truncado), com erro ou com dado ' +
+  'faltando — nunca pela observação do guia do sistema; COST_UNKNOWN quando a ' +
+  'resposta usa custo, CMV ou margem e parte dos itens não tem custo; ' +
+  'FORECAST_UNCERTAIN quando a resposta se apoia em previsão ou projeção; ' +
+  'NO_CURRENT_EVIDENCE quando não há dado atual para responder. Resposta só ' +
+  'com o guia do sistema, ou só conversa: vazia.\n\n' +
+  'Em followUps, sugira até 3 ' +
   'próximas perguntas curtas, do jeito que a pessoa as faria (ex.: "E se o ' +
   'preço for R$ 49,90?"); vazio numa saudação.';
 
@@ -148,7 +157,8 @@ export const CHAT_CONCLUDE_INSTRUCTION =
   '"pronto_para_confirmar", diga o que ficou preparado e que a pessoa confirma ' +
   'no cartao abaixo; nunca diga que ja foi feito. Se devolveu "faltam_dados", ' +
   'faca as perguntas que ela pediu. Nao escreva refs no texto; o servidor renderiza ' +
-  'citacoes. uncertaintyReasons aceita somente os codigos definidos pelo ' +
-  'schema. Numero que veio da internet cita a fonte web cujo trecho o contem, ' +
+  'citacoes. uncertaintyReasons quase sempre vazio: so o codigo que se aplica ' +
+  '(veja as regras de INCERTEZA); resposta so com o guia do sistema fica sem ' +
+  'incerteza. Numero que veio da internet cita a fonte web cujo trecho o contem, ' +
   'com o display exatamente como no trecho. Preencha followUps com ate 3 ' +
   'proximas perguntas curtas que a pessoa provavelmente quer fazer agora.';

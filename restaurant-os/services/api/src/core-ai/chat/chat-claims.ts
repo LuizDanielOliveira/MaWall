@@ -160,6 +160,8 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
       uncertaintyReasons: {
         type: 'array',
         items: { type: 'string', enum: [...CHAT_UNCERTAINTY_REASON_CODES] },
+        description:
+          'Quase sempre vazio. So o codigo que se aplica de verdade: WINDOW_LIMITED = a pergunta pede mais tempo do que o periodo que a ferramenta cobriu (ex.: o periodo foi limitado); DATA_INCOMPLETE = uma fonte usada na resposta veio cortada (truncado) ou com erro/dado faltando — nunca pela observacao do guia do sistema; COST_UNKNOWN = a resposta usa custo, CMV ou margem e parte dos itens nao tem custo cadastrado; FORECAST_UNCERTAIN = a resposta se apoia em previsao ou projecao; NO_CURRENT_EVIDENCE = nao ha dado atual para responder; PROVIDER_LIMITATION = nao use (o servidor marca). Resposta so com o guia do sistema ou so conversa: vazio.',
       },
       followUps: {
         type: 'array',
@@ -181,14 +183,41 @@ export type ValidatedChatClaims = Readonly<{
   followUps: readonly string[];
 }>;
 
+/**
+ * O que a pessoa le embaixo da resposta, em portugues de gente. Antes eram
+ * frases de relatorio sem acento ("Ha dados incompletos na fonte
+ * consultada.") que apareciam ate em resposta tirada so do guia das telas.
+ */
 const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
-  WINDOW_LIMITED: 'A conclusao cobre somente a janela consultada.',
-  DATA_INCOMPLETE: 'Ha dados incompletos na fonte consultada.',
-  COST_UNKNOWN: 'Parte dos custos nao possui valor apurado.',
-  FORECAST_UNCERTAIN: 'A previsao possui incerteza medida.',
-  PROVIDER_LIMITATION: 'O provedor nao conseguiu concluir toda a analise.',
-  NO_CURRENT_EVIDENCE: 'Nao ha evidencia atual suficiente.',
+  WINDOW_LIMITED: 'Considerei só o período consultado.',
+  DATA_INCOMPLETE: 'Parte dos dados consultados veio incompleta.',
+  COST_UNKNOWN:
+    'Alguns itens ainda não têm custo cadastrado; custo e margem podem estar incompletos.',
+  FORECAST_UNCERTAIN: 'É uma previsão: o resultado real pode variar.',
+  PROVIDER_LIMITATION:
+    'O provedor de IA não concluiu toda a análise desta vez.',
+  NO_CURRENT_EVIDENCE:
+    'Não há dado atual suficiente para afirmar mais que isso.',
 };
+
+/** Codigos que falam de uma FONTE de dados: sem dado citado, nao se aplicam. */
+const DATA_UNCERTAINTY_CODES: ReadonlySet<ChatUncertaintyReasonCode> = new Set([
+  'WINDOW_LIMITED',
+  'DATA_INCOMPLETE',
+  'COST_UNKNOWN',
+  'FORECAST_UNCERTAIN',
+]);
+
+export const CHAT_NO_EVIDENCE_ANSWER =
+  'Não há evidência suficiente para sustentar a resposta.';
+
+export type ChatValidationOptions = Readonly<{
+  /**
+   * Alguma fonte desta pergunta avisou que veio cortada, com erro ou com dado
+   * faltando. Sem isso, "dados incompletos" e palpite do modelo e sai.
+   */
+  dataIncomplete?: boolean;
+}>;
 
 const INLINE_REF_PATTERN =
   /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
@@ -201,6 +230,7 @@ const INLINE_REF_PATTERN =
 export function validateStructuredChatAnswer(
   raw: string,
   evidenceByRef: ReadonlyMap<string, unknown>,
+  options: ChatValidationOptions = {},
 ): ValidatedChatClaims {
   const parsed = parseStructuredAnswer(raw);
   if (!parsed) return invalidStructuredAnswer();
@@ -219,7 +249,9 @@ export function validateStructuredChatAnswer(
     );
   }
 
-  const uncertainty = renderUncertainty(parsed.uncertaintyReasons);
+  const uncertainty = renderUncertainty(
+    applicableUncertainty(parsed.uncertaintyReasons, supported, options),
+  );
   const lines = supported.map((claim) => {
     // A sugestao sai sem citacao no texto: o rotulo a separa do fato, e os
     // numeros propostos nao estao na evidencia para o truth guard conferir.
@@ -230,12 +262,13 @@ export function validateStructuredChatAnswer(
     const citations = claim.refs.map((ref) => `(${ref})`).join(' ');
     return `${claim.text.trim()} ${citations}`.trim();
   });
+  // Nada sobreviveu: a resposta diz isso, em vez de virar so a linha de
+  // incerteza solta.
+  if (lines.length === 0) lines.push(CHAT_NO_EVIDENCE_ANSWER);
   if (uncertainty) lines.push(`Incerteza: ${uncertainty}`);
 
   return {
-    answer:
-      lines.join('\n\n') ||
-      'Nao ha evidencia suficiente para sustentar a resposta.',
+    answer: lines.join('\n\n'),
     claims: supported,
     refused,
     uncertainty,
@@ -848,9 +881,36 @@ function renderUncertainty(reasons: readonly ChatUncertaintyReasonCode[]) {
   return reasons.map((reason) => UNCERTAINTY_TEXT[reason]).join(' ');
 }
 
+/**
+ * A incerteza que o modelo marcou so sai quando se aplica ao que a resposta
+ * usou:
+ * - resposta tirada so do guia das telas (refs `help:`) nao tem linha de
+ *   incerteza: o guia e o mapa da interface, nao uma fonte com lacuna;
+ * - codigo que fala de fonte de dados (periodo, dado incompleto, custo,
+ *   previsao) exige ao menos uma claim apoiada em dado;
+ * - "dados incompletos" exige que uma fonte desta pergunta tenha avisado
+ *   (corte, erro ou falta), e nao a impressao do modelo.
+ */
+function applicableUncertainty(
+  reasons: readonly ChatUncertaintyReasonCode[],
+  supported: readonly StructuredChatClaim[],
+  options: ChatValidationOptions,
+): ChatUncertaintyReasonCode[] {
+  const refs = supported.flatMap((claim) => claim.refs);
+  const dataRefs = refs.filter((ref) => !ref.startsWith('help:'));
+  if (refs.length > 0 && dataRefs.length === 0) return [];
+  return reasons.filter((reason) => {
+    if (DATA_UNCERTAINTY_CODES.has(reason) && dataRefs.length === 0) {
+      return false;
+    }
+    if (reason === 'DATA_INCOMPLETE' && !options.dataIncomplete) return false;
+    return true;
+  });
+}
+
 function invalidStructuredAnswer(): ValidatedChatClaims {
   return {
-    answer: 'Nao ha evidencia suficiente para sustentar a resposta.',
+    answer: CHAT_NO_EVIDENCE_ANSWER,
     claims: [],
     refused: 1,
     uncertainty: UNCERTAINTY_TEXT.PROVIDER_LIMITATION,

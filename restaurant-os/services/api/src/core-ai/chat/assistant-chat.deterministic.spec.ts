@@ -74,6 +74,7 @@ function makeService(options: {
   research?: jest.Mock;
   config?: Record<string, unknown>;
   assertEnabled?: jest.Mock;
+  menu?: Record<string, unknown>;
 }) {
   const providerRun = jest.fn<
     Promise<AiProviderResponse>,
@@ -161,7 +162,7 @@ function makeService(options: {
     {} as never,
     {} as never,
     actions as never,
-    {} as never,
+    (options.menu ?? {}) as never,
     {} as never,
     {} as never,
     {} as never,
@@ -418,6 +419,102 @@ describe('AssistantChatService com o Claude (cadeia completa)', () => {
       'load:branch-1',
       'table:t10',
     ]);
+  });
+});
+
+describe('AssistantChatService: "dados incompletos" so com aviso da fonte', () => {
+  // Nome sem digito: "Prato 0" faria o 0 virar numero a declarar.
+  const letters = (index: number): string =>
+    (index >= 26 ? letters(Math.floor(index / 26) - 1) : '') +
+    String.fromCharCode(65 + (index % 26));
+  const product = (index: number) => ({
+    id: `p${index}`,
+    name: `Prato ${letters(index)}`,
+    priceCents: 4_000,
+    costCents: 1_000,
+    recipe: null,
+    isAvailable: true,
+    category: { name: `Categoria com um nome bem comprido ${'x'.repeat(80)}` },
+  });
+  const menuCall: AiProviderResponse = {
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text: '',
+    items: [
+      { type: 'tool_call', callId: 'toolu_1', name: 'get_menu', arguments: {} },
+    ],
+    toolCalls: [
+      { type: 'tool_call', callId: 'toolu_1', name: 'get_menu', arguments: {} },
+    ],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  };
+  const priceAnswer = (): AiProviderResponse => {
+    const text = JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'O Prato A custa R$ 40,00.',
+          refs: ['source:1'],
+          figures: [
+            {
+              ref: 'source:1',
+              path: '/priceCents',
+              value: 4_000,
+              display: 'R$ 40,00',
+              kind: 'currency_minor',
+              unit: 'BRL',
+            },
+          ],
+          entities: [{ ref: 'source:1', path: '/name', label: 'Prato A' }],
+          proposedFigures: [],
+        },
+      ],
+      uncertaintyReasons: ['DATA_INCOMPLETE'],
+    });
+    return {
+      ...menuCall,
+      responseId: 'msg-2',
+      text,
+      items: [{ type: 'message', role: 'assistant', content: text }],
+      toolCalls: [],
+    };
+  };
+  const ask = async (count: number) => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [menuCall, priceAnswer()],
+      prisma: {
+        product: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue(
+              Array.from({ length: count }, (_, index) => product(index)),
+            ),
+        },
+      },
+      menu: { currentMatrix: jest.fn().mockResolvedValue(null) },
+    });
+    return (await h.service.ask({
+      ...askInput('quanto custa o prato A?'),
+      permissions: ['report.view', 'product.view'],
+    })) as { claims: unknown[]; uncertainty: string; answer: string };
+  };
+
+  it('cardapio que chegou cortado ao modelo permite a ressalva', async () => {
+    const reply = await ask(400);
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.uncertainty).toBe(
+      'Parte dos dados consultados veio incompleta.',
+    );
+  });
+
+  it('cardapio inteiro: a mesma ressalva do modelo e descartada', async () => {
+    const reply = await ask(3);
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.uncertainty).toBe('');
+    expect(reply.answer).not.toContain('Incerteza');
   });
 });
 

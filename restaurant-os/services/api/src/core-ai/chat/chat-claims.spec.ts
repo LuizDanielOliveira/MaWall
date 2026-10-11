@@ -66,7 +66,10 @@ describe('structured chat claim validator', () => {
     expect(result.claims).toHaveLength(1);
     expect(result.answer).toContain('Picanha vendeu 4 unidades.');
     expect(result.answer).toContain('(sales:branch-1)');
-    expect(result.answer).toContain('somente a janela consultada');
+    // Texto novo (11/10/2026): portugues de gente, com acento.
+    expect(result.answer).toContain(
+      'Incerteza: Considerei só o período consultado.',
+    );
     expect(result.uncertainty).not.toContain('WINDOW_LIMITED');
     expect(result.refused).toBe(0);
   });
@@ -689,6 +692,119 @@ describe('structured chat claim validator', () => {
       );
       expect(result.claims).toEqual([]);
       expect(result.refused).toBe(1);
+    });
+  });
+
+  describe('incerteza so quando se aplica', () => {
+    const guide = new Map<string, unknown>([
+      [
+        'help:screen:dashboard.menu',
+        {
+          ref: 'help:screen:dashboard.menu',
+          tela: 'Cardápio',
+          acoes: [{ acao: 'Novo produto' }],
+        },
+      ],
+      ...evidence,
+    ]);
+    const guideClaim = {
+      text: 'No Cardápio, clique em Novo produto.',
+      refs: ['help:screen:dashboard.menu'],
+      figures: [],
+      entities: [
+        { ref: 'help:screen:dashboard.menu', path: '/tela', label: 'Cardápio' },
+      ],
+    };
+
+    it('resposta tirada so do guia das telas nao ganha linha de incerteza', () => {
+      const result = validateStructuredChatAnswer(
+        answer([guideClaim], ['DATA_INCOMPLETE', 'WINDOW_LIMITED']),
+        guide,
+        { dataIncomplete: true },
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.uncertainty).toBe('');
+      expect(result.answer).not.toContain('Incerteza');
+    });
+
+    it('"dados incompletos" exige que uma fonte desta pergunta tenha avisado', () => {
+      const palpite = validateStructuredChatAnswer(
+        answer([claim()], ['DATA_INCOMPLETE']),
+        evidence,
+      );
+      expect(palpite.uncertainty).toBe('');
+
+      const avisado = validateStructuredChatAnswer(
+        answer([claim()], ['DATA_INCOMPLETE']),
+        evidence,
+        { dataIncomplete: true },
+      );
+      expect(avisado.uncertainty).toBe(
+        'Parte dos dados consultados veio incompleta.',
+      );
+      expect(avisado.answer).toContain(
+        'Incerteza: Parte dos dados consultados veio incompleta.',
+      );
+    });
+
+    it('codigo de fonte de dados sem dado citado sai; o de falta de dado fica', () => {
+      const conversa = {
+        text: 'Ainda não tenho movimento de hoje para comparar.',
+        refs: [],
+        figures: [],
+        entities: [],
+      };
+      const result = validateStructuredChatAnswer(
+        answer([conversa], ['COST_UNKNOWN', 'NO_CURRENT_EVIDENCE']),
+        evidence,
+      );
+      expect(result.uncertainty).toBe(
+        'Não há dado atual suficiente para afirmar mais que isso.',
+      );
+    });
+
+    it('todo texto de incerteza e portugues com acento, sem frase de relatorio', () => {
+      const result = validateStructuredChatAnswer(
+        answer(
+          [claim()],
+          ['WINDOW_LIMITED', 'COST_UNKNOWN', 'FORECAST_UNCERTAIN'],
+        ),
+        evidence,
+      );
+      expect(result.uncertainty).toBe(
+        'Considerei só o período consultado. Alguns itens ainda não têm custo cadastrado; custo e margem podem estar incompletos. É uma previsão: o resultado real pode variar.',
+      );
+      expect(result.uncertainty).not.toMatch(/\bHa dados|conclusao|nao /);
+    });
+
+    it('nada validado: a resposta diz que nao ha evidencia, nao so a incerteza', () => {
+      const result = validateStructuredChatAnswer(
+        answer(
+          [claim({ text: 'Picanha vendeu 999 unidades.', figures: [] })],
+          ['WINDOW_LIMITED'],
+        ),
+        evidence,
+      );
+      expect(result.claims).toEqual([]);
+      expect(result.answer.startsWith('Não há evidência suficiente')).toBe(
+        true,
+      );
+    });
+
+    it('o schema explica cada codigo ao modelo', () => {
+      const description = JSON.stringify(
+        CHAT_STRUCTURED_OUTPUT.schema.properties?.uncertaintyReasons,
+      );
+      for (const code of [
+        'WINDOW_LIMITED',
+        'DATA_INCOMPLETE',
+        'COST_UNKNOWN',
+        'FORECAST_UNCERTAIN',
+        'NO_CURRENT_EVIDENCE',
+      ]) {
+        expect(description).toContain(`${code} =`);
+      }
+      expect(description).toContain('nunca pela observacao do guia');
     });
   });
 

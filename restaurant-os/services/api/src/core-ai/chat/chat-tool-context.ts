@@ -228,3 +228,22 @@ export function wasTruncated(bounded: unknown): boolean {
     ('truncado' in bounded || 'truncated' in bounded),
   );
 }
+
+/**
+ * A propria ferramenta avisou que o dado veio incompleto: falhou (`error`),
+ * cortou a leitura no banco (`dadosIncompletos`) ou ja chegou cortada. So
+ * com um aviso destes a resposta pode dizer "dados incompletos"; a observacao
+ * do guia das telas nao e aviso de dado faltando.
+ */
+export function reportsIncompleteData(output: unknown): boolean {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) {
+    return false;
+  }
+  const record = output as Record<string, unknown>;
+  return (
+    wasTruncated(record) ||
+    (typeof record.error === 'string' && record.error.length > 0) ||
+    (typeof record.dadosIncompletos === 'string' &&
+      record.dadosIncompletos.length > 0)
+  );
+}

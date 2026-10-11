@@ -86,7 +86,11 @@ import {
   type FinancePeriod,
 } from './business-read-model';
 import { CHAT_CONCLUDE_INSTRUCTION, CHAT_SYSTEM_PROMPT } from './chat-prompt';
-import { boundChatToolContext } from './chat-tool-context';
+import {
+  boundChatToolContext,
+  reportsIncompleteData,
+  wasTruncated,
+} from './chat-tool-context';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O provider selecionado responde com
@@ -673,6 +677,9 @@ export class AssistantChatService {
       });
     });
     const toolCallCount = new Map<string, number>();
+    // Fontes desta pergunta que avisaram dado cortado, com erro ou faltando:
+    // so com uma delas a resposta pode dizer "dados incompletos".
+    const incompleteSources = new Set<string>();
 
     // Coletor de refs: tudo que uma ferramenta devolve alimenta as "fontes"
     // clicáveis + serve de guard leve (a UI mostra no que a resposta se apoia).
@@ -1092,6 +1099,7 @@ export class AssistantChatService {
               output,
               chatToolPrivacyScope(name),
             );
+            if (reportsIncompleteData(safeOutput)) incompleteSources.add(name);
             collectToolEvidence(
               safeOutput,
               name,
@@ -1121,22 +1129,24 @@ export class AssistantChatService {
 
     if (this.provider.enabled) {
       try {
-        const result = await this.runLlm(
+        const result = await this.runLlm({
           tenantId,
           branchId,
+          subjectId,
           question,
           history,
           runTool,
           availableTools,
-          subjectId,
           signal,
           progress,
-          Boolean(input.deepThinking),
-        );
+          deepThinking: Boolean(input.deepThinking),
+          onTruncated: (toolName) => incompleteSources.add(toolName),
+        });
         signal.throwIfAborted();
         const validated = validateStructuredChatAnswer(
           result.answer,
           claimEvidence,
+          { dataIncomplete: incompleteSources.size > 0 },
         );
         answer = validated.answer;
         claims = validated.claims;
@@ -1302,21 +1312,36 @@ export class AssistantChatService {
   }
 
   /** Loop de tool-use neutro, limitado a poucas rodadas. */
-  private async runLlm(
-    tenantId: string,
-    branchId: string,
-    question: string,
-    history: ChatMessage[],
+  private async runLlm(params: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    question: string;
+    history: ChatMessage[];
     runTool: (
       name: string,
       input?: Record<string, unknown>,
-    ) => Promise<unknown>,
-    availableTools: AiToolDefinition[],
-    subjectId: string,
-    signal: AbortSignal,
-    progress?: ChatProgressTracker,
-    deepThinking = false,
-  ): Promise<{ answer: string }> {
+    ) => Promise<unknown>;
+    availableTools: AiToolDefinition[];
+    signal: AbortSignal;
+    progress?: ChatProgressTracker;
+    deepThinking?: boolean;
+    /** A saida desta ferramenta chegou cortada ao modelo (ver `truncado`). */
+    onTruncated?: (toolName: string) => void;
+  }): Promise<{ answer: string }> {
+    const {
+      tenantId,
+      branchId,
+      subjectId,
+      question,
+      history,
+      runTool,
+      availableTools,
+      signal,
+      progress,
+      deepThinking = false,
+      onTruncated,
+    } = params;
     const input: AiProviderInputItem[] = [
       ...history.slice(-MAX_HISTORY).map((message): AiProviderInputItem => ({
         type: 'message',
@@ -1394,8 +1419,12 @@ export class AssistantChatService {
       for (const [index, toolCall] of response.toolCalls.entries()) {
         const output = outputs[index];
         const privacyScope = chatToolPrivacyScope(toolCall.name);
+        const bounded = boundChatToolContext(
+          sanitizeAiPayload(output, privacyScope),
+        );
+        if (wasTruncated(bounded)) onTruncated?.(toolCall.name);
         const providerOutput = aliasToolRefsForProvider(
-          boundChatToolContext(sanitizeAiPayload(output, privacyScope)),
+          bounded,
           originalRefByAlias,
           aliasByOriginalRef,
         );
