@@ -49,8 +49,22 @@ const ACTION_TTL_MS = 60 * 60 * 1000;
 export const CHAT_ACTIONS_OFF_MESSAGE =
   'As ações da Sinapse estão desligadas nesta instalação (modo só leitura): ela não prepara nem faz mudanças. Isso não é falta de permissão de ninguém. Entregue o plano completo e o caminho exato na tela para a pessoa fazer a mudança.';
 
+/**
+ * `PREVIEW` e o cartao de previa (`plan_dish`): nada foi gravado, nao tem
+ * linha em AiChatAction e nunca e confirmavel (o id nao e um UUID, entao a
+ * rota de confirmacao recusa antes de tudo).
+ */
 export type ChatActionStatus =
-  'PROPOSED' | 'EXECUTING' | 'EXECUTED' | 'CANCELLED' | 'FAILED' | 'EXPIRED';
+  | 'PROPOSED'
+  | 'EXECUTING'
+  | 'EXECUTED'
+  | 'CANCELLED'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'PREVIEW';
+
+/** Prefixo do id do cartao de previa: nao e UUID, nunca vai ao banco. */
+export const PREVIEW_CARD_PREFIX = 'preview:';
 
 /** O cartao que a tela mostra embaixo da resposta. */
 export type ChatActionCard = Readonly<{
@@ -65,6 +79,12 @@ export type ChatActionCard = Readonly<{
   link: string | null;
   /** Campos para o cartao desenhar; rascunho antigo nao tem. */
   detalhe: ChatActionDetail | null;
+}>;
+
+export type PlanContext = Readonly<{
+  tenantId: string;
+  branchId: string;
+  regionalization: Regionalization;
 }>;
 
 export type PrepareContext = Readonly<{
@@ -166,6 +186,78 @@ export class ChatActionService {
       avisos: draft.preview.avisos,
       instrucao:
         'Nada mudou ainda: a pessoa confere e confirma no cartão abaixo da resposta.',
+    };
+  }
+
+  /**
+   * PREVIA DE PRATO NOVO, SEM GRAVAR NADA.
+   *
+   * Com as acoes desligadas (so leitura) ou sem a permissao de confirmar, a
+   * Sinapse ainda monta o prato inteiro: a MESMA validacao do rascunho
+   * (nomes do estoque, unidades, custo, CMV, porcoes, regras de venda sem
+   * estoque) devolve as perguntas que faltam ou um cartao de previa. Nada vai
+   * ao banco: o cartao nao tem linha em AiChatAction e nao se confirma.
+   */
+  async planDish(
+    ctx: PlanContext,
+    input: Readonly<Record<string, unknown>>,
+  ): Promise<{
+    output: Readonly<Record<string, unknown>>;
+    card: ChatActionCard | null;
+  }> {
+    const id = randomUUID();
+    const ref = `plan:${id}`;
+    const draft = await draftCreateDish(
+      {
+        prisma: this.prisma,
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        regionalization: ctx.regionalization,
+      },
+      input as CreateDishInput,
+    );
+    if (!draft.ok) {
+      return {
+        output: {
+          ref,
+          status: 'faltam_dados',
+          problemas: draft.problemas,
+          ...(draft.opcoes ? { opcoes: draft.opcoes } : {}),
+        },
+        card: null,
+      };
+    }
+    const nome =
+      draft.preview.detalhe?.tipo === 'prato'
+        ? draft.preview.detalhe.nome
+        : typeof input.name === 'string'
+          ? input.name.trim()
+          : '';
+    const titulo = `Prévia do prato "${nome}"`;
+    const card: ChatActionCard = {
+      id: `${PREVIEW_CARD_PREFIX}${id}`,
+      actionKey: draft.actionKey,
+      status: 'PREVIEW',
+      titulo,
+      linhas: draft.preview.linhas,
+      avisos: draft.preview.avisos,
+      // Previa nao expira nem espera clique; o campo existe pelo contrato.
+      expiresAt: new Date().toISOString(),
+      resultado: null,
+      link: '/app/menu',
+      detalhe: draft.preview.detalhe ?? null,
+    };
+    return {
+      output: {
+        ref,
+        status: 'previa_pronta',
+        titulo,
+        linhas: draft.preview.linhas,
+        avisos: draft.preview.avisos,
+        instrucao:
+          'É só uma prévia: nada foi criado. A pessoa vê o cartão abaixo da resposta; destaque os avisos e diga o caminho na tela para ela cadastrar.',
+      },
+      card,
     };
   }
 

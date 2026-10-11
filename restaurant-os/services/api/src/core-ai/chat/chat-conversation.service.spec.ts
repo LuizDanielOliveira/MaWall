@@ -390,6 +390,82 @@ describe('private AI conversations', () => {
     expect(messages[1]).not.toHaveProperty('charts');
   });
 
+  it('reopens a dish preview as it was saved, next to the live state of a prepared action', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-2',
+      title: 'Private',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const preview = {
+      id: 'preview:6f1c0d5e-0000-4000-8000-000000000003',
+      actionKey: 'menu.create_dish',
+      status: 'PREVIEW',
+      titulo: 'Prévia do prato "Lasanha bolonhesa"',
+      linhas: ['Preço: R$ 54,90'],
+      avisos: [],
+      expiresAt: '2026-10-11T21:14:00.000Z',
+      resultado: null,
+      link: '/app/menu',
+      detalhe: null,
+    };
+    const liveId = '0b5a6c1e-1111-4111-8111-111111111111';
+    const findActions = jest.fn().mockResolvedValue([
+      {
+        id: liveId,
+        actionKey: 'settings.update',
+        status: 'EXECUTED',
+        preview: { titulo: 'Mudar a taxa', linhas: [], avisos: [] },
+        expiresAt: new Date('2026-10-11T22:14:00.000Z'),
+        result: {
+          mensagem: 'Configurações atualizadas.',
+          link: '/app/settings',
+        },
+      },
+    ]);
+    Object.assign(h.prisma, { aiChatAction: { findMany: findActions } });
+    const at = new Date('2026-10-11T21:14:00.000Z');
+    h.prisma.aiChatMessage.findMany.mockResolvedValueOnce([
+      {
+        id: 'answer-1',
+        conversationId: 'conversation-1',
+        createdByUserId: 'user-2',
+        role: 'ASSISTANT',
+        content: 'Montei a prévia.',
+        source: 'llm',
+        metadata: {
+          sources: [],
+          claims: [],
+          actions: [{ id: liveId, status: 'PROPOSED' }, preview],
+        },
+        createdAt: at,
+      },
+    ]);
+
+    const messages = await h.service.messages({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-2',
+      conversationId: 'conversation-1',
+    });
+
+    expect(messages[0].actions).toEqual([
+      expect.objectContaining({ id: liveId, status: 'EXECUTED' }),
+      preview,
+    ]);
+    // A previa nao tem linha no banco: so a acao de verdade e buscada.
+    expect(findActions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { in: [liveId] } }) as unknown,
+      }),
+    );
+  });
+
   it('rechecks the footprint after reading messages so a future answer cannot race into the response', async () => {
     const h = harness();
     const base = {

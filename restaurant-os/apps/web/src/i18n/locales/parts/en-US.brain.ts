@@ -302,7 +302,12 @@ const enUSBrain: BrainResource = {
           CANCELLED: "Cancelled",
           FAILED: "Not completed",
           EXPIRED: "Expired — ask again",
+          PREVIEW: "Preview",
         },
+      },
+      preview: {
+        note: "Preview: nothing was created. You add the dish in the Menu with these details.",
+        open: "Open the Menu",
       },
       answerError: "I couldn't answer right now.",
       interrupted: "Response stopped.",

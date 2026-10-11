@@ -304,7 +304,12 @@ const ptBRBrain = {
           CANCELLED: "Cancelada",
           FAILED: "Não concluída",
           EXPIRED: "Expirou — peça de novo",
+          PREVIEW: "Prévia",
         },
+      },
+      preview: {
+        note: "Prévia: nada foi criado. Você cadastra o prato no Cardápio com estes dados.",
+        open: "Abrir o Cardápio",
       },
       answerError: "Não consegui responder agora.",
       interrupted: "Resposta interrompida.",

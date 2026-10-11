@@ -1,4 +1,7 @@
-import type { AiToolDefinition } from '../providers/ai-provider.port';
+import type {
+  AiJsonSchema,
+  AiToolDefinition,
+} from '../providers/ai-provider.port';
 import { FINANCE_PERIODS } from '../chat/business-read-model';
 import { CHART_GROUPINGS, CHART_METRICS } from '../chat/chart-read-model';
 import { RECIPE_UNITS } from '../chat-actions/chat-action-drafts';
@@ -23,6 +26,114 @@ const emptyParameters = () => ({
   required: [],
   additionalProperties: false,
 });
+
+/**
+ * O cadastro de prato novo com a ficha tecnica: o MESMO formato serve para
+ * preparar a acao (`prepare_create_dish`) e para a previa que nao grava nada
+ * (`plan_dish`), e o servidor valida os dois pelo mesmo motor.
+ */
+const CREATE_DISH_PARAMETERS: AiJsonSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string', description: 'Nome do prato.' },
+    priceReais: {
+      type: ['number', 'null'],
+      description:
+        'Preço de venda em reais (ex.: 49.9); null se a pessoa ainda não disse.',
+    },
+    category: {
+      type: ['string', 'null'],
+      description: 'Nome da categoria do cardápio.',
+    },
+    createCategoryIfMissing: {
+      type: 'boolean',
+      description: 'true só se a pessoa pediu uma categoria nova.',
+    },
+    station: {
+      type: ['string', 'null'],
+      description:
+        'Praça de produção (ex.: Cozinha); null deixa o servidor escolher se houver só uma.',
+    },
+    description: { type: ['string', 'null'] },
+    preparationTimeMinutes: { type: ['number', 'null'] },
+    ingredients: {
+      type: 'array',
+      description:
+        'Ficha técnica por UMA porção vendida. Insumo que já está no estoque vai pelo nome, com newIngredient null; insumo que não existe vai com newIngredient preenchido com o que a pessoa disse.',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          quantity: {
+            type: 'number',
+            description: 'Quanto vai em uma porção, na unidade abaixo.',
+          },
+          unit: { type: 'string', enum: [...RECIPE_UNITS] },
+          newIngredient: {
+            type: ['object', 'null'],
+            description:
+              'Só para insumo que NÃO existe no estoque: o cadastro dele. Não invente custo nem estoque; pergunte.',
+            properties: {
+              unit: {
+                type: 'string',
+                enum: [...RECIPE_UNITS],
+                description:
+                  'Unidade em que o estoque controla o insumo (como ele é comprado).',
+              },
+              costPerUnitReais: {
+                type: ['number', 'null'],
+                description: 'Custo por unidade de controle, em reais.',
+              },
+              packageQuantity: {
+                type: ['number', 'null'],
+                description:
+                  'Se a pessoa deu o preço do pacote: o tamanho do pacote.',
+              },
+              packageUnit: {
+                type: ['string', 'null'],
+                enum: [...RECIPE_UNITS],
+              },
+              packagePriceReais: { type: ['number', 'null'] },
+              currentStock: {
+                type: ['number', 'null'],
+                description:
+                  'Quanto há agora, na unidade de controle; null se a pessoa não disse.',
+              },
+              minimumStock: {
+                type: ['number', 'null'],
+                description:
+                  'Estoque mínimo para alerta, na unidade de controle.',
+              },
+            },
+            required: [
+              'unit',
+              'costPerUnitReais',
+              'packageQuantity',
+              'packageUnit',
+              'packagePriceReais',
+              'currentStock',
+              'minimumStock',
+            ],
+            additionalProperties: false,
+          },
+        },
+        required: ['name', 'quantity', 'unit', 'newIngredient'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: [
+    'name',
+    'priceReais',
+    'category',
+    'createCategoryIfMissing',
+    'station',
+    'description',
+    'preparationTimeMinutes',
+    'ingredients',
+  ],
+  additionalProperties: false,
+};
 
 export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
@@ -372,114 +483,27 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
       name: 'prepare_create_dish',
       description:
         'Prepara um prato novo no cardápio com a ficha técnica; insumos que não existem entram no estoque junto. NÃO cria nada: o servidor valida, calcula custo, CMV e porções, e devolve o que falta perguntar ou um cartão que a pessoa confirma.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: { type: 'string', description: 'Nome do prato.' },
-          priceReais: {
-            type: ['number', 'null'],
-            description:
-              'Preço de venda em reais (ex.: 49.9); null se a pessoa ainda não disse.',
-          },
-          category: {
-            type: ['string', 'null'],
-            description: 'Nome da categoria do cardápio.',
-          },
-          createCategoryIfMissing: {
-            type: 'boolean',
-            description: 'true só se a pessoa pediu uma categoria nova.',
-          },
-          station: {
-            type: ['string', 'null'],
-            description:
-              'Praça de produção (ex.: Cozinha); null deixa o servidor escolher se houver só uma.',
-          },
-          description: { type: ['string', 'null'] },
-          preparationTimeMinutes: { type: ['number', 'null'] },
-          ingredients: {
-            type: 'array',
-            description:
-              'Ficha técnica por UMA porção vendida. Insumo que já está no estoque vai pelo nome, com newIngredient null; insumo que não existe vai com newIngredient preenchido com o que a pessoa disse.',
-            items: {
-              type: 'object',
-              properties: {
-                name: { type: 'string' },
-                quantity: {
-                  type: 'number',
-                  description: 'Quanto vai em uma porção, na unidade abaixo.',
-                },
-                unit: { type: 'string', enum: [...RECIPE_UNITS] },
-                newIngredient: {
-                  type: ['object', 'null'],
-                  description:
-                    'Só para insumo que NÃO existe no estoque: o cadastro dele. Não invente custo nem estoque; pergunte.',
-                  properties: {
-                    unit: {
-                      type: 'string',
-                      enum: [...RECIPE_UNITS],
-                      description:
-                        'Unidade em que o estoque controla o insumo (como ele é comprado).',
-                    },
-                    costPerUnitReais: {
-                      type: ['number', 'null'],
-                      description: 'Custo por unidade de controle, em reais.',
-                    },
-                    packageQuantity: {
-                      type: ['number', 'null'],
-                      description:
-                        'Se a pessoa deu o preço do pacote: o tamanho do pacote.',
-                    },
-                    packageUnit: {
-                      type: ['string', 'null'],
-                      enum: [...RECIPE_UNITS],
-                    },
-                    packagePriceReais: { type: ['number', 'null'] },
-                    currentStock: {
-                      type: ['number', 'null'],
-                      description:
-                        'Quanto há agora, na unidade de controle; null se a pessoa não disse.',
-                    },
-                    minimumStock: {
-                      type: ['number', 'null'],
-                      description:
-                        'Estoque mínimo para alerta, na unidade de controle.',
-                    },
-                  },
-                  required: [
-                    'unit',
-                    'costPerUnitReais',
-                    'packageQuantity',
-                    'packageUnit',
-                    'packagePriceReais',
-                    'currentStock',
-                    'minimumStock',
-                  ],
-                  additionalProperties: false,
-                },
-              },
-              required: ['name', 'quantity', 'unit', 'newIngredient'],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: [
-          'name',
-          'priceReais',
-          'category',
-          'createCategoryIfMissing',
-          'station',
-          'description',
-          'preparationTimeMinutes',
-          'ingredients',
-        ],
-        additionalProperties: false,
-      },
+      parameters: CREATE_DISH_PARAMETERS,
       strict: true,
     },
     permissions: ['product.manage'],
     owner: 'core-ai',
     timeoutMs: 8_000,
     risk: 'prepares_write',
+  },
+  {
+    definition: {
+      name: 'plan_dish',
+      description:
+        'PRÉVIA de prato novo, sem criar nada: com o que a pessoa disse (nome, preço, categoria, praça, insumos e quantidade por porção), o servidor confere o estoque e calcula a ficha técnica, o custo, o CMV e as porções que o estoque permite, e mostra a prévia num cartão (sem botão de confirmar). Devolve o que falta perguntar ou a prévia pronta. Use quando não houver prepare_create_dish (modo só leitura ou sem permissão de confirmar).',
+      parameters: CREATE_DISH_PARAMETERS,
+      strict: true,
+    },
+    // So le cardapio e estoque (nomes, custo, saldo): a previa nao grava.
+    permissions: ['product.view', 'inventory.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
   },
   {
     definition: {

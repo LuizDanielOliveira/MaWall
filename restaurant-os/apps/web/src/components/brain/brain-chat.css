@@ -1835,6 +1835,12 @@ button.bchat-source:hover {
   color: var(--ros-text-soft);
 }
 
+/* Previa: informativa, sem o amarelo de "esperando voce". */
+.bchat-action-pill.is-preview {
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+}
+
 .bchat-action-pill-dot {
   inline-size: 0.4375rem;
   block-size: 0.4375rem;
@@ -2306,6 +2312,27 @@ button.bchat-source:hover {
   inline-size: 100%;
   color: var(--ros-info);
   animation: bchat-fade 0.3s ease 0.1s both;
+}
+
+/* Previa de prato (modo so leitura): nota de que nada foi criado e o atalho
+   para o Cardapio. Sem botao de confirmar. */
+.bchat-action-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  inline-size: 100%;
+}
+
+.bchat-action-preview-note {
+  display: inline-flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .bchat-tick {

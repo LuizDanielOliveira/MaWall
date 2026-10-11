@@ -56,6 +56,15 @@ describe('prompt da Sinapse', () => {
       );
     });
 
+    it('em so leitura, o prato novo vira previa num cartao, nunca "criado"', () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain('chame plan_dish');
+      expect(CHAT_SYSTEM_PROMPT).toContain('mostra a PRÉVIA num cartão');
+      expect(CHAT_CONCLUDE_INSTRUCTION).toContain('"previa_pronta"');
+      expect(CHAT_CONCLUDE_INSTRUCTION).toContain(
+        'nunca diga que o prato foi criado',
+      );
+    });
+
     it('ferramenta de preparar ausente nao vira "voce nao tem acesso"', () => {
       expect(CHAT_SYSTEM_PROMPT).toContain(
         'a ausência delas segue a regra 6, não é falta de permissão',

@@ -1340,6 +1340,148 @@ describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
   });
 });
 
+describe('AssistantChatService: previa de prato em so leitura (plan_dish)', () => {
+  const previewCard = {
+    id: 'preview:6f1c0d5e-0000-4000-8000-000000000003',
+    actionKey: 'menu.create_dish',
+    status: 'PREVIEW',
+    titulo: 'Prévia do prato "Lasanha bolonhesa"',
+    linhas: ['Preço: R$ 54,90'],
+    avisos: [],
+    expiresAt: new Date().toISOString(),
+    resultado: null,
+    link: '/app/menu',
+    detalhe: null,
+  };
+  const planCall = {
+    type: 'tool_call' as const,
+    callId: 'toolu_plan',
+    name: 'plan_dish',
+    arguments: { name: 'Lasanha bolonhesa', priceReais: 54.9 },
+  };
+  const narration = JSON.stringify({
+    claims: [
+      {
+        kind: 'fact',
+        text: 'Montei a prévia do prato no cartão abaixo; nada foi criado.',
+        refs: [],
+        figures: [],
+        entities: [],
+        proposedFigures: [],
+      },
+    ],
+    uncertaintyReasons: [],
+  });
+  const claude = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const readerInput = () => ({
+    ...askInput('cria uma lasanha bolonhesa a 54,90'),
+    permissions: [
+      'report.view',
+      'product.view',
+      'product.manage',
+      'inventory.view',
+    ],
+  });
+
+  it('so leitura: oferece a previa, que volta como cartao PREVIEW sem gravar acao', async () => {
+    const chatActions = {
+      enabled: () => false,
+      planDish: jest.fn().mockResolvedValue({
+        output: {
+          ref: 'plan:6f1c0d5e-0000-4000-8000-000000000003',
+          status: 'previa_pronta',
+          titulo: previewCard.titulo,
+          linhas: previewCard.linhas,
+          avisos: [],
+        },
+        card: previewCard,
+      }),
+      prepare: jest.fn(),
+      cards: jest.fn(),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      chatActions,
+      responses: [
+        claude([planCall]),
+        claude(
+          [{ type: 'message', role: 'assistant', content: narration }],
+          narration,
+        ),
+      ],
+    });
+
+    const reply = (await h.service.ask(readerInput())) as {
+      actions?: unknown[];
+      answer: string;
+    };
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('plan_dish');
+    expect(offered?.some((name) => name.startsWith('prepare_'))).toBe(false);
+    expect(chatActions.planDish).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'tenant-1', branchId: 'branch-1' }),
+      planCall.arguments,
+    );
+    expect(reply.actions).toEqual([previewCard]);
+    expect(chatActions.prepare).not.toHaveBeenCalled();
+    expect(chatActions.cards).not.toHaveBeenCalled();
+    // A previa vai gravada junto da resposta (sem linha de acao no banco).
+    const persisted = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      reply: { actions?: unknown[] };
+    };
+    expect(persisted.reply.actions).toEqual([previewCard]);
+  });
+
+  it('com o rascunho de verdade disponivel, a previa nao e oferecida', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      chatActions: { enabled: () => true },
+      responses: [textResponse()],
+    });
+
+    await h.service.ask(readerInput());
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).toContain('prepare_create_dish');
+    expect(offered).not.toContain('plan_dish');
+  });
+
+  it('sem ver o estoque, a previa nao entra na lista', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [textResponse()],
+    });
+
+    await h.service.ask({
+      ...readerInput(),
+      permissions: ['report.view', 'product.view'],
+    });
+
+    const offered = h.providerRun.mock.calls[0][1].tools?.map(
+      (tool) => tool.name,
+    );
+    expect(offered).not.toContain('plan_dish');
+  });
+});
+
 describe('AssistantChatService: inteligencia externa com fonte', () => {
   const claude = (
     items: AiProviderResponse['items'],

@@ -188,6 +188,8 @@ const MAX_TOOLS_PER_ROUND = 6;
  */
 export const MIN_MS_FOR_TOOL_ROUND = 12_000;
 const MAX_HISTORY = 10;
+/** Previas de prato numa resposta: uma por prato, ate tres pratos. */
+const MAX_PREVIEW_CARDS = 3;
 
 /**
  * A PESQUISA NA WEB TEM PRAZO PROPRIO, abaixo do teto da ferramenta (30 s no
@@ -215,7 +217,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -260,6 +262,7 @@ const CATALOG_PRIVACY_TOOLS: ReadonlySet<string> = new Set([
   'get_inventory',
   // Rotulo do grafico por produto e o nome do prato.
   'get_chart_data',
+  'plan_dish',
   'prepare_create_dish',
   'prepare_update_dish',
 ]);
@@ -775,12 +778,20 @@ export class AssistantChatService {
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
     const requiredPermissions = new Set<string>(['report.view']);
+    // Com o rascunho de verdade na lista, a previa de prato sobraria: a
+    // previa e para quem nao pode (ou nao tem como) confirmar.
+    const preparesDishes =
+      actionsEnabled && canUseChatTool('prepare_create_dish', permissions);
     const availableTools = aiChatToolsForPermissions(permissions).filter(
       (tool) =>
         (actionsEnabled || !isPreparingTool(tool.name)) &&
-        (webSearchOn || tool.name !== 'search_web'),
+        (webSearchOn || tool.name !== 'search_web') &&
+        !(preparesDishes && tool.name === 'plan_dish'),
     );
     const preparedActionIds: string[] = [];
+    // Cartoes de previa (`plan_dish`): vao na resposta e ficam gravados
+    // nela, sem linha de acao no banco.
+    const previewCards: ChatActionCard[] = [];
     const webRefCounter: WebRefCounter = { next: 0 };
     const webUrls = new Map<string, string>();
     // Buscas que esta pergunta ainda pode fazer. Desconta na hora da chamada,
@@ -1243,6 +1254,27 @@ export class AssistantChatService {
                 );
                 break;
               }
+              case 'plan_dish': {
+                if (!this.chatActions) {
+                  output = {
+                    error: 'a prévia de prato não está disponível agora',
+                  };
+                  break;
+                }
+                const planned = await this.chatActions.planDish(
+                  { tenantId, branchId, regionalization },
+                  input,
+                );
+                if (planned.card && previewCards.length < MAX_PREVIEW_CARDS) {
+                  previewCards.push(planned.card);
+                  sourceRefs.set(
+                    String(planned.output.ref),
+                    planned.card.titulo,
+                  );
+                }
+                output = planned.output;
+                break;
+              }
               case 'prepare_create_dish':
               case 'prepare_update_dish':
               case 'prepare_settings_change': {
@@ -1427,13 +1459,18 @@ export class AssistantChatService {
       feedbackDecisionId: null,
       ...(followUps.length > 0 ? { followUps } : {}),
       ...(charts.length > 0 ? { charts } : {}),
-      ...(preparedActionIds.length > 0
+      ...(preparedActionIds.length > 0 || previewCards.length > 0
         ? {
-            actions: await this.chatActions.cards(
-              tenantId,
-              branchId,
-              preparedActionIds,
-            ),
+            actions: [
+              ...(preparedActionIds.length > 0
+                ? await this.chatActions.cards(
+                    tenantId,
+                    branchId,
+                    preparedActionIds,
+                  )
+                : []),
+              ...previewCards,
+            ],
           }
         : {}),
     };
