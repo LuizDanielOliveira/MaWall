@@ -110,6 +110,14 @@
     color: var(--ros-text);
     font-family: var(--ros-font-display);
     font-size: clamp(1.65rem, 2vw, 2.35rem);
+    /*
+     * A LINHA DO NUMERO FICA RESERVADA ENQUANTO ELE NAO CHEGA. O esqueleto de
+     * `KpiValue` mede 28 px e a linha do numero, 1lh (41 px em 768 de
+     * largura): sem o piso, os subtitulos dos seis cartoes desciam 13 px
+     * quando a leitura chegava. Com o numero na tela o piso e a propria
+     * altura dele, entao nada muda depois.
+     */
+    min-block-size: 1lh;
   }
 
   [data-ui-version="2"] .pc-kpis .ds-metric-icon,
