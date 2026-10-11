@@ -1,0 +1,242 @@
+[
+  {
+    "arquivo": "20261010T132910Z-6f0fb349a8b0f50bd4091a8e9ce2bb608ff7b70e.json",
+    "commit": "6f0fb349a8b0f50bd4091a8e9ce2bb608ff7b70e",
+    "resultado": "FAIL",
+    "inicio": "2026-10-10T13:29:10.832Z",
+    "fim": "2026-10-10T14:15:35.602Z",
+    "base": "51edf937fc3ef7bb50b05825ec472b9d32baf768",
+    "node": "v22.23.3",
+    "etapasOk": 48,
+    "etapasTotal": 53,
+    "minutosDoGate": 36.6,
+    "etapasQueFalharam": [
+      {
+        "indice": 21,
+        "nome": "contrato do watchdog externo",
+        "saida": 1
+      },
+      {
+        "indice": 22,
+        "nome": "contratos de recovery/release (baseline LF isolada so no Windows)",
+        "saida": 1
+      },
+      {
+        "indice": 34,
+        "nome": "typecheck do front",
+        "saida": 2
+      },
+      {
+        "indice": 36,
+        "nome": "build do front",
+        "saida": 1
+      },
+      {
+        "indice": 37,
+        "nome": "contratos do front",
+        "saida": 1
+      }
+    ],
+    "faixas": {
+      "programTruth": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 2.6,
+        "detalhe": "docs/program/ ancorado e autoconsistente"
+      },
+      "semgrep": {
+        "status": "FAIL",
+        "exigida": true,
+        "segundos": 477.8,
+        "detalhe": "saida 1, 15 achado(s), 3 erro(s): github.security.mawall.javascript.no-dynamic-code-evaluation em restaurant-os/apps/web/scripts/measure-storefront-phone-lines.mjs:80; github.security.mawall.javascript.no-dynamic-code-evaluation em restaurant-os/apps/web/scripts/measure-storefront-phone-lines.mjs:27"
+      },
+      "dependencyAudit": {
+        "status": "FAIL",
+        "exigida": true,
+        "segundos": 4.1,
+        "detalhe": "vulnerabilidade moderada+ no lockfile, ou registry inalcancavel (ver log)"
+      },
+      "secretScan": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 97.8,
+        "detalhe": "intervalo 51edf937fc3e..6f0fb349a8b0 sem segredo verificado ou desconhecido"
+      },
+      "codeql": {
+        "status": "SEM_EQUIVALENTE_LOCAL",
+        "exigida": false,
+        "segundos": null,
+        "detalhe": "CodeQL exige GitHub Code Security; a CLI nao e licenciada para este repositorio privado fora do GitHub. Sem cobertura local; ver a decisao do dono."
+      }
+    },
+    "problemas": [
+      "ARQUIVO_VERSIONADO_ALTERADO_PELO_GATE",
+      "GATE_SAIDA_NAO_ZERO",
+      "GATE_RELATORIO_FALHA",
+      "GATE_ETAPAS_48_DE_53",
+      "GATE_ETAPA_21_FALHA",
+      "GATE_ETAPA_22_FALHA",
+      "GATE_ETAPA_34_FALHA",
+      "GATE_ETAPA_36_FALHA",
+      "GATE_ETAPA_37_FALHA",
+      "FAIXA_semgrep_FAIL",
+      "FAIXA_dependencyAudit_FAIL"
+    ],
+    "sha256DoLog": "1493894944808b20669d60a9a97cb26e4cc02bf1ad9de23cb2b29ab79f9d3ca0"
+  },
+  {
+    "arquivo": "20261010T143000Z-1458023ee340cc7592b499e52212af8bec455897.json",
+    "commit": "1458023ee340cc7592b499e52212af8bec455897",
+    "resultado": "FAIL",
+    "inicio": "2026-10-10T14:30:00.886Z",
+    "fim": "2026-10-10T15:09:35.065Z",
+    "base": "51edf937fc3ef7bb50b05825ec472b9d32baf768",
+    "node": "v22.23.3",
+    "etapasOk": 52,
+    "etapasTotal": 53,
+    "minutosDoGate": 32.5,
+    "etapasQueFalharam": [
+      {
+        "indice": 22,
+        "nome": "contratos de recovery/release (baseline LF isolada so no Windows)",
+        "saida": 1
+      }
+    ],
+    "faixas": {
+      "programTruth": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 2,
+        "detalhe": "docs/program/ ancorado e autoconsistente"
+      },
+      "semgrep": {
+        "status": "FAIL",
+        "exigida": true,
+        "segundos": 363.8,
+        "detalhe": "saida 1, 14 achado(s), 3 erro(s): github.security.mawall.javascript.no-dynamic-code-evaluation em restaurant-os/apps/web/scripts/measure-storefront-phone-lines.mjs:80; github.security.mawall.javascript.no-dynamic-code-evaluation em restaurant-os/apps/web/scripts/measure-storefront-phone-lines.mjs:27"
+      },
+      "dependencyAudit": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 2.2,
+        "detalhe": "lockfile sem vulnerabilidade moderada ou maior"
+      },
+      "secretScan": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 49.5,
+        "detalhe": "intervalo 51edf937fc3e..1458023ee340 sem segredo verificado ou desconhecido"
+      },
+      "codeql": {
+        "status": "SEM_EQUIVALENTE_LOCAL",
+        "exigida": false,
+        "segundos": null,
+        "detalhe": "CodeQL exige GitHub Code Security; a CLI nao e licenciada para este repositorio privado fora do GitHub. Sem cobertura local; ver a decisao do dono."
+      }
+    },
+    "problemas": [
+      "GATE_SAIDA_NAO_ZERO",
+      "GATE_RELATORIO_FALHA",
+      "GATE_ETAPAS_52_DE_53",
+      "GATE_ETAPA_22_FALHA",
+      "FAIXA_semgrep_FAIL"
+    ],
+    "sha256DoLog": "a25918dfe92093cc127032a4ba6740fa14876e74bb7f778d4c150db34fcea18c"
+  },
+  {
+    "arquivo": "20261010T165554Z-84762f3371697964c6831d424938edcf20eeb29d.json",
+    "commit": "84762f3371697964c6831d424938edcf20eeb29d",
+    "resultado": "FAIL",
+    "inicio": "2026-10-10T16:55:54.697Z",
+    "fim": "2026-10-10T17:35:13.336Z",
+    "base": "51edf937fc3ef7bb50b05825ec472b9d32baf768",
+    "node": "v22.23.3",
+    "etapasOk": 53,
+    "etapasTotal": 53,
+    "minutosDoGate": 32.3,
+    "etapasQueFalharam": [],
+    "faixas": {
+      "programTruth": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 2.7,
+        "detalhe": "docs/program/ ancorado e autoconsistente"
+      },
+      "semgrep": {
+        "status": "FAIL",
+        "exigida": true,
+        "segundos": 362.2,
+        "detalhe": "saida 1, 14 achado(s), 3 erro(s): github.security.mawall.javascript.no-dynamic-code-evaluation em restaurant-os/apps/web/scripts/measure-storefront-phone-lines.mjs:80; github.security.mawall.javascript.no-dynamic-code-evaluation em restaurant-os/apps/web/scripts/measure-storefront-phone-lines.mjs:27"
+      },
+      "dependencyAudit": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 2.2,
+        "detalhe": "lockfile sem vulnerabilidade moderada ou maior"
+      },
+      "secretScan": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 49.6,
+        "detalhe": "intervalo 51edf937fc3e..84762f337169 sem segredo verificado ou desconhecido"
+      },
+      "codeql": {
+        "status": "SEM_EQUIVALENTE_LOCAL",
+        "exigida": false,
+        "segundos": null,
+        "detalhe": "CodeQL exige GitHub Code Security; a CLI nao e licenciada para este repositorio privado fora do GitHub. Sem cobertura local; ver a decisao do dono."
+      }
+    },
+    "problemas": [
+      "FAIXA_semgrep_FAIL"
+    ],
+    "sha256DoLog": "6ad3c01b0fa678ff85b52e1085df1832d80b37a5b79be0e5611824ba44a349e0"
+  },
+  {
+    "arquivo": "20261010T212852Z-15e0a1062f7921cfd9ed51fe0a4f7f0c572bc6c7.json",
+    "commit": "15e0a1062f7921cfd9ed51fe0a4f7f0c572bc6c7",
+    "resultado": "PASS",
+    "inicio": "2026-10-10T21:28:52.771Z",
+    "fim": "2026-10-10T22:09:15.719Z",
+    "base": "00403de6645bbcc22200baa092daf44e15596030",
+    "node": "v22.23.3",
+    "etapasOk": 53,
+    "etapasTotal": 53,
+    "minutosDoGate": 33.2,
+    "etapasQueFalharam": [],
+    "faixas": {
+      "programTruth": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 2.8,
+        "detalhe": "docs/program/ ancorado e autoconsistente"
+      },
+      "semgrep": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 368.8,
+        "detalhe": "zero achados, zero erros de parser"
+      },
+      "dependencyAudit": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 2.2,
+        "detalhe": "lockfile sem vulnerabilidade moderada ou maior"
+      },
+      "secretScan": {
+        "status": "PASS",
+        "exigida": true,
+        "segundos": 51.9,
+        "detalhe": "intervalo 00403de6645b..15e0a1062f79 sem segredo verificado ou desconhecido"
+      },
+      "codeql": {
+        "status": "SEM_EQUIVALENTE_LOCAL",
+        "exigida": false,
+        "segundos": null,
+        "detalhe": "CodeQL exige GitHub Code Security; a CLI nao e licenciada para este repositorio privado fora do GitHub. Sem cobertura local; ver a decisao do dono."
+      }
+    },
+    "problemas": [],
+    "sha256DoLog": "68cbbb1abc8480880b766fb51fe0acfb4dcd525e977fd1b7742b6e656fd15a77"
+  }
+]

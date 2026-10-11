@@ -1,0 +1,15 @@
+# Ambiente Linux do ensaio de convergencia: PostgreSQL 16 (os binarios que o
+# ensaio usa para o cluster privado) + o Node exato do projeto + pnpm fixado.
+FROM postgres:16
+COPY --from=mawall-gate-20261004-node2233:latest /usr/local/bin/node /usr/local/bin/node
+COPY --from=mawall-gate-20261004-node2233:latest /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && npm install -g pnpm@11.26.0 \
+ && useradd --create-home --shell /bin/bash drill \
+ && mkdir -p /work /out && chown drill:drill /work /out
+USER drill
+WORKDIR /work
+ENTRYPOINT []

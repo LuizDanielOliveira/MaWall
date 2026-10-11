@@ -55,11 +55,13 @@ const STATE_FILE = join(ARTIFACTS, "estado.json");
  * recibo em docs/releases/evidence/producao-identidade-ledger-2026-10-10.md).
  * O roteiro supunha d7063263 / 296, de 04/10; a leitura das 18:29 UTC achou
  * 51edf937 / 298 (as duas migrations da Sinapse), e as 21:13 UTC, depois da
- * PR #427 (so dependencias), 00403de6 com o mesmo schema. Estes valores
- * acompanham a producao: se ela mudar de novo, mudam aqui, com recibo.
+ * PR #427 (so dependencias), 00403de6 com o mesmo schema. Em 11/10/2026 00:16
+ * UTC a PR #422 (o GO) foi publicada: a API serve d6a68ddf, ainda com o mesmo
+ * schema. Estes valores acompanham a producao: se ela mudar de novo, mudam
+ * aqui, com recibo.
  */
 export const PRODUCAO = Object.freeze({
-  sha: "00403de6645bbcc22200baa092daf44e15596030",
+  sha: "d6a68ddfbc7e60f550044540ec30e327522be0c3",
   migrationHead: "20261010120000_ia_acoes_confirmadas_no_chat",
   migrationCount: 298,
   schemaFingerprint: "sha256:798d1f8f9c824760",
