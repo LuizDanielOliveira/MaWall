@@ -142,9 +142,12 @@ test("as frases da previa existem nos dois idiomas", async () => {
       typeof catalogValue(catalog, "brain.chat.preview.note"),
       "string",
     );
-    assert.equal(
-      typeof catalogValue(catalog, "brain.sinapse.step.thinkMore"),
-      "string",
-    );
+    for (const step of ["thinkMore", "planDish", "reservations"]) {
+      assert.equal(
+        typeof catalogValue(catalog, `brain.sinapse.step.${step}`),
+        "string",
+        `${locale} brain.sinapse.step.${step}`,
+      );
+    }
   }
 });

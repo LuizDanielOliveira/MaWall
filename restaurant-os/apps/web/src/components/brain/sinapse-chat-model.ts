@@ -37,6 +37,8 @@ const TOOL_STEP_KEYS: Readonly<Record<string, string>> = {
   get_account: "brain.sinapse.step.account",
   search_web: "brain.sinapse.step.web",
   get_settings: "brain.sinapse.step.settings",
+  get_reservations: "brain.sinapse.step.reservations",
+  plan_dish: "brain.sinapse.step.planDish",
   prepare_create_dish: "brain.sinapse.step.prepareDish",
   prepare_update_dish: "brain.sinapse.step.prepareDishChange",
   prepare_settings_change: "brain.sinapse.step.prepareSettings",

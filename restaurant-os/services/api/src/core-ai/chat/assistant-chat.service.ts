@@ -108,6 +108,10 @@ import {
 import { readChartData, type ChartData } from './chart-read-model';
 import { readInventory, readMenu } from './catalog-read-model';
 import {
+  MAX_RESERVATION_DAYS,
+  readReservations,
+} from './reservations-read-model';
+import {
   buildChatCharts,
   type ChatChart,
   type StoredChart,
@@ -220,7 +224,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -1169,6 +1173,32 @@ export class AssistantChatService {
                     regionalization,
                   ),
                 );
+                break;
+              }
+              case 'get_reservations': {
+                const range = resolveToolRange(
+                  input.de,
+                  input.ate,
+                  localDateKey(now, regionalization.timeZone),
+                  MAX_RESERVATION_DAYS,
+                  true,
+                );
+                if (range && 'problem' in range) {
+                  output = {
+                    status: 'parametros_invalidos',
+                    mensagem: range.problem,
+                  };
+                  break;
+                }
+                const reservations = await readReservations(this.prisma, {
+                  tenantId,
+                  branchId,
+                  timeZone: regionalization.timeZone,
+                  now,
+                  range,
+                });
+                sourceRefs.set(reservations.ref, 'Reservas');
+                output = reservations;
                 break;
               }
               case 'get_account': {

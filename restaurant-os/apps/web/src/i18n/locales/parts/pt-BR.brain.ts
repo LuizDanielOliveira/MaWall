@@ -438,6 +438,8 @@ const ptBRBrain = {
         account: "Lendo a sua conta",
         web: "Pesquisando na web",
         settings: "Conferindo as configurações",
+        reservations: "Olhando as reservas",
+        planDish: "Montando a prévia do prato",
         prepareDish: "Montando o prato",
         prepareDishChange: "Preparando a mudança no prato",
         prepareSettings: "Preparando a mudança",

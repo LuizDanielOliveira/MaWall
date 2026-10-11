@@ -203,6 +203,11 @@ export function resolveToolRange(
   ate: unknown,
   todayKey: string,
   maxDays = MAX_TOOL_RANGE_DAYS,
+  /**
+   * Agenda (reservas) olha para a frente: o fim pode passar de hoje e, sem
+   * "ate", o intervalo cobre uma semana a partir de "de".
+   */
+  future = false,
 ): ToolDateRange | { problem: string } | null {
   const from = dateKeyOrNull(de);
   const to = dateKeyOrNull(ate);
@@ -212,7 +217,11 @@ export function resolveToolRange(
   if (!from) {
     return to ? { problem: 'Com "ate", diga também "de".' } : null;
   }
-  const end = !to || to > todayKey ? todayKey : to;
+  const end = future
+    ? (to ?? shiftDateKey(from, 6))
+    : !to || to > todayKey
+      ? todayKey
+      : to;
   if (from > end) {
     return {
       problem: 'A data inicial vem depois da final (ou depois de hoje).',

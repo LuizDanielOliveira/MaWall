@@ -343,6 +343,35 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: {
+      name: 'get_reservations',
+      description:
+        'Reservas em números, sem nome nem telefone: quantas e quantas pessoas por dia e por horário, por status, o tamanho dos grupos, o não comparecimento e as próximas (com a mesa). Sem datas: hoje e os próximos 6 dias.',
+      parameters: {
+        type: 'object',
+        properties: {
+          de: {
+            type: ['string', 'null'],
+            description:
+              'Primeiro dia, AAAA-MM-DD no fuso da filial (pode ser no futuro); null usa hoje.',
+          },
+          ate: {
+            type: ['string', 'null'],
+            description:
+              'Último dia, inclusive (até 62 dias de agenda); null cobre uma semana a partir de "de".',
+          },
+        },
+        required: ['de', 'ate'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['reservation.manage'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
       name: 'get_finance',
       description:
         'Dinheiro: faturamento, ticket médio, contas, formas de pagamento, descontos, estornos, cancelamentos, CMV e margem, com comparação já calculada; hoje, este mês e intervalos que chegam a hoje trazem também o caixa aberto e o valor em aberto.',

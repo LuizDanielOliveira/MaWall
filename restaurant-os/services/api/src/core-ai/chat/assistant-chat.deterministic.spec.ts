@@ -1123,6 +1123,72 @@ describe('AssistantChatService: intervalo por data no dinheiro e nas vendas', ()
   });
 });
 
+describe('AssistantChatService: reservas sem nome', () => {
+  const call: AiProviderResponse = {
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text: '',
+    items: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_res',
+        name: 'get_reservations',
+        arguments: { de: null, ate: null },
+      },
+    ],
+    toolCalls: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_res',
+        name: 'get_reservations',
+        arguments: { de: null, ate: null },
+      },
+    ],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  };
+
+  it('so quem gerencia reservas tem a ferramenta, e a conversa passa a exigir isso', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        startsAt: new Date('2026-10-17T23:00:00Z'),
+        partySize: 6,
+        status: 'CONFIRMED',
+        table: null,
+      },
+    ]);
+    const without = makeService({
+      providerEnabled: true,
+      responses: [textResponse()],
+    });
+    await without.service.ask(askInput('quantas reservas no sábado?'));
+    expect(
+      without.providerRun.mock.calls[0][1].tools?.map((tool) => tool.name),
+    ).not.toContain('get_reservations');
+
+    const h = makeService({
+      providerEnabled: true,
+      prisma: { reservation: { findMany } },
+      responses: [call, textResponse()],
+    });
+    await h.service.ask({
+      ...askInput('quantas reservas no sábado?'),
+      permissions: ['report.view', 'reservation.manage'],
+    });
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    expect([...appended.requiredPermissions].sort()).toEqual([
+      'report.view',
+      'reservation.manage',
+    ]);
+  });
+});
+
 describe('AssistantChatService: dinheiro com fato e sugestao', () => {
   const overview = {
     period: { from: '', to: '' },

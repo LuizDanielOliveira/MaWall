@@ -72,6 +72,9 @@ export const CHAT_SYSTEM_PROMPT =
   'sem criar nada: plan_dish (regra 6).\n' +
   '- Delivery: get_delivery_ops. Estoque, custo e valor parado, compras: ' +
   'get_inventory.\n' +
+  '- Reservas (quantas, quantas pessoas, horário que lota, não ' +
+  'comparecimento, as próximas): get_reservations, com de/ate para outro ' +
+  'período (pode ser no futuro). Ela não traz nome nem telefone de ninguém.\n' +
   '- Como o sistema funciona, onde fica, como faço, por que não consigo: ' +
   'get_system_guide (+ get_reviewed_help).\n' +
   '- O que a Sinapse aprendeu e quanto ajudou: get_learned_patterns, ' +
