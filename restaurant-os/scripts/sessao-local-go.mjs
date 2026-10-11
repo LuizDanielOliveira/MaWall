@@ -736,6 +736,51 @@ const ETAPAS = [
     },
   },
   {
+    id: "super-admin",
+    fase: "B",
+    titulo:
+      "Super-admin de producao: senha que nao e de semente e MFA ativo (so leitura)",
+    async rodar(pasta, log) {
+      // Decisao do dono de 11/10/2026: `admin@demo.com` fica como super-admin
+      // (docs/releases/super-admin-decisao-do-dono-2026-10-11.md). O que
+      // precisa ser verdade e que a conta e dele de verdade: senha propria e
+      // segundo fator. Sessao do banco somente leitura; nada e impresso alem
+      // do veredito.
+      exigirAmbiente(["DATABASE_URL", "SUPER_ADMIN_EMAILS"]);
+      const r = executar(
+        log,
+        "node",
+        ["scripts/check-super-admin-production-state.mjs"],
+        { cwd: join(ROOT, "services", "api"), silencioso: true },
+      );
+      const inicio = r.stdout.indexOf("{");
+      let veredito = null;
+      try {
+        veredito = JSON.parse(r.stdout.slice(inicio));
+      } catch {
+        veredito = null;
+      }
+      writeFileSync(
+        join(pasta, "super-admin.json"),
+        `${JSON.stringify(veredito, null, 2)}\n`,
+      );
+      const problemas = (veredito?.contas ?? []).flatMap((conta) =>
+        conta.problemas.map((problema) => `${conta.email}: ${problema}`),
+      );
+      return {
+        ok: r.status === 0 && veredito?.veredito === "SEGURO",
+        detalhe: veredito
+          ? problemas.length
+            ? [
+                ...problemas,
+                "SENHA_DE_SEMENTE: troque a senha AGORA; SEM_MFA: ative o segundo fator no perfil",
+              ]
+            : ["SEGURO: senha propria e MFA ativo"]
+          : ["saida ilegivel; veja o log da etapa"],
+      };
+    },
+  },
+  {
     id: "estornos-conciliar-psp",
     fase: "C",
     titulo:
