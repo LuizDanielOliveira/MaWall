@@ -117,6 +117,27 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * evidência continuam pendentes. Decisão, passos e reversão em
  * `docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md`.
  *
+ * DELIVERY PÚBLICO E MAPA DO ENDEREÇO ENTRARAM EM 09/10/2026, e a decisão é de
+ * 27/08/2026: `docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md`
+ * tirou `PUBLIC_DELIVERY` de `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` e mandou,
+ * como passo operacional 1, `PUBLIC_DELIVERY=true` e `PUBLIC_ADDRESS_MAP=true`
+ * na produção. O perfil nunca acompanhou: continuou `"false"` com o motivo da
+ * parede que já tinha caído, e a leitura de 26/09/2026
+ * (`docs/releases/evidence/owner-reports-2026-09-26-sessao-local.md`, A6)
+ * achou a API em `true` — o valor decidido — contra o manifesto. O perfil
+ * passa a declarar a decisão registrada. É CANÁRIO, não certificado: o piloto
+ * do dono (critério 1 daquele arquivo) segue pendente e o critério de reversão
+ * está escrito lá; por isso as duas chaves entram aqui com o freio `"false"`,
+ * e desligar a entrega na Railway continua não custando evidência.
+ *
+ * O PORTAL DO ENTREGADOR (`COURIER_LINK`) ENTROU EM 09/10/2026, por decisão do
+ * dono naquele dia: manter ligado em produção, onde já estava `true` nos cinco
+ * serviços (leitura de 26/09, A6) sem registro nenhum
+ * (`docs/releases/courier-link-decisao-do-dono-2026-10-09.md`). Nunca foi
+ * parede de certificação; o perfil dizia `"false"` só porque ninguém tinha
+ * decidido. Mesmo tratamento das outras: o perfil declara `"true"` e o freio
+ * `"false"` fica aqui, porque desligar o portal precisa continuar barato.
+ *
  * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar cada
  * chave (leia antes de acrescentar mais uma):
  *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
@@ -144,6 +165,9 @@ export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   PUBLIC_VOUCHER_ON_DELIVERY: "false",
   PUBLIC_COUPON: "false",
   IFOOD_ORDERS_ENABLED: "false",
+  PUBLIC_DELIVERY: "false",
+  PUBLIC_ADDRESS_MAP: "false",
+  COURIER_LINK: "false",
 });
 
 /**
@@ -181,7 +205,16 @@ export function flagsAcceptedAgainst(observed, declared) {
 export const BETA_PROFILE = Object.freeze({
   PUBLIC_STOREFRONT: "true",
   PUBLIC_PICKUP: "true",
-  PUBLIC_DELIVERY: "false",
+  // DELIVERY PUBLICO (decisao do dono de 27/08/2026, perfil alinhado em
+  // 09/10/2026). Ate esta data a linha dizia "false" — era CONSEQUENCIA da
+  // parede `DL_01_NOT_CERTIFIED`, que saiu do catalogo em 27/08 por decisao
+  // registrada em docs/releases/delivery-publico-decisao-do-dono-2026-08-27.md
+  // ("Env de producao: PUBLIC_DELIVERY=true, PUBLIC_ADDRESS_MAP=true"). O
+  // perfil passa a declarar a decisao; o freio "false" esta em
+  // BETA_PROFILE_CANARY_REVERSIBLE porque o piloto do dono ainda nao fechou.
+  // Continua valendo a cascata do runtime: so resolve true com
+  // PUBLIC_STOREFRONT e DELIVERY_ENABLED, e cada filial liga a entrega dela.
+  PUBLIC_DELIVERY: "true",
   // CANARIO DO PIX (25/08/2026). Esta linha nao e so uma expectativa de
   // manifesto: `release-rehearsal.mjs` compara RELEASE_FEATURE_FLAGS do
   // ambiente REAL contra este perfil, entao virar "true" aqui OBRIGA a variavel
@@ -247,11 +280,17 @@ export const BETA_PROFILE = Object.freeze({
   DELIVERY_ENABLED: "true",
   // Mesmo motivo e mesma folga do vale acima (tarefa 22, 24/09/2026).
   PUBLIC_COUPON: "true",
-  PUBLIC_ADDRESS_MAP: "false",
-  // O portal do entregador por link (18/09/2026). Nasce desligado no beta:
-  // ligar e decisao do dono (`COURIER_LINK=true` na Railway), nao parede de
-  // certificacao — por isso NAO esta em BETA_BLOCKED_CONDITIONAL_CAPABILITIES.
-  COURIER_LINK: "false",
+  // Mesma decisao e mesma folga da entrega acima (27/08/2026): o mapa so
+  // resolve true com PUBLIC_DELIVERY, e o preflight recusa o contrario.
+  PUBLIC_ADDRESS_MAP: "true",
+  // O portal do entregador por link (18/09/2026). Nao e parede de
+  // certificacao — por isso NAO esta em BETA_BLOCKED_CONDITIONAL_CAPABILITIES —
+  // e ligar e decisao do dono. Ate 09/10/2026 a linha dizia "false" enquanto a
+  // producao rodava `true` nos cinco servicos sem registro; o dono decidiu
+  // manter ligado (docs/releases/courier-link-decisao-do-dono-2026-10-09.md).
+  // Freio "false" em BETA_PROFILE_CANARY_REVERSIBLE. Continua dependente de
+  // DELIVERY_ENABLED no runtime e no preflight.
+  COURIER_LINK: "true",
   // LOJA APP V5 (29/09/2026, D29). As duas nascem desligadas no beta e sao
   // decisao do dono, nao parede de certificacao. O login do cliente, alem da
   // env, exige captcha ativo + canal real (whatsapp|sms) + credencial do cofre
@@ -894,6 +933,51 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
       "5697dba71b9eeabdb9f3a3e62cf69d613d4b163c18056c3f633d59a204155b15",
     rationale:
       "DROP CONSTRAINT IF EXISTS de uma constraint que ainda nao existe em nenhum ambiente — e a metade idempotente de um par DROP+ADD que CRIA a exigencia de suspensionScheduledFor; nao remove garantia nenhuma porque nao havia garantia a remover",
+  },
+  // LOJA APP V5 (09/10/2026): as tres escritas de dados da janela 278 -> 296.
+  // Aprovadas pelo dono em 09/10/2026, na sessao que produziu a prova, depois
+  // de ela passar. Prova: PostgreSQL 16.14 local sobre o historico N-1 exato
+  // de df8bfda7 aplicado pelo `prisma migrate deploy` instalado, linhas
+  // sinteticas, as 18 migrations uma a uma —
+  //   docs/releases/evidence/migration-loja-v5-local-2026-10-09.json
+  //     sha256 67f0354914d0baf51d8ead55bd507a2aac5fc6682b8236a9a3ac6c597c8f29df
+  //   docs/releases/evidence/migration-loja-v5-review-2026-10-09.md
+  //     sha256 ef5213a7c6674f4a964c75609d243443d003dceb384fb9acf429fbb9a9cf7f06
+  //     (10/10/2026: a revisao ganhou a secao da base da politica e do alvo de
+  //     rollback; as tuplas e a prova nao mudaram — antes era dc8005c0…876782)
+  // Cada excecao prende o arquivo inteiro (`migrationSha256`), e
+  // scripts/tests/migration-review-local.test.mjs confere que estas tuplas
+  // sao exatamente as do recibo. NAO entram aqui: o drop-index de 25/09
+  // (20260925140000) e os 20 findings historicos — sem decisao.
+  {
+    path: "services/api/prisma/migrations/20261001005000_customer_persistent_identity/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "3ceb2d975444f1d61b386bcf0fde0b775ad0b489b53b7d5f40316aacd42a58bb",
+    migrationSha256:
+      "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80",
+    rationale:
+      "INSERT SELECT de StoreCustomerBranchContact so para conta com dono unico e explicito do CRM, na filial do CRM e no proprio tenant, sem adocao por telefone; PG16 local prova a matriz (dono unico, CRM compartilhado, conta apagada, sem CRM, outro tenant) e que a reexecucao manual cai no indice unico (23505) sem escrever",
+  },
+  {
+    path: "services/api/prisma/migrations/20261002180000_loja_r1_optin_legado/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "6907f51eb509005cd152304ece0b7df483ff8a5af207eaa51db7e140073fe6be",
+    migrationSha256:
+      "54a54cd5af6e28f333ffd915e0de8c9f126f1429f9d48049947ee3b9a8b21adc",
+    rationale:
+      "UPDATE do espelho do CRM grava marketingOptInUsable=false so nos espelhos da loja (PUBLIC_CUSTOMER_ACCOUNT/PASSWORD) sem a chave, preservando as demais chaves; PG16 local prova PDV, sem origem, NULL, array, texto e chave ja gravada intactos e reexecucao com 0 linhas e digest igual",
+  },
+  {
+    path: "services/api/prisma/migrations/20261003120000_loja_r4_agendamento_desligado/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "d74fc8c80740d20d7ade62f4ac182654e9db10557369107f47d6fc2c67689a6b",
+    migrationSha256:
+      "dfc8bd709c604b8d7009c7b8a2a6d7e8ff454141d4774257d50d465d0c116764",
+    rationale:
+      "UPDATE desliga publicScheduleEnabled em toda filial junto com o default false (decisao do dono de 02/10/2026), sem tocar a janela de cada filial; PG16 local prova as filiais desligadas, janela intacta e reexecucao com 0 linhas; o estado anterior nao e restauravel, so religavel por escolha",
   },
 ]);
 
@@ -1853,6 +1937,94 @@ export function exactRailwayInventoryBytesProblems({
 }
 
 /**
+ * A BASE DA POLITICA DE MIGRATIONS E O QUE A PRODUCAO JA APLICOU (10/10/2026).
+ *
+ * `candidate-migration-policy` julga as migrations de `baseSha..candidato`.
+ * O que ela protege e a producao contra migration NAO revisada que ESTE deploy
+ * vai aplicar — nao e uma auditoria vitalicia do historico. Migration que a
+ * producao ja aplicou nao e desfeita por um NO_GO; o risco dela e o do
+ * rollback, e esse e julgado a parte, pela convergencia com o alvo de rollback
+ * (`verifyMigrationConvergence`).
+ *
+ * Por isso a base pode — e deve — acompanhar a producao, mas NUNCA por
+ * declaracao: ela tem de ser o SHA do deployment atual `SUCCESS` da API no
+ * inventario autenticado vinculado ao manifesto (a API roda `prisma migrate
+ * deploy` no pre-deploy, entao esse deployment so existe com as migrations do
+ * SHA aplicadas), o mesmo SHA que o inventario declara como esperado, e
+ * anterior a captura. Mover a base sem a producao estar la reprova aqui; um
+ * inventario capturado depois de promover o candidato tambem.
+ */
+export function migrationPolicyBaseProblems({ manifest, inventory }) {
+  const base = manifest?.migrationPolicy?.baseSha;
+  const problems = [];
+  if (!FULL_SHA.test(String(base ?? ""))) {
+    return ["migrationPolicy.baseSha deve ser SHA completo"];
+  }
+  if (inventory?.expectedDeploymentSha !== base) {
+    problems.push(
+      `migrationPolicy.baseSha ${base} diverge do SHA de producao do inventario (${String(inventory?.expectedDeploymentSha ?? "ausente")})`,
+    );
+  }
+  const api = inventory?.services?.api;
+  const current = api?.currentDeployment;
+  if (
+    api?.observationState !== "DEPLOYMENT_SUCCESS" ||
+    current?.gitSha !== base ||
+    current?.status !== "SUCCESS" ||
+    !(Date.parse(current?.createdAt) < Date.parse(inventory?.capturedAt))
+  ) {
+    problems.push(
+      `migrationPolicy.baseSha ${base} nao e o deployment atual SUCCESS da API no inventario (a API aplica as migrations no pre-deploy)`,
+    );
+  }
+  return problems;
+}
+
+/**
+ * Os codigos de bloqueio que o estado observado IMPOE ao manifesto — a mesma
+ * derivacao que `candidateInventoryBindingProblems` confere contra
+ * `promotion.blockerCodes`. Exportada para que religar o manifesto a um
+ * inventario novo (`release-manifest.mjs inventory-binding`) use a regra do
+ * gate, e nao uma copia dela.
+ */
+export function derivedPromotionBlockerCodes({
+  manifest,
+  inventory,
+  sandboxProfile,
+  candidateSha = null,
+}) {
+  const derivedBlockers = new Set([
+    "PROGRAM_GATES_INCONCLUSIVE",
+    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
+  ]);
+  if ((sandboxProfile?.blockingAdapters ?? []).length > 0) {
+    derivedBlockers.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
+  }
+  if (inventory?.state === "AUTHENTICATED_PARTIAL") {
+    derivedBlockers.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
+  }
+  for (const service of RELEASE_SERVICES) {
+    const observed = inventory?.services?.[service];
+    const rollback = manifest?.services?.[service]?.rollback;
+    if (rollback?.strategy === "RETAIN") continue;
+    if (observed?.observationState === "ABSENT") {
+      derivedBlockers.add("REQUIRED_SERVICE_ABSENT");
+    }
+    if (
+      railwayRollbackTargetProblems({
+        inventory,
+        service,
+        targetRef: rollback?.targetRef,
+        candidateSha,
+      }).length > 0
+    ) {
+      derivedBlockers.add("ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE");
+    }
+  }
+  return [...derivedBlockers].sort();
+}
+
+/**
  * Prende candidato, bytes do inventario e perfil full-capability sem confundir
  * integridade local com elegibilidade de promocao. Estados bloqueados sao
  * aceitos somente quando aparecem nominalmente em promotion.blockerCodes.
@@ -1921,46 +2093,26 @@ export function candidateInventoryBindingProblems({
     }
   }
 
-  const derivedBlockers = new Set([
-    "PROGRAM_GATES_INCONCLUSIVE",
-    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
-  ]);
-  if ((sandboxProfile?.blockingAdapters ?? []).length > 0) {
-    derivedBlockers.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
-  }
-  if (inventory?.state === "AUTHENTICATED_PARTIAL") {
-    derivedBlockers.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
-  }
   for (const service of RELEASE_SERVICES) {
     const observed = inventory?.services?.[service];
     const rollback = manifest?.services?.[service]?.rollback;
-    if (rollback?.strategy === "RETAIN") {
-      if (
-        rollback.targetRef !== null ||
-        service !== "redpanda" ||
-        !railwayRetainedServiceIsStable(observed)
-      ) {
-        problems.push(
-          `services.${service}.rollback RETAIN diverge do inventario Railway`,
-        );
-      }
-      continue;
-    }
-    if (observed?.observationState === "ABSENT") {
-      derivedBlockers.add("REQUIRED_SERVICE_ABSENT");
-    }
     if (
-      railwayRollbackTargetProblems({
-        inventory,
-        service,
-        targetRef: rollback?.targetRef,
-        candidateSha,
-      }).length > 0
+      rollback?.strategy === "RETAIN" &&
+      (rollback.targetRef !== null ||
+        service !== "redpanda" ||
+        !railwayRetainedServiceIsStable(observed))
     ) {
-      derivedBlockers.add("ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE");
+      problems.push(
+        `services.${service}.rollback RETAIN diverge do inventario Railway`,
+      );
     }
   }
-  const expected = [...derivedBlockers].sort();
+  const expected = derivedPromotionBlockerCodes({
+    manifest,
+    inventory,
+    sandboxProfile,
+    candidateSha,
+  });
   const declared = Array.isArray(manifest?.promotion?.blockerCodes)
     ? manifest.promotion.blockerCodes
     : [];

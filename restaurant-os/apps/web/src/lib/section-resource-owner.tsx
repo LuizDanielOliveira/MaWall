@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
+import { createContext, useContext } from "react";
 
 export type KeptResource = {
   dispose: () => void;
@@ -40,40 +40,18 @@ export function createSectionResourceManager() {
   };
 }
 
-type Owner = { manager: ReturnType<typeof createSectionResourceManager>; allowed: ReadonlySet<string> };
-const OwnerContext = createContext<Owner | null>(null);
-const SectionContext = createContext<string | null>(null);
-
-export function SectionResourceOwner({ sections, activeSection, children }: {
-  sections: readonly string[]; activeSection: string; children: ReactNode;
-}) {
-  const manager = useMemo(createSectionResourceManager, []);
-  const signature = sections.join("\0");
-  const allowed = useMemo(() => new Set(signature ? signature.split("\0") : []), [signature]);
-  const owner = useMemo(() => ({ manager, allowed }), [manager, allowed]);
-  // Child layout setup has already acquired its authorized resources. Removal
-  // of a hidden section still disposes it although its effects are disconnected.
-  useLayoutEffect(() => manager.reconcile(allowed, activeSection));
-  useEffect(() => {
-    // StrictMode disconnect/reconnect in the same turn must not destroy a root.
-    const lifetime = {};
-    ownerLifetimes.set(manager, lifetime);
-    return () => {
-      queueMicrotask(() => {
-        if (ownerLifetimes.get(manager) === lifetime) {
-          ownerLifetimes.delete(manager);
-          manager.dispose();
-        }
-      });
-    };
-  }, [manager]);
-  return <OwnerContext.Provider value={owner}>{children}</OwnerContext.Provider>;
-}
-const ownerLifetimes = new WeakMap<object, object>();
-
-export function SectionResourceScope({ section, children }: { section: string; children: ReactNode }) {
-  return <SectionContext.Provider value={section}>{children}</SectionContext.Provider>;
-}
+/*
+ * The owner and the section it scopes. Their providers (`SectionResourceOwner`,
+ * `SectionResourceScope`) live in `section-resource-scope.tsx`: a module that
+ * exports components exports only components (Fast Refresh), so the contexts
+ * and the hook that reads them stay here, shared by both.
+ */
+export type SectionResourceOwnerValue = {
+  manager: ReturnType<typeof createSectionResourceManager>;
+  allowed: ReadonlySet<string>;
+};
+export const OwnerContext = createContext<SectionResourceOwnerValue | null>(null);
+export const SectionContext = createContext<string | null>(null);
 
 export function useSectionResourceOwner() {
   const owner = useContext(OwnerContext);

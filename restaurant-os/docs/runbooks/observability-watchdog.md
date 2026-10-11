@@ -58,6 +58,16 @@ frota) enquanto `git diff c1ccaabd..main -- services/db-backup/src` era vazio.
 O que o `gitSha` do manifest continua obrigado a ser e um SHA-40 valido, senao
 `BACKUP_CORRUPT`.
 
+**Catalogo financeiro v2 (10/10/2026).** O backup passou a gravar
+`financialCatalogVersion: 2` e colunas de dinheiro sem sufixo `Cents` (pontos
+do clube, nota da loja, taxas em bps). O leitor deste Worker
+(`validateBackupManifest`, `src/contracts.mjs`) aceita o manifesto sem o campo
+(v1, todo backup anterior) e com `2`; qualquer outro valor, ou coluna fora da
+lista fechada `FINANCIAL_EQUIVALENT_COLUMNS`, segue `BACKUP_CORRUPT`. A versao
+anterior do Worker acusaria `BACKUP_CORRUPT` imediato no primeiro backup v2:
+publique o Worker ANTES de o `mawall-backup` novo rodar o cron (ordem em
+[`blk-backup-001-fechamento.md`](blk-backup-001-fechamento.md) §7).
+
 ### `RELEASE_IDENTITY_DIVERGED`: a assimetria que este alerta esconde
 
 O SHA esperado e o `--tag` do deploy do **proprio Worker**. O vigia nao consulta

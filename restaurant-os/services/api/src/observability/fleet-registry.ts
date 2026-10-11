@@ -34,6 +34,10 @@
  * provado sem infraestrutura.
  */
 
+import { createHash } from 'node:crypto';
+
+import { RELEASE_CAPABILITY_KEYS } from '../config/release-capabilities';
+
 /**
  * Prefixo de chave. O mesmo namespace do BullMQ (`restaurant-os`) de proposito:
  * quem abre o Redis em producao ja sabe que tudo sob esse prefixo e desta
@@ -173,11 +177,167 @@ export type FleetMember = {
   schemaFingerprint: string | null;
   tenantGuardMode: 'off' | 'log' | 'canary' | 'enforce' | null;
   tenantGuardScopeHash: string | null;
+  /**
+   * As capacidades de release PEDIDAS por este processo (a env crua,
+   * normalizada por `fleetCapabilitySnapshot`). Opcional e anulavel porque
+   * um processo de build anterior nao a declara — e ai nao ha o que comparar.
+   */
+  releaseCapabilities?: FleetCapabilitySnapshot | null;
   /** Quando o processo subiu (ISO-8601). Nao e o instante do build. */
   startedAt: string;
   /** Quando esta declaracao foi escrita (ISO-8601). */
   seenAt: string;
 };
+
+/**
+ * AS CAPACIDADES DE RELEASE TEM DE SER AS MESMAS NOS CINCO PROCESSOS
+ * (09/10/2026).
+ *
+ * O QUE ACONTECEU. Em 26/09/2026 a leitura da Railway achou `PUBLIC_DELIVERY`,
+ * `PUBLIC_ADDRESS_MAP`, `PUBLIC_CARD_ONLINE` e `PUBLIC_PIX_ONLINE` em `true`
+ * na API e em `false` nos quatro workers
+ * (docs/releases/evidence/owner-reports-2026-09-26-sessao-local.md, A6). Nada
+ * no sistema percebeu: o pre-deploy de cada servico so enxerga a propria env,
+ * o inventario guarda so NOMES de variavel, e o fingerprint de configuracao
+ * so compara replicas do MESMO componente. Nao era inocuo: o worker critico
+ * libera o pedido pago pela varredura (`payment.reconcile`,
+ * `public-order.expire`) e chama o MESMO aceite automatico da API
+ * (`PublicOrderInboxService.aceitarTicket`), que le `PUBLIC_DELIVERY`,
+ * `PUBLIC_PIX_ONLINE` e `PUBLIC_CARD_ONLINE` do processo que roda. Pedido de
+ * entrega pago cujo webhook chegou era aceito sozinho; o mesmo pedido liberado
+ * pela varredura caia na fila humana com "Entrega indisponivel neste momento".
+ *
+ * O QUE SE COMPARA: o valor PEDIDO (env crua), nao o resolvido. O resolvido
+ * diverge por desenho — `PUBLIC_CUSTOMER_LOGIN` resolve `false` nos workers
+ * sem captcha (`servesAnonymousRoutes`) —, e o pedido e o que o dono escreve
+ * em cada servico da Railway e o que `deploy/railway/capability-inventory.json`
+ * obriga a existir nos cinco. Ausente e invalido entram como valores proprios:
+ * "ausente num, `false` noutro" tambem e divergencia.
+ *
+ * `PUBLIC_STORE_ENABLED` entra junto: e o pre-requisito de runtime do manifesto
+ * beta (`runtimePrerequisites`) e a cascata da vitrine depende dele.
+ *
+ * Nenhum valor aqui e segredo: sao interruptores ja publicados por
+ * `/health/version` (`featureFlags`) e listados em `.env.example`.
+ */
+export const FLEET_CAPABILITY_KEYS: readonly string[] = Object.freeze(
+  [...RELEASE_CAPABILITY_KEYS, 'PUBLIC_STORE_ENABLED'].sort(),
+);
+
+export type FleetCapabilitySnapshot = Readonly<Record<string, string>>;
+
+const FLEET_CAPABILITY_ABSENT = 'ausente';
+const FLEET_CAPABILITY_INVALID = 'invalido';
+const FLEET_CAPABILITY_VALUE =
+  /^(?:true|false|off|shadow|read-only|autonomous|ausente|invalido)$/;
+const AI_MODE_VALUES = new Set(['off', 'shadow', 'read-only', 'autonomous']);
+
+/**
+ * Fotografia normalizada das capacidades pedidas. Le SOMENTE as chaves de
+ * `FLEET_CAPABILITY_KEYS` do que receber — passar `process.env` inteiro e
+ * seguro por construcao, como em `computeConfigFingerprint`.
+ */
+export function fleetCapabilitySnapshot(
+  values: Record<string, unknown>,
+): FleetCapabilitySnapshot {
+  const snapshot: Record<string, string> = {};
+  for (const key of FLEET_CAPABILITY_KEYS) {
+    const value = values[key];
+    if (value === undefined) {
+      snapshot[key] = FLEET_CAPABILITY_ABSENT;
+    } else if (key === 'AI_MODE') {
+      snapshot[key] =
+        typeof value === 'string' && AI_MODE_VALUES.has(value)
+          ? value
+          : FLEET_CAPABILITY_INVALID;
+    } else {
+      snapshot[key] =
+        value === 'true' || value === 'false'
+          ? value
+          : FLEET_CAPABILITY_INVALID;
+    }
+  }
+  return Object.freeze(snapshot);
+}
+
+/**
+ * Impressao digital publicavel da fotografia (`sha256:<16 hex>`). E o que
+ * `/health/fleet` mostra por processo: dois processos com o mesmo valor pedem
+ * as mesmas capacidades. A lista do que diverge sai no problema
+ * `capability-drift`, nunca como mapa por membro — um mapa com
+ * `PUBLIC_ADDRESS_MAP: "false"` (texto) dispara o detector de vazamento do
+ * vigia externo pela palavra "address" (services/external-watchdog,
+ * `assertNoSensitiveKeys`).
+ */
+export function fleetCapabilityFingerprint(
+  snapshot: FleetCapabilitySnapshot | null | undefined,
+): string | null {
+  if (!snapshot) return null;
+  const lines = Object.keys(snapshot)
+    .sort()
+    .map((key) => `${key}=${snapshot[key]}`);
+  return `sha256:${createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16)}`;
+}
+
+export type FleetCapabilityDrift = {
+  key: string;
+  values: { value: string; components: string[] }[];
+};
+
+/**
+ * Por chave, quem pede o que — so as chaves em que a frota discorda. Membros
+ * sem fotografia (build anterior) ficam fora: a deriva de commit ja reprova
+ * a frota nesse caso, e "nao declarou" nao e um valor.
+ */
+export function fleetCapabilityDrift(
+  members: readonly FleetMember[],
+): FleetCapabilityDrift[] {
+  const byKey = new Map<string, Map<string, Set<string>>>();
+  for (const member of members) {
+    const snapshot = member.releaseCapabilities;
+    if (!snapshot) continue;
+    for (const [key, value] of Object.entries(snapshot)) {
+      const values = byKey.get(key) ?? new Map<string, Set<string>>();
+      const components = values.get(value) ?? new Set<string>();
+      components.add(member.component);
+      values.set(value, components);
+      byKey.set(key, values);
+    }
+  }
+  const drift: FleetCapabilityDrift[] = [];
+  for (const key of [...byKey.keys()].sort()) {
+    const values = byKey.get(key)!;
+    if (values.size < 2) continue;
+    drift.push({
+      key,
+      values: [...values.entries()]
+        .map(([value, components]) => ({
+          value,
+          components: [...components].sort(),
+        }))
+        .sort((left, right) => left.value.localeCompare(right.value)),
+    });
+  }
+  return drift;
+}
+
+function parseCapabilitySnapshot(
+  value: unknown,
+): FleetCapabilitySnapshot | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const known = new Set(FLEET_CAPABILITY_KEYS);
+  const snapshot: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    // Chave desconhecida (build mais novo) ou valor fora do vocabulario
+    // ficam de fora: lixo no Redis nao pode virar divergencia inventada.
+    if (!known.has(key)) continue;
+    if (typeof entry !== 'string' || !FLEET_CAPABILITY_VALUE.test(entry)) {
+      continue;
+    }
+    snapshot[key] = entry;
+  }
+  return Object.keys(snapshot).length > 0 ? Object.freeze(snapshot) : null;
+}
 
 export function fleetMemberKey(component: string, instance: string): string {
   return `${FLEET_KEY_PREFIX}${component}:${instance}`;
@@ -211,6 +371,9 @@ export function parseFleetMember(raw: string | null): FleetMember | null {
   const instance = text(record.instance);
   const seenAt = text(record.seenAt);
   if (!component || !role || !instance || !seenAt) return null;
+  const releaseCapabilities = parseCapabilitySnapshot(
+    record.releaseCapabilities,
+  );
   return {
     component,
     role,
@@ -223,6 +386,9 @@ export function parseFleetMember(raw: string | null): FleetMember | null {
     schemaFingerprint: text(record.schemaFingerprint) || null,
     tenantGuardMode: tenantGuardMode(record.tenantGuardMode),
     tenantGuardScopeHash: safeScopeHash(record.tenantGuardScopeHash),
+    // Ausente fica ausente (membro de build anterior), para o codec continuar
+    // sendo ida e volta exata.
+    ...(releaseCapabilities ? { releaseCapabilities } : {}),
     startedAt: text(record.startedAt) || seenAt,
     seenAt,
   };
@@ -251,6 +417,7 @@ export type FleetProblem =
   | { kind: 'commit-drift'; component: string; detail: string }
   | { kind: 'schema-drift'; component: string; detail: string }
   | { kind: 'config-drift'; component: string; detail: string }
+  | { kind: 'capability-drift'; component: string; detail: string }
   | {
       kind: 'role-mismatch';
       component: string;
@@ -267,6 +434,8 @@ export type FleetVerdict = {
   commits: string[];
   migrationHeads: string[];
   schemaFingerprints: string[];
+  /** Chaves de capacidade em que os processos vivos discordam. */
+  capabilityDrift: FleetCapabilityDrift[];
   members: FleetMember[];
   problems: FleetProblem[];
   /** Commit unico da frota quando ha exatamente um; `null` caso contrario. */
@@ -458,11 +627,34 @@ export function fleetVerdict(input: {
     }
   }
 
+  // ...mas as CAPACIDADES DE RELEASE nao variam por papel: a mesma regra de
+  // aceite, de cobranca e de entrega roda na API e no worker que libera o
+  // pedido pago. Divergencia aqui e entre COMPONENTES, nao so replicas (ver
+  // `FLEET_CAPABILITY_KEYS`). Fica fora de `isOperationalFleetProblem`, como
+  // a deriva de commit: reprova a frota (`ok: false`) sem tocar o SEV1 da
+  // metrica a cada troca de variavel em andamento.
+  const capabilityDrift = fleetCapabilityDrift(fresh);
+  if (capabilityDrift.length > 0) {
+    problems.push({
+      kind: 'capability-drift',
+      component: '*',
+      detail: `a frota diverge em capacidades de release: ${capabilityDrift
+        .map(
+          (entry) =>
+            `${entry.key} ${entry.values
+              .map((item) => `${item.components.join('+')}=${item.value}`)
+              .join(' ')}`,
+        )
+        .join('; ')}`,
+    });
+  }
+
   return {
     ok: problems.length === 0,
     commits,
     migrationHeads,
     schemaFingerprints,
+    capabilityDrift,
     members: fresh,
     problems,
     commit: commits.length === 1 ? commits[0] : null,

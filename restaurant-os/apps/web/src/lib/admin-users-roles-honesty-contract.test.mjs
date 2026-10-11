@@ -151,34 +151,10 @@ test("feature flags so desenham interruptor sobre leitura bem-formada", () => {
   );
 });
 
-test("as chaves novas existem nos DOIS catalogos", () => {
-  const keys = [
-    "countUnknown",
-    "loadError",
-    "detailLoadError",
-    "unexpectedEmpty",
-    "rolesNeedRoleView",
-    "rolesLoadError",
-    "createNeedsRoles",
-    "createNeedsRoleView",
-    "selfRoleLocked",
-    "selfNotice",
-    "rolesFloor",
-    "blockSelf",
-    "revokeSessionsSelf",
-    "revokeSessionsSelfConfirmTitle",
-    "revokeSessionsSelfConfirmBody",
-    "revokeSessionsSelfConfirmYes",
-    "permissionsLoadError",
-    "selfRoleConfirmTitle",
-    "selfRoleConfirmBody",
-    "selfRoleConfirmYes",
-    "noRoles",
-  ];
-  for (const key of keys) {
-    assert.ok(ptBR.includes(`${key}:`), `pt-BR sem a chave ${key}`);
-    assert.ok(enUS.includes(`${key}:`), `en-US sem a chave ${key}`);
-  }
+// A existencia das chaves desta tela (antes uma lista de 21 nomes procurados
+// como texto em qualquer lugar do catalogo) e provada pelo CAMINHO real em
+// `i18n-static-keys.contract.test.mjs`, para todo `t("admin....")` estatico.
+test("a nota do cargo protegido nao promete acesso total que a tela nao mostra", () => {
   // A nota do cargo protegido deixou de prometer "sempre tem acesso total":
   // com a caixinha honesta, essa frase brigaria com o que a tela mostra.
   assert.ok(!ptBR.includes("protegido e sempre tem acesso total"));

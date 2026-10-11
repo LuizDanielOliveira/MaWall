@@ -77,6 +77,8 @@ const moduleSource = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 const moduleFactory = `(() => { const exports = {}; const module = { exports }; const require = () => ({ useEffect() {}, useState() { return [null, () => {}]; } }); ${moduleSource}; return module.exports; })()`;
+// Ferramenta de medicao: o que se avalia e o phone-lines.ts deste repositorio, transpilado acima.
+// nosemgrep: mawall.javascript.no-dynamic-code-evaluation
 const phoneLines = new Function(`return ${moduleFactory};`)();
 const { PHONE_SURFACES } = phoneLines;
 
@@ -267,6 +269,8 @@ function measureStorefront({ places, samples, long }) {
 
 /** Roda NO PAINEL: o `measurePhoneLines` do modulo, depois da fonte carregar. */
 async function measureAdmin({ factory, samples }) {
+  // O mesmo modulo do repositorio, remontado dentro da pagina que a ferramenta abre.
+  // nosemgrep: mawall.javascript.no-dynamic-code-evaluation
   const phone = new Function(`return ${factory};`)();
   const out = {};
   for (const [id, list] of Object.entries(samples)) {

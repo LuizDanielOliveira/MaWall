@@ -33,9 +33,12 @@ async function setup({
   permissions = ALL,
   closingStatus = "DIRTY",
   committedCloseError = false,
+  bill: billOverrides = {},
+  demoMode = false,
 } = {}) {
   const calls = [],
-    paths = [];
+    paths = [],
+    splitRequests = [];
   const server = {
     bill: {
       id: "bill-1",
@@ -49,6 +52,7 @@ async function setup({
       payments: [],
       splits: [],
       items: [],
+      ...billOverrides,
     },
     sessionStatus: "OPEN",
     tableStatus: "WAITING_PAYMENT",
@@ -117,6 +121,26 @@ async function setup({
       return { bill: clone(server.bill), idempotencyKey: "intent-1" };
     },
     confirmBillPaymentIntent: async () => {},
+    // O servidor e quem divide: a tela manda o pedido canonico e mostra os
+    // quinhoes que voltam.
+    splitBill: async (_token, id, request) => {
+      calls.push("split");
+      splitRequests.push({ id, request: clone(request) });
+      const groups =
+        request.mode === "BY_ITEM"
+          ? request.groups
+          : Array.from({ length: request.count }, (_, index) => ({
+              name: `part-${index + 1}`,
+            }));
+      server.bill.splits = groups.map((group, index) => ({
+        id: `split-${index + 1}`,
+        name: group.name,
+        totalCents: Math.round(server.bill.totalCents / groups.length),
+        isPaid: false,
+        payments: [],
+      }));
+      return clone(server.bill);
+    },
   };
   const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
     "react-i18next": {
@@ -163,7 +187,7 @@ async function setup({
           : { ok: false, code: "EMPTY" },
     },
     "../../ui/status": { paymentMethodLabel: { CASH: "Cash" } },
-    "../waiter-demo-data": { useWaiterDemo: () => ({ demoMode: false }) },
+    "../waiter-demo-data": { useWaiterDemo: () => ({ demoMode }) },
     "../waiter-data": {
       billRemainingCents: balance,
       money: (cents) => `money:${cents}`,
@@ -200,6 +224,7 @@ async function setup({
     server,
     calls,
     paths,
+    splitRequests,
     button: (key) =>
       [...view.element.querySelectorAll("button")].find((node) =>
         node.textContent.startsWith(`waiter.checkout.${key}`),
@@ -368,6 +393,130 @@ test("closing re-reads the server balance and refuses unseen debt before any clo
     );
     assert.deepEqual(view.calls, ["read-bill"]);
     assert.equal(view.button("backToFloor"), undefined);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+/*
+ * O QUE `waiter-checkout-safety-contract.test.mjs` PRENDIA POR REGEX, AGORA
+ * MONTADO (auditoria de testes, item 12, fase 2). Aquele contrato aceitava
+ * `||` trocado por `&&` em `hasPaymentHistory` — a divisao da conta voltava a
+ * abrir depois de um pagamento parcial — e reprovava ao renomear uma variavel.
+ * Os casos abaixo afirmam o que o garcom ve e o que vai ao servidor.
+ */
+for (const [label, history] of [
+  ["valor ja pago", { paidCents: 500, status: "PARTIALLY_PAID", payments: [{ id: "p-1", method: "CASH", amountCents: 500 }] }],
+  ["registro de pagamento sem valor pago restante", { payments: [{ id: "p-estornado", method: "CASH", amountCents: 500 }] }],
+  ["pagamento dentro de um quinhao", {
+    splits: [
+      { id: "s-1", name: "Ana", totalCents: 1000, isPaid: false, payments: [{ id: "sp-1", method: "PENDING", amountCents: 1000 }] },
+      { id: "s-2", name: "Bia", totalCents: 1000, isPaid: false, payments: [] },
+    ],
+  }],
+]) {
+  test(`divisao trava depois de qualquer historico de pagamento: ${label}`, async () => {
+    const view = await setup({ bill: history });
+    try {
+      assert.ok(view.element.querySelector(".wt-split-lock"), "aviso de divisao travada");
+      assert.equal(Boolean(view.element.querySelector(".wt-split-toggle")), false, "sem botao de dividir");
+    } finally {
+      await view.cleanup();
+    }
+  });
+}
+
+test("conta sem pagamento nenhum continua divisivel", async () => {
+  const view = await setup();
+  try {
+    assert.equal(Boolean(view.element.querySelector(".wt-split-lock")), false);
+    assert.ok(view.element.querySelector(".wt-split-toggle"));
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("divisao por item manda ao servidor um grupo por pessoa, com billItemId e quantidade", async () => {
+  const view = await setup({
+    bill: {
+      items: [{ id: "item-1", nameSnapshot: "Burger", quantity: 3, totalCents: 2000 }],
+    },
+  });
+  try {
+    await click(view.element.querySelector(".wt-split-toggle"));
+    await click(view.button("splitModes.BY_ITEM"));
+    const increase = view.element.querySelector(
+      '[aria-label^="waiter.checkout.splitItemIncrease"]',
+    );
+    await click(increase);
+    await click(increase);
+    await click(view.button("splitClosePerson"));
+    await click(view.button("splitCreateItems"));
+    await waitFor(() => view.splitRequests.length === 1);
+    assert.deepEqual(view.splitRequests, [
+      {
+        id: "bill-1",
+        request: {
+          mode: "BY_ITEM",
+          groups: [
+            { name: 'waiter.checkout.splitPersonName{"count":1}', items: [{ billItemId: "item-1", quantity: 2 }] },
+            { name: 'waiter.checkout.splitPersonName{"count":2}', items: [{ billItemId: "item-1", quantity: 1 }] },
+          ],
+        },
+      },
+    ]);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("modo demonstracao simula pagamento e liberacao sem nenhum comando ao servidor", async () => {
+  const view = await setup({ demoMode: true });
+  try {
+    await click(view.button("register"));
+    await waitFor(() => view.button("finishTable"));
+    await click(view.button("finishTable"));
+    await click(view.button("confirmRelease"));
+    await waitFor(() => view.button("backToFloor"));
+    assert.deepEqual(view.calls, []);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("metodos de pagamento formam um radiogroup com um unico marcado", async () => {
+  const view = await setup();
+  try {
+    const group = view.element.querySelector(".wt-pay-methods");
+    assert.equal(group.getAttribute("role"), "radiogroup");
+    const radios = [...group.querySelectorAll('[role="radio"]')];
+    assert.ok(radios.length >= 3);
+    // Indices, e nao os nos: uma falha com nos de DOM faria o assert
+    // inspecionar a arvore inteira do jsdom.
+    const checked = () =>
+      radios.flatMap((radio, index) =>
+        radio.getAttribute("aria-checked") === "true" ? [index] : [],
+      );
+    assert.equal(checked().length, 1);
+    const other = radios.findIndex((radio) => radio.getAttribute("aria-checked") !== "true");
+    await click(radios[other]);
+    assert.deepEqual(checked(), [other]);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("recibo mostra o aplicado e o troco que o servidor gravou, nao a estimativa local", async () => {
+  const view = await setup();
+  try {
+    // Outro operador recebeu R$ 15 antes; a tela ainda ve a conta inteira em
+    // aberto. O servidor aplica so o que falta e grava o resto como troco.
+    view.server.bill.paidCents = 1500;
+    await click(view.button("register"));
+    await waitFor(() => view.element.querySelector(".wt-payment-balance"));
+    const balanceText = view.element.querySelector(".wt-payment-balance").textContent;
+    assert.match(balanceText, /appliedmoney:500(?!\d)/);
+    assert.match(balanceText, /changeToCustomermoney:1500/);
   } finally {
     await view.cleanup();
   }

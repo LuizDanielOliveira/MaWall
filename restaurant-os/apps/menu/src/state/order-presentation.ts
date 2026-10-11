@@ -1,6 +1,7 @@
 import type { Fulfillment, JourneyStep, Store, TrackedOrder } from '../api';
 import { isBadEnding, trailFor, type TrailKey } from './journey.ts';
 import { to } from '../strings-order.ts';
+import { t } from '../strings.ts';
 
 type ClockStore = Pick<Store, 'locale' | 'timezone'>;
 export function orderTime(at: string | number | null | undefined, store: ClockStore): string | null {
@@ -23,13 +24,13 @@ export function orderTimeline(step: JourneyStep, fulfillment: Fulfillment | null
   };
   const pending = step === 'PENDING_REVIEW';
   const dispatched = step === 'SAIU_PARA_ENTREGA' || step === 'ENTREGUE';
-  const readyTitle = table ? to.tracking.tableReady : fulfillment === 'PICKUP' ? to.tracking.pickup : dispatched ? to.tracking.dispatched : to.tracking.leaving;
+  const readyTitle = table ? to.tracking.tableReady : fulfillment === 'PICKUP' ? t.track.readyPickupTitle : dispatched ? to.tracking.dispatched : to.tracking.leaving;
   const readyHint = table ? to.tracking.tableHint : fulfillment === 'PICKUP' ? to.tracking.pickupHint : dispatched ? (store.tracking?.showsCourier && tracked?.courier?.firstName ? to.tracking.courierHint(tracked.courier.firstName) : to.tracking.dispatchedHint) : to.tracking.leavingHint;
   const acceptedAt = orderTime(tracked?.acceptedAt, store);
   const readyAt = orderTime(!table && dispatched ? tracked?.dispatchedAt : tracked?.readyAt, store);
   return [
-    { key: 'sent', title: to.tracking.sent, hint: pending ? awaitingPayment ? to.tracking.waitingPayment : to.tracking.waiting : orderTime(tracked?.placedAt, store) ?? '', state: pending ? 'now' : 'done' },
-    { key: 'preparing', title: to.tracking.preparing, hint: acceptedAt ? `${acceptedAt} · ${to.tracking.confirmed}` : to.tracking.preparingHint, state: pending ? 'next' : groupState(['accepted', 'preparing']) },
+    { key: 'sent', title: t.track.trailSent, hint: pending ? awaitingPayment ? to.tracking.waitingPayment : to.tracking.waiting : orderTime(tracked?.placedAt, store) ?? '', state: pending ? 'now' : 'done' },
+    { key: 'preparing', title: t.track.preparingTitle, hint: acceptedAt ? `${acceptedAt} · ${to.tracking.confirmed}` : to.tracking.preparingHint, state: pending ? 'next' : groupState(['accepted', 'preparing']) },
     { key: 'ready', title: readyTitle, hint: readyAt ? `${readyAt} · ${readyHint}` : readyHint, state: pending ? 'next' : groupState(['ready', 'readyPickup', 'dispatched']) },
     { key: 'done', title: table ? to.tracking.served : fulfillment === 'PICKUP' ? to.tracking.pickedUp : to.tracking.delivered, hint: orderTime(tracked?.deliveredAt, store) ?? '', state: groupState(['delivered', 'pickedUp', 'concluded']) },
   ];
@@ -40,7 +41,7 @@ export type OrderEta = { kicker: string; hero: string | null; hint: string | nul
 export function orderServiceTitle(step: JourneyStep | null, tracked: TrackedOrder | null, fallback: string, awaitingPayment: boolean): string {
   if (!step || tracked?.serviceMode !== 'TABLE' || isBadEnding(step) || awaitingPayment) return fallback;
   if (step === 'PENDING_REVIEW') return to.tracking.noPromise;
-  if (step === 'ACEITO' || step === 'EM_PREPARO') return to.tracking.preparing;
+  if (step === 'ACEITO' || step === 'EM_PREPARO') return t.track.preparingTitle;
   if (step === 'PRONTO' || step === 'PRONTO_PARA_RETIRAR') return to.tracking.tableReady;
   return step === 'ENTREGUE' ? to.tracking.served : to.tracking.tableOrder;
 }
@@ -55,7 +56,7 @@ export function orderEta(step: JourneyStep, fulfillment: Fulfillment | null, tra
     return { kicker: `${to.tracking.scheduled} ${day}`, hero: orderTime(schedule, store), hint: null, small: null, clock: true };
   }
   if (step === 'PENDING_REVIEW') return { kicker: to.tracking.noPromise, hero: null, hint: null, small: null, clock: false };
-  if (step === 'PRONTO_PARA_RETIRAR' || (tracked?.serviceMode === 'TABLE' && step === 'PRONTO')) return { kicker: tracked?.serviceMode === 'TABLE' ? to.tracking.tableReady : to.tracking.pickup, hero: null, hint: null, small: null, clock: false };
+  if (step === 'PRONTO_PARA_RETIRAR' || (tracked?.serviceMode === 'TABLE' && step === 'PRONTO')) return { kicker: tracked?.serviceMode === 'TABLE' ? to.tracking.tableReady : t.track.readyPickupTitle, hero: null, hint: null, small: null, clock: false };
   const promise = tracked?.promisedWindow;
   const from = promise ? Date.parse(promise.from) : NaN;
   const until = promise ? Date.parse(promise.to) : NaN;

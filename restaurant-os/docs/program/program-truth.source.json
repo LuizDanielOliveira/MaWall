@@ -10,7 +10,7 @@
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
-      "GitHub Actions, CodeQL e segurança oficial continuam pendentes por decisão de orçamento. Provas locais não equivalem ao gate oficial nem constituem waiver.",
+      "Em 09/10/2026 o dono decidiu operar sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)): o gate de merge passa a ser a atestação local verificável (`pnpm gate:attest` e `pnpm gate:verify-attestation`). CodeQL, o job integral de banco/broker/E2E, a ronda diária de segurança e o executor GO protegido seguem sem equivalente; a decisão lista essas lacunas, que não constituem waiver.",
       "Executar preflight/verify no SHA final, observar publicação e gerar receipt assinado quando todas as fontes exigidas existirem. Os três ensaios de processo passaram localmente com PostgreSQL/Redis/Kafka isolados, removendo o impedimento técnico da rodada anterior.",
       "Recuperação cloud e RTO/RPO integrais: acesso executável à imagem Railway original e isolamento de saída no Hobby não comprovados. Restore local do backup schema 256 e rollback276→efc→276 passaram. Três backups naturais no schema atual ainda não existem; primeira possibilidade 25/09 se as próximas execuções e a origem automática forem comprovadas.",
       "Frota: nove findings preservados no inventário atual. Cinco SHAs auxiliares têm inputs declarados iguais; isso não dispensa o gate. Redeploy sintético, rollback backup-watchdog e volume retido exigem solução operacional. Escopo das flags produtivas continua separado do inventário de nomes.",
@@ -1056,6 +1056,10 @@
               [
                 "Observação de 22/09/2026",
                 "A resolução acima é histórica. A consulta da main anterior à #311 retornou protected=false e as PRs #304/#306/#307 estavam sem status checks. O titular autorizou merge; isso não restabelece proteção de branch nem equivale a CI verde."
+              ],
+              [
+                "Observação 09/10/2026 (decisão do dono)",
+                "Sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)), uma ruleset que exija `Static checks and test suites` e `Portable Semgrep SAST` prenderia todo merge. A ação do dono passa a ser a ruleset `main-sem-actions` descrita em `CONTRIBUTING.md` (PR obrigatório, sem force-push, sem exclusão, sem status check); em repositório privado de conta pessoal ela só é aplicada em plano pago. Até lá, a barreira é o `pre-push` do cliente (`pnpm hooks:install`) e a auditoria `pnpm gate:audit-main`. Não muda o estado deste blocker nem de `PGM-GIT-GOV-001`."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1146,6 +1150,10 @@
               [
                 "Observação 26/09 (leitura da sessão local)",
                 "Leitura de 26/09 (revisor do item A3, API do GitHub): o commit 6dfcae92 (#365) tem 0 check-runs; nenhum run de `ci.yml` ou `security.yml` com jobs concluídos no SHA. O portão local `pnpm gate:local -- --required` na mesma main fechou 51/53 em Windows em 36,8 min ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)); as duas vermelhas são do ambiente (deadlock do pipe de 4 KiB entre actionlint 1.7.12 e shellcheck 0.11.0 no passo de 6.209 bytes de `security.yml`, e `ENOTEMPTY` na limpeza da pasta temporária dos testes do desktop, corrigido na #370). Não muda o estado: testes locais não substituem os gates oficiais."
+              ],
+              [
+                "Observação 09/10/2026 (decisão do dono)",
+                "Esta é a decisão separada que o item \"Evidência que fecha\" exigia, restrita ao gate de merge: o dono decidiu operar sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)). Para o merge, a evidência deixa de ser um run de `ci.yml`/`security.yml` e passa a ser a atestação local versionada em `docs/releases/evidence/gate/`, conferida por `pnpm gate:verify-attestation`. Não muda o estado deste blocker nem das capabilities que ele trava: a promoção GO continua exigindo executor protegido, OIDC e CodeQL, sem equivalente local, e as lacunas listadas na decisão não viram waiver."
               ]
             ]
           }
@@ -1292,6 +1300,10 @@
               [
                 "Observação 26/09 (leitura da sessão local)",
                 "A [leitura de 26/09](../releases/evidence/recovery-backups-readonly-2026-09-26T05-43-27-559Z.json) (`verify-recovery-backups-readonly.mjs`, credencial do watchdog, zero escrita, zero restore) devolveu `VERIFIED_THREE_MANIFESTS_AND_HEAD_ONLY`: backups diários de 23, 24 e 25/09 (IDs b753ce24, 4a3869bf e 9c823354; produtor 4a38744e; ~208 MB cifrados cada), o último com 23,45 h, os três no schema 256 (head 20260923150000, anterior ao #360). Os logs da Railway mostram COMMITTED nos três dias e `watchdog_healthy` às 01:46 UTC de 26/09 (2,56 GB). Os \"três backups atuais naturais\" passam de relatados a lidos por manifesto e HEAD ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)). `pnpm backup:check --latest daily` não rodou na sessão: exige credencial R2 somente leitura (a tentativa com as variáveis do container falhou com `STORAGE_LIST_FAILED`/`ENOENT`). Não muda o estado. Para fechar: restore de um deles no schema atual, `backup:check` com credencial própria e atestação do cron."
+              ],
+              [
+                "Observação 09–10/10 (ensaio LOCAL, sem produção)",
+                "Produção no schema 296. O [ensaio local no 296](../releases/evidence/recovery-schema296-local-2026-10-10.md) (`drill-recovery-schema-local.mjs`, PostgreSQL 16 de desenvolvimento, seed demo com contas e lançamentos do clube, destino de objetos em disco) passou backup, watchdog, verify raso e profundo, restore `VERIFIED`, API atual e anterior (93533cfd) sobre o restaurado e rollback da migration 296 por restore + forward. A fingerprint financeira do backup ganhou catálogo VERSIONADO: o v2 cobre os pontos do clube, a nota pública e as demais colunas que valem dinheiro sem sufixo `Cents`; manifesto sem versão é v1 e continua verificando (o ensaio restaurou um backup v1 tirado pelo motor anterior e um v2 pelo atual). `pnpm db:drill:audit` passou a ler `docs/releases/evidence/`, onde o roteiro manda gravar, e hoje mede o restore de produção de 23/09 (256 de 296 migrations). Não é R2, Railway nem RTO/RPO de produção; o estado não muda. O `ENOENT` de 26/09 é o `aws` ausente na estação: o `backup:check` roda de dentro da imagem. Para fechar: [roteiro do dono](../runbooks/blk-backup-001-fechamento.md) — deploy do watchdog antes do `mawall-backup`, três backups do cron no 296 com IDs/hashes, `backup:check --latest daily` com credencial somente leitura, restore de um deles e rollback na Railway com RTO medido."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1550,6 +1562,10 @@
               [
                 "Observação 29/09 (leitura da sessão local)",
                 "Por [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md): nenhum dos 19 commits toca o trilho Pix ou Mercado Pago. O que muda é o custo de D1 (#374, importador do relatório de liberações e conciliação D+1): na leitura de 28/09 às 23:56 a PR estava CONFLICTING em três arquivos (`SettingsCenter.tsx`, `check-web-design-contract.mjs` e `http-idempotency-route-inventory.spec.ts`) e a migration `20260926180000` precisava de carimbo acima de `20260928170000`; às 00:02 de 29/09 a branch mesclou a main em `85e3b9d7`, com a migration renumerada para `20260929020000_payment_settlement_reconciliation`, e o GitHub voltou a MERGEABLE. O lint-budget da API desceu sete tetos na #377, e as provas de D1 (drill de migration, integração Postgres, `gate:local`) precisam repetir sobre a ponta; esta análise não as rodou. A leitura B4 (GET READ ONLY aos pagamentos 180817615060 e 180561088968) continua não feita. Estado inalterado."
+              ],
+              [
+                "Observação 09–10/10 (prova LOCAL da conciliação D+1)",
+                "O importador (#374) nunca recebeu relatório real. A revisão ponta a ponta corrigiu, com testes que reprovam no código anterior: \"cobrança sem liberação\" usava o dia do pagamento (agora `money_release_date`); `DATE` sem offset era lida no fuso do servidor; valor ilegível virava 0 com aviso (agora reprova o arquivo, com linha e coluna); o líquido não era conferido contra a cobrança (bruto − taxa); chargeback e saque não entravam no saldo do dia; reimportar o mesmo arquivo não recasava com o ledger atual (agora recasa sem inserir linha); e duas filiais na mesma conta do Mercado Pago acusavam os pagamentos uma da outra (agora o casamento é pela conta do relatório, dentro do tenant). A [prova local em PostgreSQL 16](../releases/evidence/mercadopago-settlement-reconciliation-local-2026-10-10.json) importou setembro (casa com a leitura manual) e acusou cada divergência injetada em outubro. Sem Mercado Pago nem produção; o estado não muda. Para fechar: [roteiro do dono](../runbooks/conciliacao-d1-mercadopago.md)."
               ]
             ]
           },

@@ -770,7 +770,7 @@ export function TableActionDrawer({
         <div className="table-service-header-actions">
           <div className="table-service-totals">
             <span>
-              {t("tableOp.header.orders")} <strong>{openOrders.length}</strong>
+              {t("tableOp.header.rounds")} <strong>{openOrders.length}</strong>
             </span>
             <span>
               {t("tableOp.header.bill")}{" "}
@@ -1507,7 +1507,7 @@ function TableContext({
 
       <section>
         <header>
-          <strong>{t("tableOp.header.orders")}</strong>
+          <strong>{t("tableOp.header.rounds")}</strong>
           <span>{orders.length}</span>
         </header>
         <div className="table-context-orders">

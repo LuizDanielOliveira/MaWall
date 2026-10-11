@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { settlesActiveOrder, stepFromTracked } from "./state/journey.ts";
 import { trackedOrderResponseV1 } from "./public-response-schemas.ts";
 import { t } from "./strings.ts";
+import { to } from "./strings-order.ts";
 
 /**
  * O ESTORNO EM ANDAMENTO, do lado do cliente.
@@ -298,4 +299,68 @@ test("cartão recusado (R4) não diz que o prazo terminou, em nenhuma forma de a
   }
   // O acompanhamento para no desfecho: nada a cobrar nem a devolver.
   assert.equal(stopsTracking("RECUSADO", "CARD_REFUSED"), true);
+});
+
+/*
+ * O BLOCO DE PAGAMENTO NUM DESFECHO RUIM (09/10/2026): toda combinacao de
+ * desfecho x estado do pagamento x trilho. "Pagamento confirmado. A loja ja foi
+ * avisada." aparecia num pedido RECUSADO/EXPIRADO ainda `PAID` — a loja nao
+ * aceitou, e a devolucao e aberta pelo servidor na mesma transacao da recusa e
+ * da expiracao. E nenhum desfecho pode devolver `null`, que e o que abre o
+ * copia-e-cola: codigo pagavel num pedido morto convida a pagar por nada.
+ */
+const RAILS = ["PIX", "CARD", null] as const;
+const VIVO = new Set([
+  t.track.payPaid,
+  t.track.payCardApproved,
+  t.track.payCardPending,
+  t.track.payCardExpired,
+  t.track.payUnavailable,
+  t.track.payPendingNoCode,
+  t.track.payExpired,
+]);
+
+test("desfecho ruim: o bloco de pagamento diz a verdade em todo estado e nunca abre o codigo", () => {
+  for (const ending of ["RECUSADO", "EXPIRADO", "CANCELADO"] as const) {
+    for (const onlineMethod of RAILS) {
+      for (const paymentStatus of [null, "PENDING", "PAID", "EXPIRED", "REFUND_PENDING", "REFUNDED", "CARD_REFUSED"] as const) {
+        for (const hasCharge of [true, false]) {
+          for (const codeExpired of [false, true]) {
+            const label = `${ending} ${onlineMethod} ${paymentStatus} charge=${hasCharge} expired=${codeExpired}`;
+            const note = paymentNoteFor(bloco({
+              onlineMethod, paymentStatus, failed: true,
+              hasCharge, codeExpired, awaitingOnlinePayment: false,
+            }), ending === "CANCELADO");
+            assert.notEqual(note, null, `${label}: null abriria o copia-e-cola`);
+            // Nenhuma frase de pedido vivo: confirmado, confirmando, "combine
+            // o pagamento", "cancele antes", "pague pelo codigo".
+            assert.ok(!VIVO.has(note!), `${label}: "${note}"`);
+            if (paymentStatus === "PAID") {
+              assert.equal(
+                note,
+                ending === "CANCELADO" ? to.tracking.paidCancelledNote : t.track.payRefundPending,
+                label,
+              );
+            }
+            if (paymentStatus === "EXPIRED" || paymentStatus === null) {
+              assert.equal(note, to.tracking.unpaidVoidNote, label);
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test("as frases novas do desfecho cabem no bloco e nao afirmam o que o servidor nao faz", () => {
+  // O cancelado pago nao promete devolucao automatica: manda falar com a loja.
+  assert.match(to.tracking.paidCancelledNote, /Fale com o restaurante/);
+  assert.doesNotMatch(to.tracking.paidCancelledNote, /será devolvid|volta pela/);
+  // Nada capturado: nem "nada foi cobrado" de novo (o titulo ja diz), nem
+  // convite a pagar.
+  assert.doesNotMatch(to.tracking.unpaidVoidNote, /nada foi cobrado|pague|código/i);
+  // Curtas como as outras frases do bloco (a de estorno pendente tem 62).
+  for (const frase of [to.tracking.paidCancelledNote, to.tracking.unpaidVoidNote]) {
+    assert.ok(frase.length <= t.track.payRefundPending.length, frase);
+  }
 });

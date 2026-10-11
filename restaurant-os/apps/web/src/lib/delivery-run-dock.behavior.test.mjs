@@ -85,6 +85,30 @@ const ALL_PERMISSIONS = [
 
 const NOW = Date.now();
 const iso = (minutesAgo) => new Date(NOW - minutesAgo * 60_000).toISOString();
+/*
+ * "ENTREGUE HOJE" NAO PODE CAIR ONTEM SO PORQUE A SUITE RODOU DE MADRUGADA.
+ * A doca so lista sob "Entregues" o que foi entregue desde a meia-noite LOCAL
+ * (`localDayStartMs` em RoutesDeliveries.tsx, o mesmo dia do numero do
+ * servidor). Com `iso(15)`, rodar entre 00:00 e 00:15 punha a entrega no dia
+ * anterior e U01 reprovava sem o produto ter mudado. Perto da meia-noite as
+ * entregas do dia sao comprimidas por igual para dentro dele: a ORDEM entre
+ * elas e a mesma, e fora dessa janela os instantes sao os de `iso`.
+ */
+const DELIVERED_TODAY_MAX_MINUTES = 15;
+const deliveredToday = (minutesAgo) => {
+  assert.ok(
+    minutesAgo <= DELIVERED_TODAY_MAX_MINUTES,
+    "suba DELIVERED_TODAY_MAX_MINUTES junto com a entrega mais antiga do dia",
+  );
+  const dayStart = new Date(NOW);
+  dayStart.setHours(0, 0, 0, 0);
+  const sinceMidnight = NOW - dayStart.getTime();
+  const scale = Math.min(
+    1,
+    sinceMidnight / ((DELIVERED_TODAY_MAX_MINUTES + 1) * 60_000),
+  );
+  return new Date(NOW - minutesAgo * 60_000 * scale).toISOString();
+};
 const text = (element) =>
   (element?.textContent ?? "").replace(/ /g, " ").replace(/\s+/g, " ").trim();
 /** O texto com um espaco entre elementos vizinhos ("dt dd"), para frases compostas. */
@@ -122,7 +146,7 @@ function stop(over = {}) {
     courierName: "Ana",
     placedAt: iso(50),
     dispatchedAt: iso(30),
-    deliveredAt: iso(10),
+    deliveredAt: deliveredToday(10),
     settledAt: null,
     returnedAt: null,
     arrivedAt: iso(12),
@@ -137,7 +161,7 @@ function stop(over = {}) {
     deadlineAt: null,
     distanceMeters: null,
     etaMinutes: null,
-    courierReportedDeliveredAt: iso(10),
+    courierReportedDeliveredAt: deliveredToday(10),
     courierReportedReturnAt: null,
     returnDueAt: iso(-5),
     runId: RUN_A,
@@ -311,8 +335,8 @@ function snapshot() {
         paymentMethod: "PIX_EXTERNAL",
         courierDeclaredPaymentMethod: "PIX_EXTERNAL",
         courierDeclaredTenderedCents: null,
-        deliveredAt: iso(6),
-        courierReportedDeliveredAt: iso(6),
+        deliveredAt: deliveredToday(6),
+        courierReportedDeliveredAt: deliveredToday(6),
         bill: { totalCents: 3500, paidCents: 3500, remainingCents: 0 },
       }),
       stop({
@@ -344,11 +368,11 @@ function snapshot() {
         courierId: "courier-c",
         courierName: "Carla",
         dispatchedAt: iso(40),
-        deliveredAt: iso(15),
+        deliveredAt: deliveredToday(15),
         paymentStatus: "PREPAID",
         paymentMethod: "PIX_ONLINE",
         totalCents: 6000,
-        courierReportedDeliveredAt: iso(15),
+        courierReportedDeliveredAt: deliveredToday(15),
         courierReportedReturnAt: iso(1),
         returnDueAt: iso(2),
         runId: RUN_C,

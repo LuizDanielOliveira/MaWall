@@ -86,6 +86,39 @@ test("coletor imprime a lista de problems depois do codigo NO_GO", async () => {
   assert.match(source, /\[railway-inventory\] {3}- \$\{problem\}/u);
 });
 
+test("coletor aceita o separador `--` que o pnpm 11 repassa e continua recusando flag desconhecida", async () => {
+  // Regressao de 09/10/2026: o runbook mandava `pnpm release:railway-inventory
+  // -- --flag=...`; o pnpm 11 entrega o `--` ao script, e o coletor parava em
+  // ARGUMENT_INVALID antes de falar com a Railway. Nenhum dos dois casos
+  // abaixo chega a Railway: o primeiro para no SHA esperado obrigatorio, o
+  // segundo na flag desconhecida.
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const collector = fileURLToPath(
+    new URL("../collect-railway-inventory.mjs", import.meta.url),
+  );
+  const environment = { ...process.env, RAILWAY_CLI_JS: "" };
+  delete environment.RAILWAY_CLI_JS;
+  const separator = spawnSync(process.execPath, [collector, "--"], {
+    encoding: "utf8",
+    env: environment,
+  });
+  assert.equal(separator.status, 2, separator.stderr);
+  assert.doesNotMatch(separator.stderr, /ARGUMENT_INVALID/u);
+  assert.match(
+    separator.stderr,
+    /--expected-deployment-sha=<SHA completo> e obrigatorio/u,
+  );
+
+  const unknown = spawnSync(
+    process.execPath,
+    [collector, "--", "--flag-que-nao-existe=1"],
+    { encoding: "utf8", env: environment },
+  );
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /ARGUMENT_UNKNOWN/u);
+});
+
 test("snapshot completo captura identidade, deploys, config, dominio e volume", () => {
   const fixture = completeFixture();
   const inventory = buildRailwayInventory(fixture.input);

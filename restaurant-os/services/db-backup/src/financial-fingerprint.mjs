@@ -15,12 +15,130 @@ const GROUP_CANDIDATES = Object.freeze([
 ]);
 
 /**
- * Discovers every persisted `*Cents` column and the primary key that makes its
- * row digest deterministic. This is deliberately database-driven: a new money
- * column is covered by the next backup even before this service is redeployed.
+ * CATALOGO FINANCEIRO VERSIONADO (09/10/2026).
+ *
+ * v1 descobre dinheiro so pelo NOME (`*Cents` e `payPercentBps`). Desde
+ * 29/09/2026 o schema tem colunas que valem dinheiro e nao terminam em
+ * `Cents` — os PONTOS do clube (o resgate vira cupom com valor), a nota
+ * publica MATERIALIZADA da loja, o preco em pontos de cada recompensa, as
+ * regras de acumulo e as taxas aplicadas (bps) gravadas no pedido de canal,
+ * no modificador e no cupom. Um restore que as devolvesse zeradas passava no
+ * v1. O v2 acrescenta exatamente esta lista FECHADA, por tabela e coluna, e so
+ * quando a coluna existe e e inteira.
+ *
+ * VERSAO E DO MANIFESTO, NAO DO CODIGO. O restore compara o catalogo do banco
+ * restaurado com o do manifesto byte a byte (`financialCatalogsEqual`); se o
+ * restore usasse sempre o catalogo mais novo, todo backup v1 ja gravado no R2
+ * reprovaria com FINANCIAL_CATALOG_MISMATCH no dia do deploy. Por isso o
+ * backup grava `financialCatalogVersion` e o restore recalcula o catalogo do
+ * restaurado NA VERSAO DO MANIFESTO (ausente = 1).
+ *
+ * ORDEM DE DEPLOY: leitores antes de escritores. Os leitores antigos recusam
+ * o campo novo e as colunas v2: `db-backup-watchdog` (MANIFEST_INVALID), o
+ * watchdog EXTERNO em Cloudflare (`services/external-watchdog`, publicado a
+ * mao com `wrangler deploy`; BACKUP_CORRUPT imediato) e qualquer estacao que
+ * rode `verify`/`restore`. Todos vao ANTES do `mawall-backup` escrever o
+ * primeiro manifesto v2 (roteiro `blk-backup-001-fechamento.md` §7).
+ *
+ * Esta lista e espelho de `MONEY_EQUIVALENT_COLUMNS` do contrato local
+ * (`scripts/lib/financial-fingerprint.mjs`) e de `FINANCIAL_EQUIVALENT_COLUMNS`
+ * do watchdog externo (`services/external-watchdog/src/contracts.mjs`); os
+ * testes `scripts/tests/financial-catalog-equivalents.test.mjs` e
+ * `services/external-watchdog/test/ops-backup-001-r2.test.mjs` reprovam se
+ * divergirem.
  */
-export function buildFinancialCatalogSql() {
-  return `
+export const FINANCIAL_EQUIVALENT_COLUMNS = Object.freeze({
+  BranchSettings: Object.freeze(["publicRatingSum", "publicRatingCount"]),
+  ChannelOrderLink: Object.freeze([
+    "commissionBpsApplied",
+    "paymentFeeBpsApplied",
+  ]),
+  Coupon: Object.freeze(["percentOff"]),
+  LoyaltyLedgerEntry: Object.freeze(["deltaPoints"]),
+  LoyaltyProgram: Object.freeze([
+    "pointsPerReal",
+    "ratingBonusPoints",
+    "maxPointsPerDay",
+  ]),
+  LoyaltyReward: Object.freeze(["costPoints"]),
+  Modifier: Object.freeze(["priceMultiplierBps"]),
+  StoreCustomerAccount: Object.freeze(["pointsBalance"]),
+});
+
+export const FINANCIAL_CATALOG_VERSIONS = Object.freeze([1, 2]);
+export const LATEST_FINANCIAL_CATALOG_VERSION = 2;
+
+/** Versao do catalogo de um manifest; ausente = 1 (backups anteriores). */
+export function manifestFinancialCatalogVersion(manifest) {
+  return manifest?.financialCatalogVersion ?? 1;
+}
+
+export function assertFinancialCatalogVersion(version) {
+  assertBackup(
+    FINANCIAL_CATALOG_VERSIONS.includes(version),
+    "FINANCIAL_CATALOG_VERSION_UNSUPPORTED",
+    "Versao de catalogo financeiro desconhecida por este codigo.",
+  );
+  return version;
+}
+
+function isMoneyColumn(table, column, version) {
+  return (
+    column.endsWith("Cents") ||
+    column === "payPercentBps" ||
+    (version >= 2 &&
+      (FINANCIAL_EQUIVALENT_COLUMNS[table] ?? []).includes(column))
+  );
+}
+
+/** O predicado SQL de "coluna de dinheiro" da versao pedida. */
+function moneyPredicate(version) {
+  const base = `right(column_info.column_name, 5) = 'Cents'
+          OR column_info.column_name = 'payPercentBps'`;
+  if (version < 2) return base;
+  const pairs = Object.entries(FINANCIAL_EQUIVALENT_COLUMNS)
+    .flatMap(([table, columns]) =>
+      columns.map(
+        (column) => `('${identifier(table)}', '${identifier(column)}')`,
+      ),
+    )
+    .join(", ");
+  return `${base}
+          OR (column_info.table_name, column_info.column_name) IN (VALUES ${pairs})`;
+}
+
+/**
+ * Discovers every persisted money column (see the versions above) and the
+ * primary key that makes its row digest deterministic. This is deliberately
+ * database-driven: a new `*Cents` column is covered by the next backup even
+ * before this service is redeployed.
+ */
+export function buildFinancialCatalogSql(
+  version = LATEST_FINANCIAL_CATALOG_VERSION,
+) {
+  assertFinancialCatalogVersion(version);
+  if (version === 1) return LEGACY_CATALOG_SQL_V1;
+  // As TRES ocorrencias do predicado (money, moneyArrays, unsupportedMoney)
+  // ganham as equivalentes; uma so esquecida faria a coluna entrar no
+  // catalogo sem a checagem de tipo.
+  let replaced = 0;
+  const sql = LEGACY_CATALOG_SQL_V1.replace(V1_MONEY_PREDICATE, () => {
+    replaced += 1;
+    return `(${moneyPredicate(version)})`;
+  });
+  assertBackup(
+    replaced === 3,
+    "FINANCIAL_CATALOG_SQL_INVALID",
+    "O SQL do catalogo financeiro nao tem os tres predicados de dinheiro.",
+  );
+  return sql;
+}
+
+const V1_MONEY_PREDICATE =
+  /right\(column_info\.column_name, 5\) = 'Cents'\s+OR column_info\.column_name = 'payPercentBps'/gu;
+
+/** O SQL do v1 EXATAMENTE como era ate 09/10/2026 (backups ja gravados). */
+const LEGACY_CATALOG_SQL_V1 = `
 WITH columns_by_table AS (
   SELECT
     column_info.table_name,
@@ -106,9 +224,12 @@ FROM columns_by_table c
 LEFT JOIN primary_keys pk ON pk.table_name = c.table_name
 WHERE c.money IS NOT NULL;
 `;
-}
 
-export function normalizeFinancialCatalog(value) {
+export function normalizeFinancialCatalog(
+  value,
+  { version = LATEST_FINANCIAL_CATALOG_VERSION } = {},
+) {
+  assertFinancialCatalogVersion(version);
   assertBackup(
     Array.isArray(value) && value.length > 0 && value.length <= 200,
     "FINANCIAL_CATALOG_INVALID",
@@ -142,9 +263,7 @@ export function normalizeFinancialCatalog(value) {
       [...identity, ...scope, ...money, ...(group ? [group] : [])].every(
         (column) => available.has(column),
       ) &&
-        money.every(
-          (column) => column.endsWith("Cents") || column === "payPercentBps",
-        ) &&
+        money.every((column) => isMoneyColumn(table, column, version)) &&
         moneyArrays.every((column) => money.includes(column)) &&
         unsupportedMoney.length === 0 &&
         (!group || GROUP_CANDIDATES.includes(group)),

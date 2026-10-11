@@ -864,6 +864,15 @@ export function menuViteConfig(document: MenuDocument) {
                   new URL(`./${COURIER_DOCUMENT}`, import.meta.url),
                 ),
               },
+              /*
+               * A MESMA SEGUNDA PASSADA DA LOJA (10/10/2026): o Terser e
+               * depois a minificacao Oxc do Rolldown, como no ramo `store`
+               * acima. O portal so tinha o Terser. Medido no build hermetico:
+               * -230 B Brotli no portal (que entra no teto TOTAL da loja),
+               * sem opcao unsafe e sem propriedade renomeada; os percursos
+               * do portal seguem provados por `check-courier-browser-quality`.
+               */
+              output: { minify: true },
             }
           : {}),
       },

@@ -9,9 +9,14 @@ const currentRoot = process.env.MAWALL_CV_BASE_ROOT || resolve(here, '..');
 const sourceRoot = process.env.MAWALL_CV_SOURCE_ROOT || currentRoot;
 const { React, act, deferred, flush, loadComponent, mount, waitFor } = await import(pathToFileURL(join(currentRoot, 'lib/test-support/component-harness.mjs')).href);
 const helper = loadComponent(join(sourceRoot, 'lib/section-kept-root-observer.ts'));
+// Each provider module receives the hooks module it pairs with: one context.
+const resourceOwner = loadComponent(join(currentRoot, 'lib/section-resource-owner.tsx'));
+const portals = loadComponent(join(currentRoot, 'lib/section-portals.tsx'));
 const dependencies = {
-  '../../lib/section-resource-owner': loadComponent(join(currentRoot, 'lib/section-resource-owner.tsx')),
-  '../../lib/section-portals': loadComponent(join(currentRoot, 'lib/section-portals.tsx')),
+  '../../lib/section-resource-owner': resourceOwner,
+  '../../lib/section-resource-scope': loadComponent(join(currentRoot, 'lib/section-resource-scope.tsx'), { './section-resource-owner': resourceOwner }),
+  '../../lib/section-portals': portals,
+  '../../lib/section-portal-scope': loadComponent(join(currentRoot, 'lib/section-portal-scope.tsx'), { './section-portals': portals }),
   '../../lib/section-keep-alive': loadComponent(join(currentRoot, 'lib/section-keep-alive.js')),
 };
 function loadSwap(supported = true) {

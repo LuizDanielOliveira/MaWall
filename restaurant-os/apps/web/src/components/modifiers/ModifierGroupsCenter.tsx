@@ -94,7 +94,9 @@ export function ModifierGroupsCenter({
     refetchInterval: realtimeActive ? false : 30_000,
   });
 
-  const groups = groupsQuery.data ?? [];
+  // O `?? []` fora do memo criava uma lista nova a cada render enquanto a
+  // consulta nao tinha dado, e o `metrics` abaixo recalculava sempre.
+  const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
   const metrics = useMemo(
     () => ({
       groups: groups.length,

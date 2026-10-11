@@ -1,8 +1,8 @@
 /** Loaded only with the order screens. No initial-menu dictionary dependency. */
 export const to = {
   common: {
-    back: 'Voltar', retry: 'Atualizar pedido', checking: 'Conferindo…', home: 'Voltar ao cardápio', total: 'Total do pedido',
-    order: (code: string) => `Pedido ${code}`, sent: 'Pedido enviado',
+    retry:'Atualizar pedido', checking: 'Conferindo…', home: 'Voltar ao cardápio', total: 'Total do pedido',
+    order: (code: string) => `Pedido ${code}`,
     offline: 'Você está sem conexão. Mostramos a última atualização recebida.',
     stale: 'Não conseguimos atualizar agora. As informações abaixo são da última consulta.',
     gone: 'Este link de pedido não está disponível.', updated: (time: string) => `Atualizado às ${time}`,
@@ -11,7 +11,7 @@ export const to = {
     blocked: 'Confirme o envio anterior: atualize o pedido antes de pedir de novo.',
   },
   pix: {
-    title: 'Pague com Pix', copy: 'Copiar código Pix', copied: 'Código copiado', expires: (clock: string) => `Expira em ${clock}`, expired: 'Código Pix expirado',
+    title: 'Pague com Pix', copy: 'Copiar código Pix', expires: (clock: string) => `Expira em ${clock}`, expired: 'Código Pix expirado',
     waiting: 'Aguardando confirmação do banco', verify: 'Já fiz o pagamento',
     pending: 'Ainda não recebemos a confirmação. Pode levar até 1 minuto.',
     expiredHint: 'Atualize para conferir o estado do pagamento antes de tentar novamente.',
@@ -19,11 +19,11 @@ export const to = {
     stepThree: 'Confirme o pagamento e aguarde a confirmação do banco.',
   },
   tracking: {
-    timeline: 'Onde está seu pedido', sent: 'Pedido enviado', waiting: 'aguardando a loja confirmar',
-    waitingPayment: 'aguardando o pagamento', preparing: 'Em preparo', confirmed: 'confirmado pela loja',
+    timeline: 'Onde está seu pedido', waiting: 'aguardando a loja confirmar',
+    waitingPayment: 'aguardando o pagamento', confirmed: 'confirmado pela loja',
     preparingHint: 'a cozinha está preparando', leaving: 'Saindo para entrega',
     leavingHint: 'pronto · aguardando o entregador', dispatched: 'A caminho', dispatchedHint: 'o entregador está a caminho',
-    courierHint: (name: string) => `${name} está a caminho`, pickup: 'Pronto para retirar', pickupHint: 'retire no balcão',
+    courierHint: (name: string) => `${name} está a caminho`, pickupHint: 'retire no balcão',
     tableReady: 'Pronto para servir', tableHint: 'o garçom leva até você', tableOrder: 'Pedido na mesa', tableAt: (label: string) => `Na mesa · ${label}`,
     delivered: 'Entregue', pickedUp: 'Retirado', served: 'Servido',
     done: 'Pedido finalizado', arrives: 'Chega por volta de', ready: 'Pronto por volta de',
@@ -42,6 +42,22 @@ export const to = {
     refusedTitle: 'Cartão recusado',
     refusedBody: (pix: boolean) => `Nada foi cobrado. Peça de novo com ${pix ? 'Pix ou ' : ''}outro cartão.`,
     refusedNote: 'Cartão recusado. Nada foi cobrado.',
+    // RECUSADO OU EXPIRADO COM DINHEIRO NO MEIO (N1 da revisao de pagamento
+    // da R5): "Nada foi cobrado" era falso no ticket pago, que ganha a
+    // devolucao. O corpo nao repete o bloco de pagamento — aponta para ele, que
+    // diz o trilho e o andamento. `PENDING` e o que a tela nao sabe (o Pix pode
+    // ter saido do banco agora), e ali a frase nao afirma cobranca nenhuma.
+    // Duas linhas a 360 px, como o corpo do cartao recusado.
+    endedRefundBody: 'O valor pago volta pela mesma forma. Veja abaixo.',
+    endedUnsureBody: 'Se houve cobrança, o valor volta. Veja abaixo.',
+    // CANCELADO com o pagamento ainda `PAID` (09/10/2026): quando o
+    // cancelamento abre a devolucao sozinho (a entrega paga com uma cobranca
+    // online so), o estado ja e `REFUND_PENDING`. `PAID` aqui e devolucao que
+    // passa pela loja (o caixa estorna), e a frase diz isso em vez do
+    // "Pagamento confirmado. A loja ja foi avisada." de um pedido vivo.
+    paidCancelledNote: 'Pagamento recebido. Fale com o restaurante para a devolução.',
+    // Desfecho ruim sem nada capturado (`EXPIRED`/`null`): nao ha o que pagar.
+    unpaidVoidNote: 'Este pagamento não foi concluído e não vale mais.',
     // A LINHA DO AVISO DO TOPO NOS DESFECHOS (R5, A1): recusado, cancelado,
     // expirado e cartao recusado ja dizem o porque e a saida no cartao do
     // desfecho, logo abaixo, em ate 2 linhas. O aviso cabe em 2 (titulo + esta

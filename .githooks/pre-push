@@ -1,0 +1,23 @@
+#!/bin/sh
+# Guarda do protocolo de merge sem GitHub Actions (CONTRIBUTING.md).
+#
+# Push para refs/heads/main so passa com atestacao PASS do gate local para
+# cada novo estado da main (restaurant-os/scripts/gate-prepush.mjs). Push para
+# qualquer outra ref passa direto, sem exigir Node. Instalar com
+# `pnpm hooks:install` (core.hooksPath=.githooks); `--no-verify` pula o hook e
+# fica registrado pela auditoria `pnpm gate:audit-main`.
+
+input=$(cat)
+
+case "$input" in
+  *" refs/heads/main "*) ;;
+  *) exit 0 ;;
+esac
+
+root=$(git rev-parse --show-toplevel) || exit 1
+if ! command -v node >/dev/null 2>&1; then
+  echo "[pre-push] node nao encontrado no PATH; push para main bloqueado (fail-closed)." >&2
+  exit 1
+fi
+
+printf '%s\n' "$input" | node "$root/restaurant-os/scripts/gate-prepush.mjs" "$@"

@@ -11,6 +11,7 @@ import { useShopShell } from '../state/shop-shell';
 import { tu } from '../strings-account';
 import { VerifiedAccountScreen } from './VerifiedAccountScreen';
 import { AccountClubInvitation } from '../components/AccountClubInvitation';
+import { t } from '../strings';
 
 type Panel = 'profile' | 'addresses' | 'payment' | 'notifications' | 'branch' | 'help' | 'privacy' | 'erase';
 function Row({ title, hint, children, onClick }: { title: string; hint: string; children?: ReactNode; onClick: () => void }) {
@@ -102,10 +103,10 @@ function AddressEditor({ entry, onClose }: { entry: SavedAddress | null; onClose
   };
   return <form className="shop-account__form" onSubmit={submit}>
     <label className="shop-field"><span className="shop-field__label">{tu.addresses.label}</span><input autoFocus maxLength={24} value={draft.label} placeholder={tu.addresses.labelHint} onChange={(event) => setDraft({ ...draft, label: event.target.value })} /></label>
-    <label className="shop-field"><span className="shop-field__label">{tu.addresses.postal}</span><input inputMode="numeric" autoComplete="postal-code" maxLength={9} value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value.replace(/\D/g, '').slice(0, 8) })} /></label>
-    <label className="shop-field"><span className="shop-field__label">{tu.addresses.number}</span><input maxLength={12} disabled={noNumber} value={noNumber ? '' : draft.number} onChange={(event) => setDraft({ ...draft, number: event.target.value })} /></label>
+    <label className="shop-field"><span className="shop-field__label">{t.address.postalCodeLabel}</span><input inputMode="numeric" autoComplete="postal-code" maxLength={9} value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value.replace(/\D/g, '').slice(0, 8) })} /></label>
+    <label className="shop-field"><span className="shop-field__label">{t.address.numberLabel}</span><input maxLength={12} disabled={noNumber} value={noNumber ? '' : draft.number} onChange={(event) => setDraft({ ...draft, number: event.target.value })} /></label>
     <label className="shop-check"><input type="checkbox" checked={noNumber} onChange={(event) => setNoNumber(event.target.checked)} /><span>{tu.addresses.noNumber}</span></label>
-    <label className="shop-field"><span className="shop-field__label">{tu.addresses.complement}</span><input maxLength={60} value={draft.complement} onChange={(event) => setDraft({ ...draft, complement: event.target.value })} /></label>
+    <label className="shop-field"><span className="shop-field__label">{t.address.complementLabel}</span><input maxLength={60} value={draft.complement} onChange={(event) => setDraft({ ...draft, complement: event.target.value })} /></label>
     <label className="shop-field"><span className="shop-field__label">{tu.addresses.reference}</span><input maxLength={120} value={draft.reference} onChange={(event) => setDraft({ ...draft, reference: event.target.value })} /></label>
     {invalid ? <p role="alert">{tu.addresses.incomplete}</p> : null}
     <div className="shop-account__form-actions"><button type="button" onClick={onClose}>{tu.profile.cancel}</button><button className="shop-action" type="submit">{tu.profile.save}</button></div>

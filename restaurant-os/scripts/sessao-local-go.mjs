@@ -1,0 +1,1436 @@
+#!/usr/bin/env node
+/**
+ * SESSAO LOCAL DO GO — o roteiro unico que o dono (ou uma sessao do Claude Code
+ * na maquina dele) roda para executar e PROVAR os passos que a sessao na nuvem
+ * de 09-10/10/2026 nao alcanca: tudo o que precisa de Docker, Railway, Mercado
+ * Pago, R2 ou do banco de producao.
+ *
+ * Leia antes: `auditoria/CONTINUAR-SESSAO-LOCAL-2026-10-10.md`.
+ *
+ * Uso (de `restaurant-os/`):
+ *   node scripts/sessao-local-go.mjs                 # lista as etapas e o estado
+ *   node scripts/sessao-local-go.mjs --etapa=<id>    # roda UMA etapa
+ *   node scripts/sessao-local-go.mjs --fase=A        # roda as etapas da fase, em ordem
+ *   node scripts/sessao-local-go.mjs --resumo        # grava o resumo para mandar de volta
+ *
+ * Regras que o script impoe:
+ *  - LEITURA POR PADRAO. Toda etapa que escreve (em producao, no repositorio ou
+ *    no Railway) se declara `escreve`, explica o que vai mudar e so roda depois
+ *    que voce digita a palavra de confirmacao que ela pede.
+ *  - Nenhum segredo e impresso nem gravado: tokens e URLs vem do ambiente, e as
+ *    evidencias guardam so o que os comandos do projeto ja guardam.
+ *  - Cada etapa grava log e resultado em `artifacts/sessao-local/` (ignorado
+ *    pelo Git). O `--resumo` junta tudo num JSON para voce mandar de volta.
+ *  - O script nao decide nada por voce: decisoes de dono (volume desanexado,
+ *    janela de rollback, merge da PR) aparecem como etapas MANUAIS com o que
+ *    fazer e como provar.
+ */
+import { spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
+
+import { WEB_PUBLIC_CONFIG_KEYS } from "../apps/web/src/lib/public-config-fingerprint.mjs";
+import {
+  RAILWAY_PRODUCTION_ENVIRONMENT_ID,
+  RAILWAY_RELEASE_PROJECT_ID,
+} from "./lib/railway-inventory.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = resolve(ROOT, "..");
+const ARTIFACTS = join(ROOT, "artifacts", "sessao-local");
+const STATE_FILE = join(ARTIFACTS, "estado.json");
+
+/**
+ * O que a producao serve, LIDO em 10/10/2026 (as duas checagens abaixo;
+ * recibo em docs/releases/evidence/producao-identidade-ledger-2026-10-10.md).
+ * O roteiro supunha d7063263 / 296, de 04/10; a leitura das 18:29 UTC achou
+ * 51edf937 / 298 (as duas migrations da Sinapse), e as 21:13 UTC, depois da
+ * PR #427 (so dependencias), 00403de6 com o mesmo schema. Estes valores
+ * acompanham a producao: se ela mudar de novo, mudam aqui, com recibo.
+ */
+export const PRODUCAO = Object.freeze({
+  sha: "00403de6645bbcc22200baa092daf44e15596030",
+  migrationHead: "20261010120000_ia_acoes_confirmadas_no_chat",
+  migrationCount: 298,
+  schemaFingerprint: "sha256:798d1f8f9c824760",
+  apiOrigin: "https://intelligent-charm-production-277c.up.railway.app",
+  pixRealPaymentId: "180817615060",
+});
+
+export const TOOLCHAIN = Object.freeze({ node: "v22.23.3", pnpm: "11.26.0" });
+
+/** A mesma imagem do servico `postgres` do docker-compose.yml. */
+const IMAGEM_PSQL = "postgres:16-alpine";
+
+// ---------------------------------------------------------------------------
+// Validadores puros (testados em scripts/tests/sessao-local-go.test.mjs)
+// ---------------------------------------------------------------------------
+
+/** CHECK-PROD-API-IDENTITY: a resposta de `/api/health/version`. */
+export function validarIdentidadeApi(body, esperado = PRODUCAO) {
+  const problemas = [];
+  if (!body || typeof body !== "object") return ["RESPOSTA_INVALIDA"];
+  if (body.commit !== esperado.sha) {
+    problemas.push(`commit ${String(body.commit)} != ${esperado.sha}`);
+  }
+  if (body.migrationHead !== esperado.migrationHead) {
+    problemas.push(
+      `migrationHead ${String(body.migrationHead)} != ${esperado.migrationHead}`,
+    );
+  }
+  if (body.schemaFingerprint !== esperado.schemaFingerprint) {
+    problemas.push(
+      `schemaFingerprint ${String(body.schemaFingerprint)} != ${esperado.schemaFingerprint}`,
+    );
+  }
+  return problemas;
+}
+
+/**
+ * CHECK-PROD-LEDGER: o `_prisma_migrations` da producao. `pendentes` conta so
+ * a linha que falhou e NAO foi resolvida (e ela que trava o `migrate deploy`);
+ * `semAplicacao`, o nome que nao tem nenhuma aplicacao bem-sucedida. Linha
+ * revertida e depois reaplicada e historico: a producao tem duas, de julho e
+ * agosto de 2026, e a primeira versao desta checagem as contava como pendencia.
+ */
+export function validarLedgerMigrations(
+  { aplicadas, head, pendentes, semAplicacao },
+  esperado = PRODUCAO,
+) {
+  const problemas = [];
+  if (Number(aplicadas) !== esperado.migrationCount) {
+    problemas.push(`aplicadas ${aplicadas} != ${esperado.migrationCount}`);
+  }
+  if (head !== esperado.migrationHead) {
+    problemas.push(`head ${head} != ${esperado.migrationHead}`);
+  }
+  if (Number(pendentes) !== 0) {
+    problemas.push(`falhadas sem resolucao ${pendentes} != 0`);
+  }
+  if (Number(semAplicacao) !== 0) {
+    problemas.push(
+      `migrations sem aplicacao bem-sucedida ${semAplicacao} != 0`,
+    );
+  }
+  return problemas;
+}
+
+/** Leitura protegida de `/api/health/fleet`: a frota concorda nas capacidades? */
+export function validarFrota(body) {
+  if (!body || typeof body !== "object") return ["RESPOSTA_INVALIDA"];
+  const problemas = [];
+  const drift = body.capabilityDrift;
+  if (
+    Array.isArray(drift)
+      ? drift.length > 0
+      : drift && Object.keys(drift).length > 0
+  ) {
+    problemas.push(`capabilityDrift nao vazio: ${JSON.stringify(drift)}`);
+  }
+  for (const problema of body.problems ?? []) {
+    const texto =
+      typeof problema === "string" ? problema : JSON.stringify(problema);
+    if (texto.includes("capability-drift")) problemas.push(texto);
+  }
+  if (body.ok === false && problemas.length === 0) {
+    problemas.push(`frota ok=false: ${JSON.stringify(body.problems ?? [])}`);
+  }
+  return problemas;
+}
+
+/** O relatorio da leitura dos estornos mortos: o que ainda precisa de voce. */
+export function resumirDisposicao(relatorio) {
+  const itens = relatorio?.items ?? [];
+  const contar = (chave) =>
+    itens.reduce((acc, item) => {
+      const valor = item?.[chave] ?? "SEM_VALOR";
+      acc[valor] = (acc[valor] ?? 0) + 1;
+      return acc;
+    }, {});
+  return {
+    total: itens.length,
+    porClasse: contar("classification"),
+    conciliaveisPeloPsp: itens
+      .filter((item) => item?.applicable === true)
+      .map((item) => item.refundIntentId),
+    encerraveisPorDeclaracao: itens
+      .filter((item) => item?.ownerAttestable === true)
+      .map((item) => item.refundIntentId),
+    exigemDecisao: itens
+      .filter((item) =>
+        ["NOT_REFUNDED", "UNKNOWN"].includes(item?.classification),
+      )
+      .map((item) => ({
+        refundIntentId: item.refundIntentId,
+        classification: item.classification,
+        reason: item.reason ?? null,
+      })),
+  };
+}
+
+/** A declaracao do titular so vale se citar o id COMPLETO de cada estorno. */
+export function idsAusentesNaDeclaracao(texto, ids) {
+  return ids.filter((id) => !texto.includes(id));
+}
+
+/** O nome do banco da URL, para o `--confirm-db` (sem imprimir a URL). */
+export function nomeDoBanco(url) {
+  try {
+    const nome = new URL(url).pathname.replace(/^\//, "");
+    return nome || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A conexao de uma URL do Postgres como variaveis PG* do processo filho, para
+ * a URL (que tem a senha) nunca entrar em argv, no terminal ou no log da
+ * etapa. A sessao sai somente leitura imposta pelo servidor.
+ */
+export function ambientePsql(url) {
+  const destino = new URL(url);
+  const ambiente = {
+    PGHOST: destino.hostname,
+    PGPORT: destino.port || "5432",
+    PGUSER: decodeURIComponent(destino.username),
+    PGPASSWORD: decodeURIComponent(destino.password),
+    PGDATABASE: decodeURIComponent(destino.pathname.replace(/^\//, "")),
+    PGOPTIONS: "-c default_transaction_read_only=on",
+    PGCONNECT_TIMEOUT: "15",
+  };
+  const sslmode = destino.searchParams.get("sslmode");
+  if (sslmode) ambiente.PGSSLMODE = sslmode;
+  return ambiente;
+}
+
+/**
+ * O comando que roda uma consulta com o `psql`: o do PATH quando existe; sem
+ * ele, o da imagem do Postgres do `docker-compose.yml` (o Docker ja e
+ * pre-requisito do roteiro). `--env NOME` sem valor faz o Docker copiar a
+ * variavel do proprio ambiente: o valor tambem nao passa por argv.
+ */
+export function comandoPsql(sql, nomesDoAmbiente, temPsqlLocal) {
+  const consulta = ["-X", "-tA", "-c", sql];
+  if (temPsqlLocal) return { comando: "psql", args: consulta };
+  return {
+    comando: "docker",
+    args: [
+      "run",
+      "--rm",
+      ...nomesDoAmbiente.flatMap((nome) => ["--env", nome]),
+      IMAGEM_PSQL,
+      "psql",
+      ...consulta,
+    ],
+  };
+}
+
+/** Previa do relatorio de liberacoes do Mercado Pago (saida JSON do parser). */
+export function validarPreviaLiberacoes(previa) {
+  const problemas = [];
+  if (previa?.accepted !== true) {
+    problemas.push(
+      `arquivo recusado: ${previa?.code ?? "?"} linha ${previa?.line ?? "?"}`,
+    );
+  }
+  if (previa?.accepted === true && previa?.balanceConsistent !== true) {
+    problemas.push("saldo inicial + movimento != saldo final");
+  }
+  return problemas;
+}
+
+// ---------------------------------------------------------------------------
+// Infraestrutura
+// ---------------------------------------------------------------------------
+
+const agora = () => new Date().toISOString();
+const carimbo = () => agora().replace(/[:.]/g, "-");
+
+function lerEstado() {
+  try {
+    return JSON.parse(readFileSync(STATE_FILE, "utf8"));
+  } catch {
+    return { criadoEm: agora(), etapas: {} };
+  }
+}
+
+function gravarEstado(estado) {
+  mkdirSync(ARTIFACTS, { recursive: true });
+  writeFileSync(STATE_FILE, `${JSON.stringify(estado, null, 2)}\n`);
+}
+
+function registrar(id, resultado) {
+  const estado = lerEstado();
+  estado.etapas[id] = { ...resultado, em: agora() };
+  gravarEstado(estado);
+}
+
+function pastaDaEtapa(id) {
+  const pasta = join(ARTIFACTS, `${carimbo()}-${id}`);
+  mkdirSync(pasta, { recursive: true });
+  return pasta;
+}
+
+/**
+ * Roda um comando, espelha a saida no terminal e no log da etapa. Nunca usa
+ * shell (os argumentos nao passam por interpretacao), exceto `pnpm` no
+ * Windows, que e um .cmd.
+ */
+function executar(log, comando, args, opcoes = {}) {
+  const linha = `$ ${comando} ${args.join(" ")}`;
+  console.log(linha);
+  appendFileSync(log, `${linha}\n`);
+  const resultado = spawnSync(comando, args, {
+    cwd: opcoes.cwd ?? ROOT,
+    env: { ...process.env, ...(opcoes.env ?? {}) },
+    encoding: "utf8",
+    shell:
+      process.platform === "win32" &&
+      ["pnpm", "npx", "railway"].includes(comando),
+    maxBuffer: 256 * 1024 * 1024,
+    input: opcoes.input,
+  });
+  const saida = `${resultado.stdout ?? ""}${resultado.stderr ?? ""}`;
+  appendFileSync(log, saida);
+  if (!opcoes.silencioso) process.stdout.write(saida);
+  if (resultado.error) {
+    appendFileSync(log, `ERRO: ${resultado.error.message}\n`);
+  }
+  return {
+    status: resultado.status ?? 1,
+    stdout: resultado.stdout ?? "",
+    saida,
+  };
+}
+
+function exigirAmbiente(nomes) {
+  const faltando = nomes.filter((nome) => !process.env[nome]);
+  if (faltando.length > 0) {
+    throw new Error(
+      `Defina no terminal (nunca no chat): ${faltando.join(", ")}. Veja o CONTINUAR.`,
+    );
+  }
+}
+
+async function confirmar(pergunta, palavra) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const resposta = await rl.question(
+      `${pergunta}\nDigite ${palavra} para seguir: `,
+    );
+    return resposta.trim() === palavra;
+  } finally {
+    rl.close();
+  }
+}
+
+async function perguntar(pergunta) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await rl.question(pergunta)).trim();
+  } finally {
+    rl.close();
+  }
+}
+
+async function getJson(url, token) {
+  const resposta = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal: AbortSignal.timeout(15_000),
+  });
+  const texto = await resposta.text();
+  let corpo = null;
+  try {
+    corpo = JSON.parse(texto);
+  } catch {
+    corpo = null;
+  }
+  return { status: resposta.status, corpo };
+}
+
+function opcao(nome) {
+  const prefixo = `--${nome}=`;
+  const valor = process.argv.find((arg) => arg.startsWith(prefixo));
+  return valor ? valor.slice(prefixo.length) : undefined;
+}
+
+function headAtual() {
+  return spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: REPO,
+    encoding: "utf8",
+  }).stdout.trim();
+}
+
+function branchAtual() {
+  return spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+    cwd: REPO,
+    encoding: "utf8",
+  }).stdout.trim();
+}
+
+function ultimoArquivo(pasta, prefixo) {
+  if (!existsSync(pasta)) return null;
+  const nomes = readdirSync(pasta)
+    .filter((nome) => nome.startsWith(prefixo))
+    .sort();
+  return nomes.length ? join(pasta, nomes.at(-1)) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Etapas
+// ---------------------------------------------------------------------------
+
+/**
+ * Cada etapa: id, fase, titulo, `escreve` (o que muda), `manual` (o script so
+ * orienta e valida), e `rodar(pasta, log)` que devolve { ok, detalhe, evidencias }.
+ */
+const ETAPAS = [
+  {
+    id: "preparar",
+    fase: "A",
+    titulo: "Toolchain fixado, arvore limpa, dependencias e hook de pre-push",
+    escreve: "instala dependencias e configura core.hooksPath neste clone",
+    async rodar(_pasta, log) {
+      const problemas = [];
+      if (process.version !== TOOLCHAIN.node) {
+        problemas.push(`Node ${process.version} != ${TOOLCHAIN.node}`);
+      }
+      const pnpm = executar(log, "pnpm", ["-v"], { silencioso: true });
+      if (pnpm.stdout.trim() !== TOOLCHAIN.pnpm) {
+        problemas.push(`pnpm ${pnpm.stdout.trim()} != ${TOOLCHAIN.pnpm}`);
+      }
+      const status = spawnSync("git", ["status", "--porcelain"], {
+        cwd: REPO,
+        encoding: "utf8",
+      }).stdout.trim();
+      if (status) problemas.push("arvore com mudancas: rode num clone limpo");
+      const docker = executar(
+        log,
+        "docker",
+        ["version", "--format", "{{.Server.Version}}"],
+        {
+          silencioso: true,
+        },
+      );
+      if (docker.status !== 0) {
+        problemas.push(
+          "Docker nao responde (o gate e o backup:check precisam dele)",
+        );
+      }
+      if (problemas.length) return { ok: false, detalhe: problemas };
+      for (const [comando, args] of [
+        ["pnpm", ["install", "--frozen-lockfile"]],
+        ["pnpm", ["build:packages"]],
+        ["pnpm", ["hooks:install"]],
+      ]) {
+        if (executar(log, comando, args).status !== 0) {
+          return {
+            ok: false,
+            detalhe: [`falhou: ${comando} ${args.join(" ")}`],
+          };
+        }
+      }
+      return {
+        ok: true,
+        detalhe: [
+          `HEAD ${headAtual()} (${branchAtual()})`,
+          `Docker ${docker.stdout.trim()}`,
+        ],
+      };
+    },
+  },
+  {
+    id: "gate",
+    fase: "A",
+    titulo:
+      "Gate 53/53 + seguranca local, atestado no commit exato (pnpm gate:attest)",
+    escreve:
+      "com --commitar-atestacao, commita a atestacao PASS em docs/releases/evidence/gate/",
+    async rodar(_pasta, log) {
+      exigirAmbiente(["TEST_DATABASE_URL", "REDIS_URL"]);
+      const args = ["gate:attest"];
+      if (process.argv.includes("--commitar-atestacao"))
+        args.push("--", "--commit");
+      // No Windows o actionlint nativo congela na etapa 11 e o gate nao tem
+      // prazo para ela. O proprio check-workflow-lint.mjs oferece a saida: as
+      // mesmas ferramentas, nas mesmas versoes, dentro do Docker.
+      const env =
+        process.platform === "win32" && !process.env.WORKFLOW_LINT_DOCKER
+          ? { WORKFLOW_LINT_DOCKER: "1" }
+          : {};
+      const resultado = executar(log, "pnpm", args, { env });
+      return {
+        ok: resultado.status === 0,
+        detalhe: [
+          resultado.status === 0
+            ? "atestacao PASS gravada (docs/releases/evidence/gate/)"
+            : "FAIL: a atestacao e o log ficam em artifacts/gate-attest/<sha>/ — mande os dois",
+        ],
+      };
+    },
+  },
+  {
+    id: "navegador",
+    fase: "A",
+    titulo:
+      "Matriz de navegador no container Linux do CI (painel claro e escuro), so VERIFICA baselines",
+    async rodar(_pasta, log) {
+      // O gate required avisa: "Layout exige a matriz de navegador no container
+      // Linux". As baselines visuais foram gravadas na imagem
+      // scripts/Dockerfile.browser-gate; rodar fora dela compara fontes e
+      // geometria de outro sistema. Esta etapa NUNCA passa --update-baseline.
+      const imagem = "mawall-gate:latest";
+      // O CI faz este build num checkout limpo. Nesta maquina, um
+      // `apps/web/.env.local` de desenvolvimento (VITE_API_URL em localhost)
+      // entra no bundle e, dentro do container, toda tela cai no login com
+      // conexao recusada. No Vite a variavel do processo vence o arquivo .env,
+      // e vazio e o valor que os perfis de release usam para "a propria origem".
+      const buildLimpo = Object.fromEntries(
+        WEB_PUBLIC_CONFIG_KEYS.map((chave) => [chave, ""]),
+      );
+      const passos = [
+        [
+          "pnpm",
+          ["--filter", "@restaurant-os/web", "build"],
+          { env: buildLimpo },
+        ],
+        [
+          "docker",
+          [
+            "build",
+            "--tag",
+            imagem,
+            "--file",
+            "scripts/Dockerfile.browser-gate",
+            ".",
+          ],
+        ],
+      ];
+      for (const [comando, args, opcoes] of passos) {
+        if (executar(log, comando, args, opcoes).status !== 0) {
+          return { ok: false, detalhe: [`falhou: ${comando} ${args[0]}`] };
+        }
+      }
+      const resultados = [];
+      for (const extra of [[], ["--theme=dark"]]) {
+        const r = executar(log, "docker", [
+          "run",
+          "--rm",
+          "--volume",
+          `${ROOT}:/repo`,
+          "--workdir",
+          "/repo",
+          imagem,
+          "node",
+          "scripts/check-web-browser-quality.mjs",
+          ...extra,
+        ]);
+        resultados.push(`painel ${extra[0] ?? "claro"}: saida ${r.status}`);
+      }
+      return {
+        ok: resultados.every((linha) => linha.endsWith("saida 0")),
+        detalhe: [
+          ...resultados,
+          "o cardapio: pnpm check:menu:browser (Chromium local) — as frentes ja rodaram os estados de mensagem",
+        ],
+      };
+    },
+  },
+  {
+    id: "producao-identidade",
+    fase: "B",
+    titulo:
+      "CHECK-PROD-API-IDENTITY: a API serve o SHA, o head e o fingerprint de PRODUCAO",
+    async rodar(pasta) {
+      exigirAmbiente(["METRICS_TOKEN"]);
+      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
+      const { status, corpo } = await getJson(
+        `${origem}/api/health/version`,
+        process.env.METRICS_TOKEN,
+      );
+      const resumo = corpo
+        ? {
+            commit: corpo.commit,
+            migrationHead: corpo.migrationHead,
+            schemaFingerprint: corpo.schemaFingerprint,
+          }
+        : null;
+      writeFileSync(
+        join(pasta, "api-health-version.json"),
+        `${JSON.stringify({ lidoEm: agora(), status, ...resumo }, null, 2)}\n`,
+      );
+      const problemas =
+        status === 200 ? validarIdentidadeApi(corpo) : [`HTTP ${status}`];
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length ? problemas : [JSON.stringify(resumo)],
+      };
+    },
+  },
+  {
+    id: "producao-migrations",
+    fase: "B",
+    titulo:
+      "CHECK-PROD-LEDGER: o banco de producao aplicou todas as migrations de PRODUCAO",
+    async rodar(pasta, log) {
+      const sqlAplicadas =
+        "SELECT count(*) || '|' || max(migration_name) FROM \"_prisma_migrations\" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;";
+      // falhadas sem resolucao | nomes sem aplicacao | revertidas (historico)
+      const sqlPendentes =
+        "SELECT count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL) || '|' || (count(DISTINCT migration_name) - count(DISTINCT migration_name) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)) || '|' || count(*) FILTER (WHERE rolled_back_at IS NOT NULL) FROM \"_prisma_migrations\";";
+      const separar = (texto) => texto.split("|").map((parte) => parte.trim());
+      let leitura;
+      if (process.env.PROD_DATABASE_URL) {
+        // A URL vai so pelo ambiente do processo filho: `executar` grava a
+        // linha de comando no terminal e no log, e ela tem a senha do banco.
+        const env = ambientePsql(process.env.PROD_DATABASE_URL);
+        const temPsqlLocal =
+          spawnSync("psql", ["--version"], { encoding: "utf8" }).status === 0;
+        const consultar = (sql) => {
+          const { comando, args } = comandoPsql(
+            sql,
+            Object.keys(env),
+            temPsqlLocal,
+          );
+          return executar(log, comando, args, { env, silencioso: true });
+        };
+        const a = consultar(sqlAplicadas);
+        const p = consultar(sqlPendentes);
+        if (a.status !== 0 || p.status !== 0) {
+          return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
+        }
+        const [aplicadas, head] = separar(a.stdout);
+        const [pendentes, semAplicacao, revertidasHistoricas] = separar(
+          p.stdout,
+        );
+        leitura = {
+          aplicadas,
+          head,
+          pendentes,
+          semAplicacao,
+          revertidasHistoricas,
+          via: temPsqlLocal
+            ? "psql read-only"
+            : `psql read-only (imagem ${IMAGEM_PSQL})`,
+        };
+      } else {
+        console.log(
+          "\nSem PROD_DATABASE_URL: abra `railway connect Postgres` em outro terminal e rode:\n",
+        );
+        console.log(`  ${sqlAplicadas}\n  ${sqlPendentes}\n`);
+        const [aplicadas, head] = separar(
+          await perguntar("Cole a saida da 1a consulta (ex.: 298|2026...): "),
+        );
+        const [pendentes, semAplicacao, revertidasHistoricas] = separar(
+          await perguntar("Cole a saida da 2a consulta (ex.: 0|0|2): "),
+        );
+        leitura = {
+          aplicadas,
+          head,
+          pendentes,
+          semAplicacao,
+          revertidasHistoricas,
+          via: "railway connect (digitado)",
+        };
+      }
+      writeFileSync(
+        join(pasta, "prisma-migrations-producao.json"),
+        `${JSON.stringify({ lidoEm: agora(), ...leitura }, null, 2)}\n`,
+      );
+      const problemas = validarLedgerMigrations(leitura);
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? [
+              ...problemas,
+              "PARE: a base e o alvo de rollback nao descrevem a producao",
+            ]
+          : [
+              `${leitura.aplicadas} aplicadas, head ${leitura.head}, 0 falhadas, 0 sem aplicacao (${leitura.revertidasHistoricas} revertida(s) no historico)`,
+            ],
+      };
+    },
+  },
+  {
+    id: "estornos-leitura",
+    fase: "B",
+    titulo:
+      "Estornos mortos: leitura e classificacao (so GET no Mercado Pago, nada gravado)",
+    async rodar(pasta, log) {
+      exigirAmbiente([
+        "DATABASE_URL",
+        "SECRETS_MASTER_KEY",
+        "SECRETS_MASTER_KEY_VERSION",
+      ]);
+      const saida = join(pasta, "disposicao.json");
+      const r = executar(log, "pnpm", [
+        "--filter",
+        "api",
+        "refunds:dead-letter-disposition",
+        `--output=${saida}`,
+      ]);
+      if (!existsSync(saida))
+        return { ok: false, detalhe: [`sem relatorio (saida ${r.status})`] };
+      const resumo = resumirDisposicao(JSON.parse(readFileSync(saida, "utf8")));
+      writeFileSync(
+        join(pasta, "resumo.json"),
+        `${JSON.stringify(resumo, null, 2)}\n`,
+      );
+      return {
+        ok: true,
+        detalhe: [
+          `total ${resumo.total}; por classe ${JSON.stringify(resumo.porClasse)}`,
+          `conciliaveis pela prova do PSP: ${resumo.conciliaveisPeloPsp.length}`,
+          `encerraveis pela sua declaracao: ${resumo.encerraveisPorDeclaracao.length}`,
+          `exigem decisao: ${resumo.exigemDecisao.length}`,
+        ],
+      };
+    },
+  },
+  {
+    id: "estornos-pix-real",
+    fase: "B",
+    titulo:
+      "Pix real 180817615060: confirmar que a devolucao saiu UMA vez (so leitura)",
+    async rodar(pasta, log) {
+      exigirAmbiente([
+        "DATABASE_URL",
+        "SECRETS_MASTER_KEY",
+        "SECRETS_MASTER_KEY_VERSION",
+      ]);
+      const saida = join(
+        pasta,
+        `verificacao-pix-${PRODUCAO.pixRealPaymentId}.json`,
+      );
+      executar(log, "pnpm", [
+        "--filter",
+        "api",
+        "refunds:dead-letter-disposition",
+        `--verify-payment=${PRODUCAO.pixRealPaymentId}`,
+        `--output=${saida}`,
+      ]);
+      if (!existsSync(saida)) return { ok: false, detalhe: ["sem relatorio"] };
+      const relatorio = JSON.parse(readFileSync(saida, "utf8"));
+      const verdict = relatorio.verdict ?? relatorio.result?.verdict;
+      const aceitos = [
+        "CONFIRMED_REFUNDED_ONCE",
+        "PSP_REFUNDED_RECORDED_OUTSIDE_INTENT",
+      ];
+      return {
+        ok: aceitos.includes(verdict),
+        detalhe: [`veredito ${verdict} (ver tabela no runbook de estornos)`],
+      };
+    },
+  },
+  {
+    id: "estornos-conciliar-psp",
+    fase: "C",
+    titulo:
+      "Conciliar os estornos que o PSP provou (NEVER_CHARGED / ALREADY_REFUNDED_AT_PSP)",
+    escreve:
+      "grava a conciliacao auditada no banco de producao (nenhum dinheiro se move)",
+    async rodar(pasta, log) {
+      exigirAmbiente([
+        "DATABASE_URL",
+        "SECRETS_MASTER_KEY",
+        "SECRETS_MASTER_KEY_VERSION",
+      ]);
+      const leitura = ultimoResumo("estornos-leitura");
+      if (!leitura)
+        return { ok: false, detalhe: ["rode antes --etapa=estornos-leitura"] };
+      const ids = leitura.conciliaveisPeloPsp;
+      if (!ids.length)
+        return { ok: true, detalhe: ["nada conciliavel pelo PSP"] };
+      const ator = opcao("ator");
+      if (!ator) return { ok: false, detalhe: ['passe --ator="<seu nome>"'] };
+      const banco = nomeDoBanco(process.env.DATABASE_URL);
+      const ok = await confirmar(
+        `Vai conciliar ${ids.length} estorno(s) no banco "${banco}" sem mover dinheiro:\n  ${ids.join("\n  ")}`,
+        "CONCILIAR",
+      );
+      if (!ok) return { ok: false, detalhe: ["cancelado por voce"] };
+      const saida = join(pasta, "conciliacao.json");
+      const r = executar(log, "pnpm", [
+        "--filter",
+        "api",
+        "refunds:dead-letter-disposition",
+        "--apply",
+        `--output=${saida}`,
+        `--intent=${ids.join(",")}`,
+        `--actor=${ator}`,
+        `--reason=Disposicao conferida no PSP em ${agora().slice(0, 10)}`,
+        `--confirm-db=${banco}`,
+      ]);
+      return {
+        ok: r.status === 0,
+        detalhe: [`saida ${r.status}; relatorio ${saida}`],
+      };
+    },
+  },
+  {
+    id: "estornos-declaracao",
+    fase: "C",
+    titulo:
+      "Encerrar os 6 cartoes sem credencial pela SUA declaracao (OWNER_ATTESTED_NO_CHARGE)",
+    escreve:
+      "grava o encerramento auditado (sha256 da declaracao) no banco de producao; nada vai ao PSP",
+    async rodar(pasta, log) {
+      exigirAmbiente([
+        "DATABASE_URL",
+        "SECRETS_MASTER_KEY",
+        "SECRETS_MASTER_KEY_VERSION",
+      ]);
+      const arquivo = opcao("declaracao");
+      const ator = opcao("ator");
+      if (!arquivo || !ator) {
+        return {
+          ok: false,
+          detalhe: [
+            'passe --declaracao=<arquivo.txt> --ator="<seu nome>"',
+            "modelo da declaracao: docs/runbooks/refund-dead-letter-disposition.md (secao OWNER_ATTESTED_NO_CHARGE)",
+          ],
+        };
+      }
+      const leitura = ultimoResumo("estornos-leitura");
+      if (!leitura)
+        return { ok: false, detalhe: ["rode antes --etapa=estornos-leitura"] };
+      const ids = leitura.encerraveisPorDeclaracao;
+      if (!ids.length)
+        return {
+          ok: true,
+          detalhe: ["nenhum estorno encerravel por declaracao"],
+        };
+      const ausentes = idsAusentesNaDeclaracao(
+        readFileSync(arquivo, "utf8"),
+        ids,
+      );
+      if (ausentes.length) {
+        return {
+          ok: false,
+          detalhe: ["a declaracao nao cita estes ids completos:", ...ausentes],
+        };
+      }
+      const previa = join(pasta, "previa.json");
+      executar(log, "pnpm", [
+        "--filter",
+        "api",
+        "refunds:dead-letter-disposition",
+        `--owner-statement-file=${resolve(arquivo)}`,
+        `--output=${previa}`,
+      ]);
+      const banco = nomeDoBanco(process.env.DATABASE_URL);
+      const ok = await confirmar(
+        `Previa gravada em ${previa}. Encerrar ${ids.length} estorno(s) no banco "${banco}" pela sua declaracao?`,
+        "ENCERRAR",
+      );
+      if (!ok) return { ok: false, detalhe: ["cancelado por voce"] };
+      const saida = join(pasta, "declaracao-aplicada.json");
+      const r = executar(log, "pnpm", [
+        "--filter",
+        "api",
+        "refunds:dead-letter-disposition",
+        "--apply",
+        `--owner-statement-file=${resolve(arquivo)}`,
+        `--intent=${ids.join(",")}`,
+        `--actor=${ator}`,
+        `--reason=Declaracao do titular de ${agora().slice(0, 10)}`,
+        `--confirm-db=${banco}`,
+        `--output=${saida}`,
+      ]);
+      return {
+        ok: r.status === 0,
+        detalhe: [
+          `saida ${r.status}; guarde a declaracao EXATAMENTE como usada (o sha256 confere byte a byte)`,
+        ],
+      };
+    },
+  },
+  {
+    id: "backups-manifestos",
+    fase: "B",
+    titulo:
+      "Tres backups diarios naturais no schema 296 (manifestos e head, so leitura)",
+    async rodar(_pasta, log) {
+      const evid = join(ROOT, "docs", "releases", "evidence");
+      const antes = ultimoArquivo(evid, "recovery-backups-readonly-");
+      const r = executar(log, "node", [
+        "scripts/verify-recovery-backups-readonly.mjs",
+      ]);
+      const depois = ultimoArquivo(evid, "recovery-backups-readonly-");
+      if (!depois || depois === antes)
+        return {
+          ok: false,
+          detalhe: [`sem evidencia nova (saida ${r.status})`],
+        };
+      const e = JSON.parse(readFileSync(depois, "utf8"));
+      const backups = e.backups ?? [];
+      const problemas = [];
+      if (e.status !== "VERIFIED_THREE_MANIFESTS_AND_HEAD_ONLY")
+        problemas.push(`status ${e.status}`);
+      for (const b of backups) {
+        if (
+          b.migrationHead !== PRODUCAO.migrationHead ||
+          Number(b.migrationCountDeclared) !== PRODUCAO.migrationCount
+        ) {
+          problemas.push(
+            `backup ${b.backupId}: head ${b.migrationHead} / ${b.migrationCountDeclared}`,
+          );
+        }
+      }
+      if (
+        new Set(
+          backups.map((b) => String(b.createdAt ?? b.backupId).slice(0, 10)),
+        ).size < 3
+      ) {
+        problemas.push(
+          "menos de tres dias distintos — espere o cron de mais dias no schema 296",
+        );
+      }
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? problemas
+          : [`evidencia ${depois} (commite-a)`],
+      };
+    },
+  },
+  {
+    id: "backups-check",
+    fase: "B",
+    titulo:
+      "backup:check --latest daily com a credencial de LEITURA do watchdog (imagem Docker)",
+    async rodar(pasta, log) {
+      const envFile = join(pasta, "check.env");
+      // A saida do `railway variables` tem credenciais: NUNCA passa pelo log
+      // nem pelo terminal; vai direto para um env-file 0600 que e zerado no fim.
+      appendFileSync(
+        log,
+        "$ railway variables --service db-backup-watchdog --environment <production> --project <release> --kv (saida nao registrada)\n",
+      );
+      // Projeto e ambiente explicitos: o `railway link` desta pasta pode estar
+      // em outro ambiente (homologacao), e ai o comando leria as variaveis
+      // erradas ou nenhuma, sem avisar.
+      const vars = spawnSync(
+        "railway",
+        [
+          "variables",
+          "--service",
+          "db-backup-watchdog",
+          "--environment",
+          RAILWAY_PRODUCTION_ENVIRONMENT_ID,
+          "--project",
+          RAILWAY_RELEASE_PROJECT_ID,
+          "--kv",
+        ],
+        {
+          cwd: ROOT,
+          encoding: "utf8",
+          shell: process.platform === "win32",
+        },
+      );
+      if (vars.status !== 0)
+        return {
+          ok: false,
+          detalhe: ["railway variables falhou (railway login?)"],
+        };
+      const permitidas =
+        /^(BACKUP_ENVIRONMENT|BACKUP_PREFIX|R2_ENDPOINT|R2_BUCKET|R2_REGION|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=/;
+      writeFileSync(
+        envFile,
+        vars.stdout
+          .split(/\r?\n/)
+          .filter((linha) => permitidas.test(linha))
+          .join("\n"),
+        { mode: 0o600 },
+      );
+      try {
+        const passos = [
+          [
+            "docker",
+            [
+              "build",
+              "-t",
+              "mawall-db-backup:drill",
+              "-f",
+              "deploy/railway/db-backup/Dockerfile",
+              ".",
+            ],
+          ],
+          ["docker", ["volume", "create", "mawall_check_work"]],
+          [
+            "docker",
+            [
+              "run",
+              "--rm",
+              "--user",
+              "0:0",
+              "--entrypoint",
+              "/bin/sh",
+              "-v",
+              "mawall_check_work:/work",
+              "mawall-db-backup:drill",
+              "-c",
+              "install -d -o 10001 -g 10001 -m 0700 /work/evidencias",
+            ],
+          ],
+          [
+            "docker",
+            [
+              "run",
+              "--rm",
+              "--env-file",
+              envFile,
+              "-v",
+              "mawall_check_work:/work",
+              "mawall-db-backup:drill",
+              "verify",
+              "--latest",
+              "daily",
+              "--report",
+              "/work/evidencias/backup-check-latest-daily.json",
+            ],
+          ],
+        ];
+        for (const [comando, args] of passos) {
+          if (executar(log, comando, args).status !== 0) {
+            return {
+              ok: false,
+              detalhe: [`falhou: ${comando} ${args.slice(0, 3).join(" ")}`],
+            };
+          }
+        }
+        const copia = join(pasta, "backup-check-latest-daily.json");
+        const leitura = spawnSync(
+          "docker",
+          [
+            "run",
+            "--rm",
+            "-v",
+            "mawall_check_work:/work",
+            "--entrypoint",
+            "cat",
+            "mawall-db-backup:drill",
+            "/work/evidencias/backup-check-latest-daily.json",
+          ],
+          { encoding: "utf8" },
+        );
+        writeFileSync(copia, leitura.stdout);
+        const relatorio = JSON.parse(leitura.stdout);
+        const problemas = [];
+        if (relatorio.status !== "VERIFIED")
+          problemas.push(`status ${relatorio.status}`);
+        if (
+          !String(JSON.stringify(relatorio.migration ?? "")).includes(
+            PRODUCAO.migrationHead,
+          )
+        ) {
+          problemas.push("migration do backup nao e o head 296");
+        }
+        if (Number(relatorio.ageHours) > 30)
+          problemas.push(`ageHours ${relatorio.ageHours} > 30`);
+        return {
+          ok: problemas.length === 0,
+          detalhe: problemas.length
+            ? problemas
+            : [
+                `VERIFIED; copie ${copia} para docs/releases/evidence/backup-verify-production-<AAAA-MM-DD>.json`,
+              ],
+        };
+      } finally {
+        writeFileSync(envFile, "");
+        spawnSync("docker", ["volume", "rm", "mawall_check_work"]);
+      }
+    },
+  },
+  {
+    id: "backups-restore",
+    fase: "B",
+    manual: true,
+    titulo:
+      "Restore de um dos tres backups no schema 296 (docs/runbooks/backup-r2.md, caminho padrao)",
+    async rodar() {
+      const relatorio = opcao("relatorio");
+      if (!relatorio) {
+        return {
+          ok: false,
+          detalhe: [
+            "1) siga docs/runbooks/blk-backup-001-fechamento.md §3 (anote a hora de inicio)",
+            "2) rode de novo com --relatorio=<mawall-restore-<backupId>.json>",
+          ],
+        };
+      }
+      const r = JSON.parse(readFileSync(relatorio, "utf8"));
+      const problemas = [];
+      if (r.status !== "VERIFIED") problemas.push(`status ${r.status}`);
+      if (r.environment !== "production")
+        problemas.push(`environment ${r.environment}`);
+      if (r.migration !== PRODUCAO.migrationHead)
+        problemas.push(`migration ${r.migration}`);
+      for (const campo of [
+        "migrationsMatch",
+        "sentinelsMatch",
+        "financialFingerprintMatch",
+      ]) {
+        if (r[campo] !== true) problemas.push(`${campo} ${r[campo]}`);
+      }
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? problemas
+          : [
+              `VERIFIED; rpoHours ${r.rpoHours}, rtoSeconds ${r.rtoSeconds}`,
+              "guarde os bytes em docs/releases/evidence/restore-schema296-production-<AAAA-MM-DD>.json e rode pnpm db:drill:audit",
+            ],
+      };
+    },
+  },
+  {
+    id: "volume-desanexado",
+    fase: "B",
+    manual: true,
+    titulo:
+      "Decidir o volume desanexado postgres-volume-gYAq (apagar, ou justificar por escrito)",
+    async rodar() {
+      const decisao = opcao("decisao");
+      if (!["apagado", "mantido"].includes(decisao ?? "")) {
+        return {
+          ok: false,
+          detalhe: [
+            "leia docs/runbooks/railway-inventory.md (Volume desanexado) e decida",
+            "depois rode com --decisao=apagado (ja apagou no painel) ou --decisao=mantido (justificativa escrita em docs/releases/)",
+          ],
+        };
+      }
+      return { ok: true, detalhe: [`decisao registrada: ${decisao}`] };
+    },
+  },
+  {
+    id: "inventario",
+    fase: "B",
+    titulo:
+      "Inventario autenticado da frota ANTES de promover, e manifesto religado",
+    escreve:
+      "regrava docs/releases/rel-00-railway-inventory-2026-08-20.json e o manifesto (commit seu)",
+    async rodar(pasta, log) {
+      const volume = opcao("volume-retido");
+      const ok = await confirmar(
+        "Vai capturar o inventario (le a Railway, imprime so nomes) e regravar o inventario versionado e o manifesto.",
+        "CAPTURAR",
+      );
+      if (!ok) return { ok: false, detalhe: ["cancelado por voce"] };
+      const args = [
+        "release:railway-inventory",
+        `--expected-deployment-sha=${PRODUCAO.sha}`,
+        "--output=docs/releases/rel-00-railway-inventory-2026-08-20.json",
+        "--replace-versioned",
+      ];
+      if (volume) args.push(`--retained-volume=${volume}`);
+      if (executar(log, "pnpm", args).status !== 0)
+        return { ok: false, detalhe: ["captura falhou"] };
+      const dia = agora().slice(0, 10);
+      writeFileSync(
+        join(
+          ROOT,
+          "docs",
+          "releases",
+          "evidence",
+          `railway-inventory-${PRODUCAO.sha.slice(0, 8)}-${dia}.json`,
+        ),
+        readFileSync(
+          join(
+            ROOT,
+            "docs",
+            "releases",
+            "rel-00-railway-inventory-2026-08-20.json",
+          ),
+        ),
+      );
+      for (const sub of [["inventory-binding", "--write"], ["schema-actual"]]) {
+        if (executar(log, "pnpm", ["release:manifest", ...sub]).status !== 0) {
+          return {
+            ok: false,
+            detalhe: [`release:manifest ${sub.join(" ")} falhou`],
+          };
+        }
+      }
+      writeFileSync(
+        join(pasta, "proximo-passo.txt"),
+        "git add docs/releases && git commit; depois --etapa=program-truth e --etapa=preflight\n",
+      );
+      return {
+        ok: true,
+        detalhe: ["inventario e manifesto regravados: revise o diff e commite"],
+      };
+    },
+  },
+  {
+    id: "program-truth",
+    fase: "B",
+    titulo: "Reprojetar o Program Truth no HEAD (a projecao de 29/09 venceu)",
+    escreve: "regrava docs/program/ pela ferramenta do projeto (commit seu)",
+    async rodar(_pasta, log) {
+      const sha = headAtual();
+      if (
+        executar(log, "node", [
+          "scripts/project-program-truth.mjs",
+          `--sha=${sha}`,
+        ]).status !== 0
+      ) {
+        return { ok: false, detalhe: ["projecao falhou"] };
+      }
+      const check = executar(log, "node", ["scripts/check-program-truth.mjs"]);
+      return {
+        ok: check.status === 0,
+        detalhe: [`projetado em ${sha}; revise o diff e commite`],
+      };
+    },
+  },
+  {
+    id: "preflight",
+    fase: "B",
+    titulo: "release:preflight e release:verify no candidato",
+    async rodar(_pasta, log) {
+      const sha = headAtual();
+      const branch = branchAtual();
+      const pre = executar(log, "pnpm", [
+        "release:preflight",
+        `--candidate-sha=${sha}`,
+        `--candidate-branch=${branch}`,
+      ]);
+      const ver = executar(log, "pnpm", [
+        "release:verify",
+        `--candidate-sha=${sha}`,
+        `--candidate-branch=${branch}`,
+      ]);
+      return {
+        ok: pre.status === 0 && ver.status === 0,
+        detalhe: [
+          `preflight ${pre.status}, verify ${ver.status} (o log diz a fase onde parou)`,
+        ],
+      };
+    },
+  },
+  {
+    id: "liberacoes-previa",
+    fase: "C",
+    titulo:
+      "Conciliacao D+1: previa do relatorio de liberacoes (sem banco, sem rede)",
+    async rodar(pasta, log) {
+      const csv = opcao("csv");
+      if (!csv)
+        return {
+          ok: false,
+          detalhe: [
+            "passe --csv=<relatorio de liberacoes .csv> (nao abra no Excel)",
+          ],
+        };
+      const r = executar(
+        log,
+        "npx",
+        ["tsx", "scripts/previa-relatorio-liberacoes.ts", resolve(csv)],
+        {
+          cwd: join(ROOT, "services", "api"),
+        },
+      );
+      const inicio = r.stdout.indexOf("{");
+      let previa = null;
+      try {
+        previa = JSON.parse(r.stdout.slice(inicio));
+      } catch {
+        previa = null;
+      }
+      writeFileSync(
+        join(pasta, "previa.json"),
+        `${JSON.stringify(previa, null, 2)}\n`,
+      );
+      const problemas = previa
+        ? validarPreviaLiberacoes(previa)
+        : ["saida da previa ilegivel; veja o log"];
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? problemas
+          : [
+              "aceito; importe pelo painel (Configuracoes > Recebimento > Liberacoes) e anote o recibo — docs/runbooks/conciliacao-d1-mercadopago.md §4-§7",
+            ],
+      };
+    },
+  },
+  {
+    id: "publicar",
+    fase: "D",
+    manual: true,
+    titulo:
+      "Publicar: merge da PR, ordem de deploy e flags dos workers na MESMA janela",
+    async rodar() {
+      return {
+        ok: false,
+        detalhe: [
+          "0) Os commits da fase B (inventario, Program Truth) mudam a arvore: ateste de novo no HEAD final (--etapa=gate --commitar-atestacao) e confira com `pnpm gate:verify-attestation HEAD`.",
+          "1) Merge da PR #422 SO com essa atestacao PASS e o preflight acima.",
+          "2) Backups: deploy do db-backup-watchdog ANTES do mawall-backup (catalogo financeiro v2).",
+          "3) Na mesma janela: PUBLIC_DELIVERY, PUBLIC_ADDRESS_MAP, PUBLIC_CARD_ONLINE, PUBLIC_PIX_ONLINE = true nos 4 workers (docs/runbooks/railway-inventory.md, 'Alinhar as capacidades').",
+          "4) Depois rode --etapa=frota e confirme um ciclo NOVO do canario HEALTHY.",
+        ],
+      };
+    },
+  },
+  {
+    id: "frota",
+    fase: "D",
+    titulo:
+      "Frota coerente: /api/health/fleet sem capability-drift (depois de publicar)",
+    async rodar(pasta) {
+      exigirAmbiente(["METRICS_TOKEN"]);
+      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
+      const { status, corpo } = await getJson(
+        `${origem}/api/health/fleet`,
+        process.env.METRICS_TOKEN,
+      );
+      writeFileSync(
+        join(pasta, "fleet.json"),
+        `${JSON.stringify({ lidoEm: agora(), status, ok: corpo?.ok, capabilityDrift: corpo?.capabilityDrift, problems: corpo?.problems }, null, 2)}\n`,
+      );
+      const problemas = corpo ? validarFrota(corpo) : [`HTTP ${status}`];
+      return {
+        ok: status === 200 && problemas.length === 0,
+        detalhe: problemas.length ? problemas : ["frota coerente"],
+      };
+    },
+  },
+  {
+    id: "rollback-ensaio",
+    fase: "E",
+    manual: true,
+    titulo:
+      "Ensaio de rollback na Railway e RTO (janela de 30 min, baixo movimento)",
+    async rodar() {
+      return {
+        ok: false,
+        detalhe: [
+          "siga docs/runbooks/blk-backup-001-fechamento.md §4 (ida e volta, dois terminais, release:smoke)",
+          "guarde docs/releases/evidence/api-rollback-rto-production-<data>.json e o artifacts/rollback/*",
+        ],
+      };
+    },
+  },
+];
+
+function ultimoResumo(etapa) {
+  if (!existsSync(ARTIFACTS)) return null;
+  const pastas = readdirSync(ARTIFACTS)
+    .filter((nome) => nome.endsWith(`-${etapa}`))
+    .sort();
+  for (const pasta of pastas.reverse()) {
+    const arquivo = join(ARTIFACTS, pasta, "resumo.json");
+    if (existsSync(arquivo)) return JSON.parse(readFileSync(arquivo, "utf8"));
+  }
+  return null;
+}
+
+async function rodarEtapa(etapa) {
+  console.log(`\n=== [${etapa.fase}] ${etapa.id}: ${etapa.titulo}`);
+  if (etapa.escreve) console.log(`    ESCREVE: ${etapa.escreve}`);
+  const pasta = pastaDaEtapa(etapa.id);
+  const log = join(pasta, "etapa.log");
+  writeFileSync(log, `# ${etapa.id} @ ${agora()} HEAD ${headAtual()}\n`);
+  let resultado;
+  try {
+    resultado = await etapa.rodar(pasta, log);
+  } catch (erro) {
+    resultado = {
+      ok: false,
+      detalhe: [erro instanceof Error ? erro.message : String(erro)],
+    };
+  }
+  const status = resultado.ok ? "PASS" : etapa.manual ? "PENDENTE" : "FAIL";
+  registrar(etapa.id, { status, detalhe: resultado.detalhe, pasta });
+  console.log(`--- ${etapa.id}: ${status}`);
+  for (const linha of resultado.detalhe ?? []) console.log(`    ${linha}`);
+  return resultado.ok;
+}
+
+function listar() {
+  const estado = lerEstado();
+  console.log(`Sessao local do GO — HEAD ${headAtual()} (${branchAtual()})\n`);
+  for (const fase of ["A", "B", "C", "D", "E"]) {
+    console.log(`Fase ${fase}`);
+    for (const etapa of ETAPAS.filter((e) => e.fase === fase)) {
+      const feito = estado.etapas[etapa.id];
+      console.log(
+        `  ${(feito?.status ?? "—").padEnd(8)} ${etapa.id.padEnd(24)} ${etapa.titulo}${etapa.escreve ? " [escreve]" : ""}${etapa.manual ? " [manual]" : ""}`,
+      );
+    }
+  }
+  console.log(
+    "\nRode: node scripts/sessao-local-go.mjs --etapa=<id>  (ou --fase=A)",
+  );
+}
+
+function resumir() {
+  const estado = lerEstado();
+  const resumo = {
+    geradoEm: agora(),
+    head: headAtual(),
+    branch: branchAtual(),
+    node: process.version,
+    etapas: ETAPAS.map((etapa) => ({
+      id: etapa.id,
+      fase: etapa.fase,
+      status: estado.etapas[etapa.id]?.status ?? "NAO_RODADA",
+      em: estado.etapas[etapa.id]?.em ?? null,
+      detalhe: estado.etapas[etapa.id]?.detalhe ?? [],
+    })),
+  };
+  const arquivo = join(ARTIFACTS, `resumo-${carimbo()}.json`);
+  mkdirSync(ARTIFACTS, { recursive: true });
+  writeFileSync(arquivo, `${JSON.stringify(resumo, null, 2)}\n`);
+  console.log(
+    `Resumo gravado: ${arquivo}\nMande este arquivo (nao tem segredo) para a proxima sessao.`,
+  );
+}
+
+async function main() {
+  const id = opcao("etapa");
+  const fase = opcao("fase");
+  if (process.argv.includes("--resumo")) return resumir();
+  if (id) {
+    const etapa = ETAPAS.find((e) => e.id === id);
+    if (!etapa) {
+      console.error(`Etapa desconhecida: ${id}`);
+      process.exitCode = 2;
+      return;
+    }
+    process.exitCode = (await rodarEtapa(etapa)) ? 0 : 1;
+    return;
+  }
+  if (fase) {
+    for (const etapa of ETAPAS.filter((e) => e.fase === fase && !e.manual)) {
+      if (!(await rodarEtapa(etapa))) {
+        console.log(`\nParou em ${etapa.id}. Corrija e rode de novo.`);
+        process.exitCode = 1;
+        return;
+      }
+    }
+    return;
+  }
+  listar();
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  await main();
+}

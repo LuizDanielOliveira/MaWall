@@ -356,7 +356,10 @@ export function OrdersCenter({
   const queryClient = useQueryClient();
   // O cache continua por consulta, sem token na queryKey. Somente dados reais
   // ja apresentados nesta visita podem virar placeholder de outro recorte.
-  const visitDataQueries = useMemo(() => new WeakSet<object>(), [activationKey]);
+  const visitDataQueries = useMemo<WeakSet<object>>(
+    () => new WeakSet(),
+    [activationKey],
+  );
   const keepVisitPlaceholder = useCallback(
     <T,>(previous: T | undefined, previousQuery?: object): T | undefined =>
       activationKey === undefined || (previousQuery && visitDataQueries.has(previousQuery))

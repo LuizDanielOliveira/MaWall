@@ -17,4 +17,13 @@ describe('assertBillTotalCoversPaid', () => {
       assertBillTotalCoversPaid({ totalCents: 0, paidCents: 2_500 }),
     ).toThrow(new BadRequestException(BILL_TOTAL_BELOW_PAID_MESSAGE));
   });
+
+  // A fronteira de um centavo: o piso e exato. Uma folga de 1 centavo aqui
+  // deixaria a conta fechar abaixo do recebido sem estorno nenhum (mutante B4
+  // da auditoria de testes, 10/10/2026, que nenhum teste matava).
+  it('recusa o total um centavo abaixo do recebido', () => {
+    expect(() =>
+      assertBillTotalCoversPaid({ totalCents: 2_499, paidCents: 2_500 }),
+    ).toThrow(new BadRequestException(BILL_TOTAL_BELOW_PAID_MESSAGE));
+  });
 });

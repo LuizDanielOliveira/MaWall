@@ -190,6 +190,13 @@ function withTemporaryDirectory(operation) {
   try {
     return operation(directory);
   } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
+    // No Windows o antivirus segura o arquivo recem-renomeado por um instante
+    // e o rmdir falha com ENOTEMPTY; mesmas tentativas dos testes do desktop.
+    fs.rmSync(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 }

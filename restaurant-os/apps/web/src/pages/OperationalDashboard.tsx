@@ -49,8 +49,8 @@ import {
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
 import { SectionSwap } from "../components/layout/SectionSwap";
-import { SectionPortalBodyScope } from "../lib/section-portals";
-import { SectionResourceOwner } from "../lib/section-resource-owner";
+import { SectionPortalBodyScope } from "../lib/section-portal-scope";
+import { SectionResourceOwner } from "../lib/section-resource-scope";
 import {
   EMPTY_KEPT_SECTIONS,
   hasOpenSectionLayer,
@@ -285,9 +285,16 @@ const RoutesDeliveries = retryableLazyComponent(
  * O aquecimento nao muda o que carrega, muda QUANDO. O gatilho fica no efeito
  * la embaixo, e o comentario dele explica por que nao pode ser na montagem
  * da secao.
+ *
+ * O TEXTO DO MODAL VEM JUNTO (09/10/2026): `tableOp` e `pad` sairam do nucleo
+ * do catalogo para a parte `tableOperation`, que so este carregador busca — no
+ * nucleo eles custavam ~3,1 KiB comprimidos a TODA rota do painel.
+ * O aquecimento passa pelo mesmo carregador, entao aquece codigo e texto, e o
+ * React so monta o modal quando os dois chegaram.
  */
-const loadTableOperation = () =>
-  import("../components/table-action/TableOperationModal");
+const loadTableOperation = withLocalePart("tableOperation", () =>
+  import("../components/table-action/TableOperationModal"),
+);
 const TableOperationModal = retryableLazyComponent(() =>
   loadTableOperation().then(({ TableOperationModal }) => ({
     default: TableOperationModal,

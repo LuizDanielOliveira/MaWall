@@ -43,6 +43,7 @@ import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
 import { RefundIntentService } from './refund-intent.service';
+import { RefundPaymentVerification } from './refund-payment-verification';
 import { pixRegistryDouble } from './testing/pix-registry-double';
 import { PublicOrderReleaseHub } from './public-order-release.port';
 import { MercadoPagoPixClient } from './mercadopago.client';
@@ -436,6 +437,10 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       referenceId: '',
       refunded: false,
       refundReply: { id: 456, payment_id: 123, amount: 50, status: 'approved' },
+      // Botoes do PSP falso para as provas de "sem segunda devolucao"; nos
+      // valores padrao o corpo e identico ao dos cenarios anteriores.
+      partialRefundedReais: 0,
+      refundsList: null as unknown[] | null,
     };
     const transport: IntegrationHttpTransport = {
       request: (request) => {
@@ -463,9 +468,12 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
             currency_id: 'BRL',
             external_reference: state.referenceId,
             transaction_amount: 50,
-            transaction_amount_refunded: state.refunded ? 50 : 0,
+            transaction_amount_refunded: state.refunded
+              ? 50
+              : state.partialRefundedReais,
             status: state.refunded ? 'refunded' : 'approved',
             status_detail: 'accredited',
+            ...(state.refundsList ? { refunds: state.refundsList } : {}),
             point_of_interaction: {
               transaction_data: { qr_code: 'fixture-local-only' },
             },
@@ -505,7 +513,7 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       refunds,
       registry,
     );
-    return { charges, refunds, state, calls };
+    return { charges, refunds, state, calls, registry, disabled };
   }
 
   for (const scenario of ['pending', 'wrong-payment', 'lost-reply'] as const) {
@@ -627,6 +635,463 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       },
     );
   }
+
+  /*
+   * SEM SEGUNDA DEVOLUCAO (09/10/2026) — o adapter MP e o dominio reais, so o
+   * HTTP falso. Cada caso abaixo e um caminho pelo qual o worker mandaria uma
+   * devolucao a mais, ou nunca terminaria uma devolucao ja feita.
+   */
+  async function settledMercadoPagoCharge() {
+    const fixture = await seedRequestedBill();
+    const mp = mercadoPagoRefundHarness();
+    const charge = await mp.charges.createPixCharge(
+      fixture.user,
+      fixture.billId,
+      { amountCents: BILL_TOTAL_CENTS },
+    );
+    await mp.charges.refreshAndSettle(fixture.user, charge.id);
+    expect((await bills.findOne(fixture.user, fixture.billId)).paidCents).toBe(
+      BILL_TOTAL_CENTS,
+    );
+    return { fixture, charge, ...mp };
+  }
+
+  function refundPosts(calls: HttpRequest[]) {
+    return calls.filter(
+      (call) => call.method === 'POST' && call.url.endsWith('/refunds'),
+    );
+  }
+
+  async function workerUntilDeadLetter(
+    refunds: RefundIntentService,
+    intentId: string,
+  ) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await prismaControl.refundIntent.update({
+        where: { id: intentId },
+        data: { nextAttemptAt: new Date(0) },
+      });
+      await refunds.processDue(10);
+    }
+    return prismaControl.refundIntent.findFirstOrThrow({
+      where: { tenantId, id: intentId },
+    });
+  }
+
+  async function forceDeadLetter(intentId: string) {
+    await prismaControl.refundIntent.update({
+      where: { id: intentId },
+      data: {
+        status: RefundIntentStatus.DEAD_LETTER,
+        attempts: 8,
+        deadLetteredAt: new Date(),
+        lastErrorCode: 'REFUND_PROVIDER_NOT_TERMINAL',
+        lockedAt: null,
+        lockedBy: null,
+      },
+    });
+  }
+
+  ti(
+    'MP refund: estorno ja lancado no caixa trava o POST — o PSP nunca devolve de novo',
+    async () => {
+      const { fixture, charge, charges, refunds, calls } =
+        await settledMercadoPagoCharge();
+      const [payment] = await paymentsOf(tenantId, fixture.billId);
+      await bills.reversePayment(
+        fixture.user,
+        fixture.billId,
+        payment.id,
+        {
+          kind: PaymentReversalKind.REFUND,
+          amountCents: BILL_TOTAL_CENTS,
+          reason: 'Devolvido em dinheiro no balcao',
+          providerReference: 'balcao-dinheiro',
+        },
+        `manual-refund-${randomUUID()}`,
+      );
+      const queued = await charges.refundSettledCharge(
+        fixture.user,
+        charge.id,
+        { reason: 'Cliente pediu o dinheiro de volta' },
+      );
+
+      await expect(refunds.processDue(10)).resolves.toMatchObject({
+        claimed: 1,
+        retried: 1,
+        succeeded: 0,
+      });
+      await expect(
+        prismaControl.refundIntent.findFirstOrThrow({
+          where: { tenantId, id: queued.refundIntent.id },
+        }),
+      ).resolves.toMatchObject({
+        status: RefundIntentStatus.RETRYING,
+        lastErrorCode: 'REFUND_LEDGER_ALREADY_REVERSED',
+      });
+      const dead = await workerUntilDeadLetter(refunds, queued.refundIntent.id);
+      expect(dead).toMatchObject({
+        status: RefundIntentStatus.DEAD_LETTER,
+        outcome: null,
+        providerRefundedCents: null,
+        lastErrorCode: 'REFUND_LEDGER_ALREADY_REVERSED',
+      });
+      expect(refundPosts(calls)).toHaveLength(0);
+      expect(
+        await prismaControl.paymentReversal.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'MP refund: devolucao parcial feita no painel (approved com valor devolvido) nunca recebe POST',
+    async () => {
+      const { fixture, charge, charges, refunds, state, calls } =
+        await settledMercadoPagoCharge();
+      state.partialRefundedReais = 20;
+      const queued = await charges.refundSettledCharge(
+        fixture.user,
+        charge.id,
+        { reason: 'Cliente pediu o dinheiro de volta' },
+      );
+
+      const dead = await workerUntilDeadLetter(refunds, queued.refundIntent.id);
+      expect(dead).toMatchObject({
+        status: RefundIntentStatus.DEAD_LETTER,
+        lastErrorCode: 'REFUND_PROVIDER_REFUND_ALREADY_STARTED',
+      });
+      expect(refundPosts(calls)).toHaveLength(0);
+      expect(
+        (await bills.findOne(fixture.user, fixture.billId)).paidCents,
+      ).toBe(BILL_TOTAL_CENTS);
+      expect(
+        await prismaControl.paymentReversal.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'MP refund: devolucao em andamento listada em refunds[] espera o PSP e conclui sem POST',
+    async () => {
+      const { fixture, charge, charges, refunds, state, calls } =
+        await settledMercadoPagoCharge();
+      state.refundsList = [{ id: 777, status: 'in_process', amount: 50 }];
+      const queued = await charges.refundSettledCharge(
+        fixture.user,
+        charge.id,
+        { reason: 'Cliente pediu o dinheiro de volta' },
+      );
+
+      await expect(refunds.processDue(10)).resolves.toMatchObject({
+        claimed: 1,
+        retried: 1,
+      });
+      await expect(
+        prismaControl.refundIntent.findFirstOrThrow({
+          where: { tenantId, id: queued.refundIntent.id },
+        }),
+      ).resolves.toMatchObject({
+        status: RefundIntentStatus.RETRYING,
+        lastErrorCode: 'REFUND_PROVIDER_REFUND_ALREADY_STARTED',
+      });
+
+      // O PSP termina a devolucao que ja estava em curso.
+      state.refunded = true;
+      await prismaControl.refundIntent.update({
+        where: { id: queued.refundIntent.id },
+        data: { nextAttemptAt: new Date(0) },
+      });
+      await expect(refunds.processDue(10)).resolves.toMatchObject({
+        succeeded: 1,
+      });
+      await expect(
+        prismaControl.refundIntent.findFirstOrThrow({
+          where: { tenantId, id: queued.refundIntent.id },
+        }),
+      ).resolves.toMatchObject({
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome: RefundIntentOutcome.REFUNDED,
+        providerRefundedCents: BILL_TOTAL_CENTS,
+      });
+      expect(refundPosts(calls)).toHaveLength(0);
+      expect(
+        await prismaControl.paymentReversal.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'MP refund: redrive de estorno morto ja devolvido no painel concilia sem POST e compensa uma vez',
+    async () => {
+      const { fixture, charge, charges, refunds, state, calls } =
+        await settledMercadoPagoCharge();
+      const queued = await charges.refundSettledCharge(
+        fixture.user,
+        charge.id,
+        { reason: 'Cliente pediu o dinheiro de volta' },
+      );
+      await forceDeadLetter(queued.refundIntent.id);
+      // Dois workers enquanto esta morto: ninguem reivindica, ninguem consulta.
+      const before = calls.length;
+      const idle = await Promise.all([
+        refunds.processDue(10),
+        refunds.processDue(10),
+      ]);
+      expect(idle.map((result) => result.claimed)).toEqual([0, 0]);
+      expect(calls.length).toBe(before);
+
+      state.refunded = true; // devolvido a mao no painel do Mercado Pago
+      await refunds.redriveDeadLetter(fixture.user, queued.refundIntent.id, {
+        confirmation: `REDRIVE:REFUND:${queued.refundIntent.id}`,
+        reason: 'Conferido no painel do provedor',
+      });
+      const results = await Promise.all([
+        refunds.processDue(10),
+        refunds.processDue(10),
+      ]);
+      expect(results.reduce((sum, result) => sum + result.succeeded, 0)).toBe(
+        1,
+      );
+      await expect(
+        prismaControl.refundIntent.findFirstOrThrow({
+          where: { tenantId, id: queued.refundIntent.id },
+        }),
+      ).resolves.toMatchObject({
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome: RefundIntentOutcome.REFUNDED,
+      });
+      expect(refundPosts(calls)).toHaveLength(0);
+      expect(
+        (await bills.findOne(fixture.user, fixture.billId)).paidCents,
+      ).toBe(0);
+      expect(
+        await prismaControl.paymentReversal.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'MP refund: queda entre a compensacao e a conclusao, com reinicio do processo — um POST, uma reversao, mesma chave',
+    async () => {
+      const {
+        fixture,
+        charge,
+        charges,
+        refunds,
+        state,
+        calls,
+        registry,
+        disabled,
+      } = await settledMercadoPagoCharge();
+      const queued = await charges.refundSettledCharge(
+        fixture.user,
+        charge.id,
+        { reason: 'Cliente pediu o dinheiro de volta' },
+      );
+      const lockedBy = `crash-worker-${randomUUID()}`;
+      const claimed = await prismaControl.refundIntent.update({
+        where: { id: queued.refundIntent.id },
+        data: {
+          status: RefundIntentStatus.PROCESSING,
+          attempts: { increment: 1 },
+          lockedAt: new Date(),
+          lockedBy,
+        },
+      });
+      const crashing = new RefundIntentService(
+        crashBeforeLocalCommit(prisma),
+        disabled,
+        bills,
+        harness.tenantContext,
+        registry,
+      );
+      await expect(
+        (
+          crashing as unknown as {
+            executeClaimed(claim: unknown): Promise<void>;
+          }
+        ).executeClaimed({ ...claimed, lockedBy }),
+      ).rejects.toThrow('simulated-crash-before-local-commit');
+      expect(refundPosts(calls)).toHaveLength(1);
+      // A compensacao ja commitou; o intent nao.
+      expect(
+        await prismaControl.paymentReversal.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).toBe(1);
+
+      // O PSP aplicou a devolucao; o processo volta depois do claim velho.
+      state.refunded = true;
+      await prismaControl.refundIntent.update({
+        where: { id: claimed.id },
+        data: { lockedAt: new Date(Date.now() - 6 * 60_000) },
+      });
+      await expect(refunds.processDue(10)).resolves.toMatchObject({
+        claimed: 1,
+        succeeded: 1,
+      });
+      await expect(
+        prismaControl.refundIntent.findFirstOrThrow({
+          where: { tenantId, id: claimed.id },
+        }),
+      ).resolves.toMatchObject({
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome: RefundIntentOutcome.REFUNDED,
+        providerRefundedCents: BILL_TOTAL_CENTS,
+      });
+      const posts = refundPosts(calls);
+      expect(posts).toHaveLength(1);
+      expect(posts[0]?.headers?.['X-Idempotency-Key']).toBe(
+        `refund-intent:${claimed.id}`,
+      );
+      expect(
+        await prismaControl.paymentReversal.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).toBe(1);
+      expect(
+        (await bills.findOne(fixture.user, fixture.billId)).paidCents,
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'MP refund: conciliacao de estorno morto ja devolvido no PSP compensa uma vez, sem POST, e e idempotente',
+    async () => {
+      const { fixture, charge, charges, refunds, state, calls } =
+        await settledMercadoPagoCharge();
+      const queued = await charges.refundSettledCharge(
+        fixture.user,
+        charge.id,
+        { reason: 'Cliente pediu o dinheiro de volta' },
+      );
+      await forceDeadLetter(queued.refundIntent.id);
+      state.refunded = true;
+      const input = {
+        tenantId,
+        branchId: fixture.branchId,
+        refundIntentId: queued.refundIntent.id,
+        operator: 'dono',
+        reason: 'Conferido no painel: devolvido em 09/10',
+        evidence: {
+          classification: 'ALREADY_REFUNDED_AT_PSP' as const,
+          evidenceKind: 'PAYMENT_GET' as const,
+          providerChargeId: '123',
+          providerRefundId: '123',
+          providerStatus: 'refunded/accredited',
+          refundedCents: BILL_TOTAL_CENTS,
+          observedAt: new Date(),
+        },
+      };
+      await expect(
+        refunds.reconcileDeadLetterFromProvider(input),
+      ).resolves.toMatchObject({
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome: RefundIntentOutcome.REFUNDED,
+        ledgerReversed: true,
+      });
+      await expect(
+        refunds.reconcileDeadLetterFromProvider(input),
+      ).rejects.toThrow('Estorno em dead-letter nao encontrado.');
+      expect(refundPosts(calls)).toHaveLength(0);
+      expect(
+        await prismaControl.paymentReversal.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).toBe(1);
+      expect(
+        (await bills.findOne(fixture.user, fixture.billId)).paidCents,
+      ).toBe(0);
+      expect(
+        await prismaControl.auditLog.count({
+          where: {
+            tenantId,
+            entityId: queued.refundIntent.id,
+            action: 'payment.refund.dead_letter_reconciled',
+          },
+        }),
+      ).toBe(1);
+      const completed = await prismaControl.refundIntent.findFirstOrThrow({
+        where: { tenantId, id: queued.refundIntent.id },
+      });
+      expect(completed.providerReceiptDigest).toMatch(/^[0-9a-f]{64}$/);
+      expect(completed.deadLetteredAt).toBeNull();
+    },
+  );
+
+  ti(
+    'verificacao somente leitura: PSP devolvido + intent SUCCEEDED + uma reversao = CONFIRMED_REFUNDED_ONCE',
+    async () => {
+      const { fixture, charge, charges, refunds, state, calls, registry } =
+        await settledMercadoPagoCharge();
+      await charges.refundSettledCharge(fixture.user, charge.id, {
+        reason: 'Cliente pediu o dinheiro de volta',
+      });
+      await refunds.processDue(10);
+      state.refunded = true; // o PSP passa a mostrar a devolucao feita
+      const before = calls.length;
+      const report = await new RefundPaymentVerification(
+        prisma,
+        harness.tenantContext,
+        registry,
+      ).verify('123');
+      expect(report).toMatchObject({
+        verdict: 'CONFIRMED_REFUNDED_ONCE',
+        providerWrites: 0,
+        databaseWrites: 0,
+        local: {
+          billBound: true,
+          refundIntent: { status: 'SUCCEEDED', outcome: 'REFUNDED' },
+          ledger: { paymentRecorded: true },
+        },
+      });
+      expect(report.local.ledger.reversals).toHaveLength(1);
+      expect(report.local.ledger.reversals[0]).toMatchObject({
+        amountCents: BILL_TOTAL_CENTS,
+        kind: 'REFUND',
+      });
+      expect(calls.slice(before).map((call) => call.method)).toEqual(['GET']);
+    },
+  );
+
+  ti(
+    'Pix devolvido no painel (sem RefundIntent): registrado uma vez e nenhum estorno novo e aceito',
+    async () => {
+      const { fixture, charge, charges, state, calls, registry } =
+        await settledMercadoPagoCharge();
+      state.refunded = true; // o dono devolveu no painel do Mercado Pago
+      // O aviso do provedor chega pelo webhook, que reconsulta e converge.
+      await charges.settleFromWebhook('123', 'mercadopago');
+      const report = await new RefundPaymentVerification(
+        prisma,
+        harness.tenantContext,
+        registry,
+      ).verify('123');
+      expect(report).toMatchObject({
+        verdict: 'PSP_REFUNDED_RECORDED_OUTSIDE_INTENT',
+        local: { chargeStatus: 'CHARGED_BACK', refundIntent: null },
+      });
+      expect(report.local.ledger.reversals).toHaveLength(1);
+      // Ninguem consegue pedir a mesma devolucao de novo pelo MaWall.
+      await expect(
+        charges.refundSettledCharge(fixture.user, charge.id, {
+          reason: 'Tentativa de estornar de novo',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(refundPosts(calls)).toHaveLength(0);
+      expect(
+        await prismaControl.refundIntent.count({ where: { tenantId } }),
+      ).toBe(0);
+    },
+  );
 
   ti(
     'webhook perdido, duplicado e concorrente: UMA alocacao por centavo',
@@ -1922,6 +2387,29 @@ function actor(tenantId: string, branchId: string): JwtPayload {
     email: 'garcom@mawall.invalid',
     authVersion: 1,
   };
+}
+
+/**
+ * Queda do processo DEPOIS do callback transacional e ANTES do commit: o que
+ * foi escrito por fora da transacao (PSP, compensacao no razao) fica; o resto
+ * volta. Mesmo desenho de `refund-delivery-cas.integration.spec.ts`.
+ */
+function crashBeforeLocalCommit(prisma: PrismaService): PrismaService {
+  return new Proxy(prisma, {
+    get(target, property): unknown {
+      if (property === '$transaction') {
+        return (callback: (tx: unknown) => unknown) =>
+          target.$transaction(async (tx) => {
+            await callback(tx);
+            throw new Error('simulated-crash-before-local-commit');
+          });
+      }
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]): unknown =>
+        Reflect.apply(value, target, args) as unknown;
+    },
+  });
 }
 
 function databaseConfigService(databaseUrl: string): ConfigService {

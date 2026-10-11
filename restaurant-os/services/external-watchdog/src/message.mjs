@@ -413,6 +413,10 @@ const FLEET_STATE_TEXT = new Map([
   ],
   ["schema-drift", "discorda sobre a versão do banco"],
   ["config-drift", "tem cópias com configurações diferentes"],
+  [
+    "capability-drift",
+    "discorda sobre quais recursos estão ligados (variáveis de liberação diferentes entre os serviços)",
+  ],
   ["unknown", "tem um problema que o vigia não reconhece"],
 ]);
 

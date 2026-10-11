@@ -4,6 +4,7 @@ import test from "node:test";
 import { React, act, loadComponent, mount } from "../../web/src/lib/test-support/component-harness.mjs";
 import { pathFor } from "./state/steps.ts";
 import type { OrderViewModel } from "./state/order-view.ts";
+import { doneViewFor } from "./state/order-view.ts";
 
 // Exercise the real receipt DOM before the first tracking response arrives.
 // No production API or payment is contacted by these fixtures.
@@ -223,3 +224,150 @@ test("a refused card (CARD_REFUSED, R4) titles the ending by the card and drops 
   assert.equal(racing.canCancel, false);
   assert.equal(racing.shareActions, null);
 });
+
+/*
+ * "NADA FOI COBRADO" SO QUANDO E VERDADE (N1 da revisao de pagamento da R5).
+ *
+ * O ticket PAGO que a loja recusa ou que expira ganha a devolucao, e o corpo
+ * do desfecho dizia "Nada foi cobrado" enquanto o bloco de pagamento, logo
+ * abaixo, falava em devolucao. A matriz e a do acompanhamento: cada estado
+ * que `publicPaymentStatus` devolve, nos dois desfechos que diziam isso, pelo
+ * motor de verdade (DoneScreen) desenhado pela tela de verdade (TrackingScreen)
+ * — quem reabriu o link, sem memoria da forma de pagamento.
+ */
+const NOTHING_CHARGED_BODY: Record<string, string> = {
+  RECUSADO: "Nada foi cobrado. Fale com o restaurante para entender.",
+  EXPIRADO: "Nada foi cobrado. Se ainda quiser, faça um novo pedido.",
+};
+const REFUND_BODY = "O valor pago volta pela mesma forma. Veja abaixo.";
+const UNSURE_BODY = "Se houve cobrança, o valor volta. Veja abaixo.";
+const endingCases: Array<[string | null, { body: (step: string) => string; title?: string; note: RegExp | null }]> = [
+  // Sem cobranca online (dinheiro, maquininha): nao ha bloco de pagamento.
+  [null, { body: (step) => NOTHING_CHARGED_BODY[step], note: null }],
+  // Venceu, falhou ou foi cancelada sem `paidAt`: nada capturado.
+  ["EXPIRED", { body: (step) => NOTHING_CHARGED_BODY[step], note: /./ }],
+  // O emissor recusou na hora: o desfecho e do cartao, e diz isso.
+  ["CARD_REFUSED", { body: () => "Nada foi cobrado. Peça de novo com outro cartão.", title: "Cartão recusado", note: null }],
+  // A tela nao sabe: o Pix pode ter saido do banco agora.
+  ["PENDING", { body: () => UNSURE_BODY, note: /se (houve cobrança|você já pagou)/i }],
+  // Dinheiro que entrou — antes da intencao de estorno, voltando, ou devolvido.
+  ["PAID", { body: () => REFUND_BODY, note: /./ }],
+  ["REFUND_PENDING", { body: () => REFUND_BODY, note: /devolução pendente/ }],
+  ["REFUNDED", { body: () => REFUND_BODY, note: /devolvido pela mesma forma/ }],
+];
+for (const journeyStep of ["RECUSADO", "EXPIRADO"]) {
+  for (const [paymentStatus, expected] of endingCases) {
+    test(`the ${journeyStep} ending says "nothing was charged" only when nothing was captured (${paymentStatus})`, async () => {
+      trackReply = { journeyStep, fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null,
+        placedAt: new Date().toISOString(), serverNow: new Date().toISOString(),
+        rejectReason: null, paymentStatus, awaitingPayment: false };
+      const screen = await receipt({ initialStep: null, fulfillment: null, paymentLabel: null });
+      try {
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        const ending = screen.element.querySelector(".shop-order__ending");
+        assert.ok(ending, "the bad ending card is drawn");
+        if (expected.title) assert.equal(ending.querySelector("h2")?.textContent, expected.title);
+        assert.equal(ending.querySelector("h2 + p")?.textContent, expected.body(journeyStep));
+        const note = screen.element.querySelector(".shop-pix[role='note']");
+        if (expected.note) {
+          // O corpo aponta para o bloco ("Veja abaixo"), e o bloco existe.
+          assert.ok(note, "the payment block the body points to is on screen");
+          assert.match(note.textContent ?? "", expected.note);
+        } else {
+          // Booleano de proposito: uma falha com o elemento do jsdom no
+          // `actual` faria o assert inspecionar a arvore inteira do DOM.
+          assert.equal(note === null, true, "no payment block");
+        }
+        if (!["EXPIRED", "CARD_REFUSED", null].includes(paymentStatus)) {
+          // Em lugar NENHUM da tela: nem no corpo, nem no bloco, nem no rodape.
+          assert.doesNotMatch(screen.element.textContent ?? "", /nada foi cobrado|sem cobrança/i);
+        }
+      } finally { await screen.unmount(); trackReply = null; }
+    });
+  }
+}
+
+/*
+ * O BLOCO DE PAGAMENTO DE UM PEDIDO PAGO QUE NAO SEGUE (09/10/2026).
+ *
+ * Recusado ou expirado ainda `PAID` dizia "Pagamento confirmado. A loja ja foi
+ * avisada." — a loja NAO aceitou, e a devolucao e aberta pelo servidor na
+ * mesma transacao da recusa e da expiracao. Cancelado pago sem devolucao
+ * aberta e devolucao pelo caixa da loja.
+ */
+for (const [journeyStep, note] of [
+  ["RECUSADO", /^Pagamento por PixHá uma devolução pendente deste pagamento\. Acompanhe por aqui\.$/],
+  ["EXPIRADO", /^Pagamento por PixHá uma devolução pendente deste pagamento\. Acompanhe por aqui\.$/],
+  ["CANCELADO", /^Pagamento por PixPagamento recebido\. Fale com o restaurante para a devolução\.$/],
+] as const) {
+  test(`a paid ${journeyStep} ticket never says the payment was confirmed to the store`, async () => {
+    trackReply = { journeyStep, fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null,
+      placedAt: new Date().toISOString(), serverNow: new Date().toISOString(),
+      rejectReason: null, paymentStatus: "PAID", awaitingPayment: false, paymentAction: null };
+    const screen = await receipt({ onlineMethod: "PIX", awaitingOnlinePayment: true });
+    try {
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+      assert.ok(screen.element.querySelector(".shop-order__ending"), "the bad ending card is drawn");
+      const block = screen.element.querySelector(".shop-pix[role='note']");
+      assert.ok(block, "the payment block is on screen");
+      assert.match(block.textContent ?? "", note);
+      assert.doesNotMatch(screen.element.textContent ?? "", /Pagamento confirmado|Pagamento aprovado|A loja já foi avisada/);
+    } finally { await screen.unmount(); trackReply = null; }
+  });
+}
+
+/*
+ * UM DESFECHO RUIM NUNCA APRESENTA PIX PAGAVEL (09/10/2026).
+ *
+ * O pedido nasce com o QR do envio na memoria da aba (`charge`). Quando a
+ * leitura diz recusado/expirado com o Pix ainda PENDING — ou sem estado, como
+ * uma API anterior que nem manda `paymentAction` —, o App escolhia a tela do
+ * Pix (`doneViewFor`): sem o cartao do desfecho, com "Abra o app do seu
+ * banco" e "Ja fiz o pagamento", e no caso sem estado o copia-e-cola inteiro.
+ * Aqui a escolha e a do App de verdade (`doneViewFor`); a tela do Pix entra
+ * como a casca que ela e para esta pergunta — o lugar onde o App poe o
+ * `pixCode` que o `DoneScreen` monta —, e o acompanhamento e o real.
+ */
+const appView = (view: OrderViewModel) =>
+  doneViewFor(view, false) === "pix"
+    ? React.createElement("main", { "data-screen": "pix" }, view.pixCode ?? view.paymentContent)
+    : React.createElement(TrackingScreen, { view });
+const sessionPix = () => ({
+  ...base, store: receiptStore, fulfillment: "PICKUP", awaitingOnlinePayment: true, onlineMethod: "PIX",
+  charge: { qrCodeText: "00020126-pix-de-teste-do-recibo", qrCodeImageUrl: null,
+    expiresAt: new Date(Date.now() + 20 * 60_000).toISOString() },
+  renderView: appView,
+});
+
+test("the live order still shows its payable Pix code (the harness can see a code)", async () => {
+  shell = { account: null, notify: noop, notificationsEnabled: true, setNotificationsEnabled: noop, goTo: noop };
+  // Sem resposta do acompanhamento (a promessa nunca resolve): o pedido vivo.
+  const screen = await mount(DoneScreen, sessionPix());
+  try {
+    assert.ok(screen.element.querySelector("[data-screen='pix'] .shop-pix__code"));
+  } finally { await screen.unmount(); }
+});
+
+for (const journeyStep of ["RECUSADO", "EXPIRADO"]) {
+  for (const paymentStatus of ["PENDING", null]) {
+    test(`a ${journeyStep} ticket with the Pix still ${paymentStatus} shows the ending, never a payable code`, async () => {
+      shell = { account: null, notify: noop, notificationsEnabled: true, setNotificationsEnabled: noop, goTo: noop };
+      // Sem `paymentAction` de proposito: a API anterior nao manda o campo, e o
+      // QR da sessao so morre se a tela o matar.
+      trackReply = { journeyStep, fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null,
+        placedAt: new Date().toISOString(), serverNow: new Date().toISOString(),
+        rejectReason: null, paymentStatus, awaitingPayment: false };
+      const screen = await mount(DoneScreen, sessionPix());
+      try {
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        // Booleanos de proposito: um elemento do jsdom no `actual` de uma falha
+        // faz o assert inspecionar o DOM inteiro (gigabytes, processo morto).
+        assert.equal(screen.element.querySelector("[data-screen='pix']") === null, true, "the Pix screen is gone");
+        assert.equal(screen.element.querySelector(".shop-pix__code") === null, true, "no copy-and-paste code");
+        assert.equal(screen.element.querySelector("img.shop-pix__qr") === null, true, "no QR image");
+        assert.ok(screen.element.querySelector(".shop-order__ending"), "the ending card is drawn");
+        assert.doesNotMatch(screen.element.textContent ?? "", /Copiar código Pix|00020126-pix-de-teste/);
+      } finally { await screen.unmount(); trackReply = null; }
+    });
+  }
+}

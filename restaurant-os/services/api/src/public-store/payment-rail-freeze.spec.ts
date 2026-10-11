@@ -506,10 +506,56 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * adaptador real, em `unknown`), `payment-account-mismatch.spec.ts` e
  * `card-charge-lifecycle.spec.ts` (`ISSUER_DECLINED`). Este repino NAO
  * dispensa a revisao de pagamento antes do merge.
+ *
+ * REPINADO EM 10/10/2026 (PR #422, itens 2 e 9 do GO): `900ef9cf…` →
+ * `41888b42…`, 47 → 50 arquivos. Aprovacao do dono nesta conversa, por
+ * escrito, sobre a lista exata abaixo: "Aprovo" a pergunta "Aprova regravar a
+ * trava citando esta aprovacao?", que descrevia (1) estorno nunca sai em
+ * dobro, (2) disposicao dos estornos travados so com GET no PSP e verificacao
+ * so leitura do Pix real, (3) conciliacao D+1 corrigida, e dizia que NAO
+ * mudam a criacao do Pix, a cobranca do cartao, a reserva da cobranca nem
+ * `payment-charges.service.ts`. O pedido original do dono: "quero essa
+ * verificacao para ter certeza e uma blindagem disso, para nunca ocorrer erro
+ * com isso".
+ *
+ * O DIFF, contra `900ef9cf…` (`git diff 17796c58 -- services/api/src/payments`,
+ * fora specs):
+ *
+ *   1. `refund-intent.service.ts`: antes de QUALQUER chamada de devolucao ao
+ *      PSP (primeira, retry, redrive) o worker confere o pagamento no PSP e o
+ *      caixa; devolucao ja feita (inteira, parcial ou em andamento) ou ja
+ *      lancada no caixa nunca gera segunda devolucao; recuperacao de queda
+ *      entre a compensacao e o commit reconhece a propria reversao pela chave;
+ *      e os encerramentos auditados dos estornos mortos (prova do PSP, ou
+ *      declaracao do titular quando a conta que recebeu nao pode ser lida).
+ *   2. `mercadopago.client.ts` e `pix-online-provider.port.ts`: SO LEITURA a
+ *      mais — `providerRefundCount` na consulta do pagamento e
+ *      `listChargesByReference` (GET `/v1/payments/search`). Criacao do Pix e
+ *      pedido de devolucao intocados.
+ *   3. Novos: `refund-dead-letter-disposition.ts` e `.cli.ts` (so GET no PSP;
+ *      grava so com `--apply` e confirmacao do banco) e
+ *      `refund-payment-verification.ts` (zero escrita no PSP e no banco).
+ *   4. `settlement/*`: liberacao esperada por `money_release_date`, datas sem
+ *      offset no fuso do relatorio, valor ilegivel recusa o arquivo, liquido
+ *      comparado, chargeback/saque no saldo do dia, recasamento idempotente e
+ *      conta Mercado Pago compartilhada entre filiais do mesmo tenant. A
+ *      conciliacao so le o razao; nao cobra nem devolve.
+ *
+ * O QUE NAO MUDOU, conferido: `payment-charges.service.ts`,
+ * `mercadopago-card.client.ts`, a criacao e o payload do Pix e do cartao, o
+ * valor, a chave de idempotencia da cobranca e da devolucao
+ * (`refund-intent:{id}`), o CAS, a reserva na transacao do ticket e os blocos
+ * congelados deste spec (nenhum outro pino mudou). Provas:
+ * `estorno-sem-segunda-devolucao.spec.ts` (20 de 52 casos reprovam com so as
+ * correcoes do worker desfeitas), `estorno-morto-sem-leitura-do-psp.spec.ts`,
+ * `refund-dead-letter-disposition.integration.spec.ts`,
+ * `pix-charge-lifecycle.integration.spec.ts`, os specs de `settlement/` (21 de
+ * 88 reprovam no codigo antigo) e `payment-settlement-import.integration.spec.ts`.
+ * Este repino NAO dispensa a revisao de pagamento antes do merge.
  */
 const PAYMENTS_MANIFEST = {
-  files: 47,
-  sha256: '900ef9cfbea42ede3da4391ea041f7dc1c0637994f09373aeceb33d56d802a98',
+  files: 50,
+  sha256: '41888b42db058d4a23400fe6deb34e9ec270b12b19f5c02fe9d5eaaecb0b3f8b',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {

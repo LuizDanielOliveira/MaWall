@@ -126,6 +126,19 @@ export interface PixOnlineChargeStatus {
    * informou valor legivel, que e diferente de zero.
    */
   refundedCents: number | null;
+  /**
+   * QUANTAS DEVOLUCOES O PROVEDOR LISTA neste pagamento, contando as que ainda
+   * estao em andamento e excluindo so as recusadas/canceladas.
+   *
+   * Existe porque `status` e `refundedCents` nao enxergam a devolucao que
+   * ainda nao terminou (ou a parcial feita no painel com o pagamento ainda
+   * `approved`): o worker de estorno leria "pago, nada devolvido" e mandaria
+   * OUTRA devolucao. Com este numero acima de zero o worker nunca envia POST.
+   *
+   * OPCIONAL e anulavel: null/ausente = o provedor nao informou a lista. Ai
+   * valem `status` e `refundedCents`, que sao o que sempre valeu.
+   */
+  providerRefundCount?: number | null;
   /** Autorizado e nao capturado. So cartao chega aqui; Pix devolve null. */
   authorizedChargeId: string | null;
 
@@ -240,6 +253,27 @@ export interface PixOnlineProvider {
   findChargeback?(
     chargebackId: string,
   ): Promise<ProviderChargebackNotice | null>;
+
+  /**
+   * TODOS os pagamentos com esta referencia externa — so leitura.
+   *
+   * `findChargeByReference` devolve UM id (o aprovado, se houver) e serve a
+   * quem quer liquidar. Quem precisa AFIRMAR "nunca foi cobrado" ou "ja foi
+   * devolvido" (a disposicao dos estornos mortos) precisa ver todos, e saber
+   * se a lista veio inteira: `complete=false` nunca vira "nada encontrado".
+   *
+   * OPCIONAL pelo mesmo motivo dos vizinhos: o trilho legado nao tem busca.
+   */
+  listChargesByReference?(
+    externalReference: string,
+  ): Promise<ProviderReferenceSearch>;
+}
+
+/** Resultado da busca exaustiva por referencia externa. */
+export interface ProviderReferenceSearch {
+  /** true so quando o total informado pelo provedor bate com a lista lida. */
+  complete: boolean;
+  providerChargeIds: string[];
 }
 
 export type PixOnlineUnavailableReason =

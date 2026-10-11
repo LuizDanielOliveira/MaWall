@@ -2,8 +2,10 @@ import { createHash } from "node:crypto";
 
 import { BackupError, assertBackup } from "./errors.mjs";
 import {
+  FINANCIAL_CATALOG_VERSIONS,
   financialCatalogSha256,
   financialFingerprintSha256,
+  manifestFinancialCatalogVersion,
   normalizeFinancialCatalog,
   validateFinancialFingerprint,
 } from "./financial-fingerprint.mjs";
@@ -37,6 +39,7 @@ const MANIFEST_KEYS = new Set([
   "encryptedSha256",
   "restoreListEntries",
   "sentinels",
+  "financialCatalogVersion",
   "financialCatalog",
   "financialCatalogSha256",
   "financialFingerprint",
@@ -162,7 +165,20 @@ export function validateManifest(value, expected = {}) {
     "O manifest falhou na validacao de integridade.",
   );
   validateSentinels(value.sentinels);
-  const financialCatalog = normalizeFinancialCatalog(value.financialCatalog);
+  // Ausente = 1 (todo backup anterior a 09/10/2026). Presente, precisa ser
+  // uma versao que este codigo sabe recalcular — senao o restore compararia o
+  // restaurado com um catalogo que ele nao consegue reproduzir.
+  assertBackup(
+    value.financialCatalogVersion === undefined ||
+      (Number.isSafeInteger(value.financialCatalogVersion) &&
+        value.financialCatalogVersion !== 1 &&
+        FINANCIAL_CATALOG_VERSIONS.includes(value.financialCatalogVersion)),
+    "MANIFEST_INVALID",
+    "A versao do catalogo financeiro do manifest e invalida.",
+  );
+  const financialCatalog = normalizeFinancialCatalog(value.financialCatalog, {
+    version: manifestFinancialCatalogVersion(value),
+  });
   validateFinancialFingerprint(value.financialFingerprint, financialCatalog);
   assertBackup(
     financialCatalogSha256(financialCatalog) === value.financialCatalogSha256 &&

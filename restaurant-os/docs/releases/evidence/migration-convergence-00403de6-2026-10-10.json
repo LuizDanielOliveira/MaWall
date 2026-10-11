@@ -1,0 +1,1305 @@
+{
+  "schema": "mawall-migration-convergence/1",
+  "targetSha": "00403de6645bbcc22200baa092daf44e15596030",
+  "status": "PASS",
+  "startedAt": "2026-10-10T21:17:52.275Z",
+  "checks": [
+    {
+      "name": "published-source-exact-export",
+      "status": "PASS"
+    },
+    {
+      "name": "published-298-migrations-applied-once",
+      "status": "PASS"
+    },
+    {
+      "name": "published-full-prisma-client-generated-privately",
+      "status": "PASS"
+    },
+    {
+      "name": "published-reader-roundtrips-all-eleven-enum-values",
+      "status": "PASS"
+    },
+    {
+      "name": "redeploy-does-not-repeat-historical-backfills-or-overwrite-choices",
+      "status": "PASS"
+    },
+    {
+      "name": "published-integration-replay-media-financial-and-backfill-suites",
+      "status": "PASS"
+    },
+    {
+      "name": "published-authority-and-command-unit-suites",
+      "status": "PASS"
+    }
+  ],
+  "externalWrites": false,
+  "limitations": [
+    "Synthetic local PostgreSQL, not production backup contents",
+    "Published source export and installed pinned dependencies, not Railway image execution",
+    "No reversal to pre-August state; irreversible historical SQL remains irreversible",
+    "Local PostgreSQL binaries supplied by --postgres-bin (version recorded in postgresServer)",
+    "Provider responses are local test doubles, never production calls"
+  ],
+  "phase": "published-authority-and-command-unit-suites",
+  "archiveSha256": "08a07c93fd26e997eecb078fb1913344923d746b78c2c32923101edf3730455c",
+  "lockfileSha256": "48455f688d3d21aaef3cac075e038d6f41cde27dc4a476cf63565fd7a7fe1a28",
+  "postgresServer": "16.14 (Debian 16.14-1.pgdg13+1)",
+  "migrationLedger": {
+    "count": 298,
+    "sha256": "8a9c2f528a85b57067e0f49104955a9fa122b863a2dbe0a080902b2d97c1503f",
+    "migrations": [
+      {
+        "migration_name": "20260606113116_init",
+        "checksum": "b4f6f514b184bbd815d167eda94fbb90a44ec68d17f5a045260f89746432d219"
+      },
+      {
+        "migration_name": "20260606180639_expand_restaurant_os_core",
+        "checksum": "ccc989ced00de6d22c8fb86e89658f38bfd3025d98fa8e081c25a764b9ec1035"
+      },
+      {
+        "migration_name": "20260610143000_expand_bill_workflow_statuses",
+        "checksum": "ea776ab3351d0f66cf841a0b707545cb8b31d807d64417096098d36a1a4009f3"
+      },
+      {
+        "migration_name": "20260610170000_professional_modifiers",
+        "checksum": "eaab86f8f77e0c5d96e780383cb457e574f7b00e2460d452c81cffef5e8f3750"
+      },
+      {
+        "migration_name": "20260610193000_operational_inventory",
+        "checksum": "0e29bf1b4dee85543bb6ba99fa5ea261ab01786b91596468214be75453825851"
+      },
+      {
+        "migration_name": "20260610223000_operational_cash_shifts",
+        "checksum": "a1ab91dddd2929872ce0e22f1c13fb4ae1378c47a3bb7f8ffe0505186a775133"
+      },
+      {
+        "migration_name": "20260611143000_waiter_product_view",
+        "checksum": "f941debf76d5eca73e986ed5dfc53794c90970eda7ee3a3800ea25176aeeacb4"
+      },
+      {
+        "migration_name": "20260611190000_cash_reconciliation_integrity",
+        "checksum": "3e4d3673f5e2cf8691f789620af5c08697988aef159ea6ce97197196aa5e90bb"
+      },
+      {
+        "migration_name": "20260611222446_add_branch_settings",
+        "checksum": "d3bc107f95cb5228e88f3fcce6b7319cc1149bb0f7df8facfb93179bf4dddc68"
+      },
+      {
+        "migration_name": "20260613180411_add_payment_reviewed_outside_cash",
+        "checksum": "fd53e5aa2a4cd11d8fa02285c321b952a3e2abe9e67051aac3ff7d2d9bec543d"
+      },
+      {
+        "migration_name": "20260615130251_add_payment_ignored_review",
+        "checksum": "4016e7e897369b7e8a35884f85cef5483083c57871eed4e8f24071e5ab5d4513"
+      },
+      {
+        "migration_name": "20260618170000_domain_event_foundation",
+        "checksum": "4c82db8471dceba35c50509b2b9e8992f4993e45b2e30a3bc52c758b562a1f88"
+      },
+      {
+        "migration_name": "20260629130000_event_store_global_sequence_and_checkpoints",
+        "checksum": "a1f067c37e1c73be25a5a9384d4711f988df4c9dcb59f7b5e55055b4baebc6b0"
+      },
+      {
+        "migration_name": "20260629140000_order_state_view_projection",
+        "checksum": "8efbb61ae429801f46733562af365654154e8665fad004b172a67f7a28c539c7"
+      },
+      {
+        "migration_name": "20260629150000_order_item_state_view",
+        "checksum": "0411c6172eff819c26a6bc08e68ac91410139a426b01e3ce513f015e12644136"
+      },
+      {
+        "migration_name": "20260629160000_order_item_state_sent_at",
+        "checksum": "fea9877d527dc8ed6946802f2cdfb6e2271aeb068322433f295cf0813b3dd58b"
+      },
+      {
+        "migration_name": "20260629170000_operational_deadlines",
+        "checksum": "2dc573b5bf0aadea5fe1fbee1d62618e1285215e214487da544cc2ff86f0a6ae"
+      },
+      {
+        "migration_name": "20260629180000_bill_state_view",
+        "checksum": "c6bd360abb9b24907a04876b602074d45751d914d98558e5cfac156dee543fbb"
+      },
+      {
+        "migration_name": "20260629190000_table_session_state_view",
+        "checksum": "d4c1c004a10ef6fdaaab0c8eb0210849a218440ccbe4dc66b98daffb28fb67ca"
+      },
+      {
+        "migration_name": "20260629200000_cash_register_state_view",
+        "checksum": "02d41078278bf6de72d5e7c88ada5177648d71fed08cfb3e37f7bc8c2886f18e"
+      },
+      {
+        "migration_name": "20260629210000_operational_metric_snapshot",
+        "checksum": "2de7f33fb5cea0d57c2e934d02f72f0f85ae9fe9dd821847000a9dc9e5fe7175"
+      },
+      {
+        "migration_name": "20260629220000_ai_feedback",
+        "checksum": "effdd752adb708ff7acc8ca3198e219333d0dae9b472ef30ea8ecdc685fe0165"
+      },
+      {
+        "migration_name": "20260709182626_add_delivery_routes",
+        "checksum": "ff8a4033eb080863c80c911a987254cad61de6371d2f8e856e6f539bd94d9996"
+      },
+      {
+        "migration_name": "20260709190415_delivery_route_geometry",
+        "checksum": "a6dd800e617d01cea0e0316b85f0300c9cff53e8fc89bccf38f333082f6d5baa"
+      },
+      {
+        "migration_name": "20260710000211_delivery_traffic_location",
+        "checksum": "488b8588bbc64f2b16e25ee0c90950f8f8cf2cecc672e6dc09a53422f754cde3"
+      },
+      {
+        "migration_name": "20260710050806_delivery_zones_fee",
+        "checksum": "3261a13613dd1c0a8617bf8c08d65a487d4d33693e601e6225577b6c1867f17c"
+      },
+      {
+        "migration_name": "20260710120000_unify_order_channels",
+        "checksum": "e1b2bb5af2a1f7e832d4706ffa7d489c9c4913e7e4d3645da6e4a7a7cf0a4464"
+      },
+      {
+        "migration_name": "20260710133000_omnichannel_billing",
+        "checksum": "e3e2b01cdecc049b2fb3ef40949365bbc7877c8f0ccf3a6df7c1698708aad756"
+      },
+      {
+        "migration_name": "20260710160000_omnichannel_finance_couriers",
+        "checksum": "33b88d317b6be31f8188ee43898b5ddaa7f33a8e9a424166626b968504b6a7e3"
+      },
+      {
+        "migration_name": "20260710193000_cash_tendered_change",
+        "checksum": "3bc7a5836fad01c6ab65dee835a6d8534a8ed4d1826ed2c5b953408bb1e77a89"
+      },
+      {
+        "migration_name": "20260710194000_delivery_route_choices",
+        "checksum": "fc35b5645c4796c9e528949d663f24343b12452ce9a176428d39cea09fb1d228"
+      },
+      {
+        "migration_name": "20260711123000_delivery_settlement_round_trip",
+        "checksum": "d7d46df1bc271a6b4afa4fbcee8ebf6bd2c4605360302e91f01a706a397ff193"
+      },
+      {
+        "migration_name": "20260713020000_ai_action_execution_journal",
+        "checksum": "c9325c4a009d8194c7f0b9202287375b2c7e4952c3d67da50a0c180500d7ad7f"
+      },
+      {
+        "migration_name": "20260713143000_core_operational_integrity",
+        "checksum": "05773ebdf6e08d83006f7ce9509b4718c102bc338711fdc6125ecf97129df73d"
+      },
+      {
+        "migration_name": "20260713170000_ai_tenant_constraints",
+        "checksum": "a72cb1eb761556e4e5d5bfd75cb54e1b8886d07c8398d35fe89148e95888cec7"
+      },
+      {
+        "migration_name": "20260713170000_auth_session_version",
+        "checksum": "9b2d1756c5c3c6e968179bb1e82c41f5fdc7e872881f775c6a0e5587d5bc2b0c"
+      },
+      {
+        "migration_name": "20260713180000_delivery_rbac_permissions",
+        "checksum": "672a0bf5f5203f41b730af7f1cddeb093d86123f11dd091838741d733a697cc6"
+      },
+      {
+        "migration_name": "20260713193000_mfa_totp_step_up",
+        "checksum": "0f42cf76f1f94b5a135e738e37150ef1daec4cdecae52d9303d130380c2822e0"
+      },
+      {
+        "migration_name": "20260713203000_tenant_isolation_wave2",
+        "checksum": "ca09408e6e7cfb1f4c96060f6c14a132fedb05aca01a302804b46c51c2158f1b"
+      },
+      {
+        "migration_name": "20260713204000_mfa_challenge_invariants",
+        "checksum": "5312e0e397c9152b1dd882e8bf0df840a6d0687822496fd3bce9d77d80d84f98"
+      },
+      {
+        "migration_name": "20260713220000_retention_controls",
+        "checksum": "767c811fb04caa80a6389590bfd1cdf9bf50f965a9993086a1bf7a0727bead6d"
+      },
+      {
+        "migration_name": "20260713234000_outbox_recovery_invariants",
+        "checksum": "33cca8963809cbe904d5b242e014423c6e404673a42d75260e46100bf09c63f5"
+      },
+      {
+        "migration_name": "20260713235500_transactional_inbox",
+        "checksum": "1eec5b467732bc44899658e8eb2779009bf9e3c0f8b6aaabb7e82e771428e22c"
+      },
+      {
+        "migration_name": "20260713235900_distributed_outbox_quarantine",
+        "checksum": "5853ed7239d9b9801cb4d1aad45704c53ac130853e5b12c0edd6d9e4baeeb227"
+      },
+      {
+        "migration_name": "20260714003000_ai_state_idempotency",
+        "checksum": "c6f1813846b0a20add99f3a9f911d82fea43338967c2239cb0da518bf5f08d58"
+      },
+      {
+        "migration_name": "20260714003100_ai_insight_state_unique_index",
+        "checksum": "491bad77a6704000ba3e87c2b8968f348c08a1f57629596172f1e478aa58e5a3"
+      },
+      {
+        "migration_name": "20260714003200_ai_forecast_slot_unique_index",
+        "checksum": "9626b2ceee1ba5a406ed5ab2ee3dad508d744496ce4cec5f8a16ce3cacfb21a6"
+      },
+      {
+        "migration_name": "20260714004000_background_job_coordination_and_tenant_ai",
+        "checksum": "70ea2d34984e67832be6100b78f5e47a60ba5ebeb3dc52e475b6c85f0ad4c271"
+      },
+      {
+        "migration_name": "20260714004050_operational_alert_active_entity_preflight",
+        "checksum": "7106d906bb20c21b9ef59fe7cd16e91cb2854aa3c1c11fe8ffaae4e49c04d159"
+      },
+      {
+        "migration_name": "20260714004100_operational_alert_active_entity_unique",
+        "checksum": "7b78578041c27d2d153e3e9810f29baf986b45a27607f65b5bef512fc0e38dc1"
+      },
+      {
+        "migration_name": "20260714005000_background_dead_letter_resolution_journal",
+        "checksum": "0a9f5f116a28672c04e436f49e4866d2c7fd05760a8cd296042585b58df6e60b"
+      },
+      {
+        "migration_name": "20260714115900_onda3_delivery_promise_columns",
+        "checksum": "10beac4435567a42894c949b415a8ea8ae7eb5757acad2f93bfcc110c86e2dfc"
+      },
+      {
+        "migration_name": "20260714120000_onda3_commercial_integration_platform",
+        "checksum": "cd905c8d0845a05a633e0c40db0b7f6f6f51783899a3d0d3d6b1d6ba7d2f43b8"
+      },
+      {
+        "migration_name": "20260714120100_onda3_delivery_promise_index",
+        "checksum": "d4ed15a7382740a7cf8064771c8a9385323e1e0ffc99b763dd6224d3178ec773"
+      },
+      {
+        "migration_name": "20260714120200_onda3_partner_resource_quotas",
+        "checksum": "71abd8470cf997786956c72d5966d4709a0f027c6b95b36bd7d1fd8a6c4f1510"
+      },
+      {
+        "migration_name": "20260714120300_onda3_integration_replay_reconciliation",
+        "checksum": "cacc9b42fa899675cf7362671e8c6f3519602bd73712cdc30e074f640734a09f"
+      },
+      {
+        "migration_name": "20260714120400_onda3_table_session_closed_index",
+        "checksum": "144c2feb08cd4a3d5dfcd9845c3a9ceeddbc0920ede4b7421e67e51a176bf4bc"
+      },
+      {
+        "migration_name": "20260714120500_onda3_delivery_delivered_index",
+        "checksum": "cea54121465af3c7354d52c639d5f04a1396e3519b3d84503ee0710f80e3d64c"
+      },
+      {
+        "migration_name": "20260714120600_onda3_order_sent_index",
+        "checksum": "9d9f6964443452cb8d54c36504d8784cc858c26a8c90b492f1ce84e71fc46aa2"
+      },
+      {
+        "migration_name": "20260714120700_onda3_bill_closed_index",
+        "checksum": "ff44b67df763cb03fe412259a80fa36052cf05a8d304795bdc855691d498363a"
+      },
+      {
+        "migration_name": "20260714120800_onda3_cash_register_closed_index",
+        "checksum": "26ad8eff62a62a10ba79f6d8547daf9f53a2dd148fb7d4b80a2a5817e11449a0"
+      },
+      {
+        "migration_name": "20260714120900_onda3_ingredient_stock_index",
+        "checksum": "c179dab80f5a960e309222580e90f5abef8037ecd53410df9ea2bb41d4733f10"
+      },
+      {
+        "migration_name": "20260714121000_onda3_operational_deadline_expected_index",
+        "checksum": "fa171a539409e76fd09c4332fa574cb36b7b2ddb8e9186ebf1ab270aa5e83b8c"
+      },
+      {
+        "migration_name": "20260714121100_onda3_product_reconciliation_trigger",
+        "checksum": "0641c397f45d21a4159a80808b17d617de4bfff6628acb3d2cb9440d8ee330ea"
+      },
+      {
+        "migration_name": "20260714121200_onda3_order_reconciliation_trigger",
+        "checksum": "800d7ee2d0d8ecf0b1c16fe49644dc63a1ba4cbe38165ed05aab390c2958e6ab"
+      },
+      {
+        "migration_name": "20260714121300_onda3_order_item_reconciliation_trigger",
+        "checksum": "67e7b16dfcb44179f220182c4e444d3ccdf3deb4cf4519ef12074935df032cd9"
+      },
+      {
+        "migration_name": "20260714121400_onda3_external_payment_reconciliation_trigger",
+        "checksum": "995d1c49efb0d66fd12800f703135ec6609a2b3efd0ed139867ce6fdaaff1128"
+      },
+      {
+        "migration_name": "20260714121500_onda3_webhook_signing_rotation",
+        "checksum": "7883662b85f4489f2210296b45c10a6ee2010c10dde42ae5b32b1a5b29aeeba0"
+      },
+      {
+        "migration_name": "20260714121600_onda3_kafka_inbox_attempts",
+        "checksum": "41ef9d869240ad54a9c1576486875fb2d964697558468b84f906040144b158d0"
+      },
+      {
+        "migration_name": "20260714121700_onda3_payment_idempotency_redaction",
+        "checksum": "ef7b7990b2e85c315761c3206ac80ac2e1ddca46a52e8efe0007fd32dfb995c3"
+      },
+      {
+        "migration_name": "20260714121800_onda3_financial_idempotency_link",
+        "checksum": "89da7eb486d70f62926d47414ea93e60745e5898e246e4d4609d0c86489730d1"
+      },
+      {
+        "migration_name": "20260714121900_onda3_idempotency_composite_index",
+        "checksum": "2f1d722c5fe2ce0cf7316f37c9a7f11a506938fd6cfe2984fd15cbd8b981d474"
+      },
+      {
+        "migration_name": "20260714122000_onda3_payment_idempotency_link_index",
+        "checksum": "8b536a7fe91f3207e1bdf103c62b31ca1e498fe6ab100f3b6ca83ecaee55f833"
+      },
+      {
+        "migration_name": "20260714122100_onda3_financial_idempotency_constraints",
+        "checksum": "86fc303eb3ee4be2d8afbfcff986596d8fc376e0c09d7a0e75e84310f9e0c366"
+      },
+      {
+        "migration_name": "20260714122200_onda3_delivery_returned_index",
+        "checksum": "82b6a58c9edd2e157c421ee2c94680a31e3550b4da96404c2e977c3f844e1be0"
+      },
+      {
+        "migration_name": "20260714122300_onda3_delivery_settled_index",
+        "checksum": "1fc09d3a981f8443939b458416826d0c062c5873e155ccba08e4516072ceaec9"
+      },
+      {
+        "migration_name": "20260714122400_onda3_user_branch_index",
+        "checksum": "266c43a93d294a3337250cd56b1298c0e13233f35679be6cc64350a8a3b0e2f7"
+      },
+      {
+        "migration_name": "20260714122500_onda3_drop_redundant_legacy_fks",
+        "checksum": "061b3913d1d16d7eb8dd641ad26173269a99c1645bac349cf7f9f9582dda75aa"
+      },
+      {
+        "migration_name": "20260716120000_account_login_lockout",
+        "checksum": "2c499f1bc6f653acacbd85804921837326795fd96278589966077a6cfbbf2dc3"
+      },
+      {
+        "migration_name": "20260718055413_payment_charge_pagseguro",
+        "checksum": "27f457583880a4ff5d4483f11111864c2315260edd8f8d17ad9213c27c9cf854"
+      },
+      {
+        "migration_name": "20260721090000_identity_action_tokens",
+        "checksum": "5d14dfed70099683705714c8dc2cf7f743f7fce52a78237b94ec00b84198d5f2"
+      },
+      {
+        "migration_name": "20260721110000_onboarding_canonical_required_steps",
+        "checksum": "e60170b7a8e064e7a2d06cbc6f1521a88cefb94c81acd8f1f549b0f7eb57b5c0"
+      },
+      {
+        "migration_name": "20260721120000_wave1_money_loop",
+        "checksum": "57590d1c3d5749cc5287c11e2fc75080b5e2da4e7cbb42229ceb5f9a965e8cf3"
+      },
+      {
+        "migration_name": "20260724175536_control_tower_alerts_and_accent",
+        "checksum": "12a039c96b12b54fb406d3ab6e6dfaec18e7fb8a41a28f10daf3da3de2585ed9"
+      },
+      {
+        "migration_name": "20260727030100_order_tenant_branch_created_at_index",
+        "checksum": "0f4c61ffbc6c53431e91820ed7e668986586a052a79c37de2f15533032e2f29d"
+      },
+      {
+        "migration_name": "20260727030200_external_payment_record_tenant_branch_created_at_index",
+        "checksum": "ba18ba559c1c34619acb847d8ca97a17b054d2013f70c3aee0c3fae72c7d43a3"
+      },
+      {
+        "migration_name": "20260727030300_reservation_tenant_branch_starts_at_index",
+        "checksum": "9f8da37540740f7bb2f8a4ad990fb051c9c916aaadb3aa58dcbb4bde8a3e7bc1"
+      },
+      {
+        "migration_name": "20260727030400_stock_movement_tenant_branch_created_at_index",
+        "checksum": "d43d705d1e5f2d1c87aa86c1f7a1c1e5f0e90af7d0161936d9bf0e8723ae74ba"
+      },
+      {
+        "migration_name": "20260727030500_cash_movement_tenant_branch_created_at_index",
+        "checksum": "4c5ebfcff71b7e6a77f7709a326e9558eb6df5c089100bc193845d8b48870a5d"
+      },
+      {
+        "migration_name": "20260728010000_modifier_group_tenant_branch_id_unique",
+        "checksum": "ee60bff6472e00be91d4186ca7c36c67df74ee2a1a367fc35920a71f47540b50"
+      },
+      {
+        "migration_name": "20260728010100_product_modifier_group_tenant_column",
+        "checksum": "f4a94f20d0f9caf289a147093c1ba1ae0f00316a342a6f2a6cc1685965fa68eb"
+      },
+      {
+        "migration_name": "20260728010200_product_modifier_group_branch_column",
+        "checksum": "edf25688e3a02315df7a0dc223c101795af5ed074e323ee24068d97dbdc503e7"
+      },
+      {
+        "migration_name": "20260728010300_product_modifier_group_backfill",
+        "checksum": "cafbfe34f0173c2e52d3fe0ba846a875aeddcaf80436b25f178601f483297d85"
+      },
+      {
+        "migration_name": "20260728010400_product_modifier_group_tenant_not_null",
+        "checksum": "01a4b2ce3dd4df49c20f2148ec8eccde9262d46899f9ac4aed4cc2fe829e8c03"
+      },
+      {
+        "migration_name": "20260728010500_product_modifier_group_branch_not_null",
+        "checksum": "4671c546d6fb551a60a4a8de40dafd51fb22388258ac17c44cf76d02a5a35210"
+      },
+      {
+        "migration_name": "20260728010600_product_modifier_group_drop_product_fk",
+        "checksum": "cdb5643607af7e86397bfd5fcb58b30388fa241fcefc436fda3d0e170fe1aa40"
+      },
+      {
+        "migration_name": "20260728010700_product_modifier_group_composite_product_fk",
+        "checksum": "2783aeb11ea5e5e6e93f5bc89ba3495abf75cec07b0c8a99007e15e7d97654d5"
+      },
+      {
+        "migration_name": "20260728010800_product_modifier_group_drop_group_fk",
+        "checksum": "110ae16f9866c3655c85450ecee067dcab228d9d9636eca83282724bf020c956"
+      },
+      {
+        "migration_name": "20260728010900_product_modifier_group_composite_group_fk",
+        "checksum": "b4b64a3a188299d96b892b26d8c7fb6f9205c24c5ff94473cbd0985ebf12746f"
+      },
+      {
+        "migration_name": "20260728011000_product_modifier_group_scope_index",
+        "checksum": "e3e8dfd9ce60b75ab2c585aa325895d055cac4a45c06cba9a39c8a362e3efb14"
+      },
+      {
+        "migration_name": "20260728020000_branch_public_ordering_enabled",
+        "checksum": "2c2a71112cda758e31b55e34d7586d4617ef65e81116857d7551df6295fd817d"
+      },
+      {
+        "migration_name": "20260728020100_branch_public_store_logo",
+        "checksum": "1e65fe4e48e8cd2cd938b531fdbefc0b6cd539689569afb4c3eb9bd5010f0303"
+      },
+      {
+        "migration_name": "20260728020200_storefront_slug_status_enum",
+        "checksum": "f2621568acee5601f284ddfeaa9fc9c14fb9694a0db6d81991b1c6c9cd0f686e"
+      },
+      {
+        "migration_name": "20260728020300_branch_storefront_slug_table",
+        "checksum": "1a0563a51d9d6e197ead10c912b4cd0d476bd9874f6c0681750fe7d39c5ec185"
+      },
+      {
+        "migration_name": "20260728020400_branch_storefront_slug_unique",
+        "checksum": "a7771b933b10b69ac0f57fd25ad0c87fd4b98c89f09affedc2b6f9c3995fcec0"
+      },
+      {
+        "migration_name": "20260728020500_branch_storefront_slug_single_active",
+        "checksum": "9560b3016d2e7656b88efcec3d713a8413d2c34246c0c9d217763c81e5d6f490"
+      },
+      {
+        "migration_name": "20260728020600_branch_storefront_slug_branch_index",
+        "checksum": "23c544c9d468718200fd45fc861ff3b07ea506ef85783568d16140d091c0bcbe"
+      },
+      {
+        "migration_name": "20260728020700_branch_storefront_slug_status_index",
+        "checksum": "a5d3834b372f0a8111ce6220631060e9b69f1019382bf1c454d7706d31f1bb45"
+      },
+      {
+        "migration_name": "20260728020800_branch_storefront_slug_fk",
+        "checksum": "aef0acda36b5869ef172ac0ebf2714dac9d34f2b131f1cb2444a93c659685d9d"
+      },
+      {
+        "migration_name": "20260728020900_storefront_reserved_slug_table",
+        "checksum": "dcf2a76ee12bcc6b25fc40429fe5cc9b6cb96b9238ab1484c512ac801a011eea"
+      },
+      {
+        "migration_name": "20260728021000_storefront_reserved_slug_seed",
+        "checksum": "6371851a6289805ac4aae8ce05bcd020e7af2253dab83779a75e6a8c11d49e3d"
+      },
+      {
+        "migration_name": "20260728021100_public_order_ticket_status_enum",
+        "checksum": "56d9acf51188bbf76b2fd702700e03ef3fff9522d3e4c5b66eac49c2896a0d04"
+      },
+      {
+        "migration_name": "20260728021200_public_order_ticket_table",
+        "checksum": "e20ae6be3ab6224197242f945bcc51de59da4e4750c80be437bbfaa16dff8b1e"
+      },
+      {
+        "migration_name": "20260728021300_public_order_ticket_tracking_unique",
+        "checksum": "e3a66097aa36f225c86c3b0d552ec8ac6884da394e0816f9f213bda9a3a228c4"
+      },
+      {
+        "migration_name": "20260728021400_public_order_ticket_client_request_unique",
+        "checksum": "1d3f5da049d33e051c7dff302c1e25785b2dff944b8d092fb06fb8a7e8fb17cd"
+      },
+      {
+        "migration_name": "20260728021500_public_order_ticket_order_unique",
+        "checksum": "bdb4b27c1ba086d8445d9826b3e167656520afc5b73778304170aa221d6c7263"
+      },
+      {
+        "migration_name": "20260728021600_public_order_ticket_inbox_index",
+        "checksum": "080b509e676ea1b8b8f6f3296889acb6001ddbde97f1fad3bffff2ac3bd83c5d"
+      },
+      {
+        "migration_name": "20260728021700_public_order_ticket_expiry_index",
+        "checksum": "eca671f96803bb2d23b5cec6e4eed0c7386306478afae1f39a33944642d55f4c"
+      },
+      {
+        "migration_name": "20260728021800_public_order_ticket_branch_fk",
+        "checksum": "c9d545826fab412fa68b9eeb454b5ffe8b09696bbd477abbfafd2ee83f527677"
+      },
+      {
+        "migration_name": "20260728023000_branch_settings_public_order_auto_accept",
+        "checksum": "2935c3884a02c5378658eeb014b4a41e5bda056af6b6c9ce73002b6672e7814e"
+      },
+      {
+        "migration_name": "20260728023001_branch_settings_public_order_accepts_pickup",
+        "checksum": "2b5bbd6b7b29ac32ebc0bd093ee604089a6f5cc0c777157935691d5c384de537"
+      },
+      {
+        "migration_name": "20260728023002_branch_settings_public_order_accepts_delivery",
+        "checksum": "24a0f66e13603e4270a024d7ce61ab59c68f15d5e99595d9800a4e80b8066769"
+      },
+      {
+        "migration_name": "20260728023003_branch_settings_public_order_min_total_cents",
+        "checksum": "d880cd00bca1a6ad805deaa59d2a156df965aadcccf07ccb653fb6738537f023"
+      },
+      {
+        "migration_name": "20260728023004_branch_settings_public_order_max_total_cents",
+        "checksum": "dab10b81b6a08232d095e3c918f492b25314b432bf5e62b7373fb073effcf331"
+      },
+      {
+        "migration_name": "20260728023005_branch_settings_public_order_max_items",
+        "checksum": "6044d5b777705fea46f9aac4e9eaa791a8e467f42a6a1c91885a66988a48cc74"
+      },
+      {
+        "migration_name": "20260728023006_branch_settings_public_order_hourly_cap",
+        "checksum": "23889ab29c3d6fd867469fe32734674cc97c5d17aa271af1bf136d2139fa3b48"
+      },
+      {
+        "migration_name": "20260728023007_branch_settings_public_store_prep_minutes_min",
+        "checksum": "fb8584c90b2a38e920d61296e1f62a2e93378e23b4c1b6d777ad53f159050b5f"
+      },
+      {
+        "migration_name": "20260728023008_branch_settings_public_store_prep_minutes_max",
+        "checksum": "bd992623a96970f63c696a8081e76f6c7f06ffacb9df639e75a4d7b1b532fd2d"
+      },
+      {
+        "migration_name": "20260728023009_branch_settings_public_store_notice",
+        "checksum": "64195d33a5abe3ff36911a79d59df4e8fdaeda33965ff6e10aa1977c994baf57"
+      },
+      {
+        "migration_name": "20260728030000_public_order_payment_intent_enum",
+        "checksum": "f39f6a2bd789feb7c5b6f437dc5e945dbfb49a49fcea39939aee2928a769ef45"
+      },
+      {
+        "migration_name": "20260728030100_public_order_ticket_payment_intent",
+        "checksum": "37478434408e3051414ee357381ec13366d0d5c6c35bcc7ef46bd9ac095b7770"
+      },
+      {
+        "migration_name": "20260728030200_public_order_ticket_payment_intent_no_default",
+        "checksum": "c99799e7f6d4df0f00af91daae69300de7c8a354bd672534b1f19881b29d80b5"
+      },
+      {
+        "migration_name": "20260728030300_public_order_ticket_cash_tendered",
+        "checksum": "ff7f294889431b4cdd6706951adbe20f99060835994ba2ce4de886d04a4e0c9c"
+      },
+      {
+        "migration_name": "20260728030400_public_order_ticket_cash_change",
+        "checksum": "e18c6a3c6497b8825a867a68f1a0ddcb220bbed5f52a39d592d38c57e002955f"
+      },
+      {
+        "migration_name": "20260728030500_public_order_ticket_payment_note",
+        "checksum": "03db81156a98cac6a1b7ce32a37d75b442a2850aa07493eb392c6c66efa9a597"
+      },
+      {
+        "migration_name": "20260728030600_branch_settings_max_change",
+        "checksum": "616c004885a0e31cddb2685b41fa29624d3987c9bb0458a4f62143d4479edd26"
+      },
+      {
+        "migration_name": "20260728030700_branch_settings_change_hourly_cap",
+        "checksum": "d15288bede639bfe96f1fa01462d0cff0a80fcad88e888cfbb7227e03282b7b6"
+      },
+      {
+        "migration_name": "20260728035828_cash_wallet",
+        "checksum": "e86b4ecc3c15e1da4d172c9cad75a2e592b85af4950cb232f7053e07480fc03f"
+      },
+      {
+        "migration_name": "20260728040000_geocode_precision_source_enum",
+        "checksum": "6bd55f585628d13fba16085e5a24bb9e7987ede142f4205c6128d69ea6f141f8"
+      },
+      {
+        "migration_name": "20260728040101_public_order_ticket_address_street",
+        "checksum": "c8e04bb3cc9b986ec820913543a4d01c7c242b07423fd4febd36b3c944a096ae"
+      },
+      {
+        "migration_name": "20260728040102_public_order_ticket_address_district",
+        "checksum": "1d5c158732e430bdd5c96d8734f831e4a0dbba1747b9b48b180b78741cb30ab3"
+      },
+      {
+        "migration_name": "20260728040103_public_order_ticket_address_city",
+        "checksum": "35ff1bb39fb08c246d1956a5d66ca2e88c2dd13a8d293a8dd9ed91afdaec2c6f"
+      },
+      {
+        "migration_name": "20260728040104_public_order_ticket_address_state",
+        "checksum": "df362f5dfd68182b6566c9427277156f7a9b3d4fc1d795dc54a93c3b593c02b3"
+      },
+      {
+        "migration_name": "20260728040105_public_order_ticket_address_postal_code",
+        "checksum": "13265a9bee8ba0420f45f51f9b22413d707b571eb43e57c42a1f59a9d57c662d"
+      },
+      {
+        "migration_name": "20260728040106_public_order_ticket_address_reference",
+        "checksum": "b8b0654333a2aabd61dc76f25ac77a19adbb22f985c161a4dde87fc1fccd32c7"
+      },
+      {
+        "migration_name": "20260728040107_public_order_ticket_precision_meters",
+        "checksum": "aec4195f74c29ef7e3bfa336d8692b2dfd6ebdf2358ac3f212b6000b098bc02a"
+      },
+      {
+        "migration_name": "20260728040200_public_order_ticket_precision_source",
+        "checksum": "17da1a97b12aed674d937f7f39b3d14b68b27375abf209b2c0193e5a872703f8"
+      },
+      {
+        "migration_name": "20260728050000_public_order_ticket_delivery_fee_estimated",
+        "checksum": "25f206ef89af916379c972b51657f126cf3ef4bf0506b955357c6335baf12944"
+      },
+      {
+        "migration_name": "20260728060000_integration_authority_matrix",
+        "checksum": "920194daff11ea27c9653aa2dae2f79f565f2cd81e84beef372644c9e32c517d"
+      },
+      {
+        "migration_name": "20260728070000_provider_command_journal",
+        "checksum": "78042f9a019452a706619ac7fdc2627b314df7cb5854dcd3fe65dbe46c6eb0e1"
+      },
+      {
+        "migration_name": "20260729140000_order_origin",
+        "checksum": "e04962e303d5ace2b8eb76b634e30133ce3e1d1adc6c1d8675bf37df0b1131e1"
+      },
+      {
+        "migration_name": "20260729180000_integration_mapping_name_key",
+        "checksum": "d2764de2ae17da5a302545e864451a44771549dfbb4d6afb6a499ab7d89fb801"
+      },
+      {
+        "migration_name": "20260729200000_product_channel_price",
+        "checksum": "8d8319848fc01cb401b78206e88d34f336f65ff98d79a6226fc392369c449759"
+      },
+      {
+        "migration_name": "20260729210000_catalog_item_commands",
+        "checksum": "6ce64df027e42f75019a849f23a733ee6073dd5e7d74cb915e501a4235ccfc7b"
+      },
+      {
+        "migration_name": "20260730120000_channel_order_link_finance",
+        "checksum": "2fdde1515b4a97127a29a388cc62f1b3fa8d0b36a1d462d1b27490e8b73fdf95"
+      },
+      {
+        "migration_name": "20260731090000_commission_bps_operational_config",
+        "checksum": "beaa01fe8ea518eb3663a61a71faee37b4ed4ffeceb0893dc320c943f0affe6f"
+      },
+      {
+        "migration_name": "20260731130000_channel_logistics_and_finance_v2",
+        "checksum": "5528188b34a96ad9c15c1958e3c20223d68bd0b0055e1ae815343ad5ff23e059"
+      },
+      {
+        "migration_name": "20260731170000_homologation_wave1",
+        "checksum": "19ede4dfee99c2b95cc9e51926a9d2ff6d8edbab31b92d9b419c2e9ff1435cdd"
+      },
+      {
+        "migration_name": "20260731210000_merchant_wave2",
+        "checksum": "01c98cbee42a6eb0ecf928e04d2bbfe49b894c180578a3287e8b715ee3be44eb"
+      },
+      {
+        "migration_name": "20260731230000_channel_scheduled_tick_hardening",
+        "checksum": "1458ae92132937f06f8263dd724002d724bd56fae367318936f7ea78814c85d8"
+      },
+      {
+        "migration_name": "20260801090000_reviews_and_shipping",
+        "checksum": "5f920c2404784f0a2157ef9c8ef1634c3751a85500536438ea6742faefa5912b"
+      },
+      {
+        "migration_name": "20260801140000_webhook_receipt_source_and_review_index",
+        "checksum": "ba154f05c05df323fc5fc81e0eb74d15575958eceede869774316c671a20ad7f"
+      },
+      {
+        "migration_name": "20260801200000_channel_shipping_external_order",
+        "checksum": "57817c8e32820c432de145701822a7f8fc3824a1c61d02ed900518321336293b"
+      },
+      {
+        "migration_name": "20260801230000_dispute_scope_and_review_mirror_state",
+        "checksum": "8a6a237eed4edf32b506aaf3573641b2ccdeeadb791c489c8db451f7ba4ff17e"
+      },
+      {
+        "migration_name": "20260802210000_add_operational_view",
+        "checksum": "cf4a85319732175d1d56daf4d9cc4dc75e597d2863789d8d1294f0323285a420"
+      },
+      {
+        "migration_name": "20260803015900_refresh_token_hash_unique_preflight",
+        "checksum": "9f5278ebcaba4d81917277649466211da5b6b57f3c86918db5f26c884a1a52c8"
+      },
+      {
+        "migration_name": "20260803020000_refresh_token_hash_unique",
+        "checksum": "da1a69bbe236731669ffba4998c65ea77bb87f4c2114ceb09fb2b856dca0a155"
+      },
+      {
+        "migration_name": "20260806120000_financial_cascade_restrict",
+        "checksum": "52ab5f8958dd1d587143f6b1a642ad181b230364f8685f48b2c6ba284f01623a"
+      },
+      {
+        "migration_name": "20260807103000_provision_attempt_idempotency",
+        "checksum": "455b061b3a859017b5cdf11ac8b1e507fc4526aa7374a0de58db778b45216c44"
+      },
+      {
+        "migration_name": "20260807120000_mail_suppression_and_delivery_journal",
+        "checksum": "ddf2bb92422daecb69c9243c3c60664d044050b8e424629236f042a16554d5af"
+      },
+      {
+        "migration_name": "20260807150000_mail_delivery_claim_epoch",
+        "checksum": "2d952ac9d0b6b71944610d085e225dbe54350a2b3ba5d3f44eb38398e8242666"
+      },
+      {
+        "migration_name": "20260807170000_subscription_lifecycle_dunning",
+        "checksum": "3e779a6549925cb17c9cabb83c5986b0bcc2a0bc6385c62ee44449261491b3a3"
+      },
+      {
+        "migration_name": "20260807190000_billing_invoice_charge_attempts",
+        "checksum": "527d5937e1164aa7ae7ffcb1e8a3102ee64ae4642a6948626609f43fff3dcd9c"
+      },
+      {
+        "migration_name": "20260807200000_self_signup_attempt_journal",
+        "checksum": "c68c1e258e42e6dc492894f971789cfcd32bb8bf7cfa0da7f711cb68ba6f9be0"
+      },
+      {
+        "migration_name": "20260807210000_backfill_channel_bill_subtotal",
+        "checksum": "b31760ca6700a6ce81f258f89ddae579f7acf7e3a5da43ba2928e0e89fc7d9f4"
+      },
+      {
+        "migration_name": "20260807220000_order_item_cogs_and_recipe_snapshot",
+        "checksum": "cf04ee5ecace8444a68584ed76bde2aefc5b2921c4a7768a0dee60e5f014eb7c"
+      },
+      {
+        "migration_name": "20260807230000_cash_register_duty_segregation",
+        "checksum": "28ce28f9c6cc101d8a5580dbb22a3a1db27b01fa09884f8f2ee8c0404c888612"
+      },
+      {
+        "migration_name": "20260807235000_branch_settings_public_quote_hourly_cap",
+        "checksum": "d79df5690d1df7685246f09dba3edc8357a4a919b1cc9e5f581a79be4b7887f0"
+      },
+      {
+        "migration_name": "20260809210000_alert_delivery_web_push",
+        "checksum": "346ece2c025f80027900a1a77703af5fbd8996267a1a19b317f0a009ad58c806"
+      },
+      {
+        "migration_name": "20260809233000_integration_cursor_read_indexes",
+        "checksum": "fea37749f438eb182353a937815a05d525d23bd58a59a153360bc6ae07200cdf"
+      },
+      {
+        "migration_name": "20260810034000_tenant_feature_flag_events",
+        "checksum": "985d7bc4522fbb497585737f0cbcb3e3a5bb74f8ffd2e694b6b0bf8cc2b91119"
+      },
+      {
+        "migration_name": "20260810080000_kitchen_ticket_cursor_index",
+        "checksum": "5a9990606fce01ca998c0c249166ddeb141bc55d90951a4eb54272c28d5d54a5"
+      },
+      {
+        "migration_name": "20260810120000_courier_pay_model",
+        "checksum": "40251a7af5bb8a70d166eb0a8f59bdcfb1097741682a0db4d24fd91936758284"
+      },
+      {
+        "migration_name": "20260810210000_loja_publica_confiavel",
+        "checksum": "c8c2b3b5817711581d7ddebc951f27efff2632c0b67a0db77441f8e1a0fe699e"
+      },
+      {
+        "migration_name": "20260811120000_costura_entregas_e_horario",
+        "checksum": "2606613b08121772b7e92092572022f3e4951d81d88817a08a5437cecb8f4e8b"
+      },
+      {
+        "migration_name": "20260811150000_pagamento_do_marketplace",
+        "checksum": "00e66ea6f11ada6fdccf0fd920cb91015e16ecd67810e72fc6e1ec525c5898af"
+      },
+      {
+        "migration_name": "20260811170000_promessa_da_retirada",
+        "checksum": "c6418a76007baddbb4d77a0d417f07ca9b0613603d5387898bd99ac54fe6e98b"
+      },
+      {
+        "migration_name": "20260811180000_desistencia_do_cliente",
+        "checksum": "7ff45b7ac0bdc65eb20790e9816385d9f05c1cb7034d7b5e63beb05153ef61ae"
+      },
+      {
+        "migration_name": "20260812010000_tenant_isolation_public_coupon_relations",
+        "checksum": "f7c64d835ed1ce8f17708cf6ab5a5e5d5a0e27b31c738e528367f08e1e7adc2f"
+      },
+      {
+        "migration_name": "20260812020000_idempotency_transaction_kernel",
+        "checksum": "5df0b765c17e53b76b90f98d7e49de4b1790f20a5346b4cc94759d8e4e6aad5b"
+      },
+      {
+        "migration_name": "20260812043000_money01_regionalization_expand",
+        "checksum": "ace5319dc12d18d900801d072701a1686d8ff06c2c4045cdba9af6a5bc5e3417"
+      },
+      {
+        "migration_name": "20260812044000_money01_money_constraints_expand",
+        "checksum": "4cc64aa4779ea4525f2ce730155f5c75fccd467758f3e1a8b64761204d9750f9"
+      },
+      {
+        "migration_name": "20260812045000_pub01_public_order_idempotency",
+        "checksum": "632e048efab521761b08fd0a445488ffb55d95e8d01cbeb58b30196167946f43"
+      },
+      {
+        "migration_name": "20260813010000_px02_refund_intent_dl01_delivery_cas",
+        "checksum": "08b74aed3d6703c7aece6c082d2dc7287de89468802628bc68dbb46803456f0a"
+      },
+      {
+        "migration_name": "20260813020000_ai01_ai02_private_chat",
+        "checksum": "5046d0e3ea05270d5a605118068212579f383e25945fdf1d1da082d01eab63bc"
+      },
+      {
+        "migration_name": "20260815060000_backfill_default_floor_objects",
+        "checksum": "3031eb6a2aca999b6f0376ddd90d262e00e5645467c5448fd1c50e8a29a9028f"
+      },
+      {
+        "migration_name": "20260815130000_document_permissions_backfill",
+        "checksum": "b762c9cd2a56a9e70b49bca9b583ff5dacddd8c4ea9c233d427ed0ba14cf8e1d"
+      },
+      {
+        "migration_name": "20260815160000_bill_courtesy_authority",
+        "checksum": "34f7b75d0214b0239fd332d103b408070372a45d0a7f81f8f2403dfe510feee2"
+      },
+      {
+        "migration_name": "20260815170000_money01_cash_adjustment_signed_amount",
+        "checksum": "717ba0e3189608850335e330a5f198489e86bcfaa43754ffe8f1912059334eb1"
+      },
+      {
+        "migration_name": "20260816120000_recibo_da_secao_do_catalogo",
+        "checksum": "cc11c189a6fa8d6c96f2060a329f2b6280742de3f2393ea2aaa0b7c7d24097ef"
+      },
+      {
+        "migration_name": "20260817140000_courier_run_link",
+        "checksum": "7a5bfcfa4c67ba9a6acb67be46e7edd30b1e750bb2b064de70ff7c546f9c3c12"
+      },
+      {
+        "migration_name": "20260817160000_media_assets",
+        "checksum": "9e7b326248645098c445d0c1f855c69643d6a6c9b8a5c93e0bbc28312bd950f2"
+      },
+      {
+        "migration_name": "20260817180000_public_store_theme",
+        "checksum": "2d5380a05e5c6d15cdc1a9e5662660fd9e3789cd307e5b9373d04103b627edef"
+      },
+      {
+        "migration_name": "20260817200000_categoria_em_destaque",
+        "checksum": "5a5c25126249d1c54968879d353ff03fb461ea3bbebb135b85d114f2438b4637"
+      },
+      {
+        "migration_name": "20260817220000_visitas_da_loja",
+        "checksum": "af175591063b314a6db4b2de8a43255a3217bb4223601042482b77cb57e11847"
+      },
+      {
+        "migration_name": "20260817230000_pix_online_metodo_proprio",
+        "checksum": "fbf9a44c466c6bcc9d6869f74837112bfd76dbc25f2c8f0234ce55bca982b47d"
+      },
+      {
+        "migration_name": "20260817233000_taxa_e_liquidacao_da_cobranca",
+        "checksum": "b3b447c8ce7e2dee969410c23295bd6f0cb5eafdb188a568e6b0e3ccc2b3563e"
+      },
+      {
+        "migration_name": "20260818010000_vale_refeicao_no_link",
+        "checksum": "bb0c58674068c6bf20e82f3636d2c2f6f8bfad02203b4bcd8e92a77b0c82bbd5"
+      },
+      {
+        "migration_name": "20260818020000_cartao_online_no_link",
+        "checksum": "316e9fe52cce205ce7e6cd0234ba6430ab06e077a62a1cbf155719bb084ea1b0"
+      },
+      {
+        "migration_name": "20260818050000_cartao_online_politica_e_trilho",
+        "checksum": "36705a763e49d98d66bb8b7783cd7d2645f20e293353972a5e64eaf3b2aea285"
+      },
+      {
+        "migration_name": "20260822113000_catalog_item_price_command",
+        "checksum": "31a4987c524bc56b9fe62a7a605c3097caa1972b3216d9d1c5661f8f011e722d"
+      },
+      {
+        "migration_name": "20260822150000_channel_finance_on_demand_request",
+        "checksum": "014eb4ea4f7df77cabc859de7e18d2b037bcae53ae270e98f93a2b5e5f0426dc"
+      },
+      {
+        "migration_name": "20260822150100_partner_created_at_and_last_poll",
+        "checksum": "0e776e3e80fff5546d585de8cd88db40d0c639c3c3b87ed585382221bec81a2d"
+      },
+      {
+        "migration_name": "20260822160000_webhook_receipt_payload",
+        "checksum": "9bc10508387f7d2ee371383384a9248cbf9b3168ceb6d0f09cf944ef8c86acd1"
+      },
+      {
+        "migration_name": "20260822160100_consumer_cancellation_commands",
+        "checksum": "ca9f1af8f709e81bd0ed94c9fb12afd74ded7830b7e52105089a31d5b248afef"
+      },
+      {
+        "migration_name": "20260825120000_regua_de_inadimplencia_limited_e_agendada",
+        "checksum": "d019f4e0b67def9429dccc1859c4e268e1be42f291d87b8f588b203b9367cccc"
+      },
+      {
+        "migration_name": "20260825120100_regua_de_inadimplencia_invariantes",
+        "checksum": "6e9a094c3a1e30d3dacac14b5be945e658d6d4d0c80dca205b1f147538ffd7a2"
+      },
+      {
+        "migration_name": "20260825140000_conta_que_recebe_por_filial",
+        "checksum": "16e423b922232bf4e4d527d3ca94dd494d1550989400990fae96ebd8b6e004e6"
+      },
+      {
+        "migration_name": "20260825140100_conta_de_recebimento_por_filial",
+        "checksum": "3d7147641846a75c089bf32b12c0b2b7890262ef4af37141c8cd4ea12f5cd4bb"
+      },
+      {
+        "migration_name": "20260825170000_cobranca_esperando_o_pagador",
+        "checksum": "3220746241e1fe169902d839663761650d8fcd3747593afe3dc5d5bbaf2cb8cb"
+      },
+      {
+        "migration_name": "20260826120000_ip_e_dado_pessoal",
+        "checksum": "2c8c51cfcfb430ccce1884b96148609fcf3003856bc52bb852bd067c26ea9626"
+      },
+      {
+        "migration_name": "20260826130000_cliente_de_cobranca_do_mawall",
+        "checksum": "2aa939cd802bced1dbd5bcc7faa6eb5bc3881dbe2dfa51ffc8ead0d0859e87d3"
+      },
+      {
+        "migration_name": "20260826135000_money01_caixa_zerado",
+        "checksum": "09a8b2d105efd0ef2a3273ddd114619a37bd64d077b6e27f6df44b27ab4f4ebd"
+      },
+      {
+        "migration_name": "20260826140000_money01_validacao",
+        "checksum": "ed17ee72ae19e2e58f27be8ea8e1f43b474a8476f9c00222dd6c0c8d861513af"
+      },
+      {
+        "migration_name": "20260826150000_chave_publica_da_conta",
+        "checksum": "66ca8d2370cbb3fd1627c4896ecd7806ca105d95181d48c1c040d4668c41be82"
+      },
+      {
+        "migration_name": "20260826160000_maquininha_pareada_por_filial",
+        "checksum": "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791"
+      },
+      {
+        "migration_name": "20260826170000_pagar_antes_de_a_loja_ver",
+        "checksum": "facaf625db59f180eac7b0cd616988d80cb08a7b562e8e00ef36ea058f010215"
+      },
+      {
+        "migration_name": "20260826180000_pix_e_cartao_ja_vem_ligados",
+        "checksum": "e59a46ae6ce4ec365d51d9d04dfb88a44ad7317342cef42713a2abb046247cb2"
+      },
+      {
+        "migration_name": "20260827120000_pix_ligado_so_onde_ha_conta",
+        "checksum": "42b4c4d5a36be60c94662658c7fdef61259f475bca25f2066c489876c0106a8b"
+      },
+      {
+        "migration_name": "20260827140000_o_pedido_so_chega_depois_de_pago",
+        "checksum": "9aa4c9666bec76536ca719b0bdc4d58e2a38a23199569381a96a9df551586f7f"
+      },
+      {
+        "migration_name": "20260827160000_o_link_aceita_qualquer_valor",
+        "checksum": "f61281fd40a29b0dfd33a61217c5e2c9d0d965794d9a96a6849aaa6f8541cb79"
+      },
+      {
+        "migration_name": "20260829120000_logistica_reversa_ate_a_origem",
+        "checksum": "d8b7e2613db9324d62b5e924c1bfdb8eeb054540bc9d91d225b6168ee1a189d4"
+      },
+      {
+        "migration_name": "20260829130000_pos_core_a_capability_do_produto",
+        "checksum": "5db74eb2da52cc694af40288fc017107da23d8d6f135a571cf4ac2937dbe4938"
+      },
+      {
+        "migration_name": "20260829140000_livro_diario_do_uso_da_api_do_ifood",
+        "checksum": "313b2b310f8a0d032ae005738d20b2972d68515185f1779cc00c708b0e2da7b1"
+      },
+      {
+        "migration_name": "20260829160000_livro_do_repasse_do_canal",
+        "checksum": "75fec2a737345cf775b82abdc0625f4b72b8a8e05674d445adc29241c6def586"
+      },
+      {
+        "migration_name": "20260829180000_a_escada_do_encerramento",
+        "checksum": "79ef4fa6b83160cb26ee2af7353273c92166cb074a5f20bf14f616d6eccd9e4f"
+      },
+      {
+        "migration_name": "20260829180000_credencial_entregue_pela_plataforma",
+        "checksum": "78540a310d9f4b3a86d1e7498cbcdf2a72122abcec28455faac682f54d76ee8f"
+      },
+      {
+        "migration_name": "20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam",
+        "checksum": "1b011361c84d245cf190232c573b77009ec225f3a8fe000e53be5778afc8f912"
+      },
+      {
+        "migration_name": "20260902120000_a_disputa_do_cartao_tem_estado",
+        "checksum": "b27f133ae2ee6c7c1eaff85f256d031bbf540ae9b50e3dd415cd57c45e5434b1"
+      },
+      {
+        "migration_name": "20260902120000_o_aviso_do_pedido_pago_nao_se_perde",
+        "checksum": "fbcb420324c9684c707228b2856b3d5c92f65af333edaef9a95b97879069ee97"
+      },
+      {
+        "migration_name": "20260902160000_o_aviso_de_privacidade_do_link",
+        "checksum": "bc928cfca570af6779e8ebe5028561c45cab23dca7e136eadf63d05ec67bc97b"
+      },
+      {
+        "migration_name": "20260902220000_segundo_fator_errado_conta_tentativas",
+        "checksum": "de09a9068026308f39cd6f2bfefbd12637c259b2e92e7b70d8b90f2eca514f42"
+      },
+      {
+        "migration_name": "20260903120000_o_86_do_complemento",
+        "checksum": "aeb6dbbce5746b56013b6540391baa22654241ad6e708adbd99af49e9126fceb"
+      },
+      {
+        "migration_name": "20260908143000_floor_map_studio",
+        "checksum": "e1566a9d0f041fff17e5c327dc6c03f4194c0ed73afb7cf146c8797f548a6a6f"
+      },
+      {
+        "migration_name": "20260914120000_product_video",
+        "checksum": "01ff558524283a225967c4b2d21db11ecc737367a5f60aefed437978d3ba21fb"
+      },
+      {
+        "migration_name": "20260914130000_product_gallery",
+        "checksum": "1ad066e0b74a9e4917743b19c40e01967241599813ef4765e78c35c85be5c01b"
+      },
+      {
+        "migration_name": "20260915010000_product_media_upload",
+        "checksum": "88c014eb974d50db0d00bf9a1568c96fd3f770ab75ff1b23f4659a00289485b8"
+      },
+      {
+        "migration_name": "20260918120000_courier_link_portal",
+        "checksum": "3473df12c52ab41e770b44ee62c4290fb74b5a3196d8b17d7915b80724a62a23"
+      },
+      {
+        "migration_name": "20260919000000_courier_photo_url",
+        "checksum": "16069adbfa092c617ae15456e9a07683450bb44ec25a98195172569fc14a0c1b"
+      },
+      {
+        "migration_name": "20260919090000_delivery_door_code",
+        "checksum": "3f508f4b2fb6dcbe159e5735489d074d52fe79a247a047492f4029b2573b3b63"
+      },
+      {
+        "migration_name": "20260919160000_delivery_code_waive_rbac",
+        "checksum": "e936980d2f6300e57b50534692fb6de738964c54864d8eb12c13a578325c71b3"
+      },
+      {
+        "migration_name": "20260919170000_a_volta_tem_tracado_proprio",
+        "checksum": "bec5cb8f0e2d13a58fc6ecaf3e5ad3a6bc92bf69bd0ac295f2967882d03ac63f"
+      },
+      {
+        "migration_name": "20260922120000_courier_observed_journey",
+        "checksum": "b0db85ff96f994c13deab7a42751646829891737efb116e7caf7e1177834e03a"
+      },
+      {
+        "migration_name": "20260922121000_retention_personal_classes",
+        "checksum": "a27ec41d6a395daceb14c81b8b4a1a2d2090b106623a5dcc3532a8e87da52512"
+      },
+      {
+        "migration_name": "20260923120000_operational_capture_checkpoint",
+        "checksum": "fb133c7ced6d1b3c816c3e627a81ee314c8940a2677cf103e22c224f3a7cc68a"
+      },
+      {
+        "migration_name": "20260923150000_ifood_orders_production_grants",
+        "checksum": "dfaa3f27860c80331591798835a04dcb22e8d7ab691d7cd24ec65c39fec1ec05"
+      },
+      {
+        "migration_name": "20260925140000_operational_snapshot_drop_short_index",
+        "checksum": "af984c1ae7fd94a8baf015c810ba1fcebcdda6c41cc9c5d27243c0f585a45e9c"
+      },
+      {
+        "migration_name": "20260926120000_ifood_merchant_probe_waiver",
+        "checksum": "fd74a3a1595605273654059939b00511aa0d8370ba5814ef46338f0294193c51"
+      },
+      {
+        "migration_name": "20260926150000_delivery_run_e_recolhimento",
+        "checksum": "e14a5d2e916624600c869bf62dd6eaf914e9e09056b1d9cd85a62381d9b02714"
+      },
+      {
+        "migration_name": "20260926160000_delivery_order_updated_at_cursor",
+        "checksum": "3a03af862fd02c1b863058ba7b2d4366f119487312ba1ad585699793fcd5231d"
+      },
+      {
+        "migration_name": "20260927180000_courier_portal_revision",
+        "checksum": "d4c1e794538458904a45fa37c785114dc2d0e1badc19f5a6009604e34c0e2ee5"
+      },
+      {
+        "migration_name": "20260927180100_courier_portal_revision_triggers",
+        "checksum": "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416"
+      },
+      {
+        "migration_name": "20260927200000_recibo_da_corrida",
+        "checksum": "b18477040654f93704db14581f3187a08000435cc85d91a8a648d166157e9dc7"
+      },
+      {
+        "migration_name": "20260927200100_recibo_da_corrida_codigo_da_parada",
+        "checksum": "eba9eb6e657579ff304e2e6dfe584dd43984c1927e06020aa6ef55b27cef4160"
+      },
+      {
+        "migration_name": "20260928090000_courier_portal_notify",
+        "checksum": "9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080"
+      },
+      {
+        "migration_name": "20260928100000_plano_da_corrida",
+        "checksum": "507fa45ca60b6b9f81e820940508d3e3dd248e29d3b09e3c0fd88461ebb3bfbc"
+      },
+      {
+        "migration_name": "20260928120000_declaracao_da_porta",
+        "checksum": "2a2c12f079812ea9ce490633d56be9d86ed0d5c64c8a9f2f8a0020134cac8626"
+      },
+      {
+        "migration_name": "20260928120000_sinapse_chegada_config_da_filial",
+        "checksum": "beaa2e5ac71d636e4fc01b672e70b60318e8e3850c3efae8078c4715bda8f264"
+      },
+      {
+        "migration_name": "20260928120100_sinapse_chegada_chave_do_tenant",
+        "checksum": "ed369f64eb3fa2464deba60cea3b98d69e4680196676440cc382b733e0b2ebe0"
+      },
+      {
+        "migration_name": "20260928130000_sinapse_chegada_capacidade",
+        "checksum": "2608e90efc546c5ea20f6f620667fddd30dfdfefaf6b5658755ff8a6c9889a59"
+      },
+      {
+        "migration_name": "20260928140000_ocorrencias_da_entrega",
+        "checksum": "611fa0bd5b85d8934400a675bcde1d46579d7b56e5e6c1174c9275c908d61089"
+      },
+      {
+        "migration_name": "20260928140000_revisao_do_plano_no_portal",
+        "checksum": "dbca4c14f5de6ed941f4df1060bcbac9eb019662a21c418734c365f7dac6bde3"
+      },
+      {
+        "migration_name": "20260928140000_sinapse_chegada_qualidade",
+        "checksum": "ba30ee17673c956c91490350c4c24b305183f8169b65730c201089bfabbfd746"
+      },
+      {
+        "migration_name": "20260928150000_sinapse_chegada_roteirizador",
+        "checksum": "63ea080909a928231c5116575fc4bdde21f1a9be11d2c4c517d4a918ef4e30a8"
+      },
+      {
+        "migration_name": "20260928160000_sinapse_chegada_plano_aplicado",
+        "checksum": "0ef1cb69aaab2488f4863d9d7bcbb5b053147ea7e56695a6d0803fcb8a9786a5"
+      },
+      {
+        "migration_name": "20260928170000_sinapse_chegada_resultado",
+        "checksum": "342c24ba998121a3751f173de6c6769d90a37b204bb0efd613f00490ab7ee656"
+      },
+      {
+        "migration_name": "20260929010000_provider_command_journal_sequence",
+        "checksum": "280ca77b7143dab5df414e8291f3c12e1695abc8ab523b1b7872fbdc5cb1c731"
+      },
+      {
+        "migration_name": "20260929020000_payment_settlement_reconciliation",
+        "checksum": "7d17079d4183ae5f42df2759434af43e38933ad9bb23fdce079524cd2c77ad02"
+      },
+      {
+        "migration_name": "20260929100000_loja_app_v5_vitrine",
+        "checksum": "5f5ba9c781ca61e458a05a747aa9f95c2543f86f2800aa7c5f2faccd0f762348"
+      },
+      {
+        "migration_name": "20260929110000_vitrine_banners_e_stories",
+        "checksum": "c5a52a8810318660604169fd8fc797a83a9d9fab74fc256fe2057f43f5ff21d4"
+      },
+      {
+        "migration_name": "20260929120000_conta_do_cliente",
+        "checksum": "e30008d70b92b9d4e29745fa2fb2119ba2682a3ce87ade8ce12ecdd575b55784"
+      },
+      {
+        "migration_name": "20260929130000_avaliacao_do_pedido",
+        "checksum": "ae4735f5eedc38b2eea847d26afadc9bc9cfe5ed45c2a685231063cc19eb99a5"
+      },
+      {
+        "migration_name": "20260929140000_clube_de_pontos",
+        "checksum": "13351365a737ebbb78a1d3aaaa6fa841a54c85f7a30b67908f9fe98a5fff2b08"
+      },
+      {
+        "migration_name": "20260929150000_mesa_por_qr",
+        "checksum": "1f04e1375ba43f574233a192a91ce3e517e01af971b56fe5c819dd1b02ad2489"
+      },
+      {
+        "migration_name": "20260929160000_indice_telefone_do_ticket",
+        "checksum": "a27d52e7dc70fe17ca490a1f4c701d88610fc9d9f1cbd0bf83de2ad4ffd996d3"
+      },
+      {
+        "migration_name": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "checksum": "f2a62c1e734911910b231b58b7bea2bbbfc8406537fd3b019c4c0c6cb2c22373"
+      },
+      {
+        "migration_name": "20260930230000_customer_verify_provider",
+        "checksum": "6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f"
+      },
+      {
+        "migration_name": "20261001000500_customer_password_auth",
+        "checksum": "0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32"
+      },
+      {
+        "migration_name": "20261001002000_builder_size_pricing",
+        "checksum": "b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c"
+      },
+      {
+        "migration_name": "20261001003000_loyalty_reward_product",
+        "checksum": "ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c"
+      },
+      {
+        "migration_name": "20261001004000_customer_payment_profile",
+        "checksum": "af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914"
+      },
+      {
+        "migration_name": "20261001005000_customer_persistent_identity",
+        "checksum": "60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80"
+      },
+      {
+        "migration_name": "20261001010000_loyalty_teaser_presentation",
+        "checksum": "f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e"
+      },
+      {
+        "migration_name": "20261002120000_loja_r1_conta_e_capa",
+        "checksum": "101a5dbf7fc76476daaefecd6b545b9e165729827489565028ab81498a68e82a"
+      },
+      {
+        "migration_name": "20261002180000_loja_r1_optin_legado",
+        "checksum": "54a54cd5af6e28f333ffd915e0de8c9f126f1429f9d48049947ee3b9a8b21adc"
+      },
+      {
+        "migration_name": "20261003120000_loja_r4_agendamento_desligado",
+        "checksum": "dfc8bd709c604b8d7009c7b8a2a6d7e8ff454141d4774257d50d465d0c116764"
+      },
+      {
+        "migration_name": "20261009120000_ia_chave_neutra_do_tenant",
+        "checksum": "984363fe4b79b800e232fe2c84e655afefe65880dfb06cdc6164a72c1edb9d75"
+      },
+      {
+        "migration_name": "20261010120000_ia_acoes_confirmadas_no_chat",
+        "checksum": "5eb2b2c156407558aeebc852bc30487824d6f2beef5ccc3fa0b31b616935d5e3"
+      }
+    ]
+  },
+  "schemaSourceSha256": "55c7394abc04c0fe730b14effe31413676a8dd6e1c9f586f4a317467b633ee9e",
+  "enumValues": [
+    "UPDATE_CATALOG_ITEM_PRICE",
+    "PAUSE_CATALOG_OPTION",
+    "RESUME_CATALOG_OPTION",
+    "UPDATE_CATALOG_OPTION_PRICE",
+    "ACCEPT_CONSUMER_CANCELLATION",
+    "DENY_CONSUMER_CANCELLATION",
+    "REPORT_GOING_TO_ORIGIN",
+    "REPORT_ARRIVED_AT_ORIGIN",
+    "DISPUTED",
+    "CHARGED_BACK",
+    "PRODUCT_VIDEO"
+  ],
+  "redeploy": {
+    "invocations": 2,
+    "rowsAndMigrationLedgerUnchanged": true,
+    "explicitPaymentPreferencesPreserved": true,
+    "unpaidTicketStillHeld": true,
+    "revokedPermissionNotRegranted": true,
+    "disabledEntitlementPreserved": true,
+    "scheduleChoicePreserved": true,
+    "legacyOptInMirrorUntouched": true,
+    "identityContactsNotBackfilled": true
+  },
+  "integration": {
+    "files": [
+      "src/integrations/integration-provider-command-replay.integration.spec.ts",
+      "src/payments/mercadopago-chargeback-notice.integration.spec.ts",
+      "src/payments/pix-charge-lifecycle.integration.spec.ts",
+      "src/media/media-confirmation.integration.spec.ts",
+      "src/database/pix-online-account-gate-backfill.integration.spec.ts"
+    ],
+    "outputSha256": "f10f272e03349dcac5f815f324c590a888cd815ec5fa8d30b8b3ed2321eadb1e",
+    "summaries": [
+      "Test Suites: 5 passed, 5 total",
+      "Tests:       43 passed, 43 total"
+    ]
+  },
+  "unit": {
+    "files": [
+      "src/integrations/channel-consumer-cancellation.spec.ts",
+      "src/integrations/channel-logistics-reporter.service.spec.ts",
+      "src/integrations/channel-availability.service.spec.ts",
+      "src/commercial/pos-core.gate.spec.ts",
+      "src/commercial/entitlements.service.spec.ts",
+      "src/delivery/delivery-code-waive.spec.ts",
+      "src/auth/guards/permission.guard.spec.ts"
+    ],
+    "outputSha256": "33bcb69f7b6c17a261fb8cfbcd234a7830ef705cc5c9049356a9840f21247672",
+    "summaries": [
+      "Test Suites: 7 passed, 7 total",
+      "Tests:       115 passed, 115 total"
+    ]
+  },
+  "serverStopped": true,
+  "clusterRemoved": true,
+  "finishedAt": "2026-10-10T21:19:14.819Z",
+  "runnerSha256": "e86817c21f005b202328cb59893f1731b89425226e92d3c7db1aca4be45b20f9"
+}

@@ -14619,6 +14619,17 @@ export type SettlementDay = {
   reserve: number;
   ignored: number;
   chargesWithoutRelease: number;
+  /** Chargeback/disputa e saque: IGNORED na linha, mas no fechamento do dia. */
+  chargebacks: number;
+  chargebackDebitsCents: number;
+  chargebackCreditsCents: number;
+  withdrawals: number;
+  withdrawalDebitsCents: number;
+  withdrawalCreditsCents: number;
+  otherDebitsCents: number;
+  otherCreditsCents: number;
+  /** Credito menos debito de toda linha do razao do dia. */
+  netCents: number;
 };
 
 export type SettlementImportView = {
@@ -14642,6 +14653,11 @@ export type SettlementImportView = {
 
 export type SettlementImportReceipt = SettlementImportView & {
   duplicate: boolean;
+  /** So no reenvio do mesmo arquivo: o casamento refeito contra o razao. */
+  rematch?: {
+    status: "UNCHANGED" | "UPDATED" | "SKIPPED_FILE_NOT_ACCEPTED";
+    changedRows: number;
+  };
 };
 
 export type SettlementEntryView = {

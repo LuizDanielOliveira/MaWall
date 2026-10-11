@@ -58,6 +58,19 @@ restaurant-os/artifacts/rollback/
 # e um resultado derivado por SHA e nao deve sujar a worktree seguinte.
 restaurant-os/artifacts/release/
 
+# Log integral, relatorio por etapa e copia de toda atestacao (inclusive FAIL)
+# do `pnpm gate:attest`, e o resumo do `pnpm security:local`. Ficam locais: a
+# atestacao PASS versionada em docs/releases/evidence/gate/ guarda o sha256 do
+# log, e uma FAIL gravada na arvore sujaria a proxima tentativa.
+restaurant-os/artifacts/gate-attest/
+restaurant-os/artifacts/security-local/
+
+# Logs, relatorios e estado do roteiro da sessao local do GO
+# (`node scripts/sessao-local-go.mjs`). Ficam na maquina do dono; o que vira
+# evidencia versionada ele copia para docs/releases/evidence/ conforme cada
+# runbook manda.
+restaurant-os/artifacts/sessao-local/
+
 # Receipt e diagnosticos derivados do gate GO por SHA. Se um executor externo
 # confiavel vier a emiti-los, a copia local nunca deve entrar no Git.
 restaurant-os/artifacts/go-promotion/

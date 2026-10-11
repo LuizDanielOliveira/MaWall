@@ -60,6 +60,7 @@ const appShellRouter = read("../app/App.tsx");
 const i18nIndex = read("../i18n/index.ts");
 const signupPage = read("../auth/SignupPage.tsx");
 const setPasswordPage = read("../auth/SetPasswordPage.tsx");
+const authLayout = read("../auth/AuthLayout.tsx");
 const signupCss = read("../mfa.css");
 const platformPage = read("../pages/PlatformAccountsPage.tsx");
 const platformCss = read("../features/platform/platform-v2.css");
@@ -364,15 +365,26 @@ test("as DUAS portas do funil vivem sob os tokens, e nao fora deles", () => {
    * A segunda tela e onde o convite do signup aterrissa: sem ela legivel, a
    * porta que este trabalho abriu leva a um corredor escuro.
    */
-  for (const [nome, fonte] of [
-    ["SignupPage.tsx", signupPage],
-    ["SetPasswordPage.tsx", setPasswordPage],
-  ]) {
-    assert.ok(
-      has(fonte, 'className="mfa-recovery-shell" data-ui-version="2"'),
-      `${nome} voltou a montar fora do escopo dos tokens`,
-    );
-  }
+  assert.ok(
+    has(signupPage, 'className="mfa-recovery-shell" data-ui-version="2"'),
+    "SignupPage.tsx voltou a montar fora do escopo dos tokens",
+  );
+  /*
+   * A SEGUNDA PORTA VESTE O LOGIN V5 (7f3fc8c4, docs/login-v5-implementation.md:
+   * "Convite e recuperacao usam o mesmo layout"). `SetPasswordPage` deixou a
+   * casca `mfa-recovery-shell` e monta dentro de `AuthLayout`, que nao tem
+   * casca propria: a raiz dele E o escopo. A garantia continua a mesma — a
+   * tela inteira vive sob `[data-ui-version="2"]` —, so mudou quem a carrega.
+   */
+  assert.ok(
+    has(setPasswordPage, "<AuthLayout") && !has(setPasswordPage, "<main"),
+    "SetPasswordPage.tsx voltou a montar fora do escopo dos tokens",
+  );
+  assert.match(
+    authLayout,
+    /<Root\s[^>]*className="login-shell"\s[^>]*data-ui-version="2"/,
+    "a raiz do AuthLayout perdeu o escopo dos tokens",
+  );
   // O reset do campo de texto e ancorado na classe que as DUAS compartilham.
   assert.ok(
     has(signupCss, ".identity-action-card .login-field-control input"),
@@ -388,8 +400,16 @@ test("as DUAS portas do funil vivem sob os tokens, e nao fora deles", () => {
       !has(fonte, '"mfa-recovery-finish"'),
       `${nome} usa uma classe de botao como caixa de texto`,
     );
-    assert.ok(has(fonte, '"identity-action-finish"'), `${nome} sem a caixa`);
   }
+  assert.ok(
+    has(signupPage, '"identity-action-finish"'),
+    "SignupPage.tsx sem a caixa",
+  );
+  // No V5 a caixa do "senha definida" e a confirmacao do layout de identidade.
+  assert.ok(
+    has(setPasswordPage, '<div className="login-confirmation" role="status">'),
+    "SetPasswordPage.tsx sem a caixa",
+  );
 });
 
 test("os limites do formulario sao os mesmos do DTO", () => {

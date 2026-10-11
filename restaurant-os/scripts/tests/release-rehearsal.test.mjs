@@ -47,7 +47,10 @@ const TARGET_SHA = execFileSync("git", ["rev-parse", "HEAD^"], {
   cwd: REPOSITORY_ROOT,
   encoding: "utf8",
 }).trim();
-const MIGRATION_BASE_SHA = "1dcb53badf370fe3274e380974d97daae2b584f4";
+// A base da politica de migrations e o SHA que a producao ja aplicou (desde
+// 10/10/2026 21:11 UTC, 00403de6); o manifesto beta e o template REL-01 a
+// declaram.
+const MIGRATION_BASE_SHA = "00403de6645bbcc22200baa092daf44e15596030";
 const DIGEST = `sha256:${"c".repeat(64)}`;
 /*
  * A identidade do schema e DERIVADA da arvore, nunca copiada.

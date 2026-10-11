@@ -26,7 +26,13 @@ import {
 } from "./drill-migration-review-local.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TARGET = "6d720b20a8366733af505ab9eff321d24b9018c9";
+// O alvo de rollback revisado e o SHA que a producao serve. 6d720b20 (schema
+// 256) foi provado em 23/09/2026 e d7063263 (schema 296) em 10/10/2026, pela
+// manha. Desde 10/10/2026 21:11 UTC a producao roda 00403de6 (PR #427, schema
+// 298: as duas migrations da Sinapse e as correcoes de dependencia), lido em
+// /api/health/version. E o alvo desta versao do ensaio.
+const TARGET = "00403de6645bbcc22200baa092daf44e15596030";
+const TARGET_MIGRATIONS = 298;
 const digest = (x) => createHash("sha256").update(x).digest("hex");
 const commands = [
   "UPDATE_CATALOG_ITEM_PRICE",
@@ -69,6 +75,7 @@ async function main() {
       "Synthetic local PostgreSQL, not production backup contents",
       "Published source export and installed pinned dependencies, not Railway image execution",
       "No reversal to pre-August state; irreversible historical SQL remains irreversible",
+      "Local PostgreSQL binaries supplied by --postgres-bin (version recorded in postgresServer)",
       "Provider responses are local test doubles, never production calls",
     ],
   };
@@ -212,7 +219,10 @@ async function main() {
       join(directory, "pg.log"),
       "-w",
       "-o",
-      `-h 127.0.0.1 -p ${port} -c max_logical_replication_workers=0`,
+      // O socket Unix fica no diretorio privado do ensaio: binarios de
+      // distribuicao (Debian/Ubuntu) apontam para /var/run/postgresql, que
+      // nao e do usuario do ensaio. Sem isto o servidor nao sobe la.
+      `-h 127.0.0.1 -p ${port} -k ${directory} -c max_logical_replication_workers=0`,
       "start",
     ]);
     started = true;
@@ -268,14 +278,17 @@ async function main() {
         isolatedEnv,
         180000,
       );
-    await check("published-256-migrations-applied-once", async () => {
+    await check("published-298-migrations-applied-once", async () => {
       await deploy();
+      proof.postgresServer = (
+        await db.query("SHOW server_version")
+      ).rows[0].server_version;
       const rows = (
         await db.query(
           'SELECT migration_name,checksum FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name',
         )
       ).rows;
-      assert.equal(rows.length, 256);
+      assert.equal(rows.length, TARGET_MIGRATIONS);
       proof.migrationLedger = {
         count: rows.length,
         sha256: digest(JSON.stringify(rows)),
@@ -445,6 +458,33 @@ async function main() {
             publicOrderAcceptsOnlineCard: false,
             publicOrderPaymentFirst: false,
             publicOrderMaxTotalCents: 50000,
+            // Escolha feita DEPOIS da R4 (20261003120000): o redeploy nao
+            // pode desligar de novo.
+            publicScheduleEnabled: true,
+          },
+        });
+        // Espelho legado da loja sem `marketingOptInUsable`, gravado depois
+        // da R1 (20261002180000): o redeploy nao pode reaplicar o backfill.
+        await prisma.customer.create({
+          data: {
+            id: "legacy-mirror",
+            tenantId: "fixture",
+            branchId: "branch",
+            name: "Synthetic",
+            preferences: {
+              source: "PUBLIC_CUSTOMER_ACCOUNT",
+              marketingOptIn: true,
+            },
+          },
+        });
+        // Conta com dono unico do CRM criada depois da identidade persistente
+        // (20261001005000): o redeploy nao pode criar o contato por backfill.
+        await prisma.storeCustomerAccount.create({
+          data: {
+            id: "account",
+            tenantId: "fixture",
+            phoneE164: "+5511988880001",
+            crmCustomerId: "legacy-mirror",
           },
         });
         await prisma.plan.create({
@@ -494,6 +534,9 @@ async function main() {
           journal: await prisma.providerCommandJournal.findMany(),
           charges: await prisma.paymentCharge.findMany(),
           media: await prisma.mediaAsset.findMany(),
+          customers: await prisma.customer.findMany(),
+          accounts: await prisma.storeCustomerAccount.findMany(),
+          contacts: await prisma.storeCustomerBranchContact.findMany(),
           ledger: (
             await db.query(
               'SELECT migration_name,checksum,finished_at,applied_steps_count FROM "_prisma_migrations" ORDER BY migration_name',
@@ -523,6 +566,22 @@ async function main() {
           false,
           "DISABLED_ENTITLEMENT_CHANGED",
         );
+        assert.equal(
+          before.settings.find((row) => row.id === "settings")
+            .publicScheduleEnabled,
+          true,
+          "SCHEDULE_CHOICE_CHANGED",
+        );
+        assert.equal(
+          Object.hasOwn(
+            before.customers.find((row) => row.id === "legacy-mirror")
+              .preferences,
+            "marketingOptInUsable",
+          ),
+          false,
+          "LEGACY_OPT_IN_MIRROR_CHANGED",
+        );
+        assert.equal(before.contacts.length, 0, "IDENTITY_CONTACT_BACKFILLED");
         proof.redeploy = {
           invocations: 2,
           rowsAndMigrationLedgerUnchanged: true,
@@ -530,6 +589,9 @@ async function main() {
           unpaidTicketStillHeld: true,
           revokedPermissionNotRegranted: true,
           disabledEntitlementPreserved: true,
+          scheduleChoicePreserved: true,
+          legacyOptInMirrorUntouched: true,
+          identityContactsNotBackfilled: true,
         };
       },
     );

@@ -21,6 +21,7 @@ import {
   canCancel,
   isBadEnding,
   isTerminal,
+  nothingCharged,
   settlesActiveOrder,
   stepFromTracked,
 } from "../state/journey";
@@ -114,6 +115,30 @@ const COPY: Record<JourneyStep, { title: string; body: string }> = {
 };
 
 /**
+ * O TITULO E O CORPO DE CADA DEGRAU — e o corpo do recusado e do expirado
+ * depende do DINHEIRO (N1 da revisao de pagamento da R5).
+ *
+ * `rejectedBody` e `expiredBody` comecam por "Nada foi cobrado", e isso so vale
+ * quando o acompanhamento prova que nada foi capturado (`nothingCharged`). O
+ * ticket pago que a loja recusa ou que expira ganha a devolucao, e ali o corpo
+ * aponta para o bloco de pagamento, que diz o trilho e o andamento — em vez de
+ * negar uma cobranca que o proprio bloco, logo abaixo, manda acompanhar.
+ */
+export function stepCopy(
+  step: JourneyStep,
+  paymentStatus: TrackedPaymentStatus | null,
+): { title: string; body: string } {
+  const copy = COPY[step];
+  if ((step !== "RECUSADO" && step !== "EXPIRADO") || nothingCharged(paymentStatus)) {
+    return copy;
+  }
+  return {
+    title: copy.title,
+    body: paymentStatus === "PENDING" ? to.tracking.endedUnsureBody : to.tracking.endedRefundBody,
+  };
+}
+
+/**
  * A TELA PODE PARAR DE PERGUNTAR?
  *
  * O degrau terminal sozinho nunca decidiu isto: cobranca `PENDING` mantem o
@@ -162,13 +187,32 @@ export function awaitingPaymentCopy(
  *
  * O CARTAO SAI ANTES DA ARVORE DO PIX porque quase nada dela se aplica: nao ha
  * codigo para copiar, nao ha relogio para vencer e nao ha "o codigo nao saiu".
- * Sobram quatro desfechos, e "confirmando" existe porque a captura pode levar
+ * Sobram tres desfechos, e "confirmando" existe porque a captura pode levar
  * alguns segundos depois do 3-D Secure — nesse intervalo o cliente precisa ler
  * que nao e para pagar de novo.
  *
- * O ESTORNO EM ANDAMENTO vem antes de "nao ha codigo nesta aba" e antes do
- * vencimento nos dois ramos: com o dinheiro voltando, qualquer frase sobre
+ * O ESTORNO vem antes das duas arvores, e fala o TRILHO REAL: a frase unica
+ * dizia "pelo mesmo Pix" nos dois ramos, e quem pagou no cartao procurava no
+ * extrato um Pix que nunca fez. Com o dinheiro voltando, qualquer frase sobre
  * pagar (ou sobre "ainda nao confirmado") e a resposta errada.
+ *
+ * O DESFECHO RUIM TEM ARVORE PROPRIA (09/10/2026) e nunca devolve `null` —
+ * `null` e o que abre o copia-e-cola, e codigo pagavel num pedido recusado,
+ * expirado ou cancelado convida a pagar por comida que ninguem vai fazer.
+ * Ela so diz o que o servidor garante:
+ *   - `PAID` em recusado/expirado: a recusa e a expiracao abrem a devolucao
+ *     na mesma transacao (`createForPublicOrderWithin`); e o minuto antes de
+ *     `REFUND_PENDING`, e a frase e a dele ("Pagamento confirmado. A loja ja
+ *     foi avisada." era falso ali: a loja nao aceitou).
+ *   - `PAID` em cancelado: quando o cancelamento abre a devolucao sozinho
+ *     (entrega paga por uma cobranca online so), o estado ja e
+ *     `REFUND_PENDING`; `PAID` e devolucao que passa pelo caixa da loja, e a
+ *     frase manda falar com ela.
+ *   - `PENDING`: a devolucao preventiva ja existe; "se voce ja pagou, volta".
+ *   - nada capturado (`EXPIRED`, `null`): o pagamento nao foi concluido e nao
+ *     vale mais — e nao "o codigo venceu, combine o pagamento", nem "Pix
+ *     indisponivel, cancele antes", nem "confirmando com o banco": nao ha
+ *     pedido a pagar. "Nada foi cobrado" fica com o titulo do desfecho.
  */
 export function paymentNoteFor(estado: {
   onlineMethod: "PIX" | "CARD" | null;
@@ -180,7 +224,12 @@ export function paymentNoteFor(estado: {
   /** O relogio do codigo chegou a zero nesta aba. */
   codeExpired: boolean;
   awaitingOnlinePayment: boolean;
-}): string | null {
+},
+/**
+ * O desfecho e `CANCELADO` (a devolucao do pago nao e automatica). Argumento
+ * posicional, e nao chave do objeto: a chave viajaria inteira no bundle.
+ */
+cancelled = false): string | null {
   const {
     onlineMethod,
     paymentStatus,
@@ -193,36 +242,36 @@ export function paymentNoteFor(estado: {
   // de pagar e para quem reabriu o link sem saber a forma, e "o prazo
   // terminou" (o `EXPIRED` de antes) era falso — nada venceu, nada foi cobrado.
   if (paymentStatus === "CARD_REFUSED") return to.tracking.refusedNote;
+  /*
+   * `onlineMethod` `null` e quem REABRIU o link (sem memoria da forma): so
+   * pode dizer "pela mesma forma que voce pagou" — o mesmo cuidado do titulo
+   * neutro do bloco.
+   */
+  if (paymentStatus === "REFUNDED") {
+    return onlineMethod === "CARD"
+      ? t.track.payRefundedCard
+      : onlineMethod === "PIX"
+        ? t.track.payRefunded
+        : t.track.payRefundedUnknown;
+  }
+  if (paymentStatus === "REFUND_PENDING") return t.track.payRefundPending;
+  if (failed) {
+    if (paymentStatus === "PAID") {
+      return cancelled ? to.tracking.paidCancelledNote : t.track.payRefundPending;
+    }
+    // O codigo desta aba ainda seria colavel no app do banco: a frase manda
+    // NAO pagar, e diz o que acontece com quem ja pagou.
+    if (paymentStatus === "PENDING") {
+      return onlineMethod === "PIX" ? t.track.payVoidPending : t.track.payVoidPendingUnknown;
+    }
+    return to.tracking.unpaidVoidNote;
+  }
   if (onlineMethod === "CARD") {
     if (paymentStatus === "PAID") return t.track.payCardApproved;
-    // O estorno fala o TRILHO REAL. A frase unica dizia "pelo mesmo Pix" nos
-    // dois ramos: quem pagou no cartao procurava no extrato um Pix que nunca
-    // fez, nao achava, e ligava para a loja por um estorno que estava certo.
-    if (paymentStatus === "REFUNDED") return t.track.payRefundedCard;
-    if (paymentStatus === "REFUND_PENDING") return t.track.payRefundPending;
-    if (failed && paymentStatus === "PENDING") return t.track.payVoidPendingUnknown;
     if (paymentStatus === "EXPIRED") return t.track.payCardExpired;
     return t.track.payCardPending;
   }
   if (paymentStatus === "PAID") return t.track.payPaid;
-  /*
-   * Aqui `onlineMethod` e `PIX` ou `null`, e os dois desfechos sao diferentes:
-   * o Pix pode nomear o trilho, e quem REABRIU o link (sem memoria da forma)
-   * so pode dizer "pela mesma forma que voce pagou" — o mesmo cuidado do
-   * titulo neutro do bloco.
-   */
-  if (paymentStatus === "REFUNDED") {
-    return onlineMethod === "PIX"
-      ? t.track.payRefunded
-      : t.track.payRefundedUnknown;
-  }
-  if (paymentStatus === "REFUND_PENDING") return t.track.payRefundPending;
-  // O pedido nao vai andar, mas o codigo desta aba ainda e colavel no app do
-  // banco. Oferecer o copia-e-cola aqui seria convidar o cliente a pagar por
-  // comida que ninguem vai fazer.
-  if (failed && paymentStatus === "PENDING") {
-    return onlineMethod === "PIX" ? t.track.payVoidPending : t.track.payVoidPendingUnknown;
-  }
   if (!hasCharge) {
     return awaitingOnlinePayment && onlineMethod === "PIX"
       ? t.track.payUnavailable
@@ -349,7 +398,6 @@ export function DoneScreen({
   const [totalCents, setTotalCents] = useState<number | null>(
     initialTotalCents,
   );
-  const [placedAt, setPlacedAt] = useState<number | null>(null);
   /** O numero do balcao (Tela 03, "Pedido #2534") — chega pelo tracking. */
   const [displayCode, setDisplayCode] = useState<string | null>(null);
   /**
@@ -474,7 +522,6 @@ export function DoneScreen({
           // acabou. Esta tela segue aberta normalmente — so a lista muda.
           if (next && settlesActiveOrder(next)) onOrderSettled(token);
           setTotalCents(result.totalCents);
-          setPlacedAt(Date.parse(result.placedAt));
           setDisplayCode(result.displayCode ?? null);
           /*
            * `!== undefined` E A REGRA INTEIRA, e um `?? null` aqui apagaria o
@@ -706,7 +753,7 @@ export function DoneScreen({
     ? { title: to.tracking.refusedTitle, body: to.tracking.refusedBody(pixOnline) }
     : awaitingPayment && step === 'PENDING_REVIEW'
       ? awaitingPaymentCopy(onlineMethod, Boolean(charge))
-      : COPY[step];
+      : stepCopy(step, paymentStatus);
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
   const hasOnlinePayment = awaitingOnlinePayment || paymentStatus !== null;
   /** A frase do bloco de pagamento; `null` = quem entra ali é o código. */
@@ -717,7 +764,7 @@ export function DoneScreen({
     hasCharge: Boolean(charge),
     codeExpired: secondsLeft === 0,
     awaitingOnlinePayment: awaitingPayment,
-  });
+  }, step === "CANCELADO");
 
   /*
    * O ETA PROTAGONISTA (Onda 5). "Quando fica pronto?" e a pergunta desta
@@ -973,16 +1020,18 @@ export function DoneScreen({
           const ok = await copyText(charge.qrCodeText);
           if (ok) { setPixCopied(true); showToast("ok", t.track.payCopied); }
           else setCopyError("pix");
-        }}><Icon name="copy" />{pixCopied ? to.pix.copied : to.pix.copy}</button>
+        }}><Icon name="copy" />{pixCopied ? t.track.payCopied : to.pix.copy}</button>
       {copyError === "pix" ? <p className="shop-field__error" role="alert">{t.track.payCopyFailed}</p> : null}
     </div>
   ) : null;
 
   return <>
     {renderView({ slug, token, store, tracked, step, fulfillment: trackedFulfillment, totalCents,
-      displayCode, placedAt: placedAt === null ? null : new Date(placedAt).toISOString(), scheduledAt,
+      // `placedAt` sai do pedido lido (`tracked`), e nao de um estado copiado
+      // dele na mesma leitura: o mesmo valor, sem um setter a mais no bundle.
+      displayCode, placedAt: tracked?.placedAt ?? null, scheduledAt,
       paymentStatus, onlineMethod, awaitingPayment, secondsLeft, online, checking, trackError, updatedAt,
-      serverNowMs, title: copy.title, body: copy.body, financialNote: paymentNote, paymentLabel,
+      serverNowMs, title: copy.title, body: copy.body, paymentLabel,
       pixCode, paymentContent, challengeContent, cancelDialog,
       // O pedido recusado pelo cartao morreu (revisao de UX da R4, m4): nao ha
       // o que acompanhar, compartilhar nem guardar, e cancelar um ticket que o

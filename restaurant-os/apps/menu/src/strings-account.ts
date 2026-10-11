@@ -12,13 +12,12 @@ export const tu = {
     remove: 'Apagar meus dados deste aparelho', removeTitle: 'Apagar dados salvos?',
     removeBody: 'O perfil, os endereços e o histórico salvo serão apagados. Pedidos em andamento e os dados necessários para recuperar o envio permanecem disponíveis.',
     removed: 'Perfil, endereços e histórico salvo apagados.', erase: 'Apagar dados',
-    logout: 'Sair deste perfil', back: 'Voltar',
+    logout: 'Sair deste perfil',
   },
   login: {
     title: 'Facilite seu próximo pedido', question: 'Qual seu celular?',
     subtitle: 'Preencha seus dados neste aparelho para facilitar o pedido. Esta loja ainda não oferece conta online.', enter: 'Salvar neste aparelho', guest: 'Continuar sem perfil',
-    device: 'Perfil neste aparelho', address: 'Endereços salvos neste aparelho', history: 'Histórico e pedir de novo neste aparelho',
-    privacy: 'Seus dados e privacidade', changed: 'Usar outro telefone?',
+    device: 'Perfil neste aparelho', address: 'Endereços salvos neste aparelho', history: 'Histórico e pedir de novo neste aparelho', changed: 'Usar outro telefone?',
     changedBody: 'Os dados de perfil e endereços deste aparelho serão substituídos. Digitar um número não recupera uma conta existente.',
     changedConfirm: 'Usar este telefone',
     // "Não deu para…", e nao "Não abrimos…": em pt-BR a primeira pessoa soa
@@ -30,8 +29,7 @@ export const tu = {
   addresses: {
     title: 'Meus endereços', empty: 'Você ainda não salvou um endereço neste aparelho.',
     subtitle: 'Até 3 endereços. A taxa de entrega é consultada de novo a cada pedido.',
-    add: 'Novo endereço', edit: 'Editar endereço', label: 'Nome do endereço', labelHint: 'Casa, Trabalho…',
-    postal: 'CEP', number: 'Número', noNumber: 'Sem número', complement: 'Complemento', reference: 'Referência',
+    add: 'Novo endereço', edit: 'Editar endereço', label: 'Nome do endereço', labelHint: 'Casa, Trabalho…', noNumber: 'Sem número', reference: 'Referência',
     incomplete: 'Informe um nome, um CEP com 8 dígitos e o número, ou marque sem número.',
     full: 'Você já tem 3 endereços. Remova um para salvar outro.',
     saved: 'Endereço salvo neste aparelho.', use: 'Usar neste pedido',
@@ -200,7 +198,6 @@ export const tu = {
     helpDeadBody: 'A loja confere e envia outro link; pontos, pedidos e endereços continuam na conta.',
     helpBody: 'A loja confere e envia o link; pontos, pedidos e endereços continuam na conta.',
     whatsappLabel: 'Chamar no WhatsApp', counter: (address: string) => `Fale com a loja no balcão: ${address}.`,
-    counterAny: 'Procure o atendimento no balcão da loja.', registerLink: 'Criar uma conta', forgot: 'Esqueci minha senha',
-    visitor: 'Continuar como visitante', captchaTitle: 'Confirme para continuar',
+    counterAny: 'Procure o atendimento no balcão da loja.', registerLink: 'Criar uma conta', forgot: 'Esqueci minha senha', captchaTitle: 'Confirme para continuar',
   },
 } as const;

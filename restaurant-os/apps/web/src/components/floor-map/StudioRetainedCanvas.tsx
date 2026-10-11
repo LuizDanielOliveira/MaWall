@@ -2,7 +2,8 @@ import { Activity, Component, Suspense, useContext, useLayoutEffect, useMemo, us
 import { I18nContext, I18nextProvider, useTranslation } from "react-i18next";
 import { createRoot, events, extend, useThree, type Catalogue, type RenderProps, type RootState, type RootStore } from "@react-three/fiber";
 import * as THREE from "three";
-import { SectionResourceOwner, SectionResourceScope, useSectionResourceOwner } from "../../lib/section-resource-owner";
+import { useSectionResourceOwner } from "../../lib/section-resource-owner";
+import { SectionResourceOwner, SectionResourceScope } from "../../lib/section-resource-scope";
 
 type CanvasProps = RenderProps<HTMLCanvasElement> & { children: ReactNode };
 type Payload = CanvasProps & { language: { i18n: ReturnType<typeof useTranslation>["i18n"]; defaultNS?: string | string[] } };

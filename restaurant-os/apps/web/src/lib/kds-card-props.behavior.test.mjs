@@ -311,3 +311,81 @@ test('Activity reveal keeps fresh authority and sound expiry, and reconnects the
     assert.deepEqual(f.state.invalidations, refreshKeys.map(key => ['reveal', [key]]));
   } finally { await f.close(); }
 });
+
+/*
+ * O DESFAZER DO KDS, MONTADO (auditoria de testes, item 12, fase 2). Substitui
+ * `kds-undo-contract.test.mjs`, que conferia nomes no fonte (`pendingCount`,
+ * `savePendingActions(`, `addEventListener("beforeunload"`) e deixava passar
+ * o handler de saida sem `preventDefault` — a conclusao aceita na tela se
+ * perdia num F5 sem aviso. Aqui a Section, o Board e o card sao os reais.
+ */
+function beforeUnloadBlocked() {
+  const event = new window.Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test('concluir abre a janela de desfazer: o card mostra o pendente e a saida da pagina fica protegida ate desfazer', async () => {
+  const f = await fixture();
+  try {
+    const screen = await f.mount();
+    assert.equal(beforeUnloadBlocked(), false, 'sem pendente, sair e livre');
+    await act(async () => f.state.view.onAction(f.state.view.filtered[0], 'ready'));
+    await flush();
+    assert.ok(screen.element.querySelector('.kds-ticket-undo[role="status"]'));
+    // O pendente ja existiu sem regra CSS (o toque "nao fazia nada" na tela):
+    // cada classe que o card montado emite para ele tem de estar na folha.
+    const kdsCss = readFileSync(new URL('../kds/kds.css', import.meta.url), 'utf8');
+    for (const selector of ['.kds-ticket.is-pending', '.kds-ticket-undo', '.kds-ticket-undo-bar']) {
+      assert.ok(screen.element.querySelector(selector), `card montado sem ${selector}`);
+      assert.ok(kdsCss.split('\n').some(line => line.startsWith(`${selector} {`)), `kds.css sem regra para ${selector}`);
+    }
+    assert.equal(beforeUnloadBlocked(), true, 'F5 com conclusao pendente pede confirmacao');
+    await click(screen.element.querySelector('.kds-ticket-undo-button'));
+    assert.equal(Boolean(screen.element.querySelector('.kds-ticket-undo')), false);
+    assert.equal(beforeUnloadBlocked(), false, 'desfeito, sair volta a ser livre');
+    assert.equal(f.state.requests.length, 0, 'nada foi ao servidor');
+  } finally { await f.close(); }
+});
+
+test('o pendente sobrevive ao F5: a mesma janela volta a contar, e a vencida dentro da carencia e enviada', async () => {
+  const f = await fixture();
+  try {
+    f.state.user = { tenantId: 'tenant-a', branchId: 'branch-a', id: 'cook-a' };
+    let screen = await f.mount();
+    await act(async () => f.state.view.onAction(f.state.view.filtered[0], 'ready'));
+    await flush();
+    // O F5 nao desmonta o React: o que sobrevive e so o storage. Fotografa o
+    // que o board gravou e, a cada "recarga", devolve exatamente isso.
+    const stored = Object.keys(window.localStorage)
+      .filter(key => key !== 'kds-sound-v1')
+      .map(key => [key, window.localStorage.getItem(key)]);
+    assert.ok(stored.length > 0, 'o pendente foi gravado');
+    const reload = async () => {
+      await screen.unmount(); // desmontar dentro do app envia o confirmado (flush)
+      for (const [key, value] of stored) window.localStorage.setItem(key, value);
+      const sent = f.state.requests.length;
+      screen = await f.mount();
+      await flush();
+      return f.state.requests.length - sent;
+    };
+
+    assert.equal(await reload(), 0, 'janela ainda aberta nao envia ao recarregar');
+    assert.ok(screen.element.querySelector('.kds-ticket-undo'), 'a janela volta a contar');
+
+    f.setNow(epoch + 30_000);
+    assert.equal(await reload(), 1, 'vencida durante o recarregamento: enviada agora, nao perdida');
+    assert.equal(Boolean(screen.element.querySelector('.kds-ticket-undo')), false);
+  } finally { await f.close(); }
+});
+
+test('chegada de ticket so conta contra fila autoritativa: a primeira fila real nao "chega" inteira', async () => {
+  const f = await fixture();
+  try {
+    const screen = await f.mount({ ...f.props, remoteState: 'initial-loading', tickets: [] });
+    await screen.render({ ...f.props, tickets: [ticket('ticket-1')] });
+    assert.equal(f.state.view.recentIds.size, 0, 'baseline nasce da primeira fila confirmada');
+    await screen.render({ ...f.props, tickets: [ticket('ticket-1'), ticket('ticket-2')] });
+    assert.deepEqual([...f.state.view.recentIds], ['ticket-2']);
+  } finally { await f.close(); }
+});

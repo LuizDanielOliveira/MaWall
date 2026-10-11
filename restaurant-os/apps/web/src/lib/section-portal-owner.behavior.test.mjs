@@ -136,18 +136,18 @@ test("identity destruction removes active and hidden hosts without touching an u
 
 test("active host detector ignores empty/hidden owners and shell layers but sees an active owned app layer", async () => {
   const { SectionPortalScope, useSectionPortalTarget, keep } = modules();
-  function Leaf({ shell }) {
-    return createPortal(h("div", { "data-ui-scope": "portal", className: shell ? "cmdp-root" : "dialog" }), useSectionPortalTarget());
+  function Leaf({ shellLayer }) {
+    return createPortal(h("div", { "data-ui-scope": "portal", className: shellLayer ? "cmdp-root" : "dialog" }), useSectionPortalTarget());
   }
-  function Host({ open, active, shell }) {
-    return h(SectionPortalScope, { section: "orders", active }, open ? h(Leaf, { shell }) : null);
+  function Host({ open, active, shellLayer }) {
+    return h(SectionPortalScope, { section: "orders", active }, open ? h(Leaf, { shellLayer }) : null);
   }
   const view = await mount(Host, { open: false, active: true });
   try {
     assert.equal(keep.hasOpenSectionLayer(), false);
-    await view.render({ open: true, active: true, shell: true }); assert.equal(keep.hasOpenSectionLayer(), false);
-    await view.render({ open: true, active: true, shell: false }); assert.equal(keep.hasOpenSectionLayer(), true);
-    await view.render({ open: true, active: false, shell: false }); assert.equal(keep.hasOpenSectionLayer(), false);
+    await view.render({ open: true, active: true, shellLayer: true }); assert.equal(keep.hasOpenSectionLayer(), false);
+    await view.render({ open: true, active: true, shellLayer: false }); assert.equal(keep.hasOpenSectionLayer(), true);
+    await view.render({ open: true, active: false, shellLayer: false }); assert.equal(keep.hasOpenSectionLayer(), false);
   } finally { await view.unmount(); }
   noOwnedHosts();
 });

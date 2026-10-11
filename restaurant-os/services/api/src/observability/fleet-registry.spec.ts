@@ -1,15 +1,20 @@
 import type { ConfigService } from '@nestjs/config';
 import {
+  FLEET_CAPABILITY_KEYS,
   FLEET_KEY_PREFIX,
   FLEET_ROSTER,
   type FleetMember,
   MEMBER_TTL_SECONDS,
+  fleetCapabilityFingerprint,
+  fleetCapabilitySnapshot,
   fleetMemberKey,
+  fleetOperationalReady,
   fleetVerdict,
   parseFleetMember,
   sameCommit,
   serializeFleetMember,
 } from './fleet-registry';
+import { RELEASE_CAPABILITY_KEYS } from '../config/release-capabilities';
 import {
   FleetRegistryService,
   resolveComponent,
@@ -269,6 +274,201 @@ describe('veredito da frota', () => {
     expect(verdict.ok).toBe(false);
     expect(verdict.problems).toHaveLength(FLEET_ROSTER.length);
     expect(verdict.commit).toBeNull();
+  });
+});
+
+describe('capacidades de release na frota (26/09/2026: API true, workers false)', () => {
+  // A env de producao lida em 26/09 (owner-reports-2026-09-26-sessao-local.md,
+  // A6), reduzida ao que importa: os quatro PUBLIC_* em true so na API.
+  const envDaApi = {
+    PUBLIC_DELIVERY: 'true',
+    PUBLIC_ADDRESS_MAP: 'true',
+    PUBLIC_CARD_ONLINE: 'true',
+    PUBLIC_PIX_ONLINE: 'true',
+    PUBLIC_STOREFRONT: 'true',
+    PUBLIC_STORE_ENABLED: 'true',
+    DELIVERY_ENABLED: 'true',
+    AI_MODE: 'read-only',
+  };
+  const envDosWorkers = {
+    ...envDaApi,
+    PUBLIC_DELIVERY: 'false',
+    PUBLIC_ADDRESS_MAP: 'false',
+    PUBLIC_CARD_ONLINE: 'false',
+    PUBLIC_PIX_ONLINE: 'false',
+  };
+
+  function frotaCom(
+    envPorComponente: (component: string) => Record<string, unknown>,
+  ): FleetMember[] {
+    return frotaSaudavel().map((member) => ({
+      ...member,
+      releaseCapabilities: fleetCapabilitySnapshot(
+        envPorComponente(member.component),
+      ),
+    }));
+  }
+
+  it('cobre o catalogo inteiro de capacidades e o pre-requisito da vitrine', () => {
+    expect([...FLEET_CAPABILITY_KEYS].sort()).toEqual(
+      [...RELEASE_CAPABILITY_KEYS, 'PUBLIC_STORE_ENABLED'].sort(),
+    );
+  });
+
+  it('frota com as mesmas capacidades pedidas passa e publica a mesma impressao', () => {
+    const frota = frotaCom(() => envDaApi);
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(true);
+    expect(verdict.capabilityDrift).toEqual([]);
+    const impressoes = new Set(
+      frota.map((member) =>
+        fleetCapabilityFingerprint(member.releaseCapabilities),
+      ),
+    );
+    expect(impressoes.size).toBe(1);
+    expect([...impressoes][0]).toMatch(/^sha256:[0-9a-f]{16}$/);
+  });
+
+  it('a leitura de 26/09 REPROVA a frota e nomeia chave, valor e processo', () => {
+    const verdict = fleetVerdict({
+      members: frotaCom((component) =>
+        component === 'api' ? envDaApi : envDosWorkers,
+      ),
+      now: AGORA,
+    });
+
+    expect(verdict.ok).toBe(false);
+    const workers = [
+      'kafka-consumer',
+      'worker-analytics',
+      'worker-critical',
+      'worker-outbound',
+    ];
+    expect(verdict.capabilityDrift).toEqual(
+      [
+        'PUBLIC_ADDRESS_MAP',
+        'PUBLIC_CARD_ONLINE',
+        'PUBLIC_DELIVERY',
+        'PUBLIC_PIX_ONLINE',
+      ].map((key) => ({
+        key,
+        values: [
+          { value: 'false', components: workers },
+          { value: 'true', components: ['api'] },
+        ],
+      })),
+    );
+    const problema = verdict.problems.find(
+      (problem) => problem.kind === 'capability-drift',
+    );
+    expect(problema).toEqual(
+      expect.objectContaining({ kind: 'capability-drift', component: '*' }),
+    );
+    expect(problema?.detail).toContain(
+      'PUBLIC_DELIVERY kafka-consumer+worker-analytics+worker-critical+worker-outbound=false api=true',
+    );
+    // Deriva de capacidade reprova a PROMOCAO, nao a operacao: a metrica de
+    // frota (alerta MaWallFleetUnhealthy) nao cai por uma troca de variavel
+    // em andamento — mesma regra da deriva de commit.
+    expect(
+      fleetOperationalReady({
+        configured: true,
+        error: null,
+        problems: verdict.problems,
+      }),
+    ).toBe(true);
+  });
+
+  it('ausente num processo e false noutro tambem e divergencia', () => {
+    const semAChave = { ...envDaApi } as Record<string, unknown>;
+    delete semAChave.PUBLIC_TABLE;
+    const verdict = fleetVerdict({
+      members: frotaCom((component) =>
+        component === 'worker-outbound'
+          ? semAChave
+          : { ...envDaApi, PUBLIC_TABLE: 'false' },
+      ),
+      now: AGORA,
+    });
+    expect(verdict.capabilityDrift).toEqual([
+      {
+        key: 'PUBLIC_TABLE',
+        values: [
+          { value: 'ausente', components: ['worker-outbound'] },
+          {
+            value: 'false',
+            components: [
+              'api',
+              'kafka-consumer',
+              'worker-analytics',
+              'worker-critical',
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('processo de build anterior, sem fotografia, fica fora da comparacao', () => {
+    const frota = frotaCom(() => envDaApi);
+    const legado = { ...frota[1] };
+    delete legado.releaseCapabilities;
+    frota[1] = legado;
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+    expect(verdict.capabilityDrift).toEqual([]);
+    expect(verdict.ok).toBe(true);
+  });
+
+  it('a fotografia le so o catalogo, normaliza invalido e nunca carrega segredo', () => {
+    const snapshot = fleetCapabilitySnapshot({
+      ...envDaApi,
+      PUBLIC_PICKUP: 'TRUE',
+      AI_MODE: 'turbo',
+      DATABASE_URL: 'postgresql://app@db:5432/app',
+      JWT_ACCESS_SECRET: 'segredo',
+    });
+    expect(Object.keys(snapshot).sort()).toEqual([...FLEET_CAPABILITY_KEYS]);
+    expect(snapshot.PUBLIC_PICKUP).toBe('invalido');
+    expect(snapshot.AI_MODE).toBe('invalido');
+    expect(snapshot.PUBLIC_DELIVERY).toBe('true');
+    expect(snapshot.COURIER_LINK).toBe('ausente');
+    expect(JSON.stringify(snapshot)).not.toMatch(/secret|segredo|postgresql/);
+  });
+
+  it('o codec preserva a fotografia e descarta valor fora do vocabulario', () => {
+    const original = membro({
+      releaseCapabilities: fleetCapabilitySnapshot(envDaApi),
+    });
+    expect(parseFleetMember(serializeFleetMember(original))).toEqual(original);
+
+    const adulterado = JSON.parse(serializeFleetMember(original)) as {
+      releaseCapabilities: Record<string, string>;
+    };
+    adulterado.releaseCapabilities.PUBLIC_DELIVERY = 'talvez';
+    adulterado.releaseCapabilities.CHAVE_DE_BUILD_NOVO = 'true';
+    const lido = parseFleetMember(JSON.stringify(adulterado));
+    expect(lido?.releaseCapabilities?.PUBLIC_DELIVERY).toBeUndefined();
+    expect(lido?.releaseCapabilities?.CHAVE_DE_BUILD_NOVO).toBeUndefined();
+    expect(lido?.releaseCapabilities?.PUBLIC_PIX_ONLINE).toBe('true');
+  });
+
+  it('o processo declara as capacidades da propria env crua no heartbeat', () => {
+    const anterior = process.env.PUBLIC_DELIVERY;
+    process.env.PUBLIC_DELIVERY = 'false';
+    try {
+      const config = {
+        get: jest.fn((_key: string, fallback?: unknown) => fallback),
+      } as unknown as ConfigService;
+      const self = new FleetRegistryService(config).describeSelf();
+      expect(self.releaseCapabilities?.PUBLIC_DELIVERY).toBe('false');
+      expect(Object.keys(self.releaseCapabilities ?? {}).sort()).toEqual([
+        ...FLEET_CAPABILITY_KEYS,
+      ]);
+    } finally {
+      if (anterior === undefined) delete process.env.PUBLIC_DELIVERY;
+      else process.env.PUBLIC_DELIVERY = anterior;
+    }
   });
 });
 

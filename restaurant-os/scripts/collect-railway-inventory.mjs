@@ -226,6 +226,12 @@ function parseArguments(args) {
     retainedVolumeIds: [],
   };
   for (const argument of args) {
+    // O pnpm 11 repassa o separador `--` ao script (`pnpm
+    // release:railway-inventory -- --x=y` chega aqui com `--` na frente; medido
+    // no `release:smoke` em 26/09/2026). O runbook usava essa forma e o
+    // coletor parava em ARGUMENT_INVALID antes de falar com a Railway. O
+    // separador nao carrega valor nenhum: ignorar e seguro.
+    if (argument === "--") continue;
     if (argument === "--replace") {
       values.replace = true;
       continue;

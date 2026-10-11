@@ -46,15 +46,13 @@ test("persistent banner identifies the read-only subject and exposes explicit st
   assert.match(styles, /z-index:\s*1200/);
 });
 
-test("support logout stops support and restores the original actor session", async () => {
-  const [context, api] = await Promise.all([
-    source("auth/auth-context.tsx"),
-    source("lib/api.ts"),
-  ]);
-
-  assert.match(context, /if \(user\?\.supportSession\)/);
-  assert.match(context, /await api\.stopSupportSession\(\)/);
-  assert.match(context, /const actorUser = await api\.me\(\)/);
+// "Sair durante o suporte encerra o suporte e devolve o ator" saiu daqui na
+// auditoria de testes (item 12, 10/10/2026): agora e provado com o
+// AuthProvider real em `auth-session-restore.behavior.test.mjs`, que tambem
+// reprova quando o caminho do suporte revoga a sessao do ator (o regex nao via).
+// Fica aqui so o que mora no cliente HTTP, que aquele teste substitui.
+test("the HTTP client stops support on its own route, outside the refresh retry", async () => {
+  const api = await source("lib/api.ts");
   assert.match(api, /"\/auth\/support\/stop"/);
   assert.match(api, /path\.startsWith\("\/auth\/support\/stop"\)/);
 });

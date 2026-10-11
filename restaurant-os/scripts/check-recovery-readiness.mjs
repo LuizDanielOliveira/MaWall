@@ -76,8 +76,6 @@ const migrationsDirectory = join(
   "migrations",
 );
 
-const releasesDirectory = join(projectRoot, "docs", "releases");
-
 // Um drill mais velho que isto nao e evidencia, e folclore. 30 dias e o teto
 // declarado em docs/recuperacao-rpo-rto.md; mudar aqui exige mudar la.
 const MAX_DRILL_AGE_DAYS = 30;
@@ -92,6 +90,24 @@ const MAX_DRILL_AGE_DAYS = 30;
  * precisa da mesma pergunta de idade.
  */
 export const MAX_PRODUCTION_EVIDENCE_AGE_DAYS = 30;
+
+/**
+ * ONDE A EVIDENCIA DE PRODUCAO MORA (09/10/2026).
+ *
+ * Ate aqui o auditor so lia `docs/releases/*.json`, e desde setembro todo
+ * relatorio de restore/verify de producao foi versionado em
+ * `docs/releases/evidence/` — o restore VERIFIED do schema 256 de 23/09
+ * estava no repositorio e o auditor dizia "nenhuma evidencia". Agora le as
+ * duas pastas, e o roteiro do dono (`docs/runbooks/blk-backup-001-fechamento.md`)
+ * manda gravar em `docs/releases/evidence/`; o teste
+ * `recovery-readiness-evidence-location.test.mjs` reprova se as duas pontas
+ * divergirem de novo. O filtro continua o mesmo: so conta relatorio com
+ * `environment: "production"` (ensaio local grava `staging`).
+ */
+export const PRODUCTION_EVIDENCE_DIRECTORIES = Object.freeze([
+  "docs/releases",
+  "docs/releases/evidence",
+]);
 
 const failures = [];
 const notes = [];
@@ -198,7 +214,7 @@ if (
 }
 
 /**
- * Le a evidencia REL-00 VERSIONADA de `docs/releases/` e julga se ainda vale.
+ * Le a evidencia REL-00 VERSIONADA de `docs/releases/` e `docs/releases/evidence/` e julga se ainda vale.
  *
  * Funcao PURA de proposito: recebe os documentos ja lidos e o relogio. E o que
  * torna possivel provar, sem tocar em disco e sem esperar 31 dias, que a
@@ -458,34 +474,51 @@ export function restoreCoverageVerdict({
   };
 }
 
+/** Le os JSON das pastas de evidencia; `file` sai relativo a `docs/releases`. */
+export async function collectEvidenceDocuments(
+  root = projectRoot,
+  directories = PRODUCTION_EVIDENCE_DIRECTORIES,
+  warn = (message) => notes.push(message),
+) {
+  const documents = [];
+  let readable = 0;
+  for (const directory of directories) {
+    let files;
+    try {
+      files = await readdir(join(root, directory));
+      readable += 1;
+    } catch {
+      continue;
+    }
+    const prefix = directory.replace(/^docs\/releases\/?/u, "");
+    for (const file of files.filter((name) => name.endsWith(".json")).sort()) {
+      const label = prefix ? `${prefix}/${file}` : file;
+      try {
+        documents.push({
+          file: label,
+          data: JSON.parse(await readFile(join(root, directory, file), "utf8")),
+        });
+      } catch {
+        // Um JSON quebrado nao pode derrubar a auditoria inteira; ele
+        // simplesmente nao e evidencia de nada.
+        warn(`docs/releases/${label} nao e JSON legivel; ignorado.`);
+      }
+    }
+  }
+  return { documents, readable };
+}
+
 async function loadProductionEvidence() {
-  let files;
-  try {
-    files = await readdir(releasesDirectory);
-  } catch {
+  const { documents, readable } = await collectEvidenceDocuments();
+  if (readable === 0) {
     return {
       restore: null,
       backupVerify: null,
       problems: [
-        "docs/releases nao existe: nenhuma evidencia REL-00 versionada neste clone.",
+        "docs/releases e docs/releases/evidence nao existem: nenhuma evidencia REL-00 versionada neste clone.",
       ],
     };
   }
-
-  const documents = [];
-  for (const file of files.filter((name) => name.endsWith(".json"))) {
-    try {
-      documents.push({
-        file,
-        data: JSON.parse(await readFile(join(releasesDirectory, file), "utf8")),
-      });
-    } catch {
-      // Um JSON quebrado em docs/releases nao pode derrubar a auditoria
-      // inteira; ele simplesmente nao e evidencia de nada.
-      notes.push(`docs/releases/${file} nao e JSON legivel; ignorado.`);
-    }
-  }
-
   return assessProductionEvidence(documents);
 }
 
@@ -637,7 +670,7 @@ async function buildObjectives(freshness, productionEvidence, rollbackFiles) {
         : "DESCONHECIDO",
       backupProducaoMotivo: restore?.counts
         ? `Evidencia REL-00 versionada: docs/releases/${restore.file} (${restore.ageDays} dias, teto ${MAX_PRODUCTION_EVIDENCE_AGE_DAYS}).`
-        : "Nenhuma evidencia REL-00 de restore de producao valida em docs/releases.",
+        : "Nenhuma evidencia REL-00 de restore de producao valida em docs/releases nem em docs/releases/evidence.",
       backupProducaoVerificadoEm: backupVerify?.counts
         ? `docs/releases/${backupVerify.file} (backup com ${backupVerify.backupAgeHours} h, teto ${backupVerify.maxAgeHours} h)`
         : null,
@@ -747,7 +780,9 @@ function printHuman(value) {
   if (value.productionEvidence) {
     const { restore, backupVerify } = value.productionEvidence;
     console.log("");
-    console.log("2b. EVIDENCIA REL-00 DE PRODUCAO (docs/releases)");
+    console.log(
+      "2b. EVIDENCIA REL-00 DE PRODUCAO (docs/releases e docs/releases/evidence)",
+    );
     console.log(
       `   restore de producao       : ${
         restore

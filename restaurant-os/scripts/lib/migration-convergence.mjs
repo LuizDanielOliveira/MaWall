@@ -1,18 +1,25 @@
 import { createHash } from "node:crypto";
 import reviewed from "./migration-convergence-reviewed.json" with { type: "json" };
 
+// The reviewed rollback target is the SHA production serves. 6d720b20
+// (schema 256) was proven on 2026-09-23 and d7063263 (schema 296) on the
+// morning of 2026-10-10; both receipts stay as history. Since 2026-10-10 21:11
+// UTC production runs 00403de6 (PR #427, schema 298), read from
+// /api/health/version and from the migration ledger:
+// docs/releases/evidence/producao-identidade-ledger-2026-10-10.md.
 export const MIGRATION_ROLLBACK_TARGET =
-  "6d720b20a8366733af505ab9eff321d24b9018c9";
+  "00403de6645bbcc22200baa092daf44e15596030";
+export const MIGRATION_ROLLBACK_TARGET_MIGRATIONS = 298;
 export const CONVERGENCE_EVIDENCE_PATH =
-  "restaurant-os/docs/releases/evidence/migration-convergence-6d720b20-2026-09-23.json";
+  "restaurant-os/docs/releases/evidence/migration-convergence-00403de6-2026-10-10.json";
 // Filled only after the private published-artifact proof succeeds.
 export const CONVERGENCE_EVIDENCE_SHA256 =
-  "ab7e34497e582a882f8bef3bebaa6d68dd023669ed217a486ce93615002f89ec";
+  "4f5cbad7b71e2e054d285ee1b516570da5703142953e7ee9913dd1209e1b6d17";
 const acceptedContexts = new WeakSet();
 const hash = (x) => createHash("sha256").update(x).digest("hex");
 const requiredChecks = [
   "published-source-exact-export",
-  "published-256-migrations-applied-once",
+  "published-298-migrations-applied-once",
   "published-full-prisma-client-generated-privately",
   "published-reader-roundtrips-all-eleven-enum-values",
   "redeploy-does-not-repeat-historical-backfills-or-overwrite-choices",
@@ -88,9 +95,12 @@ export async function verifyMigrationConvergence({
     proof.status !== "PASS" ||
     proof.serverStopped !== true ||
     proof.clusterRemoved !== true ||
-    proof.migrationLedger?.count !== 256 ||
+    proof.migrationLedger?.count !== MIGRATION_ROLLBACK_TARGET_MIGRATIONS ||
     proof.enumValues?.length !== 11 ||
     proof.redeploy?.rowsAndMigrationLedgerUnchanged !== true ||
+    proof.redeploy?.scheduleChoicePreserved !== true ||
+    proof.redeploy?.legacyOptInMirrorUntouched !== true ||
+    proof.redeploy?.identityContactsNotBackfilled !== true ||
     requiredChecks.some(
       (name) =>
         !proof.checks?.some(

@@ -72,6 +72,8 @@ test("o seletor da tela ativa equivale ao anterior e a retida conserva o proprio
   try {
     for (const group of groups) for (const owner of group.owners) for (const target of group.targets) {
       const rule = stableRule(owner, target, group.media);
+      // Test only: literal fixture markup; owner and target come from the lists declared above.
+      // nosemgrep: mawall.web.no-untrusted-html-sinks
       shell.innerHTML = `<main class="app-main" data-active-section="${owner}"><div class="app-content"><div class="app-section-swap" data-section-key="${owner}"><section class="${target === "app-section-swap" ? "screen-root" : target}"></section></div><div class="app-section-swap" data-section-key="orders"><section class="${target}"></section></div></div></main>`;
       const main = shell.querySelector("main");
       const frame = main.querySelector(".app-section-swap");
