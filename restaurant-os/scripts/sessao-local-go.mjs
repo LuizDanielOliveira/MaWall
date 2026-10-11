@@ -70,6 +70,7 @@ import {
   AI_PROMPT_LOG_RETENTION_DAYS,
   CLAUDE_CANARY_WINDOW_DAYS,
   CLAUDE_EVAL_CODE_PATHS,
+  CLAUDE_WEB_RESEARCH_PROMPT_VERSION,
   GO_PROOF_DIR,
   GO_PROOF_KIND,
   GO_PROOF_SCHEMA_VERSION,
@@ -552,6 +553,8 @@ export const VARIAVEIS_DO_CLAUDE = Object.freeze([
   "AI_DAILY_COST_CAP_CENTS",
   "AI_ANTHROPIC_ROLLBACK_ENABLED",
   "ANTHROPIC_DEFAULT_MODEL",
+  "AI_WEB_SEARCH",
+  "AI_WEB_SEARCH_MAX_SEARCHES",
 ]);
 /** Chaves de provedor: so a PRESENCA sai daqui, nunca o valor. */
 export const CHAVES_DO_CLAUDE = Object.freeze([
@@ -592,6 +595,7 @@ export const CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT = Object.freeze([
   "cachedInputTokens",
   "cacheWriteInputTokens",
   "outputTokens",
+  "webSearchRequests",
   "toolCalls",
   "quotaReconciled",
   "providerStatus",
@@ -601,12 +605,14 @@ export const CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT = Object.freeze([
 const listaSql = (chaves) => chaves.map((chave) => `'${chave}'`).join(", ");
 
 /** Canario e privacidade do Claude, numa leitura so (sessao somente leitura). */
-export const SQL_CLAUDE = `WITH janela AS (SELECT "tenantId", "createdAt", "latencyMs", "costCents", error, input->>'workload' AS workload FROM "AiPromptLog" WHERE provider = 'anthropic' AND "createdAt" >= now() - interval '${CLAUDE_CANARY_WINDOW_DAYS} days') ${[
+export const SQL_CLAUDE = `WITH janela AS (SELECT "tenantId", "createdAt", "latencyMs", "costCents", error, input->>'workload' AS workload, coalesce("promptVersion", '') = '${CLAUDE_WEB_RESEARCH_PROMPT_VERSION}' AS pesquisa FROM "AiPromptLog" WHERE provider = 'anthropic' AND "createdAt" >= now() - interval '${CLAUDE_CANARY_WINDOW_DAYS} days') ${[
   `SELECT 'contasComClaude=' || count(*) FROM (SELECT DISTINCT ON ("tenantId") "afterEnabled" FROM "TenantFeatureFlagEvent" WHERE key = 'AI_LLM_ENABLED' ORDER BY "tenantId", revision DESC) ultima WHERE "afterEnabled"`,
   `SELECT 'total=' || count(*) FROM janela`,
-  `SELECT 'chat=' || count(*) FROM janela WHERE workload = 'chat'`,
+  `SELECT 'chat=' || count(*) FROM janela WHERE workload = 'chat' AND NOT pesquisa`,
   `SELECT 'contas=' || count(DISTINCT "tenantId") FROM janela`,
-  `SELECT 'p95chat=' || coalesce(percentile_disc(0.95) WITHIN GROUP (ORDER BY "latencyMs"), -1) FROM janela WHERE workload = 'chat' AND "latencyMs" IS NOT NULL`,
+  `SELECT 'p95chat=' || coalesce(percentile_disc(0.95) WITHIN GROUP (ORDER BY "latencyMs"), -1) FROM janela WHERE workload = 'chat' AND NOT pesquisa AND "latencyMs" IS NOT NULL`,
+  `SELECT 'pesquisas=' || count(*) FROM janela WHERE pesquisa`,
+  `SELECT 'p95pesquisa=' || coalesce(percentile_disc(0.95) WITHIN GROUP (ORDER BY "latencyMs"), -1) FROM janela WHERE pesquisa AND "latencyMs" IS NOT NULL`,
   `SELECT 'erro.' || error || '=' || count(*) FROM janela WHERE error IS NOT NULL GROUP BY error`,
   `SELECT 'dia=' || sum(coalesce("costCents", 0)) FROM janela GROUP BY "tenantId", date_trunc('day', "createdAt")`,
   `SELECT 'linhas=' || count(*) FROM "AiPromptLog"`,
@@ -639,6 +645,10 @@ export function leituraDoClaude({ lidoEm, valores, presentes, saida }) {
       erros,
     },
     latenciaChatP95Ms: campo("p95chat"),
+    pesquisa: {
+      chamadas: campo("pesquisas"),
+      latenciaP95Ms: campo("p95pesquisa"),
+    },
     custo: {
       tetoDiarioCentavos: teto,
       diasDeContaAcimaDoTeto:
@@ -870,20 +880,43 @@ function pastaDaEtapa(id) {
  * shell (os argumentos nao passam por interpretacao), exceto `pnpm` no
  * Windows, que e um .cmd.
  */
+/**
+ * Um argumento para o `cmd.exe`, que e o shell do `spawnSync` no Windows (o
+ * `pnpm` de la e um `.cmd`). Com `shell: true` o Node junta os argumentos com
+ * espaco e NAO os protege: `--reason=Disposicao conferida no PSP` chegava a
+ * ferramenta como quatro argumentos, e um caminho com espaco virava dois. Vai
+ * entre aspas o que tem espaco ou metacaractere do cmd; a barra invertida no
+ * fim e dobrada para nao escapar a aspa. Aspa dentro do argumento nao tem
+ * protecao segura nos dois parsers (cmd e o do Node), entao recusa.
+ */
+export function argumentoParaCmd(argumento) {
+  const texto = String(argumento);
+  if (texto.includes('"')) {
+    throw new Error(`argumento com aspas nao vai ao cmd do Windows: ${texto}`);
+  }
+  if (texto !== "" && !/[\s&|<>^()%!]/u.test(texto)) return texto;
+  return `"${texto.replace(/(\\+)$/u, "$1$1")}"`;
+}
+
 function executar(log, comando, args, opcoes = {}) {
   const linha = `$ ${comando} ${args.join(" ")}`;
   console.log(linha);
   appendFileSync(log, `${linha}\n`);
-  const resultado = spawnSync(comando, args, {
-    cwd: opcoes.cwd ?? ROOT,
-    env: { ...process.env, ...(opcoes.env ?? {}) },
-    encoding: "utf8",
-    shell:
-      process.platform === "win32" &&
-      ["pnpm", "npx", "railway"].includes(comando),
-    maxBuffer: 256 * 1024 * 1024,
-    input: opcoes.input,
-  });
+  const viaCmd =
+    process.platform === "win32" &&
+    ["pnpm", "npx", "railway"].includes(comando);
+  const resultado = spawnSync(
+    comando,
+    viaCmd ? args.map(argumentoParaCmd) : args,
+    {
+      cwd: opcoes.cwd ?? ROOT,
+      env: { ...process.env, ...(opcoes.env ?? {}) },
+      encoding: "utf8",
+      shell: viaCmd,
+      maxBuffer: 256 * 1024 * 1024,
+      input: opcoes.input,
+    },
+  );
   const saida = `${resultado.stdout ?? ""}${resultado.stderr ?? ""}`;
   appendFileSync(log, saida);
   if (!opcoes.silencioso) process.stdout.write(saida);
@@ -1654,13 +1687,22 @@ const ETAPAS = [
         };
       }
       const previa = join(pasta, "previa.json");
-      executar(log, "pnpm", [
+      const conferida = executar(log, "pnpm", [
         "--filter",
         "api",
         "refunds:dead-letter-disposition",
         `--owner-statement-file=${resolve(arquivo)}`,
         `--output=${previa}`,
       ]);
+      // Sem previa boa, nao ha o que confirmar: a pergunta nem aparece.
+      if (conferida.status !== 0 || !existsSync(previa)) {
+        return {
+          ok: false,
+          detalhe: [
+            `a previa falhou (saida ${conferida.status}); nada foi gravado. Veja o log da etapa`,
+          ],
+        };
+      }
       const banco = nomeDoBanco(process.env.DATABASE_URL);
       const ok = await confirmar(
         `Previa gravada em ${previa}. Encerrar ${ids.length} estorno(s) no banco "${banco}" pela sua declaracao?`,

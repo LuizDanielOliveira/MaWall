@@ -1102,10 +1102,44 @@ test("validadores: Claude somente leitura em producao (variaveis, canario, priva
       /5 registro\(s\) de prompt com mais de 30 dias/u,
     ],
     [{ ...ok, janela: { dias: 0 } }, /janela do canario invalida/u],
+    // Pesquisa na web (decisao do dono de 11/10/2026): ligada, ate 3 buscas
+    // por pergunta, medida contra o prazo proprio de 25 s.
+    [withValues({ AI_WEB_SEARCH: "true" }), /AI_WEB_SEARCH="true"/u],
+    [
+      withValues({ AI_WEB_SEARCH_MAX_SEARCHES: "5" }),
+      /AI_WEB_SEARCH_MAX_SEARCHES="5" .* ate 3 buscas/u,
+    ],
+    [
+      withValues({ AI_WEB_SEARCH: "on", AI_WEB_SEARCH_MAX_SEARCHES: "0" }),
+      /AI_WEB_SEARCH_MAX_SEARCHES="0"/u,
+    ],
+    [{ ...ok, pesquisa: undefined }, /pesquisa na web nao lidas/u],
+    [
+      { ...ok, pesquisa: { chamadas: 3, latenciaP95Ms: 25_000 } },
+      /p95 da pesquisa na web 25000 ms; o prazo da pesquisa e 25000 ms/u,
+    ],
   ];
   for (const [payload, pattern] of cases) {
     assert.match(claude(payload, CONTEXT).join("\n"), pattern, String(pattern));
   }
+  // Desligada, o teto de buscas nao importa; sem pesquisa, nao ha p95.
+  assert.deepEqual(
+    claude(
+      withValues({ AI_WEB_SEARCH: "off", AI_WEB_SEARCH_MAX_SEARCHES: "5" }),
+      CONTEXT,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    claude(
+      {
+        ...withValues({ AI_WEB_SEARCH: "on", AI_WEB_SEARCH_MAX_SEARCHES: "3" }),
+        pesquisa: { chamadas: 0, latenciaP95Ms: -1 },
+      },
+      CONTEXT,
+    ),
+    [],
+  );
   // Recusa por politica ou guarda nao e falha do provedor.
   assert.deepEqual(
     claude(

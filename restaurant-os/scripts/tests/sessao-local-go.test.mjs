@@ -506,6 +506,62 @@ test("Claude: prazo do chat, retencao, codigos de erro e contrato do registro ba
   ]) {
     assert.match(telemetria, new RegExp(`\\b${chave}:`), chave);
   }
+  // E o caminho de volta: chave nova que a telemetria grave sem entrar no
+  // contrato reprova AQUI, no gate, e nao na leitura de producao do dia do GO
+  // (foi o que a pesquisa na web, `webSearchRequests`, teria feito).
+  const chavesGravadas = (abertura) =>
+    [...telemetria.matchAll(new RegExp(`${abertura}: \\{`, "gu"))].flatMap(
+      (achado) => {
+        let profundidade = 0;
+        let fim = achado.index + achado[0].length - 1;
+        for (; fim < telemetria.length; fim += 1) {
+          if (telemetria[fim] === "{") profundidade += 1;
+          if (telemetria[fim] === "}" && (profundidade -= 1) === 0) break;
+        }
+        const corpo = telemetria.slice(achado.index + achado[0].length, fim);
+        return [...corpo.matchAll(/^ {6,12}(\w+):/gmu)].map((m) => m[1]);
+      },
+    );
+  const saidas = chavesGravadas("output");
+  const entradas = chavesGravadas("input");
+  assert.ok(saidas.length >= 10 && entradas.length >= 5, "blocos achados");
+  for (const chave of saidas) {
+    assert.ok(CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT.includes(chave), chave);
+  }
+  for (const chave of entradas) {
+    assert.ok(CHAVES_DE_ENTRADA_DO_REGISTRO_DE_PROMPT.includes(chave), chave);
+  }
+  // Pesquisa na web: versao do prompt, prazo e teto padrao iguais aos da API.
+  assert.match(
+    fonteDaApi("core-ai/chat/chat-web-research.ts"),
+    new RegExp(
+      `export const WEB_RESEARCH_PROMPT_VERSION = '${scope.CLAUDE_WEB_RESEARCH_PROMPT_VERSION}';`,
+    ),
+  );
+  assert.match(
+    fonteDaApi("core-ai/chat/assistant-chat.service.ts"),
+    new RegExp(
+      `export const WEB_RESEARCH_BUDGET_MS = ${String(scope.CLAUDE_WEB_RESEARCH_BUDGET_MS).replace(/(\d{2})(\d{3})$/u, "$1_$2")};`,
+    ),
+  );
+  const envSchema = fonteDaApi("config/env.schema.ts");
+  const maxBuscas = envSchema.slice(
+    envSchema.indexOf("AI_WEB_SEARCH_MAX_SEARCHES:"),
+  );
+  assert.match(
+    maxBuscas.slice(0, 200),
+    new RegExp(`\\.default\\(${scope.CLAUDE_WEB_SEARCH_MAX_PER_QUESTION}\\)`),
+  );
+  // A pesquisa sai da contagem e do p95 do chat; falha e custo contam tudo.
+  assert.match(
+    SQL_CLAUDE,
+    /'chat=' \|\| count\(\*\) FROM janela WHERE workload = 'chat' AND NOT pesquisa/u,
+  );
+  assert.match(SQL_CLAUDE, /'p95pesquisa='/u);
+  assert.match(
+    SQL_CLAUDE,
+    /'erro\.' \|\| error .* FROM janela WHERE error IS NOT NULL GROUP BY error/u,
+  );
   // A telemetria e o UNICO escritor do registro de prompts.
   assert.match(telemetria, /this\.prisma\.aiPromptLog\.create\(/u);
   assert.match(SQL_CLAUDE, /provider = 'anthropic'/u);
@@ -895,4 +951,33 @@ test("chave do dono: so ssh-ed25519, principal sem espaco, comentario nao versio
     linhaDoSignatario({ principal: "luiz@mawall", chavePublica: "" }).linha,
     null,
   );
+});
+
+test("argumentos para o cmd do Windows: espaco e metacaractere entre aspas, aspa recusada", async () => {
+  const { argumentoParaCmd } = await import("../sessao-local-go.mjs");
+  // Achado da sessao local (11/10/2026): o motivo e o caminho com espaco se
+  // partiam em varios argumentos, e a ferramenta de estornos recusava.
+  assert.equal(
+    argumentoParaCmd("--reason=Disposicao conferida no PSP em 2026-10-11"),
+    '"--reason=Disposicao conferida no PSP em 2026-10-11"',
+  );
+  assert.equal(
+    argumentoParaCmd(
+      "--owner-statement-file=C:\\Users\\Luiz\\Meus Documentos\\declaracao.txt",
+    ),
+    '"--owner-statement-file=C:\\Users\\Luiz\\Meus Documentos\\declaracao.txt"',
+  );
+  assert.equal(
+    argumentoParaCmd("--actor=Luiz Daniel"),
+    '"--actor=Luiz Daniel"',
+  );
+  assert.equal(argumentoParaCmd("--filter"), "--filter");
+  assert.equal(
+    argumentoParaCmd("--output=C:\\pasta\\saida.json"),
+    "--output=C:\\pasta\\saida.json",
+  );
+  assert.equal(argumentoParaCmd("a&b"), '"a&b"');
+  assert.equal(argumentoParaCmd("C:\\com espaco\\"), '"C:\\com espaco\\\\"');
+  assert.equal(argumentoParaCmd(""), '""');
+  assert.throws(() => argumentoParaCmd('--reason=diz "oi"'), /aspas/u);
 });
