@@ -3,7 +3,110 @@
 Diário da sessão local (máquina do dono), no formato pedido por
 [`CONTINUAR-SESSAO-LOCAL.md`](CONTINUAR-SESSAO-LOCAL.md). Horas em UTC.
 
-## Sessão de 11/10/2026 (12:00 a 15:30)
+## Sessão de 11/10/2026, depois do merge (16:00 a 16:45)
+
+A PR #431 foi mesclada pela sessão da nuvem às 16:00:12 como `2152bf3e`
+(squash; `git diff 2152bf3e 64753c79` vazio; `gate-verify-attestation
+origin/main` responde `ATESTADO`). A #429 foi fechada sem merge.
+
+**Regra desta rodada, dada pelo dono:** a Sinapse (#430) entra antes do GO e
+muda o código de produção de novo. Por isso nada foi registrado como prova
+(`--registrar` não foi usado), `PRODUCAO.sha` não foi trocado, e não houve
+ensaio de rollback nem captura de inventário. Nada foi mesclado na `main`.
+
+### O que passou
+
+| Item | Resultado |
+| ---- | --------- |
+| Ramo de trabalho | `go/w1-provas` recriado de `origin/main` (`2152bf3e`) com o commit do diário; enviado. |
+| Railway | Os 7 serviços em `SUCCESS` no commit `2152bf3e` (o último, `restaurant-os-worker`, às 16:14:30). `mawall-backup`, `db-backup-watchdog` e `synthetic-monitor` saíram `SKIPPED`. |
+| `producao-identidade` | A API serve `2152bf3e`, com o head de migrations e a impressão do schema de sempre. A etapa sai `FAIL` só por `PRODUCAO.sha` antigo, como previsto. |
+| `frota` | `PASS` às 16:16:02: `ok: true`, `capabilityDrift` vazio, 5 membros em `2152bf3e`. Às 16:15:01 e 16:15:32 ainda aparecia um `worker-critical` em `d6a68ddf`. |
+| Painel e loja | `/version.json` dos dois em `2152bf3e` (builds de 16:03 e 16:10). |
+| Vigia externo | Re-etiquetado em `2152bf3e` às 16:17, com o "sim" do dono no chat. Versão `0b6e0db1`; a raiz responde 404. O código do vigia não mudou na #431. |
+| `estornos-leitura` | 9 estornos, os mesmos 9 ids de 10/10 (nenhum novo, nenhum a menos). 8 `UNKNOWN`, encerráveis pela declaração do dono; 1 `NEVER_CHARGED`, conciliável pela prova do Mercado Pago. Todas as cobranças `EXPIRED`. Nada gravado. |
+
+### O que reprovou
+
+| Item | Resultado | Para quem |
+| ---- | --------- | --------- |
+| `super-admin` | `INSEGURO`: `admin@demo.com` está com **senha de semente**. A conta existe, está ativa e tem MFA cadastrado (não saiu `SEM_MFA`). | dono: trocar a senha |
+| Vigia, entre o merge e a re-etiqueta | `api-version` e `api-fleet` acusaram `RELEASE_IDENTITY_DIVERGED` às 16:10:56 e 16:16:03; na segunda o vigia **enviou alerta**. Curaram às 16:20:54. Painel e loja divergiram uma vez (16:16:03), sem alerta; a sonda deles roda de 15 em 15 minutos. | informativo |
+
+O alerta das 16:16 é a fresta conhecida entre a frota convergir e o vigia ser
+re-etiquetado. A re-etiqueta esperou a frota inteira (16:16:02) e o "sim" do
+dono.
+
+Às 16:30:00 a sonda do painel e da loja voltou a `OK`: os 13 checks do vigia
+estão saudáveis, sem alerta novo.
+
+### Continuação (16:30 a 16:45)
+
+O dono respondeu no chat: a primeira tentativa do `ssh-keygen` falhou porque
+`C:\Users\Luiz\.ssh` não existia; mandou a declaração dos estornos; e escreveu
+"o 4, pode instalar e fazer o necessário!" sobre o volume.
+
+| Item | Resultado |
+| ---- | --------- |
+| Pasta `.ssh` | Criada (`C:\Users\Luiz\.ssh`). O dono repete o `ssh-keygen`. |
+| `age` | Instalado pelo winget: `FiloSottile.age` 1.3.2. O PATH só vale em terminal novo. |
+| Identidade das cópias | Gerada em `C:\Users\Luiz\.config\mawall\copias.age`. Destinatário (público): `age1vnpqcndwwmdnc6jfzddaq379f4g8fcdlvyu7g22leujlrakx85wqxldrwz`. |
+| Volume `postgres-volume-gYAq` | Lido na Railway: `fb3de47d-…`, 136 MB, `Ready`, sem serviço. |
+| Serviço temporário | `copia-volume-gyaq` criado em produção às 16:35 (id `8c16389b-74a5-4e98-9a40-bfd27a13325e`), imagem `alpine:3.20`, só com as variáveis que a Railway injeta, sem TCP Proxy, **sem volume anexado**. |
+| Prévia da declaração | Sessão do banco somente leitura e confirmação respondida com "NAO": a ferramenta aceitou o formato (sha256 `a1e4830a…479d`), `DRY-RUN`, zero escrita no provedor. Os 8 ids citados são exatamente os 8 encerráveis; o de sandbox não está nela. Nenhuma das 9 cobranças consta como paga nem lançada no caixa. |
+
+**Parou aqui no volume:** o classificador de segurança da sessão negou a
+alteração do serviço em produção (comando de partida pelo
+`serviceInstanceUpdate`). Nada além da criação do serviço foi feito. Para
+seguir, o dono precisa nomear as ações no chat ou fazê-las no painel.
+
+O caminho planejado evita o `railway ssh`, que exige chave SSH cadastrada na
+conta: o comando de partida lista a pasta do volume e o log mostra o
+`PG_VERSION`; depois a imagem vira `postgres:<versão>`, a senha nova é
+definida pelo socket local na partida, e o TCP Proxy sai pelo `railway
+tcp-proxy`.
+
+### Defeitos do roteiro achados nesta rodada (não corrigidos)
+
+| Onde | O que acontece |
+| ---- | -------------- |
+| `estornos-declaracao`, caminho com espaço | No Windows, `--declaracao=` com espaço no caminho chega partido à ferramenta (`Argumento invalido: Documento`). A declaração precisa de um caminho sem espaços. |
+| `estornos-declaracao`, prévia que falha | A etapa não confere a saída da prévia: mesmo com a prévia reprovada ela diz "Previa gravada" e pede `ENCERRAR`. Com o caminho quebrado a aplicação também falharia, então nada seria gravado, mas a pergunta não devia aparecer. |
+
+### O que não foi feito, e por quê
+
+| Item | Por quê |
+| ---- | ------- |
+| Passo 3, `chave-dono` | A chave ainda não existe em `~/.ssh/mawall_go_ed25519.pub`. O dono gera no terminal dele. |
+| Passo 4, `estornos-conciliar-psp` e `estornos-declaracao` | Gravam no banco de produção. A declaração recebida ainda tem `Titular: <seu nome completo>` e está num caminho com espaços; falta também a palavra de confirmação do dono. |
+| Passo 6, volume | Parado na negativa do classificador, com o serviço temporário criado e vazio. |
+
+### Commits
+
+| SHA | Ramo | O que é |
+| --- | ---- | ------- |
+| `2152bf3e` | `main` | Squash da #431 (feito pela nuvem). |
+| `f309459a` | `go/w1-provas` | O diário da manhã, reaplicado sobre a `main` nova. |
+
+O commit que grava esta seção vem logo depois de `f309459a` no mesmo ramo.
+
+### O que ficou com o dono
+
+- **Trocar a senha do `admin@demo.com` agora.** No painel, logado nessa
+  conta: Usuários, abrir o próprio usuário, "Senha", nova senha, "Salvar
+  senha". Depois a sessão local repete `--etapa=super-admin`.
+- **Gerar a chave do GO** no terminal dele (a pasta `.ssh` já existe):
+  `ssh-keygen -t ed25519 -C "mawall go" -f $HOME\.ssh\mawall_go_ed25519`.
+- **Estornos:** preencher a linha `Titular:` da declaração, salvar num caminho
+  sem espaços e escrever `CONCILIAR` e `ENCERRAR` quando a sessão mostrar o
+  que cada etapa vai gravar.
+- **Volume:** autorizar no chat, com as ações nomeadas, a configuração do
+  serviço `copia-volume-gyaq` (comando de partida, anexar o volume, trocar a
+  imagem, senha nova, TCP Proxy), ou fazer no painel. Guardar uma segunda
+  cópia de `copias.age` fora desta máquina. Apagar o serviço e o volume no
+  painel só depois da cópia conferida.
+
+## Sessão de 11/10/2026, antes do merge (12:00 a 15:30)
 
 **Onde parou:** Passo 1 feito, à espera do merge da PR #431. O Passo 2 não
 começou.
@@ -43,9 +146,8 @@ ramo da nuvem ou devolver o trabalho a ela (resposta no chat, 11/10).
 | `c716d38f` | `atestar/pr-429-linear` | Os três testes rodam no Windows. Commit atestado. |
 | `64753c79` | `atestar/pr-429-linear` | Arquivo de atestação. Topo da PR #431. |
 
-Este arquivo está num commit local do ramo `go/w1-provas`, criado sobre
-`64753c79`. Depois do merge ele é reposto sobre a `main` (`git rebase --onto
-origin/main 64753c79 go/w1-provas`), como manda o Passo 2.
+Esta seção foi escrita num commit local sobre `64753c79` e reaplicada sobre a
+`main` depois do merge (`f309459a`).
 
 ### O que ficou com o dono
 
