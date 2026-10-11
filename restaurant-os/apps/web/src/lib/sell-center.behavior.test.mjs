@@ -476,19 +476,19 @@ for (const required of [false, true]) {
  */
 
 const bill = { id: "bill-1", totalCents: 1000, paidCents: 0 };
-const vender = async (ui, code = "A-101") => {
+const vender = async (ui, code = "A-101", saleBill = bill) => {
   await click(ui.product("water"));
   await click(ui.register());
   await waitFor(() => ui.requests.length === 1);
   await act(async () => {
-    ui.requests[0].resolve({ order: { id: "saved", code, bill } });
+    ui.requests[0].resolve({ order: { id: "saved", code, bill: saleBill } });
   });
   await waitFor(() => ui.receive());
 };
 
 test("a venda abre o painel de recebimento com o saldo do servidor", async (t) => {
   const ui = await setup(t);
-  assert.equal(ui.receive(), null, "sem venda nao ha o que receber");
+  assert.equal(ui.receive() == null, true, "sem venda nao ha o que receber");
   await vender(ui);
   const head = ui.receive().querySelector(".sell-receive-head");
   assert.match(
@@ -549,19 +549,62 @@ test("caixa fechado vira escolha, e o motivo viaja nos DOIS passos", async (t) =
 test("sem a permissao de receber, a tela diz onde o dinheiro ficou", async (t) => {
   const ui = await setup(t, [available, unavailable], { permissions: [] });
   await vender(ui);
+  // `== null`, e nao o no: quando falha, o assert inspecionaria o jsdom
+  // inteiro e o processo estouraria a memoria em vez de reprovar.
   assert.equal(
-    ui.receive().querySelector(".register-payment-form"),
-    null,
+    ui.receive().querySelector(".register-payment-form") == null,
+    true,
     "porta pintada e pior que porta ausente: o servidor recusaria",
   );
   assert.match(ui.receive().textContent, /sell\.receive\.noPermission/);
+});
+
+/*
+ * O que `vender-recebe-o-dinheiro.contract.test.mjs` prendia por regex no
+ * `SellCenter.tsx` e estes casos ainda nao afirmavam (auditoria de testes,
+ * item 12, fase 2, continuacao): o saldo e o do SERVIDOR mesmo quando a
+ * conta ja nasce com pagamento, o balcao nao perdoa conta e o motivo da
+ * carteira tem piso.
+ */
+test("o saldo a receber e total menos pago da conta do servidor, nao o total do pedido", async (t) => {
+  const ui = await setup(t);
+  await vender(ui, "A-102", { id: "bill-1", totalCents: 1000, paidCents: 400 });
+  assert.match(
+    ui.receive().querySelector(".sell-receive-head").textContent,
+    /sell\.receive\.remaining 6\.00/,
+  );
+});
+
+test("o balcao recebe, nao perdoa: cortesia fica fora dos metodos", async (t) => {
+  const ui = await setup(t);
+  await vender(ui);
+  const offered = [
+    ...ui.receive().querySelectorAll(".register-payment-form option"),
+  ].map((option) => option.value);
+  assert.ok(offered.includes("CASH"), "o formulario de receber esta na tela");
+  assert.equal(offered.includes("COURTESY"), false);
+});
+
+test("guardar na carteira pede um motivo de pelo menos 3 letras", async (t) => {
+  const ui = await setup(t, [available, unavailable], {
+    failFirstWithoutWallet: true,
+  });
+  await vender(ui);
+  await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
+  await waitFor(() => ui.element.querySelector(".sell-wallet-prompt"));
+  const prompt = ui.element.querySelector(".sell-wallet-prompt");
+  const confirmar = [...prompt.querySelectorAll("button")].at(-1);
+  await input(prompt.querySelector("input"), "  ab  ");
+  assert.equal(confirmar.disabled, true, "espacos nao contam como motivo");
+  await input(prompt.querySelector("input"), "abc");
+  assert.equal(confirmar.disabled, false);
 });
 
 test("a venda seguinte nao apaga a conta que ainda deve", async (t) => {
   const ui = await setup(t);
   await vender(ui);
   await click(ui.product("water"));
-  assert.equal(ui.receive(), null, "a sacola volta a ocupar a coluna");
+  assert.equal(ui.receive() == null, true, "a sacola volta a ocupar a coluna");
   assert.match(
     ui.element.querySelector(".sell-receipt").textContent,
     /sell\.receive\.owedChip .*10\.00/,
