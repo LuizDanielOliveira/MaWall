@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { webWorkboxPolicy } from "../../pwa-policy.mjs";
 import { loadCjs } from "./testing/load-cjs.mjs";
 
@@ -79,7 +79,10 @@ test("depois de uma queda, so a consulta observada e refeita; a outra fica velha
 
 test("o transporte do tempo real sai num chunk proprio, que so leva socket.io e engine.io", async () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  const { loadConfigFromFile } = await import(require.resolve("vite"));
+  // No Windows o import() do ESM so aceita URL file://, nao `C:\...`.
+  const { loadConfigFromFile } = await import(
+    pathToFileURL(require.resolve("vite")).href
+  );
   const { config } = await loadConfigFromFile(
     { command: "build", mode: "production" },
     `${root}vite.config.ts`,

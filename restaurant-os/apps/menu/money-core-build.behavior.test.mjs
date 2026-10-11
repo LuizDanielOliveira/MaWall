@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { relative } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /*
  * O MONEY CORE NOS DOIS BUNDLES — a configuracao EXECUTADA (auditoria de
@@ -29,7 +29,10 @@ const moneyCoreSource = fileURLToPath(
   new URL("../../packages/money-core/src/index.ts", import.meta.url),
 );
 const require = createRequire(import.meta.url);
-const { loadConfigFromFile } = await import(require.resolve("vite"));
+// No Windows o import() do ESM so aceita URL file://, nao `C:\...`.
+const { loadConfigFromFile } = await import(
+  pathToFileURL(require.resolve("vite")).href
+);
 
 async function viteConfig(root, command) {
   const loaded = await loadConfigFromFile(

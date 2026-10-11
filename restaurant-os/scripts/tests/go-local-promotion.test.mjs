@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import test from "node:test";
 
 import {
@@ -261,8 +261,13 @@ test("promover e conferir sao a mesma avaliacao: recibo assinado verifica", asyn
   const { problems, facts } = await promote(fixture);
   assert.deepEqual(problems, []);
   const { receiptPath, commit } = signAndCommit(fixture, facts);
+  // `writeReceiptBundle` devolve caminho do sistema (`\` no Windows); o
+  // diretorio de recibos e um caminho de repositorio, sempre com `/`.
   assert.ok(
-    receiptPath.includes(`${GO_RECEIPT_DIR}/${fixture.attested}/receipt.json`),
+    receiptPath
+      .split(sep)
+      .join("/")
+      .includes(`${GO_RECEIPT_DIR}/${fixture.attested}/receipt.json`),
   );
   const result = await verifyGo({
     git: fixture.sandbox.git,
