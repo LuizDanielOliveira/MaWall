@@ -21,6 +21,8 @@
     "release:field": "node ./scripts/field-rehearsal.mjs",
     "release:smoke": "node ./scripts/release-smoke.mjs",
     "release:rollback-check": "node ./scripts/release-rollback-check.mjs",
+    "release:promote": "node ./scripts/release-promote.mjs",
+    "release:verify-go": "node ./scripts/release-verify-go.mjs",
     "backup:run": "node ./scripts/backup-run.mjs",
     "backup:check": "node ./scripts/backup-check.mjs",
     "backup:verify": "node ./scripts/backup-verify.mjs",
