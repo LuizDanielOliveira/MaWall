@@ -54,6 +54,18 @@ const SECTION_PERMISSIONS: Readonly<Record<AccountSection, readonly string[]>> =
     implantacao: ['settings.manage'],
   };
 
+/** A permissao da tela de cada contagem do tamanho do cadastro. */
+const SIZE_PERMISSIONS = {
+  pratosAtivos: 'product.view',
+  categoriasAtivas: 'product.view',
+  pracasDeProducao: 'product.view',
+  insumosAtivos: 'inventory.view',
+  mesas: 'table.view',
+  entregadoresAtivos: 'delivery.view',
+  clientesAtivos: 'customer.view',
+} as const satisfies Readonly<Record<string, string>>;
+type SizeKey = keyof typeof SIZE_PERMISSIONS;
+
 const SUBSCRIPTION_STATUS: Readonly<Record<string, string>> = {
   TRIAL: 'em período de teste',
   ACTIVE: 'ativa',
@@ -105,6 +117,35 @@ export function canSeeAccountSection(
   return SECTION_PERMISSIONS[section].some((permission) =>
     permissions.includes(permission),
   );
+}
+
+/**
+ * O QUE ESTA LEITURA PASSA A EXIGIR DE QUEM LER A RESPOSTA DEPOIS.
+ *
+ * A conversa guarda uma pegada de permissoes (todas exigidas): quem recebe a
+ * conversa compartilhada, ou a mesma pessoa com outro cargo, so le se ainda
+ * tiver cada uma. O plano, a equipe e as contagens saem de telas protegidas,
+ * entao a permissao de cada secao e de cada contagem que ENTROU na resposta
+ * vai para a pegada. Numa secao que abre por mais de uma permissao entra a
+ * que a pessoa tem (a pegada e "todas", entao tem de ser uma que ela tem).
+ */
+export function accountPermissionFootprint(
+  account: Readonly<{ tamanho: Readonly<Record<string, unknown>> }> &
+    Partial<Readonly<Record<AccountSection, unknown>>>,
+  permissions: readonly string[],
+): string[] {
+  const used = new Set<string>();
+  for (const section of ACCOUNT_SECTIONS) {
+    if (!account[section]) continue;
+    const granted = SECTION_PERMISSIONS[section].find((permission) =>
+      permissions.includes(permission),
+    );
+    if (granted) used.add(granted);
+  }
+  for (const key of Object.keys(account.tamanho)) {
+    if (key in SIZE_PERMISSIONS) used.add(SIZE_PERMISSIONS[key as SizeKey]);
+  }
+  return [...used].sort();
 }
 
 export async function readAccount(
@@ -366,35 +407,35 @@ async function readSize(
   branchId: string,
   can: (permission: string) => boolean,
 ) {
-  const count = (allowed: boolean, query: () => Promise<number>) =>
-    allowed ? query() : Promise.resolve(null);
+  const count = (key: SizeKey, query: () => Promise<number>) =>
+    can(SIZE_PERMISSIONS[key]) ? query() : Promise.resolve(null);
   const [pratos, categorias, pracas, insumos, mesas, entregadores, clientes] =
     await Promise.all([
-      count(can('product.view'), () =>
+      count('pratosAtivos', () =>
         prisma.product.count({ where: { tenantId, branchId, isActive: true } }),
       ),
-      count(can('product.view'), () =>
+      count('categoriasAtivas', () =>
         prisma.category.count({
           where: { tenantId, branchId, isActive: true },
         }),
       ),
-      count(can('product.view'), () =>
+      count('pracasDeProducao', () =>
         prisma.kitchenStation.count({
           where: { tenantId, branchId, isActive: true },
         }),
       ),
-      count(can('inventory.view'), () =>
+      count('insumosAtivos', () =>
         prisma.ingredient.count({
           where: { tenantId, branchId, isActive: true },
         }),
       ),
-      count(can('table.view'), () =>
+      count('mesas', () =>
         prisma.restaurantTable.count({ where: { tenantId, branchId } }),
       ),
-      count(can('delivery.view'), () =>
+      count('entregadoresAtivos', () =>
         prisma.courier.count({ where: { tenantId, branchId, isActive: true } }),
       ),
-      count(can('customer.view'), () =>
+      count('clientesAtivos', () =>
         prisma.customer.count({
           where: { tenantId, branchId, status: 'ACTIVE' },
         }),

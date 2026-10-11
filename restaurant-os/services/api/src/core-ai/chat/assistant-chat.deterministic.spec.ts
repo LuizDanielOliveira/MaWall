@@ -1,4 +1,7 @@
-import { AssistantChatService } from './assistant-chat.service';
+import {
+  AssistantChatService,
+  WEB_RESEARCH_BUDGET_MS,
+} from './assistant-chat.service';
 import type {
   AiProviderContext,
   AiProviderRequest,
@@ -830,7 +833,8 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
       { tenantId: 'tenant-1', branchId: 'branch-1', subjectId: 'user-1' },
       expect.objectContaining({
         query: 'preço shitake atacado kg',
-        maxSearches: 3,
+        // Cada chamada faz UMA busca; o teto da pergunta conta as chamadas.
+        maxSearches: 1,
         location: { country: 'BR', timezone: 'America/Sao_Paulo' },
       }),
       expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
@@ -925,6 +929,92 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
 
     const tools = h.providerRun.mock.calls[0][1].tools ?? [];
     expect(tools.map((tool) => tool.name)).not.toContain('search_web');
+  });
+
+  it('o teto de buscas vale para a pergunta inteira, ate com chamadas paralelas', async () => {
+    const webResearch = research();
+    const parallel = claude(
+      ['shitake', 'shimeji', 'salmão'].map((item, index) => ({
+        type: 'tool_call' as const,
+        callId: `toolu_web_${index}`,
+        name: 'search_web',
+        arguments: { query: `preço ${item} atacado kg` },
+      })),
+    );
+    const h = makeService({
+      providerEnabled: true,
+      research: webResearch,
+      config: { AI_WEB_SEARCH_MAX_SEARCHES: 2 },
+      responses: [parallel, answer([])],
+    });
+
+    const reply = (await h.service.ask({
+      ...askInput('Compare o atacado de shitake, shimeji e salmão'),
+      webSearch: true,
+    })) as { source: string };
+
+    expect(reply.source).toBe('llm');
+    expect(webResearch).toHaveBeenCalledTimes(2);
+    const results = JSON.stringify(
+      h.providerRun.mock.calls[1][1].input.filter(
+        (item) => item.type === 'tool_result',
+      ),
+    );
+    expect(results).toContain('limite de pesquisas na web desta pergunta');
+  });
+
+  it('a pesquisa que passa do prazo dela vira aviso e para de gastar; a resposta segue', async () => {
+    jest.useFakeTimers();
+    try {
+      let researchSignal: AbortSignal | undefined;
+      const webResearch = jest.fn(
+        (
+          _context: unknown,
+          _request: unknown,
+          options: { signal: AbortSignal },
+        ) =>
+          new Promise((_resolve, reject) => {
+            researchSignal = options.signal;
+            options.signal.addEventListener(
+              'abort',
+              () => reject(new Error('aborted')),
+              { once: true },
+            );
+          }),
+      );
+      const h = makeService({
+        providerEnabled: true,
+        research: webResearch,
+        responses: [
+          searchCall,
+          answer([
+            {
+              text: 'A pesquisa não respondeu a tempo; sigo com o que tenho.',
+              refs: [],
+              figures: [],
+              entities: [],
+            },
+          ]),
+        ],
+      });
+
+      const running = h.service.ask({
+        ...askInput('Quanto custa o shitake no atacado?'),
+        webSearch: true,
+      }) as Promise<{ source: string }>;
+      await jest.advanceTimersByTimeAsync(WEB_RESEARCH_BUDGET_MS);
+      const reply = await running;
+
+      // Nao caiu no modo deterministico: o modelo recebeu o aviso e respondeu.
+      expect(reply.source).toBe('llm');
+      expect(researchSignal?.aborted).toBe(true);
+      const toolResult = h.providerRun.mock.calls[1][1].input.find(
+        (item) => item.type === 'tool_result',
+      );
+      expect(JSON.stringify(toolResult)).toContain('não respondeu a tempo');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('a pesquisa que falha vira aviso para o modelo e a resposta continua', async () => {

@@ -12,6 +12,7 @@ import {
 import { AiUsageQuotaService } from '../common/ai-usage-quota.service';
 import { CostGuardService } from '../common/cost-guard.service';
 import { AiProviderError, asAiProviderError } from './ai-provider.errors';
+import { AI_WEB_RESEARCH_MAX_CALLS } from './ai-provider.port';
 import type {
   AiJsonSchema,
   AiProviderContext,
@@ -221,6 +222,8 @@ export class AiProviderGateway {
       1,
       provider.billableAttempts?.(safeRequest.modelClass) ?? 1,
     );
+    // O pior caso de UMA chamada, vezes as tentativas do SDK, vezes as
+    // chamadas que uma pesquisa pode fazer (a primeira e a retomada).
     const maximumCostCents =
       maximumWebResearchCostCents({
         provider: provider.id,
@@ -228,7 +231,9 @@ export class AiProviderGateway {
         requestPayload: safeRequest,
         maximumOutputTokens: safeRequest.maxOutputTokens,
         maxSearches: safeRequest.maxSearches,
-      }) * attempts;
+      }) *
+      attempts *
+      AI_WEB_RESEARCH_MAX_CALLS;
     if (
       !(await this.costGuard.withinBudget(context.tenantId, maximumCostCents))
     ) {

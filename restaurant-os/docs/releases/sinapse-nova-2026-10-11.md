@@ -18,11 +18,12 @@
   A seção sem permissão vai para `ocultas` e não vira zero. Nome, e-mail e
   identificador externo de pessoa nunca entram.
 - **Pesquisa na web, com fonte.** Quando a pessoa liga "Pesquisar na web" na
-  pergunta, a ferramenta `search_web` faz a busca do Claude (`web_search`,
-  no máximo 3 buscas por pergunta) e devolve as páginas citadas, cada uma com
-  o trecho literal. A Sinapse só afirma um número da internet que esteja num
-  trecho; o resumo do pesquisador orienta, mas não é evidência. A resposta
-  mostra a fonte numerada com o link da página.
+  pergunta, a ferramenta `search_web` faz a busca do Claude (`web_search`) e
+  devolve as páginas citadas, cada uma com o trecho literal. Cada chamada faz
+  uma busca, e a pergunta inteira faz no máximo 3, contando as chamadas em
+  paralelo. A Sinapse só afirma um número da internet que esteja num trecho;
+  o resumo do pesquisador orienta, mas não é evidência. A resposta mostra a
+  fonte numerada com o link da página.
 - **Pensar mais a fundo.** Um botão no compositor dá mais esforço de
   raciocínio para a pergunta difícil.
 - **Os passos ao vivo.** Enquanto responde, a tela mostra o que a Sinapse
@@ -42,10 +43,17 @@
 
 - Pergunta com web ou "pensar mais a fundo" tem prazo de 55 s (as outras
   seguem no prazo normal). A concessão da pergunta acompanha esse prazo.
+- Cada pesquisa na web tem prazo próprio de 25 s. A que passa dele é cortada
+  (para de gastar) e vira aviso para a Sinapse, que responde com o que já tem;
+  a pergunta não cai no modo de reserva por causa dela.
 - Busca na web: US$ 10 a cada 1.000 buscas, além dos tokens. Na conta da
   cota, cada busca reserva o custo de 40 mil tokens de entrada e custa
-  R$ 0,05. O uso real (`server_tool_use.web_search_requests`) vai para a
-  telemetria do provedor.
+  R$ 0,05; a reserva cobre as duas chamadas que uma pesquisa pode fazer (a
+  primeira e a retomada de um turno pausado). O uso real
+  (`server_tool_use.web_search_requests`) vai para a telemetria do provedor.
+- O que a resposta leu da conta (plano, equipe, integrações, implantação e as
+  contagens do cadastro) entra na pegada de permissões da conversa: quem
+  receber a conversa compartilhada precisa das mesmas permissões para lê-la.
 
 ## Como desligar
 

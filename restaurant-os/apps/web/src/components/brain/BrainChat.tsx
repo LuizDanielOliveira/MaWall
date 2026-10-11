@@ -652,6 +652,14 @@ export function BrainChat({
     const question = initialQuestion?.trim();
     if (!question || !token) return;
     firedNonceRef.current = askNonce;
+    // Com uma resposta ainda chegando, a pergunta da barra nao se perde: vai
+    // para o campo (depois do que ja estava escrito), pronta para enviar.
+    if (activeRequestIdRef.current) {
+      setDraft((current) =>
+        current.trim() ? `${current.trimEnd()}\n${question}` : question,
+      );
+      return;
+    }
     sendRef.current(question);
   }, [askNonce, initialQuestion, token]);
 

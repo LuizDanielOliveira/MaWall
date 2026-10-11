@@ -294,7 +294,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'search_web',
       description:
-        'Pesquisa na INTERNET o que está fora do restaurante: preço de mercado de insumo, tendência, concorrência na região, lei e regra (vigilância sanitária, nota fiscal, trabalhista), receita e técnica, fornecedor, notícia. Devolve fontes com o trecho literal de cada página. Nunca use para dados do próprio restaurante e nunca ponha na consulta nome, telefone, documento ou dado de cliente.',
+        'Pesquisa na INTERNET o que está fora do restaurante: preço de mercado de insumo, tendência, concorrência na região, lei e regra (vigilância sanitária, nota fiscal, trabalhista), receita e técnica, fornecedor, notícia. Cada chamada faz UMA busca e a pergunta tem poucas: escreva a consulta certa. Devolve fontes com o trecho literal de cada página. Nunca use para dados do próprio restaurante e nunca ponha na consulta nome, telefone, documento ou dado de cliente.',
       parameters: {
         type: 'object',
         properties: {

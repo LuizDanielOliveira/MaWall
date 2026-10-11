@@ -5,13 +5,16 @@ import {
 import { AiProviderGateway } from './ai-provider.gateway';
 import {
   estimateProviderAiCostCents,
+  maximumWebResearchCostCents,
   webSearchCostCents,
 } from '../common/ai-cost';
-import type {
-  AiProviderId,
-  AiProviderInvocation,
-  AiProviderRequest,
-  AiProviderResponse,
+import { redactAiText } from '../common/ai-privacy';
+import {
+  AI_WEB_RESEARCH_MAX_CALLS,
+  type AiProviderId,
+  type AiProviderInvocation,
+  type AiProviderRequest,
+  type AiProviderResponse,
 } from './ai-provider.port';
 
 const request: AiProviderRequest = {
@@ -465,6 +468,20 @@ describe('AiProviderGateway: pesquisa na web da Sinapse', () => {
       maximumCostCents: number;
     };
     expect(reserved.maximumCostCents).toBeGreaterThan(webSearchCostCents(3));
+    // A reserva cobre todas as chamadas que uma pesquisa pode fazer (a
+    // primeira e a retomada): o gasto real nunca passa do reservado.
+    const perCall = maximumWebResearchCostCents({
+      provider: 'anthropic',
+      model: 'anthropic-model',
+      requestPayload: {
+        ...webRequest,
+        instructions: redactAiText(webRequest.instructions),
+        query: redactAiText(webRequest.query),
+      },
+      maximumOutputTokens: webRequest.maxOutputTokens,
+      maxSearches: webRequest.maxSearches,
+    });
+    expect(reserved.maximumCostCents).toBe(perCall * AI_WEB_RESEARCH_MAX_CALLS);
     expect(quota.finalizeCall).toHaveBeenCalledWith(
       expect.anything(),
       estimateProviderAiCostCents({

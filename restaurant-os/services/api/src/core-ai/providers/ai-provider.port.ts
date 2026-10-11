@@ -143,6 +143,13 @@ export interface AiWebResearchRequest {
   location?: Readonly<{ country?: string; timezone?: string }> | null;
 }
 
+/**
+ * Uma pesquisa faz no maximo esta quantidade de chamadas ao provedor: a
+ * primeira e uma retomada de turno pausado. A reserva de custo do gateway
+ * cobre exatamente isso, entao o gasto real nunca passa do reservado.
+ */
+export const AI_WEB_RESEARCH_MAX_CALLS = 2;
+
 export interface AiWebResearchInvocation extends AiWebResearchRequest {
   safetyIdentifier: string;
   signal?: AbortSignal;

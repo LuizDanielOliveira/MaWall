@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type {
-  AiProviderInputItem,
-  AiProviderInvocation,
+import {
+  AI_WEB_RESEARCH_MAX_CALLS,
+  type AiProviderInputItem,
+  type AiProviderInvocation,
 } from '../ai-provider.port';
 import {
   AnthropicMessagesAdapter,
@@ -672,6 +673,41 @@ describe('AnthropicMessagesAdapter: pesquisa na web da Sinapse', () => {
       'preço shitake atacado kg',
       'preço shitake atacado kg',
     ]);
+  });
+
+  it('nao retoma o turno pausado quando a busca da pesquisa ja foi gasta', async () => {
+    const paused = message({
+      stop_reason: 'pause_turn',
+      content: [
+        {
+          type: 'server_tool_use',
+          id: 'srvtoolu_1',
+          name: 'web_search',
+          input: { query: 'preço shitake atacado kg' },
+        },
+      ],
+      usage: {
+        ...usage,
+        server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 },
+      },
+    });
+    const { adapter, create } = harness({}, paused);
+    // Retomar faria outra busca (o `max_uses` vale por chamada).
+    await expect(
+      adapter.research({ ...research, maxSearches: 1 }),
+    ).rejects.toMatchObject({ code: 'invalid_response' });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pesquisa para no teto de chamadas que a reserva de custo cobre', async () => {
+    const { adapter, create } = harness(
+      {},
+      message({ stop_reason: 'pause_turn', content: [] }),
+    );
+    await expect(adapter.research(research)).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+    expect(create).toHaveBeenCalledTimes(AI_WEB_RESEARCH_MAX_CALLS);
   });
 
   it('recusa por politica vira erro de recusa, nao resposta vazia', async () => {

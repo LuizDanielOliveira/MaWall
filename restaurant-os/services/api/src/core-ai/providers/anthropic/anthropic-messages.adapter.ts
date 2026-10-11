@@ -12,6 +12,7 @@ import type {
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiProviderError } from '../ai-provider.errors';
+import { AI_WEB_RESEARCH_MAX_CALLS } from '../ai-provider.port';
 import type {
   AiJsonSchema,
   AiModelClass,
@@ -61,13 +62,14 @@ const MODELS_WITH_SERVER_FALLBACK: ReadonlySet<string> = new Set([
  */
 const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
 
-/**
+/*
  * Pesquisa na web: a busca roda do lado da Anthropic. A versao 20260209 filtra
  * os resultados com codigo antes de chegarem ao contexto (menos tokens, mais
  * precisao). Um turno longo pode voltar como `pause_turn`; ele e devolvido
- * como esta e a API retoma sozinha, no maximo estas vezes.
+ * como esta e a API retoma sozinha, ate AI_WEB_RESEARCH_MAX_CALLS chamadas e
+ * so enquanto sobrar busca (o `max_uses` vale por chamada; o teto da pesquisa
+ * vale para ela inteira).
  */
-const WEB_RESEARCH_MAX_CONTINUATIONS = 3;
 
 /** Blocos que o modelo produz e que precisam voltar intactos na rodada seguinte. */
 const REPLAYED_BLOCK_TYPES: ReadonlySet<string> = new Set([
@@ -259,7 +261,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     };
     let last: BetaMessage | null = null;
     let requestId: string | null = null;
-    for (let turn = 0; turn <= WEB_RESEARCH_MAX_CONTINUATIONS; turn += 1) {
+    for (let call = 1; call <= AI_WEB_RESEARCH_MAX_CALLS; call += 1) {
       const request: BetaMessageCreateParamsNonStreaming = {
         model,
         max_tokens: input.maxOutputTokens,
@@ -299,6 +301,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       addUsage(usage, last.usage);
       blocks.push(...last.content);
       if (last.stop_reason !== 'pause_turn') break;
+      if ((usage.webSearchRequests ?? 0) >= input.maxSearches) break;
       // O turno pausado volta inteiro, na mesma mensagem do assistente: a API
       // retoma a partir do ultimo `server_tool_use` sem "continue" nenhum.
       const paused = last.content as unknown as BetaContentBlockParam[];

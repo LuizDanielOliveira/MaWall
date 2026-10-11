@@ -96,10 +96,27 @@ export function BrainCenter({
    * aberta, senao a consulta que so ela usa (piloto, conselho, cardapio)
    * continuaria rodando atras de uma tela que ninguem esta vendo.
    */
-  function showView(next: SinapseView) {
+  const focusAfterView = useRef(false);
+  function showView(next: SinapseView, moveFocus = false) {
+    focusAfterView.current = moveFocus && next !== view;
     setView(next);
     if (next === "sinapse") setOpenDrawer(null);
   }
+
+  /*
+   * A troca de vista nao derruba o foco. O que a pessoa usou (o botao da
+   * troca, a barra de pergunta do Turno) some com a vista antiga, entao o
+   * foco vai para o botao apertado da vista nova. Nao vai para o campo da
+   * Sinapse: com uma resposta chegando ele fica desabilitado e o perderia.
+   */
+  useEffect(() => {
+    const root = workspaceRef.current;
+    if (!focusAfterView.current || !root) return;
+    focusAfterView.current = false;
+    [...root.querySelectorAll<HTMLElement>('.cmd-view[aria-pressed="true"]')]
+      .find((button) => button.getClientRects().length > 0)
+      ?.focus({ preventScroll: true });
+  }, [view]);
 
   // Launcher global: qualquer tela pode chamar a Sinapse e cair na conversa.
   useEffect(() => {
@@ -476,7 +493,7 @@ export function BrainCenter({
         type="button"
         className="cmd-view"
         aria-pressed={view === "sinapse"}
-        onClick={() => showView("sinapse")}
+        onClick={() => showView("sinapse", true)}
       >
         <SinapseOrb state="still" size="mini" />
         {t("brain.sinapse.view.sinapse")}
@@ -485,7 +502,7 @@ export function BrainCenter({
         type="button"
         className="cmd-view"
         aria-pressed={view === "turno"}
-        onClick={() => showView("turno")}
+        onClick={() => showView("turno", true)}
       >
         {t("brain.sinapse.view.turno")}
       </button>
@@ -596,7 +613,7 @@ export function BrainCenter({
               question: question ?? null,
               nonce: current.nonce + 1,
             }));
-            showView("sinapse");
+            showView("sinapse", true);
           }}
           chatOpen={false}
           viewSwitch={viewSwitch}

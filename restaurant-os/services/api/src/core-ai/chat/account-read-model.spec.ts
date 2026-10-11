@@ -1,4 +1,5 @@
 import {
+  accountPermissionFootprint,
   canSeeAccountSection,
   formatLongDate,
   integrationLabel,
@@ -213,6 +214,36 @@ describe('readAccount: a conta para a Sinapse', () => {
     for (const call of scopedCalls) {
       expect(JSON.stringify(call)).toContain('"tenantId":"tenant-1"');
     }
+  });
+
+  it('a resposta passa a exigir a permissao de cada secao e contagem que entrou', async () => {
+    const { prisma, entitlements } = harness();
+    const permissions = [
+      'report.view',
+      'settings.manage',
+      'user.view',
+      'product.view',
+    ];
+    const account = await readAccount(
+      { prisma: prisma as never, entitlements },
+      input(permissions),
+    );
+
+    // Plano e implantacao: settings.manage. Equipe: user.view (a pessoa nao
+    // tem role.view, entao a pegada nao pode exigir role.view). Integracoes
+    // abrem por settings.view OU settings.manage: entra a que ela tem.
+    // Contagens: so as de cardapio entraram.
+    expect(accountPermissionFootprint(account, permissions)).toEqual([
+      'product.view',
+      'settings.manage',
+      'user.view',
+    ]);
+
+    const reportOnly = await readAccount(
+      { prisma: prisma as never, entitlements },
+      input(['report.view']),
+    );
+    expect(accountPermissionFootprint(reportOnly, ['report.view'])).toEqual([]);
   });
 
   it('nomeia as secoes pela permissao da tela e as integracoes pelo nome que a pessoa conhece', () => {

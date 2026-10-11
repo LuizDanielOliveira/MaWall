@@ -57,7 +57,7 @@ import { readBranchRegionalization } from '../../settings/branch-regionalization
 import { ReviewedHelpService } from '../help/reviewed-help.service';
 import { readClosedProductSales } from './sales-read-model';
 import { EntitlementsService } from '../../commercial/entitlements.service';
-import { readAccount } from './account-read-model';
+import { accountPermissionFootprint, readAccount } from './account-read-model';
 import { ChatProgressTracker } from './chat-progress';
 import {
   AI_CHAT_DEADLINE_MS,
@@ -145,6 +145,16 @@ const MAX_TOOL_ROUNDS = 2;
 const MAX_TOOLS_PER_ROUND = 6;
 const MAX_HISTORY = 10;
 const MAX_PROVIDER_TOOL_OUTPUT_CHARS = 24_000;
+
+/**
+ * A PESQUISA NA WEB TEM PRAZO PROPRIO, abaixo do teto da ferramenta (30 s no
+ * ai-tool.registry.ts). A que passa dele vira aviso para o modelo e a resposta
+ * segue com o que ja ha, em vez de a pergunta inteira cair no modo
+ * deterministico; o prazo tambem corta a chamada ao provedor, que para de
+ * gastar. Cada chamada de `search_web` faz UMA busca, e a pergunta inteira faz
+ * no maximo AI_WEB_SEARCH_MAX_SEARCHES delas (cada busca e cobrada a parte).
+ */
+export const WEB_RESEARCH_BUDGET_MS = 25_000;
 
 /**
  * As frases moram em `providers/ai-fallback-reason.ts` porque o briefing da
@@ -462,7 +472,7 @@ export class AssistantChatService {
     );
   }
 
-  /** Buscas por pesquisa (cada uma custa a parte); padrao 3, teto 5. */
+  /** Buscas por PERGUNTA (cada uma custa a parte); padrao 3, teto 5. */
   private webMaxSearches(): number {
     const configured = Number(
       this.config?.get<number>('AI_WEB_SEARCH_MAX_SEARCHES') ?? 3,
@@ -644,6 +654,9 @@ export class AssistantChatService {
     const preparedActionIds: string[] = [];
     const webRefCounter: WebRefCounter = { next: 0 };
     const webUrls = new Map<string, string>();
+    // Buscas que esta pergunta ainda pode fazer. Desconta na hora da chamada,
+    // entao as chamadas paralelas da mesma rodada tambem respeitam o teto.
+    let webSearchesLeft = this.webMaxSearches();
     const leaseToken = userMessage.requestLeaseToken;
     // O que a tela mostra enquanto a pergunta roda: cada passo e uma chamada
     // real. Harness sem a gravacao simplesmente nao grava.
@@ -917,6 +930,14 @@ export class AssistantChatService {
                     now,
                   },
                 );
+                // Plano, equipe e contagens saem de telas protegidas: quem ler
+                // esta resposta depois precisa das mesmas permissoes.
+                for (const permission of accountPermissionFootprint(
+                  account,
+                  permissions,
+                )) {
+                  requiredPermissions.add(permission);
+                }
                 sourceRefs.set(account.ref, 'Sua conta');
                 output = account;
                 break;
@@ -934,6 +955,28 @@ export class AssistantChatService {
                   };
                   break;
                 }
+                if (webSearchesLeft < 1) {
+                  progress.finish(progressKey, 'failed');
+                  output = {
+                    error:
+                      'limite de pesquisas na web desta pergunta atingido; responda com as fontes que já voltaram',
+                  };
+                  break;
+                }
+                webSearchesLeft -= 1;
+                // A pesquisa para com a pergunta (cancelada ou fora do prazo)
+                // ou no prazo dela, o que vier primeiro.
+                const researchStop = new AbortController();
+                const stopWithQuestion = () =>
+                  researchStop.abort(signal.reason as unknown);
+                signal.addEventListener('abort', stopWithQuestion, {
+                  once: true,
+                });
+                const researchTimer = setTimeout(
+                  () =>
+                    researchStop.abort(new Error('AI_WEB_RESEARCH_TIMEOUT')),
+                  WEB_RESEARCH_BUDGET_MS,
+                );
                 try {
                   const research = await this.provider.research(
                     { tenantId, branchId, subjectId },
@@ -943,7 +986,7 @@ export class AssistantChatService {
                       modelClass: 'default',
                       instructions: WEB_RESEARCH_INSTRUCTIONS,
                       query,
-                      maxSearches: this.webMaxSearches(),
+                      maxSearches: 1,
                       maxOutputTokens: 3_000,
                       reasoningEffort: 'low',
                       location: {
@@ -951,7 +994,7 @@ export class AssistantChatService {
                         timezone: regionalization.timeZone,
                       },
                     },
-                    { signal },
+                    { signal: researchStop.signal },
                   );
                   const web = buildWebResearchOutput(
                     query,
@@ -975,8 +1018,10 @@ export class AssistantChatService {
                   output = web;
                 } catch (error) {
                   signal.throwIfAborted();
-                  const providerError =
-                    error instanceof AiProviderError
+                  const timedOut = researchStop.signal.aborted;
+                  const providerError = timedOut
+                    ? 'timeout'
+                    : error instanceof AiProviderError
                       ? error.code
                       : 'upstream_failure';
                   this.logger.warn(
@@ -987,9 +1032,14 @@ export class AssistantChatService {
                   );
                   progress.finish(progressKey, 'failed');
                   output = {
-                    error: 'a pesquisa na web não respondeu agora',
+                    error: timedOut
+                      ? 'a pesquisa na web não respondeu a tempo'
+                      : 'a pesquisa na web não respondeu agora',
                     motivo: providerError,
                   };
+                } finally {
+                  clearTimeout(researchTimer);
+                  signal.removeEventListener('abort', stopWithQuestion);
                 }
                 break;
               }

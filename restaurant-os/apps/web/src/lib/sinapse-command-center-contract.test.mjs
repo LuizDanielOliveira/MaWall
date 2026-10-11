@@ -37,19 +37,29 @@ const readFile = async (alvo, opcoes) => {
 
 const base = (file) => new URL(`../components/brain/${file}`, import.meta.url);
 
-const [page, model, styles, center, autonomy, diagnostics, drawer, learnings] =
-  await Promise.all(
-    [
-      "ShiftCommand.tsx",
-      "shift-command-model.ts",
-      "shift-command.css",
-      "BrainCenter.tsx",
-      "ShiftAutonomy.tsx",
-      "ShiftDiagnostics.tsx",
-      "ShiftDrawer.tsx",
-      "ShiftLearnings.tsx",
-    ].map((file) => readFile(base(file), "utf8")),
-  );
+const [
+  page,
+  model,
+  styles,
+  center,
+  autonomy,
+  diagnostics,
+  drawer,
+  learnings,
+  chat,
+] = await Promise.all(
+  [
+    "ShiftCommand.tsx",
+    "shift-command-model.ts",
+    "shift-command.css",
+    "BrainCenter.tsx",
+    "ShiftAutonomy.tsx",
+    "ShiftDiagnostics.tsx",
+    "ShiftDrawer.tsx",
+    "ShiftLearnings.tsx",
+    "BrainChat.tsx",
+  ].map((file) => readFile(base(file), "utf8")),
+);
 
 /*
  * O namespace `shift` vive em DOIS arquivos por idioma, de propósito: os
@@ -292,7 +302,7 @@ test("a Sinapse é a tela, o turno é uma aba, e a pergunta da barra chega na co
   // usa nao pode continuar rodando atras de uma tela escondida.
   assert.match(
     center,
-    /function showView\(next: SinapseView\) \{\s*setView\(next\);\s*if \(next === "sinapse"\) setOpenDrawer\(null\);/,
+    /function showView\(\s*next: SinapseView,[^)]*\) \{[^}]*setView\(next\);\s*if \(next === "sinapse"\) setOpenDrawer\(null\);/s,
   );
 
   // A barra abre a conversa levando o texto; o contador evita que perguntar a
@@ -300,7 +310,21 @@ test("a Sinapse é a tela, o turno é uma aba, e a pergunta da barra chega na co
   assert.match(page, /props\.onAsk\(question\.length > 0 \? question : undefined\)/);
   assert.match(center, /nonce: current\.nonce \+ 1/);
   assert.match(center, /askNonce=\{ask\.nonce\}/);
-  assert.match(center, /showView\("sinapse"\);\s*\}\}\s*chatOpen=\{false\}/);
+  assert.match(center, /showView\("sinapse", true\);\s*\}\}\s*chatOpen=\{false\}/);
+  // Com uma resposta ainda chegando, a pergunta da barra nao se perde: vai
+  // para o campo, depois do que ja estava escrito.
+  assert.match(
+    chat,
+    /if \(activeRequestIdRef\.current\) \{\s*setDraft\(\(current\) =>/,
+  );
+
+  // A troca nao derruba o foco do teclado: o que a pessoa usou some com a
+  // vista antiga, entao o foco vai para o botao apertado da vista nova (nunca
+  // para o campo, que fica desabilitado enquanto a resposta chega).
+  assert.match(center, /onClick=\{\(\) => showView\("turno", true\)\}/);
+  assert.match(center, /onClick=\{\(\) => showView\("sinapse", true\)\}/);
+  assert.match(center, /\.cmd-view\[aria-pressed="true"\]/);
+  assert.match(center, /\?\.focus\(\{ preventScroll: true \}\)/);
 });
 
 /**
