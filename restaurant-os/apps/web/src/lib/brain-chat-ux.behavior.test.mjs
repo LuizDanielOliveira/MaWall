@@ -37,6 +37,15 @@ const translate = (key, values) =>
     : key;
 
 let server;
+const ask = (_token, body, signal) => {
+  server.asked.push({ ...body });
+  const reply = deferred();
+  server.replies.push(reply);
+  signal?.addEventListener("abort", () =>
+    reply.reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+  );
+  return reply.promise;
+};
 const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
   "react-i18next": { useTranslation: () => ({ t: translate }) },
   "../../lib/api": {
@@ -44,16 +53,21 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
       brainAgents: async () => [],
       assistantChatHistory: async () => server.history,
       assistantChatMessages: async () => [],
-      assistantChat: (_token, body, signal) => {
-        server.asked.push({ ...body });
-        const reply = deferred();
-        server.replies.push(reply);
-        signal?.addEventListener("abort", () =>
-          reply.reject(
-            Object.assign(new Error("aborted"), { name: "AbortError" }),
-          ),
-        );
-        return reply.promise;
+      assistantChat: ask,
+      // A Sinapse nova pergunta por `api.request` (o prazo cresce com web ou
+      // "pensar mais a fundo") e le os passos ao vivo e o que a conta oferece.
+      // A pergunta continua indo para POST /assistant/chat, com a identidade.
+      request: (path, options = {}) => {
+        if (path === "/assistant/chat" && options.method === "POST") {
+          return ask(options.token, options.body, options.signal);
+        }
+        if (path === "/assistant/chat/capabilities") {
+          return Promise.resolve({ webSearch: false, deepThinking: false });
+        }
+        if (/^\/assistant\/chat\/requests\/[^/]+\/progress$/.test(path)) {
+          return Promise.resolve({ status: "running", steps: [] });
+        }
+        return Promise.reject(new Error(`rota inesperada: ${path}`));
       },
       cancelAssistantChat: async (token, requestId) => {
         server.cancelled.push([token, requestId]);

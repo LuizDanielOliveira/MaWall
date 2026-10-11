@@ -437,11 +437,12 @@ export function BrainChat({
       const orb = scroller.querySelector<HTMLElement>(
         `[data-turn="${flight.pendingTurnId}"] .bchat-orb`,
       );
-      // A esfera que viaja nao "nasce" de novo: o pop de CSS dela comeca em
-      // 40% do tamanho, e a viagem mediria essa caixa encolhida (voaria com
-      // o dobro do tamanho). So as animacoes dela; as do liquido continuam.
-      orb?.getAnimations().forEach((animation) => animation.cancel());
-      travelFrom(orb, flight.orb, { scale: true, duration: 1_050 });
+      // A esfera que viaja nao "nasce" de novo (ver `replaceEntrance`).
+      travelFrom(orb, flight.orb, {
+        scale: true,
+        duration: 1_050,
+        replaceEntrance: true,
+      });
     }
   });
 

@@ -44,10 +44,20 @@ export function travelFrom(
     delay?: number;
     /** Escala junto (esfera, bolha); campo de texto so translada. */
     scale?: boolean;
+    /**
+     * A viagem E a entrada do elemento: a animacao de CSS dele mesmo (o "pop"
+     * da esfera nova comeca em 40% do tamanho) sai antes da medida, senao a
+     * viagem mediria a caixa encolhida e voaria com o dobro do tamanho. So as
+     * dele; as dos filhos (o liquido, o halo) continuam.
+     */
+    replaceEntrance?: boolean;
   } = {},
 ): Animation | null {
   if (!element || !first || typeof element.animate !== "function") return null;
   if (reducedMotion() || element.ownerDocument.hidden) return null;
+  if (options.replaceEntrance && typeof element.getAnimations === "function") {
+    for (const running of element.getAnimations()) running.cancel();
+  }
   const last = element.getBoundingClientRect();
   if (!last.width || !last.height || !first.width || !first.height) {
     return null;
