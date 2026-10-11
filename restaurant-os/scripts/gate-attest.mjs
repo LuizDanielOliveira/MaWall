@@ -435,13 +435,18 @@ export async function runGateAttestation(options, deps = {}) {
     });
     versioned = relative(repoRoot, destination).replaceAll("\\", "/");
     if (options.commit) {
-      git.text(["add", "--", versioned]);
+      // `versioned` e relativo a RAIZ do repositorio, e o `pnpm gate:attest`
+      // roda de `restaurant-os/`: sem `:(top)` o git procurava
+      // `restaurant-os/restaurant-os/...` e a atestacao PASS ficava gravada e
+      // sem commit (aconteceu em 10/10/2026, na primeira PASS real).
+      const pathspec = `:(top)${versioned}`;
+      git.text(["add", "--", pathspec]);
       git.text([
         "commit",
         "-m",
         `chore(gate): atesta ${head.slice(0, 12)} (gate local ${gate.stepsPassed}/${gate.stepsTotal})`,
         "--",
-        versioned,
+        pathspec,
       ]);
     }
   }

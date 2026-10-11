@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { ATTESTATION_DIR } from "../lib/gate-attestation.mjs";
+import { ATTESTATION_DIR, createGitRunner } from "../lib/gate-attestation.mjs";
 import { createGateLocalReport } from "../lib/gate-local-report.mjs";
 import {
   AttestationRefusal,
@@ -186,6 +186,35 @@ test("ciclo completo: atesta, grava so a PASS versionada, commita e a verificaca
     JSON.stringify(verification.candidates),
   );
   assert.equal(verification.accepted.attestedCommit, head);
+});
+
+test("--commit funciona de dentro de restaurant-os/, de onde o pnpm roda o script", async (t) => {
+  // O caso real: `pnpm gate:attest -- --commit` executa com o diretorio do
+  // projeto como cwd, e o caminho da atestacao e relativo a raiz do repositorio.
+  const sandbox = prepared(t);
+  const head = sandbox.run(["rev-parse", "HEAD"]);
+  const { exec } = fakeExec();
+  const result = await runGateAttestation(
+    { sha: head, base: "origin/main", failFast: false, commit: true },
+    deps(sandbox, {
+      exec,
+      git: createGitRunner({
+        cwd: join(sandbox.repo, "restaurant-os"),
+        env: sandbox.env,
+      }),
+    }),
+  );
+
+  assert.equal(result.doc.result, "PASS", result.doc.problems.join(", "));
+  assert.equal(result.committed, true);
+  assert.deepEqual(
+    sandbox.run(["show", "--name-only", "--format=", "HEAD"]).split("\n"),
+    [result.versioned],
+  );
+  assert.equal(
+    sandbox.run(["status", "--porcelain=v1", "--untracked-files=all"]),
+    "",
+  );
 });
 
 test("commit que ja esta na main usa o primeiro pai como base (diff que ele trouxe)", async (t) => {
