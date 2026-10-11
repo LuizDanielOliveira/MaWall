@@ -80,12 +80,13 @@ const ptBR = {
     },
     /*
      * "IA operacional / Insights e sugestões" nomeava a TECNOLOGIA e prometia
-     * um gênero de conteúdo. Quem entra aqui não está procurando insight: está
-     * procurando o que fazer no turno que está correndo agora.
+     * um gênero de conteúdo. Desde 11/10/2026 a Sinapse É a tela (a conversa
+     * abre primeiro e o turno é uma aba dela): o título no topo dizia
+     * "Comando do turno" em cima da conversa.
      */
     ai: {
-      label: "Comando do turno",
-      desc: "O que precisa de você agora",
+      label: "Sinapse",
+      desc: "Pergunte, decida e acompanhe o turno",
     },
     settings: {
       label: "Configurações",

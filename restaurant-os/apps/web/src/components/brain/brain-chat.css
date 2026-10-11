@@ -23,6 +23,9 @@
   --bchat-ease-enter: var(--ros-ease-enter, cubic-bezier(0.16, 1, 0.3, 1));
   --bchat-ease-travel: cubic-bezier(0.7, 0, 0.2, 1);
   --bchat-ease-spring: var(--ros-ease-spring, cubic-bezier(0.34, 1.3, 0.64, 1));
+  /* As curvas do filme do login: a linha que se desenha e o ponto que estala. */
+  --bchat-ease-draw: cubic-bezier(0.33, 0, 0.2, 1);
+  --bchat-ease-dot: cubic-bezier(0.34, 1.4, 0.64, 1);
   --bchat-play: running;
   --bchat-measure: 46rem;
   --bchat-gutter: 2.375rem;
@@ -43,7 +46,15 @@
   inline-size: 100%;
   container-type: inline-size;
   container-name: sinapse-chat;
-  overflow: hidden;
+  /*
+   * `clip`, e nao `hidden` (retorno do dono, 11/10/2026): `hidden` faz da
+   * Sinapse um conteiner ROLAVEL, e o papel pontilhado do inicio passa 3rem da
+   * borda. Ao abrir o Historico, o foco ia para o painel ainda fora da tela
+   * (entrando pela direita) e o navegador rolava a Sinapse inteira 51px para o
+   * lado para mostra-lo: a troca Sinapse/Turno ficava cortada na esquerda, e
+   * continuava cortada depois de fechar. `clip` recorta igual e nao rola nunca.
+   */
+  overflow: clip;
   isolation: isolate;
   border-radius: var(--ros-radius-lg, 1.5rem);
   background: var(--ros-canvas);
@@ -547,8 +558,25 @@ html[data-ros-power="lite"] .brain-chat {
 }
 
 .bchat-greeting em {
+  position: relative;
   font-style: normal;
   color: var(--ros-brand-strong);
+  white-space: nowrap;
+}
+
+/* O risco feito a mao embaixo do nome: desenha uma vez e fica. */
+.bchat-greeting em::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.04em 0.42em;
+  inset-block-end: -0.02em;
+  block-size: 0.09em;
+  border-radius: 1em;
+  background: currentColor;
+  opacity: 0.32;
+  transform: rotate(-1.4deg);
+  transform-origin: left center;
+  animation: bchat-underline 0.9s var(--bchat-ease-draw) 0.85s backwards;
 }
 
 .bchat-hero-question {
@@ -625,6 +653,23 @@ html[data-ros-power="lite"] .brain-chat {
 /* Em linha (nao flex): o espaco entre o numero e a palavra e texto. */
 .bchat-pulse-item {
   white-space: nowrap;
+  animation: bchat-fade 0.5s ease backwards;
+}
+
+.bchat-pulse-item:nth-of-type(2) {
+  animation-delay: 0.42s;
+}
+
+.bchat-pulse-item:nth-of-type(3) {
+  animation-delay: 0.5s;
+}
+
+.bchat-pulse-item:nth-of-type(4) {
+  animation-delay: 0.58s;
+}
+
+.bchat-pulse-item:nth-of-type(n + 5) {
+  animation-delay: 0.66s;
 }
 
 .bchat-pulse-sep {
@@ -682,10 +727,13 @@ html[data-ros-power="lite"] .brain-chat {
   list-style: none;
 }
 
+/* As sugestoes sao dadas como cartas: saem de baixo do campo, abrem em
+   leque e assentam com um pequeno estalo. */
 .bchat-nudge-list > li {
+  --bchat-tilt: calc((var(--bchat-i, 0) - 1) * 2.5deg);
   display: flex;
-  animation: bchat-rise 0.6s var(--bchat-ease-enter) both;
-  animation-delay: calc(0.36s + var(--bchat-i, 0) * 70ms);
+  animation: bchat-deal 0.7s var(--bchat-ease-spring) backwards;
+  animation-delay: calc(0.42s + var(--bchat-i, 0) * 80ms);
 }
 
 .bchat-nudge {
@@ -826,6 +874,9 @@ html[data-ros-power="lite"] .brain-chat {
   background: var(--ros-border-strong);
   box-shadow: 0 1.875rem 3.75rem -2.375rem rgba(32, 28, 24, 0.45);
   pointer-events: none;
+  transition:
+    background-color 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
 /*
@@ -921,8 +972,22 @@ html[data-ros-power="lite"] .brain-chat {
   color: var(--ros-text-muted);
 }
 
-.bchat-composer.is-home.is-empty:not(:focus-within) textarea::placeholder {
-  color: transparent;
+/*
+ * UM contorno so, e ele e o do campo inteiro (regra do dono de 01/10, a mesma
+ * de storefront-panels.css). O anel global do design system
+ * (`textarea:focus-visible`) desenhava um retangulo por DENTRO da pilula,
+ * desalinhado das curvas: quem mostra o foco e a borda da pilula, que acende.
+ */
+.bchat-composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.bchat-composer:has(textarea:focus-visible) .bchat-composer-shell {
+  background: color-mix(in srgb, var(--ros-brand) 55%, var(--ros-border-strong));
+  box-shadow:
+    0 0 0 0.25rem color-mix(in srgb, var(--ros-brand) 16%, transparent),
+    0 1.875rem 3.75rem -2.375rem rgba(32, 28, 24, 0.45);
 }
 
 .bchat-composer textarea:disabled {
@@ -1060,6 +1125,11 @@ html[data-ros-power="lite"] .brain-chat {
 .bchat-send:disabled {
   opacity: 0.32;
   cursor: not-allowed;
+}
+
+/* Ha o que enviar: o botao acorda com um estalo (so na mudanca). */
+.bchat-send:not(:disabled):not(.is-stop) {
+  animation: bchat-ready 0.5s var(--bchat-ease-dot);
 }
 
 .bchat-send.is-stop {
@@ -1306,6 +1376,27 @@ html[data-ros-power="lite"] .brain-chat {
   transform: scale(1);
 }
 
+/* O visto se desenha quando o passo termina (o traco corre ate a ponta). */
+.bchat-step.is-done .bchat-step-mark svg {
+  stroke-dasharray: 26;
+  animation: bchat-check 0.5s var(--bchat-ease-draw) 0.12s backwards;
+}
+
+/* O passo em andamento: uma faixa de luz corre pelo texto enquanto ele dura. */
+.bchat-step.is-running .bchat-step-label {
+  -webkit-mask-image: linear-gradient(
+    100deg,
+    #000 38%,
+    rgba(0, 0, 0, 0.42) 50%,
+    #000 62%
+  );
+  mask-image: linear-gradient(100deg, #000 38%, rgba(0, 0, 0, 0.42) 50%, #000 62%);
+  -webkit-mask-size: 260% 100%;
+  mask-size: 260% 100%;
+  animation: bchat-scan 1.7s linear infinite;
+  animation-play-state: var(--bchat-play, running);
+}
+
 .bchat-step.is-web .bchat-step-mark {
   background: var(--ros-info);
 }
@@ -1350,9 +1441,14 @@ html[data-ros-power="lite"] .brain-chat {
   line-height: 1.62;
 }
 
+/*
+ * A RESPOSTA SE ESCREVE: cada paragrafo aparece como tinta correndo da
+ * esquerda para a direita (uma mascara com a borda macia), um depois do
+ * outro. Os numeros com fonte ganham o marca-texto logo que a tinta passa.
+ */
 .bchat-turn.is-live .bchat-block {
-  animation: bchat-block-in 0.6s var(--bchat-ease-enter) both;
-  animation-delay: calc(120ms + var(--bchat-i, 0) * 90ms);
+  animation: bchat-ink 0.95s var(--bchat-ease-draw) backwards;
+  animation-delay: calc(120ms + var(--bchat-i, 0) * 110ms);
 }
 
 .bchat-block.is-suggestion,
@@ -1360,6 +1456,20 @@ html[data-ros-power="lite"] .brain-chat {
   display: flex;
   align-items: baseline;
   gap: 0.625rem;
+}
+
+/* O rotulo "Sugestao" virou etiqueta: a frase comeca em maiuscula. */
+.bchat-block.is-suggestion .md > p:first-child::first-letter {
+  text-transform: uppercase;
+}
+
+.bchat-block.is-suggestion {
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.875rem 1rem 0.9375rem;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 24%, var(--ros-border));
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--ros-brand) 6%, var(--ros-surface-raised));
 }
 
 .bchat-block.is-uncertainty {
@@ -1387,15 +1497,39 @@ html[data-ros-power="lite"] .brain-chat {
   color: var(--ros-text-muted);
 }
 
+/*
+ * O NUMERO COM FONTE e grifado como num papel: marca-texto mostarda na
+ * metade de baixo, a mesma letra do texto (a pilula em fonte de codigo
+ * pesava e parecia um erro de digitacao). Na resposta que acabou de chegar o
+ * grifo corre da esquerda para a direita depois que a tinta passou.
+ */
 .bchat-num {
-  padding: 0.0625rem 0.375rem;
-  border-radius: 0.375rem;
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
-  font-family: var(--ros-font-mono);
-  font-size: 0.86em;
-  font-weight: 600;
+  position: relative;
+  z-index: 0;
+  padding: 0 0.125rem;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  isolation: isolate;
+}
+
+.bchat-num::before {
+  content: "";
+  position: absolute;
+  inset: 0.5em -0.0625rem 0.04em;
+  z-index: -1;
+  border-radius: 0.2em;
+  background: color-mix(in srgb, var(--ros-warning) 34%, transparent);
+  transform-origin: left center;
+}
+
+.bchat-turn.is-live .bchat-num::before {
+  animation: bchat-marker 0.6s var(--bchat-ease-draw) backwards;
+  animation-delay: calc(560ms + var(--bchat-i, 0) * 110ms);
 }
 
 .bchat-cites {
@@ -3094,6 +3228,23 @@ button.bchat-source:hover {
   }
 }
 
+@keyframes bchat-check {
+  from {
+    stroke-dashoffset: 26;
+  }
+}
+
+@keyframes bchat-scan {
+  from {
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+  to {
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+}
+
 @keyframes bchat-shine {
   50% {
     color: var(--ros-brand-strong);
@@ -3244,6 +3395,343 @@ button.bchat-source:hover {
 @keyframes bchat-sheet-in {
   from {
     transform: translateX(100%);
+  }
+}
+
+/* ==========================================================================
+   O grafico da resposta (SinapseChart.tsx)
+   ========================================================================== */
+
+.bchat-charts {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+}
+
+.bchat-chart {
+  margin: 0;
+  padding: 1rem 1.125rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 1.125rem;
+  background: var(--ros-surface-raised);
+  box-shadow: 0 1.25rem 2.5rem -2.25rem rgba(32, 28, 24, 0.5);
+}
+
+.bchat-turn.is-live .bchat-chart {
+  animation: bchat-rise 0.6s var(--bchat-ease-enter) backwards;
+  animation-delay: calc(var(--bchat-reveal, 600ms) + var(--bchat-chart-i, 0) * 140ms);
+}
+
+.bchat-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-block-end: 0.875rem;
+}
+
+.bchat-chart-head strong {
+  font: 600 1rem/1.3 var(--ros-font-display);
+  letter-spacing: -0.01em;
+}
+
+.bchat-chart-peak-note {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bchat-chart-body {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+}
+
+.bchat-chart-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-inline-end: 0.5rem;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.bchat-chart-y span {
+  translate: 0 -50%;
+}
+
+.bchat-chart-y span:last-child {
+  translate: 0 50%;
+}
+
+.bchat-chart-plot {
+  position: relative;
+  block-size: 11.5rem;
+}
+
+.bchat-chart-grid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.bchat-chart-grid i {
+  block-size: 0;
+  border-block-start: 1px dashed var(--ros-border);
+}
+
+.bchat-chart-grid i:last-child {
+  border-block-start-style: solid;
+  border-block-start-color: var(--ros-border-strong);
+}
+
+.bchat-chart-svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.bchat-chart-area {
+  fill: color-mix(in srgb, var(--ros-brand) 13%, transparent);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.bchat-chart-line {
+  fill: none;
+  stroke: var(--ros-brand-action);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+/* A caneta: o ponto que desenha a curva e fica no ultimo valor. */
+.bchat-chart-pen {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border: 2px solid var(--ros-surface-raised);
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  box-shadow: 0 0 0 1px var(--ros-brand-action);
+  offset-distance: 100%;
+  offset-rotate: 0deg;
+  pointer-events: none;
+}
+
+.bchat-chart-pen::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  opacity: 0;
+  animation: bchat-ping 2.4s ease-out 2.2s 3;
+}
+
+.bchat-chart[data-live] .bchat-chart-area {
+  animation: bchat-grow-up 0.9s var(--bchat-ease-enter) backwards;
+  animation-delay: calc(var(--bchat-reveal, 600ms) + 0.15s);
+}
+
+.bchat-chart[data-live] .bchat-chart-line {
+  animation: bchat-stroke 1.3s var(--bchat-ease-draw) backwards;
+  animation-delay: calc(var(--bchat-reveal, 600ms) + 0.25s);
+}
+
+.bchat-chart[data-live] .bchat-chart-pen {
+  animation: bchat-pen 1.3s var(--bchat-ease-draw) backwards;
+  animation-delay: calc(var(--bchat-reveal, 600ms) + 0.25s);
+}
+
+.bchat-chart-bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(0.125rem, 1.2%, 0.5rem);
+  padding-inline: 0.125rem;
+}
+
+.bchat-chart-bar {
+  flex: 1 1 0;
+  block-size: var(--bchat-h);
+  min-block-size: 2px;
+  border-radius: 0.375rem 0.375rem 0.125rem 0.125rem;
+  background: color-mix(in srgb, var(--ros-brand) 42%, var(--ros-surface-raised));
+  transform-origin: 50% 100%;
+  transition:
+    background-color 0.2s ease,
+    filter 0.2s ease;
+}
+
+.bchat-chart-bar.is-peak {
+  background: var(--ros-brand-action);
+}
+
+.bchat-chart-bar.is-active {
+  filter: brightness(1.08) saturate(1.1);
+  background: var(--ros-brand-action);
+}
+
+.bchat-chart[data-live] .bchat-chart-bar {
+  animation: bchat-grow-up 0.7s var(--bchat-ease-spring) backwards;
+  animation-delay: calc(var(--bchat-reveal, 600ms) + 0.2s + var(--bchat-i, 0) * 45ms);
+}
+
+.bchat-chart-hits {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.bchat-chart-hits i {
+  flex: 1 1 0;
+}
+
+/* O valor sob o cursor: uma etiqueta que acompanha o ponto. */
+.bchat-chart-tip {
+  position: absolute;
+  inset-inline-start: var(--bchat-x);
+  inset-block-start: var(--bchat-y);
+  z-index: 2;
+  display: grid;
+  gap: 0.0625rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50% calc(-100% - 0.625rem);
+  animation: bchat-tip 0.22s var(--bchat-ease-enter) both;
+  transition:
+    inset-inline-start 0.18s var(--bchat-ease-enter),
+    inset-block-start 0.18s var(--bchat-ease-enter);
+}
+
+.bchat-chart-tip small {
+  color: color-mix(in srgb, var(--ros-text-inverse) 70%, transparent);
+  font-size: 0.6875rem;
+}
+
+.bchat-chart-tip strong {
+  font-size: 0.8125rem;
+}
+
+.bchat-chart-x {
+  position: relative;
+  block-size: 1.25rem;
+  margin: 0.5rem 0 0 4rem;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bchat-chart-x span {
+  position: absolute;
+  inset-inline-start: var(--bchat-x);
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.bchat-chart.is-line .bchat-chart-x span:first-child {
+  translate: 0 0;
+}
+
+.bchat-chart.is-line .bchat-chart-x span:last-child {
+  translate: -100% 0;
+}
+
+.bchat-chart-note {
+  margin: 0.625rem 0 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+}
+
+@keyframes bchat-grow-up {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes bchat-stroke {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes bchat-pen {
+  from {
+    offset-distance: 0%;
+  }
+}
+
+@keyframes bchat-tip {
+  from {
+    opacity: 0;
+    translate: -50% calc(-100% - 0.25rem);
+  }
+}
+
+@keyframes bchat-ink {
+  from {
+    opacity: 0.35;
+    transform: translateY(0.25rem);
+    -webkit-mask-image: linear-gradient(90deg, #000 42%, transparent 58%);
+    mask-image: linear-gradient(90deg, #000 42%, transparent 58%);
+    -webkit-mask-size: 260% 100%;
+    mask-size: 260% 100%;
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 42%, transparent 58%);
+    mask-image: linear-gradient(90deg, #000 42%, transparent 58%);
+    -webkit-mask-size: 260% 100%;
+    mask-size: 260% 100%;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+}
+
+@keyframes bchat-marker {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes bchat-underline {
+  from {
+    transform: rotate(-1.4deg) scaleX(0);
+  }
+}
+
+@keyframes bchat-deal {
+  from {
+    opacity: 0;
+    transform: translateY(-1.25rem) rotate(var(--bchat-tilt, 0deg)) scale(0.92);
+  }
+}
+
+@keyframes bchat-ready {
+  0% {
+    transform: scale(0.82) rotate(-25deg);
+  }
+  100% {
+    transform: none;
   }
 }
 

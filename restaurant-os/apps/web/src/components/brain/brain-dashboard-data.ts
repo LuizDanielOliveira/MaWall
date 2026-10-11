@@ -121,6 +121,14 @@ export type BrainDashboardData = {
   shiftState: "open" | "closed" | "unknown";
   /** Quando o turno aberto comecou. Nulo quando nao ha turno ou permissao. */
   shiftOpenedAt: string | null;
+  /** Mesas por estado, para o salao em miniatura do Turno. */
+  floor?: {
+    occupied: number;
+    service: number;
+    payment: number;
+    dirty: number;
+    free: number;
+  };
   isLoading: boolean;
   sources: BrainDashboardSources;
 };
@@ -402,6 +410,13 @@ export function useBrainDashboard(
           ? "open"
           : "closed",
       shiftOpenedAt: shiftCurrent?.period.openedAt ?? null,
+      floor: {
+        occupied: pulse.occupied,
+        service: pulse.service,
+        payment: pulse.payment,
+        dirty: pulse.dirty,
+        free: pulse.free,
+      },
       isLoading,
       sources: {
         tables: tablesSource,

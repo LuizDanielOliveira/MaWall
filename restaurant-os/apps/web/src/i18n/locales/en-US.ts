@@ -86,8 +86,8 @@ const enUS: TranslationResource = {
      * come looking for what to do in the shift that is running right now.
      */
     ai: {
-      label: "Shift command",
-      desc: "What needs you right now",
+      label: "Sinapse",
+      desc: "Ask, decide and follow the shift",
     },
     settings: {
       label: "Settings",

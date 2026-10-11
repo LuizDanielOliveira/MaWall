@@ -6927,6 +6927,23 @@ export type ChatReply = {
   actions?: ChatActionCard[];
   /** Ate 3 perguntas de continuacao, sem ref nem promessa. */
   followUps?: string[];
+  /** Graficos montados PELO SERVIDOR a partir dos dados lidos (API antiga nao traz). */
+  charts?: ChatChart[];
+};
+/**
+ * Um grafico da resposta. Os pontos sao do servidor (a ferramenta de dados do
+ * grafico), nunca do texto do modelo: a tela so desenha. Dinheiro em centavos.
+ */
+export type ChatChart = {
+  id: string;
+  kind: "bar" | "line";
+  title: string;
+  unit: "currency_minor" | "count" | "percent";
+  currency?: string | null;
+  points: Array<{ label: string; value: number }>;
+  ref: string;
+  note?: string | null;
+  period?: { from: string; to: string } | null;
 };
 /** O que a conversa pode oferecer a esta conta, antes da primeira pergunta. */
 export type ChatCapabilities = { webSearch: boolean; deepThinking: boolean };
@@ -7013,6 +7030,7 @@ export type ChatHistoryMessage = ChatMessage & {
   claims?: ChatClaim[];
   followUps?: string[];
   feedbackDecisionId?: string | null;
+  charts?: ChatChart[];
 };
 
 // Catalogo fechado de acoes executaveis da IA (v2 — mesa, cozinha, cardapio, compra).

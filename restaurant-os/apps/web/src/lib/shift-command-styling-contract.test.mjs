@@ -46,6 +46,7 @@ const [
   sinapseSteps,
   sinapseOrb,
   chatActionCards,
+  sinapseChart,
   shiftCss,
   chatCss,
   brainCss,
@@ -65,6 +66,8 @@ const [
     "components/brain/SinapseSteps.tsx",
     "components/brain/SinapseOrb.tsx",
     "components/brain/ChatActionCards.tsx",
+    // O grafico da resposta (11/10/2026): nasce dentro da varredura.
+    "components/brain/SinapseChart.tsx",
     "components/brain/shift-command.css",
     // A folha do chat (02/09/2026): importada pelo proprio BrainChat.
     "components/brain/brain-chat.css",
@@ -102,6 +105,7 @@ for (const [arquivo, fonte] of [
   ["SinapseSteps.tsx", sinapseSteps],
   ["SinapseOrb.tsx", sinapseOrb],
   ["ChatActionCards.tsx", chatActionCards],
+  ["SinapseChart.tsx", sinapseChart],
 ]) {
   test(`${arquivo}: nenhuma classe fica sem regra de estilo`, () => {
     const orfas = [...classesDe(fonte)]

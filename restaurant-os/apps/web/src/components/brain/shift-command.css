@@ -1,11 +1,13 @@
 /* ==========================================================================
-   COMANDO DO TURNO — calma operacional.
+   TURNO — a leitura viva do restaurante (aba da Sinapse).
 
    Um restaurante em servico ja e um ambiente caotico. A tela nao compete com
-   ele: sem gradiente, sem particula, sem brilho. O que ela faz e criar
-   HIERARQUIA, que era exatamente o que faltava — na tela antiga todo bloco
-   tinha o mesmo fundo, a mesma borda, o mesmo raio e o mesmo peso, entao a
-   recomendacao que evita um atraso pesava igual a "0 eventos processados".
+   ele: sem gradiente, sem particula decorativa. O que ela faz e criar
+   HIERARQUIA — e, desde 11/10/2026, MOVIMENTO QUE EXPLICA: cada animacao diz
+   algo sobre a leitura (a varredura do anel e a Sinapse passando por cada
+   area; o contador rola porque o numero mudou; a mesa acende porque foi
+   ocupada). Nada se mexe so para enfeitar, e nada se mexe para sempre sem
+   motivo.
 
    Regras que este arquivo cumpre e que valem revisao antes de qualquer edicao:
 
@@ -19,7 +21,12 @@
    4. ESTADO nunca so por cor: sempre icone + palavra + frase. As cores abaixo
       sao reforco, nao o canal.
    5. Tudo em `rem` e grades fluidas, para o zoom de 200% encolher a coluna em
-      vez de quebrar a pagina.
+      vez de quebrar a pagina. Responsivo pela largura DO TURNO (consulta de
+      conteiner), nao da janela: a barra lateral aberta ou fechada muda tudo.
+   6. MOVIMENTO com as curvas da marca (as mesmas do filme do login): entrar,
+      sair, mover, desenhar, girar e ponto. So `transform`, `opacity` e
+      `clip-path` animam caixas; o que repete para no modo leve e some com
+      movimento reduzido.
    ========================================================================== */
 
 .cmd {
@@ -27,6 +34,7 @@
   --cmd-canvas: var(--ros-canvas);
   --cmd-surface: var(--ros-surface);
   --cmd-raised: var(--ros-surface-raised);
+  --cmd-soft: var(--ros-surface-soft);
   --cmd-border: var(--ros-border);
   --cmd-border-strong: var(--ros-border-strong);
 
@@ -37,12 +45,14 @@
 
   /* --- significado (reforco, nunca o canal unico) --- */
   --cmd-brand: var(--ros-brand-action);
+  --cmd-brand-ink: var(--ros-brand-strong);
   --cmd-on-brand: var(--ros-on-brand);
   --cmd-ok: var(--ros-success);
   --cmd-watch: var(--ros-warning);
   --cmd-bad: var(--ros-danger);
   --cmd-info: var(--ros-info);
 
+  --cmd-brand-soft: color-mix(in srgb, var(--ros-brand) 13%, var(--cmd-surface));
   --cmd-ok-soft: color-mix(in srgb, var(--cmd-ok) 12%, var(--cmd-surface));
   --cmd-watch-soft: color-mix(
     in srgb,
@@ -53,13 +63,29 @@
   --cmd-info-soft: color-mix(in srgb, var(--cmd-info) 12%, var(--cmd-surface));
 
   /* --- ritmo de 8px --- */
-  --cmd-gap: 0.75rem;
-  --cmd-pad: 1.25rem;
-  --cmd-radius: 1rem;
-  --cmd-radius-control: 0.625rem;
+  --cmd-gap: 1rem;
+  --cmd-pad: 1.375rem;
+  --cmd-radius: 1.375rem;
+  --cmd-radius-control: 0.75rem;
+  --cmd-lift: 0 1px 0 color-mix(in srgb, var(--cmd-text) 4%, transparent),
+    0 1.25rem 2.5rem -2rem color-mix(in srgb, var(--cmd-text) 40%, transparent);
+  --cmd-lift-hover: 0 1px 0 color-mix(in srgb, var(--cmd-text) 4%, transparent),
+    0 1.75rem 3rem -1.75rem color-mix(in srgb, var(--cmd-text) 46%, transparent);
 
+  /* --- movimento: as curvas da marca --- */
+  --cmd-entrar: cubic-bezier(0.16, 1, 0.3, 1);
+  --cmd-sair: cubic-bezier(0.7, 0, 0.84, 0);
+  --cmd-mover: cubic-bezier(0.65, 0, 0.35, 1);
+  --cmd-desenhar: cubic-bezier(0.33, 0, 0.2, 1);
+  --cmd-girar: cubic-bezier(0.76, 0, 0.24, 1);
+  --cmd-ponto: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --cmd-play: running;
+
+  container: turno / inline-size;
   inline-size: 100%;
+  max-inline-size: 96rem;
   min-inline-size: 0;
+  margin-inline: auto;
   display: grid;
   gap: var(--cmd-gap);
   padding: clamp(0.75rem, 1.4vw, 1.375rem);
@@ -68,6 +94,11 @@
   font-family: var(--ros-font-ui);
   font-size: 0.875rem; /* 14px: o piso do texto operacional */
   isolation: isolate;
+}
+
+/* Modo leve: o que repete para; o que entra uma vez continua entrando. */
+html[data-ros-power="lite"] .cmd {
+  --cmd-play: paused;
 }
 
 /* `.cmd *` saiu (rodada 3, 04/10/2026): o `* { box-sizing: border-box }`
@@ -79,10 +110,9 @@
   box-sizing: border-box;
 }
 
-.cmd :is(button, a, summary, input):focus-visible {
+.cmd :is(button, a, summary):focus-visible {
   outline: 2px solid var(--cmd-brand);
   outline-offset: 3px;
-  border-radius: 0.375rem;
 }
 
 /* Numeros que mudam sozinhos nao podem dancar de largura. */
@@ -124,28 +154,66 @@
   border: 0;
 }
 
+/* --------------------------------------------------------------------------
+   A entrada da aba: cada camada chega no seu tempo, de cima para baixo, como
+   uma leitura que vai sendo feita. Total abaixo de 1,4 s; depois, repouso.
+   -------------------------------------------------------------------------- */
+
+.cmd-top,
+.cmd-ask-bar,
+.cmd-state,
+.cmd-outlook,
+.cmd-priority,
+.cmd-queue,
+.cmd-results,
+.cmd-allclear {
+  animation: cmd-rise 0.6s var(--cmd-entrar) backwards;
+}
+.cmd-ask-bar {
+  animation-delay: 0.06s;
+}
+.cmd-state {
+  animation-delay: 0.12s;
+}
+.cmd-outlook {
+  animation-delay: 0.2s;
+}
+.cmd-priority,
+.cmd-allclear {
+  animation-delay: 0.5s;
+}
+.cmd-queue {
+  animation-delay: 0.6s;
+}
+.cmd-results {
+  animation-delay: 0.68s;
+}
+
 /* ==========================================================================
-   1. Cabeçalho
+   1. Cabecalho
    ========================================================================== */
 
 .cmd-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem 1.25rem;
-  padding-block-end: 0.25rem;
+  min-inline-size: 0;
 }
 
 /*
  * A unidade e o assunto deste cabecalho, entao ela carrega o peso. O titulo da
  * pagina vive na barra superior do shell — repetir aqui produzia dois `h1`.
  */
+.cmd-top-id {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
 .cmd-top-id p {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
   margin: 0;
   color: var(--cmd-text-soft);
   font-size: 0.9375rem;
@@ -153,15 +221,58 @@
 
 .cmd-top-id p strong {
   color: var(--cmd-text);
-  font-size: 1.25rem;
-  font-weight: 760;
-  letter-spacing: -0.01em;
+  font: 700 1.25rem/1.2 var(--ros-font-display);
+  letter-spacing: -0.015em;
+}
+
+/* A fase do turno e um selo vivo: o ponto pulsa enquanto ha servico. */
+.cmd-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 1.875rem;
+  padding: 0 0.75rem 0 0.625rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: 999px;
+  background: var(--cmd-surface);
+  color: var(--cmd-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.cmd-phase > i {
+  position: relative;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--cmd-muted);
+}
+.cmd-phase[data-phase="live"] > i {
+  background: var(--cmd-ok);
+}
+.cmd-phase[data-phase="prep"] > i {
+  background: var(--cmd-watch);
+}
+.cmd-phase[data-phase="live"] > i::after {
+  opacity: 0;
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: cmd-ping 2.4s var(--cmd-entrar) 1s infinite;
+  animation-play-state: var(--cmd-play);
+}
+
+.cmd-opened {
+  color: var(--cmd-muted);
+  font-size: 0.875rem;
 }
 
 .cmd-top-side {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.625rem;
+  margin-inline-start: auto;
 }
 
 .cmd-freshness {
@@ -170,6 +281,9 @@
   gap: 0.375rem;
   color: var(--cmd-muted);
   font-size: 0.75rem; /* metadado */
+}
+.cmd-freshness[data-fresh] svg {
+  color: var(--cmd-ok);
 }
 
 .cmd-menu {
@@ -181,32 +295,54 @@
   align-items: center;
   gap: 0.5rem;
   min-block-size: 2.75rem;
-  padding-inline: 0.875rem;
+  padding-inline: 1rem;
   border: 1px solid var(--cmd-border);
-  border-radius: var(--cmd-radius-control);
+  border-radius: 999px;
   background: var(--cmd-surface);
   color: var(--cmd-text);
   font-size: 0.875rem;
   font-weight: 650;
   cursor: pointer;
   list-style: none;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.14s ease;
 }
 .cmd-menu > summary::-webkit-details-marker {
   display: none;
+}
+.cmd-menu > summary:hover {
+  border-color: var(--cmd-border-strong);
+}
+.cmd-menu > summary:active {
+  transform: scale(0.96);
+}
+.cmd-menu[open] > summary {
+  border-color: color-mix(in srgb, var(--cmd-brand) 40%, var(--cmd-border));
+  background: var(--cmd-brand-soft);
+}
+.cmd-menu > summary svg {
+  transition: transform 0.35s var(--cmd-girar);
+}
+.cmd-menu[open] > summary svg {
+  transform: rotate(90deg);
 }
 
 .cmd-menu-list {
   position: absolute;
   inset-inline-end: 0;
-  inset-block-start: calc(100% + 0.375rem);
+  inset-block-start: calc(100% + 0.5rem);
   z-index: 30;
   display: grid;
-  min-inline-size: 16rem;
+  min-inline-size: 17rem;
   padding: 0.375rem;
   border: 1px solid var(--cmd-border);
-  border-radius: 0.875rem;
+  border-radius: 1rem;
   background: var(--cmd-raised);
-  box-shadow: var(--ros-shadow-lg, 0 18px 40px rgba(0, 0, 0, 0.18));
+  box-shadow: var(--ros-shadow-lg);
+  transform-origin: top right;
+  animation: cmd-menu-in 0.32s var(--cmd-entrar) backwards;
 }
 
 .cmd-menu-list button {
@@ -214,7 +350,7 @@
   align-items: center;
   gap: 0.625rem;
   min-block-size: 2.75rem;
-  padding-inline: 0.625rem;
+  padding-inline: 0.75rem;
   border: 0;
   border-radius: 0.625rem;
   background: none;
@@ -223,19 +359,73 @@
   font-size: 0.875rem;
   text-align: start;
   cursor: pointer;
+  animation: cmd-rise 0.36s var(--cmd-entrar) backwards;
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s var(--cmd-entrar);
+}
+.cmd-menu-list button:nth-child(2) {
+  animation-delay: 0.03s;
+}
+.cmd-menu-list button:nth-child(3) {
+  animation-delay: 0.06s;
+}
+.cmd-menu-list button:nth-child(4) {
+  animation-delay: 0.09s;
+}
+.cmd-menu-list button:nth-child(5) {
+  animation-delay: 0.12s;
+}
+.cmd-menu-list button:nth-child(n + 6) {
+  animation-delay: 0.15s;
 }
 .cmd-menu-list button:hover {
   background: color-mix(in srgb, var(--cmd-brand) 10%, transparent);
+  transform: translateX(0.1875rem);
+}
+.cmd-menu-list button svg {
+  color: var(--cmd-text-soft);
 }
 
 /* ==========================================================================
-   2. Barra da Sinapse — grande, permanente, no topo do conteúdo
+   2. Barra da Sinapse — uma pilula, o mesmo desenho do campo da conversa
    ========================================================================== */
 
-.cmd-ask {
+.cmd-ask-bar {
   display: flex;
-  gap: 0.5rem;
-  align-items: stretch;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 0.75rem;
+  min-inline-size: 0;
+}
+
+.cmd-ask {
+  position: relative;
+  display: flex;
+  flex: 1 1 26rem;
+  align-items: center;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  padding: 0.3125rem 0.3125rem 0.3125rem 1rem;
+  border: 1px solid var(--cmd-border-strong);
+  border-radius: 999px;
+  background: var(--cmd-raised);
+  box-shadow: var(--cmd-lift);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.3s ease;
+}
+
+/*
+ * UM contorno so, e ele e o da pilula (regra do dono de 01/10). O anel do
+ * campo de texto desenhava um retangulo por DENTRO da pilula, desalinhado
+ * das curvas: quem mostra o foco e a borda da pilula, que acende.
+ */
+.cmd-ask:focus-within {
+  border-color: var(--cmd-brand);
+  box-shadow:
+    0 0 0 0.25rem color-mix(in srgb, var(--cmd-brand) 18%, transparent),
+    var(--cmd-lift);
 }
 
 .cmd-ask-field {
@@ -244,15 +434,15 @@
   align-items: center;
   gap: 0.625rem;
   min-inline-size: 0;
-  padding-inline: 0.875rem;
-  border: 1px solid var(--cmd-border-strong);
-  border-radius: var(--cmd-radius-control);
-  background: var(--cmd-surface);
-  color: var(--cmd-muted);
+  color: var(--cmd-brand-ink);
 }
-.cmd-ask-field:focus-within {
-  border-color: var(--cmd-brand);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cmd-brand) 18%, transparent);
+
+.cmd-ask-spark {
+  flex: none;
+  transition: transform 0.6s var(--cmd-ponto);
+}
+.cmd-ask:focus-within .cmd-ask-spark {
+  transform: rotate(72deg) scale(1.12);
 }
 
 .cmd-ask-field input {
@@ -268,117 +458,265 @@
 .cmd-ask-field input::placeholder {
   color: var(--cmd-muted);
 }
-.cmd-ask-field input:focus {
+.cmd-ask-field input:focus,
+.cmd-ask-field input:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
+.cmd-ask .ds-btn {
+  flex: none;
+  border-radius: 999px;
+  padding-inline: 1.125rem 0.875rem;
+}
+.cmd-ask .ds-btn svg {
+  transition: transform 0.35s var(--cmd-ponto);
+}
+.cmd-ask .ds-btn:hover svg {
+  transform: translateY(-0.125rem);
+}
+
+/*
+ * As sugestoes dividem a linha com a pilula e ROLAM para o lado quando nao
+ * cabem: quebrar para uma segunda linha empurrava a decisao para baixo da
+ * dobra no tablet deitado (gate de navegador).
+ */
 .cmd-ask-suggestions {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 16rem;
+  min-inline-size: 0;
   gap: 0.375rem;
+  margin-block: -0.3125rem;
+  padding: 0.3125rem 0.25rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.cmd-ask-suggestions::-webkit-scrollbar {
+  display: none;
 }
 .cmd-ask-suggestions button {
-  min-block-size: 2.25rem;
-  padding-inline: 0.75rem;
+  flex: none;
+  white-space: nowrap;
+  min-block-size: 2.75rem;
+  padding-inline: 0.875rem;
   border: 1px solid var(--cmd-border);
   border-radius: 999px;
   background: var(--cmd-surface);
   color: var(--cmd-text-soft);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   cursor: pointer;
+  animation: cmd-pop 0.45s var(--cmd-ponto) backwards;
+  animation-delay: calc(0.28s + var(--cmd-i, 0) * 0.07s);
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s var(--cmd-entrar);
 }
 .cmd-ask-suggestions button:hover {
-  border-color: var(--cmd-brand);
+  border-color: color-mix(in srgb, var(--cmd-brand) 55%, var(--cmd-border));
   color: var(--cmd-text);
+  transform: translateY(-0.125rem);
+}
+.cmd-ask-suggestions button:active {
+  transform: scale(0.96);
 }
 
 /* ==========================================================================
-   3. Estado do turno + próximos 90 minutos
+   3. Estado do turno + proximos 90 minutos
    ========================================================================== */
 
 .cmd-headline {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: var(--cmd-gap);
 }
 
 .cmd-state,
 .cmd-outlook {
+  position: relative;
   min-inline-size: 0;
   padding: var(--cmd-pad);
   border: 1px solid var(--cmd-border);
   border-radius: var(--cmd-radius);
   background: var(--cmd-surface);
+  box-shadow: var(--cmd-lift);
 }
 
 /*
- * O estado e a coisa mais importante da tela, entao ele e o unico bloco que
- * ganha cor de fundo propria. A cor NAO carrega o significado sozinha — ela
- * acompanha o icone e a palavra que ja estao no HTML.
+ * O ESTADO: o anel do turno a esquerda, a palavra e a frase ao lado. A cor do
+ * estado vive no anel, no icone do centro e numa aura chapada e desfocada atras
+ * dele — nunca num fundo inteiro pintado, que apagava a hierarquia interna.
  */
 .cmd-state {
-  border-inline-start: 4px solid var(--cmd-ok);
-  background: var(--cmd-ok-soft);
+  --cmd-tone: var(--cmd-ok);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.25rem;
+  overflow: hidden;
 }
 .cmd[data-health="attention"] .cmd-state {
-  border-inline-start-color: var(--cmd-watch);
-  background: var(--cmd-watch-soft);
+  --cmd-tone: var(--cmd-watch);
 }
 .cmd[data-health="critical"] .cmd-state {
-  border-inline-start-color: var(--cmd-bad);
-  background: var(--cmd-bad-soft);
+  --cmd-tone: var(--cmd-bad);
 }
 .cmd[data-health="unknown"] .cmd-state,
 .cmd[data-health="limited"] .cmd-state {
-  border-inline-start-color: var(--cmd-info);
-  background: var(--cmd-info-soft);
+  --cmd-tone: var(--cmd-info);
 }
 
-.cmd-state > header {
+.cmd-state-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 6.25rem;
+  aspect-ratio: 1;
+  color: var(--cmd-tone);
+}
+/* A aura: a cor do estado, chapada e desfocada, atras do anel. */
+.cmd-state-mark::before {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  border-radius: 50%;
+  background: var(--cmd-tone);
+  opacity: 0.14;
+  filter: blur(1.75rem);
+  pointer-events: none;
+  animation: cmd-aura 1.4s var(--cmd-entrar) 0.2s backwards;
+}
+/* A batida: quando a varredura termina, um anel fino abre do centro. */
+.cmd-state-mark::after {
+  content: "";
+  position: absolute;
+  inset: 18%;
+  border: 2px solid var(--cmd-tone);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: cmd-beat 1s var(--cmd-entrar) 1.5s both;
+}
+
+.cmd-ring {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+.cmd-ring-base {
+  fill: none;
+  stroke: var(--cmd-border);
+  stroke-width: 2;
+  stroke-dasharray: 264 264;
+  animation: cmd-ring-draw 0.9s var(--cmd-desenhar) 0.15s backwards;
+}
+.cmd-ring-seg {
+  --cmd-seg-color: color-mix(in srgb, var(--cmd-tone) 62%, var(--cmd-surface));
+  fill: none;
+  stroke: var(--cmd-seg-color);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition:
+    stroke-width 0.35s var(--cmd-entrar),
+    opacity 0.35s ease;
+  /* Cada arco se desenha quando a varredura passa por ele. */
+  animation: cmd-seg-in 0.5s var(--cmd-entrar) backwards;
+  animation-delay: calc(
+    0.3s + var(--cmd-seg, 0) / var(--cmd-segs, 1) * 1.05s
+  );
+}
+.cmd-ring-seg[data-state="watch"] {
+  --cmd-seg-color: var(--cmd-watch);
+}
+.cmd-ring-seg[data-state="bad"] {
+  --cmd-seg-color: var(--cmd-bad);
+}
+.cmd-ring-seg[data-state="nodata"] {
+  --cmd-seg-color: var(--cmd-border-strong);
+}
+.cmd-ring-seg[data-lit] {
+  stroke-width: 10.5;
+}
+.cmd-ring:has(.cmd-ring-seg[data-lit]) .cmd-ring-seg:not([data-lit]) {
+  opacity: 0.4;
+}
+/* A ponteira da varredura: uma volta, e some. */
+.cmd-ring-sweep {
+  stroke: var(--cmd-tone);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0;
+  transform-origin: 50px 50px;
+  transform-box: view-box;
+  animation: cmd-sweep 1.15s var(--cmd-mover) 0.3s both;
+}
+
+.cmd-state-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--cmd-tone) 14%, var(--cmd-surface));
+  animation: cmd-pop 0.5s var(--cmd-ponto) 1.35s backwards;
+}
+
+.cmd-state-body {
+  display: grid;
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+.cmd-state-body > header {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  animation: cmd-rise 0.5s var(--cmd-entrar) 0.3s backwards;
 }
-.cmd-state-mark {
-  display: inline-flex;
-  color: var(--cmd-ok);
+.cmd-state-body > header strong {
+  color: var(--cmd-tone);
+  font-size: 0.8125rem;
+  font-weight: 760;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
-.cmd[data-health="attention"] .cmd-state-mark {
-  color: var(--cmd-watch);
-}
-.cmd[data-health="critical"] .cmd-state-mark {
-  color: var(--cmd-bad);
-}
-.cmd[data-health="unknown"] .cmd-state-mark,
-.cmd[data-health="limited"] .cmd-state-mark {
-  color: var(--cmd-info);
-}
-.cmd-state > header strong {
-  font-size: 1.375rem;
-  font-weight: 780;
-  letter-spacing: -0.01em;
-}
-.cmd-state > p {
-  margin: 0.5rem 0 0;
-  max-inline-size: 52ch;
+/* A frase se escreve da esquerda para a direita, como uma leitura. */
+.cmd-state-body > p {
+  margin: 0;
+  max-inline-size: 46ch;
   color: var(--cmd-text);
-  font-size: 1rem;
-  line-height: 1.45;
+  font: 600 1.375rem/1.32 var(--ros-font-display);
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+  animation: cmd-write 0.9s var(--cmd-desenhar) 0.38s backwards;
 }
 .cmd-state-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-block-start: 0.875rem;
+  margin-block-start: 0.625rem;
+  animation: cmd-rise 0.5s var(--cmd-entrar) 0.7s backwards;
 }
 
+.cmd-outlook {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
 .cmd-outlook > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-block-end: 0.625rem;
+  gap: 0.25rem 0.625rem;
+  margin-block: -0.5rem -0.25rem;
+}
+.cmd-outlook-open {
+  margin-inline-start: auto;
 }
 .cmd-outlook > header strong {
   font-size: 0.9375rem;
@@ -391,20 +729,27 @@
  * de 14px, e nao nos 12px reservados a hora, referencia e cabecalho de coluna.
  */
 .cmd-chip {
-  padding: 0.1875rem 0.5rem;
+  padding: 0.1875rem 0.625rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--cmd-text) 8%, transparent);
+  background: color-mix(in srgb, var(--cmd-text) 7%, transparent);
   color: var(--cmd-text-soft);
   font-size: 0.875rem;
   font-weight: 650;
+  animation: cmd-pop 0.45s var(--cmd-ponto) 0.55s backwards;
 }
 
 .cmd-chart {
   margin: 0;
 }
-.cmd-chart svg {
+.cmd-chart-plot {
+  position: relative;
+  block-size: 5.25rem;
+}
+.cmd-chart-plot > svg {
+  position: absolute;
+  inset: 0;
   inline-size: 100%;
-  block-size: 4.5rem;
+  block-size: 100%;
   overflow: visible;
 }
 .cmd-chart-capacity {
@@ -412,6 +757,19 @@
   stroke-width: 1.5;
   stroke-dasharray: 5 4;
   vector-effect: non-scaling-stroke;
+  animation: cmd-fade 0.6s ease 0.35s backwards;
+}
+.cmd-chart[data-over] .cmd-chart-capacity {
+  stroke: var(--cmd-watch);
+}
+/* O volume sob a curva sobe do chao; sem ele a linha flutua e o quadro
+   parece vazio. */
+.cmd-chart-area {
+  fill: color-mix(in srgb, var(--cmd-brand) 13%, transparent);
+  stroke: none;
+  transform-origin: 50% 100%;
+  transform-box: fill-box;
+  animation: cmd-grow-y 0.8s var(--cmd-entrar) 0.4s backwards;
 }
 .cmd-chart-demand {
   fill: none;
@@ -421,17 +779,109 @@
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
-/* O volume sob a curva — sem ele a linha flutua e o quadro parece vazio. */
-.cmd-chart-area {
-  fill: color-mix(in srgb, var(--cmd-brand) 14%, transparent);
-  stroke: none;
+/* A curva se desenha por cima do volume ja assentado. */
+.cmd-chart-line {
+  animation: cmd-wipe 1s var(--cmd-desenhar) 0.55s backwards;
+}
+.cmd-chart-cap {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: var(--cmd-y);
+  translate: 0 -120%;
+  color: var(--cmd-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  animation: cmd-fade 0.5s ease 0.6s backwards;
+}
+.cmd-chart[data-over] .cmd-chart-cap {
+  color: var(--cmd-watch);
+}
+.cmd-chart-now,
+.cmd-chart-peak {
+  position: absolute;
+  inset-inline-start: var(--cmd-x);
+  inset-block-start: var(--cmd-y);
+  inline-size: 0.625rem;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 2px solid var(--cmd-surface);
+  border-radius: 50%;
+  background: var(--cmd-brand);
+  box-shadow: 0 0 0 1px var(--cmd-brand);
+}
+.cmd-chart-now {
+  animation: cmd-pop 0.45s var(--cmd-ponto) 0.5s backwards;
+}
+.cmd-chart-now::after {
+  opacity: 0;
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--cmd-brand);
+  animation: cmd-ping 2.8s var(--cmd-entrar) 1.8s infinite;
+  animation-play-state: var(--cmd-play);
+}
+.cmd-chart-peak {
+  inline-size: 0.75rem;
+  animation: cmd-pop 0.5s var(--cmd-ponto) 1.45s backwards;
+}
+.cmd-chart[data-over] .cmd-chart-peak {
+  background: var(--cmd-watch);
+  box-shadow: 0 0 0 1px var(--cmd-watch);
+}
+.cmd-chart-axis {
+  position: relative;
+  block-size: 1.125rem;
+  margin-block-start: 0.5rem;
+  color: var(--cmd-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.cmd-chart-axis span {
+  position: absolute;
+  inset-inline-start: var(--cmd-x, 0%);
+  translate: -50% 0;
+  white-space: nowrap;
+  animation: cmd-fade 0.4s ease backwards;
+  animation-delay: calc(0.6s + var(--cmd-i, 0) * 0.08s);
+}
+.cmd-chart-axis span:first-child {
+  translate: 0 0;
+}
+.cmd-chart-axis span:last-child {
+  translate: -100% 0;
+}
+.cmd-chart-axis span:first-child {
+  color: var(--cmd-brand-ink);
+  font-weight: 700;
 }
 
 .cmd-outlook-reading {
-  margin: 0.625rem 0 0;
+  margin: 0;
   color: var(--cmd-text);
   font-size: 0.875rem;
   line-height: 1.45;
+  animation: cmd-fade 0.5s ease 0.9s backwards;
+}
+
+/* Sem historico: a curva fantasma diz "aqui vai morar uma previsao". */
+.cmd-outlook-empty {
+  display: grid;
+  gap: 0.75rem;
+}
+.cmd-outlook-ghost {
+  inline-size: 100%;
+  block-size: 3.75rem;
+}
+.cmd-outlook-ghost path {
+  fill: none;
+  stroke: var(--cmd-border-strong);
+  stroke-width: 2;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  animation: cmd-fade 0.8s ease 0.4s backwards;
 }
 
 /* Corpo da gaveta de previsao — tambem estava sem regra. */
@@ -443,6 +893,7 @@
 .cmd-outlook-full .cmd-outlook-reading {
   margin: 0;
   font-size: 1rem;
+  animation: none;
 }
 .cmd-outlook-staffing {
   margin: 0;
@@ -458,78 +909,162 @@
    4. Faixa AO VIVO
    ========================================================================== */
 
-/*
- * As sete areas cabem numa faixa so ate ~1200px de conteudo. Com o minimo
- * anterior (9.5rem) a setima quebrava sozinha para a linha de baixo e o
- * "Caixa" ficava orfao, com seis vizinhos vazios ao lado — o desalinhamento
- * que aparece de imediato numa captura de tela.
- */
 .cmd-live ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.625rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Os blocos chegam um a um, como cartas na mesa. */
+.cmd-live li {
+  animation: cmd-deal 0.6s var(--cmd-entrar) backwards;
+  animation-delay: calc(0.3s + var(--cmd-i, 0) * 0.06s);
+}
+
 .cmd-live button {
+  --cmd-tile-delay: calc(0.3s + var(--cmd-i, 0) * 0.06s);
+  position: relative;
   inline-size: 100%;
   block-size: 100%;
-  min-block-size: 6rem;
+  min-block-size: 7.5rem;
   display: grid;
   align-content: start;
-  gap: 0.125rem;
-  padding: 0.75rem 0.875rem;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem 1rem;
   border: 1px solid var(--cmd-border);
-  border-radius: 0.875rem;
+  border-radius: 1.125rem;
   background: var(--cmd-surface);
   color: var(--cmd-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
+  box-shadow: var(--cmd-lift);
+  transition:
+    transform 0.35s var(--cmd-entrar),
+    box-shadow 0.35s var(--cmd-entrar),
+    border-color 0.25s ease;
 }
 .cmd-live button:hover {
+  transform: translateY(-0.1875rem);
   border-color: var(--cmd-border-strong);
+  box-shadow: var(--cmd-lift-hover);
 }
-.cmd-live button[data-state="watch"] {
-  border-inline-start: 3px solid var(--cmd-watch);
-}
-.cmd-live button[data-state="bad"] {
-  border-inline-start: 3px solid var(--cmd-bad);
+.cmd-live button:active {
+  transform: translateY(-0.0625rem) scale(0.985);
+  transition-duration: 0.09s;
 }
 .cmd-live button[data-state="nodata"] {
   border-style: dashed;
+  box-shadow: none;
+}
+
+/* A brasa do sistema: a leitura mudou, o bloco acende e apaga. */
+.cmd-live button[data-operational-change]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 2px var(--cmd-brand),
+    0 0 0 0.25rem color-mix(in srgb, var(--cmd-brand) 18%, transparent);
+  animation: cmd-ember 0.9s var(--cmd-sair) both;
 }
 
 /*
  * O nome da area e o que da sentido ao numero: "72%" sozinho nao diz nada. Ele
  * e operacional, entao vai a 14px — mesmo sendo visualmente secundario ao
- * numero gigante logo abaixo, que continua fazendo a hierarquia pelo TAMANHO
- * relativo e pela cor, nao por encolher o rotulo abaixo do legivel.
+ * numero grande logo abaixo, que faz a hierarquia pelo TAMANHO.
  */
 .cmd-live-label {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  color: var(--cmd-muted);
+  gap: 0.5rem;
+  min-inline-size: 0;
+  color: var(--cmd-text-soft);
   font-size: 0.875rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
+}
+.cmd-live-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* O icone gira para o lugar (como uma peca que rola) e inclina no hover. */
+.cmd-live-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.875rem;
+  aspect-ratio: 1;
+  border-radius: 0.625rem;
+  background: var(--cmd-soft);
+  color: var(--cmd-text-soft);
+  animation: cmd-roll-in 0.55s var(--cmd-girar) backwards;
+  animation-delay: calc(var(--cmd-tile-delay) + 0.12s);
+  transition:
+    transform 0.4s var(--cmd-ponto),
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.cmd-live button[data-state="watch"] .cmd-live-icon {
+  background: var(--cmd-watch-soft);
+  color: var(--cmd-watch);
+}
+.cmd-live button[data-state="bad"] .cmd-live-icon {
+  background: var(--cmd-bad-soft);
+  color: var(--cmd-bad);
+}
+.cmd-live button:hover .cmd-live-icon {
+  transform: rotate(-8deg) scale(1.08);
+  background: var(--cmd-brand-soft);
+  color: var(--cmd-brand-ink);
 }
 .cmd-live-flag {
-  inline-size: 0.4375rem;
-  block-size: 0.4375rem;
+  position: relative;
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
   border-radius: 50%;
   background: var(--cmd-bad);
 }
+.cmd-live-flag::after {
+  opacity: 0;
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: cmd-ping 2.2s var(--cmd-entrar) 1.2s infinite;
+  animation-play-state: var(--cmd-play);
+}
+.cmd-live-go {
+  position: absolute;
+  inset-block-start: 1.125rem;
+  inset-inline-end: 0.875rem;
+  color: var(--cmd-muted);
+  opacity: 0;
+  transform: translateX(-0.25rem);
+  transition:
+    opacity 0.25s ease,
+    transform 0.35s var(--cmd-entrar);
+}
+.cmd-live button:hover .cmd-live-go,
+.cmd-live button:focus-visible .cmd-live-go {
+  opacity: 1;
+  transform: none;
+}
+
 /* Com o rotulo e o detalhe no piso de 14px, a hierarquia passa a ser feita
-   inteira pelo numero: 28px contra 14px le de relance, a tres metros. */
+   inteira pelo numero: 30px contra 14px le de relance, a tres metros. */
 .cmd-live button strong {
-  font-size: 1.75rem;
-  font-weight: 760;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+  margin-block-start: 0.25rem;
+  font: 700 1.875rem/1.05 var(--ros-font-display);
+  letter-spacing: -0.025em;
 }
 /* Sem leitura, o travessao fica do tamanho do texto e apagado: ele diz
    "nao ha numero", e nao "o numero quebrou". */
@@ -540,19 +1075,21 @@
 .cmd-live button small {
   color: var(--cmd-text-soft);
   font-size: 0.875rem;
+  line-height: 1.35;
 }
 /* "3 min acima do normal" e a comparacao que a revisao pediu — texto que faz
    decidir, nao rodape. */
 .cmd-live button em {
-  margin-block-start: 0.125rem;
   color: var(--cmd-muted);
   font-size: 0.875rem;
   font-style: normal;
+  animation: cmd-fade 0.5s ease backwards;
+  animation-delay: calc(var(--cmd-tile-delay) + 0.55s);
 }
 /*
  * A COR SEGUE O SIGNIFICADO, NAO A DIRECAO.
  *
- * Antes toda subida era amarela: o faturamento "+526% em relação à média dos
+ * Antes toda subida era amarela: o faturamento "+526% em relacao a media dos
  * turnos" saia com a mesma cor de um problema. Quem decide o tom e o modelo,
  * que sabe se subir e bom naquela area.
  */
@@ -563,24 +1100,102 @@
   color: var(--cmd-ok);
 }
 
+/* O contador: cada digito e uma coluna que desliza ate o valor. */
+.cmd-roll {
+  display: inline-flex;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+.cmd-roll-char {
+  display: inline-block;
+  block-size: 1.05em;
+  line-height: 1.05;
+  white-space: pre;
+}
+.cmd-roll-digit {
+  display: inline-block;
+  block-size: 1.05em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.cmd-roll-strip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--cmd-d, 0) * -1.05em));
+  transition: transform 0.8s var(--cmd-entrar);
+  animation: cmd-roll-up 1s var(--cmd-entrar) backwards;
+  animation-delay: calc(var(--cmd-tile-delay, 0.3s) + 0.1s + var(--cmd-k, 0) * 0.05s);
+}
+.cmd-roll-strip > span {
+  block-size: 1.05em;
+  line-height: 1.05;
+}
+
+/* O salao em miniatura: as mesas acendem uma a uma. */
+.cmd-floor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-block-start: 0.375rem;
+}
+.cmd-floor i {
+  inline-size: 0.625rem;
+  aspect-ratio: 1;
+  border-radius: 0.1875rem;
+  background: var(--cmd-brand);
+  animation: cmd-pop 0.35s var(--cmd-ponto) backwards;
+  animation-delay: calc(var(--cmd-tile-delay, 0.3s) + 0.35s + var(--cmd-c, 0) * 0.025s);
+}
+.cmd-floor i[data-kind="service"] {
+  background: var(--cmd-watch);
+}
+.cmd-floor i[data-kind="payment"] {
+  background: var(--cmd-info);
+}
+.cmd-floor i[data-kind="dirty"] {
+  background: var(--cmd-muted);
+  opacity: 0.55;
+}
+.cmd-floor i[data-kind="free"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--cmd-border-strong);
+}
+
 /* ==========================================================================
-   5. Prioridade agora + resultados recentes
+   5. Prioridade agora + fila + resultados
    ========================================================================== */
 
 .cmd-focus {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: var(--cmd-gap);
   align-items: start;
 }
 
+.cmd-side {
+  display: grid;
+  gap: var(--cmd-gap);
+  min-inline-size: 0;
+}
+
 .cmd-priority,
-.cmd-results {
+.cmd-results,
+.cmd-queue {
+  position: relative;
   min-inline-size: 0;
   padding: var(--cmd-pad);
   border: 1px solid var(--cmd-border);
   border-radius: var(--cmd-radius);
   background: var(--cmd-surface);
+  box-shadow: var(--cmd-lift);
+}
+
+.cmd-priority > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 0.875rem;
 }
 
 .cmd-priority > header h2,
@@ -589,64 +1204,134 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0 0 0.75rem;
+  margin: 0;
   font-size: 0.75rem;
   font-weight: 780;
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   color: var(--cmd-muted);
+}
+.cmd-results h2,
+.cmd-queue h2 {
+  margin-block-end: 0.875rem;
+}
+
+.cmd-count {
+  padding: 0.1875rem 0.625rem;
+  border-radius: 999px;
+  background: var(--cmd-brand-soft);
+  color: var(--cmd-brand-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  animation: cmd-pop 0.45s var(--cmd-ponto) 0.8s backwards;
 }
 
 /*
  * O CORPO DA PRIORIDADE tinha classe no JSX e NENHUMA regra — a mesma familia
- * de defeito dos botoes do chat. Os filhos se viravam sozinhos, entao ninguem
- * notava; o que faltava era o RITMO entre eles e o tom da urgencia, que ficava
- * so no `data-tone` sem ninguem ler.
+ * de defeito dos botoes do chat. Agora o tom da urgencia mora no icone (que
+ * pulsa quando e critico), e nao numa faixa colorida na lateral.
  */
 .cmd-priority-body {
+  --cmd-tone: var(--cmd-info);
   display: grid;
   justify-items: start;
   gap: 0;
 }
-
-/* A urgencia pinta a barra do titulo, nao o cartao inteiro: o cartao ja e o
-   bloco mais forte da tela e repintar tudo apagaria a hierarquia interna. */
-.cmd-priority-body[data-tone="critical"] .cmd-priority-headline {
-  border-inline-start: 3px solid var(--cmd-bad);
-  padding-inline-start: 0.625rem;
+.cmd-priority-body[data-tone="critical"] {
+  --cmd-tone: var(--cmd-bad);
 }
-.cmd-priority-body[data-tone="warning"] .cmd-priority-headline {
-  border-inline-start: 3px solid var(--cmd-watch);
-  padding-inline-start: 0.625rem;
+.cmd-priority-body[data-tone="warning"] {
+  --cmd-tone: var(--cmd-watch);
+}
+
+.cmd-priority-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.875rem;
+}
+.cmd-priority-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  aspect-ratio: 1;
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--cmd-tone) 14%, var(--cmd-surface));
+  color: var(--cmd-tone);
+  animation: cmd-pop 0.5s var(--cmd-ponto) 0.68s backwards;
+}
+.cmd-priority-body[data-tone="critical"] .cmd-priority-icon::after {
+  opacity: 0;
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--cmd-tone);
+  animation: cmd-ping 2.4s var(--cmd-entrar) 1.4s infinite;
+  animation-play-state: var(--cmd-play);
+}
+.cmd-priority-titles {
+  display: grid;
+  justify-items: start;
+  gap: 0.375rem;
+  min-inline-size: 0;
 }
 
 .cmd-priority-headline {
   display: block;
-  font-size: 1.25rem;
-  font-weight: 740;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
+  font: 700 1.3125rem/1.25 var(--ros-font-display);
+  letter-spacing: -0.012em;
+  animation: cmd-rise 0.5s var(--cmd-entrar) 0.62s backwards;
 }
 
-/* A janela ("Vale até 20:45") e prazo de decisao, nao carimbo de hora. */
+/* A janela ("Vale ate 20:45") e prazo de decisao, nao carimbo de hora. */
 .cmd-priority-window {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  margin-block-start: 0.375rem;
-  padding: 0.25rem 0.5rem;
+  padding: 0.25rem 0.625rem;
   border-radius: 999px;
   background: var(--cmd-watch-soft);
   color: var(--cmd-text);
   font-size: 0.875rem;
   font-weight: 650;
+  animation: cmd-pop 0.45s var(--cmd-ponto) 0.78s backwards;
+}
+.cmd-priority-window svg {
+  color: var(--cmd-watch);
 }
 
 .cmd-priority-proposal {
-  margin: 0.625rem 0 0;
+  margin: 0.875rem 0 0;
   max-inline-size: 62ch;
   font-size: 1rem;
-  line-height: 1.45;
+  line-height: 1.5;
+  animation: cmd-write 0.8s var(--cmd-desenhar) 0.78s backwards;
+}
+
+.cmd-priority-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0;
+}
+.cmd-priority-evidence > div {
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: 0.75rem;
+  background: var(--cmd-canvas);
+  animation: cmd-pop 0.4s var(--cmd-ponto) backwards;
+  animation-delay: calc(0.9s + var(--cmd-i, 0) * 0.06s);
+}
+.cmd-priority-evidence dt {
+  color: var(--cmd-muted);
+  font-size: 0.75rem;
+}
+.cmd-priority-evidence dd {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
 
 /*
@@ -655,56 +1340,47 @@
  * admite que ninguem mediu ainda.
  */
 .cmd-priority-impact {
-  margin: 0.625rem 0 0;
-  padding: 0.625rem 0.75rem;
-  border-radius: 0.625rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0;
+  max-inline-size: 64ch;
   font-size: 0.875rem;
-  line-height: 1.4;
+  line-height: 1.45;
+  animation: cmd-fade 0.5s ease 1s backwards;
+}
+.cmd-priority-impact svg {
+  flex: none;
+  margin-block-start: 0.125rem;
 }
 .cmd-priority-impact[data-measured="true"] {
-  background: var(--cmd-ok-soft);
   color: var(--cmd-text);
 }
+.cmd-priority-impact[data-measured="true"] svg {
+  color: var(--cmd-ok);
+}
 .cmd-priority-impact[data-measured="false"] {
-  background: color-mix(in srgb, var(--cmd-text) 5%, transparent);
   color: var(--cmd-text-soft);
+}
+.cmd-priority-impact[data-measured="false"] svg {
+  color: var(--cmd-muted);
 }
 
 .cmd-priority-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
-  margin-block-start: 0.625rem;
+  margin-block-start: 0.375rem;
+  padding-inline-start: 1.4375rem;
   color: var(--cmd-muted);
   font-size: 0.875rem;
-}
-
-.cmd-priority-evidence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  margin: 0.75rem 0 0;
-}
-.cmd-priority-evidence > div {
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--cmd-border);
-  border-radius: 0.5rem;
-  background: var(--cmd-canvas);
-}
-.cmd-priority-evidence dt {
-  color: var(--cmd-muted);
-  font-size: 0.75rem;
-}
-.cmd-priority-evidence dd {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 700;
+  animation: cmd-fade 0.5s ease 1.05s backwards;
 }
 
 .cmd-priority-blocked {
   margin: 0.75rem 0 0;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
+  border-radius: 0.625rem;
   background: var(--cmd-info-soft);
   color: var(--cmd-text);
   font-size: 0.875rem;
@@ -714,32 +1390,53 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-block-start: 1rem;
+  margin-block-start: 1.125rem;
+  animation: cmd-rise 0.5s var(--cmd-entrar) 1.05s backwards;
 }
 
 /*
  * TURNO CALMO: UMA FAIXA, NAO TRES CARTOES.
  *
- * Quando nao ha decisao, fila nem resultado, a tela mostrava tres caixas
- * grandes em sequencia com uma frase de nada em cada. Aqui a mesma informacao
- * cabe numa linha, e o espaco volta para a operacao ao vivo — que continua
- * tendo o que dizer mesmo num turno tranquilo.
+ * Quando nao ha decisao, fila nem resultado, a mesma informacao cabe numa
+ * linha, e o espaco volta para a operacao ao vivo. O sinal de "tudo certo" e
+ * um circulo que respira devagar — calma tambem e um estado que se ve.
  */
 .cmd-allclear {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.875rem;
-  padding: 0.875rem 1.25rem;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
   border: 1px solid var(--cmd-border);
-  border-inline-start: 4px solid var(--cmd-ok);
   border-radius: var(--cmd-radius);
-  background: var(--cmd-ok-soft);
+  background: var(--cmd-surface);
+  box-shadow: var(--cmd-lift);
 }
-.cmd-allclear > span {
-  display: inline-flex;
+.cmd-allclear-mark {
+  position: relative;
+  display: grid;
   flex: none;
+  place-items: center;
+  inline-size: 3rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--cmd-ok-soft);
   color: var(--cmd-ok);
+  animation: cmd-pop 0.5s var(--cmd-ponto) 0.65s backwards;
+}
+.cmd-allclear-mark::before,
+.cmd-allclear-mark::after {
+  content: "";
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--cmd-ok) 45%, transparent);
+  animation: cmd-ripple 4.8s var(--cmd-entrar) 1.2s infinite;
+  animation-play-state: var(--cmd-play);
+}
+.cmd-allclear-mark::after {
+  animation-delay: 2.8s;
 }
 .cmd-allclear > div {
   flex: 1 1 22rem;
@@ -747,8 +1444,7 @@
 }
 .cmd-allclear strong {
   display: block;
-  font-size: 1.0625rem;
-  font-weight: 740;
+  font: 700 1.125rem/1.3 var(--ros-font-display);
 }
 .cmd-allclear p {
   margin: 0.125rem 0 0;
@@ -767,9 +1463,10 @@
 }
 .cmd-priority-clear svg {
   color: var(--cmd-ok);
+  animation: cmd-pop 0.5s var(--cmd-ponto) 0.7s backwards;
 }
 .cmd-priority-clear strong {
-  font-size: 1.0625rem;
+  font: 700 1.125rem/1.3 var(--ros-font-display);
   color: var(--cmd-text);
 }
 .cmd-priority-clear p {
@@ -779,51 +1476,7 @@
   line-height: 1.45;
 }
 
-.cmd-results ul {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cmd-results li {
-  display: grid;
-  gap: 0.125rem;
-  padding: 0.625rem 0.75rem;
-  border-inline-start: 3px solid var(--cmd-border-strong);
-  border-radius: 0.5rem;
-  background: var(--cmd-canvas);
-}
-.cmd-results li[data-outcome="good"] {
-  border-inline-start-color: var(--cmd-ok);
-}
-.cmd-results li[data-outcome="pending"] {
-  border-inline-start-color: var(--cmd-info);
-}
-.cmd-results li strong {
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-.cmd-results li small {
-  color: var(--cmd-text-soft);
-  font-size: 0.875rem;
-  line-height: 1.4;
-}
-.cmd-results li time {
-  color: var(--cmd-muted);
-  font-size: 0.75rem;
-}
-
-/* ==========================================================================
-   6. Fila de decisões
-   ========================================================================== */
-
-.cmd-queue {
-  padding: var(--cmd-pad);
-  border: 1px solid var(--cmd-border);
-  border-radius: var(--cmd-radius);
-  background: var(--cmd-surface);
-}
+/* --- A fila: uma linha por decisao, o tom num ponto que estala ao entrar. */
 .cmd-queue-group + .cmd-queue-group {
   margin-block-start: 1rem;
 }
@@ -841,32 +1494,56 @@
   list-style: none;
 }
 .cmd-queue-group li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  --cmd-tone: var(--cmd-info);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "dot text"
+    ". actions";
+  align-items: start;
+  gap: 0.5rem 0.75rem;
   padding: 0.75rem 0.875rem;
   border: 1px solid var(--cmd-border);
-  border-radius: 0.75rem;
+  border-radius: 1rem;
   background: var(--cmd-canvas);
+  animation: cmd-slide 0.5s var(--cmd-entrar) backwards;
+  animation-delay: calc(0.72s + var(--cmd-i, 0) * 0.08s);
+  transition:
+    border-color 0.25s ease,
+    transform 0.35s var(--cmd-entrar);
+}
+.cmd-queue-group li:hover {
+  border-color: var(--cmd-border-strong);
+  transform: translateX(-0.125rem);
 }
 .cmd-queue-group li[data-tone="critical"] {
-  border-inline-start: 3px solid var(--cmd-bad);
+  --cmd-tone: var(--cmd-bad);
 }
 .cmd-queue-group li[data-tone="warning"] {
-  border-inline-start: 3px solid var(--cmd-watch);
+  --cmd-tone: var(--cmd-watch);
 }
-.cmd-queue-group li > div:first-child {
-  flex: 1 1 18rem;
+.cmd-queue-dot {
+  grid-area: dot;
+  inline-size: 0.625rem;
+  aspect-ratio: 1;
+  margin-block-start: 0.375rem;
+  border-radius: 50%;
+  background: var(--cmd-tone);
+  box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--cmd-tone) 18%, transparent);
+  animation: cmd-pop 0.4s var(--cmd-ponto) backwards;
+  animation-delay: calc(0.86s + var(--cmd-i, 0) * 0.08s);
+}
+.cmd-queue-text {
+  grid-area: text;
   min-inline-size: 0;
 }
-.cmd-queue-group li strong {
+.cmd-queue-text strong {
   display: block;
   font-size: 0.9375rem;
   font-weight: 700;
+  line-height: 1.35;
 }
-.cmd-queue-group li small {
+.cmd-queue-text small {
   display: block;
   margin-block-start: 0.125rem;
   color: var(--cmd-text-soft);
@@ -874,13 +1551,85 @@
   line-height: 1.4;
 }
 .cmd-queue-actions {
+  grid-area: actions;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem 0.75rem;
+}
+
+/* --- Os resultados: uma linha do tempo que se desenha de cima para baixo. */
+.cmd-results ul {
+  position: relative;
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cmd-results ul::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.5rem 0.5rem;
+  inset-inline-start: 0.3125rem;
+  inline-size: 2px;
+  border-radius: 2px;
+  background: var(--cmd-border);
+  transform-origin: top;
+  animation: cmd-grow-y 0.8s var(--cmd-desenhar) 0.8s backwards;
+}
+.cmd-results li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  animation: cmd-fade 0.5s ease backwards;
+  animation-delay: calc(0.85s + var(--cmd-i, 0) * 0.12s);
+}
+.cmd-results-node {
+  position: relative;
+  z-index: 1;
+  inline-size: 0.75rem;
+  aspect-ratio: 1;
+  margin-block-start: 0.25rem;
+  border: 2px solid var(--cmd-surface);
+  border-radius: 50%;
+  background: var(--cmd-border-strong);
+  box-shadow: 0 0 0 1px var(--cmd-border-strong);
+  animation: cmd-pop 0.45s var(--cmd-ponto) backwards;
+  animation-delay: calc(0.9s + var(--cmd-i, 0) * 0.12s);
+}
+.cmd-results li[data-outcome="good"] .cmd-results-node {
+  background: var(--cmd-ok);
+  box-shadow: 0 0 0 1px var(--cmd-ok);
+}
+.cmd-results li[data-outcome="pending"] .cmd-results-node {
+  background: var(--cmd-info);
+  box-shadow: 0 0 0 1px var(--cmd-info);
+}
+.cmd-results li > div {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+.cmd-results li strong {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.cmd-results li small {
+  color: var(--cmd-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.cmd-results li time {
+  color: var(--cmd-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 /* ==========================================================================
-   7. Peças compartilhadas
+   7. Pecas compartilhadas
    ========================================================================== */
 
 .cmd-link {
@@ -891,13 +1640,24 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--cmd-brand);
+  color: var(--cmd-brand-ink);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 650;
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
   text-underline-offset: 3px;
   cursor: pointer;
+  transition: text-decoration-color 0.2s ease;
+}
+.cmd-link:hover {
+  text-decoration-color: currentColor;
+}
+.cmd-link svg {
+  transition: transform 0.3s var(--cmd-entrar);
+}
+.cmd-link:hover svg {
+  transform: translateX(0.1875rem);
 }
 
 .cmd-empty-line {
@@ -910,7 +1670,7 @@
 .cmd-inline-error {
   margin: 0.75rem 0 0;
   padding: 0.625rem 0.75rem;
-  border-radius: 0.5rem;
+  border-radius: 0.625rem;
   background: var(--cmd-bad-soft);
   color: var(--cmd-text);
   font-size: 0.875rem;
@@ -962,6 +1722,158 @@
   color: var(--cmd-text-soft);
   font-size: 0.875rem;
   font-weight: 650;
+}
+
+/* --------------------------------------------------------------------------
+   Os movimentos (curvas da marca; ver o cabecalho deste arquivo)
+   -------------------------------------------------------------------------- */
+
+@keyframes cmd-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+@keyframes cmd-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cmd-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes cmd-deal {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem) rotate(-1.5deg) scale(0.96);
+  }
+}
+@keyframes cmd-slide {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+/* A frase se escreve: a mascara recua da esquerda para a direita. */
+@keyframes cmd-write {
+  from {
+    opacity: 0.2;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes cmd-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes cmd-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes cmd-roll-in {
+  from {
+    opacity: 0;
+    transform: perspective(12rem) rotateX(-95deg);
+  }
+}
+@keyframes cmd-roll-up {
+  from {
+    transform: translateY(0);
+  }
+}
+@keyframes cmd-ping {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes cmd-ripple {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+@keyframes cmd-beat {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  12% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes cmd-aura {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes cmd-ring-draw {
+  from {
+    stroke-dashoffset: 264;
+  }
+}
+@keyframes cmd-seg-in {
+  from {
+    stroke-dasharray: 0 264;
+    stroke-width: 2;
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes cmd-sweep {
+  0% {
+    opacity: 0.9;
+    transform: rotate(0deg);
+  }
+  85% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(360deg);
+  }
+}
+@keyframes cmd-ember {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cmd-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem) scale(0.96);
+  }
 }
 
 /* ==========================================================================
@@ -1751,6 +2663,14 @@
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   box-shadow: var(--ros-shadow-xs);
+  /* A vista escolhida assenta com um estalo (curva "ponto" da marca). */
+  animation: cmd-view-on 0.45s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes cmd-view-on {
+  from {
+    transform: scale(0.9);
+  }
 }
 
 .cmd-view:focus-visible {
@@ -1820,6 +2740,11 @@
   display: none;
 }
 
+/* Voltar do Turno: a conversa reaparece num esmaecer curto, sem saltar. */
+.cmd-chat-pane:not([hidden]) {
+  animation: cmd-fade 0.4s ease;
+}
+
 .cmd-chat-loading {
   display: grid;
   place-items: center;
@@ -1832,38 +2757,128 @@
 }
 
 /* ==========================================================================
-   10. Responsivo
+   10. Responsivo — pela largura do TURNO, nao da janela
    ========================================================================== */
 
-/* Tablet e janelas médias. */
-@media (max-width: 1180px) {
-  .cmd-headline,
+/* Turno medio: notebook com a barra lateral aberta, tablet deitado. */
+@container turno (max-width: 70rem) {
+  .cmd {
+    --cmd-pad: 1.125rem;
+  }
+  .cmd-headline {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .cmd-state {
+    gap: 1rem;
+  }
+  .cmd-state-mark {
+    inline-size: 4.75rem;
+  }
+  .cmd-state-body > p {
+    font-size: 1.125rem;
+    line-height: 1.32;
+  }
+  .cmd-chart-plot {
+    block-size: 4.5rem;
+  }
+  .cmd-live button {
+    min-block-size: 6.5rem;
+    padding: 0.75rem 0.875rem 0.875rem;
+  }
+  .cmd-live button strong {
+    font-size: 1.625rem;
+  }
   .cmd-focus {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   }
 }
 
-@media (max-width: 720px) {
+/* Turno estreito: tablet em pe. A decisao continua acima da dobra porque o
+   anel e a previsao dividem a linha, a leitura sai em corpo menor e os
+   blocos ao vivo cabem numa linha so. */
+@container turno (max-width: 52rem) {
   .cmd {
     --cmd-pad: 1rem;
+    --cmd-gap: 0.75rem;
   }
-  .cmd-top {
-    align-items: flex-start;
-    flex-direction: column;
+  .cmd-ask-suggestions {
+    flex-basis: 100%;
+  }
+  .cmd-headline {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  .cmd-state {
+    align-items: start;
+    gap: 0.75rem;
+  }
+  .cmd-state-mark {
+    inline-size: 3.5rem;
+  }
+  .cmd-state-icon {
+    inline-size: 2rem;
+  }
+  .cmd-state-icon svg {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+  .cmd-state-body > p {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+  .cmd-outlook-ghost {
+    block-size: 2.5rem;
+  }
+  .cmd-focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cmd-live ul {
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: 0.5rem;
+  }
+  .cmd-live button {
+    min-block-size: 5.75rem;
+    padding: 0.625rem 0.75rem 0.75rem;
+  }
+  .cmd-live-icon {
+    inline-size: 1.625rem;
+  }
+  .cmd-live button strong {
+    font-size: 1.375rem;
+  }
+  .cmd-live button small {
+    font-size: 0.8125rem;
+  }
+}
+
+/* Tablet em pe com a barra lateral aberta: as sugestoes saem (a pilula fica). */
+@container turno (max-width: 44rem) {
+  .cmd-ask-suggestions {
+    display: none;
+  }
+}
+
+/* Coluna unica (celular, zoom de 200%). */
+@container turno (max-width: 38rem) {
+  .cmd-headline {
+    grid-template-columns: minmax(0, 1fr);
   }
   .cmd-top-side {
     inline-size: 100%;
     justify-content: space-between;
   }
   .cmd-ask {
-    flex-wrap: wrap;
+    flex-basis: 100%;
   }
-  .cmd-ask .ds-btn {
-    inline-size: 100%;
+  .cmd-ask .ds-btn span {
+    font-size: 0;
   }
-  .cmd-live ul {
-    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  .cmd-priority-actions .ds-btn {
+    flex: 1 1 10rem;
   }
+}
+
+/* As gavetas sao da janela (posicao fixa), entao respondem a janela. */
+@media (max-width: 720px) {
   .cmd-audit-timeline li {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.125rem;
@@ -1871,38 +2886,37 @@
   .cmd-drawer {
     inline-size: 100%;
   }
-  .cmd-priority-actions .ds-btn {
-    flex: 1 1 10rem;
-  }
 }
 
 /*
- * Zoom de 200%: a largura passa a ser contada em `rem`, entao a pagina encolhe
- * para uma coluna sozinha nos mesmos pontos de quebra. Esta consulta cobre o
- * caso em que a fonte do sistema e grande mas a janela e larga.
+ * MOVIMENTO REDUZIDO: nada entra, nada pulsa, nada rola. O estado final ja
+ * esta desenhado (os contadores no valor, o anel inteiro, a curva inteira).
  */
-@media (min-resolution: 1.5dppx) and (max-width: 1400px) {
-  .cmd-headline {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .cmd-drawer {
+  .cmd-drawer,
+  .cmd-view,
+  .cmd-chat-pane {
     animation: none;
   }
-  .cmd * {
+  .cmd *,
+  .cmd *::before,
+  .cmd *::after {
+    animation: none !important;
     transition-duration: 0.01ms !important;
   }
 }
 
-/* Impressão: a tela é operacional, mas o resumo do turno costuma ir para papel. */
+/* Impressao: a tela e operacional, mas o resumo do turno costuma ir para papel. */
 @media print {
-  .cmd-ask,
-  .cmd-ask-suggestions,
+  .cmd-ask-bar,
   .cmd-menu,
   .cmd-priority-actions,
   .cmd-queue-actions {
     display: none;
+  }
+  .cmd *,
+  .cmd *::before,
+  .cmd *::after {
+    animation: none !important;
   }
 }
