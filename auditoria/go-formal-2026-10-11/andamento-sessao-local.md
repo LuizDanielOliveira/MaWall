@@ -3,7 +3,7 @@
 Diário da sessão local (máquina do dono), no formato pedido por
 [`CONTINUAR-SESSAO-LOCAL.md`](CONTINUAR-SESSAO-LOCAL.md). Horas em UTC.
 
-## Sessão de 11/10/2026, depois da Sinapse (20:20 a 20:50)
+## Sessão de 11/10/2026, depois da Sinapse (20:20 a 20:55)
 
 A PR #430 (Sinapse nova) entrou na `main` às 20:20:03 como `8c094889`, atestada
 pela sessão que a fez. O dono avisou no chat ("sinapse entrou!").
@@ -24,6 +24,32 @@ guia que depende só da sessão local é o Passo 5 (leituras), agora com
 | `producao-identidade` | `PASS` às 20:37:25 com `PRODUCAO.sha` = `8c094889`; mesmo head e mesma impressão do schema. |
 | `PRODUCAO.sha` | Trocado de `d6a68ddf` para `8c094889`, com recibo em `restaurant-os/docs/releases/evidence/producao-identidade-2026-10-11.md`. |
 
+### Provas registradas (20:50)
+
+Com a produção em M, a regra de não usar `--registrar` deixou de valer.
+
+| Prova | Leitura | Vale até |
+| ----- | ------- | -------- |
+| `super-admin-seguro` | `SEGURO`: senha própria e MFA | 7 dias em torno da captura do inventário |
+| `pix-estorno-real` | `CONFIRMED_REFUNDED_ONCE` | sem prazo |
+| `estornos-disposicao` | total 0 | 24 h em torno da captura: **vai precisar ser relida no dia da captura** |
+
+Os três arquivos estão em `restaurant-os/docs/releases/evidence/go-w1/`, sem
+segredo. Commit `2d251245`.
+
+`status-go` às 20:51: `NO_GO`, 27 condições faltando, como esperado nesta
+fase. O que ele diz de útil:
+
+- As três provas aparecem `INVALIDA` porque o inventário versionado ainda é o
+  de 10/10 (`00403de6`) e a prova diz `8c094889`. Passam a valer quando o
+  inventário for capturado de novo, no dia da captura.
+- O inventário antigo ainda acusa o volume retido, o `synthetic-monitor` sem
+  poder ser republicado (clique do dono) e os serviços de backup num deployment
+  anterior às entradas atuais. Tudo isso se mede de novo na captura.
+- Faltam as provas do dia da captura, o ensaio de rollback, a atestação do
+  candidato, `preflight`, `verify`, `security:local --todas` e o
+  navegador da loja.
+
 ### Observações
 
 - **"Os 7 serviços em M" não vale para esta publicação:** são 6. A loja fica
@@ -42,7 +68,8 @@ guia que depende só da sessão local é o Passo 5 (leituras), agora com
 | `73c587be` | `go/w1-provas` | Merge da `main` nova. |
 | `45a91181` | `go/w1-provas` | Cherry-pick de `ba882281`: o GO mede a Sinapse nova. |
 
-O commit que troca `PRODUCAO.sha` e grava o recibo vem logo depois.
+| `6c4a0214` | `go/w1-provas` | `PRODUCAO.sha` = `8c094889`, com o recibo da leitura. |
+| `2d251245` | `go/w1-provas` | Três provas do GO W1. |
 
 ### O que ficou com o dono
 
