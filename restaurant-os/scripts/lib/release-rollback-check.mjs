@@ -30,6 +30,7 @@ export function classifyRollbackTargets(
     inventoryEnvironment = "production",
     redeployTargetRef = null,
     candidateSha = null,
+    scopeContext = null,
   } = {},
 ) {
   const problems = [
@@ -47,6 +48,7 @@ export function classifyRollbackTargets(
         inventoryText,
         sandboxProfile,
         candidateSha,
+        scopeContext,
       }),
     );
   }
@@ -146,6 +148,7 @@ export async function assessRollbackReadiness(
     isAncestor,
     inventoryText = null,
     sandboxProfile = null,
+    scopeContext = null,
     now = new Date().toISOString(),
   },
 ) {
@@ -153,6 +156,7 @@ export async function assessRollbackReadiness(
     inventoryText,
     sandboxProfile,
     candidateSha: headSha,
+    scopeContext,
   });
   const problems = [...classification.problems];
   problems.push(...railwayInventoryFreshnessProblems(inventory, { now }));

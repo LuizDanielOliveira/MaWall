@@ -40,8 +40,8 @@
     "PUBLIC_ADDRESS_MAP": "true",
     "COURIER_LINK": "true",
     "PUBLIC_CUSTOMER_LOGIN": "false",
-    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": "false",
-    "PUBLIC_TABLE": "false"
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": "true",
+    "PUBLIC_TABLE": "true"
   },
   "runtimePrerequisites": {
     "PUBLIC_STORE_ENABLED": "true"
@@ -54,7 +54,7 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "db-backup": {
@@ -75,7 +75,7 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "menu": {
@@ -132,9 +132,7 @@
     "decision": "NO_GO",
     "promotionEligible": false,
     "blockerCodes": [
-      "FULL_CAPABILITY_SANDBOX_BLOCKED",
       "PROGRAM_GATES_INCONCLUSIVE",
-      "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
       "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL",
       "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE"
     ],

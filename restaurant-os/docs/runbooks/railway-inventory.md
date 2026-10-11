@@ -39,7 +39,10 @@ script não é necessário; o pnpm 11 o repassa e o coletor o ignora.
 ele, um volume sem dono derruba a captura com
 `RAILWAY_INVENTORY_PROJECTION_INVALID` (foi o que aconteceu em 26/09). Depois de
 o volume ser apagado, a flag precisa sair: um id declarado que não existe
-derruba a captura com `RAILWAY_RETAINED_VOLUME_NOT_FOUND`.
+derruba a captura com `RAILWAY_RETAINED_VOLUME_NOT_FOUND`. O dono decidiu em
+11/10/2026 copiar e apagar este volume (passos na seção "Volume desanexado"
+abaixo); a captura que vale para o GO é a de depois, sem a flag, e a etapa
+`inventario` do roteiro recusa a flag com o id dele.
 
 O `repositoryHead` é o `HEAD` local. `--captured-at=<ISO_UTC>` existe apenas
 para prender a mesma hora usada por uma captura ao vivo e deve ficar dentro de
@@ -294,19 +297,98 @@ Fatos lidos em 26/09: id `fb3de47d-ff31-4bad-8906-c2912a402935`, sem serviço,
 (`postgres-volume`, 3.832 MB) nem backup. O commit `99f1e225` (20/08) registra
 que o dono decidiu guardá-lo "para o futuro" (era do antigo `Postgres-GuDM`);
 o plano de recuperação de 23/09 manda preservá-lo até decisão específica, e o
-relato de 26/09 pede apagar ou justificar por escrito. Nenhuma das duas coisas
-foi feita; a decisão é do dono.
+relato de 26/09 pede apagar ou justificar por escrito.
 
-- **Apagar:** confirme na Railway (projeto → Volumes, ou `railway status`) que
-  o volume não está montado em serviço nenhum; se quiser guardar o conteúdo,
-  monte-o num Postgres temporário em ambiente separado, faça `pg_dumpall` e
-  guarde o dump cifrado fora da Railway; então apague pelo painel (volume →
-  Settings → Delete; a CLI 5.29.0 tem `railway volume`, confira a sintaxe com
-  `railway volume --help`). Depois, capture SEM `--retained-volume`.
-- **Manter:** escreva a justificativa (finalidade, dono, prazo de revisão) num
-  arquivo em `docs/releases/` e continue capturando COM `--retained-volume`;
-  o finding `VOLUME_RETAINED_WITHOUT_OWNER` permanece e o inventário fica
-  `AUTHENTICATED_PARTIAL`.
+**Decisão do dono de 11/10/2026: "Cópia e apagar".** A sessão local faz um
+dump cifrado fora da Railway; o dono apaga o volume no painel; o inventário
+passa a ser capturado SEM `--retained-volume`. O roteiro
+(`scripts/sessao-local-go.mjs`) guia e confere: `volume-copia` faz e confere
+a cópia, `volume-desanexado` confere o recibo antes e diz o que provar
+depois, e `inventario` recusa `--volume-retido` com o id deste volume.
+Apagar continua manual. Não capture inventário entre os passos 1 e 9: o
+serviço temporário apareceria nele.
+
+0. **Na sua máquina:** instale o `age` e gere uma chave só para cópias, fora
+   do repositório (a linha `# public key: age1...` é o destinatário; pode
+   também ser a sua chave pública `ssh-ed25519`). Guarde a identidade num
+   segundo lugar: sem ela a cópia não abre.
+
+   ```bash
+   mkdir -p ~/.config/mawall
+   age-keygen -o ~/.config/mawall/copias.age
+   ```
+
+1. **Railway (projeto `Mawall Tecnology Sistems`, ambiente `production`):**
+   `+ New` → `Empty Service`, nome `copia-volume-gyaq`; em Settings → Source,
+   imagem Docker `alpine:3.20` com Start Command `sleep infinity`. Sem
+   variável nenhuma de produção.
+2. **Anexe o volume** `postgres-volume-gYAq` (`fb3de47d-…`) a esse serviço,
+   mount path `/var/lib/postgresql/data` (no canvas, arraste o volume até o
+   serviço, ou volume → Settings). Se a Railway não deixar anexar um volume
+   desanexado, pare aqui e registre: a cópia não sai por este caminho, e a
+   decisão volta para você (apagar sem cópia, ou suporte da Railway).
+3. **Descubra a versão e o diretório** (o template da Railway usa o
+   subdiretório `pgdata`; se o `PG_VERSION` estiver direto em `data`, é ele):
+
+   ```bash
+   railway ssh --service copia-volume-gyaq
+   ls /var/lib/postgresql/data
+   cat /var/lib/postgresql/data/pgdata/PG_VERSION
+   ```
+
+4. **Suba o Postgres sobre o volume:** troque a imagem para `postgres:<versão>`
+   (a do `PG_VERSION`), apague o Start Command e crie a variável `PGDATA` com o
+   diretório do `PG_VERSION`. O log precisa dizer que o diretório já tem banco
+   ("Skipping initialization") e "ready to accept connections"; se ele
+   inicializar um banco novo, o `PGDATA` está errado: pare e corrija.
+5. **Senha nova** (a do `Postgres-GuDM` antigo não existe mais). Se o socket
+   local pedir senha, pare: o `pg_hba.conf` do volume não é o do template, e o
+   caminho é outro.
+
+   ```bash
+   railway ssh --service copia-volume-gyaq
+   su postgres -c "psql -c '\password postgres'"
+   ```
+
+6. **TCP Proxy:** Settings → Networking → TCP Proxy na porta 5432. A URL fica
+   no SEU terminal, nunca no chat nem num arquivo:
+
+   ```bash
+   export VOLUME_COPIA_DATABASE_URL='postgresql://postgres:<senha nova>@<host do proxy>:<porta>/postgres'
+   ```
+
+7. **Cópia.** A etapa lê pela sessão somente leitura, passa `pg_dumpall` (sem
+   as senhas dos papéis) por `gzip` e `age` sem gravar o texto em disco, grava
+   a cópia em `~/mawall-copias/`, decifra com a sua identidade para conferir e
+   só então grava o recibo (sem segredo: tamanhos, sha256, bancos,
+   destinatário) em `docs/releases/evidence/`. Cópia incompleta é apagada e
+   nada é registrado. Copie o `.age` para um segundo lugar fora da Railway e
+   commite o recibo.
+
+   ```bash
+   node scripts/sessao-local-go.mjs --etapa=volume-copia \
+     --destinatario=age1... \
+     --identidade=$HOME/.config/mawall/copias.age \
+     --registrar
+   ```
+
+8. **Confira antes de apagar** (precisa responder "copia conferida"):
+
+   ```bash
+   node scripts/sessao-local-go.mjs --etapa=volume-desanexado
+   ```
+
+9. **Apague no painel** o serviço `copia-volume-gyaq` (com o TCP Proxy) e o
+   volume `postgres-volume-gYAq` (volume → Settings → Delete; se a Railway
+   oferecer apagar o volume junto com o serviço, é o mesmo volume). Depois:
+
+   ```bash
+   node scripts/sessao-local-go.mjs --etapa=volume-desanexado --apagado
+   ```
+
+10. **Prove:** `--etapa=inventario` SEM `--volume-retido`. Se o volume ainda
+    existir, a captura recusa com `RAILWAY_INVENTORY_PROJECTION_INVALID`; se
+    passar, o finding `VOLUME_RETAINED_WITHOUT_OWNER` sumiu.
 
 ### Base e alvo de rollback (10/10/2026)
 
