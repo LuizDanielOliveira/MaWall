@@ -54,6 +54,8 @@ describe('intervalo por data pedido a uma ferramenta', () => {
 
   it('sem "de" vale o periodo padrao da ferramenta', () => {
     expect(resolveToolRange(null, null, today)).toBeNull();
+    // O esquema estrito manda texto vazio (sem uniao com null).
+    expect(resolveToolRange('', '', today)).toBeNull();
     expect(resolveToolRange('', null, today)).toBeNull();
   });
 
@@ -61,6 +63,10 @@ describe('intervalo por data pedido a uma ferramenta', () => {
     expect(resolveToolRange('2026-09-01', '2026-09-30', today)).toEqual({
       from: '2026-09-01',
       to: '2026-09-30',
+    });
+    expect(resolveToolRange('2026-10-01', '', today)).toEqual({
+      from: '2026-10-01',
+      to: today,
     });
     expect(resolveToolRange('2026-10-01', null, today)).toEqual({
       from: '2026-10-01',

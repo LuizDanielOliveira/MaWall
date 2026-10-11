@@ -210,7 +210,9 @@ export async function readChartData(
   const requestedFrom = parseDateKey(input.de);
   const requestedTo = parseDateKey(input.ate);
   if (requestedFrom === INVALID_DATE || requestedTo === INVALID_DATE) {
-    return problem('Datas vão como AAAA-MM-DD (ex.: 2026-01-01), ou null.');
+    return problem(
+      'Datas vão como AAAA-MM-DD (ex.: 2026-01-01), ou vazias ("").',
+    );
   }
   const notes: string[] = [];
   let to = requestedTo ?? todayKey;

@@ -212,7 +212,9 @@ export function resolveToolRange(
   const from = dateKeyOrNull(de);
   const to = dateKeyOrNull(ate);
   if (from === undefined || to === undefined) {
-    return { problem: 'Datas vão como AAAA-MM-DD (ex.: 2026-09-01), ou null.' };
+    return {
+      problem: 'Datas vão como AAAA-MM-DD (ex.: 2026-09-01), ou vazias ("").',
+    };
   }
   if (!from) {
     return to ? { problem: 'Com "ate", diga também "de".' } : null;

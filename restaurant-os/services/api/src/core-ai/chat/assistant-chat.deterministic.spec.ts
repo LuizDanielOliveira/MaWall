@@ -667,7 +667,7 @@ describe('AssistantChatService: graficos na conversa', () => {
         type: 'tool_call',
         callId: 'toolu_chart',
         name: 'get_chart_data',
-        arguments: { de: null, ate: null, ...args },
+        arguments: { de: '', ate: '', ...args },
       },
     ]);
   const answer = (charts: object[], claims: object[] = []) => {
@@ -730,7 +730,7 @@ describe('AssistantChatService: graficos na conversa', () => {
       prisma: chartPrisma(),
       responses: [
         chartCall({ metrica: 'faturamento', agrupar: 'mes' }),
-        answer([{ ref: 'source:1', kind: null, title: null }], [bestMonth]),
+        answer([{ ref: 'source:1', kind: 'auto', title: '' }], [bestMonth]),
       ],
     });
 
@@ -786,7 +786,7 @@ describe('AssistantChatService: graficos na conversa', () => {
           {
             ref: 'chart:faturamento:mes:2020-01-01:2026-10-11',
             kind: 'bar',
-            title: null,
+            title: '',
           },
         ]),
       ],
@@ -1135,7 +1135,7 @@ describe('AssistantChatService: reservas sem nome', () => {
         type: 'tool_call',
         callId: 'toolu_res',
         name: 'get_reservations',
-        arguments: { de: null, ate: null },
+        arguments: { de: '', ate: '' },
       },
     ],
     toolCalls: [
@@ -1143,7 +1143,7 @@ describe('AssistantChatService: reservas sem nome', () => {
         type: 'tool_call',
         callId: 'toolu_res',
         name: 'get_reservations',
-        arguments: { de: null, ate: null },
+        arguments: { de: '', ate: '' },
       },
     ],
     usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },

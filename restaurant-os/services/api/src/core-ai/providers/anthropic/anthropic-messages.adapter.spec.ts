@@ -1,11 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk';
 import {
   AI_WEB_RESEARCH_MAX_CALLS,
+  type AiJsonSchema,
   type AiProviderInputItem,
   type AiProviderInvocation,
 } from '../ai-provider.port';
 import {
   AnthropicMessagesAdapter,
+  claudeStrictCost,
+  claudeTools,
   toClaudeJsonSchema,
 } from './anthropic-messages.adapter';
 
@@ -533,6 +536,122 @@ describe('toClaudeJsonSchema', () => {
       required: ['unit', 'kind', 'tags'],
       additionalProperties: false,
     });
+  });
+});
+
+/*
+ * Teto do modo estrito: acima de 20 ferramentas estritas, 16 parametros com
+ * uniao ou 24 opcionais (somando ferramentas e formato da resposta) a API
+ * recusa o pedido inteiro. O adaptador so marca `strict` onde ele garante
+ * algo e cabe; o resto vai sem `strict` e o servidor valida a entrada.
+ */
+describe('claudeTools: teto do modo estrito por pedido', () => {
+  const nullable: AiJsonSchema = { type: ['string', 'null'] };
+  const tool = (name: string, properties: Record<string, AiJsonSchema>) => ({
+    name,
+    description: `Ferramenta ${name}.`,
+    strict: true as const,
+    parameters: {
+      type: 'object',
+      properties,
+      required: Object.keys(properties),
+      additionalProperties: false,
+    },
+  });
+  const unions = (prefix: string, count: number) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, index) => [
+        `${prefix}${index}`,
+        nullable,
+      ]),
+    );
+
+  it('conta as unioes, inclusive aninhadas, e as propriedades opcionais', () => {
+    expect(
+      claudeStrictCost(
+        toClaudeJsonSchema({
+          type: 'object',
+          properties: {
+            a: nullable,
+            b: {
+              type: 'array',
+              items: {
+                type: ['object', 'null'],
+                properties: { c: { type: ['number', 'null'] } },
+                required: ['c'],
+                additionalProperties: false,
+              },
+            },
+            d: { type: 'string' },
+          },
+          required: ['a', 'b'],
+          additionalProperties: false,
+        }),
+      ),
+    ).toEqual({ unions: 3, optional: 1 });
+  });
+
+  it('sem parametro vai sem strict; a que estoura a cota tambem, na ordem', () => {
+    const output = toClaudeJsonSchema({
+      type: 'object',
+      properties: { x: nullable },
+      required: ['x'],
+      additionalProperties: false,
+    });
+    const sent = claudeTools(
+      [
+        tool('get_now', {}),
+        tool('first', unions('a', 10)),
+        // 1 (resposta) + 10 + 6 = 17 > 16: vai sem strict.
+        tool('second', unions('b', 6)),
+        // 1 + 10 + 5 = 16: ainda cabe.
+        tool('third', unions('c', 5)),
+      ],
+      output,
+    );
+    expect(sent.map((item) => [item.name, item.strict === true])).toEqual([
+      ['get_now', false],
+      ['first', true],
+      ['second', false],
+      ['third', true],
+    ]);
+    expect(sent[0]).not.toHaveProperty('strict');
+    // O esquema segue inteiro: o modelo ve o mesmo contrato.
+    expect(sent[2].input_schema).toEqual(
+      toClaudeJsonSchema(tool('second', unions('b', 6)).parameters),
+    );
+  });
+
+  it('no maximo 20 ferramentas estritas por pedido', () => {
+    const sent = claudeTools(
+      Array.from({ length: 22 }, (_, index) =>
+        tool(`t${index}`, { query: { type: 'string' } }),
+      ),
+      null,
+    );
+    expect(sent.filter((item) => item.strict === true)).toHaveLength(20);
+    expect(sent.slice(20).some((item) => 'strict' in item)).toBe(false);
+  });
+
+  it('o pedido enviado leva a decisao', async () => {
+    const { adapter, sent } = harness();
+    await adapter.createResponse({
+      ...invocation,
+      tools: [tool('get_now', {}), getStatusTool],
+    });
+    expect(sent().tools).toEqual([
+      {
+        name: 'get_now',
+        description: 'Ferramenta get_now.',
+        input_schema: {
+          type: 'object',
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      expect.objectContaining({ name: 'get_sales', strict: true }),
+    ]);
   });
 });
 

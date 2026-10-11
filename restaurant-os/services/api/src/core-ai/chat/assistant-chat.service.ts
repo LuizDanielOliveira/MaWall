@@ -49,8 +49,8 @@ import { ChatConversationService } from './chat-conversation.service';
 import {
   aiChatRequiredPermissions,
   aiChatToolsForPermissions,
+  aiChatToolsForQuestion,
   canUseAiChatTool,
-  isPreparingTool,
 } from '../tools/ai-tool.registry';
 import {
   guardStatements,
@@ -785,16 +785,11 @@ export class AssistantChatService {
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
     const requiredPermissions = new Set<string>(['report.view']);
-    // Com o rascunho de verdade na lista, a previa de prato sobraria: a
-    // previa e para quem nao pode (ou nao tem como) confirmar.
-    const preparesDishes =
-      actionsEnabled && canUseChatTool('prepare_create_dish', permissions);
-    const availableTools = aiChatToolsForPermissions(permissions).filter(
-      (tool) =>
-        (actionsEnabled || !isPreparingTool(tool.name)) &&
-        (webSearchOn || tool.name !== 'search_web') &&
-        !(preparesDishes && tool.name === 'plan_dish'),
-    );
+    const availableTools = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled,
+      webSearchOn,
+    });
     const preparedActionIds: string[] = [];
     // Cartoes de previa (`plan_dish`): vao na resposta e ficam gravados
     // nela, sem linha de acao no banco.

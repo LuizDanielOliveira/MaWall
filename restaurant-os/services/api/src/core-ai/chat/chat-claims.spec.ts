@@ -885,20 +885,23 @@ describe('graficos pedidos na resposta (charts)', () => {
   it('o schema pede os graficos so por ref, tipo e titulo (nenhum numero)', () => {
     expect(CHAT_STRUCTURED_OUTPUT.schema.required).toContain('charts');
     const charts = CHAT_STRUCTURED_OUTPUT.schema.properties?.charts;
-    expect(Object.keys(charts?.items?.properties ?? {}).sort()).toEqual([
-      'kind',
-      'ref',
-      'title',
-    ]);
+    const properties = charts?.items?.properties ?? {};
+    expect(Object.keys(properties).sort()).toEqual(['kind', 'ref', 'title']);
+    // Sem uniao com null: cada uma pesa no teto do modo estrito do pedido.
+    expect(properties.kind).toMatchObject({
+      type: 'string',
+      enum: ['auto', 'bar', 'line'],
+    });
+    expect(properties.title?.type).toBe('string');
   });
 
-  it('devolve ate 2 pedidos; o servidor confere a ref depois', () => {
+  it('devolve ate 2 pedidos; "auto" e titulo vazio ficam com o servidor', () => {
     const validated = validateStructuredChatAnswer(
       answer({
         charts: [
-          { ref, kind: 'line', title: null },
-          { ref: channels, kind: null, title: 'Canais' },
-          { ref, kind: 'bar', title: null },
+          { ref, kind: 'line', title: '' },
+          { ref: channels, kind: 'auto', title: 'Canais' },
+          { ref, kind: 'bar', title: '' },
         ],
       }),
       new Map(),
@@ -907,6 +910,16 @@ describe('graficos pedidos na resposta (charts)', () => {
     expect(validated.charts).toEqual([
       { ref, kind: 'line', title: null },
       { ref: channels, kind: null, title: 'Canais' },
+    ]);
+  });
+
+  it('o formato anterior, com null, continua valido', () => {
+    const validated = validateStructuredChatAnswer(
+      answer({ charts: [{ ref: channels, kind: null, title: null }] }),
+      new Map(),
+    );
+    expect(validated.charts).toEqual([
+      { ref: channels, kind: null, title: null },
     ]);
   });
 

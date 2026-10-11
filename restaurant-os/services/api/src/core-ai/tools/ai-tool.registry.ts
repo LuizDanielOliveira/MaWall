@@ -230,9 +230,9 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
         type: 'object',
         properties: {
           produto: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Parte do nome do prato (ex.: "lasanha"), sem acento ou caixa; null traz o cardápio inteiro.',
+              'Parte do nome do prato (ex.: "lasanha"), sem acento ou caixa; vazio ("") traz o cardápio inteiro.',
           },
         },
         required: ['produto'],
@@ -259,14 +259,14 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
               'Janela em dias até hoje; null usa trinta dias. Ignorado quando "de" vem preenchido.',
           },
           de: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Início do intervalo, AAAA-MM-DD no fuso da filial; null usa "days".',
+              'Início do intervalo, AAAA-MM-DD no fuso da filial; vazio ("") usa "days".',
           },
           ate: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Fim do intervalo, AAAA-MM-DD, inclusive; null é hoje.',
+              'Fim do intervalo, AAAA-MM-DD, inclusive; vazio ("") é hoje.',
           },
         },
         required: ['days', 'de', 'ate'],
@@ -350,14 +350,14 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
         type: 'object',
         properties: {
           de: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Primeiro dia, AAAA-MM-DD no fuso da filial (pode ser no futuro); null usa hoje.',
+              'Primeiro dia, AAAA-MM-DD no fuso da filial (pode ser no futuro); vazio ("") usa hoje.',
           },
           ate: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Último dia, inclusive (até 62 dias de agenda); null cobre uma semana a partir de "de".',
+              'Último dia, inclusive (até 62 dias de agenda); vazio ("") cobre uma semana a partir de "de".',
           },
         },
         required: ['de', 'ate'],
@@ -385,14 +385,14 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
               'today (hoje até agora, contra o mesmo dia da semana passada até o mesmo horário), yesterday, last_7_days, last_30_days, this_month ou last_month. Ignorado quando "de" vem preenchido.',
           },
           de: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Início de um intervalo por data, AAAA-MM-DD no fuso da filial (até 366 dias); compara com o mesmo número de dias logo antes. null usa "period".',
+              'Início de um intervalo por data, AAAA-MM-DD no fuso da filial (até 366 dias); compara com o mesmo número de dias logo antes. Vazio ("") usa "period".',
           },
           ate: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Fim do intervalo, AAAA-MM-DD, inclusive; null é hoje.',
+              'Fim do intervalo, AAAA-MM-DD, inclusive; vazio ("") é hoje.',
           },
         },
         required: ['period', 'de', 'ate'],
@@ -440,13 +440,13 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
           metrica: { type: 'string', enum: [...CHART_METRICS] },
           agrupar: { type: 'string', enum: [...CHART_GROUPINGS] },
           de: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Início AAAA-MM-DD no fuso da filial; null usa o padrão do agrupamento.',
+              'Início AAAA-MM-DD no fuso da filial; vazio ("") usa o padrão do agrupamento.',
           },
           ate: {
-            type: ['string', 'null'],
-            description: 'Fim AAAA-MM-DD, inclusive; null é hoje.',
+            type: 'string',
+            description: 'Fim AAAA-MM-DD, inclusive; vazio ("") é hoje.',
           },
         },
         required: ['metrica', 'agrupar', 'de', 'ate'],
@@ -474,9 +474,9 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
             description: 'O assunto da dúvida, ex.: "fechar o caixa".',
           },
           tela: {
-            type: ['string', 'null'],
+            type: 'string',
             description:
-              'Nome da tela, se você já sabe qual é (ex.: "Cardápio", "Estoque", "Caixa"): ela sai sempre com os botões. null deixa o guia escolher pelo assunto.',
+              'Nome da tela, se você já sabe qual é (ex.: "Cardápio", "Estoque", "Caixa"): ela sai sempre com os botões. Vazio ("") deixa o guia escolher pelo assunto.',
           },
         },
         required: ['query', 'tela'],
@@ -669,6 +669,28 @@ export function aiChatToolsForPermissions(
   return AI_CHAT_TOOL_CATALOG.filter((policy) =>
     canUseAiChatTool(policy.definition.name, permissions),
   ).map((policy) => policy.definition);
+}
+
+/**
+ * A lista que uma pergunta do chat recebe: o que as permissoes liberam, sem
+ * as ferramentas que preparam acao quando o modo nao confirma, sem a busca na
+ * web desligada e sem a previa de prato quando o rascunho de verdade esta na
+ * lista (a previa e para quem nao pode, ou nao tem como, confirmar).
+ */
+export function aiChatToolsForQuestion(input: {
+  permissions: readonly string[];
+  actionsEnabled: boolean;
+  webSearchOn: boolean;
+}): AiToolDefinition[] {
+  const preparesDishes =
+    input.actionsEnabled &&
+    canUseAiChatTool('prepare_create_dish', input.permissions);
+  return aiChatToolsForPermissions(input.permissions).filter(
+    (tool) =>
+      (input.actionsEnabled || !isPreparingTool(tool.name)) &&
+      (input.webSearchOn || tool.name !== 'search_web') &&
+      !(preparesDishes && tool.name === 'plan_dish'),
+  );
 }
 
 export function aiChatRequiredPermissions(toolName: string): readonly string[] {

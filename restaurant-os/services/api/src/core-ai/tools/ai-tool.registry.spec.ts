@@ -1,7 +1,22 @@
+import { CHAT_STRUCTURED_OUTPUT } from '../chat/chat-claims';
+import {
+  CLAUDE_STRICT_LIMITS,
+  claudeStrictCost,
+  claudeTools,
+  toClaudeJsonSchema,
+} from '../providers/anthropic/anthropic-messages.adapter';
 import {
   AI_CHAT_TOOL_CATALOG,
   aiChatToolsForPermissions,
+  aiChatToolsForQuestion,
 } from './ai-tool.registry';
+
+const ALL_PERMISSIONS = [
+  ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((tool) => tool.permissions)),
+];
+
+const names = (tools: ReadonlyArray<{ name: string }>) =>
+  tools.map((tool) => tool.name);
 
 describe('AI tool registry', () => {
   it('publishes only strict, closed JSON schemas', () => {
@@ -45,5 +60,86 @@ describe('AI tool registry', () => {
         (tool) => tool.name,
       ),
     ).toContain('get_sales');
+  });
+
+  it('a pergunta recebe a lista do modo: previa no so leitura, rascunho no confirmar', () => {
+    const readOnly = names(
+      aiChatToolsForQuestion({
+        permissions: ALL_PERMISSIONS,
+        actionsEnabled: false,
+        webSearchOn: false,
+      }),
+    );
+    expect(readOnly).toContain('plan_dish');
+    expect(readOnly).not.toContain('search_web');
+    expect(readOnly.filter((name) => name.startsWith('prepare_'))).toEqual([]);
+
+    const confirm = names(
+      aiChatToolsForQuestion({
+        permissions: ALL_PERMISSIONS,
+        actionsEnabled: true,
+        webSearchOn: true,
+      }),
+    );
+    expect(confirm).toContain('search_web');
+    expect(confirm).toContain('prepare_create_dish');
+    expect(confirm).not.toContain('plan_dish');
+  });
+});
+
+/*
+ * O TETO DO MODO ESTRITO (11/10/2026). A Anthropic recusa com 400 o pedido
+ * inteiro que passa de 20 ferramentas estritas, 16 parametros com uniao
+ * (`['string', 'null']` vira `anyOf`) ou 24 opcionais, somando as ferramentas
+ * e o formato da resposta. No chat isso derrubaria TODA pergunta para a
+ * resposta deterministica, sem erro visivel. Aqui roda a lista real de cada
+ * modo, com todas as permissoes, contra o formato real da resposta.
+ */
+describe('o pedido do chat cabe no teto do modo estrito da Anthropic', () => {
+  const scenarios = [
+    {
+      mode: 'so leitura, web ligada',
+      actionsEnabled: false,
+      webSearchOn: true,
+    },
+    {
+      mode: 'so leitura, web desligada',
+      actionsEnabled: false,
+      webSearchOn: false,
+    },
+    { mode: 'confirmar, web ligada', actionsEnabled: true, webSearchOn: true },
+  ];
+
+  it.each(scenarios)('$mode', ({ actionsEnabled, webSearchOn }) => {
+    const tools = aiChatToolsForQuestion({
+      permissions: ALL_PERMISSIONS,
+      actionsEnabled,
+      webSearchOn,
+    });
+    const output = toClaudeJsonSchema(CHAT_STRUCTURED_OUTPUT.schema);
+    const sent = claudeTools(tools, output);
+    const strict = sent.filter((tool) => tool.strict === true);
+    const total = [output, ...strict.map((tool) => tool.input_schema)]
+      .map((schema) => claudeStrictCost(schema))
+      .reduce((sum, cost) => ({
+        unions: sum.unions + cost.unions,
+        optional: sum.optional + cost.optional,
+      }));
+
+    expect(strict.length).toBeLessThanOrEqual(CLAUDE_STRICT_LIMITS.tools);
+    expect(total.unions).toBeLessThanOrEqual(
+      CLAUDE_STRICT_LIMITS.unionParameters,
+    );
+    expect(total.optional).toBeLessThanOrEqual(
+      CLAUDE_STRICT_LIMITS.optionalParameters,
+    );
+    // O que tem parametro e ficou de fora do estrito, so por falta de cota.
+    const withParameters = sent.filter(
+      (tool) => Object.keys(tool.input_schema.properties ?? {}).length > 0,
+    );
+    const left = names(withParameters.filter((tool) => tool.strict !== true));
+    // No modo de producao (so leitura) nenhuma ferramenta perde a garantia:
+    // a previa de prato, a mais pesada, segue estrita.
+    expect(left).toEqual(actionsEnabled ? ['prepare_update_dish'] : []);
   });
 });

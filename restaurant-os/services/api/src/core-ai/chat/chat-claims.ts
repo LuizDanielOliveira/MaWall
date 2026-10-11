@@ -182,16 +182,19 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
               type: 'string',
               description: 'A ref do resultado de get_chart_data.',
             },
+            // Sem `null` de proposito: cada uniao custa caro no modo estrito
+            // (teto de 16 por pedido, somando as ferramentas). "auto" e o
+            // texto vazio fazem o papel do null.
             kind: {
-              type: ['string', 'null'],
-              enum: ['bar', 'line', null],
+              type: 'string',
+              enum: ['auto', 'bar', 'line'],
               description:
-                'line para evolucao no tempo (mes, semana, dia, hora); bar para comparar categorias. null deixa o servidor escolher.',
+                'line para evolucao no tempo (mes, semana, dia, hora); bar para comparar categorias; auto deixa o servidor escolher.',
             },
             title: {
-              type: ['string', 'null'],
+              type: 'string',
               description:
-                'Titulo curto, sem numeros; null usa o titulo do dado.',
+                'Titulo curto, sem numeros; vazio ("") usa o titulo do dado.',
             },
           },
           required: ['ref', 'kind', 'title'],
@@ -820,7 +823,8 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
 /**
  * Pedido de grafico: so ref, tipo e titulo. Formato errado invalida a
  * resposta como qualquer outro campo do contrato; pedido alem do limite e
- * ignorado.
+ * ignorado. "auto" (ou null, do formato antigo) deixa o tipo com o servidor;
+ * titulo vazio (ou null) usa o titulo do dado.
  */
 function parseChartRequests(value: unknown): ChatChartRequest[] | null {
   if (value === undefined) return [];
@@ -832,7 +836,10 @@ function parseChartRequests(value: unknown): ChatChartRequest[] | null {
       !hasExactKeys(item, ['ref', 'kind', 'title']) ||
       typeof item.ref !== 'string' ||
       !item.ref.trim() ||
-      (item.kind !== null && item.kind !== 'bar' && item.kind !== 'line') ||
+      (item.kind !== null &&
+        item.kind !== 'auto' &&
+        item.kind !== 'bar' &&
+        item.kind !== 'line') ||
       (item.title !== null && typeof item.title !== 'string')
     ) {
       return null;
@@ -840,8 +847,11 @@ function parseChartRequests(value: unknown): ChatChartRequest[] | null {
     if (requests.length < CHAT_CHART_LIMIT) {
       requests.push({
         ref: item.ref.trim(),
-        kind: item.kind,
-        title: item.title,
+        kind: item.kind === 'bar' || item.kind === 'line' ? item.kind : null,
+        title:
+          typeof item.title === 'string' && item.title.trim()
+            ? item.title
+            : null,
       });
     }
   }
