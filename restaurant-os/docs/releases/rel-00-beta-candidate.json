@@ -54,7 +54,7 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "db-backup": {
@@ -75,7 +75,7 @@
       "platform": "railway",
       "rollback": {
         "strategy": "REDEPLOY_OBSERVED_DEPLOYMENT",
-        "targetRef": "currentDeployment"
+        "targetRef": "previousSuccessfulDeployment"
       }
     },
     "menu": {

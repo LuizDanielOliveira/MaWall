@@ -116,20 +116,27 @@ test("alvo igual ao proprio candidato e NO_GO, nunca rollback executavel", async
   const manifest = frozenManifest();
   const inventory = executableInventory();
   manifest.railwayInventoryBinding.state = "AUTHENTICATED_COMPLETE";
-  inventory.services.api.currentDeployment.gitSha = HEAD_SHA;
-  inventory.services.api.latestAttempt.gitSha = HEAD_SHA;
-  inventory.state = "AUTHENTICATED_PARTIAL";
-  inventory.findings = [
-    {
-      code: "DEPLOYMENT_SHA_DIVERGES",
-      service: "api",
-      detail: {
-        actualSha: HEAD_SHA,
-        expectedSha: inventory.expectedDeploymentSha,
+  // O alvo e o deployment que o MANIFESTO aponta para a API. Ate 11/10/2026
+  // era sempre `currentDeployment`; o GO W1 (post-hoc, com o release ja no
+  // ar) aponta `previousSuccessfulDeployment`. O invariante e o mesmo nos
+  // dois: o alvo nunca pode ser o proprio candidato.
+  const targetRef = manifest.services.api.rollback.targetRef;
+  inventory.services.api[targetRef].gitSha = HEAD_SHA;
+  if (targetRef === "currentDeployment") {
+    inventory.services.api.latestAttempt.gitSha = HEAD_SHA;
+    inventory.state = "AUTHENTICATED_PARTIAL";
+    inventory.findings = [
+      {
+        code: "DEPLOYMENT_SHA_DIVERGES",
+        service: "api",
+        detail: {
+          actualSha: HEAD_SHA,
+          expectedSha: inventory.expectedDeploymentSha,
+        },
       },
-    },
-  ];
-  manifest.railwayInventoryBinding.state = "AUTHENTICATED_PARTIAL";
+    ];
+    manifest.railwayInventoryBinding.state = "AUTHENTICATED_PARTIAL";
+  }
 
   const assessment = await assessRollbackReadiness(manifest, inventory, {
     headSha: HEAD_SHA,

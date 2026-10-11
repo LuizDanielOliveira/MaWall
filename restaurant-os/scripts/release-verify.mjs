@@ -34,6 +34,7 @@ import {
 } from "./lib/hermetic-vite-build.mjs";
 import { createHermeticPrismaGenerateEnvironment } from "./lib/hermetic-prisma-generate.mjs";
 import { REL00_REQUIRED_PHASES } from "./lib/release-rehearsal.mjs";
+import { summarizeScopeContext } from "./lib/release-scope.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(projectRoot, "..");
@@ -237,6 +238,7 @@ try {
       railwayInventory: evidence.candidate.railwayInventory,
       promotion: evidence.promotion,
       rollbackTargets: Object.keys(candidateManifest.services).length,
+      releaseScope: summarizeScopeContext(verified.scopeContext),
     };
   });
 

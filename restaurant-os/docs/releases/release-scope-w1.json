@@ -1,0 +1,600 @@
+{
+  "schemaVersion": 1,
+  "kind": "mawall.release-scope",
+  "scopeId": "W1",
+  "state": "LIVE",
+  "title": "GO W1: o que está ligado em produção, e nada além",
+  "decision": {
+    "path": "restaurant-os/docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md",
+    "date": "2026-10-11",
+    "delegatedBy": "Luiz (dono), 11/10/2026: \"faça o melhor para o sistema! precisa ser inteligente!\" e \"fazer ficar GO formal\""
+  },
+  "basis": [
+    "Produção lida em 10/10 e 11/10/2026: API d6a68ddf, 298 migrations, frota coerente às 00:22 UTC de 11/10 (auditoria/GO-SESSAO-LOCAL-2026-10-10.md).",
+    "Flags de capacidade lidas em 10/10/2026 nos cinco serviços de backend (docs/releases/evidence/capacidades-publicas-alinhadas-2026-10-10.md).",
+    "Perfil beta versionado (BETA_PROFILE em scripts/lib/release-candidate.mjs) e paredes de produção (services/api/src/config/release-capabilities.ts e production-deploy-preflight.ts)."
+  ],
+  "capabilities": {
+    "PUBLIC_STOREFRONT": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "cardápio e loja pública (link de pedidos)",
+      "reason": "Ligado em produção desde o REL-00; é a vitrine que recebe pedidos."
+    },
+    "PUBLIC_PICKUP": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "retirada na loja pelo link",
+      "reason": "Ligado em produção; depende da vitrine."
+    },
+    "PUBLIC_DELIVERY": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "delivery público pelo link",
+      "reason": "Decisão do dono de 27/08/2026; true nos cinco serviços desde 10/10/2026."
+    },
+    "PUBLIC_PIX_ONLINE": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "Pix online (loja e mesa)",
+      "reason": "Canário do dono de 25/08/2026; Pix reais e estorno real lidos no PSP."
+    },
+    "PUBLIC_CARD_ONLINE": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "cartão online (Secure Fields do Mercado Pago)",
+      "reason": "Decisão do dono de 26/08/2026; cartão real capturado e estornado em 23/09."
+    },
+    "TERMINAL_PAYMENTS": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["WALL_CODE:BLK_TEF_001_NOT_CERTIFIED", "ENV:TEF_ENABLED"],
+      "walls": ["BLK-TEF-001"],
+      "reason": "Maquininha/TEF sem homologação em aparelho real; a produção resolve false por parede."
+    },
+    "PUBLIC_VOUCHER_ON_DELIVERY": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "vale-refeição na porta (entrega)",
+      "reason": "true nos cinco serviços desde 26/09/2026 (leitura da sessão local); a filial ainda precisa aceitar o vale."
+    },
+    "AI_MODE": {
+      "scope": "IN",
+      "resolved": ["read-only"],
+      "surface": "Sinapse somente leitura (motor determinístico)",
+      "reason": "read-only certificado em 14/08/2026 sobre o adaptador determinístico. confirm, shadow e autonomous ficam fora do W1; o Claude por conta (AI_LLM_ENABLED) também, ver tenantFlags."
+    },
+    "IFOOD_ENABLED": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["WALL_CODE:INT_01_NOT_CERTIFIED"],
+      "walls": ["BLK-IFOOD-001"],
+      "reason": "Integração iFood genérica sem homologação; parede INT-01."
+    },
+    "IFOOD_ORDERS_ENABLED": {
+      "scope": "OUT",
+      "resolved": [true, false],
+      "enforcement": ["PRODUCTION_GRANT:IntegrationProductionGrant"],
+      "walls": ["BLK-IFOOD-001"],
+      "reason": "A flag está true em produção (perfil de 25/09/2026), mas pedido real do iFood só corre com grant de produção por loja, emitido por super-admin, e não há loja autorizada. O W1 exige zero grant ativo."
+    },
+    "INTEGRATION_WRITES_ENABLED": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["WALL_CODE:INT_01_NOT_CERTIFIED"],
+      "walls": ["BLK-IFOOD-001", "BLK-MARKETPLACE-002"],
+      "reason": "Escrita em provedor externo continua atrás da parede INT-01."
+    },
+    "IMPERSONATION_ENABLED": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["WALL_CODE:SUP_01_NOT_CERTIFIED"],
+      "walls": ["BLK-SUPPORT-ACCESS-001"],
+      "reason": "Agir como o cliente exige política e base legal que não existem."
+    },
+    "SELF_SERVICE_ONBOARDING": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": [
+        "WALL_CODE:SELF_SERVICE_ONBOARDING_NOT_CERTIFIED",
+        "ENV:SELF_SIGNUP_ENABLED"
+      ],
+      "walls": ["BLK-SELF-SERVICE-001", "BLK-PRICING-001", "BLK-BILLING-001"],
+      "reason": "Cadastro sozinho depende de oferta, cobrança e verificação que não foram decididas."
+    },
+    "DELIVERY_ENABLED": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "módulo de entregas do painel e mapa da operação",
+      "reason": "Certificado em 14/08/2026 (DL-01) e ligado em produção."
+    },
+    "PUBLIC_COUPON": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "cupom no link público",
+      "reason": "true nos cinco serviços desde 26/09/2026; a filial ainda precisa ligar."
+    },
+    "PUBLIC_ADDRESS_MAP": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "mapa e pino do endereço na loja",
+      "reason": "Mesma decisão do delivery público (27/08/2026)."
+    },
+    "COURIER_LINK": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "link do entregador (portal do motoboy)",
+      "reason": "Decisão do dono de 09/10/2026: manter ligado."
+    },
+    "PUBLIC_CUSTOMER_LOGIN": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["RUNTIME_PREREQUISITE:captcha+canal real+credencial do cofre"],
+      "walls": ["BLK-META-001"],
+      "reason": "Conta do cliente por código exige canal WhatsApp/SMS homologado; a leitura de 10/10 achou false nos cinco serviços."
+    },
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["PROFILE:BETA_PROFILE=false", "READING:escopo-producao"],
+      "walls": [],
+      "reason": "O perfil beta diz false (Loja App v5, W6). ATENÇÃO: a leitura de 10/10 achou a variável true nos cinco serviços; o W1 exige que ela resolva false, então ou o dono a desliga ou decide trazê-la para o escopo."
+    },
+    "PUBLIC_TABLE": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["PROFILE:BETA_PROFILE=false", "READING:escopo-producao"],
+      "walls": [],
+      "reason": "O perfil beta diz false (a mesa pelo QR espera o fluxo de abrir a mesa, W8). ATENÇÃO: a leitura de 10/10 achou a variável true nos cinco serviços; o W1 exige que ela resolva false, então ou o dono a desliga ou decide trazê-la para o escopo."
+    }
+  },
+  "surfaces": [
+    { "id": "salao", "scope": "IN", "title": "salão: mesas, comandas, transferência e fechamento de conta" },
+    { "id": "garcom", "scope": "IN", "title": "garçom no celular (painel web)" },
+    { "id": "kds", "scope": "IN", "title": "KDS da cozinha (painel web)" },
+    { "id": "caixa", "scope": "IN", "title": "caixa: abertura, fechamento, recebimentos e estornos" },
+    { "id": "cardapio-admin", "scope": "IN", "title": "cardápio, ficha técnica e estoque no painel" },
+    { "id": "loja-publica", "scope": "IN", "title": "loja pública com retirada, delivery, Pix e cartão online, cupom e vale na porta" },
+    { "id": "entregas", "scope": "IN", "title": "entregas, mapa da operação e link do entregador" },
+    { "id": "sinapse-leitura", "scope": "IN", "title": "Sinapse somente leitura, motor determinístico" },
+    { "id": "email-transacional", "scope": "IN", "title": "e-mail transacional (convite, troca de senha) pelo provedor ligado em produção" },
+    { "id": "desktop-windows", "scope": "OUT", "title": "MaWall Desktop Windows (piloto 0.1.0-beta.1, instalador sem assinatura)" },
+    { "id": "mesa-qr", "scope": "OUT", "title": "pedido na mesa pelo QR (PUBLIC_TABLE)" },
+    { "id": "conta-do-cliente", "scope": "OUT", "title": "conta do cliente na loja (código ou senha)" },
+    { "id": "ifood-pedidos", "scope": "OUT", "title": "pedidos reais do iFood" },
+    { "id": "tef", "scope": "OUT", "title": "maquininha integrada (TEF)" },
+    { "id": "nfce", "scope": "OUT", "title": "NFC-e e fiscal" },
+    { "id": "whatsapp", "scope": "OUT", "title": "WhatsApp oficial" },
+    { "id": "segundo-marketplace", "scope": "OUT", "title": "segundo marketplace" },
+    { "id": "ia-provedor", "scope": "OUT", "title": "IA com provedor de rede (Claude por conta), modos confirm, shadow e autonomous" },
+    { "id": "central-de-ajuda", "scope": "OUT", "title": "central de ajuda e ferramentas de ajuda da IA" },
+    { "id": "cadastro-sozinho", "scope": "OUT", "title": "cadastro sem contato humano" },
+    { "id": "cobranca-saas", "scope": "OUT", "title": "cobrança SaaS automática" },
+    { "id": "acesso-de-suporte", "scope": "OUT", "title": "suporte agindo como o cliente" }
+  ],
+  "tenantFlags": {
+    "AI_LLM_ENABLED": {
+      "maxTenantsEnabled": 0,
+      "walls": ["BLK-AI-CLAUDE-001"],
+      "reason": "O Claude foi liberado para produção em 09/10/2026 por conta (canário). O W1 é a Sinapse determinística; uma conta com o Claude ligado é escopo novo."
+    },
+    "HELP_CENTER_ENABLED": {
+      "maxTenantsEnabled": 0,
+      "walls": ["BLK-HELP-CONTENT-001", "BLK-HELP-SCOPE-001"],
+      "reason": "Conteúdo da ajuda sem revisão de domínio."
+    }
+  },
+  "productionGrants": {
+    "IntegrationProductionGrant": {
+      "maxActive": 0,
+      "walls": ["BLK-IFOOD-001"],
+      "reason": "Sem grant ativo, nenhum pedido real do iFood é processado, mesmo com IFOOD_ORDERS_ENABLED=true."
+    }
+  },
+  "environmentFlags": {
+    "services": [
+      "api",
+      "kafka-consumer",
+      "worker",
+      "worker-analytics",
+      "worker-outbound"
+    ],
+    "flags": {
+      "BILLING_LIFECYCLE_ENABLED": { "allowed": ["false", null], "walls": ["BLK-BILLING-001"] },
+      "NFCE_ISSUANCE_ENABLED": { "allowed": ["false", null], "walls": ["BLK-FISCAL-001"] },
+      "NUVEM_FISCAL_ENABLED": { "allowed": ["false", null], "walls": ["BLK-FISCAL-001"] },
+      "TEF_ENABLED": { "allowed": ["false", null], "walls": ["BLK-TEF-001"] },
+      "SELF_SIGNUP_ENABLED": { "allowed": ["false", null], "walls": ["BLK-SELF-SERVICE-001"] },
+      "IFOOD_WEBHOOK_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
+      "WEBHOOKS_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
+      "INTEGRATION_WRITES_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
+      "IMPERSONATION_ENABLED": { "allowed": ["false", null], "walls": ["BLK-SUPPORT-ACCESS-001"] },
+      "AI_MODE": { "allowed": ["read-only"], "walls": ["BLK-AI-MODES-001"] }
+    }
+  },
+  "sandboxAdapters": {
+    "ai": { "scope": "PRODUCTION_PROOF", "proofs": ["escopo-producao"], "reason": "W1 usa o adaptador determinístico em produção; o perfil sandbox de IA autônoma é do escopo completo." },
+    "billing": { "scope": "OUT", "walls": ["BLK-BILLING-001"] },
+    "captcha": { "scope": "OUT", "walls": ["BLK-META-001"] },
+    "card": { "scope": "PRODUCTION_PROOF", "proofs": ["conciliacao-d1", "estornos-disposicao"], "reason": "Cartão real em produção; a prova é a conciliação D+1 e a disposição dos estornos, não o sandbox." },
+    "delivery": { "scope": "PRODUCTION_PROOF", "proofs": ["escopo-producao", "smoke-producao"], "reason": "Delivery próprio da loja, sem provedor logístico externo." },
+    "edge-print": { "scope": "OUT", "walls": ["BLK-HARDWARE-LAB-001"] },
+    "fiscal": { "scope": "OUT", "walls": ["BLK-FISCAL-001"] },
+    "geocoding": { "scope": "PRODUCTION_PROOF", "proofs": ["escopo-producao", "smoke-producao"], "reason": "Mapbox e ViaCEP em produção desde 22/09." },
+    "ifood": { "scope": "OUT", "walls": ["BLK-IFOOD-001"] },
+    "integration-event-publisher": { "scope": "PRODUCTION_PROOF", "proofs": ["frota"], "reason": "O outbox/Kafka roda em produção; a frota prova os consumidores no mesmo SHA." },
+    "mail": { "scope": "PRODUCTION_PROOF", "proofs": ["escopo-producao"], "reason": "E-mail transacional ligado em produção; sem prova nova de entrega no W1 (ver decisão)." },
+    "media-storage": { "scope": "PRODUCTION_PROOF", "proofs": ["smoke-producao"], "reason": "Imagens do cardápio servidas pela loja publicada." },
+    "pix": { "scope": "PRODUCTION_PROOF", "proofs": ["pix-estorno-real", "conciliacao-d1", "estornos-disposicao"], "reason": "Pix real em produção; prova por PSP e conciliação, não por sandbox." },
+    "tef": { "scope": "OUT", "walls": ["BLK-TEF-001"] }
+  },
+  "walls": {
+    "BLK-GITHUB-GOV-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Governança do merge vale para tudo que vai para produção.",
+      "proofs": [],
+      "promotion": ["gate-attestation", "assinatura-do-dono"]
+    },
+    "BLK-RELEASE-SCOPE-001": {
+      "classification": "IN_SCOPE",
+      "reason": "É este arquivo: o escopo W1 versionado, carregado pelo avaliador do release.",
+      "proofs": ["escopo-producao"],
+      "promotion": ["programa-verdade"]
+    },
+    "BLK-SUPPORT-ACCESS-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "IMPERSONATION_ENABLED fica false por parede de código (SUP_01_NOT_CERTIFIED).",
+      "enforcement": ["WALL_CODE:SUP_01_NOT_CERTIFIED", "READING:escopo-producao"]
+    },
+    "BLK-ACTIONS-DISABLED-001": {
+      "classification": "IN_SCOPE",
+      "reason": "O CI do release é a atestação local (decisão de 09/10) e a promoção é a local assinada (decisão de 11/10).",
+      "proofs": [],
+      "promotion": ["gate-attestation", "security-local-todas", "release-preflight", "release-verify"]
+    },
+    "BLK-ALERT-OWNER-001": {
+      "classification": "IN_SCOPE",
+      "reason": "O dono precisa saber quando a produção quebra.",
+      "proofs": ["vigia-pos-release", "canario-sintetico"],
+      "promotion": []
+    },
+    "BLK-TENANT-ENFORCE-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Isolamento entre contas vale para toda produção.",
+      "proofs": ["frota"],
+      "promotion": ["release-verify"]
+    },
+    "BLK-DLQ-AUTH-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Estorno parado é dinheiro de cliente; a classe financeira da fila morta precisa de disposição fechada. Os 71.042 envelopes não financeiros de 23/09 (ticks que se substituem) não entram: ver a decisão.",
+      "proofs": ["estornos-disposicao"],
+      "promotion": []
+    },
+    "BLK-BACKUP-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Recuperação de dados da produção viva.",
+      "proofs": ["backups-tres-naturais", "backup-verify", "restore-producao", "ensaio-rollback"],
+      "promotion": ["release-preflight"]
+    },
+    "BLK-IFOOD-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Sem loja autorizada e sem grant de produção; integração genérica atrás de INT-01.",
+      "enforcement": [
+        "WALL_CODE:INT_01_NOT_CERTIFIED",
+        "PRODUCTION_GRANT:IntegrationProductionGrant",
+        "READING:escopo-producao"
+      ],
+      "ownerCheck": "IFOOD_ORDERS_ENABLED continua true. Durante o W1 não emita grant de produção; se quiser a parede por variável, desligue a flag (o freio está em BETA_PROFILE_CANARY_REVERSIBLE e não custa evidência)."
+    },
+    "BLK-MAPBOX-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Mapa e endereço estão na loja pública.",
+      "proofs": ["smoke-producao"],
+      "promotion": ["release-verify"]
+    },
+    "BLK-EMAIL-001": {
+      "classification": "IN_SCOPE",
+      "reason": "E-mail transacional ligado em produção (MAIL_ENABLED=true, resend).",
+      "proofs": ["escopo-producao"],
+      "promotion": [],
+      "ownerCheck": "Parede RESOLVED_PROVEN pela fonte legada, mas a evidência EV-20260825-MAIL-001-005 não está no repositório e o W1 não exige envio real novo."
+    },
+    "BLK-META-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Sem WhatsApp oficial; a conta do cliente por código resolve false sem canal real.",
+      "enforcement": ["RUNTIME_PREREQUISITE:PUBLIC_CUSTOMER_LOGIN", "READING:escopo-producao"]
+    },
+    "BLK-MARKETPLACE-002": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Não existe segundo marketplace no código publicado; escrita externa atrás de INT-01.",
+      "enforcement": ["WALL_CODE:INT_01_NOT_CERTIFIED"]
+    },
+    "BLK-PUBLIC-LINK-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Cupom e vale na porta estão ligados nos cinco serviços.",
+      "proofs": ["smoke-producao"],
+      "promotion": ["navegador-loja-w1", "release-verify"]
+    },
+    "BLK-PIX-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Pix online recebe dinheiro real.",
+      "proofs": ["pix-estorno-real", "conciliacao-d1", "estornos-disposicao"],
+      "promotion": ["navegador-loja-w1", "release-verify"]
+    },
+    "BLK-BILLING-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Sem cobrança SaaS automática: BILLING_LIFECYCLE_ENABLED desligado.",
+      "enforcement": ["ENV:BILLING_LIFECYCLE_ENABLED", "READING:escopo-producao"]
+    },
+    "BLK-FISCAL-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Sem NFC-e: emissão desligada e o schema recusa produção sem certificação.",
+      "enforcement": ["ENV:NFCE_ISSUANCE_ENABLED", "ENV:NUVEM_FISCAL_ENABLED", "READING:escopo-producao"]
+    },
+    "BLK-TEF-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "TERMINAL_PAYMENTS resolve false em produção por parede.",
+      "enforcement": ["WALL_CODE:BLK_TEF_001_NOT_CERTIFIED", "ENV:TEF_ENABLED", "READING:escopo-producao"]
+    },
+    "BLK-CARD-001": {
+      "classification": "IN_SCOPE",
+      "reason": "Cartão online recebe dinheiro real.",
+      "proofs": ["conciliacao-d1", "estornos-disposicao"],
+      "promotion": ["navegador-loja-w1", "release-verify"],
+      "ownerCheck": "3DS produtivo e chargeback não se fabricam: o W1 não os certifica. A parede continua aberta para eles."
+    },
+    "BLK-PRIVACY-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "As 21 capacidades que a parede destrava (conversas, provedor e ferramentas de IA, ajuda) estão fora do W1 e os gates dela são G3/G5/G6.",
+      "enforcement": ["TENANT_FLAG:AI_LLM_ENABLED", "TENANT_FLAG:HELP_CENTER_ENABLED", "READING:escopo-producao"],
+      "ownerCheck": "A produção trata dado pessoal hoje (endereço, telefone). O GO W1 NÃO é declaração de conformidade LGPD: revisão jurídica do DPA e do aviso, endereço da sede e tabletop continuam pendentes."
+    },
+    "BLK-AI-CLAUDE-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "O W1 é a Sinapse determinística; nenhuma conta com AI_LLM_ENABLED.",
+      "enforcement": ["TENANT_FLAG:AI_LLM_ENABLED", "READING:escopo-producao"],
+      "ownerCheck": "Você liberou o Claude em produção em 09/10. Se alguma conta estiver com o Claude ligado, a prova escopo-producao reprova: desligue para o W1 ou traga BLK-AI-CLAUDE-001 para o escopo com a prova do canário."
+    },
+    "BLK-AI-RETIRE-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "OpenAI recusada pelo preflight de produção; retirada é limpeza, não capacidade.",
+      "enforcement": ["WALL_CODE:AI_EXTERNAL_PROVIDER_NOT_CERTIFIED", "WALL_CODE:AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED"]
+    },
+    "BLK-HELP-CONTENT-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Central de ajuda desligada por conta.",
+      "enforcement": ["TENANT_FLAG:HELP_CENTER_ENABLED", "READING:escopo-producao"]
+    },
+    "BLK-HELP-SCOPE-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Central de ajuda desligada por conta; precisa de escopo próprio, não o W1.",
+      "enforcement": ["TENANT_FLAG:HELP_CENTER_ENABLED", "READING:escopo-producao"]
+    },
+    "BLK-AI-MODES-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "shadow e autonomous resolvem off em produção por parede; confirm fica fora do W1 pela leitura.",
+      "enforcement": ["WALL_CODE:AI_01_AI_02_NOT_CERTIFIED", "ENV:AI_MODE", "READING:escopo-producao"],
+      "ownerCheck": "AI_MODE=confirm não tem parede de código (é decisão sua, 10/10). O W1 exige read-only; trocar para confirm é mudança de escopo."
+    },
+    "BLK-DESIGN-PARTNERS-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Piloto medido com restaurantes parceiros é G2/G3/G4; o W1 não promete piloto nem métrica antes/depois.",
+      "enforcement": ["NO_CAPABILITY"],
+      "ownerCheck": "Não há flag: o W1 não pode ser vendido como piloto medido."
+    },
+    "BLK-PRICING-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Sem oferta paga nem cobrança automática no W1.",
+      "enforcement": ["ENV:BILLING_LIFECYCLE_ENABLED", "READING:escopo-producao"]
+    },
+    "BLK-HARDWARE-LAB-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "O W1 não certifica aparelho: impressão do Desktop, offline, kiosk e TEF ficam fora; garçom e KDS rodam no navegador.",
+      "enforcement": ["NO_PUBLIC_DISTRIBUTION:desktop-windows", "WALL_CODE:BLK_TEF_001_NOT_CERTIFIED"],
+      "ownerCheck": "O teste físico no celular (GPS, teclado, perda de conexão) continua pendente; o W1 não o substitui."
+    },
+    "BLK-PENTEST-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "Pentest independente é certificação G6 (CERT-SECURITY-001), não condição do W1.",
+      "enforcement": ["NO_CAPABILITY"],
+      "ownerCheck": "Risco residual explícito: produção sem pentest autenticado independente."
+    },
+    "BLK-SELF-SERVICE-001": {
+      "classification": "OUT_OF_SCOPE",
+      "reason": "SELF_SERVICE_ONBOARDING resolve false por parede e SELF_SIGNUP_ENABLED é recusado em produção.",
+      "enforcement": ["WALL_CODE:SELF_SERVICE_ONBOARDING_NOT_CERTIFIED", "ENV:SELF_SIGNUP_ENABLED", "READING:escopo-producao"]
+    }
+  },
+  "p0": {
+    "PGM-BOOT-001": { "scope": "IN", "proofs": [], "promotion": ["programa-verdade"] },
+    "PGM-LEDGER-001": { "scope": "IN", "proofs": [], "promotion": ["programa-verdade", "assinatura-do-dono"] },
+    "PGM-DOC-HIERARCHY-001": { "scope": "IN", "proofs": [], "promotion": ["programa-verdade"] },
+    "PGM-EVIDENCE-001": { "scope": "IN", "proofs": [], "promotion": ["assinatura-do-dono"] },
+    "PGM-GIT-GOV-001": { "scope": "IN", "proofs": [], "promotion": ["gate-attestation"] },
+    "PILOT-JOURNEY-001": { "scope": "OUT", "walls": ["BLK-DESIGN-PARTNERS-001"] },
+    "PAY-FINANCIAL-FLOOR-001": { "scope": "IN", "proofs": ["estornos-disposicao", "pix-estorno-real"], "promotion": ["release-verify"] },
+    "MNY-SEED-001": { "scope": "IN", "proofs": [], "promotion": ["release-verify"] },
+    "PAY-DLV-SETTLE-001": { "scope": "IN", "proofs": [], "promotion": ["release-verify"] },
+    "INV-DLV-CLOSE-HOOK-001": { "scope": "IN", "proofs": [], "promotion": ["release-verify"] },
+    "PAY-WALLET-001": { "scope": "IN", "proofs": [], "promotion": ["release-verify"] },
+    "ORD-PUBLIC-CAS-001": { "scope": "IN", "proofs": [], "promotion": ["release-verify", "navegador-loja-w1"] },
+    "INV-NEGATIVE-001": { "scope": "IN", "proofs": [], "promotion": ["release-verify"] },
+    "RBAC-STREET-001": { "scope": "IN", "proofs": [], "promotion": ["release-verify"] },
+    "TEN-GUARD-001": { "scope": "IN", "proofs": ["frota"], "promotion": ["release-verify"] },
+    "OPS-ALERT-001": { "scope": "IN", "proofs": ["vigia-pos-release", "canario-sintetico"], "promotion": [] },
+    "OPS-DLQ-001": { "scope": "IN", "proofs": ["estornos-disposicao"], "promotion": [] },
+    "OPS-BACKUP-001": { "scope": "IN", "proofs": ["backups-tres-naturais", "backup-verify", "restore-producao"], "promotion": [] },
+    "REL-SHA-001": { "scope": "IN", "proofs": ["identidade-api", "ledger-migrations", "frota", "smoke-producao"], "promotion": ["implantacao-equivalente"] },
+    "REL-ROLLBACK-001": { "scope": "IN", "proofs": ["ensaio-rollback"], "promotion": ["release-preflight"] },
+    "CI-COVERAGE-001": { "scope": "IN", "proofs": [], "promotion": ["gate-attestation", "release-verify"] },
+    "SEC-MAPBOX-001": { "scope": "IN", "proofs": ["smoke-producao"], "promotion": ["release-verify"] },
+    "CERT-RELIABILITY-001": { "scope": "OUT", "walls": ["BLK-BACKUP-001"], "reason": "Recuperação integral na nuvem (Postgres novo e troca de URL) é certificação G6; o RTO dela continua DESCONHECIDO." },
+    "CERT-SECURITY-001": { "scope": "OUT", "walls": ["BLK-PENTEST-001", "BLK-PRIVACY-001"] },
+    "CERT-QA-001": { "scope": "OUT", "walls": [], "reason": "Pacote de evidência de GA, depois dos gates anteriores." },
+    "CERT-CUSTOMER-OPS-001": { "scope": "OUT", "walls": ["BLK-DESIGN-PARTNERS-001", "BLK-PRICING-001"] }
+  },
+  "gates": {
+    "G-1": {
+      "name": "Program Truth",
+      "applicable": true,
+      "definition": "docs/program (README, current-state, blockers) derivado do Git e do source versionado; neste escopo a autoridade é o repositório mais o recibo assinado pelo dono.",
+      "extraProofs": []
+    },
+    "G0": {
+      "name": "Money, Data and Authority",
+      "applicable": true,
+      "definition": "Dinheiro, dado e autoridade: suítes de banco no candidato e estado financeiro e de autoridade da produção (estornos parados e a conta de super-admin).",
+      "extraProofs": ["super-admin-seguro"]
+    },
+    "G1": {
+      "name": "Confiança e isolamento",
+      "applicable": true,
+      "definition": "Isolamento, identidade do release, alerta, fila morta, backup e rollback da produção viva.",
+      "extraProofs": []
+    },
+    "G2": {
+      "name": "Verdade operacional",
+      "applicable": true,
+      "definition": "O que a produção diz ter é o que tem: capacidades lidas contra o escopo, schema aplicado e dinheiro conciliado. O piloto medido (PILOT-JOURNEY-001) fica fora do W1.",
+      "extraProofs": ["escopo-producao", "ledger-migrations", "conciliacao-d1", "pix-estorno-real"]
+    },
+    "G3": {
+      "name": "Piloto pago e operação confiável",
+      "applicable": false,
+      "reason": "O W1 não é piloto pago: sem oferta, cobrança, contrato/DPA revisado nem métrica antes/depois.",
+      "outOfScopeWalls": ["BLK-PRICING-001", "BLK-BILLING-001", "BLK-DESIGN-PARTNERS-001", "BLK-PRIVACY-001"]
+    },
+    "G4": {
+      "name": "Decisão estratégica",
+      "applicable": false,
+      "reason": "Decisão de escala ou suíte completa depende de piloto pago.",
+      "outOfScopeWalls": ["BLK-DESIGN-PARTNERS-001", "BLK-PRICING-001"]
+    },
+    "G5": {
+      "name": "Integrações, IA com provedor e ajuda",
+      "applicable": false,
+      "reason": "iFood, segundo marketplace, WhatsApp, Claude e central de ajuda estão desligados e fora do W1.",
+      "outOfScopeWalls": ["BLK-IFOOD-001", "BLK-MARKETPLACE-002", "BLK-META-001", "BLK-AI-CLAUDE-001", "BLK-HELP-CONTENT-001", "BLK-HELP-SCOPE-001", "BLK-PRIVACY-001", "BLK-HARDWARE-LAB-001"]
+    },
+    "G6": {
+      "name": "Certificação",
+      "applicable": false,
+      "reason": "Pentest, fiscal, TEF, laboratório de aparelhos e recuperação integral na nuvem são certificação de lançamento amplo, não do W1.",
+      "outOfScopeWalls": ["BLK-PENTEST-001", "BLK-FISCAL-001", "BLK-TEF-001", "BLK-HARDWARE-LAB-001", "BLK-AI-RETIRE-001", "BLK-AI-CLAUDE-001", "BLK-PRIVACY-001"]
+    }
+  },
+  "proofs": {
+    "identidade-api": {
+      "kind": "api-identity",
+      "stage": "producao-identidade",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": true },
+      "runbook": "docs/runbooks/railway-inventory.md (CHECK-PROD-API-IDENTITY)"
+    },
+    "ledger-migrations": {
+      "kind": "migration-ledger",
+      "stage": "producao-migrations",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": true },
+      "runbook": "docs/runbooks/railway-inventory.md (CHECK-PROD-LEDGER)"
+    },
+    "frota": {
+      "kind": "fleet",
+      "stage": "frota",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": true },
+      "runbook": "docs/runbooks/railway-inventory.md (Alinhar as capacidades)"
+    },
+    "escopo-producao": {
+      "kind": "scope-production",
+      "stage": "escopo-producao",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": true },
+      "runbook": "docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md"
+    },
+    "smoke-producao": {
+      "kind": "release-smoke",
+      "stage": "smoke",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": true },
+      "runbook": "docs/runbooks/blk-backup-001-fechamento.md §4 (release:smoke)"
+    },
+    "canario-sintetico": {
+      "kind": "synthetic-canary",
+      "stage": "canario",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": true },
+      "runbook": "scripts/observe-recovery-synthetic.mjs"
+    },
+    "vigia-pos-release": {
+      "kind": "watchdog-after-grace",
+      "stage": "vigia",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": false },
+      "runbook": "scripts/observe-recovery-watchdog.mjs"
+    },
+    "backups-tres-naturais": {
+      "kind": "backups-three",
+      "stage": "backups-manifestos",
+      "window": { "maxHoursFromCapture": 30, "afterCurrentDeployment": false },
+      "runbook": "docs/runbooks/blk-backup-001-fechamento.md §1"
+    },
+    "backup-verify": {
+      "kind": "backup-verify",
+      "stage": "backups-check",
+      "window": { "maxHoursFromCapture": 30, "afterCurrentDeployment": false },
+      "runbook": "docs/runbooks/blk-backup-001-fechamento.md §2"
+    },
+    "restore-producao": {
+      "kind": "restore",
+      "stage": "backups-restore",
+      "window": { "maxHoursFromCapture": 168, "afterCurrentDeployment": false },
+      "runbook": "docs/runbooks/blk-backup-001-fechamento.md §3"
+    },
+    "ensaio-rollback": {
+      "kind": "rollback-rehearsal",
+      "stage": "rollback-medir",
+      "window": { "maxHoursFromCapture": 168, "afterCurrentDeployment": false },
+      "runbook": "docs/runbooks/blk-backup-001-fechamento.md §4"
+    },
+    "estornos-disposicao": {
+      "kind": "refund-disposition-closed",
+      "stage": "estornos-leitura",
+      "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": false },
+      "runbook": "docs/runbooks/refund-dead-letter-disposition.md"
+    },
+    "pix-estorno-real": {
+      "kind": "pix-refund-confirmed",
+      "stage": "estornos-pix-real",
+      "window": { "maxHoursFromCapture": null, "afterCurrentDeployment": false },
+      "runbook": "docs/runbooks/refund-dead-letter-disposition.md"
+    },
+    "super-admin-seguro": {
+      "kind": "super-admin-safe",
+      "stage": "super-admin",
+      "window": { "maxHoursFromCapture": 168, "afterCurrentDeployment": false },
+      "runbook": "docs/releases/super-admin-decisao-do-dono-2026-10-11.md"
+    },
+    "conciliacao-d1": {
+      "kind": "settlement-d1-preview",
+      "stage": "liberacoes-previa",
+      "window": { "maxHoursFromCapture": 168, "afterCurrentDeployment": false },
+      "runbook": "docs/runbooks/conciliacao-d1-mercadopago.md"
+    }
+  },
+  "promotionConditions": {
+    "gate-attestation": "pnpm gate:verify-attestation no candidato: atestação PASS do gate:local --required com as faixas que o diff exige",
+    "security-local-todas": "pnpm security:local -- --todas no mesmo sujeito: Semgrep, varredura de segredo, auditoria de dependência e Program Truth PASS; CodeQL SEM_EQUIVALENTE_LOCAL (risco aceito, não PASS)",
+    "release-preflight": "pnpm release:preflight PASS no mesmo sujeito, com promotion.blockerCodes vazio e decision PENDING_FINAL_GATES",
+    "release-verify": "pnpm release:verify PASS no mesmo sujeito (a bateria inteira, com Docker)",
+    "navegador-loja-w1": "check:menu:browser com --include-conditional-delivery, --include-conditional-online-payment e --include-conditional-public-link, relatório passed no mesmo sujeito",
+    "programa-verdade": "node scripts/check-program-truth.mjs PASS no candidato e autoridade REPO_VERSIONED_OWNER_SIGNED no source",
+    "inventario-fresco": "inventário autenticado vinculado ao manifesto, capturado há no máximo 24 h na hora da promoção",
+    "implantacao-equivalente": "o que cada serviço roda foi construído das mesmas entradas (watchPatterns) que o candidato",
+    "assinatura-do-dono": "recibo canônico assinado com ssh-keygen -Y sign pela chave listada em go-local-allowed-signers"
+  },
+  "retainedVolumes": [],
+  "residualRisks": [
+    { "id": "CODEQL_SEM_EQUIVALENTE_LOCAL", "text": "CodeQL não roda fora do GitHub; Semgrep e revisão não o substituem." },
+    { "id": "PROVENIENCIA_SEM_OIDC", "text": "Sem executor de terceiro: a prova é a assinatura do dono sobre recibo canônico, não um token OIDC de runner efêmero." },
+    { "id": "PROTECAO_DE_BRANCH_NO_CLIENTE", "text": "A proteção da main é hook de cliente mais auditoria; o servidor não impõe a atestação." },
+    { "id": "SEM_PENTEST", "text": "Produção sem pentest autenticado independente (BLK-PENTEST-001)." },
+    { "id": "LGPD_NAO_CERTIFICADA", "text": "Dado pessoal em produção sem revisão jurídica do DPA e do aviso (BLK-PRIVACY-001)." },
+    { "id": "RTO_RECUPERACAO_INTEGRAL_DESCONHECIDO", "text": "RTO de recuperação integral (Postgres novo e troca de URL) não medido (CERT-RELIABILITY-001)." },
+    { "id": "DLQ_NAO_FINANCEIRA", "text": "Envelopes não financeiros da DLQ (71.042 em 23/09) sem drenagem autorizada." },
+    { "id": "3DS_E_CHARGEBACK", "text": "3DS produtivo e chargeback do cartão não certificados (BLK-CARD-001)." }
+  ]
+}

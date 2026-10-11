@@ -27,6 +27,10 @@ import {
   writeJsonAtomic,
 } from "./lib/release-candidate.mjs";
 import { schemaIdentity } from "./lib/schema-identity.mjs";
+import {
+  describeScopeContext,
+  loadScopeContextFromTree,
+} from "./lib/release-scope.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(projectRoot, "..");
@@ -323,18 +327,37 @@ async function inventoryBindingMode(args) {
     sha256: `sha256:${createHash("sha256").update(inventorySource).digest("hex")}`,
     state: inventory?.state ?? null,
   };
+  // O escopo, as provas e o source do Program Truth vem da ARVORE do
+  // candidato (o mesmo que o preflight le); manifesto e inventario, dos
+  // arquivos informados. Prova ainda nao commitada nao conta: commite as
+  // provas antes de religar.
+  const scopeContext = await loadScopeContextFromTree({
+    git: createGitRunner({ cwd: repositoryRoot }),
+    candidateSha,
+    manifest,
+    inventory,
+  });
   const blockerCodes = derivedPromotionBlockerCodes({
     manifest,
     inventory,
     sandboxProfile,
     candidateSha,
+    scopeContext,
   });
+  // `decision` tambem e derivada, e so dos bloqueios: com algum, NO_GO; sem
+  // nenhum, PENDING_FINAL_GATES (o GO nunca e escrito aqui — quem o declara e
+  // o recibo assinado pelo dono). `promotionEligible` continua false e
+  // `waivers` nao e tocado; `candidateManifestProblems` confere os dois.
+  const decision = blockerCodes.length > 0 ? "NO_GO" : "PENDING_FINAL_GATES";
   const updated = {
     ...manifest,
     railwayInventoryBinding: binding,
-    promotion: { ...manifest.promotion, blockerCodes },
+    promotion: { ...manifest.promotion, decision, blockerCodes },
   };
   const problems = [
+    ...(scopeContext && scopeContext.problems.length > 0
+      ? describeScopeContext(scopeContext)
+      : []),
     ...candidateManifestProblems(updated),
     ...candidateInventoryBindingProblems({
       manifest: updated,
@@ -342,13 +365,15 @@ async function inventoryBindingMode(args) {
       inventoryText: inventorySource,
       sandboxProfile,
       candidateSha,
+      scopeContext,
     }),
   ];
   const current =
     JSON.stringify(manifest.railwayInventoryBinding) ===
       JSON.stringify(binding) &&
     JSON.stringify(manifest.promotion?.blockerCodes) ===
-      JSON.stringify(blockerCodes);
+      JSON.stringify(blockerCodes) &&
+    manifest.promotion?.decision === decision;
   const summary = {
     inventory: relative(repositoryRoot, inventoryPath).replaceAll("\\", "/"),
     candidateSha,
@@ -358,6 +383,8 @@ async function inventoryBindingMode(args) {
     },
     binding,
     blockerCodes,
+    decision,
+    releaseScope: scopeContext ? describeScopeContext(scopeContext) : null,
     problems,
   };
   if (problems.length > 0) {

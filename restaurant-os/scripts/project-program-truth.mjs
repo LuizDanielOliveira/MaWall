@@ -228,6 +228,14 @@ export function validateSource(source) {
     }
   }
   assertArray(cp.notes, "controlPlane.notes");
+  if (cp.authority !== undefined) {
+    // Autoridade do Program Truth (11/10/2026): o repositorio versionado mais o
+    // recibo GO assinado pelo dono, no lugar do control plane v4 que nunca
+    // foi versionado. O escopo apontado aqui e lido pelo projetor.
+    assertString(cp.authority?.kind, "controlPlane.authority.kind");
+    assertString(cp.authority.decision, "controlPlane.authority.decision");
+    assertString(cp.authority.scope, "controlPlane.authority.scope");
+  }
 
   assertArray(source.evidence, "evidence");
   source.evidence.forEach((row, index) => {
@@ -343,6 +351,149 @@ export function loadSource(root) {
     fail("SOURCE_INVALID", `${SOURCE}: JSON invalido (${error.message}).`);
   }
   return validateSource(parsed);
+}
+
+/**
+ * O escopo de release apontado por `controlPlane.authority.scope` (11/10/2026).
+ *
+ * O projetor le do escopo SO a classificacao de cada parede e a
+ * aplicabilidade dos gates, para escrever ao lado de cada blocker se ele
+ * conta para o escopo e com que prova. A validacao inteira do escopo (provas,
+ * capacidades, P0, travas) e do avaliador do release
+ * (`scripts/lib/release-scope.mjs`); aqui a regra e a mesma de sempre, falhar
+ * fechado: uma parede do source sem classificacao reprova a projecao, porque
+ * o que nao foi classificado nao pode sumir da conta em silencio.
+ */
+export function loadReleaseScope(root, source) {
+  const authority = source.controlPlane?.authority;
+  if (!authority) return null;
+  const relative = authority.scope.replace(/^restaurant-os\//u, "");
+  let raw;
+  try {
+    raw = readFileSync(resolve(root, relative), "utf8");
+  } catch {
+    fail(
+      "SCOPE_MISSING",
+      `${SOURCE}: controlPlane.authority.scope aponta para ${relative}, que nao existe.`,
+    );
+  }
+  let scope;
+  try {
+    scope = JSON.parse(raw);
+  } catch (error) {
+    fail("SCOPE_INVALID", `${relative}: JSON invalido (${error.message}).`);
+  }
+  const ids = source.blockers.groups.flatMap((group) =>
+    group.blockers.map((blocker) => blocker.id),
+  );
+  for (const id of ids) {
+    const classification = scope?.walls?.[id]?.classification;
+    if (!["IN_SCOPE", "OUT_OF_SCOPE"].includes(classification)) {
+      fail(
+        "SCOPE_INVALID",
+        `${relative}: a parede ${id} nao esta classificada como IN_SCOPE ou OUT_OF_SCOPE.`,
+      );
+    }
+  }
+  for (const id of Object.keys(scope?.walls ?? {})) {
+    if (!ids.includes(id)) {
+      fail(
+        "SCOPE_INVALID",
+        `${relative}: classifica ${id}, que nao existe no source do Program Truth.`,
+      );
+    }
+  }
+  return { scope, relative, path: authority.scope };
+}
+
+/** `restaurant-os/docs/releases/x.md` -> `../releases/x.md` (de docs/program). */
+const programLink = (repoPath) =>
+  repoPath.startsWith("restaurant-os/docs/")
+    ? `../${repoPath.slice("restaurant-os/docs/".length)}`
+    : `../../../${repoPath}`;
+
+/** As provas exigidas por gate aplicavel — a conta de `gateRequirements`. */
+function scopeGateRows(source, releaseScope) {
+  const { scope } = releaseScope;
+  return Object.entries(scope.gates ?? {}).map(([id, gate]) => {
+    if (gate.applicable !== true) {
+      return [
+        code(id),
+        gate.name,
+        `não aplicável ao ${scope.scopeId}`,
+        gate.reason,
+      ];
+    }
+    const proofs = new Set(gate.extraProofs ?? []);
+    for (const row of source.p0) {
+      if (row.gate !== id || scope.p0?.[row.id]?.scope !== "IN") continue;
+      for (const proof of scope.p0[row.id].proofs ?? []) proofs.add(proof);
+    }
+    const list = [...proofs].sort().map(code).join(", ");
+    return [
+      code(id),
+      gate.name,
+      "aplicável",
+      list ||
+        "só condições da promoção (atestação, verify, Program Truth, assinatura)",
+    ];
+  });
+}
+
+function scopeBullets(releaseScope, id) {
+  if (!releaseScope) return [];
+  const wall = releaseScope.scope.walls[id];
+  const scopeId = releaseScope.scope.scopeId;
+  const list = (items) => items.map(code).join(", ");
+  const detail =
+    wall.classification === "IN_SCOPE"
+      ? [
+          wall.proofs?.length
+            ? `Provas de produção: ${list(wall.proofs)}.`
+            : "",
+          wall.promotion?.length ? `Na promoção: ${list(wall.promotion)}.` : "",
+        ]
+      : [wall.enforcement?.length ? `Trava: ${list(wall.enforcement)}.` : ""];
+  const lines = [
+    bullet(
+      [
+        `**Escopo ${scopeId}:** ${code(wall.classification)} — ${wall.reason}`,
+        ...detail,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  ];
+  if (wall.ownerCheck) {
+    lines.push(bullet(`**O dono confere:** ${wall.ownerCheck}`));
+  }
+  return lines;
+}
+
+function scopeSummary(source, releaseScope) {
+  const { scope } = releaseScope;
+  const rows = ["IN_SCOPE", "OUT_OF_SCOPE"].map((classification) => {
+    const walls = source.blockers.groups
+      .flatMap((group) => group.blockers)
+      .filter(
+        (blocker) => scope.walls[blocker.id].classification === classification,
+      );
+    const open = walls.filter(
+      (blocker) => blocker.resolution !== "RESOLVED_PROVEN",
+    );
+    return [code(classification), String(walls.length), String(open.length)];
+  });
+  return [
+    `## Escopo ${scope.scopeId}`,
+    paragraph(
+      `O [escopo ${scope.scopeId}](${programLink(releaseScope.path)}) é o que está ligado em produção, e nada além (decisão delegada pelo dono em ${dateBr(scope.decision.date)}: [decisão](${programLink(scope.decision.path)})). Cada parede abaixo diz se conta para ele: ${code("IN_SCOPE")} exige a prova nomeada para o GO; ${code("OUT_OF_SCOPE")} não bloqueia o ${scope.scopeId} porque a capacidade dela está desligada e a trava nomeada a segura — e a leitura ${code("escopo-producao")} prova isso antes da promoção. Classificar não fecha parede: as ${code("OUT_OF_SCOPE")} continuam abertas para qualquer escopo que as ligue.`,
+    ),
+    table(["Classificação", "Paredes", "Abertas"], rows, [
+      null,
+      "right",
+      "right",
+    ]),
+  ];
 }
 
 // ─────────────────────────────────────────────────── forma do markdown ──
@@ -561,7 +712,13 @@ function renderP0Table(source, facts) {
   );
 }
 
-function renderCurrentState(source, facts, staleTable, digest) {
+function renderCurrentState(
+  source,
+  facts,
+  staleTable,
+  digest,
+  releaseScope = null,
+) {
   const { target, generatedAt, supersedes } = facts;
   const t = short(target);
   const cp = source.controlPlane;
@@ -642,6 +799,11 @@ function renderCurrentState(source, facts, staleTable, digest) {
       `Não foi encontrada fonte v4 disponível ou versionada. O pacote v3 existe apenas fora do repositório, sem ${code(".git")}, e continua ancorado em ${code(short(cp.v3Snapshot.sha))}, ${plural(v3.count, "commit", "commits")} atrás de ${code(t)}. Seu ${code("MANIFEST.sha256")} valida ${ptNumber(cp.v3Snapshot.manifestEntries)} entradas, mas foram observados ${ptNumber(cp.v3Snapshot.filesObserved)} arquivos; logo ele não autentica o pacote inteiro nem permite projetar o estado atual de forma determinística. O validador do control plane (${code("validators/validate.py")}) também não está versionado: sua saída é ${code("UNVERIFIED")} aqui.`,
     ),
     ...cp.notes.map(paragraph),
+    cp.authority && releaseScope
+      ? paragraph(
+          `**Autoridade:** ${code(cp.authority.kind)} — [decisão do dono](${programLink(cp.authority.decision)}) e [escopo ${releaseScope.scope.scopeId}](${programLink(releaseScope.path)}). O escopo classifica as ${source.blockers.groups.reduce((n, group) => n + group.blockers.length, 0)} paredes de ${code("blockers.md")}; o avaliador do release (${code("scripts/lib/release-scope.mjs")}) deriva dele e das provas de ${code("docs/releases/evidence/go-w1/")} os bloqueios ${code("PROGRAM_GATES_INCONCLUSIVE")} e ${code("PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING")}; o GO só existe com o recibo assinado pelo dono em ${code("docs/releases/evidence/go/")}.`,
+        )
+      : null,
     paragraph(
       `As alegações legadas — ${ptNumber(claimed.ledgerEvents)} eventos, ${ptNumber(claimed.ledgerItems)} itens, ${ptNumber(claimed.registryCapabilities)} capabilities, ${ptNumber(claimed.blockersTotal)} blockers e ${ptNumber(claimed.blockersOpen)} blockers abertos — permanecem identificadas como ${code("legacy_claimed_*")}, não como prova do candidato. Este projetor as copia do source; não as verifica.`,
     ),
@@ -679,7 +841,7 @@ function renderCurrentState(source, facts, staleTable, digest) {
   ]);
 }
 
-function renderReadme(source, facts, p0Table) {
+function renderReadme(source, facts, p0Table, releaseScope = null) {
   const { target, generatedAt } = facts;
   const t = short(target);
   const cp = source.controlPlane;
@@ -789,6 +951,23 @@ function renderReadme(source, facts, p0Table) {
       .join("\n"),
     ...source.decisions.publicNotes.map(paragraph),
     "Por isso, **merge aprovado não significa deploy aprovado**.",
+    ...(releaseScope
+      ? [
+          `### Gates sobre o escopo ${releaseScope.scope.scopeId}`,
+          paragraph(
+            `O [escopo ${releaseScope.scope.scopeId}](${programLink(releaseScope.path)}) é o que está ligado em produção. Gate aplicável sai ${code("PASS")} só com toda prova de produção exigida versionada e válida em ${code("docs/releases/evidence/go-w1/")}; a avaliação roda no preflight (${code("versioned-candidate-manifest")}) e em ${code("pnpm release:promote")}.`,
+          ),
+          table(
+            [
+              "Gate",
+              "Nome",
+              `Escopo ${releaseScope.scope.scopeId}`,
+              "Provas de produção exigidas",
+            ],
+            scopeGateRows(source, releaseScope),
+          ),
+        ]
+      : []),
     "## Como regenerar",
     paragraph(
       `A catraca ${code("check-program-truth.mjs")} reprova quando ${code("baseline_sha")} fica mais de ${code("MAX_DRIFT")} commits atrás do HEAD ou quando ${code("generated_at")} fica mais de ${code("MAX_AGE_DAYS")} dias antes da data do commit julgado. Antes de abrir (ou reexecutar o CI de) um PR que vai estourar um desses tetos, rode o projetor no HEAD da branch e commite os três markdown junto com o source:`,
@@ -809,7 +988,7 @@ function renderReadme(source, facts, p0Table) {
   ]);
 }
 
-function renderBlockers(source, facts) {
+function renderBlockers(source, facts, releaseScope = null) {
   const { target, generatedAt } = facts;
   const t = short(target);
   const cp = source.controlPlane;
@@ -847,6 +1026,7 @@ function renderBlockers(source, facts) {
               ),
             ]
           : []),
+        ...scopeBullets(releaseScope, blocker.id),
         ...blocker.bullets.map(([label, text]) =>
           // Rotulo que termina em "." e um paragrafo destacado, nao um campo.
           bullet(
@@ -881,6 +1061,7 @@ function renderBlockers(source, facts) {
       ],
       [null, "right", "right", "right"],
     ),
+    ...(releaseScope ? scopeSummary(source, releaseScope) : []),
     "---",
     ...sections,
     "---",
@@ -925,6 +1106,7 @@ export function projectProgramTruth({
   }
 
   const facts = deriveFacts(git, data, target);
+  const releaseScope = loadReleaseScope(root, data);
   const staleTable = renderStaleTable(data, facts);
   const p0Table = renderP0Table(data, facts);
   const digest = digestOf([
@@ -938,9 +1120,15 @@ export function projectProgramTruth({
     digest,
     supersedes: facts.supersedes ? facts.supersedes.sha : null,
     files: {
-      [CURRENT_STATE]: renderCurrentState(data, facts, staleTable, digest),
-      [README]: renderReadme(data, facts, p0Table),
-      [BLOCKERS]: renderBlockers(data, facts),
+      [CURRENT_STATE]: renderCurrentState(
+        data,
+        facts,
+        staleTable,
+        digest,
+        releaseScope,
+      ),
+      [README]: renderReadme(data, facts, p0Table, releaseScope),
+      [BLOCKERS]: renderBlockers(data, facts, releaseScope),
     },
   };
 }

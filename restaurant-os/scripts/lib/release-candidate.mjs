@@ -1981,6 +1981,73 @@ export function migrationPolicyBaseProblems({ manifest, inventory }) {
 }
 
 /**
+ * OS QUATRO BLOQUEIOS DE PROGRAMA, COM E SEM ESCOPO DE RELEASE (11/10/2026).
+ *
+ * SEM `scopeContext` (nenhum `docs/releases/release-scope-w1.json` na arvore
+ * do candidato) a regra e a de sempre, e ela e a direcao segura:
+ * `PROGRAM_GATES_INCONCLUSIVE` e `PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING`
+ * saem sempre, o sandbox integral bloqueia por qualquer adaptador e o
+ * inventario PARCIAL bloqueia por existir.
+ *
+ * COM o escopo carregado (`scripts/lib/release-scope.mjs`,
+ * `loadScopeContextFromTree`), cada um passa a sair de uma avaliacao:
+ *   - PROGRAM_GATES_INCONCLUSIVE: algum gate aplicavel ao escopo (G-1..G6) tem
+ *     prova versionada ausente ou invalida em `docs/releases/evidence/go-w1/`;
+ *   - PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING: o source do Program Truth nao
+ *     declara a autoridade REPO_VERSIONED_OWNER_SIGNED apontando para este
+ *     escopo e para a decisao do dono (o control plane v4 externo nunca foi
+ *     versionado; a autoridade passa a ser o repositorio mais o recibo
+ *     assinado pelo dono);
+ *   - FULL_CAPABILITY_SANDBOX_BLOCKED: algum adaptador bloqueado do perfil
+ *     integral e exigido em sandbox pelo escopo (os do W1 estao fora do escopo
+ *     ou provados em producao, e essa prova conta no gate);
+ *   - RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL: o inventario e PARCIAL e algum
+ *     finding nao tem explicacao mecanica (ver `explainInventoryFindings`).
+ * Escopo presente mas invalido nao relaxa nada: volta aos quatro bloqueios.
+ */
+function scopedProgramBlockerCodes({
+  inventory,
+  sandboxProfile,
+  scopeContext,
+}) {
+  const codes = new Set();
+  const blockingAdapters = sandboxProfile?.blockingAdapters ?? [];
+  const partial = inventory?.state === "AUTHENTICATED_PARTIAL";
+  if (!scopeContext || (scopeContext.problems ?? []).length > 0) {
+    codes.add("PROGRAM_GATES_INCONCLUSIVE");
+    codes.add("PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING");
+    if (blockingAdapters.length > 0)
+      codes.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
+    if (partial) codes.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
+    return [...codes];
+  }
+  if (scopeContext.gateEvaluation?.inconclusive !== false) {
+    codes.add("PROGRAM_GATES_INCONCLUSIVE");
+  }
+  if ((scopeContext.authorityProblems ?? ["sem autoridade"]).length > 0) {
+    codes.add("PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING");
+  }
+  const adapters = scopeContext.scope?.sandboxAdapters ?? {};
+  if (
+    blockingAdapters.some(
+      (adapter) =>
+        !["OUT", "PRODUCTION_PROOF"].includes(adapters[adapter]?.scope),
+    )
+  ) {
+    codes.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
+  }
+  const findings = scopeContext.inventoryFindings ?? [];
+  if (
+    partial &&
+    (findings.length !== (inventory?.findings?.length ?? 0) ||
+      findings.some((finding) => finding.explained !== true))
+  ) {
+    codes.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
+  }
+  return [...codes];
+}
+
+/**
  * Os codigos de bloqueio que o estado observado IMPOE ao manifesto — a mesma
  * derivacao que `candidateInventoryBindingProblems` confere contra
  * `promotion.blockerCodes`. Exportada para que religar o manifesto a um
@@ -1992,17 +2059,11 @@ export function derivedPromotionBlockerCodes({
   inventory,
   sandboxProfile,
   candidateSha = null,
+  scopeContext = null,
 }) {
-  const derivedBlockers = new Set([
-    "PROGRAM_GATES_INCONCLUSIVE",
-    "PROGRAM_TRUTH_EXTERNAL_ATTESTATION_MISSING",
-  ]);
-  if ((sandboxProfile?.blockingAdapters ?? []).length > 0) {
-    derivedBlockers.add("FULL_CAPABILITY_SANDBOX_BLOCKED");
-  }
-  if (inventory?.state === "AUTHENTICATED_PARTIAL") {
-    derivedBlockers.add("RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL");
-  }
+  const derivedBlockers = new Set(
+    scopedProgramBlockerCodes({ inventory, sandboxProfile, scopeContext }),
+  );
   for (const service of RELEASE_SERVICES) {
     const observed = inventory?.services?.[service];
     const rollback = manifest?.services?.[service]?.rollback;
@@ -2035,6 +2096,7 @@ export function candidateInventoryBindingProblems({
   inventoryText,
   sandboxProfile,
   candidateSha = null,
+  scopeContext = null,
 }) {
   const problems = [];
   const inventoryBytes = byteSourceBuffer(inventoryText);
@@ -2112,6 +2174,7 @@ export function candidateInventoryBindingProblems({
     inventory,
     sandboxProfile,
     candidateSha,
+    scopeContext,
   });
   const declared = Array.isArray(manifest?.promotion?.blockerCodes)
     ? manifest.promotion.blockerCodes

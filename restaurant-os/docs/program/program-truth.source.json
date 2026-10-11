@@ -10,8 +10,8 @@
     "publicGate": "NO_GO",
     "promotionEligible": false,
     "publicMissing": [
-      "Em 09/10/2026 o dono decidiu operar sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)): o gate de merge passa a ser a atestação local verificável (`pnpm gate:attest` e `pnpm gate:verify-attestation`). CodeQL, o job integral de banco/broker/E2E, a ronda diária de segurança e o executor GO protegido seguem sem equivalente; a decisão lista essas lacunas, que não constituem waiver.",
-      "Executar preflight/verify no SHA final, observar publicação e gerar receipt assinado quando todas as fontes exigidas existirem. Os três ensaios de processo passaram localmente com PostgreSQL/Redis/Kafka isolados, removendo o impedimento técnico da rodada anterior.",
+      "Em 09/10/2026 o dono decidiu operar sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)): o gate de merge passa a ser a atestação local verificável (`pnpm gate:attest` e `pnpm gate:verify-attestation`). CodeQL, o job integral de banco/broker/E2E, a ronda diária de segurança e o executor GO protegido seguem sem equivalente; a decisão lista essas lacunas, que não constituem waiver. Em 11/10/2026 o dono decidiu que o GO formal também não depende do Actions ([decisão](../releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md)): a promoção passa a ser `pnpm release:promote` no candidato exato, com recibo canônico assinado pela chave SSH do dono e conferido por `pnpm release:verify-go`; CodeQL segue `SEM_EQUIVALENTE_LOCAL`, como risco aceito com controles compensatórios, nunca PASS.",
+      "Executar preflight/verify no SHA final, observar publicação e gerar o recibo assinado pelo dono quando todas as provas do escopo W1 existirem ([escopo](../releases/release-scope-w1.json), [o que falta](../../../auditoria/go-formal-2026-10-11/falta-para-go.md)). Os três ensaios de processo passaram localmente com PostgreSQL/Redis/Kafka isolados, removendo o impedimento técnico da rodada anterior.",
       "Recuperação cloud e RTO/RPO integrais: acesso executável à imagem Railway original e isolamento de saída no Hobby não comprovados. Restore local do backup schema 256 e rollback276→efc→276 passaram. Três backups naturais no schema atual ainda não existem; primeira possibilidade 25/09 se as próximas execuções e a origem automática forem comprovadas.",
       "Frota: nove findings preservados no inventário atual. Cinco SHAs auxiliares têm inputs declarados iguais; isso não dispensa o gate. Redeploy sintético, rollback backup-watchdog e volume retido exigem solução operacional. Escopo das flags produtivas continua separado do inventário de nomes.",
       "Monitoramento: Luiz reconheceu o alerta Discord e assumiu resposta. Oito checks naturais e jornadas sintéticas passaram em 276921da. Falta encerramento cronometrado de incidente no SLA e observação própria após próxima publicação.",
@@ -45,7 +45,7 @@
       "Onboarding iFood gerenciado local: o restaurante informa nome e merchant; a credencial da plataforma fica no backend, restrita ao ambiente production, cifrada e vinculada a tenant/filial. Dois cadastros concorrentes sob quota um convergiram para um DRAFT e uma selagem, sem grant, comando ou sincronização. Retry preservou conexão PAUSED. Dez testes de banco e 23 de autoridade passaram. Isso não configura a conta real, não valida propriedade do merchant e não ativa Orders/Events automaticamente.",
       "Checkout após resposta perdida: três jornadas Chromium em viewport 390×844 passaram com backend/PSP controlados (Pix por tentativa, Pix após recarga e cartão após recarga), mantendo comando/chave e um pedido/uma cobrança; token de cartão não foi persistido nem reenviado. A confirmação beforeunload foi aceita apenas pelo harness e registrada. Não certifica aparelho físico, Safari, teclado nativo, rádio ou pagamento real.",
       "Leituras financeiras às 08:25–08:30 reconfirmaram quatro Pix reais existentes e o refund de cartão de R$ 1,00 já concluído, com uma compensação. Jobs naturais de reconcile e expiração estavam executando; nenhum refund estava devido no ciclo observado. Nove intenções de refund produtivas e uma sandbox em DEAD_LETTER permanecem sem redrive. O defeito local corrigido recupera o resultado final de disputa já conhecida, não descobre uma disputa cuja notificação inicial nunca chegou.",
-      "Observação 26/09 (relato): `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção, segundo o [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md). É a lista de quem pode emitir e revogar o grant de produção do iFood e quem tem poder de plataforma; é uma identidade de demonstração. Ação do dono: trocar por conta real com MFA e conferir que a conta de demonstração não existe (ou está desativada) no banco de produção; nenhum grant antes disso. Fecha com o valor novo lido com data. Nenhum valor além do relatado foi transcrito.",
+      "Observação 26/09 (relato): `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção, segundo o [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md). É a lista de quem pode emitir e revogar o grant de produção do iFood e quem tem poder de plataforma; é uma identidade de demonstração. Decisão do dono de 11/10/2026 ([decisão](../releases/super-admin-decisao-do-dono-2026-10-11.md)): `admin@demo.com` continua como super-admin; o que precisa ser verdade é a conta ter senha que não é de semente e MFA ativo. Fecha com o veredito `SEGURO` da etapa `super-admin` (sessão do banco somente leitura) versionado com data, que é a prova `super-admin-seguro` do escopo W1; nenhum grant antes disso. Nenhum valor além do relatado foi transcrito.",
       "Observação 26/09 (relato): `PUBLIC_DELIVERY`, `PUBLIC_ADDRESS_MAP`, `PUBLIC_CARD_ONLINE` e `PUBLIC_PIX_ONLINE` valem `true` na API e `false` nos quatro workers, segundo o [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md). O manifesto beta (rel-00-beta-candidate.json) diz `false` para as duas primeiras (a divergência da API já era conhecida desde 22/09) e `true` para as duas últimas (aí são os workers que divergem). Ação do dono: alinhar os quatro workers ao manifesto, ou o manifesto ao que se quer, antes de ler a frota. Fecha com a leitura da frota sem divergência, ou com o manifesto revisado por decisão registrada. No mesmo relato, o release 8010f61a (#358) está SUCCESS em API, painel e quatro workers desde 01:18 UTC de 26/09 e f3e488fe (#355, só docs) foi SKIPPED; a publicação não foi lida pela sessão (`/version.json`, readiness, rota da frota). NO_GO preservado."
     ]
   },
@@ -76,8 +76,14 @@
       "manifestEntries": 105,
       "filesObserved": 1422
     },
+    "authority": {
+      "kind": "REPO_VERSIONED_OWNER_SIGNED",
+      "decision": "restaurant-os/docs/releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md",
+      "scope": "restaurant-os/docs/releases/release-scope-w1.json"
+    },
     "notes": [
-      "Os números da projeção de 01/09/2026 anterior a esta série (4 eventos vivos e 3 provas) não são repetidos como fatos: vinham de uma geração v4 que nunca foi versionada."
+      "Os números da projeção de 01/09/2026 anterior a esta série (4 eventos vivos e 3 provas) não são repetidos como fatos: vinham de uma geração v4 que nunca foi versionada.",
+      "Desde 11/10/2026 a autoridade do Program Truth é o próprio repositório: este source versionado, o escopo W1 em `docs/releases/release-scope-w1.json` (carregado pelo avaliador do release, `scripts/lib/release-scope.mjs`) e o recibo GO assinado pela chave SSH do dono em `docs/releases/evidence/go/`. A atestação externa do control plane v4 deixa de ser exigida porque ele nunca existiu versionado; ver a [decisão](../releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md)."
     ]
   },
   "evidence": [
@@ -1087,6 +1093,10 @@
               [
                 "Observação 29/09 (leitura da sessão local)",
                 "Por [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md): o manifesto beta [`rel-00-beta-candidate.json`](../releases/rel-00-beta-candidate.json) em `main` diz head `20260923150000_ifood_orders_production_grants` e `migrationCount` 256 (linhas 14 e 17), enquanto `services/api/prisma/migrations` tem 276 diretórios e o último por nome é `20260928170000_sinapse_chegada_resultado`; `scripts/lib/release-candidate.mjs:1040-1046` só valida o formato do head por regex, sem comparar com a pasta. A PR #368 recalcula o `schemaActual` pelo tooling do gate, mas grava `20260926120000`/258, já obsoleto: precisa ser re-medida sobre a main final e mesclada por último. Nenhum blocker trata do manifesto especificamente; a observação fica aqui, no grupo de release scope. Leitura de código, sem produção; a resolução declarada acima não muda."
+              ],
+              [
+                "Observação 11/10/2026 (escopo versionado)",
+                "A contradição acima tem resposta por artefato, não por declaração: o escopo W1 existe versionado em [`release-scope-w1.json`](../releases/release-scope-w1.json), com estado `LIVE`, decidido por delegação do dono ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). O avaliador do release (`scripts/lib/release-scope.mjs`, chamado pela fase `versioned-candidate-manifest` do preflight e do verify) carrega o escopo da árvore do candidato, recusa o escopo que deixe de classificar qualquer parede, P0 ou capacidade, e avalia os gates G-1 a G6 sobre ele com as provas de `docs/releases/evidence/go-w1/`. Cada parede abaixo traz a classificação `Escopo W1`. A resolução declarada continua histórica; o que muda é que o escopo passou a ser observável no candidato."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1115,7 +1125,7 @@
               ],
               [
                 "Observação 26/09 (leitura da sessão local)",
-                "Na [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção (valor de flag lido por script que mascara segredos; já registrado por relato na #365) e `IMPERSONATION_ENABLED=false` nos cinco serviços de backend. A lista de super-admin é uma identidade de demonstração e é quem pode emitir o grant do iFood; ação do dono: trocar por conta real com MFA e conferir que a conta de demonstração não existe (ou está desativada) no banco de produção. Não muda o estado deste blocker, que é de política: a impersonação continua desligada."
+                "Na [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção (valor de flag lido por script que mascara segredos; já registrado por relato na #365) e `IMPERSONATION_ENABLED=false` nos cinco serviços de backend. A lista de super-admin é uma identidade de demonstração e é quem pode emitir o grant do iFood. Em 11/10/2026 o dono decidiu mantê-la ([decisão](../releases/super-admin-decisao-do-dono-2026-10-11.md)); a pendência passa a ser o veredito `SEGURO` (senha que não é de semente e MFA ativo), não a troca do e-mail. Não muda o estado deste blocker, que é de política: a impersonação continua desligada."
               ]
             ]
           },
@@ -1154,6 +1164,10 @@
               [
                 "Observação 09/10/2026 (decisão do dono)",
                 "Esta é a decisão separada que o item \"Evidência que fecha\" exigia, restrita ao gate de merge: o dono decidiu operar sem GitHub Actions ([decisão](../releases/ci-local-decisao-do-dono-2026-10-09.md)). Para o merge, a evidência deixa de ser um run de `ci.yml`/`security.yml` e passa a ser a atestação local versionada em `docs/releases/evidence/gate/`, conferida por `pnpm gate:verify-attestation`. Não muda o estado deste blocker nem das capabilities que ele trava: a promoção GO continua exigindo executor protegido, OIDC e CodeQL, sem equivalente local, e as lacunas listadas na decisão não viram waiver."
+              ],
+              [
+                "Observação 11/10/2026 (decisão do dono)",
+                "O dono decidiu que o GO formal também fica sem o Actions ([decisão](../releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md)): \"github actions nao sera liberado agora, só daqui 1 mes, mas precisa ficar go SEM ELE!\". A promoção passa a ser local e assinada pelo dono (`pnpm release:promote`, conferida por `pnpm release:verify-go`), exigindo atestação do gate, faixas de segurança locais, preflight e verify PASS e as provas de produção do escopo W1 no mesmo sujeito. CodeQL, proveniência OIDC e proteção de branch imposta pelo servidor continuam sem equivalente e ficam escritos como risco residual no recibo. Os workflows não mudam; quando o Actions voltar, os dois caminhos coexistem. Não muda o estado deste blocker."
               ]
             ]
           }
@@ -1353,7 +1367,7 @@
               ],
               [
                 "Observação 26/09 (relato)",
-                "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md): `IFOOD_PLATFORM_CLIENT_ID` (prefixo a448a87e, o app aprovado) e `IFOOD_PLATFORM_CLIENT_SECRET` só na API; `IFOOD_PRODUCTION_GRANT_KEY` idêntica nos cinco serviços de backend; `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true` nos cinco. São os passos 1 e 3 do roteiro de ativação, por relato. Achado: `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção, e é essa lista que pode emitir o grant (passo 5); antes de qualquer grant, trocar por conta real com MFA. Nenhuma loja autorizada, Verificar acesso, grant ou pedido real."
+                "No [relato de 26/09](../releases/evidence/owner-reports-2026-09-26.md): `IFOOD_PLATFORM_CLIENT_ID` (prefixo a448a87e, o app aprovado) e `IFOOD_PLATFORM_CLIENT_SECRET` só na API; `IFOOD_PRODUCTION_GRANT_KEY` idêntica nos cinco serviços de backend; `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true` nos cinco. São os passos 1 e 3 do roteiro de ativação, por relato. Achado: `SUPER_ADMIN_EMAILS=admin@demo.com` na API de produção, e é essa lista que pode emitir o grant (passo 5). Em 11/10/2026 o dono decidiu manter o e-mail ([decisão](../releases/super-admin-decisao-do-dono-2026-10-11.md)); antes de qualquer grant, o veredito `SEGURO` (senha própria e MFA). Nenhuma loja autorizada, Verificar acesso, grant ou pedido real."
               ],
               [
                 "Observação 26/09 (leitura da sessão local)",
