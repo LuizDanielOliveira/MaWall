@@ -36,20 +36,29 @@
  *    janela de rollback, merge da PR) aparecem como etapas MANUAIS com o que
  *    fazer e como provar.
  */
-import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
+  closeSync,
+  createReadStream,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { createGunzip, createGzip } from "node:zlib";
 
 import { WEB_PUBLIC_CONFIG_KEYS } from "../apps/web/src/lib/public-config-fingerprint.mjs";
 import {
@@ -603,6 +612,131 @@ export function resumoDoSmoke(saida, codigoDeSaida) {
   };
 }
 
+/*
+ * VOLUME DESANEXADO `postgres-volume-gYAq` (decisao do dono de 11/10/2026,
+ * "Copia e apagar"): a sessao local faz um dump CIFRADO fora da Railway, o
+ * dono apaga o volume no painel, e o inventario passa a ser capturado SEM
+ * `--retained-volume`. O roteiro guia e confere; apagar continua manual.
+ */
+export const VOLUME_DESANEXADO = Object.freeze({
+  id: "fb3de47d-ff31-4bad-8906-c2912a402935",
+  nome: "postgres-volume-gYAq",
+});
+export const PREFIXO_DO_RECIBO_DA_COPIA = "volume-postgres-gyaq-copia-";
+const CABECALHO_AGE = "age-encryption.org/v1";
+const DESTINATARIO_AGE =
+  /^(?:age1[02-9ac-hj-np-z]{58}|ssh-ed25519 [A-Za-z0-9+/]+={0,2})$/;
+
+/** A copia cifrada nunca fica dentro do repositorio (nem em artifacts/). */
+export function destinoForaDoRepositorio(destino, repositorio) {
+  const alvo = resolve(destino);
+  const raiz = resolve(repositorio);
+  return alvo !== raiz && !alvo.startsWith(`${raiz}${sep}`);
+}
+
+/** `age1...` (X25519) ou uma chave publica `ssh-ed25519`. */
+export function destinatarioValido(destinatario) {
+  return DESTINATARIO_AGE.test(String(destinatario ?? "").trim());
+}
+
+/**
+ * Qual `pg_dumpall` usar: o local, se for da versao do servidor ou mais novo
+ * (o pg_dumpall recusa servidor mais novo que ele); senao a imagem oficial
+ * do Postgres da MESMA versao do servidor.
+ */
+export function escolherDumpall({ servidorNum, versaoLocal }) {
+  const servidor = Math.floor(Number(servidorNum) / 10_000);
+  if (!Number.isInteger(servidor) || servidor < 10) return null;
+  const local = Number(
+    String(versaoLocal ?? "").match(/\(PostgreSQL\) (\d+)/)?.[1] ?? NaN,
+  );
+  if (Number.isInteger(local) && local >= servidor) {
+    return { comando: "pg_dumpall", imagem: null, servidor };
+  }
+  return { comando: "docker", imagem: `postgres:${servidor}-alpine`, servidor };
+}
+
+/**
+ * Le o texto do dump enquanto ele passa (nada e guardado): bytes, a primeira
+ * linha, a ultima linha nao vazia e quantos bancos foram criados. O
+ * `pg_dumpall` so escreve o rodape "dump complete" quando termina.
+ */
+export function novoLeitorDeDump() {
+  let bytes = 0;
+  let primeira = null;
+  let ultima = null;
+  let bancos = 0;
+  let resto = "";
+  const linha = (texto) => {
+    const limpa = texto.replace(/\r$/, "");
+    if (primeira === null) primeira = limpa;
+    if (limpa.trim()) ultima = limpa.trim();
+    if (/^CREATE DATABASE /.test(limpa)) bancos += 1;
+  };
+  return {
+    push(pedaco) {
+      bytes += pedaco.length;
+      const partes = (resto + pedaco.toString("utf8")).split("\n");
+      resto = partes.pop() ?? "";
+      for (const parte of partes) linha(parte);
+    },
+    resultado() {
+      if (resto) {
+        linha(resto);
+        resto = "";
+      }
+      return { bytes, cabecalho: primeira, rodape: ultima, bancos };
+    },
+  };
+}
+
+/**
+ * A captura do inventario recusa declarar o gYAq como retido: a decisao e
+ * copia e apagar, e capturar dizendo que ele fica manteria o finding
+ * `VOLUME_RETAINED_WITHOUT_OWNER` contra a decisao.
+ */
+export function recusaDoVolumeRetido(volume) {
+  if (volume !== VOLUME_DESANEXADO.id) return null;
+  return [
+    `${VOLUME_DESANEXADO.nome} nao e mais volume retido (decisao do dono de 11/10/2026: copia e apagar)`,
+    "rode --etapa=volume-copia e --etapa=volume-desanexado --apagado, e capture SEM --volume-retido",
+  ];
+}
+
+/** O recibo da copia prova o que o dono precisa antes de apagar o volume. */
+export function validarReciboDaCopia(recibo) {
+  const problemas = [];
+  if (recibo?.volumeId !== VOLUME_DESANEXADO.id)
+    problemas.push(`volume ${recibo?.volumeId} != ${VOLUME_DESANEXADO.id}`);
+  if (recibo?.dump?.codigoDeSaida !== 0)
+    problemas.push(`pg_dumpall saiu com ${recibo?.dump?.codigoDeSaida}`);
+  if (
+    !/^-- PostgreSQL database cluster dump$/.test(recibo?.dump?.cabecalho ?? "")
+  )
+    problemas.push("o texto nao comeca como um dump do pg_dumpall");
+  if (recibo?.dump?.rodape !== "-- PostgreSQL database cluster dump complete")
+    problemas.push("o dump nao terminou (sem o rodape do pg_dumpall)");
+  if (!(Number(recibo?.dump?.bytes) > 0)) problemas.push("dump vazio");
+  if (recibo?.cifrado?.codigoDeSaida !== 0)
+    problemas.push(`age saiu com ${recibo?.cifrado?.codigoDeSaida}`);
+  if (recibo?.cifrado?.cabecalho !== CABECALHO_AGE)
+    problemas.push("o arquivo gravado nao e um arquivo do age");
+  if (!/^[0-9a-f]{64}$/.test(recibo?.cifrado?.sha256 ?? ""))
+    problemas.push("sha256 da copia cifrada ausente");
+  if (!(Number(recibo?.cifrado?.bytes) > 0))
+    problemas.push("copia cifrada vazia");
+  if (!destinatarioValido(recibo?.cifrado?.destinatario))
+    problemas.push("destinatario do age invalido");
+  if (
+    recibo?.conferencia &&
+    (recibo.conferencia.bytes !== recibo?.dump?.bytes ||
+      recibo.conferencia.rodape !== recibo?.dump?.rodape)
+  ) {
+    problemas.push("decifrar a copia nao devolveu o mesmo dump");
+  }
+  return problemas;
+}
+
 /** O contexto local dos validadores: PRODUCAO e o alvo de rollback versionado. */
 export function contextoLocalDasProvas(manifesto) {
   return {
@@ -782,6 +916,122 @@ function lerKvDoServico(log, nomeRailway) {
     { cwd: ROOT, encoding: "utf8", shell: process.platform === "win32" },
   );
   return vars.status === 0 ? vars.stdout : null;
+}
+
+function codigoDeSaida(processo) {
+  return new Promise((resolver) => {
+    processo.on("error", () => resolver(127));
+    processo.on("close", (codigo) => resolver(codigo ?? 1));
+  });
+}
+
+/** Um Transform que so olha o texto que passa (para o leitor do dump). */
+function espiao(leitor) {
+  return new Transform({
+    transform(pedaco, _codificacao, pronto) {
+      leitor.push(pedaco);
+      pronto(null, pedaco);
+    },
+  });
+}
+
+/**
+ * pg_dumpall -> gzip -> age -r <destinatario> -o <arquivo>. O texto do dump
+ * so existe em memoria, de passagem; o disco recebe so o cifrado. A URL do
+ * banco vai para o processo filho pelas variaveis PG*, nunca por argv.
+ */
+async function copiarVolumeCifrado({
+  log,
+  url,
+  dumpall,
+  destinatario,
+  arquivo,
+}) {
+  const env = ambientePsql(url);
+  const args =
+    dumpall.comando === "docker"
+      ? [
+          "run",
+          "--rm",
+          "-i",
+          ...Object.keys(env).flatMap((nome) => ["--env", nome]),
+          dumpall.imagem,
+          "pg_dumpall",
+          "--no-role-passwords",
+        ]
+      : ["--no-role-passwords"];
+  appendFileSync(
+    log,
+    `$ ${dumpall.comando} ${args.join(" ")} | gzip | age -r <destinatario> -o ${arquivo}\n`,
+  );
+  const dump = spawn(dumpall.comando, args, {
+    env: { ...process.env, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const age = spawn("age", ["-r", destinatario, "-o", arquivo], {
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  dump.stderr.on("data", (pedaco) => appendFileSync(log, pedaco));
+  age.stderr.on("data", (pedaco) => appendFileSync(log, pedaco));
+  const saidaDoDump = codigoDeSaida(dump);
+  const saidaDoAge = codigoDeSaida(age);
+  const leitor = novoLeitorDeDump();
+  try {
+    await pipeline(dump.stdout, espiao(leitor), createGzip(), age.stdin);
+  } catch (erro) {
+    appendFileSync(log, `ERRO no encadeamento: ${erro.message}\n`);
+  }
+  return {
+    dump: { ...leitor.resultado(), codigoDeSaida: await saidaDoDump },
+    cifrado: { codigoDeSaida: await saidaDoAge },
+  };
+}
+
+async function sha256DoArquivo(caminho) {
+  const hash = createHash("sha256");
+  let bytes = 0;
+  for await (const pedaco of createReadStream(caminho)) {
+    hash.update(pedaco);
+    bytes += pedaco.length;
+  }
+  return { sha256: hash.digest("hex"), bytes };
+}
+
+function primeiraLinhaDoArquivo(caminho) {
+  const descritor = openSync(caminho, "r");
+  try {
+    const buffer = Buffer.alloc(64);
+    const lidos = readSync(descritor, buffer, 0, 64, 0);
+    return buffer.subarray(0, lidos).toString("utf8").split("\n")[0];
+  } finally {
+    closeSync(descritor);
+  }
+}
+
+/** Decifra com a identidade do dono e le o dump de novo, sem gravar nada. */
+async function conferirComIdentidade({ log, arquivo, identidade }) {
+  appendFileSync(log, `$ age -d -i ${identidade} ${arquivo} | gunzip\n`);
+  const age = spawn("age", ["-d", "-i", identidade, arquivo], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  age.stderr.on("data", (pedaco) => appendFileSync(log, pedaco));
+  const saida = codigoDeSaida(age);
+  const leitor = novoLeitorDeDump();
+  try {
+    await pipeline(
+      age.stdout,
+      createGunzip(),
+      espiao(leitor),
+      async (fonte) => {
+        for await (const _pedaco of fonte) {
+          // so o leitor importa; o texto decifrado nao vai a lugar nenhum
+        }
+      },
+    );
+  } catch (erro) {
+    appendFileSync(log, `ERRO ao decifrar: ${erro.message}\n`);
+  }
+  return { ...leitor.resultado(), codigoDeSaida: await saida };
 }
 
 /** O id da arvore git de `caminho` no commit `sha` (null se nao existe). */
@@ -1606,23 +1856,200 @@ const ETAPAS = [
     },
   },
   {
+    id: "volume-copia",
+    fase: "B",
+    // Fora do `--fase=B`: depende do servico temporario que o dono monta na
+    // Railway, e roda uma vez, por `--etapa=volume-copia`.
+    manual: true,
+    titulo:
+      "Copia cifrada do volume desanexado postgres-volume-gYAq, fora da Railway (decisao do dono de 11/10: copia e apagar)",
+    escreve:
+      "grava a copia cifrada FORA do repositorio (--destino, padrao ~/mawall-copias); com --registrar, o recibo sem segredo em docs/releases/evidence/ (commit seu). Nao apaga nada.",
+    async rodar(pasta, log) {
+      // Pre-requisitos (passos 1 a 4 em docs/runbooks/railway-inventory.md,
+      // "Volume desanexado"): servico temporario com o volume montado, senha
+      // trocada pelo `railway ssh`, TCP Proxy ligado e a URL dele no
+      // ambiente deste terminal (nunca no chat).
+      exigirAmbiente(["VOLUME_COPIA_DATABASE_URL"]);
+      const destinatario = (opcao("destinatario") ?? "").trim();
+      if (!destinatarioValido(destinatario)) {
+        return {
+          ok: false,
+          detalhe: [
+            "informe --destinatario=age1... (age-keygen) ou a sua chave publica ssh-ed25519",
+          ],
+        };
+      }
+      const destino = resolve(
+        opcao("destino") ?? join(homedir(), "mawall-copias"),
+      );
+      if (!destinoForaDoRepositorio(destino, REPO)) {
+        return {
+          ok: false,
+          detalhe: [
+            `${destino} esta dentro do repositorio: a copia cifrada fica FORA dele`,
+          ],
+        };
+      }
+      if (spawnSync("age", ["--version"], { encoding: "utf8" }).status !== 0) {
+        return {
+          ok: false,
+          detalhe: [
+            "instale o age (https://age-encryption.org) e rode de novo",
+          ],
+        };
+      }
+      const url = process.env.VOLUME_COPIA_DATABASE_URL;
+      const versao = consultaSomenteLeitura(
+        log,
+        url,
+      )("SHOW server_version_num;");
+      const dumpall = escolherDumpall({
+        servidorNum: versao.stdout.trim(),
+        versaoLocal: spawnSync("pg_dumpall", ["--version"], {
+          encoding: "utf8",
+        }).stdout,
+      });
+      if (versao.status !== 0 || !dumpall) {
+        return {
+          ok: false,
+          detalhe: [
+            "nao conectou no Postgres temporario (TCP Proxy ligado? senha trocada?); veja o log",
+          ],
+        };
+      }
+      mkdirSync(destino, { recursive: true });
+      const arquivo = join(
+        destino,
+        `${VOLUME_DESANEXADO.nome}-${carimboCompacto(agora())}.sql.gz.age`,
+      );
+      const ok = await confirmar(
+        `Vai ler o volume ${VOLUME_DESANEXADO.nome} pelo Postgres ${dumpall.servidor} temporario (sessao somente leitura) e gravar ${arquivo}, cifrado para ${destinatario.slice(0, 24)}...`,
+        "COPIAR",
+      );
+      if (!ok) return { ok: false, detalhe: ["cancelado por voce"] };
+      const copia = await copiarVolumeCifrado({
+        log,
+        url,
+        dumpall,
+        destinatario,
+        arquivo,
+      });
+      const recibo = {
+        volumeId: VOLUME_DESANEXADO.id,
+        volumeNome: VOLUME_DESANEXADO.nome,
+        feitoEm: agora(),
+        servidorPostgres: dumpall.servidor,
+        dumpall: dumpall.imagem ?? "pg_dumpall local",
+        dump: copia.dump,
+        cifrado: {
+          codigoDeSaida: copia.cifrado.codigoDeSaida,
+          arquivo: basename(arquivo),
+          destinatario,
+          ...(existsSync(arquivo)
+            ? {
+                cabecalho: primeiraLinhaDoArquivo(arquivo),
+                ...(await sha256DoArquivo(arquivo)),
+              }
+            : { cabecalho: null, sha256: null, bytes: 0 }),
+        },
+      };
+      const identidade = opcao("identidade");
+      if (identidade && existsSync(arquivo)) {
+        const conferencia = await conferirComIdentidade({
+          log,
+          arquivo,
+          identidade,
+        });
+        recibo.conferencia = {
+          bytes: conferencia.bytes,
+          rodape: conferencia.rodape,
+          codigoDeSaida: conferencia.codigoDeSaida,
+        };
+      }
+      const problemas = validarReciboDaCopia(recibo);
+      if (problemas.length > 0 && existsSync(arquivo)) {
+        rmSync(arquivo);
+        recibo.cifrado.arquivo = null;
+      }
+      writeFileSync(
+        join(pasta, "volume-copia.json"),
+        `${JSON.stringify(recibo, null, 2)}\n`,
+      );
+      if (problemas.length === 0 && process.argv.includes("--registrar")) {
+        const caminho = join(
+          ROOT,
+          "docs",
+          "releases",
+          "evidence",
+          `${PREFIXO_DO_RECIBO_DA_COPIA}${carimboCompacto(recibo.feitoEm)}.json`,
+        );
+        writeFileSync(caminho, `${JSON.stringify(recibo, null, 2)}\n`);
+      }
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? [
+              ...problemas,
+              "a copia incompleta foi apagada; nada mudou na Railway",
+            ]
+          : [
+              `copia cifrada em ${arquivo} (${recibo.cifrado.bytes} bytes, sha256 ${recibo.cifrado.sha256.slice(0, 16)}...; ${recibo.dump.bancos} banco(s))`,
+              recibo.conferencia
+                ? "conferida: decifrou com a sua identidade e devolveu o mesmo dump"
+                : "dica: rode de novo com --identidade=<arquivo da chave> para conferir que voce consegue decifrar",
+              "guarde a copia num segundo lugar fora da Railway; depois apague o servico temporario e o volume no painel e rode --etapa=volume-desanexado --apagado",
+            ],
+      };
+    },
+  },
+  {
     id: "volume-desanexado",
     fase: "B",
     manual: true,
     titulo:
-      "Decidir o volume desanexado postgres-volume-gYAq (apagar, ou justificar por escrito)",
+      "Apagar o volume desanexado postgres-volume-gYAq no painel, depois da copia cifrada (decisao do dono de 11/10)",
     async rodar() {
-      const decisao = opcao("decisao");
-      if (!["apagado", "mantido"].includes(decisao ?? "")) {
+      // Decisao do dono de 11/10/2026: "Copia e apagar". Apagar e manual (no
+      // painel da Railway); este passo confere que a copia existe ANTES e
+      // diz o que provar DEPOIS.
+      const pasta = join(ROOT, "docs", "releases", "evidence");
+      const recibos = existsSync(pasta)
+        ? readdirSync(pasta)
+            .filter((nome) => nome.startsWith(PREFIXO_DO_RECIBO_DA_COPIA))
+            .sort()
+        : [];
+      const ultimo = recibos.at(-1);
+      if (!ultimo) {
         return {
           ok: false,
           detalhe: [
-            "leia docs/runbooks/railway-inventory.md (Volume desanexado) e decida",
-            "depois rode com --decisao=apagado (ja apagou no painel) ou --decisao=mantido (justificativa escrita em docs/releases/)",
+            "ainda nao ha recibo da copia cifrada: rode --etapa=volume-copia --destinatario=... --registrar (passos em docs/runbooks/railway-inventory.md, Volume desanexado)",
           ],
         };
       }
-      return { ok: true, detalhe: [`decisao registrada: ${decisao}`] };
+      const problemas = validarReciboDaCopia(
+        JSON.parse(readFileSync(join(pasta, ultimo), "utf8")),
+      );
+      if (problemas.length > 0) {
+        return { ok: false, detalhe: [`recibo ${ultimo}:`, ...problemas] };
+      }
+      if (!process.argv.includes("--apagado")) {
+        return {
+          ok: false,
+          detalhe: [
+            `copia conferida (${ultimo}). Agora, no painel da Railway: apague o servico temporario e o volume ${VOLUME_DESANEXADO.nome} (${VOLUME_DESANEXADO.id})`,
+            "depois rode de novo com --apagado",
+          ],
+        };
+      }
+      return {
+        ok: true,
+        detalhe: [
+          `copia ${ultimo} e volume apagado por voce`,
+          "prova: --etapa=inventario SEM --volume-retido; se o volume ainda existir, a captura recusa com RAILWAY_INVENTORY_PROJECTION_INVALID",
+        ],
+      };
     },
   },
   {
@@ -1634,6 +2061,8 @@ const ETAPAS = [
       "regrava docs/releases/rel-00-railway-inventory-2026-08-20.json e o manifesto (commit seu)",
     async rodar(pasta, log) {
       const volume = opcao("volume-retido");
+      const recusa = recusaDoVolumeRetido(volume);
+      if (recusa) return { ok: false, detalhe: recusa };
       const ok = await confirmar(
         "Vai capturar o inventario (le a Railway, imprime so nomes) e regravar o inventario versionado e o manifesto.",
         "CAPTURAR",

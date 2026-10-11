@@ -656,3 +656,162 @@ test("Claude: relatorio do eval sai do --json (com cabecalho do pnpm) sem o text
     /\$\{checks\.length - failed\}\/\$\{checks\.length\} verificações OK/u,
   );
 });
+
+/*
+ * VOLUME DESANEXADO (decisao do dono de 11/10/2026, "Copia e apagar"). Os
+ * testes cobrem o que o roteiro decide sozinho; a copia de verdade depende
+ * do servico temporario na Railway e do `age` na maquina do dono.
+ */
+test("volume: copia so fora do repositorio, destinatario do age ou ssh-ed25519", async () => {
+  const { destinoForaDoRepositorio, destinatarioValido } =
+    await import("../sessao-local-go.mjs");
+  assert.equal(destinoForaDoRepositorio("/repo", "/repo"), false);
+  assert.equal(destinoForaDoRepositorio("/repo/artifacts/x", "/repo"), false);
+  assert.equal(destinoForaDoRepositorio("/repo-copias", "/repo"), true);
+  assert.equal(
+    destinoForaDoRepositorio("/home/luiz/mawall-copias", "/repo"),
+    true,
+  );
+  const age = `age1${"q".repeat(58)}`;
+  assert.equal(destinatarioValido(age), true);
+  assert.equal(destinatarioValido(`age1${"b".repeat(58)}`), false);
+  assert.equal(destinatarioValido(`age1${"q".repeat(57)}`), false);
+  assert.equal(
+    destinatarioValido("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExemplo="),
+    true,
+  );
+  assert.equal(destinatarioValido("ssh-rsa AAAAB3Nza"), false);
+  assert.equal(destinatarioValido(""), false);
+});
+
+test("volume: pg_dumpall da versao do servidor ou mais novo; senao a imagem da mesma versao", async () => {
+  const { escolherDumpall } = await import("../sessao-local-go.mjs");
+  assert.deepEqual(
+    escolherDumpall({
+      servidorNum: "160004",
+      versaoLocal: "pg_dumpall (PostgreSQL) 17.2",
+    }),
+    { comando: "pg_dumpall", imagem: null, servidor: 16 },
+  );
+  assert.deepEqual(
+    escolherDumpall({
+      servidorNum: "160004",
+      versaoLocal: "pg_dumpall (PostgreSQL) 15.8",
+    }),
+    { comando: "docker", imagem: "postgres:16-alpine", servidor: 16 },
+  );
+  assert.deepEqual(
+    escolherDumpall({ servidorNum: "170001", versaoLocal: "" }),
+    {
+      comando: "docker",
+      imagem: "postgres:17-alpine",
+      servidor: 17,
+    },
+  );
+  assert.equal(escolherDumpall({ servidorNum: "", versaoLocal: "" }), null);
+});
+
+test("volume: o leitor do dump conta bancos e acha o rodape, com linhas partidas entre pedacos", async () => {
+  const { novoLeitorDeDump } = await import("../sessao-local-go.mjs");
+  const texto = [
+    "-- PostgreSQL database cluster dump",
+    "",
+    "CREATE DATABASE railway WITH TEMPLATE = template0;",
+    "\\connect railway",
+    "CREATE TABLE x (id int);",
+    "CREATE DATABASE outro WITH TEMPLATE = template0;",
+    "-- PostgreSQL database cluster dump complete",
+    "",
+  ].join("\n");
+  const leitor = novoLeitorDeDump();
+  const bytes = Buffer.from(texto);
+  for (let i = 0; i < bytes.length; i += 7)
+    leitor.push(bytes.subarray(i, i + 7));
+  assert.deepEqual(leitor.resultado(), {
+    bytes: bytes.length,
+    cabecalho: "-- PostgreSQL database cluster dump",
+    rodape: "-- PostgreSQL database cluster dump complete",
+    bancos: 2,
+  });
+});
+
+test("volume: o recibo so vale com dump completo, arquivo do age e conferencia que bate", async () => {
+  const { validarReciboDaCopia, recusaDoVolumeRetido, VOLUME_DESANEXADO } =
+    await import("../sessao-local-go.mjs");
+  const recibo = {
+    volumeId: VOLUME_DESANEXADO.id,
+    volumeNome: VOLUME_DESANEXADO.nome,
+    dump: {
+      bytes: 1000,
+      cabecalho: "-- PostgreSQL database cluster dump",
+      rodape: "-- PostgreSQL database cluster dump complete",
+      bancos: 1,
+      codigoDeSaida: 0,
+    },
+    cifrado: {
+      codigoDeSaida: 0,
+      arquivo: "postgres-volume-gYAq-20261012T100000Z.sql.gz.age",
+      destinatario: `age1${"q".repeat(58)}`,
+      cabecalho: "age-encryption.org/v1",
+      sha256: "a".repeat(64),
+      bytes: 400,
+    },
+    conferencia: {
+      bytes: 1000,
+      rodape: "-- PostgreSQL database cluster dump complete",
+      codigoDeSaida: 0,
+    },
+  };
+  assert.deepEqual(validarReciboDaCopia(recibo), []);
+  const com = (mudanca) =>
+    validarReciboDaCopia({ ...structuredClone(recibo), ...mudanca });
+  assert.match(
+    com({ dump: { ...recibo.dump, rodape: "COPY x FROM stdin;" } }).join("\n"),
+    /o dump nao terminou/u,
+  );
+  assert.match(
+    com({ dump: { ...recibo.dump, codigoDeSaida: 1 } }).join("\n"),
+    /pg_dumpall saiu com 1/u,
+  );
+  assert.match(
+    com({ cifrado: { ...recibo.cifrado, cabecalho: "-- PostgreSQL" } }).join(
+      "\n",
+    ),
+    /nao e um arquivo do age/u,
+  );
+  assert.match(
+    com({ conferencia: { ...recibo.conferencia, bytes: 999 } }).join("\n"),
+    /decifrar a copia nao devolveu o mesmo dump/u,
+  );
+  assert.match(
+    com({ volumeId: "6e80189b-17d5-4081-a908-7e8e0946a41f" }).join("\n"),
+    /volume 6e80189b/u,
+  );
+  // O recibo nao carrega segredo: so nomes, tamanhos, hash e chave publica.
+  assert.ok(!/postgresql:\/\//u.test(JSON.stringify(recibo)));
+
+  // A captura do inventario nao aceita mais declarar o gYAq como retido.
+  assert.match(
+    recusaDoVolumeRetido(VOLUME_DESANEXADO.id).join("\n"),
+    /copia e apagar/u,
+  );
+  assert.equal(recusaDoVolumeRetido(undefined), null);
+  // O id e o do inventario versionado de 10/10.
+  const inventario = readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "..",
+      "docs",
+      "releases",
+      "evidence",
+      "railway-inventory-00403de6-2026-10-10.json",
+    ),
+    "utf8",
+  );
+  const volume = JSON.parse(inventario).volumes.find(
+    (item) => item.id === VOLUME_DESANEXADO.id,
+  );
+  assert.equal(volume?.name, VOLUME_DESANEXADO.nome);
+  assert.equal(volume?.serviceName, null);
+});
