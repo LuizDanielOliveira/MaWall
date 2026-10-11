@@ -16,6 +16,12 @@ import test from "node:test";
  * `OperationalDashboard` que alimenta essas fontes (pede o painel inteiro
  * montado), a folha e os catalogos.
  */
+// Lido de novo so para o caso do numero do turno (a reserva da linha, ao fim
+// do arquivo), que chegou pela integracao depois da conversao.
+const overview = readFileSync(
+  new URL("../features/overview/OverviewSection.tsx", import.meta.url),
+  "utf8",
+);
 const dashboard = readFileSync(
   new URL("../pages/OperationalDashboard.tsx", import.meta.url),
   "utf8",
