@@ -5,31 +5,14 @@ import test from "node:test";
 const read = (relativePath) =>
   readFile(new URL(relativePath, import.meta.url), "utf8");
 
-const [
-  tokens,
-  theme,
-  main,
-  shell,
-  toast,
-  foundations,
-  design100,
-  modal,
-  themeTransition,
-  dsIndex,
-  themeControlsScope,
-] = await Promise.all([
-  read("../design-system/v2/tokens.css"),
-  read("../design-system/v2/theme.ts"),
-  read("../main.tsx"),
-  read("../components/layout/AppShell.tsx"),
-  read("../ui/components/Toast.tsx"),
-  read("../design-system/v2/foundations.css"),
-  read("../design-system/v2/design-100.css"),
-  read("../ui/components/Modal.tsx"),
-  read("../design-system/v2/theme-transition.css"),
-  read("../design-system/v2/index.ts"),
-  read("../components/layout/ThemeControlsScope.tsx"),
-]);
+const [tokens, foundations, design100, themeTransition, dsIndex] =
+  await Promise.all([
+    read("../design-system/v2/tokens.css"),
+    read("../design-system/v2/foundations.css"),
+    read("../design-system/v2/design-100.css"),
+    read("../design-system/v2/theme-transition.css"),
+    read("../design-system/v2/index.ts"),
+  ]);
 
 test("dark theme block exists, scoped to data-theme on an ancestor", () => {
   assert.match(tokens, /\[data-theme="dark"\] \[data-ui-version="2"\]/);
@@ -68,35 +51,21 @@ test("dark theme redefines the semantic aliases the app consumes", () => {
   }
 });
 
-test("theme preference defaults to system now that both themes pass the gate", () => {
-  assert.match(theme, /return "system";\s*\}/);
-  assert.match(theme, /localStorage/);
-  assert.match(theme, /prefers-color-scheme: dark/);
-  // Boot estampa o tema antes do primeiro render (sem flash).
-  assert.match(main, /initTheme\(\);/);
-});
-
-test("shell exposes an accessible theme toggle", () => {
-  assert.match(themeControlsScope, /useTheme\(\)/);
-  assert.doesNotMatch(shell, /\buseTheme\s*\(/);
-  assert.equal((shell.match(/<ThemeControlsScope>/g) ?? []).length, 2);
-  assert.match(shell, /Mudar para tema escuro/);
-  assert.match(shell, /Mudar para tema claro/);
-  assert.match(shell, /resolveTheme\(\) === "dark" \? "light" : "dark"/);
-});
-
-test("portals stamp the V2 scope so tokens resolve outside the app tree", () => {
-  // Tokens --ros-* de cor são escopados a [data-ui-version="2"]; qualquer
-  // createPortal para <body> sem o atributo renderiza sem tema.
-  assert.match(toast, /data-ui-version="2"/);
-});
+/*
+ * O resto do contrato antigo virou comportamento (auditoria de testes, item
+ * 12, fase 2): preferencia "system" e a salva (theme.behavior), o botao do
+ * shell (theme-controls-scope.behavior), o circulo, o movimento reduzido e o
+ * crossfade (theme.behavior), o boot antes do primeiro render e os portadores
+ * de portal do Toast e do Modal (theme-boot-and-portals.behavior). Aqui ficam
+ * as folhas, que o jsdom nao aplica.
+ */
 
 test("portal carriers never receive root paint or root height", () => {
   // Regressão real (2026-07-17): min-block-size + background de root aplicados
   // a um portal fixed pintaram uma coluna canvas sobre a tela inteira, e o
   // design-100 pintou backdrops de modal com canvas opaco. O contrato:
-  // pintura/altura de root exclui [data-ui-scope="portal"]; portais declaram
-  // o marcador.
+  // pintura/altura de root exclui [data-ui-scope="portal"]; que os portais
+  // declaram o marcador e comportamento (theme-boot-and-portals.behavior).
   assert.match(
     foundations,
     /\[data-ui-version="2"\]:not\(\[data-ui-scope="portal"\]\)\s*\{[\s\S]*?min-block-size: 100%/,
@@ -105,27 +74,6 @@ test("portal carriers never receive root paint or root height", () => {
     design100,
     /\[data-ui-version="2"\]:not\(\[data-ui-scope="portal"\]\)\s*\{\s*background-color/,
   );
-  assert.match(toast, /data-ui-scope="portal"/);
-  assert.match(modal, /data-ui-scope="portal"/);
-});
-
-test("premium theme switch preserves the circle in both power modes", () => {
-  // theme.ts: API aditiva — a troca sincrona existente permanece intacta.
-  assert.match(theme, /export function setThemePreference\(/);
-  assert.match(theme, /export function setThemePreferenceAnimated\(/);
-  assert.match(theme, /startViewTransition/);
-  assert.match(theme, /prefers-reduced-motion: reduce/);
-  // Origem em keyframes do pseudo-elemento: nada herdavel no html.
-  assert.doesNotMatch(theme, /--ros-vt-(?:x|y|radius)/);
-  assert.doesNotMatch(themeTransition, /--ros-vt-(?:x|y|radius)/);
-  assert.match(theme, /pseudoElement: NEW_SNAPSHOT/);
-  assert.match(theme, /transition\.ready\.then/);
-  assert.match(theme, /Math\.hypot/);
-  const animatedSetter = theme.slice(theme.indexOf("export function setThemePreferenceAnimated"), theme.indexOf("export function initTheme"));
-  assert.doesNotMatch(animatedSetter, /isLowPowerMode\(/);
-  assert.doesNotMatch(animatedSetter, /getBoundingClientRect/);
-  // Fallback sem View Transitions: classe de crossfade no <html>.
-  assert.match(theme, /ros-theme-fading/);
 });
 
 test("premium theme switch: 520ms circle and receding snapshot without a full-screen filter", () => {
@@ -136,12 +84,17 @@ test("premium theme switch: 520ms circle and receding snapshot without a full-sc
     themeTransition,
     /::view-transition-old\(root\)\s*\{[^}]*ros-theme-recede/,
   );
+  // Origem em keyframes do pseudo-elemento: nada herdavel no html.
+  assert.doesNotMatch(themeTransition, /--ros-vt-(?:x|y|radius)/);
   assert.doesNotMatch(
     themeTransition,
     /@keyframes ros-theme-recede[\s\S]{0,240}opacity/,
     "the receding snapshot must never fade to transparent",
   );
-  const recede = themeTransition.slice(themeTransition.indexOf("@keyframes ros-theme-recede"), themeTransition.indexOf("@keyframes ros-theme-circle-reveal"));
+  const recede = themeTransition.slice(
+    themeTransition.indexOf("@keyframes ros-theme-recede"),
+    themeTransition.indexOf("@keyframes ros-theme-circle-reveal"),
+  );
   assert.match(recede, /transform:\s*scale\(0\.984\)/);
   assert.doesNotMatch(recede, /filter|opacity/);
   assert.match(themeTransition, /ros-theme-recede 520ms/);
@@ -149,10 +102,7 @@ test("premium theme switch: 520ms circle and receding snapshot without a full-sc
   // WAAPI usa a origem real (teste comportamental). A rede CSS preserva o
   // circulo central mesmo quando o motor rejeita animacao de pseudo-elemento.
   assert.match(themeTransition, /::view-transition-new\(root\)/);
-  assert.match(
-    themeTransition,
-    /clip-path:\s*circle\(12px at 50% 50%\)/,
-  );
+  assert.match(themeTransition, /clip-path:\s*circle\(12px at 50% 50%\)/);
   assert.match(themeTransition, /clip-path:\s*circle\(142vmax at 50% 50%\)/);
   // Camadas explicitas: o novo sempre por cima do antigo que recua.
   assert.match(themeTransition, /::view-transition-image-pair\(root\)/);
@@ -165,12 +115,16 @@ test("premium theme switch: 520ms circle and receding snapshot without a full-sc
   // O freeze de classe continua cobrindo todos os descendentes na captura.
   // A variante remove por completo o registro do seletor typed; o contrato
   // preserva a cobertura universal unica, sem liberar novos seletores globais.
-  const fallbackFreeze = /html\.ros-theme-freeze\s+\*\s*\{\s*transition:\s*none\s*!important;\s*\}/g;
+  const fallbackFreeze =
+    /html\.ros-theme-freeze\s+\*\s*\{\s*transition:\s*none\s*!important;\s*\}/g;
   assert.doesNotMatch(cssRules, /:active-view-transition-type\(/);
   assert.equal([...cssRules.matchAll(fallbackFreeze)].length, 1);
   assert.doesNotMatch(cssRules, /html\.ros-theme-transition\s+\*/);
   assert.doesNotMatch(cssRules.replace(fallbackFreeze, ""), /\*/);
-  assert.doesNotMatch(cssRules, /transition:[^;]*(?:[,\n]\s*color\s|border-color)/);
+  assert.doesNotMatch(
+    cssRules,
+    /transition:[^;]*(?:[,\n]\s*color\s|border-color)/,
+  );
   // Reduced motion desliga os dois caminhos.
   const reduced = themeTransition.slice(
     themeTransition.indexOf("prefers-reduced-motion"),
@@ -185,7 +139,11 @@ test("premium theme switch: 520ms circle and receding snapshot without a full-sc
 test("design-100 (unlayered) re-declares the dark palette so it cannot silently win over the theme", () => {
   const darkBlock = design100.slice(design100.indexOf('[data-theme="dark"]'));
   assert.notEqual(design100.indexOf('[data-theme="dark"]'), -1);
-  for (const token of ["--ros-canvas:", "--ros-surface:", "--ros-brand-action:"]) {
+  for (const token of [
+    "--ros-canvas:",
+    "--ros-surface:",
+    "--ros-brand-action:",
+  ]) {
     assert.match(
       darkBlock,
       new RegExp(token.replace(/[-[\]/{}()*+?.\\^$|]/g, "\\$&")),
