@@ -30,7 +30,7 @@ ensaio de rollback nem captura de inventário. Nada foi mesclado na `main`.
 
 | Item | Resultado | Para quem |
 | ---- | --------- | --------- |
-| `super-admin` | `INSEGURO`: `admin@demo.com` está com **senha de semente**. A conta existe, está ativa e tem MFA cadastrado (não saiu `SEM_MFA`). | dono: trocar a senha |
+| `super-admin` | `INSEGURO` às 16:18 e às 17:00: `admin@demo.com` estava com **senha de semente**, com MFA cadastrado. Resolvido às 19:04 (ver abaixo). | resolvido |
 | Vigia, entre o merge e a re-etiqueta | `api-version` e `api-fleet` acusaram `RELEASE_IDENTITY_DIVERGED` às 16:10:56 e 16:16:03; na segunda o vigia **enviou alerta**. Curaram às 16:20:54. Painel e loja divergiram uma vez (16:16:03), sem alerta; a sonda deles roda de 15 em 15 minutos. | informativo |
 
 O alerta das 16:16 é a fresta conhecida entre a frota convergir e o vigia ser
@@ -110,6 +110,7 @@ mostra os 8 aplicados, e a releitura confirma.
 | `volume-copia`, 1ª tentativa (19:00) | O dono escreveu `COPIAR`. O dump saiu inteiro (pg_dumpall 0, age 0, decifrado com 3.537 bytes), mas a etapa reprovou a própria conferência e apagou a cópia. Causa: o leitor do dump guardava a primeira e a última linha cruas, que num `pg_dumpall` de verdade são `--`. Corrigido em `97a0ac36`. |
 | `volume-copia` (19:02) | `PASS`. Cópia cifrada em `C:UsersLuizmawall-copiaspostgres-volume-gYAq-20261011T190257Z.sql.gz.age`, 1.106 bytes, sha256 `39e874d9…b8c9`, 1 banco no dump. Decifrada com a identidade do dono e conferida. Recibo em `docs/releases/evidence/volume-postgres-gyaq-copia-20261011T190349Z.json`. |
 | TCP Proxy | Aberto só durante cada tentativa (cerca de 1 minuto) e apagado. Nenhum proxy aberto. |
+| `super-admin` (19:04) | O dono trocou a senha de `admin@demo.com`. Releitura: **`PASS`, `SEGURO`: senha própria e MFA ativo.** Sem `--registrar`. |
 
 Falta o dono guardar a cópia e a identidade num segundo lugar e apagar no
 painel o serviço `copia-volume-gyaq` e o volume `postgres-volume-gYAq`.
@@ -153,9 +154,6 @@ Depois: `--etapa=volume-desanexado --apagado`.
 
 ### O que ficou com o dono
 
-- **Trocar a senha do `admin@demo.com` agora.** No painel, logado nessa
-  conta: Usuários, abrir o próprio usuário, "Senha", nova senha, "Salvar
-  senha". Depois a sessão local repete `--etapa=super-admin`.
 - **Gerar a chave do GO** no terminal dele (a pasta `.ssh` já existe):
   `ssh-keygen -t ed25519 -C "mawall go" -f $HOME\.ssh\mawall_go_ed25519`.
 - **Volume:** guardar num segundo lugar, fora desta máquina, a cópia
