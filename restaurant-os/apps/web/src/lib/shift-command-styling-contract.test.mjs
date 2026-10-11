@@ -41,6 +41,11 @@ const [
   shiftDrawer,
   shiftLearnings,
   brainChat,
+  brainCenter,
+  sinapseHome,
+  sinapseSteps,
+  sinapseOrb,
+  chatActionCards,
   shiftCss,
   chatCss,
   brainCss,
@@ -54,6 +59,12 @@ const [
     "components/brain/ShiftDrawer.tsx",
     "components/brain/ShiftLearnings.tsx",
     "components/brain/BrainChat.tsx",
+    // A Sinapse nova (11/10/2026): cada componente dela entra na varredura.
+    "components/brain/BrainCenter.tsx",
+    "components/brain/SinapseHome.tsx",
+    "components/brain/SinapseSteps.tsx",
+    "components/brain/SinapseOrb.tsx",
+    "components/brain/ChatActionCards.tsx",
     "components/brain/shift-command.css",
     // A folha do chat (02/09/2026): importada pelo proprio BrainChat.
     "components/brain/brain-chat.css",
@@ -86,6 +97,11 @@ for (const [arquivo, fonte] of [
   ["ShiftDrawer.tsx", shiftDrawer],
   ["ShiftLearnings.tsx", shiftLearnings],
   ["BrainChat.tsx", brainChat],
+  ["BrainCenter.tsx", brainCenter],
+  ["SinapseHome.tsx", sinapseHome],
+  ["SinapseSteps.tsx", sinapseSteps],
+  ["SinapseOrb.tsx", sinapseOrb],
+  ["ChatActionCards.tsx", chatActionCards],
 ]) {
   test(`${arquivo}: nenhuma classe fica sem regra de estilo`, () => {
     const orfas = [...classesDe(fonte)]
@@ -121,6 +137,9 @@ test("os botões abaixo de cada resposta continuam com estilo próprio", () => {
     chatCss,
     /\.bchat-answer-actions button \{[^}]*display: inline-flex/s,
   );
-  // O estado escolhido não pode depender só da cor.
-  assert.match(brainChat, /aria-pressed=\{feedbackByTurn\[turn\.id\]/);
+  // O estado escolhido não pode depender só da cor: a avaliação dada viaja
+  // até a resposta e vira `aria-pressed` em cada um dos dois botões.
+  assert.match(brainChat, /verdict=\{feedbackByTurn\[turn\.id\]\}/);
+  assert.match(brainChat, /aria-pressed=\{verdict === "ACCEPTED"\}/);
+  assert.match(brainChat, /aria-pressed=\{verdict === "REJECTED"\}/);
 });

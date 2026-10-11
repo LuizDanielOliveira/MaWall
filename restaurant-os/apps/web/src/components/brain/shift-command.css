@@ -1707,18 +1707,70 @@
 }
 
 /*
- * DUAS COLUNAS QUE ROLAM SOZINHAS — e nao uma conversa "grudada" que escapa.
+ * A TROCA ENTRE SINAPSE E TURNO (11/10/2026).
  *
- * A versao anterior deixava a pagina inteira rolar e prendia a conversa com
- * `position: sticky`. Isso NAO funciona quando o elemento grudado tem quase a
- * altura da janela: sticky so tem onde grudar dentro do espaco que sobra, e
- * como nao sobrava nenhum, a conversa subia junto com a rolagem e o cabecalho
- * dela ("Pergunte a Sinapse") desaparecia por cima. Era o comportamento
- * estranho que aparecia ao rolar.
+ * Duas vistas da mesma tela. Na Sinapse a troca mora no cabecalho da
+ * conversa; no Turno, no cabecalho do painel (`.cmd-top`), na MESMA altura do
+ * botao "Paineis": uma faixa propria acima do painel empurrava a decisao para
+ * baixo da dobra no tablet deitado. Mesmo desenho nos dois lugares: um trilho
+ * com dois botoes de 44px, o ativo em superficie elevada.
+ */
+.cmd-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-surface-soft);
+}
+
+.cmd-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: 600 0.9375rem/1 var(--ros-font-display);
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-base, 220ms) ease,
+    color var(--ros-duration-base, 220ms) ease,
+    box-shadow var(--ros-duration-base, 220ms) ease;
+}
+
+.cmd-view:hover {
+  color: var(--ros-text);
+}
+
+.cmd-view[aria-pressed="true"] {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.cmd-view:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* No cabecalho do Turno o trilho nao acrescenta altura a linha. */
+.cmd-top .cmd-views {
+  padding: 0;
+  border: 0;
+}
+
+/*
+ * A SINAPSE OCUPA O WORKSPACE INTEIRO, COM A ALTURA DA JANELA.
  *
- * Agora o workspace tem a altura da janela e NAO rola: cada painel rola dentro
- * de si. E o modelo de dois paineis de verdade — ler a resposta nao mexe no
- * painel, e rolar o painel nao mexe na resposta.
+ * Ate 11/10/2026 a conversa abria numa coluna ao lado do painel (60/40).
+ * Agora ela e a tela: o workspace tem a altura da janela e NAO rola; quem
+ * rola e o transcript, dentro da conversa (brain-chat.css). O Turno e outra
+ * vista e rola como pagina, como sempre rolou.
  *
  * A conta da altura vem das medidas que o SHELL publica
  * (`operations-shell-v2.css`: `--ros-shell-topbar-h`, `--ros-shell-content-pad`
@@ -1729,63 +1781,43 @@
  * tela.
  */
 .cmd-workspace.is-chat-open {
-  grid-template-columns: minmax(0, 1.45fr) minmax(23rem, 1fr);
-  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
   /*
-   * `align-items: stretch` E O QUE FAZ A ROLAGEM EXISTIR.
-   *
-   * A regra base de `.cmd-workspace` traz `align-items: start`, herdada de
-   * quando havia uma coluna so. Com `start`, o item da grade NAO estica ate a
-   * altura da linha: ele cresce ate o conteudo. O painel ficava com 909px
-   * dentro de uma caixa de 622px, vazava, e o `overflow: hidden` do workspace
-   * cortava a faixa AO VIVO no pe da janela. Rolar nao adiantava, porque o
-   * proprio container de rolagem era o elemento de 909px — nao havia excesso
-   * DENTRO dele para rolar. Esticando, o painel passa a ter 622px, o conteudo
-   * excede, e `overflow-y: auto` finalmente entra em acao.
+   * `align-items: stretch` E O QUE FAZ A ROLAGEM EXISTIR: com `start`, a
+   * conversa cresceria ate o proprio conteudo e o transcript nunca teria
+   * excesso DENTRO dele para rolar.
    */
   align-items: stretch;
   /*
-   * A UNICA formula com dvh desta tela. O painel (`.cmd`) e a conversa
-   * (`.cmd-chat-pane` > `.brain-chat`, brain-chat.css) herdam 100% daqui;
-   * nenhum deles refaz a conta.
+   * A UNICA formula com dvh desta tela. A conversa (`.cmd-chat-pane` >
+   * `.brain-chat`, brain-chat.css) herda 100% daqui e nao refaz a conta.
    */
   block-size: calc(
     100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px) -
       var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px)) * 2
   );
   /*
-   * SEM PISO DE ALTURA, de proposito.
-   *
-   * Um `min-block-size` aqui e uma armadilha: em qualquer janela mais baixa que
-   * o piso, o workspace passa a ser MAIOR que o espaco disponivel e a pagina
-   * volta a rolar por fora — o defeito que esta regra existe para remover. Num
-   * notebook de 1280x640 o piso de 32rem sobrava 14px e o gate mediu a conversa
-   * andando 15px ao rolar o painel. Como cada painel rola por dentro, altura
-   * pequena e apertada, nao quebrada.
+   * SEM PISO DE ALTURA, de proposito: um `min-block-size` aqui faria o
+   * workspace maior que o espaco em janelas baixas, e a pagina voltaria a
+   * rolar por fora. Altura pequena e apertada, nao quebrada.
    */
   overflow: hidden;
 }
 
 /*
- * `min-block-size: 0` e o que permite a coluna encolher abaixo do proprio
- * conteudo; sem ele o item de grade cresce e a rolagem interna nunca comeca.
- */
-.cmd-workspace.is-chat-open > .cmd {
-  min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-radius: var(--cmd-radius);
-}
-
-/*
  * A conversa herda a altura do workspace e nada mais: sem segunda formula, sem
  * piso. O que acontece DENTRO dela (rolagem do transcript, compositor fixo) e
- * assunto de brain-chat.css, importado pelo proprio BrainChat.
+ * assunto de brain-chat.css, importado pelo proprio BrainChat. No Turno ela
+ * continua montada e escondida, para a conversa nao se perder.
  */
 .cmd-chat-pane {
   min-inline-size: 0;
   min-block-size: 0;
   block-size: 100%;
+}
+
+.cmd-chat-pane[hidden] {
+  display: none;
 }
 
 .cmd-chat-loading {
@@ -1799,31 +1831,6 @@
   font-size: 0.875rem;
 }
 
-/* Com a conversa aberta o painel vira coluna unica: duas colunas dentro de
-   60% da tela viram duas colunas ruins. */
-.cmd-workspace.is-chat-open .cmd-headline,
-.cmd-workspace.is-chat-open .cmd-focus {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/*
- * UMA BARRA DE PERGUNTA POR VEZ.
- *
- * Com a conversa aberta havia DUAS: a do painel ("Pergunte sobre salão,
- * cozinha…") com tres sugestoes, e a da conversa com o proprio compositor e
- * mais cinco. Duas superficies para a mesma acao, lado a lado, competindo — e
- * a do painel ocupava ~110px justamente da coluna que estava sendo cortada no
- * pe da janela.
- *
- * Aberta a conversa, ela E a superficie de perguntar. O painel volta a ser o
- * que a pessoa consulta enquanto pergunta, que e o motivo de os dois estarem
- * lado a lado.
- */
-.cmd-workspace.is-chat-open .cmd-ask,
-.cmd-workspace.is-chat-open .cmd-ask-suggestions {
-  display: none;
-}
-
 /* ==========================================================================
    10. Responsivo
    ========================================================================== */
@@ -1833,16 +1840,6 @@
   .cmd-headline,
   .cmd-focus {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* A conversa ocupa a tela toda quando não há espaço para duas colunas. */
-@media (max-width: 980px) {
-  .cmd-workspace.is-chat-open {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .cmd-workspace.is-chat-open .cmd {
-    display: none;
   }
 }
 

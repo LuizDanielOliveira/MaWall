@@ -13,6 +13,7 @@ import {
 import {
   AI_CHAT_CANCELLATION_POLL_MS,
   AI_CHAT_DEADLINE_MS,
+  AI_CHAT_EXTENDED_DEADLINE_MS,
   AI_CHAT_TENANT_CONCURRENCY,
   AI_CHAT_TOOL_TIMEOUT_MS,
   AI_CHAT_USER_RATE_LIMIT,
@@ -38,6 +39,8 @@ type ExecutionInput = Readonly<{
   subjectId: string;
   requestId: string;
   idempotencyKey: string;
+  /** Prazo desta pergunta; nunca passa do prazo estendido. */
+  deadlineMs?: number;
 }>;
 
 type TenantWaiter = {
@@ -129,10 +132,14 @@ export class ChatExecutionGovernorService {
 
     const controller = new AbortController();
     this.activeRequests.set(ownerKey, controller);
-    const deadlineAt = new Date(Date.now() + AI_CHAT_DEADLINE_MS);
+    const deadlineMs = Math.min(
+      Math.max(1_000, input.deadlineMs ?? AI_CHAT_DEADLINE_MS),
+      AI_CHAT_EXTENDED_DEADLINE_MS,
+    );
+    const deadlineAt = new Date(Date.now() + deadlineMs);
     const deadline = setTimeout(
       () => controller.abort(new Error('AI_CHAT_DEADLINE_EXCEEDED')),
-      AI_CHAT_DEADLINE_MS,
+      deadlineMs,
     );
     let cancelCheckActive = false;
     const cancellationPoll = isCancellationRequested

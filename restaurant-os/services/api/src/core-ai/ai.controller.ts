@@ -235,6 +235,36 @@ export class AiController {
       requestId: dto.clientRequestId,
       idempotencyKey,
       permissions: request.authUser?.permissions ?? [],
+      webSearch: dto.webSearch === true,
+      deepThinking: dto.deepThinking === true,
+    });
+  }
+
+  // O que a conversa pode oferecer a esta conta (pesquisa na web, pensar mais
+  // a fundo). So leitura; a pergunta confere de novo no servidor.
+  @RequirePermissions('report.view')
+  @Get('chat/capabilities')
+  chatCapabilities(@CurrentUser() user: JwtPayload) {
+    return this.chat.capabilities({
+      tenantId: user.tenantId,
+      branchId: this.requireBranch(user),
+      subjectId: user.sub,
+    });
+  }
+
+  // O que a Sinapse esta fazendo nesta pergunta, ao vivo: so leitura, so do
+  // dono da pergunta. A tela consulta enquanto espera a resposta.
+  @RequirePermissions('report.view')
+  @Get('chat/requests/:requestId/progress')
+  chatProgress(
+    @CurrentUser() user: JwtPayload,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ) {
+    return this.chat.progress({
+      tenantId: user.tenantId,
+      branchId: this.requireBranch(user),
+      subjectId: user.sub,
+      requestId,
     });
   }
 

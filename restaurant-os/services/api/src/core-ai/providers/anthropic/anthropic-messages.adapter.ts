@@ -6,11 +6,13 @@ import type {
   BetaMessageParam,
   BetaTool,
   BetaUsage,
+  BetaWebSearchTool20260209,
   MessageCreateParamsNonStreaming as BetaMessageCreateParamsNonStreaming,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiProviderError } from '../ai-provider.errors';
+import { AI_WEB_RESEARCH_MAX_CALLS } from '../ai-provider.port';
 import type {
   AiJsonSchema,
   AiModelClass,
@@ -22,6 +24,10 @@ import type {
   AiProviderUsage,
   AiReasoningEffort,
   AiToolCallItem,
+  AiWebCitation,
+  AiWebResearchInvocation,
+  AiWebResearchResponse,
+  AiWebSearchResultSummary,
 } from '../ai-provider.port';
 
 export const CLAUDE_MODELS = [
@@ -56,6 +62,15 @@ const MODELS_WITH_SERVER_FALLBACK: ReadonlySet<string> = new Set([
  */
 const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
 
+/*
+ * Pesquisa na web: a busca roda do lado da Anthropic. A versao 20260209 filtra
+ * os resultados com codigo antes de chegarem ao contexto (menos tokens, mais
+ * precisao). Um turno longo pode voltar como `pause_turn`; ele e devolvido
+ * como esta e a API retoma sozinha, ate AI_WEB_RESEARCH_MAX_CALLS chamadas e
+ * so enquanto sobrar busca (o `max_uses` vale por chamada; o teto da pesquisa
+ * vale para ela inteira).
+ */
+
 /** Blocos que o modelo produz e que precisam voltar intactos na rodada seguinte. */
 const REPLAYED_BLOCK_TYPES: ReadonlySet<string> = new Set([
   'thinking',
@@ -70,6 +85,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     toolUse: true,
     structuredOutput: true,
     cancellation: true,
+    webResearch: true,
   } as const;
   private readonly client: Anthropic | null;
   private readonly models: Record<AiModelClass, ClaudeModel>;
@@ -201,6 +217,120 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       throw normalizeAnthropicError(error);
     }
     return this.fromClaudeResponse(response, requestId, input);
+  }
+
+  /**
+   * Uma pergunta para a internet, numa chamada propria: o modelo busca, le e
+   * responde em texto com citacoes. Daqui saem so o texto, os trechos citados
+   * (`cited_text`, literal da pagina) e o titulo/endereco de cada resultado;
+   * o conteudo criptografado das paginas nunca sai do adaptador.
+   */
+  async research(
+    input: AiWebResearchInvocation,
+  ): Promise<AiWebResearchResponse> {
+    if (!this.client) {
+      throw new AiProviderError('misconfigured', this.id, false);
+    }
+    const model = this.modelFor(input.modelClass);
+    const fallback = this.usesRefusalFallback(model);
+    const location = input.location ?? null;
+    const webSearch: BetaWebSearchTool20260209 = {
+      type: 'web_search_20260209',
+      name: 'web_search',
+      max_uses: input.maxSearches,
+      ...(location && (location.country || location.timezone)
+        ? {
+            user_location: {
+              type: 'approximate' as const,
+              ...(location.country ? { country: location.country } : {}),
+              ...(location.timezone ? { timezone: location.timezone } : {}),
+            },
+          }
+        : {}),
+    };
+    const messages: BetaMessageParam[] = [
+      { role: 'user', content: [{ type: 'text', text: input.query }] },
+    ];
+    const blocks: BetaContentBlock[] = [];
+    const usage: AiProviderUsage = {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      cacheWriteInputTokens: 0,
+      outputTokens: 0,
+      webSearchRequests: 0,
+    };
+    let last: BetaMessage | null = null;
+    let requestId: string | null = null;
+    for (let call = 1; call <= AI_WEB_RESEARCH_MAX_CALLS; call += 1) {
+      const request: BetaMessageCreateParamsNonStreaming = {
+        model,
+        max_tokens: input.maxOutputTokens,
+        messages,
+        system: [
+          {
+            type: 'text',
+            text: input.instructions,
+            cache_control: { type: 'ephemeral' },
+          },
+        ],
+        tools: [webSearch],
+        thinking: {
+          type: 'adaptive',
+          block_binding: { prefix_mismatch_behavior: 'drop_block' },
+        },
+        output_config: {
+          effort: claudeEffort(input.reasoningEffort, this.defaultEffort),
+        },
+        metadata: input.safetyIdentifier
+          ? { user_id: input.safetyIdentifier }
+          : undefined,
+        betas: fallback
+          ? [THINKING_BINDING_BETA, REFUSAL_FALLBACK_BETA]
+          : [THINKING_BINDING_BETA],
+        ...(fallback ? { fallbacks: 'default' as const } : {}),
+      };
+      try {
+        const result = await this.client.beta.messages
+          .create(request, { signal: input.signal })
+          .withResponse();
+        last = result.data;
+        requestId = result.request_id ?? requestId;
+      } catch (error) {
+        throw normalizeAnthropicError(error);
+      }
+      addUsage(usage, last.usage);
+      blocks.push(...last.content);
+      if (last.stop_reason !== 'pause_turn') break;
+      if ((usage.webSearchRequests ?? 0) >= input.maxSearches) break;
+      // O turno pausado volta inteiro, na mesma mensagem do assistente: a API
+      // retoma a partir do ultimo `server_tool_use` sem "continue" nenhum.
+      const paused = last.content as unknown as BetaContentBlockParam[];
+      const previous = messages.at(-1);
+      if (previous?.role === 'assistant' && Array.isArray(previous.content)) {
+        previous.content.push(...paused);
+      } else {
+        messages.push({ role: 'assistant', content: [...paused] });
+      }
+    }
+    if (!last) throw new AiProviderError('invalid_response', this.id, false);
+    if (last.stop_reason === 'refusal') {
+      throw new AiProviderError('refused', this.id, false);
+    }
+    if (last.stop_reason === 'max_tokens') {
+      throw new AiProviderError('truncated', this.id, false);
+    }
+    const parsed = parseWebResearchBlocks(blocks);
+    if (!parsed.text && parsed.citations.length === 0) {
+      throw new AiProviderError('invalid_response', this.id, false);
+    }
+    return {
+      provider: this.id,
+      model: String(last.model),
+      responseId: last.id,
+      requestId,
+      ...parsed,
+      usage,
+    };
   }
 
   private usesRefusalFallback(model: string): boolean {
@@ -412,6 +542,100 @@ function claudeUsage(usage: BetaUsage): AiProviderUsage {
     cacheWriteInputTokens: cacheWrite,
     outputTokens: output,
   };
+}
+
+function addUsage(target: AiProviderUsage, usage: BetaUsage): void {
+  const tokens = claudeUsage(usage);
+  target.inputTokens += tokens.inputTokens;
+  target.cachedInputTokens += tokens.cachedInputTokens;
+  target.cacheWriteInputTokens += tokens.cacheWriteInputTokens;
+  target.outputTokens += tokens.outputTokens;
+  target.webSearchRequests =
+    (target.webSearchRequests ?? 0) +
+    count(usage.server_tool_use?.web_search_requests);
+}
+
+/**
+ * Do turno de pesquisa saem: o texto da resposta, cada trecho citado (com o
+ * endereco e o titulo da pagina), os resultados vistos e as consultas feitas.
+ * Raciocinio, execucao de codigo do filtro dinamico e conteudo criptografado
+ * ficam para tras.
+ */
+export function parseWebResearchBlocks(
+  blocks: readonly BetaContentBlock[],
+): Pick<
+  AiWebResearchResponse,
+  'text' | 'citations' | 'results' | 'searches' | 'searchErrors'
+> {
+  const text: string[] = [];
+  const citations = new Map<string, AiWebCitation>();
+  const results = new Map<string, AiWebSearchResultSummary>();
+  const searches: string[] = [];
+  const searchErrors: string[] = [];
+  for (const block of blocks) {
+    if (block.type === 'text') {
+      text.push(block.text);
+      for (const citation of block.citations ?? []) {
+        if (
+          citation.type !== 'web_search_result_location' ||
+          !isWebUrl(citation.url) ||
+          !citation.cited_text.trim()
+        ) {
+          continue;
+        }
+        const citedText = citation.cited_text.trim();
+        citations.set(`${citation.url}\u0000${citedText}`, {
+          url: citation.url,
+          title: citation.title ?? null,
+          citedText,
+        });
+      }
+      continue;
+    }
+    if (block.type === 'server_tool_use') {
+      if (
+        block.name === 'web_search' &&
+        isRecord(block.input) &&
+        typeof block.input.query === 'string'
+      ) {
+        searches.push(block.input.query);
+      }
+      continue;
+    }
+    if (block.type === 'web_search_tool_result') {
+      if (Array.isArray(block.content)) {
+        for (const result of block.content) {
+          if (result.type !== 'web_search_result' || !isWebUrl(result.url)) {
+            continue;
+          }
+          results.set(result.url, {
+            url: result.url,
+            title: result.title,
+            pageAge: result.page_age ?? null,
+          });
+        }
+      } else {
+        searchErrors.push(block.content.error_code);
+      }
+    }
+  }
+  return {
+    text: text.join('').trim(),
+    citations: [...citations.values()],
+    results: [...results.values()],
+    searches,
+    searchErrors,
+  };
+}
+
+function isWebUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 2_048) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 function count(value: number | null | undefined): number {

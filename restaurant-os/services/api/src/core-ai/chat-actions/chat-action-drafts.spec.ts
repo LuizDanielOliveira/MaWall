@@ -429,6 +429,104 @@ describe('prato novo', () => {
   });
 });
 
+describe('o cartao do prato novo', () => {
+  it('recebe a ficha em campos e as etapas na ordem em que o servidor executa', async () => {
+    const prisma = prismaWith({
+      categories: [principais],
+      stations: [kitchen],
+      ingredients: [
+        arroz,
+        { ...parmesao, averageCostCents: 9, currentStock: 390 },
+      ],
+    });
+    const draft = await draftCreateDish(
+      ctx(prisma),
+      risoto({
+        category: 'Risotos',
+        createCategoryIfMissing: true,
+        ingredients: [
+          existing('arroz arbóreo', 150, 'g'),
+          existing('parmesão', 30, 'g'),
+          {
+            name: 'cogumelo shitake',
+            quantity: 100,
+            unit: 'g',
+            newIngredient: novo({ costPerUnitReais: 60, currentStock: 2 }),
+          },
+        ],
+      }),
+    );
+    if (!draft.ok) throw new Error('rascunho recusado');
+    expect(draft.preview.detalhe).toEqual({
+      tipo: 'prato',
+      nome: 'Risoto de cogumelos',
+      preco: 'R$ 49,90',
+      partes: ['Risotos (categoria nova)', 'Cozinha', '20 min'],
+      itens: [
+        {
+          nome: 'Arroz arbóreo',
+          quantidade: '150 g',
+          situacao: 'estoque',
+          nota: 'no estoque',
+          custo: 'R$ 3,00',
+        },
+        {
+          nome: 'Parmesão',
+          quantidade: '30 g',
+          situacao: 'pouco',
+          nota: 'dá para 13 porções',
+          custo: 'R$ 2,70',
+        },
+        {
+          nome: 'Cogumelo shitake',
+          quantidade: '100 g',
+          situacao: 'novo',
+          nota: 'novo · entram 2 kg',
+          custo: 'R$ 6,00',
+        },
+      ],
+      custo: 'R$ 11,70',
+      margem: 'R$ 38,20',
+      cmv: 23,
+      porcoes: 13,
+      etapas: [
+        'Cadastrando Cogumelo shitake no estoque',
+        'Criando a categoria Risotos',
+        'Criando o prato Risoto de cogumelos',
+        'Salvando a ficha técnica',
+      ],
+    });
+  });
+
+  it('sem custo cadastrado o cartao nao inventa CMV', async () => {
+    const prisma = prismaWith({
+      categories: [principais],
+      stations: [kitchen],
+      ingredients: [{ ...parmesao, currentStock: 0 }],
+    });
+    const draft = await draftCreateDish(
+      ctx(prisma),
+      risoto({ ingredients: [existing('parmesão', 30, 'g')] }),
+    );
+    if (!draft.ok) throw new Error('rascunho recusado');
+    expect(draft.preview.detalhe).toMatchObject({
+      tipo: 'prato',
+      custo: null,
+      margem: null,
+      cmv: null,
+      porcoes: 0,
+      itens: [
+        {
+          nome: 'Parmesão',
+          situacao: 'sem_estoque',
+          nota: 'sem estoque agora',
+          custo: null,
+        },
+      ],
+    });
+  });
+});
+
 describe('mudar um prato', () => {
   const picanha = {
     id: 'prod-1',
@@ -461,6 +559,14 @@ describe('mudar um prato', () => {
     });
     if (!draft.ok) return;
     expect(draft.preview.linhas).toEqual(['Preço: R$ 89,90 → R$ 94,90 (+6%)']);
+    expect(draft.preview.detalhe).toEqual({
+      tipo: 'mudancas',
+      alvo: 'Picanha',
+      mudancas: [
+        { campo: 'Preço', antes: 'R$ 89,90', depois: 'R$ 94,90', nota: '+6%' },
+      ],
+      etapas: ['Salvando o prato Picanha'],
+    });
   });
 
   it('pedido que nao muda nada nao vira cartao', async () => {
@@ -496,6 +602,25 @@ describe('configuracoes', () => {
           'Taxa de serviço padrão: 10 % → 12 %',
           'Alertar estoque baixo: não → sim',
         ],
+        detalhe: {
+          tipo: 'mudancas',
+          alvo: null,
+          mudancas: [
+            {
+              campo: 'Taxa de serviço padrão',
+              antes: '10 %',
+              depois: '12 %',
+              nota: null,
+            },
+            {
+              campo: 'Alertar estoque baixo',
+              antes: 'não',
+              depois: 'sim',
+              nota: null,
+            },
+          ],
+          etapas: ['Salvando as configurações'],
+        },
       },
     });
   });
