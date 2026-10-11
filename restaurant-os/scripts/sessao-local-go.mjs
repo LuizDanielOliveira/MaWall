@@ -94,11 +94,16 @@ const STATE_FILE = join(ARTIFACTS, "estado.json");
  * 51edf937 / 298 (as duas migrations da Sinapse), e as 21:13 UTC, depois da
  * PR #427 (so dependencias), 00403de6 com o mesmo schema. Em 11/10/2026 00:16
  * UTC a PR #422 (o GO) foi publicada: a API serve d6a68ddf, ainda com o mesmo
- * schema. Estes valores acompanham a producao: se ela mudar de novo, mudam
+ * schema. No mesmo dia entraram a PR #431 (GO formal, 2152bf3e, 16:00 UTC) e
+ * a PR #430 (Sinapse nova, 8c094889, 20:20 UTC); a leitura das 20:36 UTC achou
+ * 8c094889 com o mesmo head e o mesmo fingerprint (recibo em
+ * docs/releases/evidence/producao-identidade-2026-10-11.md). A loja nao foi
+ * republicada pela #430 e segue em 2152bf3e: o SHA aqui e o da API e da
+ * frota. Estes valores acompanham a producao: se ela mudar de novo, mudam
  * aqui, com recibo.
  */
 export const PRODUCAO = Object.freeze({
-  sha: "d6a68ddfbc7e60f550044540ec30e327522be0c3",
+  sha: "8c09488981bf32078c2aa7e385131346edd3fbd3",
   migrationHead: "20261010120000_ia_acoes_confirmadas_no_chat",
   migrationCount: 298,
   schemaFingerprint: "sha256:798d1f8f9c824760",

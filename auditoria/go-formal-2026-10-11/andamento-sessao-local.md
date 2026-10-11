@@ -3,6 +3,56 @@
 Diário da sessão local (máquina do dono), no formato pedido por
 [`CONTINUAR-SESSAO-LOCAL.md`](CONTINUAR-SESSAO-LOCAL.md). Horas em UTC.
 
+## Sessão de 11/10/2026, depois da Sinapse (20:20 a 20:50)
+
+A PR #430 (Sinapse nova) entrou na `main` às 20:20:03 como `8c094889`, atestada
+pela sessão que a fez. O dono avisou no chat ("sinapse entrou!").
+
+**Onde parou:** Passo 2 do guia feito com M = `8c094889`. O próximo passo do
+guia que depende só da sessão local é o Passo 5 (leituras), agora com
+`--registrar`.
+
+### O que passou
+
+| Item | Resultado |
+| ---- | --------- |
+| `go/w1-provas` | `git merge origin/main` sem conflito (`73c587be`) e `git cherry-pick ba882281` sem conflito (`45a91181`), como pedido. |
+| `node --test scripts/tests/*.test.mjs` | 969 de 969, antes e depois de trocar `PRODUCAO.sha`. |
+| Railway | API, painel, 3 workers e consumidor Kafka em `SUCCESS` em `8c094889`; o último às 20:34:23. **A loja saiu `SKIPPED`** e segue em `2152bf3e`: a PR não toca as entradas dela. |
+| `frota` | `PASS` às 20:36:11, 5 membros em `8c094889`, sem `capability-drift`. Três leituras antes ainda mostravam um membro antigo. |
+| Vigia externo | Re-etiquetado às 20:36 com o "sim" do dono (versão `15f64e2e`). Lista: API e painel em `8c094889`, loja em `2152bf3e`. Às 20:46, os 13 checks em `OK`. |
+| `producao-identidade` | `PASS` às 20:37:25 com `PRODUCAO.sha` = `8c094889`; mesmo head e mesma impressão do schema. |
+| `PRODUCAO.sha` | Trocado de `d6a68ddf` para `8c094889`, com recibo em `restaurant-os/docs/releases/evidence/producao-identidade-2026-10-11.md`. |
+
+### Observações
+
+- **"Os 7 serviços em M" não vale para esta publicação:** são 6. A loja fica
+  em `2152bf3e` até uma PR tocar nela. O vigia já espera isso.
+- Entre a API subir (por volta de 20:22) e a re-etiqueta (20:36), o vigia
+  comparou a API com a etiqueta antiga. O KV não guarda histórico de alertas;
+  a última mensagem ao Discord foi entregue às 20:40:00.
+- Não foram mexidos a base da política de migrations nem o alvo de rollback
+  do manifesto: andam com a prova de convergência e o inventário.
+
+### Commits
+
+| SHA | Ramo | O que é |
+| --- | ---- | ------- |
+| `8c094889` | `main` | Squash da #430 (feito por outra sessão). |
+| `73c587be` | `go/w1-provas` | Merge da `main` nova. |
+| `45a91181` | `go/w1-provas` | Cherry-pick de `ba882281`: o GO mede a Sinapse nova. |
+
+O commit que troca `PRODUCAO.sha` e grava o recibo vem logo depois.
+
+### O que ficou com o dono
+
+- As 10 conversas com o Claude no sistema até 13/10.
+- Baixar o relatório de liberações do Mercado Pago (Relatórios → Liberações).
+- Definir no terminal dele a chave da Anthropic quando a sessão for rodar
+  `ia-claude-eval`.
+- Os cliques do ensaio de rollback e do Redeploy do `synthetic-monitor`, e a
+  assinatura do GO.
+
 ## Sessão de 11/10/2026, depois do merge (16:00 a 19:15)
 
 A PR #431 foi mesclada pela sessão da nuvem às 16:00:12 como `2152bf3e`
