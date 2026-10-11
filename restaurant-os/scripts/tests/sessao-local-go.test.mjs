@@ -306,7 +306,8 @@ test("variaveis da Railway: so a allowlist sai da saida com segredos; flags por 
   const { lerVariaveisPermitidas, contarFlagsPorConta } =
     await import("../sessao-local-go.mjs");
   const saida = [
-    "DATABASE_URL=postgresql://usuario:senha@host/db",
+    "DATABASE_URL=postgresql://app@host:5432/db",
+    "PGPASSWORD=senha",
     "BILLING_LIFECYCLE_ENABLED=false",
     "AI_MODE=read-only",
     "SECRETS_MASTER_KEY=nao-pode-sair",
@@ -532,7 +533,8 @@ test("Claude: leitura de producao sai da allowlist, da presenca das chaves e das
     "AI_DAILY_COST_CAP_CENTS=500",
     "ANTHROPIC_API_KEY=sk-ant-segredo-que-nao-sai",
     "OPENAI_API_KEY=",
-    "DATABASE_URL=postgresql://u:senha@h/db",
+    "DATABASE_URL=postgresql://app@h:5432/db",
+    "PGPASSWORD=senha",
   ].join("\n");
   const valores = lerVariaveisPermitidas(kv, VARIAVEIS_DO_CLAUDE);
   const presentes = lerPresencaDeVariaveis(kv, CHAVES_DO_CLAUDE);
