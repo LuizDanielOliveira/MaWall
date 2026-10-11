@@ -3,7 +3,7 @@
 Diário da sessão local (máquina do dono), no formato pedido por
 [`CONTINUAR-SESSAO-LOCAL.md`](CONTINUAR-SESSAO-LOCAL.md). Horas em UTC.
 
-## Sessão de 11/10/2026, depois do merge (16:00 a 19:05)
+## Sessão de 11/10/2026, depois do merge (16:00 a 19:15)
 
 A PR #431 foi mesclada pela sessão da nuvem às 16:00:12 como `2152bf3e`
 (squash; `git diff 2152bf3e 64753c79` vazio; `gate-verify-attestation
@@ -112,9 +112,22 @@ mostra os 8 aplicados, e a releitura confirma.
 | TCP Proxy | Aberto só durante cada tentativa (cerca de 1 minuto) e apagado. Nenhum proxy aberto. |
 | `super-admin` (19:04) | O dono trocou a senha de `admin@demo.com`. Releitura: **`PASS`, `SEGURO`: senha própria e MFA ativo.** Sem `--registrar`. |
 
-Falta o dono guardar a cópia e a identidade num segundo lugar e apagar no
-painel o serviço `copia-volume-gyaq` e o volume `postgres-volume-gYAq`.
-Depois: `--etapa=volume-desanexado --apagado`.
+### Volume apagado pelo dono (19:11)
+
+O dono avisou no chat que guardou a cópia e a identidade num segundo lugar e
+que apagou o serviço e o volume no painel.
+
+| Item | Resultado |
+| ---- | --------- |
+| Serviço `copia-volume-gyaq` | Não existe mais (listagem das 19:11: os 13 serviços de sempre). |
+| Volume `postgres-volume-gYAq` | Sem serviço e **em exclusão**: `isPendingDeletion: true`, com `deletedAt` em **13/10/2026 19:11 UTC**. A Railway segura o volume apagado por 48 horas antes de removê-lo de vez. |
+| `volume-desanexado --apagado` | `PASS`. A etapa só confere o recibo e a declaração de que foi apagado; a prova é o inventário sem `--volume-retido`. |
+
+**Atenção para o dia da captura:** até 13/10 às 19:11 UTC o volume ainda
+aparece na listagem da Railway, marcado como em exclusão. O roteiro diz que a
+captura do inventário recusa enquanto o volume existir. Não testei como ela
+trata um volume em exclusão (inventário não é desta rodada); se recusar, o
+inventário limpo só sai depois desse horário.
 
 ### Quando a #430 entrar na `main` (pedido do dono, 11/10)
 
@@ -139,7 +152,7 @@ Depois: `--etapa=volume-desanexado --apagado`.
 
 | Item | Por quê |
 | ---- | ------- |
-| Passo 6, apagar o volume | A cópia está feita e conferida. Apagar o serviço temporário e o volume é do dono, no painel. |
+| Provas com `--registrar`, `PRODUCAO.sha`, inventário e ensaio de rollback | Ficam para depois que a Sinapse (#430) entrar na `main`, por ordem do dono. |
 
 ### Commits
 
@@ -154,10 +167,9 @@ Depois: `--etapa=volume-desanexado --apagado`.
 
 ### O que ficou com o dono
 
-- **Volume:** guardar num segundo lugar, fora desta máquina, a cópia
-  (`C:\Users\Luiz\mawall-copias\`) e a identidade (`copias.age`). Depois
-  apagar no painel o serviço `copia-volume-gyaq` e o volume
-  `postgres-volume-gYAq`, e avisar a sessão local.
+Nada pendente desta rodada. O que segue no guia: as 10 conversas com o Claude
+até 13/10, o relatório de liberações do Mercado Pago, os cliques do ensaio de
+rollback e a assinatura do GO.
 
 ## Sessão de 11/10/2026, antes do merge (12:00 a 15:30)
 
