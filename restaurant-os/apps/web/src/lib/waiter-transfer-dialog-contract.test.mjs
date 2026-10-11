@@ -13,24 +13,13 @@ const read = (relativePath) =>
  * ela limita a folha inteira e da a rolagem ao corpo. O que o contrato protege
  * continua o mesmo: cabecalho e rodape fixos, miolo rolante, e a folha nunca
  * maior que a tela.
+ *
+ * O caso "portal com o ciclo de dialogo compartilhado" saiu na auditoria de
+ * testes (item 12, fase 2, continuacao): virou execucao em
+ * `waiter-transfer-dialog.behavior` (a folha nasce no body, e dialogo modal
+ * nomeado e descrito, recebe o foco, trava o corpo e fecha no Escape).
  */
-const [detail, styles] = await Promise.all([
-  read("../waiter/routes/WaiterTableDetail.tsx"),
-  read("../waiter/waiter-v3.css"),
-]);
-
-test("waiter table transfer is a portal dialog with the shared lifecycle", () => {
-  assert.match(detail, /import \{ createPortal \} from "react-dom"/);
-  assert.match(detail, /import \{ useDialogLifecycle \}/);
-  assert.match(detail, /useDialogLifecycle\(dialogRef, onClose\)/);
-  assert.match(detail, /return createPortal\(/);
-  assert.match(detail, /document\.body/);
-  assert.match(detail, /role="dialog"/);
-  assert.match(detail, /aria-modal="true"/);
-  assert.match(detail, /aria-labelledby=\{titleId\}/);
-  assert.match(detail, /aria-describedby=\{descriptionId\}/);
-  assert.match(detail, /ref=\{dialogRef\}/);
-});
+const styles = await read("../waiter/waiter-v3.css");
 
 test("waiter table transfer contains scrolling content between fixed dialog rows", () => {
   // A folha nunca passa da tela e nao rola por fora: a rolagem e do miolo.

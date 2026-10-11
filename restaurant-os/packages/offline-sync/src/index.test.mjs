@@ -350,6 +350,15 @@ test("backoff exponencial: retries automaticos respeitam base * 2^(n-1)", async 
   t.mock.timers.tick(2);
   await settleMicrotasks();
   assert.equal(calls.length, 3, "backoff dobra a cada tentativa");
+
+  // Terceiro retry: 4000ms. Ate aqui um backoff LINEAR (base * n) dava os
+  // mesmos 1000 e 2000; e a terceira espera que separa dobrar de somar.
+  t.mock.timers.tick(3_999);
+  await settleMicrotasks();
+  assert.equal(calls.length, 3, "em 3 s ainda nao: a espera dobra, nao soma");
+  t.mock.timers.tick(2);
+  await settleMicrotasks();
+  assert.equal(calls.length, 4);
 });
 
 test("Retry-After do servidor tem prioridade sobre o backoff calculado", async (t) => {
@@ -906,11 +915,16 @@ test("com Web Locks disponivel, enqueue e flush pedem a trava do escopo pelo nom
   try {
     const { queue, storageKeys } = makeQueue();
     await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+    // Conferido ANTES do flush: o flush tambem pede a trava do storage, e
+    // sozinho esconderia um enqueue que gravasse fora dela.
+    const requestedByEnqueue = [...requested];
     await queue.flush("token-1", scope);
     const scopeId = "v1:tenant=tenant-1:branch=branch-1:user=user-1";
     assert.ok(
-      requested.includes(`${storageKeys.queueStorageKey}:lock:${scopeId}`),
-      "o read-modify-write do storage roda sob a trava do escopo",
+      requestedByEnqueue.includes(
+        `${storageKeys.queueStorageKey}:lock:${scopeId}`,
+      ),
+      "o read-modify-write do enqueue roda sob a trava do escopo",
     );
     assert.ok(
       requested.includes(`${storageKeys.queueStorageKey}:flush:${scopeId}`),

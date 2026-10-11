@@ -15,9 +15,15 @@ import test from "node:test";
  * icone da Sinapse de cinza por seletor de tipo. Nenhuma das ~113 regras
  * espalhadas por tres arquivos era do chat.
  *
- * Cada asserção abaixo reprova no codigo anterior. O contrato e textual porque
- * o repositorio nao monta componente em teste; a prova visual (Chromium em
+ * Cada asserção abaixo reprova no codigo anterior. A prova visual (Chromium em
  * 320x568 e 980x600) esta no gate de navegador e no registro do commit.
+ *
+ * Auditoria de testes (item 12, fase 2, continuacao): o que aqui era
+ * comportamento escrito em TypeScript passou a ser executado — a rolagem do
+ * chat (so puxa para o fim quem estava perto dele; sem animar para quem pediu
+ * menos movimento) em `brain-chat-ux.behavior`, e a medida da barra publicada
+ * pelo `useShellTopbarHeight` em `shell-topbar-scope.behavior`, que ja a
+ * executava. Ficam as folhas e a fiacao delas.
  */
 
 const src = (file) => {
@@ -136,12 +142,9 @@ test("o workspace recebe a medida da barra, e o banner de suporte entra na conta
     /padding: var\(--ros-shell-content-pad/,
   );
   // A barra e content-driven (79px em 1280px, 64px condensada): o hook mede
-  // a altura real e publica no workspace consumidor; o CSS guarda o fallback.
-  const publisher = src("lib/use-shell-topbar-height.ts");
+  // a altura real e publica no workspace consumidor (shell-topbar-scope
+  // .behavior executa a medida); o CSS guarda o fallback.
   const brain = src("components/brain/BrainCenter.tsx");
-  assert.match(publisher, /new ResizeObserver\(publish\)/);
-  assert.match(publisher, /root\.style\.setProperty\("--ros-shell-topbar-h"/);
-  assert.match(publisher, /Math\.ceil\(topbar\.getBoundingClientRect\(\)\.height\)/);
   assert.match(brain, /useShellTopbarHeight\(workspaceRef\)/);
   assert.match(brain, /ref=\{workspaceRef\}\s+className=\{`cmd-workspace/);
   assert.doesNotMatch(appShell, /--ros-shell-topbar-h/,
@@ -240,15 +243,10 @@ test("responsivo pela largura da coluna, nunca pela da janela", () => {
   assert.doesNotMatch(chatCss, /@media \(max-width/);
 });
 
-test("parar nao e enviar, e o auto-scroll respeita quem pediu menos movimento", () => {
+test("parar nao e enviar: a folha nao anima o botao de parar", () => {
   assert.match(chat, /data-action="stop"/);
   assert.match(
     chatCss,
     /\.bchat-composer button\[data-action="stop"\] \{[^}]*animation: none/,
   );
-  assert.match(chat, /prefers-reduced-motion: reduce/);
-  assert.match(chat, /behavior: reduced \? "auto" : "smooth"/);
-  assert.doesNotMatch(chat, /behavior: "smooth"/);
-  // So rola quem ja estava perto do fim: a distancia e lida a cada rolagem.
-  assert.match(chat, /onScroll=\{trackScroll\}/);
 });

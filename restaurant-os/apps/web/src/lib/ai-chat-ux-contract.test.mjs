@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const chat = readFileSync(
-  new URL("../components/brain/BrainChat.tsx", import.meta.url),
-  "utf8",
-);
+/*
+ * O QUE SOBROU DO CONTRATO DO CHAT DA SINAPSE (auditoria de testes, item 12,
+ * fase 2, continuacao). O retrato de `includes()` (dialogo modal, Escape,
+ * Tab, rotulo do campo, `aria-live`, parar/repetir/copiar/util nos dois
+ * idiomas) e o cliente (`clientRequestId`, `conversationId`,
+ * `cancelAssistantChat`) viraram `brain-chat-ux.behavior`, com o `BrainChat`
+ * e o `api.ts` reais. Ficam o `import()` do chat no `BrainCenter` (divisao
+ * de chunk, que o jsdom nao mede) e as quebras da folha (container queries,
+ * que o jsdom nao aplica).
+ */
 const center = readFileSync(
   new URL("../components/brain/BrainCenter.tsx", import.meta.url),
   "utf8",
@@ -18,61 +24,9 @@ const css = readFileSync(
   new URL("../components/brain/brain-chat.css", import.meta.url),
   "utf8",
 );
-const api = readFileSync(new URL("./api.ts", import.meta.url), "utf8");
-const ptBrBrain = readFileSync(
-  new URL("../i18n/locales/parts/pt-BR.brain.ts", import.meta.url),
-  "utf8",
-);
-const enUsBrain = readFileSync(
-  new URL("../i18n/locales/parts/en-US.brain.ts", import.meta.url),
-  "utf8",
-);
 
-test("AI chat accessibility snapshot keeps dialog, focus, stop, retry, copy and feedback", () => {
-  const snapshot = {
-    modal: chat.includes('aria-modal="true"'),
-    escape: chat.includes('event.key === "Escape"'),
-    focusTrap: chat.includes('event.key !== "Tab"'),
-    labelledInput: chat.includes('htmlFor="sinapse-chat-question"'),
-    liveRegion: chat.includes('aria-live="polite"'),
-    stop:
-      chat.includes('aria-label={t("brain.chat.stopAria")}') &&
-      ptBrBrain.includes('stopAria: "Parar resposta"') &&
-      enUsBrain.includes('stopAria: "Stop response"'),
-    retry:
-      chat.includes('t("brain.chat.retry")') &&
-      ptBrBrain.includes('retry: "Tentar novamente"') &&
-      enUsBrain.includes('retry: "Try again"'),
-    copy:
-      chat.includes('aria-label={t("brain.chat.copyResponse")}') &&
-      ptBrBrain.includes('copyResponse: "Copiar resposta"') &&
-      enUsBrain.includes('copyResponse: "Copy response"'),
-    feedback:
-      chat.includes('aria-label={t("brain.chat.feedbackUsefulAria")}') &&
-      chat.includes('aria-label={t("brain.chat.feedbackNotUsefulAria")}') &&
-      ptBrBrain.includes('feedbackUsefulAria: "Resposta útil"') &&
-      enUsBrain.includes('feedbackUsefulAria: "Useful response"'),
-  };
-
-  assert.deepEqual(snapshot, {
-    modal: true,
-    escape: true,
-    focusTrap: true,
-    labelledInput: true,
-    liveRegion: true,
-    stop: true,
-    retry: true,
-    copy: true,
-    feedback: true,
-  });
-});
-
-test("AI chat is lazy and uses server conversations with cancellation", () => {
+test("AI chat is a lazy chunk of the Sinapse center", () => {
   assert.match(center, /retryableLazyComponent\(\(\) =>/);
-  assert.match(api, /conversationId\?: string/);
-  assert.match(api, /clientRequestId: string/);
-  assert.match(api, /cancelAssistantChat/);
-  assert.doesNotMatch(api, /body: \{ question: string; history\?/);
 });
 
 test("AI chat responsive snapshot has the required container breakpoints", () => {

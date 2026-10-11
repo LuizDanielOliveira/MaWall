@@ -115,6 +115,39 @@ describe('IdentityActionService', () => {
     expect(JSON.stringify(data)).not.toContain(issued.token);
   });
 
+  /**
+   * A chave do lock de emissao e por usuario E por tipo: um lock global
+   * serializaria clientes distintos, e um lock so por usuario deixaria convite
+   * e recuperacao correrem juntos sobre o mesmo indice parcial. Antes so o
+   * TEXTO do template era conferido (identity-action-security-contract).
+   */
+  it('serializa a emissao por usuario e por tipo de acao, e so isso', async () => {
+    const { service, tx } = setup();
+    const issue = (userId: string, type: AccountActionTokenType) =>
+      service.issueWithin(tx as never, {
+        userId,
+        type,
+        createdBy: 'platform@example.com',
+      });
+
+    await issue('user-1', AccountActionTokenType.OWNER_INVITE);
+    await issue('user-1', AccountActionTokenType.OWNER_INVITE);
+    await issue('user-1', AccountActionTokenType.PASSWORD_RESET);
+    await issue('user-2', AccountActionTokenType.OWNER_INVITE);
+
+    const keys = tx.$queryRaw.mock.calls.map((call: unknown[]) => {
+      const sql = call[0] as { sql: string; values: unknown[] };
+      expect(sql.sql).toContain('pg_advisory_xact_lock');
+      return sql.values;
+    });
+    expect(keys).toEqual([
+      ['identity-action-issue:user-1:OWNER_INVITE'],
+      ['identity-action-issue:user-1:OWNER_INVITE'],
+      ['identity-action-issue:user-1:PASSWORD_RESET'],
+      ['identity-action-issue:user-2:OWNER_INVITE'],
+    ]);
+  });
+
   it('places the one-time secret in the URL fragment instead of the request query', () => {
     const { service } = setup({ FRONTEND_URL: 'https://app.example.com' });
     const actionUrl = service.actionUrl(

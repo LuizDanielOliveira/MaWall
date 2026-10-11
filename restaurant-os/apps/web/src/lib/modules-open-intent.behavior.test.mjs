@@ -537,3 +537,28 @@ test("unmount while Todos is open restores the body descriptor values and releas
   assert.equal(f.frames.size, 0);
   assert.equal(f.timers.size, 0);
 });
+
+// Auditoria de testes (item 12, fase 2, continuacao): o flyout do rail usa a
+// MESMA trava composavel da central — antes so o texto do AppShell era lido
+// (`shell-auth-visual-contract`, "acquireBodyScrollLock() duas vezes").
+test("the rail flyout takes the shared composable body lock and returns the body exactly", async t => {
+  const f = await fixture(t);
+  seedBodyBeforeModules(f);
+  await click(f.mounted.element.querySelector('[data-nav-flyout="trigger"]'));
+  assert.ok(f.mounted.element.querySelector(".ros-flyout"), "flyout opened");
+  assert.equal(f.env.document.body.style.overflow, "hidden");
+  assert.equal(f.env.document.body.style.overscrollBehavior, "none");
+  assert.equal(f.env.document.documentElement.dataset.overlayOpen, "true");
+  await f.fireFrames();
+  const trigger = f.mounted.element.querySelector('[data-nav-flyout="trigger"]');
+  await click(f.mounted.element.querySelector(".ros-flyout-backdrop"));
+  // O foco volta ao gatilho so no quadro seguinte, depois de o `inert` sair.
+  assert.equal(f.env.document.activeElement === trigger, false, "focus waits for the next frame");
+  await f.fireFrames();
+  assert.equal(f.env.document.activeElement === trigger, true, "focus returns to the rail trigger");
+  assert.ok(f.mounted.element.querySelector(".ros-flyout") == null, "flyout closed");
+  assert.equal(f.env.document.body.style.overflow, "auto");
+  assert.equal(f.env.document.body.style.overscrollBehavior, "contain");
+  assert.equal(f.env.document.body.style.paddingRight, "7px");
+  assert.equal(f.env.document.documentElement.dataset.overlayOpen, undefined);
+});

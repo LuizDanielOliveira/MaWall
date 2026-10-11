@@ -94,7 +94,7 @@ Contagem por nível (27/09, depois das medições, capturas e correções da fas
 | U08 | Lista reordena durante pointerdown → clique na mesma corrida | ordem congela com ponteiro, seleção ou inspetor (`useAnchoredOrder`); doca: "a ordem congela" | testado automaticamente | — |
 | U09 | Card selecionado recebe atualização → seleção e foco preservados | `key` = id da corrida; doca: ordem ancorada e "N novas" | testado automaticamente | — |
 | U10 | Valores/endereços longos → sem corte essencial | dinheiro nunca cortado; nome/endereço em 2 linhas com texto integral em `title` e no inspetor (U10 na doca: endereço de 200 caracteres e R$ 12.345,67) | testado automaticamente | clamp de 2 linhas ainda não visto em navegador real |
-| U11 | Seleção mapa↔lista | doca: "linha da corrida ligada a selecao"; `o-clique-no-card-responde.contract.test.mjs` | testado automaticamente | — |
+| U11 | Seleção mapa↔lista | doca: "linha da corrida ligada a selecao"; `o-cartao-e-a-ficha.behavior.test.mjs` (substituiu `o-clique-no-card-responde.contract.test.mjs` em 11/10/2026) | testado automaticamente | — |
 | U12 | Pan manual após acompanhar → câmera não é tomada | `delivery-map-camera.test.mjs` (câmera só por intenção); "never takes the camera during overview updates" | testado automaticamente | — |
 | U13 | Inspetor e bottom sheet não escondem CTA; sem modais empilhados | U13 no viewport estreito: folha com foco, doca inerte por baixo, no máximo um modal, foco volta ao "Mais" do mesmo cartão | testado automaticamente | — |
 | U14 | Teclado e leitor de tela | doca: setas/Home/End/Enter/Escape; lista textual dos pinos leves com rótulo; gate de acessibilidade 68 | testado automaticamente | leitor de tela real |

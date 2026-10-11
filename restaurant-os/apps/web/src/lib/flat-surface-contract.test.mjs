@@ -2,20 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [waiterStyles, platformStyles, waiterApp, waiterShell] =
-  await Promise.all([
-    // REAPONTADO em 2026-08: `waiter/waiter.css` e folha morta; o app carrega
-    // `waiter-v3.css` (ver `WaiterApp.tsx`). As assercoes de identidade foram
-    // RE-DERIVADAS logo abaixo — os hex verdes que estavam aqui pertenciam a
-    // uma paleta que a identidade terracota substituiu.
-    readFile(new URL("../waiter/waiter-v3.css", import.meta.url), "utf8"),
-    readFile(
-      new URL("../pages/platform-accounts.css", import.meta.url),
-      "utf8",
-    ),
-    readFile(new URL("../waiter/WaiterApp.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../waiter/WaiterShell.tsx", import.meta.url), "utf8"),
-  ]);
+const [waiterStyles, platformStyles] = await Promise.all([
+  // REAPONTADO em 2026-08: `waiter/waiter.css` e folha morta; o app carrega
+  // `waiter-v3.css` (ver `WaiterApp.tsx`). As assercoes de identidade foram
+  // RE-DERIVADAS logo abaixo — os hex verdes que estavam aqui pertenciam a
+  // uma paleta que a identidade terracota substituiu.
+  readFile(new URL("../waiter/waiter-v3.css", import.meta.url), "utf8"),
+  readFile(new URL("../pages/platform-accounts.css", import.meta.url), "utf8"),
+]);
 
 const forbiddenGradient =
   /(?:linear|radial|conic|repeating-linear|repeating-radial)-gradient\s*\(/i;
@@ -39,10 +33,10 @@ test("waiter cockpit and platform console use flat surfaces without gradient mas
   }
 });
 
-test("waiter roots opt into UI V2 and take their identity from shared tokens", () => {
-  assert.match(waiterApp, /className="wt-runtime" data-ui-version="2"/);
-  assert.match(waiterApp, /className="wt-denied" data-ui-version="2"/);
-  assert.match(waiterShell, /className="wt-app" data-ui-version="2"/);
+test("waiter takes its identity from shared tokens", () => {
+  // As raizes do garcom no escopo V2 (negacao, app e shell) sao comportamento
+  // montado desde a auditoria de testes (item 12, fase 2):
+  // `waiter-app-scope.behavior` e `waiter-shell-offline.behavior`.
 
   /*
    * O que este teste protegia era um hex: `--wt-blue: #2c7766` e amigos, da

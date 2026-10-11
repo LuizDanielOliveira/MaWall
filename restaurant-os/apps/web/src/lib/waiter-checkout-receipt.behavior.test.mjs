@@ -48,10 +48,13 @@ async function setup({
   demoMode = false,
   translate = (key, args) => key + (args ? JSON.stringify(args) : ""),
   otherTables = [],
+  allowOverpayment = false,
 } = {}) {
   const calls = [],
     paths = [],
-    splitRequests = [];
+    splitRequests = [],
+    confirmations = [],
+    registered = [];
   // Mesa da rota, mutavel: `view.goTo()` troca de mesa como a navegacao faz.
   const params = { tableId: "table-1" };
   const server = {
@@ -125,6 +128,7 @@ async function setup({
     },
     registerBillPayment: async (_token, _id, payment) => {
       calls.push("register-payment");
+      registered.push(clone(payment));
       const applied = Math.min(payment.amountCents, balance(server.bill));
       server.bill.paidCents += applied;
       server.bill.status =
@@ -140,7 +144,9 @@ async function setup({
       });
       return { bill: clone(server.bill), idempotencyKey: "intent-1" };
     },
-    confirmBillPaymentIntent: async () => {},
+    confirmBillPaymentIntent: async (id, payment, idempotencyKey) => {
+      confirmations.push({ id, payment: clone(payment), idempotencyKey });
+    },
     // O servidor e quem divide: a tela manda o pedido canonico e mostra os
     // quinhoes que voltam.
     splitBill: async (_token, id, request) => {
@@ -182,7 +188,7 @@ async function setup({
       useEffectiveFeatureFlags: () => ({}),
     },
     "../../lib/use-operational-flags": {
-      useOperationalFlags: () => ({ allowOverpayment: false }),
+      useOperationalFlags: () => ({ allowOverpayment }),
     },
     "../../lib/pix-online-capability.js": { canOfferPixOnline: () => false },
     "../../lib/point-terminal.js": {
@@ -245,6 +251,8 @@ async function setup({
     calls,
     paths,
     splitRequests,
+    confirmations,
+    registered,
     button: (key) =>
       [...view.element.querySelectorAll("button")].find((node) =>
         node.textContent.startsWith(`waiter.checkout.${key}`),
@@ -590,6 +598,34 @@ test("recibo mostra o aplicado e o troco que o servidor gravou, nao a estimativa
     ).textContent;
     assert.match(balanceText, /appliedmoney:500(?!\d)/);
     assert.match(balanceText, /changeToCustomermoney:1500/);
+    // O valor RECEBIDO vai ao servidor (a regra canonica de troco e dele), e a
+    // intencao registrada e confirmada com a mesma chave do registro.
+    await waitFor(() => view.confirmations.length === 1);
+    assert.equal(view.confirmations[0].id, "bill-1");
+    assert.equal(view.confirmations[0].idempotencyKey, "intent-1");
+    assert.equal(view.confirmations[0].payment.amountCents, 2000);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("dinheiro acima do restante: o servidor recebe o valor ENTREGUE e devolve o troco", async () => {
+  // Auditoria de testes (item 12, fase 2, continuacao): a regra canonica de
+  // troco e do servidor; mandar o valor ja aplicado faria o troco sumir. Antes
+  // so o texto do `registerBillPayment` era procurado
+  // (`waiter-backend-concurrency-contract`).
+  const view = await setup({ allowOverpayment: true });
+  try {
+    await input(view.amountField(), "50.00");
+    await click(view.button("register"));
+    await waitFor(() => view.registered.length === 1);
+    assert.equal(view.registered[0].method, "CASH");
+    assert.equal(view.registered[0].amountCents, 5000);
+    await waitFor(() => view.element.querySelector(".wt-payment-balance"));
+    assert.match(
+      view.element.querySelector(".wt-payment-balance").textContent,
+      /changeToCustomermoney:3000/,
+    );
   } finally {
     await view.cleanup();
   }

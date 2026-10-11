@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import ptBRReports from "../i18n/locales/parts/pt-BR.reports.ts";
-import enUSReports from "../i18n/locales/parts/en-US.reports.ts";
 
 /**
  * O GRAFICO DE METODOS PRECISA FECHAR COM O TOTAL IMPRESSO AO LADO DELE.
@@ -22,6 +20,13 @@ import enUSReports from "../i18n/locales/parts/en-US.reports.ts";
  * Este contrato le os TRES lados no mesmo comando — o servidor, o tipo do
  * cliente e o componente que desenha — porque a divergencia so existe entre
  * eles: cada um, sozinho, esta correto.
+ *
+ * Desde a auditoria de testes (item 12, fase 2, continuacao) ele so guarda
+ * esse CRUZAMENTO POR CONJUNTOS, que nenhum dos lados executa sozinho. A soma
+ * desenhada virou execucao em `reports-payment-methods.behavior` (o
+ * `ReportsCenter` real fecha as barras com o total, nos dois idiomas, com
+ * rotulos distintos), e o servidor em `reports-card-terminal-totals.spec`
+ * (para todo valor do enum, linha propria e soma igual ao total).
  */
 
 const raizWeb = fileURLToPath(new URL("..", import.meta.url));
@@ -136,90 +141,4 @@ test("toda linha que o servidor soma no total tem uma barra no grafico", () => {
     desenhados.length,
     `barra duplicada no grafico: ${desenhados.join(", ")}`,
   );
-});
-
-test("a soma das barras fecha, ao centavo, com o totalCents do payload", () => {
-  const desenhados = camposDesenhados();
-
-  /*
-   * Valores distintos por campo de proposito: com todos iguais, um campo
-   * trocado por outro passaria despercebido. E primos para que nenhuma soma
-   * parcial coincida com outra por acaso.
-   */
-  const primos = [
-    1301, 1303, 1307, 1319, 1321, 1327, 1361, 1367, 1373, 1381, 1399, 1409,
-  ];
-  const pagamentos = {};
-  camposDoCliente().forEach((campo, indice) => {
-    if (FORA_DO_TOTAL.has(campo)) return;
-    pagamentos[campo] = primos[indice % primos.length] * (indice + 1);
-  });
-  /*
-   * `totalCents` montado como o SERVIDOR o monta: tudo o que nao e `PENDING`.
-   * `pendingCents` recebe valor justamente para provar que ele NAO entra.
-   */
-  pagamentos.pendingCents = 999_999;
-  pagamentos.totalCents = Object.entries(pagamentos)
-    .filter(([campo]) => !FORA_DO_TOTAL.has(campo))
-    .reduce((total, [, valor]) => total + valor, 0);
-
-  const somaDasBarras = desenhados.reduce(
-    (total, campo) => total + pagamentos[campo],
-    0,
-  );
-
-  assert.equal(
-    somaDasBarras,
-    pagamentos.totalCents,
-    `a soma das barras (${somaDasBarras}) nao fecha com o total exibido (${pagamentos.totalCents}). A diferenca e ${pagamentos.totalCents - somaDasBarras} centavos de dinheiro real que o grafico nao mostra em lugar nenhum`,
-  );
-});
-
-test("as duas linhas da maquininha do sistema existem, separadas, nos dois catalogos", () => {
-  const doServidor = linhasDoServidor();
-
-  /*
-   * DUAS e nao uma: debito liquida em D+1 e credito em D+30 (ou por parcela).
-   * Uma barra so somaria dinheiro que ja esta na conta com dinheiro que o
-   * provedor ainda deve — que e a pergunta que estas linhas existem para
-   * responder.
-   */
-  assert.equal(doServidor.get("cardTerminalCreditCents"), "CARD_TERMINAL_CREDIT");
-  assert.equal(doServidor.get("cardTerminalDebitCents"), "CARD_TERMINAL_DEBIT");
-
-  const desenhados = camposDesenhados();
-  assert.ok(desenhados.includes("cardTerminalCreditCents"));
-  assert.ok(desenhados.includes("cardTerminalDebitCents"));
-
-  /*
-   * Separadas das barras de maquininha (outra adquirente, digitada a mao) e da
-   * de cartao online (link, sem aparelho): tres origens de dinheiro, tres
-   * conferencias. Rotulos iguais fariam o dono conferir contra um extrato o
-   * total de outro.
-   */
-  for (const [idioma, catalogo] of [
-    ["pt-BR", ptBRReports],
-    ["en-US", enUSReports],
-  ]) {
-    const metodos = catalogo.reports.methods;
-    for (const chave of ["cardTerminalCredit", "cardTerminalDebit"]) {
-      assert.equal(
-        typeof metodos[chave],
-        "string",
-        `${idioma} nao tem "reports.methods.${chave}" — a barra sairia com a chave crua no eixo`,
-      );
-    }
-    const rotulos = [
-      metodos.credit,
-      metodos.debit,
-      metodos.cardOnline,
-      metodos.cardTerminalCredit,
-      metodos.cardTerminalDebit,
-    ];
-    assert.equal(
-      new Set(rotulos).size,
-      rotulos.length,
-      `${idioma}: duas origens de cartao com o mesmo rotulo — o dono nao tem como saber qual extrato conferir`,
-    );
-  }
 });

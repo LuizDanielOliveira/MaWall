@@ -2,16 +2,22 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+/*
+ * Geometria da casca, do login e do sino: CSS e marcacao que so existem para
+ * a folha posicionar (jsdom nao tem motor de layout, entao continuam lidos).
+ * A trava de rolagem composavel do flyout e da central saiu daqui na
+ * auditoria de testes (item 12, fase 2, continuacao): virou execucao em
+ * `body-scroll-lock.behavior` (a trava real) e em
+ * `modules-open-intent.behavior` (o AppShell real trava e devolve o corpo, e
+ * o foco volta ao gatilho no quadro seguinte).
+ */
+
 const shellStyles = readFileSync(
   new URL("../features/shell/operations-shell-v2.css", import.meta.url),
   "utf8",
 );
 const appShellSource = readFileSync(
   new URL("../components/layout/AppShell.tsx", import.meta.url),
-  "utf8",
-);
-const dialogLifecycleSource = readFileSync(
-  new URL("../ui/dialog-lifecycle.ts", import.meta.url),
   "utf8",
 );
 const loginStyles = readFileSync(
@@ -88,55 +94,6 @@ test("the 80px rail is bounded, tooltipped and never shows a scrollbar beside ic
   assert.match(activeLink, /background:\s*var\(--ros-brand-soft\)/);
   assert.match(activeLink, /color:\s*var\(--ros-brand\)/);
   assert.doesNotMatch(activeLink, /::before|box-shadow/);
-});
-
-test("flyout and modules center share an exact, composable body lock", () => {
-  assert.match(
-    appShellSource,
-    /import \{ acquireBodyScrollLock \} from "\.\.\/\.\.\/ui\/dialog-lifecycle";/,
-  );
-  assert.equal(
-    appShellSource.match(/= acquireBodyScrollLock\(\)/g)?.length,
-    2,
-    "flyout and modules center must both use the shared lock",
-  );
-  assert.doesNotMatch(
-    appShellSource,
-    /document\.body\.style\.(?:overflow|overscrollBehavior)\s*=/,
-    "AppShell must not bypass the shared lock registry",
-  );
-
-  assert.match(
-    dialogLifecycleSource,
-    /export function acquireBodyScrollLock\(\)/,
-  );
-  assert.match(dialogLifecycleSource, /let bodyScrollLocks = 0/);
-  assert.match(
-    dialogLifecycleSource,
-    /bodyOverscrollBeforeLock = document\.body\.style\.overscrollBehavior/,
-  );
-  assert.match(
-    dialogLifecycleSource,
-    /window\.innerWidth - document\.documentElement\.clientWidth/,
-    "body lock must compensate for the disappearing scrollbar",
-  );
-  assert.match(
-    dialogLifecycleSource,
-    /document\.body\.style\.paddingRight = bodyPaddingRightBeforeLock/,
-    "body lock must restore its exact previous padding",
-  );
-  assert.match(dialogLifecycleSource, /let released = false/);
-  assert.match(
-    dialogLifecycleSource,
-    /if \(bodyScrollLocks === 0\) \{[\s\S]*?document\.body\.style\.overflow = bodyOverflowBeforeLock;[\s\S]*?document\.body\.style\.overscrollBehavior = bodyOverscrollBeforeLock;/,
-  );
-  assert.match(
-    appShellSource,
-    /function restoreFocusAfterOverlayClose[\s\S]*?window\.requestAnimationFrame/,
-    "overlay focus restoration must wait until inert is removed",
-  );
-  assert.match(appShellSource, /onClick=\{closeFlyout\}/);
-  assert.match(appShellSource, /onClick=\{closeModules\}/);
 });
 
 test("alert badge stays inside an allocated wrapper and respects reduced motion", () => {
