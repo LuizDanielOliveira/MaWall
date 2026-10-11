@@ -14,81 +14,44 @@ const readFile = async (alvo, opcoes) => {
   return typeof bruto === "string" ? bruto.replace(/\r\n/g, "\n") : bruto;
 };
 
-const [
-  dashboardSource,
-  profileSource,
-  sectionAccessSource,
-  deliverySource,
-  courierSource,
-  orderIntakeSource,
-] = await Promise.all([
-  readFile(
-    new URL("../pages/OperationalDashboard.tsx", import.meta.url),
-    "utf8",
-  ),
-  readFile(new URL("../pages/operational-shared.ts", import.meta.url), "utf8"),
-  readFile(new URL("./section-access.js", import.meta.url), "utf8"),
-  readFile(
-    new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
-    "utf8",
-  ),
-  readFile(
-    new URL(
-      "../components/delivery/CourierOperationsModal.tsx",
-      import.meta.url,
+/*
+ * O QUE SAIU DAQUI (auditoria de testes, item 12, fase 2, continuacao,
+ * 11/10/2026): o manifesto (`floor` exige mapa E mesas, `delivery` abre com
+ * `delivery.view` sem pedir relatorio, cada comando com a sua permissao) e os
+ * perfis por cargo agora sao EXECUTADOS em `operational-rbac.behavior.test.mjs`
+ * — `sectionAccessDecision`, `sectionAllowsAction` e `getOperationalProfile`
+ * reais. O que fica abaixo e a FIACAO das telas (o painel repassando a decisao
+ * ao mapa e ao balcao, e os botoes da Central atras de cada permissao), que so
+ * se prova montando o `OperationalDashboard` e a Central de Entregas inteiros.
+ */
+const [dashboardSource, deliverySource, courierSource, orderIntakeSource] =
+  await Promise.all([
+    readFile(
+      new URL("../pages/OperationalDashboard.tsx", import.meta.url),
+      "utf8",
     ),
-    "utf8",
-  ),
-  readFile(
-    new URL("../components/orders/NewOrderIntakeModal.tsx", import.meta.url),
-    "utf8",
-  ),
-]);
+    readFile(
+      new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../components/delivery/CourierOperationsModal.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL("../components/orders/NewOrderIntakeModal.tsx", import.meta.url),
+      "utf8",
+    ),
+  ]);
 
-test("dashboard navigation uses the same floor and delivery permissions as the API", () => {
-  const deliveryContract = sectionAccessSource.slice(
-    sectionAccessSource.indexOf("  delivery: section({"),
-    sectionAccessSource.indexOf("  ai: section({"),
-  );
-  assert.match(
-    sectionAccessSource,
-    /floor: section\(\{[\s\S]*?allOf: \["floor_map\.view", "table\.view"\]/,
-  );
-  assert.match(
-    sectionAccessSource,
-    /delivery: section\(\{[\s\S]*?allOf: \["delivery\.view"\]/,
-  );
+test("the floor map edit affordance is wired to the manifest decision", () => {
   assert.match(
     dashboardSource,
     /canEditMap=\{\s*tablesRemoteState === "ready" \|\|\s*tablesRemoteState === "ready-empty"\s*\? sectionAllowsAction\(\s*"floor",\s*"floor-map-edit",\s*sectionAccessContext,\s*\)\s*: false\s*\}/,
   );
-  assert.doesNotMatch(deliveryContract, /report\.view/);
-});
-
-test("custom profiles derive all operational sections from explicit permissions", () => {
-  assert.match(
-    profileSource,
-    /DASHBOARD_SECTION_IDS\.filter\(\(section\) =>\s*isSectionPermissionAllowed\(section, permissions\)/,
-  );
-  assert.doesNotMatch(profileSource, /SECTION_PERMISSIONS|sectionPermissions/);
-  for (const role of [
-    "owner",
-    "kitchen",
-    "bar",
-    "cashier",
-    "waiter",
-    "stock",
-  ]) {
-    const start = profileSource.indexOf(`roles.includes("${role}")`);
-    const nextBranch = profileSource.indexOf("\n  if (", start + 1);
-    const branch = profileSource.slice(
-      start,
-      nextBranch === -1 ? profileSource.length : nextBranch,
-    );
-    assert.ok(start >= 0, `ramo de ${role} precisa existir`);
-    assert.match(branch, /return profile\(/);
-    assert.doesNotMatch(branch, /sections:\s*\[/);
-  }
 });
 
 test("delivery commands are rendered only behind their granular permissions", () => {
