@@ -414,7 +414,7 @@ describe('structured chat claim validator', () => {
         guide,
       ).claims;
 
-    it('um nome que aparece em varios lugares do dado e declarado uma vez', () => {
+    it('tela e botao do mapa do sistema sao vocabulario da tela; declarados, sao conferidos', () => {
       const tela = {
         ref: 'help:screen:dashboard.cash',
         path: '/tela',
@@ -426,8 +426,23 @@ describe('structured chat claim validator', () => {
         label: 'Encerrar turno',
       };
       expect(cash([tela, acao])).toHaveLength(1);
-      // Nome dos dados sem nenhuma declaracao continua recusado.
-      expect(cash([tela])).toEqual([]);
+      // Mudou em 11/10/2026 (de proposito): o botao que existe no guia nao
+      // precisa mais de entity para aparecer no texto. Exigir derrubava o
+      // passo a passo verdadeiro; botao inventado nao estaria nos dados de
+      // qualquer jeito.
+      expect(cash([tela])).toHaveLength(1);
+      // Declarado, o nome continua conferido contra o dado: botao que nao
+      // existe naquele caminho e recusado.
+      expect(
+        cash([
+          tela,
+          {
+            ref: 'help:screen:dashboard.cash',
+            path: '/acoes/0/acao',
+            label: 'Fechar caixa agora',
+          },
+        ]),
+      ).toEqual([]);
     });
 
     it('a direcao escrita pelo servidor nao exige entity', () => {
@@ -450,6 +465,146 @@ describe('structured chat claim validator', () => {
           },
         ]),
         guide,
+      );
+      expect(result.claims).toHaveLength(1);
+    });
+  });
+
+  describe('frase natural com palavra da tela (producao, 11/10/2026)', () => {
+    // O que estava na evidencia quando as duas frases cairam: o mapa do
+    // sistema (com a area "Agora" da tela da Sinapse e a tela "Caixa"), a
+    // conta (cargo "Caixa") e o cardapio.
+    const evidence = new Map<string, unknown>([
+      [
+        'help:system-map',
+        {
+          ref: 'help:system-map',
+          telas: [
+            {
+              ref: 'help:screen:dashboard.ai',
+              tela: 'Sinapse',
+              areas: ['Agora', 'Previsão'],
+            },
+            {
+              ref: 'help:screen:dashboard.cash',
+              tela: 'Caixa',
+              areas: ['Turnos'],
+            },
+          ],
+        },
+      ],
+      [
+        'help:screen:dashboard.ai',
+        {
+          ref: 'help:screen:dashboard.ai',
+          tela: 'Sinapse',
+          areas: ['Agora', 'Previsão'],
+        },
+      ],
+      [
+        'account:branch-1:voce',
+        { ref: 'account:branch-1:voce', cargos: ['Caixa', 'Gerente'] },
+      ],
+      [
+        'menu:prod-1',
+        {
+          ref: 'menu:prod-1',
+          name: 'Lasanha Bolonhesa',
+          category: 'Massas',
+          priceCents: 5_490,
+        },
+      ],
+      [
+        'finance:branch-1',
+        {
+          ref: 'finance:branch-1',
+          recebimentos: {
+            porForma: [{ forma: 'Dinheiro', valorCents: 1_000 }],
+          },
+        },
+      ],
+    ]);
+    const prose = (text: string) =>
+      validateStructuredChatAnswer(
+        answer([{ text, refs: [], figures: [], entities: [] }]),
+        evidence,
+      );
+
+    it.each([
+      'Posso te ajudar a montar a lasanha agora mesmo.',
+      'Antes de fechar o dia, confira o caixa com calma.',
+      'Se quiser, eu cruzo isso com o dinheiro que entrou e com a conta de cada mesa.',
+    ])('aceita: %s', (text) => {
+      const result = prose(text);
+      expect(result.claims).toHaveLength(1);
+      expect(result.refused).toBe(0);
+      expect(result.answer).toBe(text);
+    });
+
+    it('nome de prato dos dados e numero continuam exigindo lastro', () => {
+      for (const text of [
+        // Prato que existe no cardapio, afirmado sem citar.
+        'A Lasanha Bolonhesa é a que mais sai.',
+        // Categoria que existe nos dados.
+        'Coloque o prato em Massas.',
+        // Numero sem figure.
+        'Hoje saíram 40 lasanhas.',
+      ]) {
+        const result = prose(text);
+        expect(result.claims).toEqual([]);
+        expect(result.refused).toBe(1);
+      }
+    });
+
+    it('prato inventado declarado como entity e recusado', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A Lasanha Especial custa R$ 54,90.',
+            refs: ['menu:prod-1'],
+            figures: [
+              {
+                ref: 'menu:prod-1',
+                path: '/priceCents',
+                value: 5_490,
+                display: 'R$ 54,90',
+                kind: 'currency_minor',
+                unit: 'BRL',
+              },
+            ],
+            entities: [
+              { ref: 'menu:prod-1', path: '/name', label: 'Lasanha Especial' },
+            ],
+          },
+        ]),
+        evidence,
+      );
+      expect(result.claims).toEqual([]);
+      expect(result.refused).toBe(1);
+    });
+
+    it('o mesmo fato com o prato real declarado passa', () => {
+      const result = validateStructuredChatAnswer(
+        answer([
+          {
+            text: 'A Lasanha Bolonhesa custa R$ 54,90.',
+            refs: ['menu:prod-1'],
+            figures: [
+              {
+                ref: 'menu:prod-1',
+                path: '/priceCents',
+                value: 5_490,
+                display: 'R$ 54,90',
+                kind: 'currency_minor',
+                unit: 'BRL',
+              },
+            ],
+            entities: [
+              { ref: 'menu:prod-1', path: '/name', label: 'Lasanha Bolonhesa' },
+            ],
+          },
+        ]),
+        evidence,
       );
       expect(result.claims).toHaveLength(1);
     });

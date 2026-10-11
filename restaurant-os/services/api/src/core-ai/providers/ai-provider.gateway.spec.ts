@@ -389,6 +389,46 @@ describe('AiProviderGateway contract and fault handling', () => {
     expect(missingSecret.quota.reserveCall).not.toHaveBeenCalled();
   });
 
+  it('reaplica a privacidade no resultado de ferramenta, com o escopo de catalogo marcado pelo servidor', async () => {
+    const h = harness('anthropic', () => Promise.resolve(success('anthropic')));
+    const output = JSON.stringify({
+      linhas: ['Nome: Lasanha Bolonhesa → Lasanha da Casa'],
+      contato: 'marina@example.com',
+    });
+
+    await h.gateway.run(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      {
+        ...request,
+        input: [
+          { type: 'message', role: 'user', content: 'mude o nome' },
+          {
+            type: 'tool_result',
+            callId: 'call-catalog',
+            name: 'prepare_update_dish',
+            output,
+            privacyScope: 'catalog',
+          },
+          {
+            type: 'tool_result',
+            callId: 'call-default',
+            name: 'get_current_situation',
+            output,
+          },
+        ],
+      },
+    );
+
+    const sent = h.provider.createResponse.mock.calls[0][0].input;
+    const catalog = JSON.stringify(sent[1]);
+    const generic = JSON.stringify(sent[2]);
+    // No catalogo o prato fica; o e-mail cai nos dois.
+    expect(catalog).toContain('Lasanha Bolonhesa');
+    expect(catalog).not.toContain('marina@example.com');
+    expect(generic).not.toContain('Lasanha Bolonhesa');
+    expect(generic).not.toContain('marina@example.com');
+  });
+
   it('does not mask a provider success when reconciliation logging fails', async () => {
     const h = harness('openai', () => Promise.resolve(success('openai')), {
       safetySecret: 's'.repeat(32),

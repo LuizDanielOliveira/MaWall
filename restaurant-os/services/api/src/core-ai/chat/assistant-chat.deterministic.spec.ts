@@ -701,6 +701,48 @@ describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
     expect(chatActions.confirm).not.toHaveBeenCalled();
   });
 
+  it('o prato no resultado do cardapio chega ao modelo inteiro (escopo de catalogo)', async () => {
+    const updateCall = {
+      type: 'tool_call' as const,
+      callId: 'toolu_2',
+      name: 'prepare_update_dish',
+      arguments: { dish: 'Lasanha Bolonhesa', newName: 'Lasanha da Casa' },
+    };
+    const chatActions = {
+      enabled: () => true,
+      prepare: jest.fn().mockResolvedValue({
+        ref: 'action:0b5a6c1e-2222-4222-8222-222222222222',
+        status: 'faltam_dados',
+        problemas: ['Nome: Lasanha Bolonhesa → Lasanha da Casa'],
+      }),
+      cards: jest.fn().mockResolvedValue([]),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      responses: [
+        {
+          ...responses()[0],
+          items: [updateCall],
+          toolCalls: [updateCall],
+        },
+        responses()[1],
+      ],
+      chatActions,
+    });
+
+    await h.service.ask({
+      ...ownerInput(),
+      question: 'mude o nome da lasanha',
+    });
+
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    expect(toolResult).toMatchObject({ privacyScope: 'catalog' });
+    expect(JSON.stringify(toolResult)).toContain('Lasanha Bolonhesa');
+    expect(JSON.stringify(toolResult)).not.toContain('pessoa removida');
+  });
+
   it('sem o modo, as ferramentas de preparar nem sao oferecidas', async () => {
     const h = makeService({
       providerEnabled: true,

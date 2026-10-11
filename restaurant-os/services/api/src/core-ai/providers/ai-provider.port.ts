@@ -35,6 +35,12 @@ export interface AiToolResultItem {
   callId: string;
   name: string;
   output: string;
+  /**
+   * Escopo da redacao de privacidade que o gateway reaplica. `catalog` e o
+   * dado estruturado de cardapio e estoque (ver `AiPrivacyScope`); so o
+   * servidor marca, nunca o modelo. Ausente vale `default`.
+   */
+  privacyScope?: 'default' | 'catalog';
 }
 
 /**

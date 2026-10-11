@@ -453,11 +453,16 @@ function sanitizeInputItem(item: AiProviderInputItem): AiProviderInputItem {
     return { ...item, content: redactAiText(item.content) };
   }
   if (item.type === 'tool_result') {
+    // O escopo de catalogo so solta a regra do rotulo "Nome" (prato nao e
+    // pessoa); e-mail, telefone, documento e endereco caem do mesmo jeito.
+    const scope = item.privacyScope === 'catalog' ? 'catalog' : 'default';
     let output: string;
     try {
-      output = JSON.stringify(sanitizeAiPayload(JSON.parse(item.output)));
+      output = JSON.stringify(
+        sanitizeAiPayload(JSON.parse(item.output), scope),
+      );
     } catch {
-      output = redactAiText(item.output);
+      output = redactAiText(item.output, scope);
     }
     return { ...item, output };
   }

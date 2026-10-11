@@ -20,7 +20,11 @@ import { ConsolidationService } from '../consolidation/consolidation.service';
 import { BanditService } from '../learning/bandit.service';
 import { EconomicsService } from '../economics/economics.service';
 import { normalizeConfig } from '../../delivery/delivery-zones';
-import { redactAiText, sanitizeAiPayload } from '../common/ai-privacy';
+import {
+  redactAiText,
+  sanitizeAiPayload,
+  type AiPrivacyScope,
+} from '../common/ai-privacy';
 import { AiProviderGateway } from '../providers/ai-provider.gateway';
 import { MOTIVO_DO_FALLBACK } from '../providers/ai-fallback-reason';
 import {
@@ -190,6 +194,22 @@ export function canUseChatTool(
   return canUseAiChatTool(toolName, permissions);
 }
 
+/**
+ * Cardapio, estoque e ficha tecnica sao catalogo: ali "Nome: Lasanha" e um
+ * prato, e o filtro de privacidade nao pode apaga-lo (ver `AiPrivacyScope`).
+ * O resto da redacao continua igual para estas ferramentas.
+ */
+const CATALOG_PRIVACY_TOOLS: ReadonlySet<string> = new Set([
+  'get_menu',
+  'get_inventory',
+  'prepare_create_dish',
+  'prepare_update_dish',
+]);
+
+export function chatToolPrivacyScope(toolName: string): AiPrivacyScope {
+  return CATALOG_PRIVACY_TOOLS.has(toolName) ? 'catalog' : 'default';
+}
+
 export function chatToolNamesForPermissions(
   permissions: readonly string[],
 ): string[] {
@@ -286,7 +306,12 @@ function collectToolEvidence(
       summary:
         typeof record.summary === 'string'
           ? record.summary
-          : summarizeToolEvidence(record, '', regionalization),
+          : summarizeToolEvidence(
+              record,
+              '',
+              regionalization,
+              chatToolPrivacyScope(toolName),
+            ),
     });
   }
   for (const item of Object.values(record)) {
@@ -298,12 +323,13 @@ function summarizeToolEvidence(
   value: unknown,
   key: string,
   regionalization: Regionalization,
+  scope: AiPrivacyScope,
 ): string {
   if (value === null || value === undefined) return '';
   if (Array.isArray(value)) {
     return value
       .slice(0, 50)
-      .map((item) => summarizeToolEvidence(item, key, regionalization))
+      .map((item) => summarizeToolEvidence(item, key, regionalization, scope))
       .filter(Boolean)
       .join(' ');
   }
@@ -311,7 +337,7 @@ function summarizeToolEvidence(
     return Object.entries(value)
       .filter(([entryKey]) => entryKey !== 'ref')
       .map(([entryKey, item]) =>
-        summarizeToolEvidence(item, entryKey, regionalization),
+        summarizeToolEvidence(item, entryKey, regionalization, scope),
       )
       .filter(Boolean)
       .join(' ')
@@ -331,7 +357,7 @@ function summarizeToolEvidence(
   ) {
     return '';
   }
-  return `${key} ${redactAiText(value.toString())}`.trim();
+  return `${key} ${redactAiText(value.toString(), scope)}`.trim();
 }
 
 function aliasToolRefsForProvider(
@@ -1062,7 +1088,10 @@ export class AssistantChatService {
                 output = { error: 'ferramenta desconhecida' };
             }
 
-            const safeOutput = sanitizeAiPayload(output);
+            const safeOutput = sanitizeAiPayload(
+              output,
+              chatToolPrivacyScope(name),
+            );
             collectToolEvidence(
               safeOutput,
               name,
@@ -1364,8 +1393,9 @@ export class AssistantChatService {
       signal.throwIfAborted();
       for (const [index, toolCall] of response.toolCalls.entries()) {
         const output = outputs[index];
+        const privacyScope = chatToolPrivacyScope(toolCall.name);
         const providerOutput = aliasToolRefsForProvider(
-          boundChatToolContext(sanitizeAiPayload(output)),
+          boundChatToolContext(sanitizeAiPayload(output, privacyScope)),
           originalRefByAlias,
           aliasByOriginalRef,
         );
@@ -1374,6 +1404,7 @@ export class AssistantChatService {
           callId: toolCall.callId,
           name: toolCall.name,
           output: JSON.stringify(providerOutput),
+          ...(privacyScope === 'catalog' ? { privacyScope } : {}),
         });
       }
       input.push({

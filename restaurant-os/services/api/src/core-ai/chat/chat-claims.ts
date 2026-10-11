@@ -334,10 +334,12 @@ function validateClaim(
   // customer names while ignoring ids, refs and tiny glue strings. One
   // declaration grounds the name: "Caixa" is a screen, a report tab and a
   // settings panel at once, and asking for every path refused true sentences.
+  // Vocabulario da tela (o mapa do sistema, nomes de menu, palavras comuns)
+  // nao e nome que precise de lastro: ver `isDataName`.
   for (const ref of refs) {
     const mentioned = new Set<string>();
     for (const scalar of stringScalars(evidenceByRef.get(ref))) {
-      if (!isEntityCandidate(scalar.path, scalar.value)) continue;
+      if (!isDataName(ref, scalar.path, scalar.value)) continue;
       if (containsExactText(claim.text, scalar.value)) {
         mentioned.add(scalar.value);
       }
@@ -388,8 +390,12 @@ function entityIsGrounded(resolved: unknown, entity: ChatClaimEntity): boolean {
 /**
  * Frase de conversa (saudacao, oferta de ajuda, sugestao geral) nao tem o que
  * citar. Ela passa sem refs so se nao carregar NADA que pareca fato dos
- * dados: nenhum numero e nenhum nome que exista na evidencia consultada.
- * Fato sem lastro continua exigindo ref, figure ou entity.
+ * dados: nenhum numero e nenhum nome dos dados (prato, insumo, categoria,
+ * mesa...) que exista na evidencia consultada. Palavra da tela ou do dia a
+ * dia ("agora", "caixa", "conta") nao conta como nome dos dados: antes,
+ * "Posso montar a lasanha agora mesmo." caia porque "Agora" e o nome de uma
+ * area da tela da Sinapse. Fato sem lastro continua exigindo ref, figure ou
+ * entity.
  */
 function isGroundingFreeProse(
   text: string,
@@ -402,10 +408,10 @@ function isGroundingFreeProse(
   ) {
     return false;
   }
-  for (const payload of evidenceByRef.values()) {
+  for (const [ref, payload] of evidenceByRef) {
     for (const scalar of stringScalars(payload)) {
       if (
-        isEntityCandidate(scalar.path, scalar.value) &&
+        isDataName(ref, scalar.path, scalar.value) &&
         containsExactText(text, scalar.value)
       ) {
         return false;
@@ -535,6 +541,137 @@ function stringScalars(
  * recusava "o faturamento subiu 12%".
  */
 const SERVER_WORDING_PATH = /(?:^|\/)(?:direcao|descricao|metodo|observacao)$/;
+
+/**
+ * Mais campos que o servidor escreve (situacao, motivo, titulo, nota,
+ * codigos de estado). Valem so para a pergunta "este texto repete um nome dos
+ * dados sem declarar?": "Faturamento por mes" (titulo de grafico) ou "no
+ * estoque" (nota da ficha) nao sao nomes. Uma entity declarada como trecho de
+ * um desses campos continua valendo (ver `entityIsGrounded`).
+ */
+const DATA_WORDING_PATH =
+  /(?:^|\/)(?:situacao|motivo|nota|instrucao|mensagem|titulo|unidade|moeda|tipo|kind|status|riskLevel|rotuloCompleto)$/;
+
+/** Nome de cargo (ex.: "Caixa", "Gerente") e rotulo da conta, nao fato. */
+const ROLE_PATH = /(?:^|\/)(?:cargos(?:\/\d+)?|cargo)$/;
+
+/**
+ * VOCABULARIO DA TELA E DO DIA A DIA NAO E NOME QUE PRECISA DE LASTRO.
+ *
+ * O validador exige entity para todo nome dos dados que aparece no texto, e
+ * isso pega prato ou insumo inventado. Mas os dados tambem trazem palavras
+ * comuns: o nome das telas ("Caixa", "Conta", "Pedidos"), as areas da tela da
+ * Sinapse ("Agora", "Previsao"), canais ("Salao", "Delivery") e cargos.
+ * Exigir lastro para elas derrubava frases verdadeiras e naturais ("confira o
+ * caixa", "posso montar agora") — medido em producao em 11/10/2026. Numero
+ * continua exigindo figure, e nome de prato, insumo, categoria ou mesa
+ * continua exigindo entity.
+ */
+const COMMON_VOCABULARY = [
+  // Telas, menus e areas (os nomes do mapa do sistema).
+  'agora',
+  'vender',
+  'mapa do salão',
+  'mesa',
+  'mesas',
+  'cozinha',
+  'bar',
+  'pedido',
+  'pedidos',
+  'conta',
+  'contas',
+  'caixa',
+  'cardápio',
+  'estoque',
+  'clientes',
+  'reservas',
+  'central operacional',
+  'relatórios',
+  'integrações',
+  'implantação',
+  'rotas & entregas',
+  'rotas e entregas',
+  'entregas',
+  'sinapse',
+  'comando do turno',
+  'configurações',
+  'central de ajuda',
+  'kds',
+  'comanda',
+  'fechamento',
+  'prioridades',
+  'turno',
+  'turnos',
+  'previsão',
+  'memória',
+  'conversa',
+  'saúde',
+  'auditoria',
+  'autonomia',
+  'produção',
+  'geral',
+  'financeiro',
+  'mapa',
+  'impressão',
+  'segurança',
+  'personalização',
+  'assinatura',
+  'usuários',
+  'cargos',
+  'plano',
+  'equipe',
+  // Canais, formas e palavras do dia a dia.
+  'salão',
+  'balcão',
+  'retirada',
+  'delivery',
+  'dinheiro',
+  'cortesia',
+  'hoje',
+  'ontem',
+  'amanhã',
+  'sem categoria',
+  // Cargos de fabrica.
+  'gerente',
+  'garçom',
+  'visualizador',
+  'proprietário',
+  'dono',
+  'administrador',
+];
+
+function vocabularyKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase('pt-BR')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const UI_VOCABULARY: ReadonlySet<string> = new Set(
+  COMMON_VOCABULARY.map(vocabularyKey),
+);
+
+export function isUiVocabulary(value: string): boolean {
+  return UI_VOCABULARY.has(vocabularyKey(value));
+}
+
+/**
+ * Nome dos dados que, se aparecer no texto, precisa estar declarado. O mapa
+ * do sistema (`help:`) inteiro e vocabulario da tela: tela, area e botao que
+ * existem nao sao fato a provar, e botao inventado nao estaria nos dados de
+ * qualquer jeito (quem barra botao inventado e o guia completo + o prompt).
+ */
+function isDataName(ref: string, path: string, value: string): boolean {
+  return (
+    !ref.startsWith('help:') &&
+    !ROLE_PATH.test(path) &&
+    !DATA_WORDING_PATH.test(path) &&
+    !isUiVocabulary(value) &&
+    isEntityCandidate(path, value)
+  );
+}
 
 function isEntityCandidate(path: string, value: string): boolean {
   const normalized = value.trim();
