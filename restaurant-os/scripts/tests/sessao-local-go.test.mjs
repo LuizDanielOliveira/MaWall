@@ -506,6 +506,64 @@ test("Claude: prazo do chat, retencao, codigos de erro e contrato do registro ba
   ]) {
     assert.match(telemetria, new RegExp(`\\b${chave}:`), chave);
   }
+  // E o caminho de volta: chave nova que a telemetria grave sem entrar no
+  // contrato reprova AQUI, no gate, e nao na leitura de producao do dia do GO
+  // (foi o que a pesquisa na web, `webSearchRequests`, teria feito).
+  const chavesGravadas = (abertura) =>
+    [...telemetria.matchAll(new RegExp(`${abertura}: \\{`, "gu"))].flatMap(
+      (achado) => {
+        let profundidade = 0;
+        let fim = achado.index + achado[0].length - 1;
+        for (; fim < telemetria.length; fim += 1) {
+          if (telemetria[fim] === "{") profundidade += 1;
+          if (telemetria[fim] === "}" && (profundidade -= 1) === 0) break;
+        }
+        const corpo = telemetria.slice(achado.index + achado[0].length, fim);
+        return [...corpo.matchAll(/^ {6,12}(\w+):/gmu)].map((m) => m[1]);
+      },
+    );
+  const saidas = chavesGravadas("output");
+  const entradas = chavesGravadas("input");
+  assert.ok(saidas.length >= 10 && entradas.length >= 5, "blocos achados");
+  for (const chave of saidas) {
+    assert.ok(CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT.includes(chave), chave);
+  }
+  for (const chave of entradas) {
+    assert.ok(CHAVES_DE_ENTRADA_DO_REGISTRO_DE_PROMPT.includes(chave), chave);
+  }
+  // Pesquisa na web: versao do prompt, prazo e teto padrao iguais aos da API.
+  assert.match(
+    fonteDaApi("core-ai/chat/chat-web-research.ts"),
+    new RegExp(
+      `export const WEB_RESEARCH_PROMPT_VERSION = '${scope.CLAUDE_WEB_RESEARCH_PROMPT_VERSION}';`,
+    ),
+  );
+  assert.match(
+    fonteDaApi("core-ai/chat/assistant-chat.service.ts"),
+    new RegExp(
+      `export const WEB_RESEARCH_BUDGET_MS = ${String(scope.CLAUDE_WEB_RESEARCH_BUDGET_MS).replace(/(\d{2})(\d{3})$/u, "$1_$2")};`,
+    ),
+  );
+  const envSchema = fonteDaApi("config/env.schema.ts");
+  const maxBuscas = envSchema.slice(
+    envSchema.indexOf("AI_WEB_SEARCH_MAX_SEARCHES:"),
+  );
+  assert.match(
+    maxBuscas.slice(0, 200),
+    new RegExp(`\\.default\\(${scope.CLAUDE_WEB_SEARCH_MAX_PER_QUESTION}\\)`),
+  );
+  // A pesquisa sai da contagem e do p95 do chat; falha e custo contam tudo.
+  assert.match(
+    SQL_CLAUDE,
+    /'chat=' \|\| count\(\*\) FROM janela WHERE workload = 'chat' AND NOT pesquisa/u,
+  );
+  assert.match(SQL_CLAUDE, /'p95pesquisa='/u);
+  assert.match(
+    SQL_CLAUDE,
+    /'erro\.' \|\| error .* FROM janela WHERE error IS NOT NULL GROUP BY error/u,
+  );
+  // A telemetria e o UNICO escritor do registro de prompts.
+  assert.match(telemetria, /this\.prisma\.aiPromptLog\.create\(/u);
   // A telemetria e o UNICO escritor do registro de prompts.
   assert.match(telemetria, /this\.prisma\.aiPromptLog\.create\(/u);
   assert.match(SQL_CLAUDE, /provider = 'anthropic'/u);
