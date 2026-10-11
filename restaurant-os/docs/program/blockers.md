@@ -70,8 +70,8 @@ qualquer escopo que as ligue.
 
 | Classificação  | Paredes | Abertas |
 | -------------- | ------: | ------: |
-| `IN_SCOPE`     |      12 |       5 |
-| `OUT_OF_SCOPE` |      18 |      18 |
+| `IN_SCOPE`     |      14 |       7 |
+| `OUT_OF_SCOPE` |      16 |      16 |
 
 ---
 
@@ -868,13 +868,20 @@ qualquer escopo que as ligue.
 
 ### `BLK-PRIVACY-001` · Matriz de tratamento e responsável
 
-- **Escopo W1:** `OUT_OF_SCOPE` — As 21 capacidades que a parede destrava
-  (conversas, provedor e ferramentas de IA, ajuda) estão fora do W1 e os gates
-  dela são G3/G5/G6. Trava: `TENANT_FLAG:AI_LLM_ENABLED`,
-  `TENANT_FLAG:HELP_CENTER_ENABLED`, `READING:escopo-producao`.
-- **O dono confere:** A produção trata dado pessoal hoje (endereço, telefone). O
-  GO W1 NÃO é declaração de conformidade LGPD: revisão jurídica do DPA e do
-  aviso, endereço da sede e tabletop continuam pendentes.
+- **Escopo W1:** `IN_SCOPE` — Com o Claude no W1 (decisão do dono de
+  11/10/2026), conversa e provedor de IA estão ligados, e a conta do cliente por
+  senha também. A parede entra pelo que o sistema prova: redação de PII antes do
+  provedor, eval sem vazamento, registro de prompts só com metadados e dentro da
+  retenção de 30 dias, purga ligada nos cinco serviços, anonimização e
+  eliminação da conta do cliente testadas. A central de ajuda continua fora
+  (HELP_CENTER_ENABLED em zero contas). Provas de produção: `escopo-producao`,
+  `ia-claude-producao`, `ia-claude-avaliacao`. Na promoção: `gate-attestation`.
+  Suítes que a atestação do gate precisa rodar: 5 (lista no escopo).
+- **O dono confere:** O GO W1 NÃO é declaração de conformidade LGPD: revisão
+  jurídica do DPA e do aviso, endereço da sede, região no painel e tabletop de
+  incidente continuam com você (risco residual LGPD_NAO_CERTIFICADA). O aviso de
+  15 dias aos clientes sobre a Anthropic como suboperador (cláusula 6 de
+  docs/lgpd/suboperadores.md) também é seu: confirme a data em que avisou.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/Legal/Privacy
 - **Destrava:** 21 capabilities, agora incluindo conversas, provider/tools de IA
   e Help; gates G3/G5/G6.
@@ -921,12 +928,17 @@ qualquer escopo que as ligue.
 
 ### `BLK-AI-CLAUDE-001` · Contrato, segredo, custo e canary do Claude
 
-- **Escopo W1:** `OUT_OF_SCOPE` — O W1 é a Sinapse determinística; nenhuma conta
-  com AI_LLM_ENABLED. Trava: `TENANT_FLAG:AI_LLM_ENABLED`,
-  `READING:escopo-producao`.
-- **O dono confere:** Você liberou o Claude em produção em 09/10. Se alguma
-  conta estiver com o Claude ligado, a prova escopo-producao reprova: desligue
-  para o W1 ou traga BLK-AI-CLAUDE-001 para o escopo com a prova do canário.
+- **Escopo W1:** `IN_SCOPE` — Decisão do dono de 11/10/2026: "Só leitura no GO".
+  O Claude responde e sugere nas contas com AI_LLM_ENABLED, com
+  AI_MODE=read-only nos cinco serviços: nenhuma ação é preparada nem executada
+  pela IA. confirm, shadow e autonomous ficam fora (BLK-AI-MODES-001). Provas de
+  produção: `ia-claude-producao`, `ia-claude-avaliacao`, `escopo-producao`. Na
+  promoção: `gate-attestation`. Suítes que a atestação do gate precisa rodar: 6
+  (lista no escopo).
+- **O dono confere:** O canário precisa de pelo menos 10 conversas de chat com o
+  Claude em 7 dias numa conta com AI_LLM_ENABLED (use a sua), custo diário por
+  conta dentro de AI_DAILY_COST_CAP_CENTS e o eval ao vivo rodado com a sua
+  chave no código de produção (custo de centavos).
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Privacy/FinOps ·
   readiness `D2_DISCOVERED`
 - **Destrava:** `AI_PRODUCTION_APPROVED_PROVIDER=anthropic` junto de
@@ -1003,11 +1015,13 @@ qualquer escopo que as ligue.
 ### `BLK-AI-MODES-001` · Modos shadow e autonomous da IA
 
 - **Escopo W1:** `OUT_OF_SCOPE` — shadow e autonomous resolvem off em produção
-  por parede; confirm fica fora do W1 pela leitura. Trava:
-  `WALL_CODE:AI_01_AI_02_NOT_CERTIFIED`, `ENV:AI_MODE`,
+  por parede; confirm (ações preparadas no chat, #425) fica fora do W1 pela
+  decisão do dono de 11/10/2026 ("Só leitura no GO"), medida pela leitura.
+  Trava: `WALL_CODE:AI_01_AI_02_NOT_CERTIFIED`, `ENV:AI_MODE`,
   `READING:escopo-producao`.
-- **O dono confere:** AI_MODE=confirm não tem parede de código (é decisão sua,
-  10/10). O W1 exige read-only; trocar para confirm é mudança de escopo.
+- **O dono confere:** AI_MODE=confirm não tem parede de código. O W1 exige
+  read-only nos cinco serviços; trocar para confirm é mudança de escopo e
+  reprova escopo-producao e ia-claude-producao.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security — **dono a
   nomear**
 - **Destrava:** `AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual:

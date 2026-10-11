@@ -138,6 +138,18 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * decidido. Mesmo tratamento das outras: o perfil declara `"true"` e o freio
  * `"false"` fica aqui, porque desligar o portal precisa continuar barato.
  *
+ * A MESA PELO QR (`PUBLIC_TABLE`) E A CONTA DO CLIENTE POR SENHA
+ * (`PUBLIC_CUSTOMER_PASSWORD_LOGIN`) ENTRARAM EM 11/10/2026, por decisao do
+ * dono naquele dia ("Incluir no GO"): as duas ja estavam `true` nos cinco
+ * servicos desde antes da leitura de 10/10/2026
+ * (`docs/releases/evidence/capacidades-publicas-alinhadas-2026-10-10.md`),
+ * contra um perfil que dizia `"false"` so porque ninguem tinha decidido. O
+ * perfil declara a decisao; as provas que o GO exige delas estao no escopo W1
+ * (`docs/releases/release-scope-w1.json`: suites do gate e as leituras de
+ * producao `mesa-qr` e `conta-cliente-senha`). Mesmo tratamento do portal: o
+ * freio `"false"` fica aqui. A conta por CODIGO (`PUBLIC_CUSTOMER_LOGIN`)
+ * continua `"false"` e fora daqui.
+ *
  * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar cada
  * chave (leia antes de acrescentar mais uma):
  *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
@@ -168,6 +180,8 @@ export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   PUBLIC_DELIVERY: "false",
   PUBLIC_ADDRESS_MAP: "false",
   COURIER_LINK: "false",
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "false",
+  PUBLIC_TABLE: "false",
 });
 
 /**
@@ -291,14 +305,19 @@ export const BETA_PROFILE = Object.freeze({
   // Freio "false" em BETA_PROFILE_CANARY_REVERSIBLE. Continua dependente de
   // DELIVERY_ENABLED no runtime e no preflight.
   COURIER_LINK: "true",
-  // LOJA APP V5 (29/09/2026, D29). As duas nascem desligadas no beta e sao
-  // decisao do dono, nao parede de certificacao. O login do cliente, alem da
-  // env, exige captcha ativo + canal real (whatsapp|sms) + credencial do cofre
-  // — a parede externa W2/W3 do plano; ate la a env fica "false" nos cinco
-  // servicos (W6). A mesa pelo QR espera o fluxo de abrir a mesa (W8).
+  // LOJA APP V5 (29/09/2026, D29). Decisao do dono, nao parede de
+  // certificacao. O login do cliente POR CODIGO, alem da env, exige captcha
+  // ativo + canal real (whatsapp|sms) + credencial do cofre — a parede externa
+  // W2/W3 do plano; ate la a env fica "false" nos cinco servicos (W6).
   PUBLIC_CUSTOMER_LOGIN: "false",
-  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "false",
-  PUBLIC_TABLE: "false",
+  // CONTA POR SENHA E MESA PELO QR (decisao do dono de 11/10/2026, "Incluir
+  // no GO"). Ate esta data as duas linhas diziam "false" enquanto a producao
+  // rodava `true` nos cinco servicos. A senha so sobe com captcha ativo na API
+  // (`PUBLIC_CUSTOMER_PASSWORD_CAPTCHA_REQUIRED`); a mesa so aceita pedido com
+  // `publicOrderAcceptsTable` na filial e uma TableSession ABERTA. Freio
+  // "false" em BETA_PROFILE_CANARY_REVERSIBLE; provas no escopo W1.
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "true",
+  PUBLIC_TABLE: "true",
 });
 
 export const BETA_BRANCH_CAPABILITIES = Object.freeze({

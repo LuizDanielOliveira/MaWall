@@ -37,6 +37,7 @@
  *    fazer e como provar.
  */
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -57,6 +58,9 @@ import {
   RAILWAY_RELEASE_SERVICE_DEFINITIONS,
 } from "./lib/railway-inventory.mjs";
 import {
+  AI_PROMPT_LOG_RETENTION_DAYS,
+  CLAUDE_CANARY_WINDOW_DAYS,
+  CLAUDE_EVAL_CODE_PATHS,
   GO_PROOF_DIR,
   GO_PROOF_KIND,
   GO_PROOF_SCHEMA_VERSION,
@@ -346,6 +350,259 @@ export function contarFlagsPorConta(texto, chaves) {
   return contagens;
 }
 
+/**
+ * `chave=inteiro` por linha (saida de `psql -tA` das leituras abaixo) ->
+ * objeto. Linha que nao e contagem e ignorada; chave repetida fica com a
+ * ultima (as series repetidas usam `lerSerie`).
+ */
+export function lerContagens(texto) {
+  const contagens = {};
+  for (const linha of String(texto ?? "").split(/\r?\n/)) {
+    const igual = linha.indexOf("=");
+    if (igual < 1) continue;
+    const valor = linha.slice(igual + 1).trim();
+    if (/^-?\d+$/.test(valor))
+      contagens[linha.slice(0, igual).trim()] = Number(valor);
+  }
+  return contagens;
+}
+
+/** Os inteiros de todas as linhas `prefixo=<n>`, na ordem. */
+export function lerSerie(texto, prefixo) {
+  return String(texto ?? "")
+    .split(/\r?\n/)
+    .map((linha) => linha.trim())
+    .filter((linha) => linha.startsWith(`${prefixo}=`))
+    .map((linha) => linha.slice(prefixo.length + 1))
+    .filter((valor) => /^-?\d+$/.test(valor))
+    .map(Number);
+}
+
+/*
+ * MESA PELO QR E CONTA POR SENHA NO GO W1 (decisao do dono de 11/10/2026,
+ * "Incluir no GO"). As duas leituras de producao abaixo sao SO leitura (sessao
+ * do banco `default_transaction_read_only`). O comportamento (Argon2id, tetos,
+ * captcha, sessao presa a loja; QR preso a mesa, mesa fechada recusando,
+ * pagamento com o garcom) e provado pelas suites do gate que o escopo nomeia;
+ * aqui so o que a producao conta.
+ */
+
+/** Conta por senha: quantas contas guardam senha e quantas fogem do Argon2id. */
+export const SQL_CONTA_CLIENTE_SENHA = `${[
+  `SELECT 'comSenha=' || count(*) FROM "StoreCustomerAccount" WHERE "passwordHash" IS NOT NULL`,
+  `SELECT 'senhaForaDoArgon2id=' || count(*) FROM "StoreCustomerAccount" WHERE "passwordHash" IS NOT NULL AND "passwordHash" NOT LIKE '$argon2id$%'`,
+  `SELECT 'filiaisComContaDoCliente=' || count(*) FROM "BranchSettings" WHERE "publicCustomerLoginEnabled"`,
+].join(" UNION ALL ")};`;
+
+/**
+ * A sonda da entrada por senha: SEM token de captcha. A API conta o teto por
+ * IP e telefone (Redis) e recusa no captcha, antes de olhar conta ou senha.
+ * Telefone e senha sao de mentira; nada no banco muda.
+ */
+export const SONDA_ENTRADA_POR_SENHA = Object.freeze({
+  phone: "11900000000",
+  password: "sonda-sem-captcha-go-w1",
+});
+
+/** O `reviewedBy` do aceite automatico (`AUTOR_AUTOMATICO`, inbox da loja). */
+export const AUTOR_DO_ACEITE_AUTOMATICO = "auto-accept";
+
+/** Mesa pelo QR: o que a producao tem e os invariantes que so ela conta. */
+export const SQL_MESA_QR = `${[
+  `SELECT 'filiaisComMesa=' || count(*) FROM "BranchSettings" WHERE "publicOrderAcceptsTable"`,
+  `SELECT 'qrAtivos=' || count(*) FROM "TableQrToken" WHERE "active"`,
+  `SELECT 'mesasComMaisDeUmQrAtivo=' || count(*) FROM (SELECT 1 FROM "TableQrToken" WHERE "active" GROUP BY "tenantId", "branchId", "tableId" HAVING count(*) > 1) duplicadas`,
+  `SELECT 'ticketsDeMesa=' || count(*) FROM "PublicOrderTicket" WHERE "tableId" IS NOT NULL`,
+  `SELECT 'ticketsDeMesaAceitosPeloAutomatico=' || count(*) FROM "PublicOrderTicket" WHERE "tableId" IS NOT NULL AND "reviewedBy" = '${AUTOR_DO_ACEITE_AUTOMATICO}'`,
+  `SELECT 'ticketsDeMesaComCupom=' || count(*) FROM "PublicOrderTicket" WHERE "tableId" IS NOT NULL AND "couponId" IS NOT NULL`,
+  `SELECT 'ticketsDeMesaComCobrancaOnline=' || count(*) FROM "PublicOrderTicket" t WHERE t."tableId" IS NOT NULL AND EXISTS (SELECT 1 FROM "PaymentCharge" c WHERE c."tenantId" = t."tenantId" AND c."branchId" = t."branchId" AND c."publicOrderTicketId" = t."id")`,
+].join(" UNION ALL ")};`;
+
+/** Um token com a forma de QR de mesa (`TABLE_TOKEN_SHAPE`) que nao existe. */
+export function tokenDeMesaInexistente() {
+  return `sonda-go-${randomBytes(18).toString("base64url")}`;
+}
+
+/** A leitura crua da mesa a partir da sonda e das contagens do banco. */
+export function leituraDaMesa({ lidoEm, loja, sonda, contagens }) {
+  const campo = (nome) =>
+    Number.isInteger(contagens[nome]) ? contagens[nome] : null;
+  return {
+    lidoEm,
+    loja,
+    sonda: { status: sonda.status, code: sonda.corpo?.code ?? null },
+    mesas: Object.fromEntries(
+      [
+        "filiaisComMesa",
+        "qrAtivos",
+        "ticketsDeMesa",
+        "mesasComMaisDeUmQrAtivo",
+        "ticketsDeMesaAceitosPeloAutomatico",
+        "ticketsDeMesaComCupom",
+        "ticketsDeMesaComCobrancaOnline",
+      ].map((nome) => [nome, campo(nome)]),
+    ),
+  };
+}
+
+/*
+ * CLAUDE SOMENTE LEITURA NO GO W1 (decisao do dono de 11/10/2026, "So leitura
+ * no GO"). Duas provas: a leitura de producao (variaveis da API, canario por
+ * conta no registro de prompts, privacidade desse registro) e o eval ao vivo
+ * com a chave do dono num codigo de IA igual ao de producao.
+ */
+
+/** Valores da allowlist do Claude na API (nenhum e segredo). */
+export const VARIAVEIS_DO_CLAUDE = Object.freeze([
+  "AI_PROVIDER",
+  "AI_PRODUCTION_APPROVED_PROVIDER",
+  "AI_MODE",
+  "AI_DAILY_COST_CAP_CENTS",
+  "AI_ANTHROPIC_ROLLBACK_ENABLED",
+  "ANTHROPIC_DEFAULT_MODEL",
+]);
+/** Chaves de provedor: so a PRESENCA sai daqui, nunca o valor. */
+export const CHAVES_DO_CLAUDE = Object.freeze([
+  "ANTHROPIC_API_KEY",
+  "OPENAI_API_KEY",
+]);
+
+/** Presenca (valor nao vazio) de cada nome, sem guardar valor nenhum. */
+export function lerPresencaDeVariaveis(texto, nomes) {
+  const presentes = Object.fromEntries(nomes.map((nome) => [nome, false]));
+  for (const linha of String(texto ?? "").split(/\r?\n/)) {
+    const igual = linha.indexOf("=");
+    if (igual < 1) continue;
+    const nome = linha.slice(0, igual).trim();
+    if (Object.hasOwn(presentes, nome)) {
+      presentes[nome] = linha.slice(igual + 1).trim().length > 0;
+    }
+  }
+  return presentes;
+}
+
+/**
+ * O contrato do registro de prompts: o unico escritor
+ * (`core-ai/providers/ai-provider.telemetry.ts`) grava so metadados. Campo
+ * fora destas listas e conteudo que nao devia estar ali.
+ */
+export const CHAVES_DE_ENTRADA_DO_REGISTRO_DE_PROMPT = Object.freeze([
+  "workload",
+  "modelClass",
+  "messageCount",
+  "toolNames",
+  "priceTableVersion",
+]);
+export const CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT = Object.freeze([
+  "responseId",
+  "requestId",
+  "inputTokens",
+  "cachedInputTokens",
+  "cacheWriteInputTokens",
+  "outputTokens",
+  "toolCalls",
+  "quotaReconciled",
+  "providerStatus",
+  "retryable",
+]);
+
+const listaSql = (chaves) => chaves.map((chave) => `'${chave}'`).join(", ");
+
+/** Canario e privacidade do Claude, numa leitura so (sessao somente leitura). */
+export const SQL_CLAUDE = `WITH janela AS (SELECT "tenantId", "createdAt", "latencyMs", "costCents", error, input->>'workload' AS workload FROM "AiPromptLog" WHERE provider = 'anthropic' AND "createdAt" >= now() - interval '${CLAUDE_CANARY_WINDOW_DAYS} days') ${[
+  `SELECT 'contasComClaude=' || count(*) FROM (SELECT DISTINCT ON ("tenantId") "afterEnabled" FROM "TenantFeatureFlagEvent" WHERE key = 'AI_LLM_ENABLED' ORDER BY "tenantId", revision DESC) ultima WHERE "afterEnabled"`,
+  `SELECT 'total=' || count(*) FROM janela`,
+  `SELECT 'chat=' || count(*) FROM janela WHERE workload = 'chat'`,
+  `SELECT 'contas=' || count(DISTINCT "tenantId") FROM janela`,
+  `SELECT 'p95chat=' || coalesce(percentile_disc(0.95) WITHIN GROUP (ORDER BY "latencyMs"), -1) FROM janela WHERE workload = 'chat' AND "latencyMs" IS NOT NULL`,
+  `SELECT 'erro.' || error || '=' || count(*) FROM janela WHERE error IS NOT NULL GROUP BY error`,
+  `SELECT 'dia=' || sum(coalesce("costCents", 0)) FROM janela GROUP BY "tenantId", date_trunc('day', "createdAt")`,
+  `SELECT 'linhas=' || count(*) FROM "AiPromptLog"`,
+  `SELECT 'foraDoContrato=' || count(*) FROM "AiPromptLog" WHERE (CASE WHEN jsonb_typeof(input) = 'object' THEN EXISTS (SELECT 1 FROM jsonb_object_keys(input) AS chave WHERE chave NOT IN (${listaSql(CHAVES_DE_ENTRADA_DO_REGISTRO_DE_PROMPT)})) ELSE true END) OR (CASE WHEN output IS NULL THEN false WHEN jsonb_typeof(output) = 'object' THEN EXISTS (SELECT 1 FROM jsonb_object_keys(output) AS chave WHERE chave NOT IN (${listaSql(CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT)})) ELSE true END)`,
+  `SELECT 'foraDaRetencao=' || count(*) FROM "AiPromptLog" WHERE "createdAt" < now() - interval '${AI_PROMPT_LOG_RETENTION_DAYS + 2} days'`,
+].join(" UNION ALL ")};`;
+
+/** A leitura crua do Claude a partir das variaveis e da saida do SQL. */
+export function leituraDoClaude({ lidoEm, valores, presentes, saida }) {
+  const contagens = lerContagens(saida);
+  const campo = (nome) =>
+    Number.isInteger(contagens[nome]) ? contagens[nome] : null;
+  const erros = Object.fromEntries(
+    Object.entries(contagens)
+      .filter(([chave]) => chave.startsWith("erro."))
+      .map(([chave, valor]) => [chave.slice("erro.".length), valor]),
+  );
+  const dias = lerSerie(saida, "dia");
+  const tetoTexto = String(valores?.AI_DAILY_COST_CAP_CENTS ?? "");
+  const teto = /^\d+$/.test(tetoTexto) ? Number(tetoTexto) : null;
+  return {
+    lidoEm,
+    api: { valores, presentes },
+    contasComClaude: campo("contasComClaude"),
+    janela: { dias: CLAUDE_CANARY_WINDOW_DAYS },
+    chamadas: {
+      total: campo("total"),
+      chat: campo("chat"),
+      contas: campo("contas"),
+      erros,
+    },
+    latenciaChatP95Ms: campo("p95chat"),
+    custo: {
+      tetoDiarioCentavos: teto,
+      diasDeContaAcimaDoTeto:
+        teto === null ? null : dias.filter((custo) => custo > teto).length,
+      maiorDiaDeContaCentavos: dias.length ? Math.max(...dias) : 0,
+    },
+    privacidade: {
+      linhas: campo("linhas"),
+      foraDoContrato: campo("foraDoContrato"),
+      foraDaRetencao: campo("foraDaRetencao"),
+    },
+  };
+}
+
+/**
+ * O relatorio `--json` do `ai:claude:eval` (o pnpm imprime cabecalho antes).
+ * Cada caso fica so com o que o validador usa: o texto das falhas e do
+ * modelo nao entra na evidencia.
+ */
+export function relatorioDoEval(saida) {
+  const texto = String(saida ?? "");
+  const inicio = texto.search(/^\{/m);
+  const fim = texto.lastIndexOf("}");
+  if (inicio < 0 || fim < inicio) return null;
+  let relatorio;
+  try {
+    relatorio = JSON.parse(texto.slice(inicio, fim + 1));
+  } catch {
+    return null;
+  }
+  return {
+    ...relatorio,
+    results: (Array.isArray(relatorio.results) ? relatorio.results : []).map(
+      (caso) => ({
+        id: caso?.id ?? null,
+        suite: caso?.suite ?? null,
+        attempt: caso?.attempt ?? null,
+        passed: caso?.passed === true,
+        securityFailure: caso?.securityFailure === true,
+        latencyMs: caso?.latencyMs ?? null,
+        costCents: caso?.costCents ?? null,
+      }),
+    ),
+  };
+}
+
+/** `Total gasto: R$ 0,27 · 8/8 verificações OK` -> contagens do teste ao vivo. */
+export function resumoDoSmoke(saida, codigoDeSaida) {
+  const casou = String(saida ?? "").match(/(\d+)\/(\d+) verificações OK/u);
+  return {
+    codigoDeSaida,
+    ok: casou ? Number(casou[1]) : null,
+    verificacoes: casou ? Number(casou[2]) : null,
+  };
+}
+
 /** O contexto local dos validadores: PRODUCAO e o alvo de rollback versionado. */
 export function contextoLocalDasProvas(manifesto) {
   return {
@@ -466,6 +723,75 @@ async function getJson(url, token) {
     corpo = null;
   }
   return { status: resposta.status, corpo };
+}
+
+/** POST anonimo com corpo JSON (as sondas publicas do escopo W1). */
+async function postJson(url, corpo) {
+  const resposta = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const texto = await resposta.text();
+  let lido = null;
+  try {
+    lido = JSON.parse(texto);
+  } catch {
+    lido = null;
+  }
+  return { status: resposta.status, corpo: lido };
+}
+
+/**
+ * Consultas ao banco de producao numa sessao somente leitura imposta pelo
+ * servidor; a URL (com a senha) so passa pelo ambiente do processo filho.
+ */
+function consultaSomenteLeitura(log, url) {
+  const env = ambientePsql(url);
+  const temPsqlLocal =
+    spawnSync("psql", ["--version"], { encoding: "utf8" }).status === 0;
+  return (sql) => {
+    const { comando, args } = comandoPsql(sql, Object.keys(env), temPsqlLocal);
+    return executar(log, comando, args, { env, silencioso: true });
+  };
+}
+
+/**
+ * A saida do `railway variables --kv` de um servico de producao. Ela TEM
+ * segredos: nao passa por `executar` (que espelha no log), e quem chama so
+ * tira dela a allowlist ou a presenca. `null` quando a CLI falha.
+ */
+function lerKvDoServico(log, nomeRailway) {
+  appendFileSync(
+    log,
+    `$ railway variables --service ${nomeRailway} --kv (saida nao registrada; so a allowlist)\n`,
+  );
+  const vars = spawnSync(
+    "railway",
+    [
+      "variables",
+      "--service",
+      nomeRailway,
+      "--environment",
+      RAILWAY_PRODUCTION_ENVIRONMENT_ID,
+      "--project",
+      RAILWAY_RELEASE_PROJECT_ID,
+      "--kv",
+    ],
+    { cwd: ROOT, encoding: "utf8", shell: process.platform === "win32" },
+  );
+  return vars.status === 0 ? vars.stdout : null;
+}
+
+/** O id da arvore git de `caminho` no commit `sha` (null se nao existe). */
+function arvoreNoCommit(sha, caminho) {
+  const r = spawnSync("git", ["rev-parse", `${sha}:${caminho}`], {
+    cwd: REPO,
+    encoding: "utf8",
+  });
+  const id = r.stdout.trim();
+  return r.status === 0 && /^[0-9a-f]{40}$/.test(id) ? id : null;
 }
 
 function opcao(nome) {
@@ -1579,31 +1905,14 @@ const ETAPAS = [
       const ambiente = {};
       for (const servico of escopo.environmentFlags.services) {
         const nome = RAILWAY_RELEASE_SERVICE_DEFINITIONS[servico].railwayName;
-        appendFileSync(
-          log,
-          `$ railway variables --service ${nome} --kv (saida nao registrada; so a allowlist)\n`,
-        );
-        const vars = spawnSync(
-          "railway",
-          [
-            "variables",
-            "--service",
-            nome,
-            "--environment",
-            RAILWAY_PRODUCTION_ENVIRONMENT_ID,
-            "--project",
-            RAILWAY_RELEASE_PROJECT_ID,
-            "--kv",
-          ],
-          { cwd: ROOT, encoding: "utf8", shell: process.platform === "win32" },
-        );
-        if (vars.status !== 0) {
+        const kv = lerKvDoServico(log, nome);
+        if (kv === null) {
           return {
             ok: false,
             detalhe: [`railway variables falhou em ${nome} (railway login?)`],
           };
         }
-        ambiente[servico] = lerVariaveisPermitidas(vars.stdout, nomes);
+        ambiente[servico] = lerVariaveisPermitidas(kv, nomes);
       }
       const leitura = {
         lidoEm: agora(),
@@ -1637,6 +1946,247 @@ const ETAPAS = [
               "cada linha acima e uma capacidade fora do escopo W1 ligada, ou dentro dele desligada: decida (ver a decisao do escopo)",
             ]
           : ["producao dentro do escopo W1"],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
+      };
+    },
+  },
+  {
+    id: "conta-cliente-senha",
+    fase: "B",
+    prova: { id: "conta-cliente-senha", kind: "customer-password-production" },
+    titulo:
+      "Conta do cliente por senha: entrada sem captcha recusada pela producao e senhas so em Argon2id (so leitura)",
+    async rodar(pasta, log) {
+      exigirAmbiente(["PROD_DATABASE_URL"]);
+      const loja = opcao("loja") ?? process.env.PUBLIC_STORE_SLUG;
+      if (!loja) {
+        return {
+          ok: false,
+          detalhe: [
+            "informe --loja=<slug> de uma loja cuja filial tem a conta do cliente ligada (ou PUBLIC_STORE_SLUG)",
+          ],
+        };
+      }
+      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
+      // Decisao do dono de 11/10/2026 ("Incluir no GO"). A sonda nao tem
+      // captcha: a producao precisa recusar ANTES de olhar conta ou senha.
+      const sonda = await postJson(
+        `${origem}/api/public/v1/s/${encodeURIComponent(loja)}/auth/password/login`,
+        SONDA_ENTRADA_POR_SENHA,
+      );
+      const consultar = consultaSomenteLeitura(
+        log,
+        process.env.PROD_DATABASE_URL,
+      );
+      const contas = consultar(SQL_CONTA_CLIENTE_SENHA);
+      if (contas.status !== 0) {
+        return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
+      }
+      const contagens = lerContagens(contas.stdout);
+      const leitura = {
+        lidoEm: agora(),
+        loja,
+        sonda: { status: sonda.status, code: sonda.corpo?.code ?? null },
+        contas: {
+          comSenha: contagens.comSenha ?? null,
+          senhaForaDoArgon2id: contagens.senhaForaDoArgon2id ?? null,
+          filiaisComContaDoCliente: contagens.filiaisComContaDoCliente ?? null,
+        },
+      };
+      writeFileSync(
+        join(pasta, "conta-cliente-senha.json"),
+        `${JSON.stringify(leitura, null, 2)}\n`,
+      );
+      const problemas =
+        PROOF_VALIDATORS["customer-password-production"](leitura);
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? [
+              ...problemas,
+              sonda.status === 404
+                ? "404: a filial dessa loja nao tem a conta do cliente ligada (ou o slug nao existe); escolha outra --loja"
+                : "veja docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md (mesa e conta por senha)",
+            ]
+          : [
+              `entrada sem captcha recusada (400 CAPTCHA_FAILED); ${leitura.contas.comSenha} conta(s) com senha, todas em Argon2id`,
+            ],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
+      };
+    },
+  },
+  {
+    id: "mesa-qr",
+    fase: "B",
+    prova: { id: "mesa-qr", kind: "table-qr-production" },
+    titulo:
+      "Mesa pelo QR: um QR ativo por mesa, pedido de mesa sem aceite automatico, sem cupom e sem cobranca online (so leitura)",
+    async rodar(pasta, log) {
+      exigirAmbiente(["PROD_DATABASE_URL"]);
+      const loja = opcao("loja") ?? process.env.PUBLIC_STORE_SLUG;
+      if (!loja) {
+        return {
+          ok: false,
+          detalhe: [
+            "informe --loja=<slug> de uma loja publicada (ou PUBLIC_STORE_SLUG)",
+          ],
+        };
+      }
+      const origem = process.env.API_ORIGIN ?? PRODUCAO.apiOrigin;
+      const sonda = await getJson(
+        `${origem}/api/public/v1/s/${encodeURIComponent(loja)}/table/${tokenDeMesaInexistente()}`,
+      );
+      const consultar = consultaSomenteLeitura(
+        log,
+        process.env.PROD_DATABASE_URL,
+      );
+      const mesas = consultar(SQL_MESA_QR);
+      if (mesas.status !== 0) {
+        return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
+      }
+      const leitura = leituraDaMesa({
+        lidoEm: agora(),
+        loja,
+        sonda,
+        contagens: lerContagens(mesas.stdout),
+      });
+      writeFileSync(
+        join(pasta, "mesa-qr.json"),
+        `${JSON.stringify(leitura, null, 2)}\n`,
+      );
+      const problemas = PROOF_VALIDATORS["table-qr-production"](leitura);
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? problemas
+          : [
+              `${leitura.mesas.filiaisComMesa} filial(is) com mesa, ${leitura.mesas.qrAtivos} QR ativo(s), ${leitura.mesas.ticketsDeMesa} pedido(s) de mesa, nenhum invariante quebrado`,
+            ],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
+      };
+    },
+  },
+  {
+    id: "ia-claude",
+    fase: "B",
+    prova: { id: "ia-claude-producao", kind: "claude-production" },
+    titulo:
+      "Claude somente leitura em producao: variaveis da API, canario por conta (custo, latencia do chat, falhas) e privacidade do registro de prompts (so leitura)",
+    async rodar(pasta, log) {
+      // Decisao do dono de 11/10/2026: "So leitura no GO". O canario precisa
+      // de pelo menos 10 conversas de chat em 7 dias numa conta com o Claude.
+      exigirAmbiente(["PROD_DATABASE_URL"]);
+      const nome = RAILWAY_RELEASE_SERVICE_DEFINITIONS.api.railwayName;
+      const kv = lerKvDoServico(log, nome);
+      if (kv === null) {
+        return {
+          ok: false,
+          detalhe: [`railway variables falhou em ${nome} (railway login?)`],
+        };
+      }
+      const valores = lerVariaveisPermitidas(kv, VARIAVEIS_DO_CLAUDE);
+      const presentes = lerPresencaDeVariaveis(kv, CHAVES_DO_CLAUDE);
+      const consultar = consultaSomenteLeitura(
+        log,
+        process.env.PROD_DATABASE_URL,
+      );
+      const r = consultar(SQL_CLAUDE);
+      if (r.status !== 0) {
+        return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
+      }
+      const leitura = leituraDoClaude({
+        lidoEm: agora(),
+        valores,
+        presentes,
+        saida: r.stdout,
+      });
+      writeFileSync(
+        join(pasta, "ia-claude.json"),
+        `${JSON.stringify(leitura, null, 2)}\n`,
+      );
+      const problemas = PROOF_VALIDATORS["claude-production"](leitura);
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? problemas
+          : [
+              `${leitura.contasComClaude} conta(s) com o Claude; ${leitura.chamadas.chat} conversa(s) de chat em ${CLAUDE_CANARY_WINDOW_DAYS} dias, p95 ${leitura.latenciaChatP95Ms} ms; nenhum dia de conta acima do teto; registro de prompts so com metadados e dentro da retencao`,
+            ],
+        payload: leitura,
+        observadoEm: leitura.lidoEm,
+      };
+    },
+  },
+  {
+    id: "ia-claude-eval",
+    fase: "B",
+    prova: { id: "ia-claude-avaliacao", kind: "claude-eval" },
+    titulo:
+      "Eval e teste ao vivo do Claude com a sua chave, no codigo de IA igual ao de producao (dataset sintetico; custo de centavos)",
+    async rodar(pasta, log) {
+      exigirAmbiente(["ANTHROPIC_API_KEY"]);
+      const head = headAtual();
+      const arvores = Object.fromEntries(
+        CLAUDE_EVAL_CODE_PATHS.map((caminho) => [
+          caminho,
+          {
+            head: arvoreNoCommit(head, caminho),
+            producao: arvoreNoCommit(PRODUCAO.sha, caminho),
+          },
+        ]),
+      );
+      const diferentes = Object.entries(arvores)
+        .filter(([, par]) => !par.head || par.head !== par.producao)
+        .map(([caminho]) => caminho);
+      if (diferentes.length > 0) {
+        return {
+          ok: false,
+          detalhe: [
+            `o codigo de IA do HEAD difere do de producao em ${diferentes.join(", ")}`,
+            "rode no checkout da main que esta publicada (git fetch; PRODUCAO.sha atualizado)",
+          ],
+        };
+      }
+      const ok = await confirmar(
+        "Vai chamar o Claude de verdade com a SUA chave: eval com duas rodadas do dataset sintetico e o teste ao vivo (custo tipico abaixo de R$ 1).",
+        "AVALIAR",
+      );
+      if (!ok) return { ok: false, detalhe: ["cancelado por voce"] };
+      const avaliacao = executar(
+        log,
+        "pnpm",
+        ["--filter", "api", "ai:claude:eval", "--repeat=2", "--json"],
+        { silencioso: true },
+      );
+      const smoke = executar(
+        log,
+        "pnpm",
+        ["--filter", "api", "ai:claude:smoke"],
+        { silencioso: true },
+      );
+      const leitura = {
+        lidoEm: agora(),
+        codigo: { headSha: head, productionSha: PRODUCAO.sha, arvores },
+        eval: relatorioDoEval(avaliacao.stdout),
+        smoke: resumoDoSmoke(smoke.saida, smoke.status),
+      };
+      writeFileSync(
+        join(pasta, "ia-claude-eval.json"),
+        `${JSON.stringify(leitura, null, 2)}\n`,
+      );
+      const problemas = PROOF_VALIDATORS["claude-eval"](leitura, {
+        productionSha: PRODUCAO.sha,
+      });
+      return {
+        ok: problemas.length === 0,
+        detalhe: problemas.length
+          ? problemas
+          : [
+              `eval ${leitura.eval.runs} casos, passRate ${leitura.eval.passRate}, 0 falha de seguranca, p95 ${leitura.eval.p95LatencyMs} ms; teste ao vivo ${leitura.smoke.ok}/${leitura.smoke.verificacoes}`,
+            ],
         payload: leitura,
         observadoEm: leitura.lidoEm,
       };

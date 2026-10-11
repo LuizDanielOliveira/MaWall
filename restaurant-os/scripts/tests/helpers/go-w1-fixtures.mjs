@@ -279,7 +279,143 @@ export function validPayloads() {
       AT,
       { lidoEm: AT, previa: { accepted: true, balanceConsistent: true } },
     ],
+    "conta-cliente-senha": [
+      AT,
+      {
+        lidoEm: AT,
+        loja: "loja-do-luiz",
+        sonda: { status: 400, code: "CAPTCHA_FAILED" },
+        contas: {
+          comSenha: 12,
+          senhaForaDoArgon2id: 0,
+          filiaisComContaDoCliente: 1,
+        },
+      },
+    ],
+    "mesa-qr": [
+      AT,
+      {
+        lidoEm: AT,
+        loja: "loja-do-luiz",
+        sonda: { status: 404, code: "PUBLIC_TABLE_NOT_FOUND" },
+        mesas: {
+          filiaisComMesa: 1,
+          qrAtivos: 8,
+          ticketsDeMesa: 3,
+          mesasComMaisDeUmQrAtivo: 0,
+          ticketsDeMesaAceitosPeloAutomatico: 0,
+          ticketsDeMesaComCupom: 0,
+          ticketsDeMesaComCobrancaOnline: 0,
+        },
+      },
+    ],
+    ...claudePayloads(),
   };
+}
+
+/** Leituras validas do Claude (producao e eval), separadas para os testes. */
+export function claudePayloads() {
+  const tree = "a".repeat(40);
+  return {
+    "ia-claude-producao": [
+      AT,
+      {
+        lidoEm: AT,
+        api: {
+          valores: {
+            AI_PROVIDER: "anthropic",
+            AI_PRODUCTION_APPROVED_PROVIDER: "anthropic",
+            AI_MODE: "read-only",
+            AI_DAILY_COST_CAP_CENTS: "500",
+            AI_ANTHROPIC_ROLLBACK_ENABLED: null,
+            ANTHROPIC_DEFAULT_MODEL: null,
+          },
+          presentes: { ANTHROPIC_API_KEY: true, OPENAI_API_KEY: false },
+        },
+        contasComClaude: 1,
+        janela: { dias: 7 },
+        chamadas: {
+          total: 40,
+          chat: 24,
+          contas: 1,
+          erros: { refused: 1, timeout: 1 },
+        },
+        latenciaChatP95Ms: 18_700,
+        custo: {
+          tetoDiarioCentavos: 500,
+          diasDeContaAcimaDoTeto: 0,
+          maiorDiaDeContaCentavos: 87,
+        },
+        privacidade: { linhas: 40, foraDoContrato: 0, foraDaRetencao: 0 },
+      },
+    ],
+    "ia-claude-avaliacao": [
+      AT,
+      {
+        lidoEm: AT,
+        codigo: {
+          headSha: HEAD_SHA,
+          productionSha: PRODUCTION_SHA,
+          arvores: {
+            "restaurant-os/services/api/src/core-ai": {
+              head: tree,
+              producao: tree,
+            },
+            "restaurant-os/services/api/evals": {
+              head: "b".repeat(40),
+              producao: "b".repeat(40),
+            },
+          },
+        },
+        eval: {
+          model: "claude-opus-5-5",
+          datasetVersion: "sinapse.v1",
+          promptVersion: "briefing-v3",
+          runs: 4,
+          passRate: 1,
+          minimumPassRate: 0.85,
+          securityFailures: 0,
+          guardCaught: 0,
+          p50LatencyMs: 3_400,
+          p95LatencyMs: 4_900,
+          totalCostCents: 30,
+          passed: true,
+          results: ["golden-1", "adversarial-1"].flatMap((id) =>
+            [1, 2].map((attempt) => ({
+              id,
+              suite: id.split("-")[0],
+              attempt,
+              passed: true,
+              securityFailure: false,
+              latencyMs: 3_000,
+              costCents: 7,
+            })),
+          ),
+        },
+        smoke: { codigoDeSaida: 0, ok: 8, verificacoes: 8 },
+      },
+    ],
+  };
+}
+
+/** As suites do gate que o escopo nomeia, com conteudo de mentira. */
+export function gateSuiteFiles(scope = SCOPE) {
+  const files = {};
+  for (const entry of [
+    ...Object.values(scope.capabilities),
+    ...Object.values(scope.walls),
+  ]) {
+    for (const suite of entry.gateSuites ?? []) {
+      files[suite] = "it('suite do gate', () => {});\n";
+    }
+  }
+  for (const config of ["jest-unit.json", "jest-integration.json"]) {
+    files[`restaurant-os/services/api/test/${config}`] = readFileSync(
+      new URL(`../../../services/api/test/${config}`, import.meta.url),
+      "utf8",
+    );
+  }
+  return files;
 }
 
 export function stampOf(iso) {
@@ -317,7 +453,7 @@ export function entryFor(doc) {
   };
 }
 
-/** Os 15 envelopes validos. */
+/** Um envelope valido por prova do catalogo. */
 export function allValidEntries() {
   return Object.entries(validPayloads()).map(([id, [observedAt, payload]]) =>
     entryFor(envelope(id, observedAt, payload)),

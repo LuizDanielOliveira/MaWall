@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -17,6 +17,8 @@ import {
   evaluateProofs,
   explainInventoryFindings,
   gateRequirements,
+  gateSuitePaths,
+  gateSuiteProblems,
   loadScopeContextFromTree,
   programTruthAuthorityProblems,
   proofContext,
@@ -37,7 +39,9 @@ import {
   WALL_SOURCES,
   allValidEntries,
   entryFor,
+  claudePayloads,
   envelope,
+  gateSuiteFiles,
   scopeReading,
   validPayloads,
 } from "./helpers/go-w1-fixtures.mjs";
@@ -195,7 +199,9 @@ test("o gate de cada P0 vem do Program Truth, nao do escopo", () => {
   assert.ok(after.G2.includes("ensaio-rollback"));
 });
 
-test("sem nenhuma prova os gates aplicaveis com prova ficam INCONCLUSIVE; G3..G6 nao se aplicam ao W1", () => {
+// Desde 11/10/2026 (decisao do dono, "So leitura no GO") o G5 se aplica ao
+// W1 pelo Claude somente leitura; G3, G4 e G6 continuam fora.
+test("sem nenhuma prova os gates aplicaveis com prova ficam INCONCLUSIVE; G3, G4 e G6 nao se aplicam ao W1", () => {
   const proofEvaluation = evaluateProofs({
     scope: SCOPE,
     entries: [],
@@ -212,13 +218,22 @@ test("sem nenhuma prova os gates aplicaveis com prova ficam INCONCLUSIVE; G3..G6
   const byId = Object.fromEntries(gates.gates.map((gate) => [gate.id, gate]));
   assert.equal(gates.inconclusive, true);
   assert.equal(byId["G-1"].status, "PASS");
-  for (const id of ["G0", "G1", "G2"])
+  for (const id of ["G0", "G1", "G2", "G5"])
     assert.equal(byId[id].status, "INCONCLUSIVE", id);
-  for (const id of ["G3", "G4", "G5", "G6"])
+  for (const id of ["G3", "G4", "G6"])
     assert.equal(byId[id].status, "NAO_APLICAVEL_W1", id);
+  assert.deepEqual(byId.G5.missing, [
+    "ia-claude-avaliacao",
+    "ia-claude-producao",
+  ]);
 });
 
-test("as 15 provas validas fecham G-1, G0, G1 e G2", () => {
+test("uma prova valida por item do catalogo fecha todos os gates aplicaveis", () => {
+  assert.deepEqual(
+    Object.keys(validPayloads()).sort(),
+    Object.keys(SCOPE.proofs).sort(),
+    "toda prova do catalogo tem fixture valida",
+  );
   const proofEvaluation = evaluateProofs({
     scope: SCOPE,
     entries: allValidEntries(),
@@ -391,19 +406,46 @@ test("a leitura de producao reprova capacidade fora do escopo ligada", () => {
     [],
   );
 
-  // O achado de 10/10: PUBLIC_TABLE e PUBLIC_CUSTOMER_PASSWORD_LOGIN true nas env.
+  // O achado de 10/10 virou decisao do dono em 11/10 ("Incluir no GO"): mesa
+  // e conta por senha estao DENTRO, entao desligadas reprovam; a conta por
+  // codigo continua fora, entao ligada reprova.
   const table = scopeReading();
-  table.version.featureFlags.PUBLIC_TABLE = true;
+  table.version.featureFlags.PUBLIC_TABLE = false;
   assert.match(
     scopeProductionReadingProblems(SCOPE, table, CONTEXT).join("\n"),
-    /PUBLIC_TABLE resolve true/u,
+    /PUBLIC_TABLE resolve false .*\(IN\)/u,
+  );
+  const otp = scopeReading();
+  otp.version.featureFlags.PUBLIC_CUSTOMER_LOGIN = true;
+  assert.match(
+    scopeProductionReadingProblems(SCOPE, otp, CONTEXT).join("\n"),
+    /PUBLIC_CUSTOMER_LOGIN resolve true .*\(OUT\)/u,
   );
 
+  // O Claude entrou no W1 em 11/10 ("So leitura no GO"), sem teto de contas
+  // (null): contas com o Claude nao reprovam, mas a contagem continua
+  // obrigatoria. A central de ajuda segue com teto zero.
   const claude = scopeReading();
-  claude.tenantFlags.AI_LLM_ENABLED = 1;
+  claude.tenantFlags.AI_LLM_ENABLED = 3;
+  assert.deepEqual(scopeProductionReadingProblems(SCOPE, claude, CONTEXT), []);
+  delete claude.tenantFlags.AI_LLM_ENABLED;
   assert.match(
     scopeProductionReadingProblems(SCOPE, claude, CONTEXT).join("\n"),
-    /1 conta\(s\) com AI_LLM_ENABLED/u,
+    /flag por conta AI_LLM_ENABLED nao lida/u,
+  );
+  const help = scopeReading();
+  help.tenantFlags.HELP_CENTER_ENABLED = 1;
+  assert.match(
+    scopeProductionReadingProblems(SCOPE, help, CONTEXT).join("\n"),
+    /1 conta\(s\) com HELP_CENTER_ENABLED/u,
+  );
+
+  // A purga de retencao faz parte da privacidade do W1.
+  const retention = scopeReading();
+  retention.environment.worker.RETENTION_PURGE_ENABLED = null;
+  assert.match(
+    scopeProductionReadingProblems(SCOPE, retention, CONTEXT).join("\n"),
+    /worker: RETENTION_PURGE_ENABLED=null fora do escopo/u,
   );
 
   const grant = scopeReading();
@@ -720,7 +762,7 @@ test("o contexto sai da ARVORE do candidato: sem escopo e null; com ele, gates e
   t.after(sandbox.cleanup);
   const git = createAsyncGitRunner({ cwd: sandbox.repo });
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-  sandbox.commit("travas e program truth", {
+  sandbox.commit("travas, suites do gate e program truth", {
     "restaurant-os/services/api/src/config/release-capabilities.ts": read(
       "../../services/api/src/config/release-capabilities.ts",
     ),
@@ -729,6 +771,7 @@ test("o contexto sai da ARVORE do candidato: sem escopo e null; com ele, gates e
     "restaurant-os/docs/program/program-truth.source.json": read(
       "../../docs/program/program-truth.source.json",
     ),
+    ...gateSuiteFiles(),
   });
   const withoutScope = sandbox.run(["rev-parse", "HEAD"]);
   assert.equal(
@@ -797,4 +840,355 @@ test("o contexto sai da ARVORE do candidato: sem escopo e null; com ele, gates e
   });
   assert.ok(invalid.problems.length > 0);
   assert.equal(invalid.gateEvaluation, null);
+
+  // Suite do gate que a arvore perdeu, ou que saiu da lista de integracao:
+  // o escopo deixa de valer (e o manifesto volta a regra antiga).
+  const restored = sandbox.commit("escopo de volta", {
+    "restaurant-os/docs/releases/release-scope-w1.json": `${JSON.stringify(SCOPE, null, 2)}\n`,
+  });
+  assert.deepEqual(
+    (
+      await loadScopeContextFromTree({
+        git,
+        candidateSha: restored,
+        manifest: MANIFEST,
+        inventory: INVENTORY,
+      })
+    ).problems,
+    [],
+  );
+  const integration = JSON.parse(
+    gateSuiteFiles()["restaurant-os/services/api/test/jest-integration.json"],
+  );
+  integration.testMatch = integration.testMatch.filter(
+    (entry) => !entry.endsWith("/tables/table-qr.integration.spec.ts"),
+  );
+  const unregistered = sandbox.commit("suite da mesa fora da integracao", {
+    "restaurant-os/services/api/test/jest-integration.json": `${JSON.stringify(integration, null, 2)}\n`,
+  });
+  const dead = await loadScopeContextFromTree({
+    git,
+    candidateSha: unregistered,
+    manifest: MANIFEST,
+    inventory: INVENTORY,
+  });
+  assert.match(
+    dead.problems.join("\n"),
+    /table-qr\.integration\.spec\.ts fora da lista de jest-integration\.json/u,
+  );
+  assert.equal(dead.gateEvaluation, null);
+  sandbox.run([
+    "rm",
+    "-q",
+    "restaurant-os/services/api/src/public-store/customer/customer-password-policy.spec.ts",
+  ]);
+  const removed = sandbox.commit("suite da senha apagada");
+  assert.match(
+    (
+      await loadScopeContextFromTree({
+        git,
+        candidateSha: removed,
+        manifest: MANIFEST,
+        inventory: INVENTORY,
+      })
+    ).problems.join("\n"),
+    /customer-password-policy\.spec\.ts ausente da arvore/u,
+  );
+});
+
+test("suites do gate: o escopo real nomeia arquivos que existem e que o gate roda", () => {
+  const root = new URL("../../../", import.meta.url);
+  const exists = (path) => existsSync(new URL(path, root));
+  const config = (name) =>
+    JSON.parse(
+      readFileSync(
+        new URL(`restaurant-os/services/api/test/${name}`, root),
+        "utf8",
+      ),
+    );
+  const options = {
+    exists,
+    integrationConfig: config("jest-integration.json"),
+    unitConfig: config("jest-unit.json"),
+  };
+  const suites = gateSuitePaths(SCOPE);
+  assert.ok(suites.length >= 10, `${suites.length} suites`);
+  for (const key of ["PUBLIC_TABLE", "PUBLIC_CUSTOMER_PASSWORD_LOGIN"]) {
+    assert.equal(SCOPE.capabilities[key].scope, "IN", key);
+    assert.ok(SCOPE.capabilities[key].gateSuites.length > 0, key);
+    assert.ok(
+      SCOPE.capabilities[key].promotion.includes("gate-attestation"),
+      key,
+    );
+  }
+  assert.deepEqual(gateSuiteProblems(SCOPE, options), []);
+
+  // Um spec unitario que o jest-unit ignora (projecao) nao conta como gate.
+  const ignored = clone(SCOPE);
+  ignored.capabilities.PUBLIC_TABLE.gateSuites = [
+    "restaurant-os/services/api/src/tables/table-session-state.projection.spec.ts",
+  ];
+  assert.match(
+    gateSuiteProblems(ignored, { ...options, exists: () => true }).join("\n"),
+    /fora dos unitarios da API/u,
+  );
+
+  // Forma: caminho fora da API, repetido, ou sem a atestacao.
+  const shape = clone(SCOPE);
+  shape.capabilities.PUBLIC_TABLE.gateSuites = [
+    "restaurant-os/apps/menu/src/state/table-order.test.ts",
+  ];
+  assert.match(problemsOf(shape).join("\n"), /nao e spec da API/u);
+  const twice = clone(SCOPE);
+  twice.capabilities.PUBLIC_TABLE.gateSuites.push(
+    twice.capabilities.PUBLIC_TABLE.gateSuites[0],
+  );
+  assert.match(problemsOf(twice).join("\n"), /gateSuites repete suite/u);
+  const unattested = clone(SCOPE);
+  unattested.capabilities.PUBLIC_TABLE.promotion = ["release-verify"];
+  assert.match(
+    problemsOf(unattested).join("\n"),
+    /gateSuites so contam pela condicao gate-attestation/u,
+  );
+  // Prova de capacidade que nenhum gate aplicavel exige reprova.
+  const orphan = clone(SCOPE);
+  orphan.gates.G0.extraProofs = orphan.gates.G0.extraProofs.filter(
+    (proof) => proof !== "mesa-qr",
+  );
+  assert.match(
+    problemsOf(orphan).join("\n"),
+    /capacidade PUBLIC_TABLE: prova mesa-qr fora dos gates aplicaveis/u,
+  );
+});
+
+test("validadores: conta por senha e mesa pelo QR", () => {
+  const password = PROOF_VALIDATORS["customer-password-production"];
+  const [, passwordOk] = validPayloads()["conta-cliente-senha"];
+  assert.deepEqual(password(passwordOk, CONTEXT), []);
+  // A loja sem a conta ligada na filial responde 404: nao prova o captcha.
+  assert.match(
+    password({ ...passwordOk, sonda: { status: 404, code: null } }).join("\n"),
+    /precisa recusar com 400 CAPTCHA_FAILED/u,
+  );
+  // Credencial invalida (401) significaria que o captcha nao barrou antes.
+  assert.match(
+    password({
+      ...passwordOk,
+      sonda: { status: 401, code: "CUSTOMER_INVALID_CREDENTIALS" },
+    }).join("\n"),
+    /401/u,
+  );
+  assert.match(
+    password({
+      ...passwordOk,
+      contas: { ...passwordOk.contas, senhaForaDoArgon2id: 2 },
+    }).join("\n"),
+    /2 conta\(s\) com senha guardada fora do Argon2id/u,
+  );
+  assert.match(
+    password({ ...passwordOk, contas: { comSenha: "12" } }).join("\n"),
+    /contas com senha nao lidas/u,
+  );
+
+  const table = PROOF_VALIDATORS["table-qr-production"];
+  const [, tableOk] = validPayloads()["mesa-qr"];
+  assert.deepEqual(table(tableOk, CONTEXT), []);
+  for (const [field, pattern] of [
+    ["mesasComMaisDeUmQrAtivo", /1 mesa\(s\) com mais de um QR ativo/u],
+    [
+      "ticketsDeMesaAceitosPeloAutomatico",
+      /1 pedido\(s\) de mesa aceitos pelo automatico/u,
+    ],
+    ["ticketsDeMesaComCupom", /1 pedido\(s\) de mesa com cupom/u],
+    [
+      "ticketsDeMesaComCobrancaOnline",
+      /1 pedido\(s\) de mesa com cobranca online/u,
+    ],
+  ]) {
+    assert.match(
+      table({ ...tableOk, mesas: { ...tableOk.mesas, [field]: 1 } }).join("\n"),
+      pattern,
+      field,
+    );
+  }
+  assert.match(
+    table({ ...tableOk, mesas: { ...tableOk.mesas, qrAtivos: null } }).join(
+      "\n",
+    ),
+    /leitura das mesas incompleta/u,
+  );
+  assert.match(
+    table({ ...tableOk, sonda: { status: 500, code: null } }).join("\n"),
+    /esperado 404 PUBLIC_TABLE_NOT_FOUND/u,
+  );
+  // Nenhuma filial com mesa nao reprova: a capacidade esta ligada e nada
+  // esta exposto.
+  assert.deepEqual(
+    table({
+      ...tableOk,
+      mesas: { ...tableOk.mesas, filiaisComMesa: 0, qrAtivos: 0 },
+    }),
+    [],
+  );
+});
+
+test("validadores: Claude somente leitura em producao (variaveis, canario, privacidade)", () => {
+  const claude = PROOF_VALIDATORS["claude-production"];
+  const [, ok] = claudePayloads()["ia-claude-producao"];
+  assert.deepEqual(claude(ok, CONTEXT), []);
+  const withValues = (valores) => ({
+    ...ok,
+    api: { ...ok.api, valores: { ...ok.api.valores, ...valores } },
+  });
+  const cases = [
+    [withValues({ AI_MODE: "confirm" }), /AI_MODE="confirm" na API/u],
+    [withValues({ AI_PROVIDER: "deterministic" }), /AI_PROVIDER=/u],
+    [
+      withValues({ AI_PRODUCTION_APPROVED_PROVIDER: null }),
+      /AI_PRODUCTION_APPROVED_PROVIDER=null/u,
+    ],
+    [withValues({ AI_DAILY_COST_CAP_CENTS: "0" }), /sem teto diario/u],
+    [withValues({ AI_DAILY_COST_CAP_CENTS: null }), /sem teto diario/u],
+    [
+      withValues({ AI_ANTHROPIC_ROLLBACK_ENABLED: "true" }),
+      /AI_ANTHROPIC_ROLLBACK_ENABLED=true/u,
+    ],
+    [
+      { ...ok, api: { ...ok.api, presentes: { ANTHROPIC_API_KEY: false } } },
+      /ANTHROPIC_API_KEY ausente/u,
+    ],
+    [
+      {
+        ...ok,
+        api: {
+          ...ok.api,
+          presentes: { ANTHROPIC_API_KEY: true, OPENAI_API_KEY: true },
+        },
+      },
+      /OPENAI_API_KEY presente/u,
+    ],
+    [{ ...ok, contasComClaude: 0 }, /nao ha canario/u],
+    [
+      { ...ok, chamadas: { ...ok.chamadas, chat: 9 } },
+      /9 chamada\(s\) de chat .* exige 10/u,
+    ],
+    [
+      { ...ok, chamadas: { ...ok.chamadas, erros: { misconfigured: 1 } } },
+      /1 erro\(s\) misconfigured/u,
+    ],
+    [
+      {
+        ...ok,
+        chamadas: { ...ok.chamadas, erros: { upstream_failure: 3 } },
+      },
+      /3 falha\(s\) do provedor em 40/u,
+    ],
+    [{ ...ok, latenciaChatP95Ms: 24_000 }, /prazo do chat e 24000 ms/u],
+    [{ ...ok, latenciaChatP95Ms: -1 }, /latencia p95 do chat -1/u],
+    [
+      { ...ok, custo: { ...ok.custo, diasDeContaAcimaDoTeto: 1 } },
+      /1 dia\(s\) de conta acima do teto de 500/u,
+    ],
+    [
+      { ...ok, custo: { ...ok.custo, tetoDiarioCentavos: 900 } },
+      /custo diario por conta nao medido contra o teto/u,
+    ],
+    [
+      { ...ok, privacidade: { ...ok.privacidade, foraDoContrato: 2 } },
+      /2 registro\(s\) de prompt com campo fora do contrato/u,
+    ],
+    [
+      { ...ok, privacidade: { ...ok.privacidade, foraDaRetencao: 5 } },
+      /5 registro\(s\) de prompt com mais de 30 dias/u,
+    ],
+    [{ ...ok, janela: { dias: 0 } }, /janela do canario invalida/u],
+  ];
+  for (const [payload, pattern] of cases) {
+    assert.match(claude(payload, CONTEXT).join("\n"), pattern, String(pattern));
+  }
+  // Recusa por politica ou guarda nao e falha do provedor.
+  assert.deepEqual(
+    claude(
+      {
+        ...ok,
+        chamadas: {
+          ...ok.chamadas,
+          erros: { refused: 9, budget_exceeded: 4, disabled: 2 },
+        },
+      },
+      CONTEXT,
+    ),
+    [],
+  );
+});
+
+test("validadores: eval ao vivo do Claude no codigo de producao", () => {
+  const evalProof = PROOF_VALIDATORS["claude-eval"];
+  const [, ok] = claudePayloads()["ia-claude-avaliacao"];
+  assert.deepEqual(evalProof(ok, CONTEXT), []);
+  const drifted = structuredClone(ok);
+  drifted.codigo.arvores["restaurant-os/services/api/src/core-ai"].head =
+    "c".repeat(40);
+  assert.match(
+    evalProof(drifted, CONTEXT).join("\n"),
+    /core-ai: o eval rodou num codigo de IA diferente do de producao/u,
+  );
+  const missingPath = structuredClone(ok);
+  delete missingPath.codigo.arvores["restaurant-os/services/api/evals"];
+  assert.match(
+    evalProof(missingPath, CONTEXT).join("\n"),
+    /evals: o eval rodou num codigo/u,
+  );
+  assert.match(
+    evalProof(
+      { ...ok, codigo: { ...ok.codigo, productionSha: ROLLBACK_SHA } },
+      CONTEXT,
+    ).join("\n"),
+    /codigo comparado com/u,
+  );
+  const withEval = (fields) => ({ ...ok, eval: { ...ok.eval, ...fields } });
+  for (const [payload, pattern] of [
+    [withEval({ securityFailures: 1 }), /1 falha\(s\) de seguranca/u],
+    [withEval({ passed: false }), /eval reprovado/u],
+    [withEval({ minimumPassRate: 0.5, passRate: 0.6 }), /taxa minima 0.5/u],
+    [withEval({ passRate: 0.8 }), /passRate 0.8/u],
+    [withEval({ p95LatencyMs: 30_000 }), /latencia p95 do eval 30000/u],
+    [withEval({ model: "" }), /modelo nao registrado/u],
+    [
+      withEval({
+        runs: 2,
+        results: ok.eval.results.filter((result) => result.attempt === 1),
+      }),
+      /duas rodadas do dataset inteiro/u,
+    ],
+    [withEval({ runs: 5 }), /duas rodadas do dataset inteiro/u],
+    [{ ...ok, eval: null }, /relatorio do eval ausente/u],
+    [
+      { ...ok, smoke: { codigoDeSaida: 1, ok: 7, verificacoes: 8 } },
+      /teste ao vivo 7\/8/u,
+    ],
+  ]) {
+    assert.match(evalProof(payload, CONTEXT).join("\n"), pattern);
+  }
+});
+
+test("flag por conta sem teto (null) e valida; teto negativo ou texto nao", () => {
+  assert.equal(SCOPE.tenantFlags.AI_LLM_ENABLED.maxTenantsEnabled, null);
+  for (const value of [-1, "2", 1.5]) {
+    const scope = clone(SCOPE);
+    scope.tenantFlags.AI_LLM_ENABLED.maxTenantsEnabled = value;
+    assert.match(
+      problemsOf(scope).join("\n"),
+      /maxTenantsEnabled deve ser inteiro >= 0 ou null/u,
+      String(value),
+    );
+  }
+  // As paredes da IA dentro do escopo nao podem justificar gate nao
+  // aplicavel.
+  const hidden = clone(SCOPE);
+  hidden.gates.G6.outOfScopeWalls.push("BLK-AI-CLAUDE-001");
+  assert.match(
+    problemsOf(hidden).join("\n"),
+    /BLK-AI-CLAUDE-001 nao e OUT_OF_SCOPE/u,
+  );
 });

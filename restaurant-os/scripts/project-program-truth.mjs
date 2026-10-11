@@ -452,6 +452,9 @@ function scopeBullets(releaseScope, id) {
             ? `Provas de produção: ${list(wall.proofs)}.`
             : "",
           wall.promotion?.length ? `Na promoção: ${list(wall.promotion)}.` : "",
+          wall.gateSuites?.length
+            ? `Suítes que a atestação do gate precisa rodar: ${wall.gateSuites.length} (lista no escopo).`
+            : "",
         ]
       : [wall.enforcement?.length ? `Trava: ${list(wall.enforcement)}.` : ""];
   const lines = [

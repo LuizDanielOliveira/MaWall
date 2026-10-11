@@ -287,7 +287,7 @@ test("promover e conferir sao a mesma avaliacao: recibo assinado verifica", asyn
     receipt.gates.find((gate) => gate.id === "G6").status,
     "NAO_APLICAVEL_W1",
   );
-  assert.equal(receipt.proofs.length, 15);
+  assert.equal(receipt.proofs.length, Object.keys(SCOPE.proofs).length);
 
   // Um commit que so acrescenta atestacao depois do recibo continua valendo.
   const later = fixture.sandbox.commit("atestacao do commit do recibo", {

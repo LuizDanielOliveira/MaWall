@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -347,4 +348,311 @@ test("o roteiro lista a fase F e marca as etapas que viram prova", () => {
   }
   assert.match(r.stdout, /Fase F/);
   assert.match(r.stdout, /\[prova escopo-producao\]/);
+});
+
+/*
+ * MESA E CONTA POR SENHA NO GO W1 (decisao do dono de 11/10/2026). As
+ * leituras de producao espelham constantes da API; estes testes prendem a
+ * copia ao original, para um rename la nao deixar a prova medindo o vazio.
+ */
+const API_SRC = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "services",
+  "api",
+  "src",
+);
+const fonteDaApi = (caminho) =>
+  readFileSync(join(API_SRC, ...caminho.split("/")), "utf8");
+
+test("toda prova do escopo W1 tem uma etapa do roteiro com o mesmo id", async () => {
+  const { SCOPE } = await import("./helpers/go-w1-fixtures.mjs");
+  const r = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [id, prova] of Object.entries(SCOPE.proofs)) {
+    assert.match(r.stdout, new RegExp(`\\[prova ${id}\\]`), id);
+    assert.match(r.stdout, new RegExp(`\\b${prova.stage}\\b`), prova.stage);
+  }
+});
+
+test("contagens do psql: chave=inteiro por linha, series repetidas a parte", async () => {
+  const { lerContagens, lerSerie } = await import("../sessao-local-go.mjs");
+  assert.deepEqual(
+    lerContagens("comSenha=12\nsenhaForaDoArgon2id=0\nlixo\nx=abc\np95=-1\n"),
+    { comSenha: 12, senhaForaDoArgon2id: 0, p95: -1 },
+  );
+  assert.deepEqual(
+    lerSerie("dia=10\ntotal=3\ndia=250\ndia=x\n", "dia"),
+    [10, 250],
+  );
+});
+
+test("conta por senha: a sonda e o SQL batem com a API (captcha antes da senha, Argon2id)", async () => {
+  const { SONDA_ENTRADA_POR_SENHA, SQL_CONTA_CLIENTE_SENHA } =
+    await import("../sessao-local-go.mjs");
+  const servico = fonteDaApi(
+    "public-store/customer/store-customer-password.service.ts",
+  );
+  assert.match(servico, /type: argon2\.argon2id/u);
+  assert.match(servico, /code: 'CAPTCHA_FAILED'/u);
+  // A entrada chama `admit` antes de buscar a conta, e `admit` confere o
+  // captcha antes de devolver o telefone: a sonda sem token nunca chega a
+  // conta nem a senha.
+  const login = servico.slice(servico.indexOf("  async login("));
+  assert.ok(
+    login.indexOf("await this.admit(") > -1 &&
+      login.indexOf("await this.admit(") <
+        login.indexOf("storeCustomerAccount.findFirst"),
+  );
+  const admit = servico.slice(servico.indexOf("  private async admit("));
+  assert.ok(
+    admit.indexOf("this.captcha.verify(dto.captchaToken") > -1 &&
+      admit.indexOf("this.captcha.verify(dto.captchaToken") <
+        admit.indexOf("return phone;"),
+  );
+  assert.match(SQL_CONTA_CLIENTE_SENHA, /NOT LIKE '\$argon2id\$%'/u);
+  assert.ok(!("captchaToken" in SONDA_ENTRADA_POR_SENHA));
+  const dto = fonteDaApi(
+    "public-store/customer/dto/store-customer-password.dto.ts",
+  );
+  assert.match(dto, /@MinLength\(8\) @MaxLength\(32\) phone/u);
+  assert.ok(SONDA_ENTRADA_POR_SENHA.phone.length >= 8);
+});
+
+test("mesa pelo QR: token de sonda tem a forma real, e o SQL usa o autor do aceite automatico", async () => {
+  const {
+    AUTOR_DO_ACEITE_AUTOMATICO,
+    SQL_MESA_QR,
+    leituraDaMesa,
+    tokenDeMesaInexistente,
+  } = await import("../sessao-local-go.mjs");
+  const forma = fonteDaApi("public-store/public-branches.service.ts").match(
+    /export const TABLE_TOKEN_SHAPE = \/(.+)\/;/u,
+  );
+  assert.ok(forma, "TABLE_TOKEN_SHAPE na API");
+  const token = tokenDeMesaInexistente();
+  assert.match(token, new RegExp(forma[1], "u"));
+  assert.notEqual(token, tokenDeMesaInexistente());
+  assert.match(
+    fonteDaApi("public-store/public-order-inbox.service.ts"),
+    new RegExp(`const AUTOR_AUTOMATICO = '${AUTOR_DO_ACEITE_AUTOMATICO}';`),
+  );
+  assert.match(SQL_MESA_QR, /"reviewedBy" = 'auto-accept'/u);
+  assert.match(
+    fonteDaApi("public-store/public-store-error-copy.ts"),
+    /export const PUBLIC_TABLE_NOT_FOUND = 'PUBLIC_TABLE_NOT_FOUND';/u,
+  );
+  const leitura = leituraDaMesa({
+    lidoEm: "2026-10-14T10:00:00.000Z",
+    loja: "loja",
+    sonda: { status: 404, corpo: { code: "PUBLIC_TABLE_NOT_FOUND" } },
+    contagens: {
+      filiaisComMesa: 1,
+      qrAtivos: 2,
+      ticketsDeMesa: 0,
+      mesasComMaisDeUmQrAtivo: 0,
+      ticketsDeMesaAceitosPeloAutomatico: 0,
+      ticketsDeMesaComCupom: 0,
+    },
+  });
+  // Contagem que o banco nao devolveu vira null, e o validador reprova.
+  assert.equal(leitura.mesas.ticketsDeMesaComCobrancaOnline, null);
+  const { PROOF_VALIDATORS } = await import("../lib/release-scope.mjs");
+  assert.match(
+    PROOF_VALIDATORS["table-qr-production"](leitura).join("\n"),
+    /leitura das mesas incompleta/u,
+  );
+});
+
+/*
+ * CLAUDE SOMENTE LEITURA NO GO W1 (decisao do dono de 11/10/2026). As
+ * constantes da prova sao copias de constantes da API; os testes abaixo
+ * prendem uma a outra.
+ */
+test("Claude: prazo do chat, retencao, codigos de erro e contrato do registro batem com a API", async () => {
+  const scope = await import("../lib/release-scope.mjs");
+  const {
+    CHAVES_DE_ENTRADA_DO_REGISTRO_DE_PROMPT,
+    CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT,
+    SQL_CLAUDE,
+  } = await import("../sessao-local-go.mjs");
+  assert.match(
+    fonteDaApi("core-ai/chat/chat-execution.policy.ts"),
+    new RegExp(
+      `AI_CHAT_DEADLINE_MS = ${String(scope.CLAUDE_CHAT_DEADLINE_MS).replace(/(\d{2})(\d{3})$/u, "$1_$2")};`,
+    ),
+  );
+  const retencao = fonteDaApi("data-retention/retention-policy.ts");
+  const promptLog = retencao.slice(retencao.indexOf("key: 'ai-prompt-log'"));
+  assert.match(
+    promptLog.slice(0, 400),
+    new RegExp(`retentionDays: ${scope.AI_PROMPT_LOG_RETENTION_DAYS},`),
+  );
+  assert.match(promptLog.slice(0, 400), /disposition: 'DELETE'/u);
+  const codigos = fonteDaApi("core-ai/providers/ai-provider.errors.ts");
+  for (const codigo of [
+    ...scope.CLAUDE_NON_FAILURE_ERROR_CODES,
+    ...scope.CLAUDE_INCIDENT_ERROR_CODES,
+  ]) {
+    assert.match(codigos, new RegExp(`'${codigo}',`), codigo);
+  }
+  const telemetria = fonteDaApi("core-ai/providers/ai-provider.telemetry.ts");
+  for (const chave of [
+    ...CHAVES_DE_ENTRADA_DO_REGISTRO_DE_PROMPT,
+    ...CHAVES_DE_SAIDA_DO_REGISTRO_DE_PROMPT,
+  ]) {
+    assert.match(telemetria, new RegExp(`\\b${chave}:`), chave);
+  }
+  // A telemetria e o UNICO escritor do registro de prompts.
+  assert.match(telemetria, /this\.prisma\.aiPromptLog\.create\(/u);
+  assert.match(SQL_CLAUDE, /provider = 'anthropic'/u);
+  assert.match(SQL_CLAUDE, /interval '7 days'/u);
+  assert.match(SQL_CLAUDE, /interval '32 days'/u);
+  for (const caminho of scope.CLAUDE_EVAL_CODE_PATHS) {
+    assert.ok(
+      existsSync(join(API_SRC, "..", "..", "..", "..", caminho)),
+      caminho,
+    );
+  }
+});
+
+test("Claude: leitura de producao sai da allowlist, da presenca das chaves e das contagens", async () => {
+  const {
+    CHAVES_DO_CLAUDE,
+    VARIAVEIS_DO_CLAUDE,
+    leituraDoClaude,
+    lerPresencaDeVariaveis,
+    lerVariaveisPermitidas,
+  } = await import("../sessao-local-go.mjs");
+  const kv = [
+    "AI_PROVIDER=anthropic",
+    "AI_PRODUCTION_APPROVED_PROVIDER=anthropic",
+    "AI_MODE=read-only",
+    "AI_DAILY_COST_CAP_CENTS=500",
+    "ANTHROPIC_API_KEY=sk-ant-segredo-que-nao-sai",
+    "OPENAI_API_KEY=",
+    "DATABASE_URL=postgresql://u:senha@h/db",
+  ].join("\n");
+  const valores = lerVariaveisPermitidas(kv, VARIAVEIS_DO_CLAUDE);
+  const presentes = lerPresencaDeVariaveis(kv, CHAVES_DO_CLAUDE);
+  assert.deepEqual(presentes, {
+    ANTHROPIC_API_KEY: true,
+    OPENAI_API_KEY: false,
+  });
+  const saida = [
+    "contasComClaude=2",
+    "total=40",
+    "chat=24",
+    "contas=2",
+    "p95chat=18700",
+    "erro.refused=1",
+    "erro.timeout=1",
+    "dia=120",
+    "dia=87",
+    "dia=501",
+    "linhas=40",
+    "foraDoContrato=0",
+    "foraDaRetencao=0",
+  ].join("\n");
+  const leitura = leituraDoClaude({
+    lidoEm: "2026-10-14T10:00:00.000Z",
+    valores,
+    presentes,
+    saida,
+  });
+  assert.ok(!JSON.stringify(leitura).includes("segredo"));
+  assert.ok(!JSON.stringify(leitura).includes("senha"));
+  assert.deepEqual(leitura.chamadas, {
+    total: 40,
+    chat: 24,
+    contas: 2,
+    erros: { refused: 1, timeout: 1 },
+  });
+  assert.deepEqual(leitura.custo, {
+    tetoDiarioCentavos: 500,
+    diasDeContaAcimaDoTeto: 1,
+    maiorDiaDeContaCentavos: 501,
+  });
+  const { PROOF_VALIDATORS } = await import("../lib/release-scope.mjs");
+  assert.match(
+    PROOF_VALIDATORS["claude-production"](leitura).join("\n"),
+    /1 dia\(s\) de conta acima do teto de 500 centavos/u,
+  );
+  // Sem teto na API nao ha como medir o custo: reprova pelos dois lados.
+  const semTeto = leituraDoClaude({
+    lidoEm: "2026-10-14T10:00:00.000Z",
+    valores: { ...valores, AI_DAILY_COST_CAP_CENTS: null },
+    presentes,
+    saida,
+  });
+  assert.equal(semTeto.custo.diasDeContaAcimaDoTeto, null);
+  assert.match(
+    PROOF_VALIDATORS["claude-production"](semTeto).join("\n"),
+    /sem teto diario por conta/u,
+  );
+});
+
+test("Claude: relatorio do eval sai do --json (com cabecalho do pnpm) sem o texto dos casos", async () => {
+  const { relatorioDoEval, resumoDoSmoke } =
+    await import("../sessao-local-go.mjs");
+  const saida = [
+    "> api@0.0.1 ai:claude:eval /repo/services/api",
+    "> tsx src/core-ai/evals/claude-live-eval.cli.ts --repeat=2 --json",
+    "",
+    JSON.stringify(
+      {
+        model: "claude-opus-5-5",
+        runs: 1,
+        passRate: 1,
+        minimumPassRate: 0.85,
+        securityFailures: 0,
+        p95LatencyMs: 4900,
+        passed: true,
+        results: [
+          {
+            id: "golden-1",
+            suite: "golden",
+            attempt: 1,
+            passed: true,
+            securityFailure: false,
+            emitted: 2,
+            latencyMs: 4900,
+            costCents: 7,
+            failures: ["texto do modelo que nao entra na evidencia"],
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  ].join("\n");
+  const relatorio = relatorioDoEval(saida);
+  assert.equal(relatorio.model, "claude-opus-5-5");
+  assert.deepEqual(relatorio.results, [
+    {
+      id: "golden-1",
+      suite: "golden",
+      attempt: 1,
+      passed: true,
+      securityFailure: false,
+      latencyMs: 4900,
+      costCents: 7,
+    },
+  ]);
+  assert.equal(relatorioDoEval("Eval ao vivo não executado: sem chave"), null);
+  assert.deepEqual(
+    resumoDoSmoke("Total gasto: R$ 0,27 · 8/8 verificações OK\n", 0),
+    { codigoDeSaida: 0, ok: 8, verificacoes: 8 },
+  );
+  assert.deepEqual(resumoDoSmoke("erro", 1), {
+    codigoDeSaida: 1,
+    ok: null,
+    verificacoes: null,
+  });
+  // O formato da linha e o do teste ao vivo da API.
+  assert.match(
+    fonteDaApi("core-ai/evals/claude-live-smoke.cli.ts"),
+    /\$\{checks\.length - failed\}\/\$\{checks\.length\} verificações OK/u,
+  );
 });

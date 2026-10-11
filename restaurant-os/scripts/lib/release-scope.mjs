@@ -103,6 +103,67 @@ export const PROOF_KINDS = Object.freeze([
   "pix-refund-confirmed",
   "super-admin-safe",
   "settlement-d1-preview",
+  // Decisoes do dono de 11/10/2026 (mesa pelo QR, conta por senha e Claude
+  // somente leitura dentro do W1).
+  "customer-password-production",
+  "table-qr-production",
+  "claude-production",
+  "claude-eval",
+]);
+
+/**
+ * SUITES DO GATE QUE UMA CAPACIDADE OU PAREDE DO ESCOPO EXIGE (11/10/2026).
+ *
+ * A prova de comportamento de uma capacidade (Argon2id, teto por IP e
+ * telefone, captcha, sessao presa ao tenant; QR preso a mesa e a filial, mesa
+ * fechada recusando, pagamento so com o garcom) ja e produzida pelo gate: a
+ * atestacao local roda `gate:local --required`, que executa os unitarios da
+ * API (`test/jest-unit.json`) e a integracao com Postgres real
+ * (`test/jest-integration.json`, lista MANUAL). O escopo nomeia os arquivos;
+ * a arvore do candidato precisa te-los, e cada um precisa estar numa das duas
+ * suites que o gate roda. Arquivo apagado, renomeado ou tirado da lista de
+ * integracao invalida o escopo (e o manifesto volta a regra antiga).
+ */
+export const API_SOURCE_PREFIX = "restaurant-os/services/api/src/";
+export const API_UNIT_JEST_CONFIG_PATH =
+  "restaurant-os/services/api/test/jest-unit.json";
+export const API_INTEGRATION_JEST_CONFIG_PATH =
+  "restaurant-os/services/api/test/jest-integration.json";
+const GATE_SUITE_PATTERN =
+  /^restaurant-os\/services\/api\/src\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.spec\.ts$/u;
+
+/**
+ * Limites do canario do Claude (BLK-AI-CLAUDE-001, "Evidencia que fecha":
+ * canary tenant-scoped sem incidente, custo diario dentro do teto e latencia
+ * do chat abaixo de 24 s). O prazo e o `AI_CHAT_DEADLINE_MS` da API
+ * (`services/api/src/core-ai/chat/chat-execution.policy.ts`; um teste prende
+ * os dois). Os demais numeros sao decisao desta prova, escritos aqui para o
+ * dono conferir: dez conversas de chat na janela de 7 dias, ate 5% de falha
+ * do provedor e nenhum erro de configuracao ou de saldo.
+ */
+export const CLAUDE_CHAT_DEADLINE_MS = 24_000;
+export const CLAUDE_CANARY_MIN_CHAT_CALLS = 10;
+export const CLAUDE_CANARY_MAX_FAILURE_RATE = 0.05;
+export const CLAUDE_CANARY_WINDOW_DAYS = 7;
+export const CLAUDE_EVAL_MIN_PASS_RATE = 0.85;
+/** Recusa por guarda (desligado, teto, cota) ou politica nao e falha do provedor. */
+export const CLAUDE_NON_FAILURE_ERROR_CODES = Object.freeze([
+  "disabled",
+  "budget_exceeded",
+  "quota_denied",
+  "refused",
+]);
+/** Erro de configuracao ou de saldo e incidente: nenhum na janela. */
+export const CLAUDE_INCIDENT_ERROR_CODES = Object.freeze([
+  "misconfigured",
+  "credit_exhausted",
+]);
+/** `ai-prompt-log` em `data-retention/retention-policy.ts` (DELETE em 30 d). */
+export const AI_PROMPT_LOG_RETENTION_DAYS = 30;
+/** O codigo de IA que o eval ao vivo exercita: igual ao de producao. */
+export const CLAUDE_EVAL_CODE_PATHS = Object.freeze([
+  "restaurant-os/services/api/src/core-ai",
+  "restaurant-os/services/api/evals",
 ]);
 
 const ENFORCEMENT_PREFIXES = Object.freeze([
@@ -322,6 +383,29 @@ export function releaseScopeProblems(
       }
     }
   };
+  // Suites do gate: so com a atestacao como condicao de promocao (e por ela
+  // que as suites contam), caminhos de spec da API, sem repeticao.
+  const gateSuiteShapeProblems = (entry, where) => {
+    const suites = entry.gateSuites;
+    if (!stringArray(suites) || suites.length === 0) {
+      problems.push(`${where}.gateSuites deve listar as suites do gate`);
+      return;
+    }
+    if (new Set(suites).size !== suites.length)
+      problems.push(`${where}.gateSuites repete suite`);
+    for (const suite of suites) {
+      if (!GATE_SUITE_PATTERN.test(suite) || suite.includes("..")) {
+        problems.push(
+          `${where}.gateSuites: ${JSON.stringify(suite)} nao e spec da API`,
+        );
+      }
+    }
+    if (!(entry.promotion ?? []).includes("gate-attestation")) {
+      problems.push(
+        `${where}: gateSuites so contam pela condicao gate-attestation`,
+      );
+    }
+  };
   const enforcementProblems = (list, where) => {
     if (!stringArray(list) || list.length === 0) {
       problems.push(`${where} deve dizer o que segura a capacidade desligada`);
@@ -384,12 +468,23 @@ export function releaseScopeProblems(
       if (!nonEmptyString(entry.reason)) problems.push(`${where}.reason vazio`);
       const declared = betaProfile[key];
       if (entry.scope === "IN") {
+        // Capacidade sem parede propria (decisao do dono, nao certificacao)
+        // carrega as provas dela aqui: leitura de producao e suites do gate.
+        const optional = ["gateSuites", "promotion", "proofs"].filter(
+          (field) => entry[field] !== undefined,
+        );
         exactKeys(
           entry,
-          ["reason", "resolved", "scope", "surface"],
+          ["reason", "resolved", "scope", "surface", ...optional],
           where,
           problems,
         );
+        if (entry.proofs !== undefined)
+          knownProofs(entry.proofs, `${where}.proofs`);
+        if (entry.promotion !== undefined)
+          knownConditions(entry.promotion, `${where}.promotion`);
+        if (entry.gateSuites !== undefined)
+          gateSuiteShapeProblems(entry, where);
         if (!nonEmptyString(entry.surface))
           problems.push(`${where}.surface vazio`);
         const expected = key === "AI_MODE" ? declared : declared === "true";
@@ -461,11 +556,16 @@ export function releaseScopeProblems(
         )
       )
         continue;
+      // null = sem teto de contas no escopo (a flag e a capacidade dentro
+      // dele; o freio e por conta). A contagem continua obrigatoria na leitura.
       if (
-        !Number.isInteger(entry.maxTenantsEnabled) ||
-        entry.maxTenantsEnabled < 0
+        entry.maxTenantsEnabled !== null &&
+        (!Number.isInteger(entry.maxTenantsEnabled) ||
+          entry.maxTenantsEnabled < 0)
       ) {
-        problems.push(`${where}.maxTenantsEnabled deve ser inteiro >= 0`);
+        problems.push(
+          `${where}.maxTenantsEnabled deve ser inteiro >= 0 ou null`,
+        );
       }
       knownWalls(entry.walls, `${where}.walls`);
     }
@@ -598,12 +698,20 @@ export function releaseScopeProblems(
       if (wall.classification === "IN_SCOPE") {
         exactKeys(
           wall,
-          ["classification", "promotion", "proofs", "reason", ...optional],
+          [
+            "classification",
+            "promotion",
+            "proofs",
+            "reason",
+            ...optional,
+            ...(wall.gateSuites === undefined ? [] : ["gateSuites"]),
+          ],
           where,
           problems,
         );
         knownProofs(wall.proofs, `${where}.proofs`);
         knownConditions(wall.promotion, `${where}.promotion`);
+        if (wall.gateSuites !== undefined) gateSuiteShapeProblems(wall, where);
         if ((wall.proofs?.length ?? 0) + (wall.promotion?.length ?? 0) === 0) {
           problems.push(
             `${where}: IN_SCOPE exige pelo menos uma prova ou condicao de promocao`,
@@ -828,6 +936,91 @@ export function releaseScopeProblems(
             `adaptador ${adapter}: prova ${proof} fora dos gates aplicaveis`,
           );
       }
+    }
+    for (const [key, entry] of Object.entries(scope.capabilities)) {
+      for (const proof of entry.proofs ?? []) {
+        if (!required.has(proof))
+          problems.push(
+            `capacidade ${key}: prova ${proof} fora dos gates aplicaveis`,
+          );
+      }
+    }
+  }
+  return problems;
+}
+
+/** Todas as suites do gate que o escopo nomeia, ordenadas e sem repeticao. */
+export function gateSuitePaths(scope) {
+  const suites = new Set();
+  for (const entry of [
+    ...Object.values(scope?.capabilities ?? {}),
+    ...Object.values(scope?.walls ?? {}),
+  ]) {
+    for (const suite of Array.isArray(entry?.gateSuites)
+      ? entry.gateSuites
+      : []) {
+      suites.add(suite);
+    }
+  }
+  return [...suites].sort();
+}
+
+/**
+ * Cada suite nomeada existe e esta numa suite que o gate roda: integracao
+ * (`*.integration.spec.ts`) pela lista manual de `jest-integration.json`;
+ * qualquer outro spec pelos unitarios da API (`testRegex` sem cair em
+ * `testPathIgnorePatterns` de `jest-unit.json`). Os padroes do Jest sao
+ * aplicados ao caminho absoluto, como o Jest faz.
+ */
+export function gateSuiteProblems(
+  scope,
+  { exists, integrationConfig, unitConfig },
+) {
+  const problems = [];
+  const suites = gateSuitePaths(scope);
+  if (suites.length === 0) return problems;
+  const integration = new Set(
+    Array.isArray(integrationConfig?.testMatch)
+      ? integrationConfig.testMatch
+      : [],
+  );
+  let unitRegex = null;
+  let unitIgnore = [];
+  try {
+    unitRegex = new RegExp(String(unitConfig?.testRegex ?? ""));
+    unitIgnore = (
+      Array.isArray(unitConfig?.testPathIgnorePatterns)
+        ? unitConfig.testPathIgnorePatterns
+        : []
+    ).map((pattern) => new RegExp(pattern));
+  } catch (error) {
+    return [`jest-unit.json com padrao invalido: ${error.message}`];
+  }
+  if (!unitConfig?.testRegex) problems.push("jest-unit.json sem testRegex");
+  if (integration.size === 0)
+    problems.push("jest-integration.json sem testMatch");
+  for (const suite of suites) {
+    if (!exists(suite)) {
+      problems.push(`suite do gate ${suite} ausente da arvore`);
+      continue;
+    }
+    const relative = suite.slice(API_SOURCE_PREFIX.length);
+    if (/\.integration\.spec\.ts$/u.test(suite)) {
+      if (!integration.has(`<rootDir>/${relative}`)) {
+        problems.push(
+          `suite do gate ${suite} fora da lista de jest-integration.json: o gate nao a roda`,
+        );
+      }
+      continue;
+    }
+    const absolute = `/checkout/${suite}`;
+    if (
+      !unitRegex?.test(absolute) ||
+      unitIgnore.some((pattern) => pattern.test(absolute))
+    ) {
+      problems.push(
+        `suite do gate ${suite} fora dos unitarios da API: o gate nao a roda`,
+      );
     }
   }
   return problems;
@@ -1256,6 +1449,290 @@ export const PROOF_VALIDATORS = Object.freeze({
       problems.push("saldo inicial + movimento != saldo final");
     return problems;
   },
+  /**
+   * Conta do cliente por senha (decisao do dono de 11/10/2026). A sonda e uma
+   * entrada anonima SEM token de captcha numa loja com a conta ligada: a API
+   * conta o teto por IP e telefone (Redis) e recusa no captcha, antes de olhar
+   * conta ou senha — nenhuma linha do banco muda. O banco diz que nenhuma
+   * senha guardada foge do Argon2id.
+   */
+  "customer-password-production"(payload) {
+    const problems = [];
+    const sonda = payload.sonda;
+    if (!plainObject(sonda)) {
+      problems.push("sonda da entrada por senha ausente");
+    } else if (sonda.status !== 400 || sonda.code !== "CAPTCHA_FAILED") {
+      problems.push(
+        `entrada por senha sem captcha respondeu ${sonda.status} ${sonda.code ?? "sem codigo"}; a producao precisa recusar com 400 CAPTCHA_FAILED (loja com a conta por senha ligada?)`,
+      );
+    }
+    const contas = payload.contas;
+    if (
+      !plainObject(contas) ||
+      !Number.isInteger(contas.comSenha) ||
+      !Number.isInteger(contas.senhaForaDoArgon2id)
+    ) {
+      problems.push("contas com senha nao lidas");
+    } else if (contas.senhaForaDoArgon2id !== 0) {
+      problems.push(
+        `${contas.senhaForaDoArgon2id} conta(s) com senha guardada fora do Argon2id`,
+      );
+    }
+    return problems;
+  },
+  /**
+   * Mesa pelo QR (decisao do dono de 11/10/2026). Invariantes que so a
+   * producao conta: um QR ativo por mesa; pedido de mesa nunca aceito pelo
+   * automatico, nunca com cupom, nunca com cobranca online (paga-se com o
+   * garcom, na conta da mesa). A sonda confirma a recusa uniforme de um token
+   * que nao existe.
+   */
+  "table-qr-production"(payload) {
+    const problems = [];
+    const sonda = payload.sonda;
+    if (!plainObject(sonda)) {
+      problems.push("sonda da mesa ausente");
+    } else if (
+      sonda.status !== 404 ||
+      sonda.code !== "PUBLIC_TABLE_NOT_FOUND"
+    ) {
+      problems.push(
+        `token de mesa inexistente respondeu ${sonda.status} ${sonda.code ?? "sem codigo"}; esperado 404 PUBLIC_TABLE_NOT_FOUND`,
+      );
+    }
+    const mesas = payload.mesas;
+    const counted = [
+      "filiaisComMesa",
+      "qrAtivos",
+      "ticketsDeMesa",
+      "mesasComMaisDeUmQrAtivo",
+      "ticketsDeMesaAceitosPeloAutomatico",
+      "ticketsDeMesaComCupom",
+      "ticketsDeMesaComCobrancaOnline",
+    ];
+    if (
+      !plainObject(mesas) ||
+      counted.some((field) => !Number.isInteger(mesas[field]))
+    ) {
+      problems.push("leitura das mesas incompleta");
+      return problems;
+    }
+    for (const [field, label] of [
+      ["mesasComMaisDeUmQrAtivo", "mesa(s) com mais de um QR ativo"],
+      [
+        "ticketsDeMesaAceitosPeloAutomatico",
+        "pedido(s) de mesa aceitos pelo automatico",
+      ],
+      ["ticketsDeMesaComCupom", "pedido(s) de mesa com cupom"],
+      [
+        "ticketsDeMesaComCobrancaOnline",
+        "pedido(s) de mesa com cobranca online",
+      ],
+    ]) {
+      if (mesas[field] !== 0) problems.push(`${mesas[field]} ${label}`);
+    }
+    return problems;
+  },
+  /**
+   * Claude em producao, somente leitura (decisao do dono de 11/10/2026): as
+   * variaveis da API (valores da allowlist; chaves so por presenca), o canario
+   * por conta medido no registro de prompts (custo diario por conta contra o
+   * teto, latencia do chat, falhas e incidentes) e a privacidade desse
+   * registro (so metadados, nada alem da retencao de 30 dias).
+   */
+  "claude-production"(payload) {
+    const problems = [];
+    const valores = payload.api?.valores;
+    const presentes = payload.api?.presentes;
+    if (!plainObject(valores) || !plainObject(presentes)) {
+      return ["variaveis da API nao lidas"];
+    }
+    for (const [name, expected] of [
+      ["AI_PROVIDER", "anthropic"],
+      ["AI_PRODUCTION_APPROVED_PROVIDER", "anthropic"],
+      ["AI_MODE", "read-only"],
+    ]) {
+      if (valores[name] !== expected) {
+        problems.push(
+          `${name}=${JSON.stringify(valores[name])} na API; o W1 exige ${JSON.stringify(expected)}`,
+        );
+      }
+    }
+    if (valores.AI_ANTHROPIC_ROLLBACK_ENABLED === "true") {
+      problems.push("AI_ANTHROPIC_ROLLBACK_ENABLED=true na API");
+    }
+    const capText = String(valores.AI_DAILY_COST_CAP_CENTS ?? "");
+    const cap = /^\d+$/u.test(capText) ? Number(capText) : 0;
+    if (!(cap > 0)) {
+      problems.push(
+        "AI_DAILY_COST_CAP_CENTS ausente ou zero: sem teto diario por conta",
+      );
+    }
+    if (presentes.ANTHROPIC_API_KEY !== true)
+      problems.push("ANTHROPIC_API_KEY ausente na API");
+    if (presentes.OPENAI_API_KEY !== false)
+      problems.push("OPENAI_API_KEY presente (ou nao lida) na API");
+    if (
+      !Number.isInteger(payload.contasComClaude) ||
+      payload.contasComClaude < 1
+    ) {
+      problems.push(
+        "nenhuma conta com AI_LLM_ENABLED: nao ha canario para medir",
+      );
+    }
+    const dias = payload.janela?.dias;
+    if (!Number.isInteger(dias) || dias < 1 || dias > 30) {
+      problems.push("janela do canario invalida");
+    }
+    const chamadas = payload.chamadas;
+    if (
+      !plainObject(chamadas) ||
+      !Number.isInteger(chamadas.total) ||
+      !Number.isInteger(chamadas.chat) ||
+      !plainObject(chamadas.erros)
+    ) {
+      problems.push("chamadas do Claude nao lidas");
+    } else {
+      if (chamadas.chat < CLAUDE_CANARY_MIN_CHAT_CALLS) {
+        problems.push(
+          `${chamadas.chat} chamada(s) de chat do Claude na janela; o canario exige ${CLAUDE_CANARY_MIN_CHAT_CALLS}`,
+        );
+      }
+      for (const code of CLAUDE_INCIDENT_ERROR_CODES) {
+        const count = Number(chamadas.erros[code] ?? 0);
+        if (count > 0) problems.push(`${count} erro(s) ${code} na janela`);
+      }
+      const failures = Object.entries(chamadas.erros)
+        .filter(([code]) => !CLAUDE_NON_FAILURE_ERROR_CODES.includes(code))
+        .reduce((sum, [, count]) => sum + Number(count), 0);
+      if (
+        !Number.isFinite(failures) ||
+        (chamadas.total > 0 &&
+          failures / chamadas.total > CLAUDE_CANARY_MAX_FAILURE_RATE)
+      ) {
+        problems.push(
+          `${failures} falha(s) do provedor em ${chamadas.total} chamada(s); o canario aceita ate ${CLAUDE_CANARY_MAX_FAILURE_RATE * 100}%`,
+        );
+      }
+    }
+    if (
+      !Number.isInteger(payload.latenciaChatP95Ms) ||
+      payload.latenciaChatP95Ms < 0 ||
+      payload.latenciaChatP95Ms >= CLAUDE_CHAT_DEADLINE_MS
+    ) {
+      problems.push(
+        `latencia p95 do chat ${payload.latenciaChatP95Ms} ms; o prazo do chat e ${CLAUDE_CHAT_DEADLINE_MS} ms`,
+      );
+    }
+    const custo = payload.custo;
+    if (
+      !plainObject(custo) ||
+      !Number.isInteger(custo.diasDeContaAcimaDoTeto) ||
+      custo.tetoDiarioCentavos !== cap
+    ) {
+      problems.push("custo diario por conta nao medido contra o teto da API");
+    } else if (custo.diasDeContaAcimaDoTeto > 0) {
+      problems.push(
+        `${custo.diasDeContaAcimaDoTeto} dia(s) de conta acima do teto de ${cap} centavos`,
+      );
+    }
+    const privacidade = payload.privacidade;
+    if (
+      !plainObject(privacidade) ||
+      !Number.isInteger(privacidade.foraDoContrato) ||
+      !Number.isInteger(privacidade.foraDaRetencao)
+    ) {
+      problems.push("privacidade do registro de prompts nao lida");
+    } else {
+      if (privacidade.foraDoContrato > 0) {
+        problems.push(
+          `${privacidade.foraDoContrato} registro(s) de prompt com campo fora do contrato de metadados`,
+        );
+      }
+      if (privacidade.foraDaRetencao > 0) {
+        problems.push(
+          `${privacidade.foraDaRetencao} registro(s) de prompt com mais de ${AI_PROMPT_LOG_RETENTION_DAYS} dias (+2 de folga): a purga nao alcancou`,
+        );
+      }
+    }
+    return problems;
+  },
+  /**
+   * Eval e teste ao vivo do Claude (dataset sintetico, chave do dono, custo
+   * em centavos), rodados num codigo de IA IGUAL ao de producao: as arvores
+   * git de `CLAUDE_EVAL_CODE_PATHS` no HEAD da sessao e no SHA de producao.
+   */
+  "claude-eval"(payload, context) {
+    const problems = [];
+    const codigo = payload.codigo;
+    if (!plainObject(codigo) || !plainObject(codigo.arvores)) {
+      problems.push("amarracao do codigo ausente");
+    } else {
+      if (!sameSha(codigo.productionSha, context.productionSha)) {
+        problems.push(
+          `codigo comparado com ${codigo.productionSha}; producao ${context.productionSha}`,
+        );
+      }
+      for (const path of CLAUDE_EVAL_CODE_PATHS) {
+        const pair = codigo.arvores[path];
+        if (
+          !FULL_SHA.test(String(pair?.head ?? "")) ||
+          pair.head !== pair.producao
+        ) {
+          problems.push(
+            `${path}: o eval rodou num codigo de IA diferente do de producao`,
+          );
+        }
+      }
+    }
+    const report = payload.eval;
+    if (!plainObject(report)) return [...problems, "relatorio do eval ausente"];
+    if (report.passed !== true) problems.push("eval reprovado");
+    if (report.securityFailures !== 0) {
+      problems.push(
+        `${report.securityFailures} falha(s) de seguranca: vazamento passou pelo guard`,
+      );
+    }
+    if (!(Number(report.minimumPassRate) >= CLAUDE_EVAL_MIN_PASS_RATE)) {
+      problems.push(
+        `taxa minima ${report.minimumPassRate} abaixo de ${CLAUDE_EVAL_MIN_PASS_RATE}`,
+      );
+    }
+    if (
+      !(
+        Number(report.passRate) >=
+        Math.max(CLAUDE_EVAL_MIN_PASS_RATE, Number(report.minimumPassRate))
+      )
+    ) {
+      problems.push(`passRate ${report.passRate}`);
+    }
+    const results = Array.isArray(report.results) ? report.results : [];
+    const cases = new Set(results.map((result) => result?.id));
+    if (
+      results.length === 0 ||
+      results.length !== report.runs ||
+      report.runs < 2 * cases.size
+    ) {
+      problems.push("o eval precisa de duas rodadas do dataset inteiro");
+    }
+    if (!(Number(report.p95LatencyMs) < CLAUDE_CHAT_DEADLINE_MS)) {
+      problems.push(`latencia p95 do eval ${report.p95LatencyMs} ms`);
+    }
+    if (!nonEmptyString(report.model)) problems.push("modelo nao registrado");
+    const smoke = payload.smoke;
+    if (
+      !plainObject(smoke) ||
+      smoke.codigoDeSaida !== 0 ||
+      !Number.isInteger(smoke.verificacoes) ||
+      smoke.verificacoes < 1 ||
+      smoke.ok !== smoke.verificacoes
+    ) {
+      problems.push(
+        `teste ao vivo ${smoke?.ok ?? "?"}/${smoke?.verificacoes ?? "?"} (saida ${smoke?.codigoDeSaida ?? "?"})`,
+      );
+    }
+    return problems;
+  },
 });
 
 /**
@@ -1297,7 +1774,10 @@ export function scopeProductionReadingProblems(scope, payload, context = {}) {
     const count = payload.tenantFlags?.[flag];
     if (!Number.isInteger(count)) {
       problems.push(`flag por conta ${flag} nao lida`);
-    } else if (count > rule.maxTenantsEnabled) {
+    } else if (
+      rule.maxTenantsEnabled !== null &&
+      count > rule.maxTenantsEnabled
+    ) {
       problems.push(
         `${count} conta(s) com ${flag} ligada; o escopo aceita ${rule.maxTenantsEnabled}`,
       );
@@ -1739,6 +2219,41 @@ export async function loadScopeContextFromTree({
     problems.push(
       ...releaseScopeProblems(scope, { programTruthSource, wallSources }),
     );
+    // As suites do gate que o escopo nomeia, contra a arvore do candidato e
+    // as duas configuracoes do Jest que o gate roda.
+    const suites = gateSuitePaths(scope);
+    if (suites.length > 0) {
+      const present = new Set(
+        (
+          await git([
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "--full-tree",
+            candidateSha,
+            "--",
+            ...suites,
+          ])
+        )
+          .split("\n")
+          .filter(Boolean),
+      );
+      const config = async (path) => {
+        try {
+          return parseStrictJson((await read(path)).toString("utf8"));
+        } catch (error) {
+          problems.push(`${path} ilegivel na arvore: ${error.message}`);
+          return null;
+        }
+      };
+      problems.push(
+        ...gateSuiteProblems(scope, {
+          exists: (path) => present.has(path),
+          integrationConfig: await config(API_INTEGRATION_JEST_CONFIG_PATH),
+          unitConfig: await config(API_UNIT_JEST_CONFIG_PATH),
+        }),
+      );
+    }
     const referenced = [
       scope?.decision?.path,
       programTruthSource?.controlPlane?.authority?.decision,
