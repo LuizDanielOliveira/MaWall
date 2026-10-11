@@ -5630,8 +5630,9 @@ const CourierChooser = memo(function CourierChooser({
  * texto. `closest` sobe a arvore, entao o icone dentro do botao tambem conta
  * como botao.
  *
- * SO CONTA O QUE MORA DENTRO DO CONTEINER (11/10/2026). O proprio cartao e
- * `role="button"` — e o `closest` que sobe do texto do valor chegava nele.
+ * SO CONTA O QUE MORA DENTRO DO CONTEINER (11/10/2026). O proprio cartao tem
+ * papel de botao (o atributo `role` das duas familias de linha) — e o
+ * `closest` que sobe do texto do valor chegava nele.
  * A parada voltava a ser incondicional na pratica: clicar no valor, no
  * cronometro ou no avatar continuava sem selecionar nada, exatamente o
  * relato de 18/09. A Central montada em `o-cartao-e-a-ficha.behavior` clica
