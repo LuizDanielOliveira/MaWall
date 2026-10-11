@@ -82,6 +82,7 @@ import {
   type FinancePeriod,
 } from './business-read-model';
 import { CHAT_CONCLUDE_INSTRUCTION, CHAT_SYSTEM_PROMPT } from './chat-prompt';
+import { boundChatToolContext } from './chat-tool-context';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O provider selecionado responde com
@@ -144,7 +145,6 @@ const MAX_TOOL_ROUNDS = 2;
 /** Uma visao geral pede situacao, dinheiro, movimento e pendencias juntas. */
 const MAX_TOOLS_PER_ROUND = 6;
 const MAX_HISTORY = 10;
-const MAX_PROVIDER_TOOL_OUTPUT_CHARS = 24_000;
 
 /**
  * A PESQUISA NA WEB TEM PRAZO PROPRIO, abaixo do teto da ferramenta (30 s no
@@ -403,34 +403,9 @@ function restoreChatRefs(
   );
 }
 
-/** Top-N deterministic bound before tool JSON enters provider context. */
-export function boundChatToolContext(value: unknown): unknown {
-  for (const width of [20, 10, 5, 2]) {
-    const bounded = boundValue(value, width, 0);
-    if (JSON.stringify(bounded).length <= MAX_PROVIDER_TOOL_OUTPUT_CHARS) {
-      return bounded;
-    }
-  }
-  return { truncated: true, reason: 'context_budget_exceeded' };
-}
-
-function boundValue(value: unknown, width: number, depth: number): unknown {
-  if (depth >= 6) return '[depth-limited]';
-  if (typeof value === 'string') return value.slice(0, 1_000);
-  if (Array.isArray(value)) {
-    return value
-      .slice(0, width)
-      .map((item) => boundValue(item, width, depth + 1));
-  }
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .slice(0, width)
-        .map(([key, item]) => [key, boundValue(item, width, depth + 1)]),
-    );
-  }
-  return value;
-}
+// O corte do que a ferramenta devolve mora em `chat-tool-context.ts`; o
+// re-export mantem o ponto de importacao historico (e o teste que o cobre).
+export { boundChatToolContext };
 
 export { CHAT_SYSTEM_PROMPT };
 
