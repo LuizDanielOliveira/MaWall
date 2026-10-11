@@ -366,13 +366,21 @@ test("fila presa na chave de outro operador aparece para quem entrou", async () 
   }
 });
 
-test("a navegacao de baixo tem so Mesas e Agora", async () => {
+test("a navegacao de baixo tem so Mesas e Agora, e a raiz do shell e escopo V2", async () => {
   const env = await open({});
   try {
     const nav = env.view.element.querySelector("nav.wt-bottomnav");
     assert.deepEqual(
       [...nav.querySelectorAll("a")].map((link) => link.getAttribute("href")),
       ["/tables", "/orders"],
+    );
+    // A raiz do shell e um escopo V2: sem ele os tokens --ros-* nao resolvem
+    // (flat-surface-contract procurava o atributo no texto).
+    assert.equal(
+      env.view.element
+        .querySelector(".wt-app")
+        ?.getAttribute("data-ui-version"),
+      "2",
     );
   } finally {
     await env.view.unmount();
