@@ -146,6 +146,18 @@ export const CLAUDE_CANARY_MIN_CHAT_CALLS = 10;
 export const CLAUDE_CANARY_MAX_FAILURE_RATE = 0.05;
 export const CLAUDE_CANARY_WINDOW_DAYS = 7;
 export const CLAUDE_EVAL_MIN_PASS_RATE = 0.85;
+/**
+ * PESQUISA NA WEB DA SINAPSE (decisao do dono de 11/10/2026: a #430 sobe como
+ * esta e a pesquisa fica LIGADA). Cada pesquisa e uma chamada propria ao
+ * Claude, gravada com `promptVersion` = `WEB_RESEARCH_PROMPT_VERSION` e
+ * cortada em `WEB_RESEARCH_BUDGET_MS` (constantes da API; um teste prende as
+ * copias). Ela tem prazo proprio: fica FORA da contagem e do p95 do chat e e
+ * medida contra o proprio prazo. Falhas, incidentes e custo continuam
+ * contando todas as chamadas. O teto de buscas por pergunta e o decidido (3).
+ */
+export const CLAUDE_WEB_RESEARCH_PROMPT_VERSION = "web-research-v1";
+export const CLAUDE_WEB_RESEARCH_BUDGET_MS = 25_000;
+export const CLAUDE_WEB_SEARCH_MAX_PER_QUESTION = 3;
 /** Recusa por guarda (desligado, teto, cota) ou politica nao e falha do provedor. */
 export const CLAUDE_NON_FAILURE_ERROR_CODES = Object.freeze([
   "disabled",
@@ -1561,6 +1573,24 @@ export const PROOF_VALIDATORS = Object.freeze({
     if (valores.AI_ANTHROPIC_ROLLBACK_ENABLED === "true") {
       problems.push("AI_ANTHROPIC_ROLLBACK_ENABLED=true na API");
     }
+    const webSearch = valores.AI_WEB_SEARCH ?? null;
+    if (![null, "on", "off"].includes(webSearch)) {
+      problems.push(
+        `AI_WEB_SEARCH=${JSON.stringify(webSearch)} na API; so on, off ou ausente (on)`,
+      );
+    } else if (webSearch !== "off") {
+      // Ausente vale o padrao da API (3, preso por teste).
+      const maxText = String(
+        valores.AI_WEB_SEARCH_MAX_SEARCHES ??
+          CLAUDE_WEB_SEARCH_MAX_PER_QUESTION,
+      );
+      const max = /^\d+$/u.test(maxText) ? Number(maxText) : NaN;
+      if (!(max >= 1 && max <= CLAUDE_WEB_SEARCH_MAX_PER_QUESTION)) {
+        problems.push(
+          `AI_WEB_SEARCH_MAX_SEARCHES=${JSON.stringify(valores.AI_WEB_SEARCH_MAX_SEARCHES)} na API; o decidido e ate ${CLAUDE_WEB_SEARCH_MAX_PER_QUESTION} buscas por pergunta`,
+        );
+      }
+    }
     const capText = String(valores.AI_DAILY_COST_CAP_CENTS ?? "");
     const cap = /^\d+$/u.test(capText) ? Number(capText) : 0;
     if (!(cap > 0)) {
@@ -1622,6 +1652,23 @@ export const PROOF_VALIDATORS = Object.freeze({
     ) {
       problems.push(
         `latencia p95 do chat ${payload.latenciaChatP95Ms} ms; o prazo do chat e ${CLAUDE_CHAT_DEADLINE_MS} ms`,
+      );
+    }
+    const pesquisa = payload.pesquisa;
+    if (
+      !plainObject(pesquisa) ||
+      !Number.isInteger(pesquisa.chamadas) ||
+      pesquisa.chamadas < 0 ||
+      !Number.isInteger(pesquisa.latenciaP95Ms)
+    ) {
+      problems.push("chamadas da pesquisa na web nao lidas");
+    } else if (
+      pesquisa.chamadas > 0 &&
+      (pesquisa.latenciaP95Ms < 0 ||
+        pesquisa.latenciaP95Ms >= CLAUDE_WEB_RESEARCH_BUDGET_MS)
+    ) {
+      problems.push(
+        `latencia p95 da pesquisa na web ${pesquisa.latenciaP95Ms} ms; o prazo da pesquisa e ${CLAUDE_WEB_RESEARCH_BUDGET_MS} ms`,
       );
     }
     const custo = payload.custo;

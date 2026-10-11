@@ -341,6 +341,7 @@ export function claudePayloads() {
           erros: { refused: 1, timeout: 1 },
         },
         latenciaChatP95Ms: 18_700,
+        pesquisa: { chamadas: 4, latenciaP95Ms: 14_200 },
         custo: {
           tetoDiarioCentavos: 500,
           diasDeContaAcimaDoTeto: 0,

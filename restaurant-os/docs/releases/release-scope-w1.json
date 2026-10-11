@@ -62,7 +62,7 @@
     "AI_MODE": {
       "scope": "IN",
       "resolved": ["read-only"],
-      "surface": "Sinapse somente leitura: motor determinístico, ou o Claude nas contas com AI_LLM_ENABLED (responde e sugere; não prepara nem executa ação)",
+      "surface": "Sinapse somente leitura: motor determinístico, ou o Claude nas contas com AI_LLM_ENABLED (responde, sugere e pesquisa na web com fonte; não prepara nem executa ação)",
       "reason": "read-only certificado em 14/08/2026 sobre o adaptador determinístico. Decisão do dono de 11/10/2026: \"Só leitura no GO\" — o Claude entra respondendo e sugerindo, e toda ação continua exigindo confirmação humana pelas telas (read-only não prepara ação nenhuma). confirm, shadow e autonomous ficam fora do W1."
     },
     "IFOOD_ENABLED": {
@@ -177,7 +177,7 @@
     { "id": "cardapio-admin", "scope": "IN", "title": "cardápio, ficha técnica e estoque no painel" },
     { "id": "loja-publica", "scope": "IN", "title": "loja pública com retirada, delivery, Pix e cartão online, cupom e vale na porta" },
     { "id": "entregas", "scope": "IN", "title": "entregas, mapa da operação e link do entregador" },
-    { "id": "sinapse-leitura", "scope": "IN", "title": "Sinapse somente leitura: motor determinístico, ou o Claude nas contas com AI_LLM_ENABLED (responde e sugere, nenhuma ação)" },
+    { "id": "sinapse-leitura", "scope": "IN", "title": "Sinapse somente leitura: motor determinístico, ou o Claude nas contas com AI_LLM_ENABLED (responde, sugere e pesquisa na web com fonte, nenhuma ação)" },
     { "id": "email-transacional", "scope": "IN", "title": "e-mail transacional (convite, troca de senha) pelo provedor ligado em produção" },
     { "id": "mesa-qr", "scope": "IN", "title": "pedido na mesa pelo QR (PUBLIC_TABLE), pago com o garçom na conta da mesa" },
     { "id": "conta-do-cliente-senha", "scope": "IN", "title": "conta do cliente na loja por telefone e senha (PUBLIC_CUSTOMER_PASSWORD_LOGIN)" },
@@ -383,7 +383,7 @@
     },
     "BLK-AI-CLAUDE-001": {
       "classification": "IN_SCOPE",
-      "reason": "Decisão do dono de 11/10/2026: \"Só leitura no GO\". O Claude responde e sugere nas contas com AI_LLM_ENABLED, com AI_MODE=read-only nos cinco serviços: nenhuma ação é preparada nem executada pela IA. confirm, shadow e autonomous ficam fora (BLK-AI-MODES-001).",
+      "reason": "Decisão do dono de 11/10/2026: \"Só leitura no GO\". O Claude responde e sugere nas contas com AI_LLM_ENABLED, com AI_MODE=read-only nos cinco serviços: nenhuma ação é preparada nem executada pela IA. confirm, shadow e autonomous ficam fora (BLK-AI-MODES-001). Também de 11/10/2026: a Sinapse nova (#430) sobe como está, com a pesquisa na web LIGADA (AI_WEB_SEARCH on, até 3 buscas por pergunta), docs/releases/sinapse-no-go-decisao-do-dono-2026-10-11.md.",
       "proofs": ["ia-claude-producao", "ia-claude-avaliacao", "escopo-producao"],
       "promotion": ["gate-attestation"],
       "gateSuites": [
@@ -392,9 +392,12 @@
         "restaurant-os/services/api/src/core-ai/common/cost-guard.service.spec.ts",
         "restaurant-os/services/api/src/core-ai/common/cost-guard.spec.ts",
         "restaurant-os/services/api/src/core-ai/chat-actions/chat-action.service.spec.ts",
+        "restaurant-os/services/api/src/core-ai/chat/chat-web-research.spec.ts",
+        "restaurant-os/services/api/src/core-ai/chat/account-read-model.spec.ts",
+        "restaurant-os/services/api/src/core-ai/chat/assistant-chat.security.spec.ts",
         "restaurant-os/services/api/src/config/production-deploy-preflight.spec.ts"
       ],
-      "ownerCheck": "O canário precisa de pelo menos 10 conversas de chat com o Claude em 7 dias numa conta com AI_LLM_ENABLED (use a sua), custo diário por conta dentro de AI_DAILY_COST_CAP_CENTS e o eval ao vivo rodado com a sua chave no código de produção (custo de centavos)."
+      "ownerCheck": "O canário precisa de pelo menos 10 conversas de chat com o Claude em 7 dias numa conta com AI_LLM_ENABLED (use a sua), custo diário por conta dentro de AI_DAILY_COST_CAP_CENTS e o eval ao vivo rodado com a sua chave no código de produção (custo de centavos). A pesquisa na web é medida à parte, contra o prazo dela (25 s); toda falha dela conta como falha do canário, e cada busca reserva do teto da conta (até 552 centavos no Opus): confira o teto e use a pesquisa com moderação na janela."
     },
     "BLK-AI-RETIRE-001": {
       "classification": "OUT_OF_SCOPE",
@@ -658,6 +661,7 @@
     { "id": "PROTECAO_DE_BRANCH_NO_CLIENTE", "text": "A proteção da main é hook de cliente mais auditoria; o servidor não impõe a atestação." },
     { "id": "SEM_PENTEST", "text": "Produção sem pentest autenticado independente (BLK-PENTEST-001)." },
     { "id": "LGPD_NAO_CERTIFICADA", "text": "Dado pessoal em produção (endereço, telefone, conta do cliente por senha e conversa com o Claude, suboperador nos Estados Unidos) sem revisão jurídica do DPA e do aviso (BLK-PRIVACY-001)." },
+    { "id": "SINAPSE_AJUSTES_PENDENTES", "text": "A Sinapse nova subiu como estava (decisão do dono de 11/10/2026), com dez achados da revisão em aberto: o teto diário pode estourar com buscas em paralelo; a reserva por busca é alta e cobrada cheia em timeout; a consulta da pesquisa fica sem redação no progresso da pergunta; a redação de PII é por regex (nome solto não sai); duas seções do get_account abrem com permissão mais fraca que a tela; a pesquisa cortada vira invalid_response; e a aba Turno saiu da varredura de acessibilidade do gate de navegador (docs/releases/sinapse-no-go-decisao-do-dono-2026-10-11.md)." },
     { "id": "IA_CLAUDE_CANARIO_CURTO", "text": "O canário do Claude é medido em 7 dias com no mínimo 10 conversas de chat; a janela longa sem incidente que BLK-AI-RETIRE-001 pede ainda não existe." },
     { "id": "RTO_RECUPERACAO_INTEGRAL_DESCONHECIDO", "text": "RTO de recuperação integral (Postgres novo e troca de URL) não medido (CERT-RELIABILITY-001)." },
     { "id": "DLQ_NAO_FINANCEIRA", "text": "Envelopes não financeiros da DLQ (71.042 em 23/09) sem drenagem autorizada." },
