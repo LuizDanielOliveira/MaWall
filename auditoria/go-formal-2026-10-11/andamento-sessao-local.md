@@ -66,6 +66,16 @@ conta: o comando de partida lista a pasta do volume e o log mostra o
 definida pelo socket local na partida, e o TCP Proxy sai pelo `railway
 tcp-proxy`.
 
+### Chave do dono e declaração final (16:45 a 16:55)
+
+| Item | Resultado |
+| ---- | --------- |
+| Passo 3, `chave-dono` | `PASS`. O dono gerou a chave no terminal dele; a etapa registrou só a parte pública como `luiz@mawall`. Impressão digital `SHA256:oQci3FyeQFMSlQ9+BqLN1VQ8tZk9tm7iYH0o44+Lcto`, igual à do terminal. Commit `ab48cbf6`. |
+| Teste de `allowed_signers` | Prendia o arquivo versionado vazio e reprovou com a chave registrada. Passou a prender exatamente esta chave (principal, namespace e impressão digital). 58/58 nos testes de recibo, promoção, roteiro e escopo. |
+| Declaração final | O dono preencheu `Titular: Luiz Daniel`. Cópia byte a byte em `C:UsersLuizDocumentsmawall-declaracao-estornos-2026-10-11.txt` (caminho sem espaços), sha256 `4d4ee278…0cec9`, 971 bytes. Prévia somente leitura: mesmos 8 por declaração (R$ 63,00) e 1 pelo PSP (R$ 1,00), nenhuma cobrança paga, zero escrita. |
+
+Falta só o dono escrever `CONCILIAR` e `ENCERRAR` no chat.
+
 ### Defeitos do roteiro achados nesta rodada (não corrigidos)
 
 | Onde | O que acontece |
@@ -77,8 +87,7 @@ tcp-proxy`.
 
 | Item | Por quê |
 | ---- | ------- |
-| Passo 3, `chave-dono` | A chave ainda não existe em `~/.ssh/mawall_go_ed25519.pub`. O dono gera no terminal dele. |
-| Passo 4, `estornos-conciliar-psp` e `estornos-declaracao` | Gravam no banco de produção. A declaração recebida ainda tem `Titular: <seu nome completo>` e está num caminho com espaços; falta também a palavra de confirmação do dono. |
+| Passo 4, `estornos-conciliar-psp` e `estornos-declaracao` | Gravam no banco de produção. Falta a palavra de confirmação do dono. |
 | Passo 6, volume | Parado na negativa do classificador, com o serviço temporário criado e vazio. |
 
 ### Commits
@@ -87,8 +96,8 @@ tcp-proxy`.
 | --- | ---- | ------- |
 | `2152bf3e` | `main` | Squash da #431 (feito pela nuvem). |
 | `f309459a` | `go/w1-provas` | O diário da manhã, reaplicado sobre a `main` nova. |
-
-O commit que grava esta seção vem logo depois de `f309459a` no mesmo ramo.
+| `c13b28d0` | `go/w1-provas` | Diário da rodada depois do merge. |
+| `ab48cbf6` | `go/w1-provas` | Chave pública do dono e o teste que a prende. |
 
 ### O que ficou com o dono
 
@@ -97,9 +106,7 @@ O commit que grava esta seção vem logo depois de `f309459a` no mesmo ramo.
   senha". Depois a sessão local repete `--etapa=super-admin`.
 - **Gerar a chave do GO** no terminal dele (a pasta `.ssh` já existe):
   `ssh-keygen -t ed25519 -C "mawall go" -f $HOME\.ssh\mawall_go_ed25519`.
-- **Estornos:** preencher a linha `Titular:` da declaração, salvar num caminho
-  sem espaços e escrever `CONCILIAR` e `ENCERRAR` quando a sessão mostrar o
-  que cada etapa vai gravar.
+- **Estornos:** escrever `CONCILIAR` e `ENCERRAR` no chat.
 - **Volume:** autorizar no chat, com as ações nomeadas, a configuração do
   serviço `copia-volume-gyaq` (comando de partida, anexar o volume, trocar a
   imagem, senha nova, TCP Proxy), ou fazer no painel. Guardar uma segunda
