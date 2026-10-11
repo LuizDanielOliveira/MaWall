@@ -287,6 +287,74 @@ test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a q
   }
 });
 
+// sinapse-chat-css-contract procurava `behavior: reduced ? "auto" : "smooth"`
+// e `onScroll={trackScroll}` no texto do chat.
+test("a conversa so puxa para o fim quem estava perto dele, e sem animar para quem pediu menos movimento", async () => {
+  const scrolls = [];
+  const proto = window.HTMLElement.prototype;
+  const scrollTo = proto.scrollTo;
+  proto.scrollTo = function (options) {
+    if (this.classList.contains("bchat-scroll")) scrolls.push(options.behavior);
+  };
+  const matchMedia = window.matchMedia;
+  let reduced = false;
+  window.matchMedia = (query) => ({
+    matches: query.includes("prefers-reduced-motion") ? reduced : false,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  const env = await open();
+  const reply = (index, answer) =>
+    act(async () =>
+      server.replies[index].resolve({
+        conversationId: "conv-1",
+        answer,
+        source: "llm",
+        sources: [],
+        toolsUsed: [],
+        feedbackDecisionId: null,
+        actions: [],
+      }),
+    );
+  try {
+    await env.ask("primeira");
+    assert.equal(
+      scrolls.at(-1),
+      "smooth",
+      "quem acabou de perguntar ve a pergunta",
+    );
+    reduced = true;
+    await reply(0, "resposta 1");
+    assert.equal(scrolls.at(-1), "auto", "menos movimento: pula, nao desliza");
+    await env.ask("segunda");
+    // A pessoa sobe para reler a resposta anterior enquanto a nova nao chega.
+    const log = env.q(".bchat-scroll");
+    Object.defineProperty(log, "scrollHeight", {
+      configurable: true,
+      value: 2000,
+    });
+    Object.defineProperty(log, "clientHeight", {
+      configurable: true,
+      value: 500,
+    });
+    log.scrollTop = 0;
+    await act(async () => {
+      log.dispatchEvent(new window.Event("scroll"));
+    });
+    scrolls.length = 0;
+    await reply(1, "resposta 2");
+    assert.deepEqual(
+      scrolls,
+      [],
+      "a resposta nova puxou de volta quem estava relendo",
+    );
+  } finally {
+    await env.close();
+    proto.scrollTo = scrollTo;
+    window.matchMedia = matchMedia;
+  }
+});
+
 test("as frases dos botoes existem nos dois idiomas", async () => {
   const expected = {
     "pt-BR": {
