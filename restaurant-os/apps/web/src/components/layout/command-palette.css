@@ -57,7 +57,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cmdp-dialog,
-  .cmdp-backdrop {
+  .cmdp-backdrop,
+  .cmdp-item[data-active="true"] .ros-sinapse-mark,
+  .cmdp-item[data-active="true"] .ros-sinapse-mark::before {
     animation: none;
   }
 }
@@ -138,6 +140,20 @@
 
 .cmdp-item[data-active="true"] .cmdp-item-icon {
   color: var(--ros-brand, var(--ros-text));
+}
+
+/* A Sinapse na busca: a personagem do menu (operations-shell-v2.css), que da
+   o pulinho quando a linha fica ativa (ponteiro ou teclado). */
+.cmdp-item-icon .ros-sinapse-mark {
+  --ros-sinapse-mark: 20px;
+}
+
+.cmdp-item[data-active="true"] .ros-sinapse-mark {
+  animation: ros-sinapse-hop 0.72s both;
+}
+
+.cmdp-item[data-active="true"] .ros-sinapse-mark::before {
+  animation: ros-sinapse-whip 0.8s ease-in-out 0.04s both;
 }
 
 .cmdp-item-body {
