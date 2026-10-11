@@ -111,3 +111,31 @@ test("as chaves novas existem nos dois catalogos, e o rotulo de acesso e invaria
   assert.doesNotMatch(ptBR, /Score determinístico/);
   assert.doesNotMatch(ptBR, /A interface mantém dados vivos/);
 });
+
+test("o numero do turno nasce num no proprio, com a linha ja reservada", () => {
+  /*
+   * Medido em 11/10/2026 em /app/overview (1280 x 640): o `<dd>` de
+   * "atualizando" era o MESMO no do numero, so com outra classe. Com
+   * movimento reduzido o `transition-duration: 0.01ms !important` do shell
+   * transformava a troca em transicao de `font-size`: o numero pintava no
+   * tamanho do estado e crescia no quadro seguinte, os sinais ganhavam 9 px e
+   * a abertura centralizada descia 4,5 px (0,0023 de CLS em toda carga).
+   */
+  const statValue = between(
+    overview,
+    "function StatValue(",
+    "function overviewCashStateLabel(",
+  );
+  assert.match(statValue, /<dd key="value">\{value\}<\/dd>/);
+  assert.match(statValue, /<dd key="state" className="is-state">/);
+  assert.match(
+    styles,
+    /\.ros-overview-shift-signals dd \{[^}]*font-size: 1\.3rem;[^}]*line-height: 1\.05;/,
+    "a reserva abaixo e a linha do numero: se a regra mudar, a reserva muda junto",
+  );
+  /* A sobra fica acima do texto: "atualizando" nao sai de perto do rotulo. */
+  assert.match(
+    styles,
+    /\.ros-overview-shift-signals dd\.is-state \{ display: flex; flex-direction: column; justify-content: flex-end; min-block-size: calc\(1\.3rem \* 1\.05\); \}/,
+  );
+});

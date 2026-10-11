@@ -64,9 +64,10 @@ const QUEUE_TRANSITION_ATTR = "data-vt";
 
 /**
  * A fila "ainda nao chegou" e diferente da fila vazia. A referencia fixa
- * deixa a lista no esqueleto ate a primeira pagina entrar em `queueSource`;
- * sem ela, o quadro entre a chegada da pagina e o efeito que a exibe mostraria
- * "Nenhuma conta encontrada" por um instante.
+ * deixa a lista no esqueleto ate a primeira pagina chegar; sem ela, a fila
+ * vazia diria "Nenhuma conta encontrada" antes de a consulta responder. A
+ * pagina que chega e exibida no mesmo quadro (`shownSource`), sem esperar o
+ * efeito que a guarda em `queueSource`.
  */
 const QUEUE_NOT_YET: Bill[] = [];
 
@@ -348,14 +349,35 @@ export function BillingCenter({
   }, [bills, billsUpdatedAt, billsArePlaceholder]);
 
   /*
+   * A PRIMEIRA PAGINA ENTRA NO MESMO QUADRO EM QUE CHEGA.
+   *
+   * O efeito acima so roda depois do commit, e um efeito passivo pode cair
+   * depois de uma pintura. Na PRIMEIRA chegada isso pintava um quadro com o
+   * palco montado e a fila ainda vazia: esqueleto na lista e, no recibo, o
+   * "Escolha uma conta" sem os atalhos. No quadro seguinte os tres atalhos
+   * entravam, e como o recibo vazio e centralizado (`.bil-rc.is-empty`), o
+   * bloco crescia de 128 para 361 px e subia 116 px — 0,017 de CLS em
+   * algumas cargas de /app/billing.
+   *
+   * A primeira pagina nao tem transicao para esperar (nenhuma troca do
+   * operador a armou), entao ela e lida direto da consulta ate o efeito
+   * guarda-la: o efeito entrega a MESMA referencia e a fila nao muda. Pagina
+   * de espera (`placeholderData`) nunca entra por aqui.
+   */
+  const shownSource =
+    queueSource === QUEUE_NOT_YET && bills && !billsArePlaceholder
+      ? bills
+      : queueSource;
+
+  /*
    * A fila e montada UMA vez e desce pronta para a lista. `now` entra aqui
    * para o tempo de espera de cada linha ser o do relogio vivo — e o mesmo
    * relogio que ja repintava a tela antes, so que agora ele MUDA A ORDEM: a
    * conta que passa dos 25 minutos sobe.
    */
   const queue = useMemo(
-    () => buildBillQueue(queueSource, now),
-    [queueSource, now],
+    () => buildBillQueue(shownSource, now),
+    [shownSource, now],
   );
   const firstInQueue =
     BILL_BANDS.map((band) => queue[band][0]?.bill.id).find(Boolean) ?? null;
@@ -681,7 +703,7 @@ export function BillingCenter({
                 queue={queue}
                 scope={filters.scope}
                 selectedBillId={selectedBillId}
-                loading={listQuery.isLoading || queueSource === QUEUE_NOT_YET}
+                loading={listQuery.isLoading || shownSource === QUEUE_NOT_YET}
                 streamRef={streamRef}
                 onSelect={selectBill}
               />
