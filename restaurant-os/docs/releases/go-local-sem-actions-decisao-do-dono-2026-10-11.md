@@ -50,7 +50,7 @@ sujeito e invalida o recibo.
 | # | Condição | Comando ou prova |
 | --- | --- | --- |
 | 1 | manifesto versionado válido, **zero bloqueios**, `PENDING_FINAL_GATES` | fase `versioned-candidate-manifest` |
-| 2 | gates G-1, G0, G1 e G2 do escopo W1 em PASS, com as 15 provas de produção versionadas e válidas em `docs/releases/evidence/go-w1/` | `release-scope.mjs` |
+| 2 | todo gate aplicável do escopo W1 (G-1, G0, G1, G2 e, desde as decisões de 11/10, G5) em PASS, com as 19 provas de produção versionadas e válidas em `docs/releases/evidence/go-w1/`, e as suítes do gate que o escopo nomeia presentes no candidato | `release-scope.mjs` |
 | 3 | autoridade do Program Truth no repositório; findings do inventário com explicação mecânica | idem |
 | 4 | inventário autenticado vinculado ao manifesto, capturado há no máximo 24 h na hora da promoção | `release:railway-inventory` |
 | 5 | convergência de migrations com o alvo de rollback | fase do manifesto |
@@ -62,7 +62,7 @@ sujeito e invalida o recibo.
 | 11 | o que cada serviço roda foi construído das mesmas entradas do candidato | `git diff` nos `watchPatterns` |
 | 12 | uma chave do dono em `go-local-allowed-signers` e a assinatura dela | `ssh-keygen -Y sign` |
 
-As 15 provas de produção, o que cada uma prova e a etapa que a produz estão em
+As 19 provas de produção, o que cada uma prova e a etapa que a produz estão em
 [`auditoria/go-formal-2026-10-11/falta-para-go.md`](../../../auditoria/go-formal-2026-10-11/falta-para-go.md).
 
 ## O que o caminho local prova

@@ -1,7 +1,7 @@
 # O que falta para o GO formal W1 (11/10/2026)
 
 **Nada aqui declara GO.** O GO formal existe quando `pnpm release:verify-go
-HEAD` responde `GO VERIFICADO`, e isso só acontece depois de as 15 provas de
+HEAD` responde `GO VERIFICADO`, e isso só acontece depois de as 19 provas de
 produção existirem, o candidato passar em tudo e o dono assinar o recibo.
 O desenho está em
 [`go-local-sem-actions-decisao-do-dono-2026-10-11.md`](../../restaurant-os/docs/releases/go-local-sem-actions-decisao-do-dono-2026-10-11.md);
@@ -25,28 +25,58 @@ node scripts/sessao-local-go.mjs --etapa=status-go     # = pnpm release:promote 
 | --- | --- |
 | Produção | API `d6a68ddf`, 298 migrations, frota coerente (00:22 UTC) |
 | Manifesto | `NO_GO`: `PROGRAM_GATES_INCONCLUSIVE`, `RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL`, `ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE` (antes eram 5; os dois constantes saíram) |
-| Gates W1 | G-1 PASS; G0, G1, G2 `INCONCLUSIVE` (nenhuma das 15 provas existe); G3–G6 não aplicáveis |
-| Inventário | `AUTHENTICATED_PARTIAL` de 10/10 21:26, vencido; 2 dos 8 findings já se explicam (redpanda e synthetic-monitor com `DEPLOYMENT_SHA_DIVERGES` por entradas idênticas); os outros 6 pedem ação (synthetic-monitor não reimplantável, db-backup e watchdog com Dockerfile mudado e rollback não provado, volume retido sem dono) |
+| Gates W1 | G-1 PASS; G0, G1, G2 e G5 `INCONCLUSIVE` (nenhuma das 19 provas existe); G3, G4 e G6 não aplicáveis |
+| Inventário | `AUTHENTICATED_PARTIAL` de 10/10 21:26, vencido; 2 dos 8 findings já se explicam (redpanda e synthetic-monitor com `DEPLOYMENT_SHA_DIVERGES` por entradas idênticas); os outros 6 pedem ação (synthetic-monitor não reimplantável, db-backup e watchdog com Dockerfile mudado e rollback não provado, volume retido sem dono — este sai com o passo 1b) |
 | Chave do dono | nenhuma em `go-local-allowed-signers` |
 
 ## A ordem
 
-### 1. Decisões do dono (antes de qualquer leitura)
+### 1. Decisões do dono (tomadas em 11/10/2026) e o que cada uma pede
 
-A prova `escopo-producao` reprova enquanto estas não forem resolvidas:
+Os achados da primeira versão do escopo já foram decididos pelo dono nesta
+sessão
+([decisão do escopo](../../restaurant-os/docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)):
 
-1. **`PUBLIC_TABLE` e `PUBLIC_CUSTOMER_PASSWORD_LOGIN`** estavam `true` nos
-   cinco serviços em 10/10, contra o perfil beta (`false`). Recomendado:
-   `false` nos cinco (`railway variable set`, projeto e ambiente de produção
-   explícitos; cada troca republica o serviço). Ou decidir trazê-las para o
-   escopo, o que pede mudar `BETA_PROFILE`, o escopo e acrescentar prova.
-2. **Claude por conta (`AI_LLM_ENABLED`)**: zero contas no W1, ou trazer
-   `BLK-AI-CLAUDE-001` para o escopo com a prova do canário.
-3. **`AI_MODE`**: `read-only` nos cinco (não `confirm`).
-4. **iFood**: nenhum grant de produção ativo durante o W1.
-5. **Volume desanexado `postgres-volume-gYAq`**: apagar no painel (o finding
-   some) ou mantê-lo com a decisão escrita em `docs/releases/` e uma entrada em
-   `retainedVolumes` do escopo (`volumeId`, `name`, `decision`).
+1. **Mesa pelo QR e conta do cliente por senha: "Incluir no GO".** Nada a
+   desligar: as duas ficam `true` nos cinco serviços e o perfil beta já
+   declara isso. Pede só uma loja para as sondas: o slug de uma loja publicada
+   cuja filial tem a conta do cliente ligada (`--loja=<slug>` ou
+   `PUBLIC_STORE_SLUG`).
+2. **IA com o Claude: "Só leitura no GO".** `AI_MODE=read-only` nos cinco
+   serviços (não `confirm`). Pede, **a partir de hoje**:
+   - o Claude ligado na sua conta (Recursos → IA, `AI_LLM_ENABLED`);
+   - pelo menos **10 conversas de chat** com o Claude nos 7 dias antes da
+     leitura `ia-claude` (passo 9) — sem volume, o canário reprova;
+   - conferir o valor de `AI_DAILY_COST_CAP_CENTS` na API (teto por conta e
+     por dia);
+   - o aviso de 15 dias aos clientes sobre a Anthropic como suboperador
+     (cláusula 6 de `docs/lgpd/suboperadores.md`): confirme a data em que
+     avisou.
+3. **Volume desanexado `postgres-volume-gYAq`: "Cópia e apagar".** Passo 1b.
+4. **iFood** (não mudou): nenhum grant de produção ativo durante o W1.
+
+### 1b. Volume: cópia cifrada fora da Railway, depois apagar
+
+Passos exatos, com os pontos de parada, em
+[`docs/runbooks/railway-inventory.md`](../../restaurant-os/docs/runbooks/railway-inventory.md)
+("Volume desanexado"). Em resumo:
+
+```bash
+age-keygen -o ~/.config/mawall/copias.age                        # uma vez; guarde a identidade em 2 lugares
+# Railway (production): serviço temporário copia-volume-gyaq, volume anexado em /var/lib/postgresql/data,
+# imagem postgres:<versão do PG_VERSION> com PGDATA certo, senha nova pelo railway ssh, TCP Proxy na 5432
+export VOLUME_COPIA_DATABASE_URL='postgresql://postgres:<senha>@<proxy>:<porta>/postgres'   # só no terminal
+node scripts/sessao-local-go.mjs --etapa=volume-copia --destinatario=age1... \
+  --identidade=$HOME/.config/mawall/copias.age --registrar        # dump | gzip | age, conferido; recibo sem segredo
+git add docs/releases/evidence/volume-postgres-gyaq-copia-*.json && git commit
+node scripts/sessao-local-go.mjs --etapa=volume-desanexado       # "copia conferida"
+# painel: apague o serviço copia-volume-gyaq e o volume postgres-volume-gYAq
+node scripts/sessao-local-go.mjs --etapa=volume-desanexado --apagado
+```
+
+Faça antes da captura do inventário (passo 10), que passa a ser **sem**
+`--volume-retido` (a etapa `inventario` recusa a flag com o id deste volume).
+Não capture inventário com o serviço temporário de pé.
 
 ### 2. Mesclar na `main` o que está pronto
 
@@ -117,6 +147,15 @@ O CSV é o relatório de liberações do Mercado Pago do período com os Pix e o
 cartão reais (`docs/runbooks/conciliacao-d1-mercadopago.md`). Validade: 7 dias
 antes da captura do inventário (passo 10); o Pix real não vence.
 
+O eval ao vivo do Claude roda com a sua chave, num checkout cujo código de IA
+é idêntico ao de produção (a etapa compara as árvores git de
+`services/api/src/core-ai` e `services/api/evals` no HEAD e em `PRODUCAO.sha`;
+por isso, depois do passo 3). Custo de centavos; validade 7 dias:
+
+```bash
+ANTHROPIC_API_KEY=... node scripts/sessao-local-go.mjs --etapa=ia-claude-eval --registrar   # ia-claude-avaliacao
+```
+
 ### 7. Ensaio de rollback (janela de 30 min, depois do passo 2)
 
 O alvo é o release anterior ao GO, `00403de6` (mesmo schema 298, mesmo
@@ -154,6 +193,9 @@ node scripts/sessao-local-go.mjs --etapa=producao-identidade --registrar   # ide
 node scripts/sessao-local-go.mjs --etapa=producao-migrations --registrar   # ledger-migrations (PROD_DATABASE_URL)
 node scripts/sessao-local-go.mjs --etapa=frota --registrar                 # frota (enforce nos cinco)
 node scripts/sessao-local-go.mjs --etapa=escopo-producao --registrar       # escopo-producao (METRICS_TOKEN, PROD_DATABASE_URL, railway login)
+node scripts/sessao-local-go.mjs --etapa=conta-cliente-senha --loja=<slug> --registrar   # sonda sem captcha = 400 CAPTCHA_FAILED; senhas em Argon2id
+node scripts/sessao-local-go.mjs --etapa=mesa-qr --loja=<slug> --registrar               # um QR ativo por mesa; pedido de mesa sem automático, cupom ou cobrança online
+node scripts/sessao-local-go.mjs --etapa=ia-claude --registrar             # canário de 7 dias (>= 10 conversas), teto por conta, p95 < 24 s, registro de prompts
 node scripts/sessao-local-go.mjs --etapa=smoke --registrar                 # smoke-producao
 node scripts/sessao-local-go.mjs --etapa=canario --registrar               # canario-sintetico: 2 ciclos naturais depois da volta (~30 min)
 node scripts/sessao-local-go.mjs --etapa=vigia --registrar                 # vigia-pos-release: depois da tolerância de 20 min
@@ -169,7 +211,7 @@ Antes da captura: no painel da Railway, **Redeploy do `synthetic-monitor`**
 `ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE` e um finding sem explicação).
 
 ```bash
-node scripts/sessao-local-go.mjs --etapa=inventario           # captura com o SHA esperado = PRODUCAO; religa o manifesto
+node scripts/sessao-local-go.mjs --etapa=inventario           # SEM --volume-retido (passo 1b); SHA esperado = PRODUCAO; religa o manifesto
 ```
 
 Troque `migrationPolicy.baseSha` do manifesto por M (a fase do manifesto
@@ -240,3 +282,8 @@ janela de 24 h, e o `release:verify` sozinho leva horas). Realista: 14/10.
 | o ensaio de rollback redeploya o SHA errado | convergência recusa (`OBSERVED_TARGET_MISMATCH`) | refazer o ensaio com o deployment `00403de6` |
 | prova fora da janela | `observada a mais de N h da captura` | refazer a leitura e recapturar |
 | algum finding novo no inventário | `RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL` | só `DEPLOYMENT_SHA_DIVERGES` com entradas idênticas e volume com decisão têm explicação; o resto pede ação na Railway |
+| a Railway não deixa anexar o volume desanexado | passo 2 do runbook do volume | parar e registrar; a decisão volta para o dono (apagar sem cópia, ou suporte da Railway) |
+| o socket local do Postgres temporário pede senha | passo 5 do runbook do volume | parar: o `pg_hba.conf` do volume não é o do template |
+| pouco uso do Claude na janela | `ia-claude`: menos de 10 conversas de chat em 7 dias | usar o chat com o Claude na sua conta e repetir a leitura |
+| a sonda da conta por senha responde 404 | `conta-cliente-senha` | a filial da loja não tem a conta do cliente ligada; usar outra `--loja` |
+| o eval roda num código de IA diferente | `ia-claude-eval` recusa antes de chamar o Claude | rodar no checkout da `main` publicada, com `PRODUCAO.sha` atualizado |

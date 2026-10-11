@@ -1097,6 +1097,10 @@
               [
                 "Observação 11/10/2026 (escopo versionado)",
                 "A contradição acima tem resposta por artefato, não por declaração: o escopo W1 existe versionado em [`release-scope-w1.json`](../releases/release-scope-w1.json), com estado `LIVE`, decidido por delegação do dono ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). O avaliador do release (`scripts/lib/release-scope.mjs`, chamado pela fase `versioned-candidate-manifest` do preflight e do verify) carrega o escopo da árvore do candidato, recusa o escopo que deixe de classificar qualquer parede, P0 ou capacidade, e avalia os gates G-1 a G6 sobre ele com as provas de `docs/releases/evidence/go-w1/`. Cada parede abaixo traz a classificação `Escopo W1`. A resolução declarada continua histórica; o que muda é que o escopo passou a ser observável no candidato."
+              ],
+              [
+                "Decisões do dono 11/10/2026 (escopo W1)",
+                "Respondendo aos achados da primeira versão do escopo ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)): mesa pelo QR e conta do cliente por senha, \"Incluir no GO\" (o perfil beta passou a declarar `true` nas duas, com o freio `false` reversível; provas `mesa-qr` e `conta-cliente-senha` e as suítes do gate que o escopo nomeia); IA com o Claude, \"Só leitura no GO\" (`BLK-AI-CLAUDE-001` e `BLK-PRIVACY-001` passaram a `IN_SCOPE`, G5 passou a aplicável só pela IA com provedor, provas `ia-claude-producao` e `ia-claude-avaliacao`); volume desanexado `postgres-volume-gYAq`, \"Cópia e apagar\" (inventário, não escopo). O escopo ficou com 14 paredes dentro e 16 fora, e 19 provas de produção. A resolução declarada acima não muda."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1318,6 +1322,10 @@
               [
                 "Observação 09–10/10 (ensaio LOCAL, sem produção)",
                 "Produção no schema 296. O [ensaio local no 296](../releases/evidence/recovery-schema296-local-2026-10-10.md) (`drill-recovery-schema-local.mjs`, PostgreSQL 16 de desenvolvimento, seed demo com contas e lançamentos do clube, destino de objetos em disco) passou backup, watchdog, verify raso e profundo, restore `VERIFIED`, API atual e anterior (93533cfd) sobre o restaurado e rollback da migration 296 por restore + forward. A fingerprint financeira do backup ganhou catálogo VERSIONADO: o v2 cobre os pontos do clube, a nota pública e as demais colunas que valem dinheiro sem sufixo `Cents`; manifesto sem versão é v1 e continua verificando (o ensaio restaurou um backup v1 tirado pelo motor anterior e um v2 pelo atual). `pnpm db:drill:audit` passou a ler `docs/releases/evidence/`, onde o roteiro manda gravar, e hoje mede o restore de produção de 23/09 (256 de 296 migrations). Não é R2, Railway nem RTO/RPO de produção; o estado não muda. O `ENOENT` de 26/09 é o `aws` ausente na estação: o `backup:check` roda de dentro da imagem. Para fechar: [roteiro do dono](../runbooks/blk-backup-001-fechamento.md) — deploy do watchdog antes do `mawall-backup`, três backups do cron no 296 com IDs/hashes, `backup:check --latest daily` com credencial somente leitura, restore de um deles e rollback na Railway com RTO medido."
+              ],
+              [
+                "Decisão 11/10/2026 (volume desanexado)",
+                "O dono decidiu \"Cópia e apagar\" para o `postgres-volume-gYAq`: a sessão local faz um dump cifrado com `age` fora da Railway (etapa `volume-copia` do roteiro, recibo sem segredo em `docs/releases/evidence/`), o dono apaga o volume no painel e o inventário passa a ser capturado sem `--retained-volume`. Passos em [railway-inventory.md](../runbooks/railway-inventory.md) (\"Volume desanexado\"). O volume não é backup; a resolução desta parede não muda."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1716,6 +1724,10 @@
               [
                 "Observação 29/09 (leitura da sessão local)",
                 "Por [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md), sem produção: a #394 passou a enviar o CEP digitado na loja pública a um segundo terceiro, `brasilapi.com.br` (`services/api/src/public-store/brazilian-address.ts:193`; o ViaCEP está em :159), e o [inventário LGPD](../lgpd-inventario-dados-pessoais.md) lista só a Mapbox entre os destinos de endereço (seção 6, linha 324), sem mencionar ViaCEP nem BrasilAPI — falta inventariar os dois subprocessadores de CEP. Dado pessoal novo em texto livre da V3, já inventariado (linhas 216–219): `DeliveryIncident.note`/`.instruction` e `DeliveryIncidentEntry.body` (90 dias depois de encerrada; a correção de destino grava o endereço antigo e o novo no fio) e `DeliveryRunReceiptRevision.countReason` (`schema.prisma:3633`) em tabela append-only (gatilho `DeliveryRunReceiptRevision_append_only` BEFORE UPDATE/DELETE/TRUNCATE em `20260927200000_recibo_da_corrida/migration.sql:201-202`, RESTRICT em `tenant-lifecycle.service.ts:241`, `ARCHIVE_ONLY` por 1.825 dias em `retention-policy.ts:347-353`) — cabe aceite do dono por escrito ou redação na escrita. Estado inalterado."
+              ],
+              [
+                "Observação 11/10/2026 (escopo W1)",
+                "Com o Claude somente leitura no GO W1 (decisão do dono de 11/10) e a conta do cliente por senha ligada, conversa, provedor de IA e conta do cliente estão no escopo; a parede passou a `IN_SCOPE` pelo que o sistema prova: redação de PII antes do provedor e eval sem vazamento (`ia-claude-avaliacao`), registro de prompts só com metadados e dentro dos 30 dias de retenção, purga de retenção ligada nos cinco serviços (`ia-claude-producao`, `escopo-producao`) e as suítes de privacidade do gate ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). A central de ajuda continua fora. Isto **não** fecha a parede: revisão jurídica do DPA e do aviso, endereço da sede, região no painel, tabletop e o aviso de 15 dias sobre a Anthropic (cláusula 6 de `docs/lgpd/suboperadores.md`) continuam com o dono; o GO W1 carrega o risco residual `LGPD_NAO_CERTIFICADA`. Estado inalterado."
               ]
             ]
           },
@@ -1750,6 +1762,10 @@
               [
                 "Decisão 09/10",
                 "o dono autorizou a produção depois do teste ao vivo verde; o código passou a aceitar o Claude com o aceite explícito e o dono aplicou as variáveis no `intelligent-charm` no mesmo dia. O blocker fica aberto até a evidência do canary."
+              ],
+              [
+                "Decisão 11/10/2026 (escopo W1)",
+                "O dono decidiu \"Só leitura no GO\": o Claude fica ligado conta a conta para responder e sugerir, com `AI_MODE=read-only` nos cinco serviços (nenhuma ação preparada nem executada pela IA); `confirm`, `shadow` e `autonomous` ficam fora. A parede passou a `IN_SCOPE` no escopo W1 ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)), com duas provas versionadas: `ia-claude-producao` (variáveis da API pela allowlist e chaves só por presença; canário de 7 dias com no mínimo 10 conversas de chat, p95 do chat abaixo de 24 s, nenhum dia de conta acima de `AI_DAILY_COST_CAP_CENTS`, até 5% de falha do provedor, nenhum erro de configuração ou saldo; registro de prompts só com metadados e dentro da retenção) e `ia-claude-avaliacao` (eval e teste ao vivo com a chave do dono num código de IA idêntico ao de produção). O blocker continua aberto até essa evidência existir."
               ]
             ]
           },
@@ -1858,6 +1874,10 @@
               [
                 "Observação 25/09, noite",
                 "Captura do titular mostra `AI_MODE=read-only` na Railway; sem `AI_PROVIDER`/`OPENAI_API_KEY` no inventário de 23/09, a IA roda sobre o motor determinístico e o preflight recusa provedor externo (production-deploy-preflight.ts:394-412). Nenhum dado sai para provedor externo. Isso confirma o teto atual; não avança shadow/autonomous nem muda o estado ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md))."
+              ],
+              [
+                "Observação 11/10/2026 (escopo W1)",
+                "A #425 (`51edf937`) acrescentou `AI_MODE=confirm` (ações preparadas no chat que só acontecem com a confirmação de uma pessoa). Pela decisão do dono de 11/10 (\"Só leitura no GO\"), `confirm` fica fora do W1: a leitura `escopo-producao` exige `read-only` nos cinco serviços e `ia-claude-producao` exige `read-only` na API ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). Shadow e autonomous seguem sem evidência que fecha. Estado inalterado."
               ]
             ]
           }

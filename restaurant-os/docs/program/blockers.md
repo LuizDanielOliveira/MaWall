@@ -163,6 +163,18 @@ qualquer escopo que as ligue.
   `docs/releases/evidence/go-w1/`. Cada parede abaixo traz a classificação
   `Escopo W1`. A resolução declarada continua histórica; o que muda é que o
   escopo passou a ser observável no candidato.
+- **Decisões do dono 11/10/2026 (escopo W1):** Respondendo aos achados da
+  primeira versão do escopo
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)): mesa pelo
+  QR e conta do cliente por senha, "Incluir no GO" (o perfil beta passou a
+  declarar `true` nas duas, com o freio `false` reversível; provas `mesa-qr` e
+  `conta-cliente-senha` e as suítes do gate que o escopo nomeia); IA com o
+  Claude, "Só leitura no GO" (`BLK-AI-CLAUDE-001` e `BLK-PRIVACY-001` passaram a
+  `IN_SCOPE`, G5 passou a aplicável só pela IA com provedor, provas
+  `ia-claude-producao` e `ia-claude-avaliacao`); volume desanexado
+  `postgres-volume-gYAq`, "Cópia e apagar" (inventário, não escopo). O escopo
+  ficou com 14 paredes dentro e 16 fora, e 19 provas de produção. A resolução
+  declarada acima não muda.
 
 ### `BLK-SUPPORT-ACCESS-001` · Acesso de suporte agindo como o cliente
 
@@ -436,6 +448,13 @@ qualquer escopo que as ligue.
   watchdog antes do `mawall-backup`, três backups do cron no 296 com IDs/hashes,
   `backup:check --latest daily` com credencial somente leitura, restore de um
   deles e rollback na Railway com RTO medido.
+- **Decisão 11/10/2026 (volume desanexado):** O dono decidiu "Cópia e apagar"
+  para o `postgres-volume-gYAq`: a sessão local faz um dump cifrado com `age`
+  fora da Railway (etapa `volume-copia` do roteiro, recibo sem segredo em
+  `docs/releases/evidence/`), o dono apaga o volume no painel e o inventário
+  passa a ser capturado sem `--retained-volume`. Passos em
+  [railway-inventory.md](../runbooks/railway-inventory.md) ("Volume
+  desanexado"). O volume não é backup; a resolução desta parede não muda.
 
 ## C — Plataforma e integrações
 
@@ -925,6 +944,19 @@ qualquer escopo que as ligue.
   `tenant-lifecycle.service.ts:241`, `ARCHIVE_ONLY` por 1.825 dias em
   `retention-policy.ts:347-353`) — cabe aceite do dono por escrito ou redação na
   escrita. Estado inalterado.
+- **Observação 11/10/2026 (escopo W1):** Com o Claude somente leitura no GO W1
+  (decisão do dono de 11/10) e a conta do cliente por senha ligada, conversa,
+  provedor de IA e conta do cliente estão no escopo; a parede passou a
+  `IN_SCOPE` pelo que o sistema prova: redação de PII antes do provedor e eval
+  sem vazamento (`ia-claude-avaliacao`), registro de prompts só com metadados e
+  dentro dos 30 dias de retenção, purga de retenção ligada nos cinco serviços
+  (`ia-claude-producao`, `escopo-producao`) e as suítes de privacidade do gate
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). A central
+  de ajuda continua fora. Isto **não** fecha a parede: revisão jurídica do DPA e
+  do aviso, endereço da sede, região no painel, tabletop e o aviso de 15 dias
+  sobre a Anthropic (cláusula 6 de `docs/lgpd/suboperadores.md`) continuam com o
+  dono; o GO W1 carrega o risco residual `LGPD_NAO_CERTIFICADA`. Estado
+  inalterado.
 
 ### `BLK-AI-CLAUDE-001` · Contrato, segredo, custo e canary do Claude
 
@@ -966,6 +998,20 @@ qualquer escopo que as ligue.
   o código passou a aceitar o Claude com o aceite explícito e o dono aplicou as
   variáveis no `intelligent-charm` no mesmo dia. O blocker fica aberto até a
   evidência do canary.
+- **Decisão 11/10/2026 (escopo W1):** O dono decidiu "Só leitura no GO": o
+  Claude fica ligado conta a conta para responder e sugerir, com
+  `AI_MODE=read-only` nos cinco serviços (nenhuma ação preparada nem executada
+  pela IA); `confirm`, `shadow` e `autonomous` ficam fora. A parede passou a
+  `IN_SCOPE` no escopo W1
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)), com duas
+  provas versionadas: `ia-claude-producao` (variáveis da API pela allowlist e
+  chaves só por presença; canário de 7 dias com no mínimo 10 conversas de chat,
+  p95 do chat abaixo de 24 s, nenhum dia de conta acima de
+  `AI_DAILY_COST_CAP_CENTS`, até 5% de falha do provedor, nenhum erro de
+  configuração ou saldo; registro de prompts só com metadados e dentro da
+  retenção) e `ia-claude-avaliacao` (eval e teste ao vivo com a chave do dono
+  num código de IA idêntico ao de produção). O blocker continua aberto até essa
+  evidência existir.
 
 ### `BLK-AI-RETIRE-001` · Retirada controlada da OpenAI
 
@@ -1043,6 +1089,13 @@ qualquer escopo que as ligue.
   externo. Isso confirma o teto atual; não avança shadow/autonomous nem muda o
   estado
   ([registro da noite](../releases/evidence/owner-reports-evening-2026-09-25.md)).
+- **Observação 11/10/2026 (escopo W1):** A #425 (`51edf937`) acrescentou
+  `AI_MODE=confirm` (ações preparadas no chat que só acontecem com a confirmação
+  de uma pessoa). Pela decisão do dono de 11/10 ("Só leitura no GO"), `confirm`
+  fica fora do W1: a leitura `escopo-producao` exige `read-only` nos cinco
+  serviços e `ia-claude-producao` exige `read-only` na API
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). Shadow e
+  autonomous seguem sem evidência que fecha. Estado inalterado.
 
 ## F — Negócio, hardware e segurança externa
 

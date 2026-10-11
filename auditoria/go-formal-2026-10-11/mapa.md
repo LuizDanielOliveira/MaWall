@@ -80,7 +80,7 @@ de programa dele; e grava o resumo dos gates na evidência (`releaseScope`).
 | `DEPLOYMENT_SHA_DIVERGES` | `redpanda`, `synthetic-monitor` | sim, pelo mesmo diff (eles só reconstroem quando as próprias entradas mudam) |
 | `ROLLBACK_DEPLOYMENT_UNPROVEN` | `db-backup`, `db-backup-watchdog` | **não**; deve sumir na próxima captura, porque o deploy de 11/10 deu a eles um deployment anterior |
 | `CURRENT_DEPLOYMENT_NOT_REDEPLOYABLE` | `synthetic-monitor` | **não**; exige ação operacional (redeploy) e nova captura |
-| `VOLUME_RETAINED_WITHOUT_OWNER` | `postgres-volume-gYAq` | só com decisão versionada do dono em `retainedVolumes` do escopo; ou apagar o volume |
+| `VOLUME_RETAINED_WITHOUT_OWNER` | `postgres-volume-gYAq` | decisão do dono de 11/10: **cópia cifrada e apagar** (etapas `volume-copia` e `volume-desanexado`); depois a captura sai sem `--retained-volume` e o finding some |
 
 Até 11/10 o Program Truth dizia "cinco SHAs auxiliares têm inputs declarados
 iguais; isso não dispensa o gate". A diferença agora é que a igualdade de
@@ -99,7 +99,7 @@ continua bloqueando.
 | `github-security` (Semgrep, CodeQL, auditoria, segredo, SBOM, ZAP) | segurança no SHA | `security:local -- --todas` (Semgrep, segredo, auditoria, Program Truth) | **CodeQL `SEM_EQUIVALENTE_LOCAL`**, SBOM e ZAP sem executor local |
 | `railway-production`/`staging` | frota lida por token | inventário autenticado vinculado ao manifesto (≤ 24 h na promoção) | staging não existe no W1 |
 | `fleet`, `schema`, `config`, `smoke`, `rollback`, `backups`, `restore`, `tenant-enforce`, `payments-live`, `dlq`, `alerts` | produção real | provas `go-w1` (§6) | — |
-| `pentest`, `lgpd`, `devices`, `field`, `training`, `support`, `zap`, `browser` | certificação de lançamento amplo | fora do W1 (gates G3–G6 não aplicáveis) | riscos residuais declarados no escopo |
+| `pentest`, `lgpd`, `devices`, `field`, `training`, `support`, `zap`, `browser` | certificação de lançamento amplo | fora do W1 (gates G3, G4 e G6 não aplicáveis) | riscos residuais declarados no escopo |
 
 ## 6. Gates G-1 a G6
 
@@ -114,25 +114,31 @@ P0 — o escopo não pode mover P0 de gate.
 | Gate | P0 no Program Truth | No W1 | Provas exigidas |
 | --- | --- | --- | --- |
 | G-1 | PGM-BOOT, LEDGER, DOC-HIERARCHY, EVIDENCE, GIT-GOV | aplicável | condições da promoção (Program Truth, atestação, assinatura) |
-| G0 | PAY-FINANCIAL-FLOOR, MNY-SEED, PAY-DLV-SETTLE, INV-DLV-CLOSE-HOOK, PAY-WALLET, ORD-PUBLIC-CAS, INV-NEGATIVE, RBAC-STREET | aplicável | `estornos-disposicao`, `pix-estorno-real`, `super-admin-seguro` + `release:verify` |
+| G0 | PAY-FINANCIAL-FLOOR, MNY-SEED, PAY-DLV-SETTLE, INV-DLV-CLOSE-HOOK, PAY-WALLET, ORD-PUBLIC-CAS, INV-NEGATIVE, RBAC-STREET | aplicável | `estornos-disposicao`, `pix-estorno-real`, `super-admin-seguro`, `conta-cliente-senha`, `mesa-qr` + `release:verify` |
 | G1 | TEN-GUARD, OPS-ALERT, OPS-DLQ, OPS-BACKUP, REL-SHA, REL-ROLLBACK, CI-COVERAGE, SEC-MAPBOX | aplicável | `identidade-api`, `ledger-migrations`, `frota`, `smoke-producao`, `canario-sintetico`, `vigia-pos-release`, `backups-tres-naturais`, `backup-verify`, `restore-producao`, `ensaio-rollback`, `estornos-disposicao` |
 | G2 | PILOT-JOURNEY (fora do W1) | aplicável | `escopo-producao`, `ledger-migrations`, `conciliacao-d1`, `pix-estorno-real` |
 | G3, G4 | — | não aplicável | piloto pago e decisão estratégica |
-| G5 | — | não aplicável | iFood, marketplace, WhatsApp, Claude, ajuda |
+| G5 | — | aplicável desde 11/10, só pela IA com provedor (Claude somente leitura) | `ia-claude-producao`, `ia-claude-avaliacao`; iFood, marketplace, WhatsApp e ajuda seguem fora |
 | G6 | CERT-RELIABILITY, CERT-SECURITY, CERT-QA, CERT-CUSTOMER-OPS | não aplicável | certificação de lançamento amplo |
 
-Em `d6a68ddf` nenhuma das 15 provas existia em forma versionada e revalidável:
+Em `d6a68ddf` nenhuma das provas existia em forma versionada e revalidável:
 as leituras de 10/10 estão em markdown ou em `artifacts/` fora do Git, e várias
 (backups no 298, restore, rollback, canário depois do release, disposição dos
-estornos, super-admin, D+1, escopo) simplesmente não aconteceram.
+estornos, super-admin, D+1, escopo) simplesmente não aconteceram. Com as
+decisões do dono de 11/10 (mesa e conta por senha "Incluir no GO"; Claude "Só
+leitura no GO") o catálogo passou de 15 para 19 provas: `conta-cliente-senha`
+e `mesa-qr` no G0, `ia-claude-producao` e `ia-claude-avaliacao` no G5, além
+das suítes do gate que o escopo nomeia para as duas capacidades e para as
+paredes da IA.
 
 ## 7. Paredes (`docs/program/blockers.md`)
 
 30 paredes, 23 abertas. A classificação W1, com motivo e prova, está em
 `restaurant-os/docs/releases/release-scope-w1.json` e na decisão do escopo.
-Resumo: 12 `IN_SCOPE` (5 abertas: `BLK-ACTIONS-DISABLED-001`,
-`BLK-DLQ-AUTH-001`, `BLK-PUBLIC-LINK-001`, `BLK-PIX-001`, `BLK-CARD-001`) e
-18 `OUT_OF_SCOPE` (todas abertas). Classificar não fecha nenhuma.
+Resumo depois das decisões de 11/10: 14 `IN_SCOPE` (7 abertas:
+`BLK-ACTIONS-DISABLED-001`, `BLK-DLQ-AUTH-001`, `BLK-PUBLIC-LINK-001`,
+`BLK-PIX-001`, `BLK-CARD-001`, `BLK-PRIVACY-001`, `BLK-AI-CLAUDE-001`) e 16
+`OUT_OF_SCOPE` (todas abertas). Classificar não fecha nenhuma.
 
 ## 8. Program Truth
 
