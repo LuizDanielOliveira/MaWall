@@ -335,6 +335,32 @@ imagem e o roteiro estão em `ferramentas/Dockerfile.ensaio-convergencia` e
 `gate:audit-main` às 00:07 UTC de 11/10: `ATESTADO 1, ATESTADO_DEPOIS 0,
 SEM_ATESTACAO 0`.
 
+### 7.6 Atestação deste ramo (PR #428)
+
+Primeira rodada, de 00:32 a 01:20 UTC de 11/10, em `4870c3df`: **`FAIL`, nada
+mesclado.** O gate deu 53/53, Program Truth e varredura de segredo `PASS`, e a
+faixa do Semgrep saiu com zero achados e um erro: `Timeout` da regra
+`no-dynamic-code-evaluation` em `restaurant-os/apps/web/src/lib/api.ts`. Com
+`--strict` isso é saída 2.
+
+O que foi medido sobre essa falha:
+
+- `api.ts` tem 14.698 linhas e é idêntico ao da `main`, assim como as regras
+  (`git diff d6a68ddf 4870c3df` vazio nos dois).
+- Nas outras quatro passagens do Semgrep de 10/10 esse arquivo não estourou. O
+  tempo de análise delas ficou entre 218 e 248 s; nesta, 270 s.
+- Sozinho e com a máquina quieta, o Semgrep analisa `api.ts` com as mesmas
+  regras em 1,13 a 1,18 s (três rodadas, às 01:26 UTC), contra o limite padrão
+  de 5 s por regra. O arquivo não está perto do limite.
+- Às 01:22 UTC outra sessão do Claude nesta máquina iniciou um benchmark de
+  tela com Chrome. A carga dela durante a faixa (01:12 a 01:19) não foi
+  medida, então máquina ocupada é a causa provável, não a provada.
+
+Nada foi alterado no código, nas regras nem no tempo limite do Semgrep por
+causa disso. A atestação que vale é o arquivo em
+`restaurant-os/docs/releases/evidence/gate/` cujo nome termina no SHA do commit
+anterior ao do topo deste ramo; sem esse arquivo, o ramo não foi atestado.
+
 ## 8. Defeitos encontrados
 
 | #   | Onde                                   | O que era                                                                                                    | O que foi feito                                             |
