@@ -31,6 +31,13 @@ for (const key of [
   });
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// O jsdom nao implementa Web Animations; todo navegador do browserslist do
+// painel (Safari 16.4+, Chrome 107+, Firefox 104+) tem `getAnimations`. Sem
+// animacao rodando, a lista e vazia; `animate` continua ausente, e quem anima
+// ja checa isso antes (use-sinapse-motion).
+if (typeof dom.window.Element.prototype.getAnimations !== "function") {
+  dom.window.Element.prototype.getAnimations = () => [];
+}
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(
   dom.window,
 );

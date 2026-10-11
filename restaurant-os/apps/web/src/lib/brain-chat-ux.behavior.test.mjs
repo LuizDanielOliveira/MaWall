@@ -37,6 +37,15 @@ const translate = (key, values) =>
     : key;
 
 let server;
+function perguntar(body, signal) {
+  server.asked.push({ ...body });
+  const reply = deferred();
+  server.replies.push(reply);
+  signal?.addEventListener("abort", () =>
+    reply.reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+  );
+  return reply.promise;
+}
 const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
   "react-i18next": { useTranslation: () => ({ t: translate }) },
   "../../lib/api": {
@@ -44,16 +53,17 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
       brainAgents: async () => [],
       assistantChatHistory: async () => server.history,
       assistantChatMessages: async () => [],
-      assistantChat: (_token, body, signal) => {
-        server.asked.push({ ...body });
-        const reply = deferred();
-        server.replies.push(reply);
-        signal?.addEventListener("abort", () =>
-          reply.reject(
-            Object.assign(new Error("aborted"), { name: "AbortError" }),
-          ),
-        );
-        return reply.promise;
+      assistantChat: (_token, body, signal) => perguntar(body, signal),
+      // Desde a Sinapse nova (11/10/2026) a pergunta, os passos ao vivo e as
+      // capacidades saem por `api.request`, dentro da tela de IA.
+      request: (path, options = {}) => {
+        if (path === "/assistant/chat" && options.method === "POST")
+          return perguntar(options.body, options.signal);
+        if (path === "/assistant/chat/capabilities")
+          return Promise.resolve({ webSearch: false, deepThinking: false });
+        if (/^\/assistant\/chat\/requests\/[^/]+\/progress$/u.test(path))
+          return Promise.resolve({ status: "running", steps: [] });
+        return Promise.reject(new Error(`rota fora do teste: ${path}`));
       },
       cancelAssistantChat: async (token, requestId) => {
         server.cancelled.push([token, requestId]);

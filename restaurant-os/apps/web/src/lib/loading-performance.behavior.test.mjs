@@ -391,23 +391,56 @@ test("entrar no editor do mapa mantem o salao na tela enquanto o chunk chega, e 
 
 test("cada gaveta da Sinapse busca so o que mostra, e so quando abre", async () => {
   const calls = [];
+  // O inicio da Sinapse le de verdade o estado do cerebro e as listas.
+  const respostas = {
+    brainState: {
+      capturedAt: new Date().toISOString(),
+      riskLevel: "normal",
+      pulse: 0,
+      stages: [],
+      flow: [],
+    },
+    assistantRecommendations: [],
+    brainAgents: [],
+    brainEpisodes: [],
+  };
   const api = new Proxy(
     {},
     {
       get(_target, method) {
         return async () => {
           calls.push(method);
-          return {};
+          return respostas[method] ?? {};
         };
       },
     },
   );
   let changeDrawer = null;
+  // Desde a Sinapse nova (11/10/2026) a tela abre na conversa: o inicio le a
+  // conta (`useAuth`) e formata numeros pelos formatadores, que sobem o i18n.
+  // O Turno, onde moram as gavetas, e uma aba dela.
+  const auth = { useAuth: () => ({ user: { name: "Ana", permissions: [] } }) };
+  const formatters = loadComponent("ui/formatters.ts");
+  formatters.configureFormatting({
+    locale: "pt-BR",
+    currency: "BRL",
+    timeZone: "America/Sao_Paulo",
+  });
   const { BrainCenter } = loadComponent("components/brain/BrainCenter.tsx", {
     "../../lib/api": { api },
     "../../lib/operator-error": { operatorErrorMessage: () => "error" },
-    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
-    "../../lib/retryable-lazy": { retryableLazyComponent: () => () => null },
+    "react-i18next": {
+      ...require("react-i18next"),
+      useTranslation: () => ({ t: (key) => key }),
+    },
+    "../../auth/use-auth": auth,
+    "./use-auth": auth,
+    "../../ui/formatters": formatters,
+    // A conversa (lazy) fica fora do teste; so o cabecalho dela, onde mora a
+    // troca Sinapse/Turno, e desenhado.
+    "../../lib/retryable-lazy": {
+      retryableLazyComponent: () => (props) => props.headerStart ?? null,
+    },
     "./ShiftCommand": {
       ShiftCommand: ({ onDrawerChange }) => {
         changeDrawer = onDrawerChange;
@@ -450,9 +483,18 @@ test("cada gaveta da Sinapse busca so o que mostra, e so quando abre", async () 
   const shared = { diagnostics: ["brainDaily"] };
   const gated = new Set(Object.values(drawers).flat());
   try {
-    await waitFor(
-      () => calls.includes("brainState") && typeof changeDrawer === "function",
+    await waitFor(() => calls.includes("brainState"));
+    await act(async () => {});
+    assert.deepEqual(
+      calls.filter((method) => gated.has(method)),
+      [],
+      "o inicio da Sinapse nao busca o que so as gavetas mostram",
     );
+    const turno = [...view.element.querySelectorAll(".cmd-view")].find(
+      (button) => button.textContent.includes("brain.sinapse.view.turno"),
+    );
+    await click(turno);
+    await waitFor(() => typeof changeDrawer === "function", "o Turno abre");
     await act(async () => {});
     assert.deepEqual(
       calls.filter((method) => gated.has(method)),
