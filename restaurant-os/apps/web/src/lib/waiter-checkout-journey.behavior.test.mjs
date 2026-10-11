@@ -104,7 +104,9 @@ const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
     useEffectiveFeatureFlags: () => ({}),
   },
   "../../lib/use-operational-flags": {
-    useOperationalFlags: () => ({ allowOverpayment: false }),
+    useOperationalFlags: () => ({
+      allowOverpayment: server?.allowOverpayment ?? false,
+    }),
   },
   "../../lib/pix-online-capability.js": { canOfferPixOnline: () => false },
   "../../lib/point-terminal.js": {
@@ -146,12 +148,17 @@ const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
   },
 });
 
-async function open({ bill = {}, billFailure = null } = {}) {
+async function open({
+  bill = {},
+  billFailure = null,
+  allowOverpayment = false,
+} = {}) {
   server = {
     paths: [],
     registered: [],
     refusals: [],
     billFailure,
+    allowOverpayment,
     bill: {
       id: "bill-1",
       tableSessionId: "session-1",
@@ -366,6 +373,24 @@ test("divisoes todas pagas com saldo fora delas: recebe o excedente sem parte, e
       false,
       "sem parte: o alvo e o excedente",
     );
+  } finally {
+    await env.close();
+  }
+});
+
+test("pagamento feito fica na tela, e o numero grande do recibo e o que o cliente ENTREGOU", async () => {
+  const env = await open({ allowOverpayment: true });
+  try {
+    await waitFor(() => env.button("waiter.checkout.register"));
+    await input(env.q('[aria-label="waiter.checkout.amountTitle"]'), "50");
+    await click(env.button("waiter.checkout.register"));
+    await waitFor(() => env.q(".wt-payment-receipt"), "o recibo aparece");
+    assert.equal(
+      env.q(".wt-payment-receipt strong").textContent,
+      "money:5000",
+      "nem o aplicado (2000) nem o saldo (0)",
+    );
+    assert.deepEqual(server.paths, [], "o garcom le o recibo antes de sair");
   } finally {
     await env.close();
   }

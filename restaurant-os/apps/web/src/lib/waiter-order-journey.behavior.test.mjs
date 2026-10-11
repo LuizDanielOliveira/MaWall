@@ -294,7 +294,7 @@ const sendable = (env) => sendButton(env) && !sendButton(env).disabled;
 test("rodada enviada: o recibo sai de cena quando o rascunho seguinte nasce, e a barra de envio volta", async () => {
   const env = await open();
   try {
-    await waitFor(() => env.product("b"));
+    await waitFor(() => env.product("b") && !env.product("b").disabled);
     await click(env.product("b"));
     await waitFor(() => sendable(env));
     await click(sendButton(env));
@@ -332,11 +332,17 @@ test("rodada enviada: o recibo sai de cena quando o rascunho seguinte nasce, e a
 test("recibo em fila convive com a rodada aberta em outro aparelho: so a reconciliacao o apaga", async () => {
   const env = await open({ queueSend: true });
   try {
-    await waitFor(() => env.product("b"));
+    await waitFor(() => env.product("b") && !env.product("b").disabled);
     await click(env.product("b"));
     await waitFor(() => sendable(env));
     await click(sendButton(env));
     await waitFor(() => env.q(".wt-order-receipt.is-queued"), "recibo em fila");
+    assert.equal(
+      env.q(".wt-toast-info")?.textContent,
+      "waiter.order.sendQueued",
+    );
+    assert.ok(env.q(".wt-toast-error") == null, "fila nao e falha");
+    assert.ok(env.q(".wt-order-receipt.is-sent") == null, "nem 'enviado'");
 
     // O replay ja chegou ao servidor, a fila ainda nao baixou a entrada, e um
     // colega abriu a rodada seguinte com um item.
@@ -418,7 +424,7 @@ test("a falha do 'Adicionar' nasce dentro da folha e e do produto DESTA folha", 
     failAdd: { b: "Product b esgotou agora" },
   });
   try {
-    await waitFor(() => env.product("b"));
+    await waitFor(() => env.product("b") && !env.product("b").disabled);
     await click(env.product("b"));
     await waitFor(
       () => env.q(".wt-product-error"),
@@ -461,7 +467,7 @@ test("produto com grupo obrigatorio sem opcao ativa nao abre folha morta: o avis
     },
   });
   try {
-    await waitFor(() => env.product("a"));
+    await waitFor(() => env.product("a") && !env.product("a").disabled);
     await click(env.product("a"));
     await waitFor(() => env.q(".wt-toast-info"), "o aviso aparece");
     assert.equal(
@@ -541,6 +547,32 @@ test("cardapio cinza: carregamento nao ganha faixa, e a fila de cancelamento ven
     assert.equal(
       env.q(".wt-blocked-reason").textContent,
       "waiter.order.blocked.cancelQueued",
+    );
+  } finally {
+    await env.close();
+  }
+});
+
+test("replay que o servidor recusou (o pedido segue rascunho) vira erro, nunca 'enviado'", async () => {
+  const env = await open({ queueSend: true });
+  try {
+    await waitFor(() => env.product("b") && !env.product("b").disabled);
+    await click(env.product("b"));
+    await waitFor(() => sendable(env));
+    await click(sendButton(env));
+    await waitFor(() => env.q(".wt-order-receipt.is-queued"), "recibo em fila");
+
+    // A fila drenou (a entrada saiu), mas o servidor nao aplicou o envio.
+    server.offline.pending = [];
+    await env.publish();
+    await waitFor(() => env.q(".wt-toast-error"), "a recusa do replay e dita");
+    assert.equal(
+      env.q(".wt-toast-error").textContent,
+      "waiter.order.errors.sendReplayRejected",
+    );
+    assert.ok(
+      env.q(".wt-order-receipt") == null,
+      "o recibo de fila nao vira 'enviado'",
     );
   } finally {
     await env.close();

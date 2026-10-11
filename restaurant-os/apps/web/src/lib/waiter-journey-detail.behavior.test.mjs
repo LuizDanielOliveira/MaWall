@@ -534,3 +534,202 @@ test("mesa ocupada sem sessao recebe a transicao legal: DIRTY, nunca AVAILABLE",
     await view.cleanup();
   }
 });
+
+/* --------------------------- fila offline --------------------------- */
+
+test("transferencia que entrou na fila fica na mesa de origem e diz que esta na fila", async () => {
+  const session = { ...readySession([]), orders: [] };
+  const view = await detail({
+    tables: [
+      occupiedTable(session),
+      {
+        id: "table-2",
+        code: "02",
+        status: "AVAILABLE",
+        capacity: 2,
+        currentSessionId: null,
+        sessions: [],
+      },
+    ],
+    session,
+    permissions: ["table.session.transfer"],
+    offline: async (spec) => ({
+      queued: true,
+      entry: { id: "queued-1", spec },
+    }),
+  });
+  try {
+    await waitFor(() => view.button("waiter.detail.transferTable"));
+    await click(view.button("waiter.detail.transferTable"));
+    const sheet = () => document.body.querySelector(".wt-transfer-sheet");
+    await click(sheet().querySelector(".wt-transfer-grid button"));
+    await click(view.button("waiter.detail.transferConfirm"));
+    await waitFor(() => view.element.querySelector(".wt-toast-info"));
+    assert.equal(
+      view.element.querySelector(".wt-toast-info").textContent,
+      "waiter.detail.transferQueued",
+    );
+    assert.deepEqual(
+      view.navigations,
+      [],
+      "a origem continua sendo a verdade ate o replay confirmar",
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("mudanca de status que entrou na fila e dita como tal", async () => {
+  const view = await detail({
+    tables: [
+      {
+        id: "table-1",
+        code: "01",
+        status: "ORDER_IN_PROGRESS",
+        capacity: 4,
+        currentSessionId: null,
+        sessions: [],
+      },
+    ],
+    permissions: ["table.manage"],
+    offline: async (spec) => ({
+      queued: true,
+      entry: { id: "queued-1", spec },
+    }),
+  });
+  try {
+    await waitFor(() => view.button("waiter.detail.recoverAction"));
+    await click(view.button("waiter.detail.recoverAction"));
+    await waitFor(() => view.element.querySelector(".wt-toast-info"));
+    assert.equal(
+      view.element.querySelector(".wt-toast-info").textContent,
+      "waiter.detail.statusQueued",
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
+/* --------------------------- uma acao Agora --------------------------- */
+
+test("a acao Agora e uma so, fica desabilitada sem permissao, e as de excecao moram num disclosure fechado", async () => {
+  const { bill, session } = paidSession();
+  const view = await detail({
+    tables: [occupiedTable(session)],
+    session,
+    bill,
+    permissions: [],
+  });
+  try {
+    await waitFor(() =>
+      view.element.querySelector(".wt-now-action .wt-primary-cta"),
+    );
+    assert.equal(
+      view.element.querySelectorAll(".wt-now-action .wt-primary-cta").length,
+      1,
+    );
+    assert.equal(
+      view.element.querySelector(".wt-now-action .wt-primary-cta").disabled,
+      true,
+    );
+    const secondary = view.element.querySelector(
+      "details.wt-secondary-actions",
+    );
+    assert.ok(secondary, "as acoes de excecao existem");
+    assert.equal(secondary.open, false, "e nascem recolhidas");
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("finalizar entrega o status final ao servidor: fecha a sessao e nao forca DIRTY", async () => {
+  const { bill, session } = paidSession();
+  const view = await detail({
+    tables: [occupiedTable(session)],
+    session,
+    bill,
+    permissions: ["table.session.close", "bill.close"],
+  });
+  try {
+    await waitFor(() =>
+      view.element.querySelector(".wt-now-action .wt-primary-cta"),
+    );
+    await click(view.element.querySelector(".wt-now-action .wt-primary-cta"));
+    await waitFor(() => view.navigations.includes("/tables"));
+    assert.ok(view.names().includes("closeTableSession"));
+    assert.equal(view.names().includes("updateTableStatus"), false);
+    assert.equal(view.toast(), null);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("conta zerada com rascunho aberto nao oferece finalizar; sem rascunho, oferece", async () => {
+  const zeroBill = {
+    id: "bill-0",
+    status: "OPEN",
+    totalCents: 0,
+    paidCents: 0,
+    subtotalCents: 0,
+    payments: [],
+    splits: [],
+    updatedAt: OPENED_AT,
+  };
+  const withOrders = (orders) => ({
+    id: "session-1",
+    tableId: "table-1",
+    status: "OPEN",
+    partySize: 2,
+    openedAt: OPENED_AT,
+    waiterId: "waiter",
+    events: [],
+    bill: zeroBill,
+    orders,
+  });
+  const finishButton = (view) => view.button("waiter.detail.finishTable");
+  const draft = withOrders([
+    {
+      id: "order-draft",
+      status: "DRAFT",
+      createdAt: OPENED_AT,
+      items: [{ id: "i-1", status: "DRAFT", quantity: 1 }],
+      kitchenTickets: [],
+    },
+  ]);
+  const withDraft = await detail({
+    tables: [occupiedTable(draft)],
+    session: draft,
+    bill: zeroBill,
+    permissions: ["table.session.close", "bill.close"],
+  });
+  try {
+    await waitFor(() =>
+      withDraft.element.querySelector("details.wt-secondary-actions"),
+    );
+    assert.equal(
+      finishButton(withDraft),
+      null,
+      "o rascunho precisa ser resolvido antes",
+    );
+  } finally {
+    await withDraft.cleanup();
+  }
+  const clean = withOrders([]);
+  const withoutDraft = await detail({
+    tables: [occupiedTable(clean)],
+    session: clean,
+    bill: zeroBill,
+    permissions: ["table.session.close", "bill.close"],
+  });
+  try {
+    await waitFor(() =>
+      withoutDraft.element.querySelector("details.wt-secondary-actions"),
+    );
+    assert.ok(
+      finishButton(withoutDraft),
+      "sem rascunho e sem valor, finalizar existe",
+    );
+  } finally {
+    await withoutDraft.cleanup();
+  }
+});
