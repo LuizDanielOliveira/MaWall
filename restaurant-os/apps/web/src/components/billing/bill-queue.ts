@@ -17,7 +17,7 @@
  * O QUE ESTE MODULO NAO FAZ, DE PROPOSITO: somar dinheiro. A soma do que se
  * deve vem inteira do servidor (`GET /bills/outstanding`), sem recorte e sem
  * pagina. Derivar o saldo da lista foi exatamente o defeito corrigido em
- * 03/09/2026 (`billing-outstanding-contract.test.mjs`), e uma funcao util aqui
+ * 03/09/2026 (`billing-outstanding.behavior.test.mjs`), e uma funcao util aqui
  * seria o convite para reintroduzi-lo.
  */
 import type { Bill } from "../../lib/api";
