@@ -225,8 +225,19 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_menu',
       description:
-        'Cardápio ativo, preços, custos, margens e engenharia de menu.',
-      parameters: emptyParameters(),
+        'Cardápio ativo: preço, custo, margem e engenharia de menu, com o total real de pratos. Com "produto", traz os pratos com esse nome e a ficha técnica de cada um (insumo, quantidade por porção e custo; só para quem vê o estoque).',
+      parameters: {
+        type: 'object',
+        properties: {
+          produto: {
+            type: ['string', 'null'],
+            description:
+              'Parte do nome do prato (ex.: "lasanha"), sem acento ou caixa; null traz o cardápio inteiro.',
+          },
+        },
+        required: ['produto'],
+        additionalProperties: false,
+      },
       strict: true,
     },
     permissions: ['product.view'],
@@ -259,7 +270,8 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
     definition: {
       name: 'get_inventory',
-      description: 'Saldo, mínimo e risco de ruptura dos insumos ativos.',
+      description:
+        'Estoque: saldo, mínimo, custo médio e valor parado de cada insumo, o valor total em estoque, o risco de ruptura e o resumo das compras (pedidos em aberto, próxima entrega, recebidas nos últimos 30 dias).',
       parameters: emptyParameters(),
       strict: true,
     },

@@ -6,7 +6,6 @@ import {
   resolveBranchDateRange,
   type Regionalization,
 } from '@restaurant-os/money-core';
-import { resolveProductCogs } from '../../costing/cogs';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { ForecastService } from '../patterns/forecast.service';
@@ -104,6 +103,7 @@ import {
   type AmbientContext,
 } from './chat-context';
 import { readChartData, type ChartData } from './chart-read-model';
+import { readInventory, readMenu } from './catalog-read-model';
 import {
   buildChatCharts,
   type ChatChart,
@@ -1031,12 +1031,28 @@ export class AssistantChatService {
                 break;
               }
               case 'get_menu': {
-                output = await this.toolMenu(
-                  tenantId,
-                  branchId,
-                  now,
-                  sourceRefs,
+                // A ficha tecnica e tela de Estoque: so com `inventory.view`.
+                const menu = await readMenu(
+                  {
+                    prisma: this.prisma,
+                    matrix: async () =>
+                      this.menu.currentMatrix(tenantId, branchId),
+                  },
+                  {
+                    tenantId,
+                    branchId,
+                    produto:
+                      typeof input.produto === 'string'
+                        ? input.produto.trim().slice(0, 80) || null
+                        : null,
+                    canSeeRecipe: permissions.includes('inventory.view'),
+                  },
                 );
+                for (const [ref, label] of menu.sources) {
+                  sourceRefs.set(ref, label);
+                }
+                if (menu.usedRecipe) requiredPermissions.add('inventory.view');
+                output = menu.output;
                 break;
               }
               case 'get_sales': {
@@ -1058,7 +1074,19 @@ export class AssistantChatService {
                 sourceRefs.set(ref, 'Estoque de insumos');
                 output = withToolRef(
                   ref,
-                  await this.toolInventory(tenantId, branchId),
+                  await readInventory(
+                    {
+                      prisma: this.prisma,
+                      risk: async () =>
+                        this.demand.currentForecast(tenantId, branchId),
+                    },
+                    {
+                      tenantId,
+                      branchId,
+                      timeZone: regionalization.timeZone,
+                      now,
+                    },
+                  ),
                 );
                 break;
               }
@@ -1737,66 +1765,6 @@ export class AssistantChatService {
     );
   }
 
-  /** Cardápio real: produtos ativos com margem + engenharia de cardápio. */
-  private async toolMenu(
-    tenantId: string,
-    branchId: string,
-    _now: Date,
-    sourceRefs: Map<string, string>,
-  ): Promise<unknown> {
-    const [products, matrix] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { tenantId, branchId, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          priceCents: true,
-          // Custo via autoridade única (src/costing/cogs.ts). Ler `costCents`
-          // sozinho fazia a IA dizer "margem 100%" para todo prato que tem
-          // receita cadastrada e custo manual zerado — e a resposta saía com
-          // referência, parecendo apurada.
-          costCents: true,
-          recipe: {
-            select: {
-              items: {
-                select: {
-                  ingredientId: true,
-                  quantity: true,
-                  ingredient: {
-                    select: { name: true, averageCostCents: true },
-                  },
-                },
-              },
-            },
-          },
-          isAvailable: true,
-          category: { select: { name: true } },
-        },
-        orderBy: [{ name: 'asc' }],
-        take: 150,
-      }),
-      this.menu.currentMatrix(tenantId, branchId).catch(() => null),
-    ]);
-    const items = products.map((p) => {
-      sourceRefs.set(`menu:${p.id}`, p.name);
-      const cogs = resolveProductCogs(p);
-      return {
-        ref: `menu:${p.id}`,
-        name: p.name,
-        category: p.category?.name ?? 'Sem categoria',
-        priceCents: p.priceCents,
-        costCents: cogs.known ? cogs.unitCostCents : null,
-        costSource: cogs.source,
-        marginPct:
-          cogs.known && p.priceCents > 0
-            ? Math.round((1 - cogs.unitCostCents / p.priceCents) * 100)
-            : null,
-        available: p.isAvailable,
-      };
-    });
-    return { totalActive: items.length, products: items, engineering: matrix };
-  }
-
   /** Vendas por produto no período: mais vendidos + o que não vendeu nada. */
   private async toolSales(
     tenantId: string,
@@ -1813,37 +1781,6 @@ export class AssistantChatService {
       through: now,
       windowDays: window,
     });
-  }
-
-  /** Estoque de insumos: saldo/mínimo/unidade + os em risco de ruptura. */
-  private async toolInventory(
-    tenantId: string,
-    branchId: string,
-  ): Promise<unknown> {
-    const [ingredients, risk] = await Promise.all([
-      this.prisma.ingredient.findMany({
-        where: { tenantId, branchId, isActive: true },
-        select: {
-          name: true,
-          currentStock: true,
-          minimumStock: true,
-          unit: true,
-        },
-        orderBy: { name: 'asc' },
-        take: 120,
-      }),
-      this.demand.currentForecast(tenantId, branchId).catch(() => null),
-    ]);
-    return {
-      totalActive: ingredients.length,
-      ingredients: ingredients.map((i) => ({
-        name: i.name,
-        currentStock: Number(i.currentStock),
-        minimumStock: Number(i.minimumStock),
-        unit: i.unit,
-      })),
-      risk,
-    };
   }
 
   /** Read-only delivery state exposed to the chat tool. */

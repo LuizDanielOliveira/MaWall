@@ -62,10 +62,13 @@ export const CHAT_SYSTEM_PROMPT =
   '- Futuro: fechamento de hoje e próximas horas em get_movement (projeção); ' +
   'ocupação das próximas horas em get_forecast; ruptura de insumo em get_inventory.\n' +
   '- Cardápio, preço, margem, o que vende e o que encalha: get_menu + get_sales ' +
-  '(+ get_inventory para propor prato com o que já tem no estoque).\n' +
+  '(+ get_inventory para propor prato com o que já tem no estoque). Um prato ' +
+  'específico, a ficha técnica e o custo de cada insumo dele: get_menu com o ' +
+  'nome em produto.\n' +
   '- PRÉVIA de prato novo num cartão (ficha técnica, custo, CMV e porções), ' +
   'sem criar nada: plan_dish (regra 6).\n' +
-  '- Delivery: get_delivery_ops. Estoque e compras: get_inventory.\n' +
+  '- Delivery: get_delivery_ops. Estoque, custo e valor parado, compras: ' +
+  'get_inventory.\n' +
   '- Como o sistema funciona, onde fica, como faço, por que não consigo: ' +
   'get_system_guide (+ get_reviewed_help).\n' +
   '- O que a Sinapse aprendeu e quanto ajudou: get_learned_patterns, ' +

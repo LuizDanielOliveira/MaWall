@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   AssistantChatService,
   WEB_RESEARCH_BUDGET_MS,
@@ -916,6 +917,8 @@ describe('AssistantChatService: "dados incompletos" so com aviso da fonte', () =
             .mockResolvedValue(
               Array.from({ length: count }, (_, index) => product(index)),
             ),
+          // O cardapio conta o total a parte (a lista tem teto).
+          count: jest.fn().mockResolvedValue(count),
         },
       },
       menu: { currentMatrix: jest.fn().mockResolvedValue(null) },
@@ -939,6 +942,107 @@ describe('AssistantChatService: "dados incompletos" so com aviso da fonte', () =
     expect(reply.claims).toHaveLength(1);
     expect(reply.uncertainty).toBe('');
     expect(reply.answer).not.toContain('Incerteza');
+  });
+});
+
+describe('AssistantChatService: a ficha tecnica de um prato', () => {
+  const menuCall = (produto: string | null): AiProviderResponse => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg-1',
+    requestId: 'req-1',
+    text: '',
+    items: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_menu',
+        name: 'get_menu',
+        arguments: { produto },
+      },
+    ],
+    toolCalls: [
+      {
+        type: 'tool_call',
+        callId: 'toolu_menu',
+        name: 'get_menu',
+        arguments: { produto },
+      },
+    ],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const lasanha = {
+    id: 'p1',
+    name: 'Lasanha Bolonhesa',
+    priceCents: 5_490,
+    costCents: 0,
+    isAvailable: true,
+    category: { name: 'Massas' },
+    recipe: {
+      items: [
+        {
+          ingredientId: 'ing-1',
+          quantity: new Prisma.Decimal(0.15),
+          ingredient: {
+            name: 'Massa de lasanha',
+            averageCostCents: 2_400,
+            unit: 'KG',
+          },
+        },
+      ],
+    },
+  };
+  const ask = async (permissions: string[]) => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [menuCall('lasanha'), textResponse()],
+      prisma: {
+        product: {
+          findMany: jest
+            .fn()
+            .mockResolvedValueOnce([{ id: 'p1', name: 'Lasanha Bolonhesa' }])
+            .mockResolvedValueOnce([lasanha]),
+          count: jest.fn().mockResolvedValue(1),
+        },
+      },
+      menu: { currentMatrix: jest.fn().mockResolvedValue(null) },
+    });
+    await h.service.ask({
+      ...askInput('qual a ficha da lasanha?'),
+      permissions,
+    });
+    const toolResult = h.providerRun.mock.calls[1][1].input.find(
+      (item) => item.type === 'tool_result',
+    );
+    const appended = h.conversations.appendAssistantMessage.mock
+      .calls[0][0] as {
+      requiredPermissions: string[];
+    };
+    return {
+      output: toolResult?.type === 'tool_result' ? toolResult.output : '',
+      footprint: [...appended.requiredPermissions].sort(),
+    };
+  };
+
+  it('quem ve o estoque recebe a ficha, e a conversa passa a exigir ver o estoque', async () => {
+    const { output, footprint } = await ask([
+      'report.view',
+      'product.view',
+      'inventory.view',
+    ]);
+    expect(output).toContain('Massa de lasanha');
+    expect(footprint).toEqual([
+      'inventory.view',
+      'product.view',
+      'report.view',
+    ]);
+  });
+
+  it('quem so ve o cardapio recebe o prato sem a ficha, e a pegada nao cresce', async () => {
+    const { output, footprint } = await ask(['report.view', 'product.view']);
+    expect(output).toContain('Lasanha Bolonhesa');
+    expect(output).not.toContain('Massa de lasanha');
+    expect(output).toContain('Visualizar estoque');
+    expect(footprint).toEqual(['product.view', 'report.view']);
   });
 });
 
