@@ -8,6 +8,7 @@ export const CHAT_UNCERTAINTY_REASON_CODES = [
   'FORECAST_UNCERTAIN',
   'PROVIDER_LIMITATION',
   'NO_CURRENT_EVIDENCE',
+  'ATTACHMENT_READ',
 ] as const;
 
 export type ChatUncertaintyReasonCode =
@@ -235,6 +236,7 @@ const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
     'O provedor de IA não concluiu toda a análise desta vez.',
   NO_CURRENT_EVIDENCE:
     'Não há dado atual suficiente para afirmar mais que isso.',
+  ATTACHMENT_READ: 'Valores lidos do anexo; confira antes de confirmar.',
 };
 
 /** Codigos que falam de uma FONTE de dados: sem dado citado, nao se aplicam. */
@@ -248,6 +250,8 @@ const DATA_UNCERTAINTY_CODES: ReadonlySet<ChatUncertaintyReasonCode> = new Set([
 export const CHAT_NO_EVIDENCE_ANSWER =
   'Não há evidência suficiente para sustentar a resposta.';
 
+export const CHAT_CLAIM_LIMIT = 12;
+
 export type ChatValidationOptions = Readonly<{
   /**
    * Alguma fonte desta pergunta avisou que veio cortada, com erro ou com dado
@@ -257,7 +261,7 @@ export type ChatValidationOptions = Readonly<{
 }>;
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source|memory|calc|doc):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -275,19 +279,32 @@ export function validateStructuredChatAnswer(
   const supported: StructuredChatClaim[] = [];
   let refused = 0;
   for (const claim of parsed.claims) {
-    if (!validateClaim(claim, evidenceByRef)) {
+    const validated = validateClaimForStream(claim, evidenceByRef);
+    if (!validated) {
       refused += 1;
       continue;
     }
-    supported.push(
-      claim.kind === 'suggestion'
-        ? { ...claim, text: withoutSuggestionLabel(claim.text) }
-        : claim,
-    );
+    supported.push(validated);
   }
 
+  const reasons = [...parsed.uncertaintyReasons];
+  if (
+    supported.some((claim) =>
+      claim.refs.some((ref) => {
+        const payload = evidenceByRef.get(ref);
+        return (
+          ref.startsWith('doc:') ||
+          (ref.startsWith('calc:') &&
+            isRecord(payload) &&
+            payload.anexo === true)
+        );
+      }),
+    ) &&
+    !reasons.includes('ATTACHMENT_READ')
+  )
+    reasons.push('ATTACHMENT_READ');
   const uncertainty = renderUncertainty(
-    applicableUncertainty(parsed.uncertaintyReasons, supported, options),
+    applicableUncertainty(reasons, supported, options),
   );
   const lines = supported.map((claim) => {
     // A sugestao sai sem citacao no texto: o rotulo a separa do fato, e os
@@ -316,11 +333,35 @@ export function validateStructuredChatAnswer(
   };
 }
 
+export function validateClaimForStream(
+  value: unknown,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+): StructuredChatClaim | null {
+  const claim = parseClaim(value);
+  if (!claim || !validateClaim(claim, evidenceByRef)) return null;
+  return claim.kind === 'suggestion'
+    ? { ...claim, text: withoutSuggestionLabel(claim.text) }
+    : claim;
+}
+
 function validateClaim(
   claim: StructuredChatClaim,
   evidenceByRef: ReadonlyMap<string, unknown>,
 ): boolean {
   if (INLINE_REF_PATTERN.test(claim.text)) return false;
+  // Calculated scenarios never become observed facts, including chained calculations.
+  if (
+    claim.kind === 'fact' &&
+    claim.refs.some((ref) => {
+      const evidence = evidenceByRef.get(ref);
+      return (
+        ref.startsWith('calc:') &&
+        isRecord(evidence) &&
+        evidence.simulacao === true
+      );
+    })
+  )
+    return false;
   if (claim.kind !== 'suggestion' && claim.proposedFigures.length > 0) {
     return false;
   }
@@ -373,10 +414,16 @@ function validateClaim(
 
   for (const figure of claim.figures) {
     if (!refs.includes(figure.ref)) return false;
-    const resolved = resolveJsonPointer(
-      evidenceByRef.get(figure.ref),
-      figure.path,
-    );
+    const payload = evidenceByRef.get(figure.ref);
+    if (!documentPathIsAvailable(figure.ref, payload, figure.path))
+      return false;
+    const resolved = resolveJsonPointer(payload, figure.path);
+    if (
+      figure.ref.startsWith('calc:') &&
+      figure.path === '/resultado' &&
+      typeof resolved !== 'number'
+    )
+      return false;
     if (!figureIsGrounded(resolved, figure) || !displayMatchesFigure(figure)) {
       return false;
     }
@@ -390,10 +437,10 @@ function validateClaim(
     ) {
       return false;
     }
-    const resolved = resolveJsonPointer(
-      evidenceByRef.get(entity.ref),
-      entity.path,
-    );
+    const payload = evidenceByRef.get(entity.ref);
+    if (!documentPathIsAvailable(entity.ref, payload, entity.path))
+      return false;
+    const resolved = resolveJsonPointer(payload, entity.path);
     if (!entityIsGrounded(resolved, entity)) return false;
     const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
     if (declaredEntities.has(identity)) return false;
@@ -429,6 +476,24 @@ function validateClaim(
     }
   }
   return true;
+}
+
+function documentPathIsAvailable(
+  ref: string,
+  payload: unknown,
+  path: string,
+): boolean {
+  if (!ref.startsWith('doc:')) return true;
+  return (
+    isRecord(payload) &&
+    payload.legivel === true &&
+    (!Array.isArray(payload.naoLidos) ||
+      !payload.naoLidos.some(
+        (unread: unknown) =>
+          typeof unread === 'string' &&
+          (unread === '/' || path === unread || path.startsWith(`${unread}/`)),
+      ))
+  );
 }
 
 /**
@@ -784,7 +849,7 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
   if (
     !hasExactKeys(value, keys) ||
     !Array.isArray(value.claims) ||
-    value.claims.length > 12 ||
+    value.claims.length > CHAT_CLAIM_LIMIT ||
     !Array.isArray(value.uncertaintyReasons) ||
     value.uncertaintyReasons.length > CHAT_UNCERTAINTY_REASON_CODES.length
   ) {
@@ -980,7 +1045,8 @@ function applicableUncertainty(
 ): ChatUncertaintyReasonCode[] {
   const refs = supported.flatMap((claim) => claim.refs);
   const dataRefs = refs.filter((ref) => !ref.startsWith('help:'));
-  if (refs.length > 0 && dataRefs.length === 0) return [];
+  if (refs.length > 0 && dataRefs.length === 0)
+    return reasons.filter((reason) => reason === 'PROVIDER_LIMITATION');
   return reasons.filter((reason) => {
     if (DATA_UNCERTAINTY_CODES.has(reason) && dataRefs.length === 0) {
       return false;

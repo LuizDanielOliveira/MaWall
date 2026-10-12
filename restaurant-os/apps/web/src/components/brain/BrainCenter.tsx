@@ -24,7 +24,6 @@ import "./brain-legacy.css";
 import { ShiftCommand } from "./ShiftCommand";
 import { listOf, useSource } from "./brain-sources";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
-import { SinapseOrb } from "./SinapseOrb";
 import { firstName } from "./sinapse-chat-model";
 import { useSinapseHome, type SinapseHomeInputs } from "./sinapse-home-model";
 
@@ -103,7 +102,7 @@ export function BrainCenter({
   const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>(
     {},
   );
-  const { user } = useAuth();
+  const { user, authorizationIdentity } = useAuth();
   const [view, setView] = useState<SinapseView>("sinapse");
   const chatOpen = view === "sinapse";
   const [ask, setAsk] = useState<{ question: string | null; nonce: number }>({
@@ -588,6 +587,7 @@ export function BrainCenter({
   const viewSwitch = (
     <div
       className="cmd-views"
+      data-view={view}
       role="group"
       aria-label={t("brain.sinapse.view.aria")}
     >
@@ -597,7 +597,6 @@ export function BrainCenter({
         aria-pressed={view === "sinapse"}
         onClick={() => showView("sinapse", true)}
       >
-        <SinapseOrb state="still" size="mini" />
         {t("brain.sinapse.view.sinapse")}
       </button>
       <button
@@ -738,6 +737,12 @@ export function BrainCenter({
           }
         >
           <SinapsePane
+            key={`${user?.tenantId}:${user?.branchId}:${user?.id}:${authorizationIdentity}`}
+            memoryScope={
+              user
+                ? `${user.tenantId}:${user.branchId ?? ""}:${user.id}:${authorizationIdentity}`
+                : ""
+            }
             homeInputs={homeInputs}
             token={token}
             onOpenTable={onOpenTable}

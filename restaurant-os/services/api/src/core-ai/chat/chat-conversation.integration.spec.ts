@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
+import { ChatSummaryService } from './chat-summary.service';
 import { AuditLogService } from '../../audit/audit.service';
 import { PrismaService } from '../../database/prisma.service';
 import { TenantContextService } from '../../database/tenant-context.service';
@@ -820,6 +821,124 @@ describe('AI private conversation PostgreSQL boundary', () => {
         admission.releaseTenant(second),
         admission.releaseTenant(third),
       ]);
+    });
+  });
+
+  it('persists one summary across replica races and keeps the last eight turns literal', async () => {
+    await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      const scope = {
+        tenantId: tenantA.tenantId,
+        branchId: tenantA.branchId,
+        subjectId: tenantA.ownerId,
+      };
+      const conversation = await service.resolveOwnedConversation({
+        ...scope,
+        clientRequestId: randomUUID(),
+        question: 'Resumo da conversa longa',
+      });
+      const messages = Array.from({ length: 30 }, (_, index) => [
+        {
+          id: randomUUID(),
+          tenantId: tenantA.tenantId,
+          branchId: tenantA.branchId,
+          conversationId: conversation.id,
+          createdByUserId: tenantA.ownerId,
+          role: 'USER' as const,
+          content: `Pergunta ${index + 1}\n  literal  `,
+          createdAt: new Date(Date.UTC(2026, 0, 1, 0, index, 0)),
+        },
+        {
+          id: randomUUID(),
+          tenantId: tenantA.tenantId,
+          branchId: tenantA.branchId,
+          conversationId: conversation.id,
+          createdByUserId: tenantA.ownerId,
+          role: 'ASSISTANT' as const,
+          content: `Resposta ${index + 1}`,
+          metadata: { promptTokens: 45_000 },
+          createdAt: new Date(Date.UTC(2026, 0, 1, 0, index, 1)),
+        },
+      ]).flat();
+      await prisma.aiChatMessage.createMany({
+        data: messages.map((row, index) => ({
+          ...row,
+          tenantId: tenantA.tenantId,
+          ...(row.role === 'USER'
+            ? {
+                clientRequestId: randomUUID(),
+                requestStatus: 'COMPLETED' as const,
+              }
+            : { replyToMessageId: messages[index - 1].id, source: 'llm' }),
+        })),
+      });
+      const summary = {
+        decisoes: ['Nova esfiha'],
+        metas: ['CMV 30%'],
+        perguntasAbertas: [],
+        numerosCitados: [],
+        preferencias: [],
+      };
+      let release!: () => void;
+      const bothStarted = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let calls = 0;
+      const run = jest.fn(async () => {
+        calls += 1;
+        if (calls === 2) release();
+        await bothStarted;
+        return { text: JSON.stringify(summary) };
+      });
+      const config = new ConfigService({ AI_CHAT_HISTORY_TOKENS: 40_000 });
+      const firstReplica = new ChatSummaryService(
+        prisma,
+        { run } as never,
+        config,
+      );
+      const secondReplica = new ChatSummaryService(
+        prisma,
+        { run } as never,
+        config,
+      );
+      const input = {
+        ...scope,
+        conversationId: conversation.id,
+        committedMessageId: messages[messages.length - 1].id,
+      };
+      const results = await Promise.all([
+        firstReplica.summarizeAfterCommit(input),
+        secondReplica.summarizeAfterCommit(input),
+      ]);
+      expect(results.sort()).toEqual([false, true]);
+      const stored = await service.readSummary({
+        ...scope,
+        conversationId: conversation.id,
+      });
+      expect(stored.summary).toEqual(summary);
+      expect(stored.throughMessageId).toBe(messages[43].id);
+      expect(stored.updatedAt).not.toBeNull();
+      const context = await service.context({
+        ...scope,
+        conversationId: conversation.id,
+      });
+      expect(context).toHaveLength(17);
+      expect(context[0].content).toContain('Nova esfiha');
+      expect(context[1].content).toBe(messages[44].content);
+      await expect(
+        firstReplica.summarizeAfterCommit({
+          ...input,
+          committedMessageId: messages[57].id,
+        }),
+      ).resolves.toBe(false);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(
+        (
+          await service.readSummary({
+            ...scope,
+            conversationId: conversation.id,
+          })
+        ).throughMessageId,
+      ).toBe(messages[43].id);
     });
   });
 

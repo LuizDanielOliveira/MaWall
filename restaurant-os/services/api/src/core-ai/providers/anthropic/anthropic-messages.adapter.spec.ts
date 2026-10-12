@@ -104,6 +104,19 @@ function apiError(status: number, type: string, text: string) {
 }
 
 describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
+  it('uses the configured summary model without changing the fast chat model', () => {
+    const { adapter } = harness();
+    expect(adapter.modelFor('summary')).toBe('claude-haiku-5-5');
+    expect(adapter.modelFor('fast')).toBe('claude-opus-5-5');
+    expect(adapter.billableAttempts('summary')).toBe(1);
+  });
+
+  it('honors a server-owned nonstrict tool even when its schema could compile strictly', () => {
+    expect(
+      claudeTools([{ ...getStatusTool, strict: false }], null)[0],
+    ).not.toHaveProperty('strict');
+  });
+
   it('declares the full capability set the gateway requires', () => {
     const { adapter } = harness();
     expect(adapter.enabled).toBe(true);
@@ -112,6 +125,7 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
       structuredOutput: true,
       cancellation: true,
       webResearch: true,
+      streaming: true,
     });
   });
 
@@ -119,7 +133,8 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     const { adapter, sent, options } = harness({
       ANTHROPIC_FAST_MODEL: 'claude-haiku-5-5',
     });
-    const signal = new AbortController().signal;
+    const controller = new AbortController();
+    const signal = controller.signal;
     expect(adapter.modelFor('default')).toBe('claude-opus-5-5');
     expect(adapter.modelFor('complex')).toBe('claude-opus-5-5');
     expect(adapter.modelFor('fast')).toBe('claude-haiku-5-5');
@@ -168,7 +183,10 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
       ],
       messages: [{ role: 'user', content: [{ type: 'text', text: 'status' }] }],
     });
-    expect(options()).toEqual({ signal });
+    const combined = options().signal as AbortSignal;
+    expect(combined.aborted).toBe(false);
+    controller.abort();
+    expect(combined.aborted).toBe(true);
   });
 
   it('sends the per-question context as a second system block, after the cached one', async () => {
@@ -208,6 +226,7 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     expect(haiku.sent()).not.toHaveProperty('fallbacks');
     expect(haiku.sent().betas).toEqual([
       'thinking-binding-controls-2026-08-01',
+      'cache-diagnosis-2026-04-07',
     ]);
     expect(haiku.adapter.billableAttempts('default')).toBe(1);
 
@@ -238,7 +257,7 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     const body = sent();
     expect(body).not.toHaveProperty('tools');
     expect(body).not.toHaveProperty('tool_choice');
-    expect(body).not.toHaveProperty('cache_control');
+    expect(body.cache_control).toEqual({ type: 'ephemeral' });
     expect(body.metadata).toBeUndefined();
     expect(body.output_config).toEqual({
       effort: 'high',

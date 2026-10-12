@@ -26,8 +26,8 @@ import type {
  *    e marcada `source: 'deterministic'` e NENHUMA chamada de provider ocorre;
  * 2. `get_pending_actions` usa o probe puro `peekPending` — a leitura do chat
  *    nunca dispara a expiracao/exposicao que pertence ao job com fence;
- * 3. o laco de provider respeita MAX_TOOL_ROUNDS: depois de tres rodadas de
- *    ferramentas a chamada seguinte proibe ferramentas (mesma lista,
+ * 3. o laco de provider respeita o teto de esforço: depois de no máximo cinco
+ *    rodadas a chamada seguinte proibe ferramentas (mesma lista,
  *    `toolChoice: 'none'`) e um modelo que insiste em ferramenta cai no
  *    fallback deterministico em vez de rodar para sempre.
  */
@@ -70,6 +70,7 @@ function toolResponse(name: string): AiProviderResponse {
 
 function makeService(options: {
   providerEnabled: boolean;
+  streamingAvailable?: boolean;
   responses?: AiProviderResponse[];
   pendingActions?: ToolRecommendation[];
   situation?: {
@@ -126,6 +127,7 @@ function makeService(options: {
   };
   const provider = {
     enabled: options.providerEnabled,
+    streamingAvailable: options.streamingAvailable ?? false,
     run: providerRun,
     webResearchAvailable: Boolean(options.research),
     research: options.research ?? jest.fn(),
@@ -257,26 +259,24 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     expect(h.actions.pending).not.toHaveBeenCalled();
   });
 
-  // Mudanca intencional (11/10/2026): eram duas chamadas (uma rodada de
-  // ferramentas); agora sao ate tres rodadas e uma chamada que so conclui.
-  it('ate tres rodadas de ferramentas; a chamada seguinte so conclui e a insistencia cai no fallback', async () => {
+  // A terceira rodada aumenta o esforço e o teto chega a cinco; a última só escreve.
+  it('escala o raciocínio até cinco rodadas; a chamada seguinte só conclui e a insistência cai no fallback', async () => {
     const h = makeService({
       providerEnabled: true,
-      responses: [
+      responses: Array.from({ length: 6 }, () =>
         toolResponse('get_current_situation'),
-        toolResponse('get_current_situation'),
-        toolResponse('get_current_situation'),
-        toolResponse('get_current_situation'),
-      ],
+      ),
     });
 
     const reply = (await h.service.ask(askInput('E agora?'))) as {
       source: string;
     };
 
-    expect(h.providerRun).toHaveBeenCalledTimes(4);
+    expect(h.providerRun).toHaveBeenCalledTimes(6);
     const rounds = h.providerRun.mock.calls.map((call) => call[1]);
     expect(rounds.map((round) => round.toolChoice)).toEqual([
+      'auto',
+      'auto',
       'auto',
       'auto',
       'auto',
@@ -288,8 +288,10 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     for (const round of rounds) expect(round.tools).toEqual(rounds[0].tools);
     // Entre as rodadas, a instrucao diz se ainda pode pedir ou se conclui
     // (o historico e append-only: a ultima chamada traz a conversa inteira).
-    expect(userMessages(rounds[3])).toEqual([
+    expect(userMessages(rounds[5])).toEqual([
       'E agora?',
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONTINUE_INSTRUCTION,
       CHAT_CONTINUE_INSTRUCTION,
       CHAT_CONTINUE_INSTRUCTION,
       CHAT_CONCLUDE_INSTRUCTION,
@@ -305,7 +307,14 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
       lastSnapshot[0] as { progress: { steps: Array<{ key: string }> } }
     ).progress.steps.map((step) => step.key);
     expect(steps).toEqual(
-      expect.arrayContaining(['think', 'think:2', 'think:3', 'write']),
+      expect.arrayContaining([
+        'think',
+        'think:2',
+        'think:3',
+        'think:4',
+        'think:5',
+        'write',
+      ]),
     );
   });
 
@@ -319,7 +328,7 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     await h.service.ask(askInput('E agora?'));
 
     const rounds = h.providerRun.mock.calls.map((call) => call[1]);
-    // A primeira rodada sempre pode ler; com menos de 12 s nao ha outra.
+    // A primeira rodada pode ler; sem tempo reservado para escrever não há outra.
     expect(rounds.map((round) => round.toolChoice)).toEqual(['auto', 'none']);
     expect(userMessages(rounds[1])).toEqual([
       'E agora?',
@@ -532,11 +541,34 @@ describe('AssistantChatService: contexto da pergunta', () => {
     await h.service.ask(askInput('E agora?'));
 
     const [first, second] = h.providerRun.mock.calls.map((call) => call[1]);
-    expect(first.contextInstructions).toContain('CONTEXTO DESTA PERGUNTA');
-    expect(first.contextInstructions).toMatch(/Hoje: \S+, \d{2}\/\d{2}\/\d{4}/);
+    const firstContext = first.input.find(
+      (item) =>
+        item.type === 'system_note' &&
+        item.content.includes('CONTEXTO DESTA PERGUNTA'),
+    );
+    const secondContext = second.input.find(
+      (item) =>
+        item.type === 'system_note' &&
+        item.content.includes('CONTEXTO DESTA PERGUNTA'),
+    );
+    expect(firstContext?.type).toBe('system_note');
+    expect(
+      firstContext && 'content' in firstContext ? firstContext.content : '',
+    ).toMatch(/Hoje: \S+, \d{2}\/\d{2}\/\d{4}/);
     // Producao roda AI_MODE=read-only: o modelo sabe disso antes de responder.
-    expect(first.contextInstructions).toContain('SÓ LEITURA');
-    expect(second.contextInstructions).toBe(first.contextInstructions);
+    expect(
+      firstContext && 'content' in firstContext ? firstContext.content : '',
+    ).toContain('SÓ LEITURA');
+    expect(secondContext).toEqual(firstContext);
+    expect(first.contextInstructions).toBeUndefined();
+    expect(second.contextInstructions).toBeUndefined();
+    expect(
+      first.input.findIndex((item) => item === firstContext),
+    ).toBeGreaterThan(
+      first.input.findIndex(
+        (item) => item.type === 'message' && item.role === 'user',
+      ),
+    );
     // As instrucoes fixas seguem identicas para todo mundo (o cache delas).
     expect(first.instructions).toBe(CHAT_SYSTEM_PROMPT);
     expect(second.instructions).toBe(CHAT_SYSTEM_PROMPT);
@@ -582,7 +614,12 @@ describe('AssistantChatService: contexto da pergunta', () => {
       requiredPermissions?: unknown;
     };
 
-    expect(h.providerRun.mock.calls[0][1].contextInstructions).toContain(
+    const context = h.providerRun.mock.calls[0][1].input.find(
+      (item) =>
+        item.type === 'system_note' &&
+        item.content.includes('CONTEXTO DESTA PERGUNTA'),
+    );
+    expect(context && 'content' in context ? context.content : '').toContain(
       '"mesasAtivas":12',
     );
     expect(reply.claims).toHaveLength(1);
@@ -1939,27 +1976,34 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
     expect(reply.answer).not.toContain('R$ 50');
   });
 
-  it('sem a pessoa ligar a pesquisa, a ferramenta nem e oferecida', async () => {
+  it('sem a pessoa ligar a pesquisa, mantém ferramentas estáveis e recusa execução externa', async () => {
     const webResearch = research();
     const h = makeService({
       providerEnabled: true,
       research: webResearch,
-      responses: [answer([])],
+      responses: [searchCall, answer([])],
     });
 
     await h.service.ask(askInput('Quanto custa o shitake no atacado?'));
 
     const tools = h.providerRun.mock.calls[0][1].tools ?? [];
-    expect(tools.map((tool) => tool.name)).not.toContain('search_web');
+    expect(tools.map((tool) => tool.name)).toContain('search_web');
     expect(webResearch).not.toHaveBeenCalled();
+    expect(
+      JSON.stringify(
+        h.providerRun.mock.calls[1][1].input.filter(
+          (item) => item.type === 'tool_result',
+        ),
+      ),
+    ).toContain('pesquisa na web desligada nesta pergunta');
   });
 
-  it('AI_WEB_SEARCH=off tira a ferramenta mesmo com o botao ligado', async () => {
+  it('AI_WEB_SEARCH=off mantém cache estável e bloqueia a pesquisa mesmo com o botão ligado', async () => {
     const h = makeService({
       providerEnabled: true,
       research: research(),
       config: { AI_WEB_SEARCH: 'off' },
-      responses: [answer([])],
+      responses: [searchCall, answer([])],
     });
 
     await h.service.ask({
@@ -1968,7 +2012,15 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
     });
 
     const tools = h.providerRun.mock.calls[0][1].tools ?? [];
-    expect(tools.map((tool) => tool.name)).not.toContain('search_web');
+    expect(tools.map((tool) => tool.name)).toContain('search_web');
+    expect(h.provider.research).not.toHaveBeenCalled();
+    expect(
+      JSON.stringify(
+        h.providerRun.mock.calls[1][1].input.filter(
+          (item) => item.type === 'tool_result',
+        ),
+      ),
+    ).toContain('pesquisa na web desligada nesta pergunta');
   });
 
   it('o teto de buscas vale para a pergunta inteira, ate com chamadas paralelas', async () => {
@@ -2003,59 +2055,66 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
     expect(results).toContain('limite de pesquisas na web desta pergunta');
   });
 
-  it('a pesquisa que passa do prazo dela vira aviso e para de gastar; a resposta segue', async () => {
-    jest.useFakeTimers();
-    try {
-      let researchSignal: AbortSignal | undefined;
-      const webResearch = jest.fn(
-        (
-          _context: unknown,
-          _request: unknown,
-          options: { signal: AbortSignal },
-        ) =>
-          new Promise((_resolve, reject) => {
-            researchSignal = options.signal;
-            options.signal.addEventListener(
-              'abort',
-              () => reject(new Error('aborted')),
-              { once: true },
-            );
-          }),
-      );
-      const h = makeService({
-        providerEnabled: true,
-        research: webResearch,
-        responses: [
-          searchCall,
-          answer([
-            {
-              text: 'A pesquisa não respondeu a tempo; sigo com o que tenho.',
-              refs: [],
-              figures: [],
-              entities: [],
-            },
-          ]),
-        ],
-      });
+  it.each([
+    { fetch: 'on', budget: 35_000 },
+    { fetch: 'off', budget: WEB_RESEARCH_BUDGET_MS },
+  ])(
+    'a pesquisa com fetch=$fetch respeita seu prazo, vira aviso e a resposta segue',
+    async ({ fetch, budget }) => {
+      jest.useFakeTimers();
+      try {
+        let researchSignal: AbortSignal | undefined;
+        const webResearch = jest.fn(
+          (
+            _context: unknown,
+            _request: unknown,
+            options: { signal: AbortSignal },
+          ) =>
+            new Promise((_resolve, reject) => {
+              researchSignal = options.signal;
+              options.signal.addEventListener(
+                'abort',
+                () => reject(new Error('aborted')),
+                { once: true },
+              );
+            }),
+        );
+        const h = makeService({
+          providerEnabled: true,
+          config: { AI_WEB_FETCH: fetch },
+          research: webResearch,
+          responses: [
+            searchCall,
+            answer([
+              {
+                text: 'A pesquisa não respondeu a tempo; sigo com o que tenho.',
+                refs: [],
+                figures: [],
+                entities: [],
+              },
+            ]),
+          ],
+        });
 
-      const running = h.service.ask({
-        ...askInput('Quanto custa o shitake no atacado?'),
-        webSearch: true,
-      }) as Promise<{ source: string }>;
-      await jest.advanceTimersByTimeAsync(WEB_RESEARCH_BUDGET_MS);
-      const reply = await running;
+        const running = h.service.ask({
+          ...askInput('Quanto custa o shitake no atacado?'),
+          webSearch: true,
+        }) as Promise<{ source: string }>;
+        await jest.advanceTimersByTimeAsync(budget);
+        const reply = await running;
 
-      // Nao caiu no modo deterministico: o modelo recebeu o aviso e respondeu.
-      expect(reply.source).toBe('llm');
-      expect(researchSignal?.aborted).toBe(true);
-      const toolResult = h.providerRun.mock.calls[1][1].input.find(
-        (item) => item.type === 'tool_result',
-      );
-      expect(JSON.stringify(toolResult)).toContain('não respondeu a tempo');
-    } finally {
-      jest.useRealTimers();
-    }
-  });
+        // Nao caiu no modo deterministico: o modelo recebeu o aviso e respondeu.
+        expect(reply.source).toBe('llm');
+        expect(researchSignal?.aborted).toBe(true);
+        const toolResult = h.providerRun.mock.calls[1][1].input.find(
+          (item) => item.type === 'tool_result',
+        );
+        expect(JSON.stringify(toolResult)).toContain('não respondeu a tempo');
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it('a pesquisa que falha vira aviso para o modelo e a resposta continua', async () => {
     const { AiProviderError } = jest.requireActual<
@@ -2111,11 +2170,34 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
     subjectId: 'user-1',
   };
 
+  it('AI_CHAT_STREAMING=off preserves the JSON reply and does not ask the provider for a stream', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      streamingAvailable: true,
+      config: { AI_CHAT_STREAMING: 'off' },
+      responses: [textResponse()],
+    });
+    const reply = await h.service.ask({
+      ...askInput('Olá'),
+      stream: jest.fn(),
+    });
+    expect(reply.source).toBe('llm');
+    expect(h.service.streamingAvailable()).toBe(false);
+    expect(h.providerRun.mock.calls[0][2]).not.toHaveProperty(
+      'sink',
+      expect.anything(),
+    );
+  });
+
   it('com o modelo ligado para a conta, oferece web e pensar mais a fundo', async () => {
     const h = makeService({ providerEnabled: true, research: jest.fn() });
     await expect(h.service.capabilities(who)).resolves.toEqual({
       webSearch: true,
       deepThinking: true,
+      streaming: false,
+      memory: true,
+      memoryManage: false,
+      attachments: false,
     });
     expect(h.provider.assertEnabled).toHaveBeenCalledWith(who);
   });
@@ -2129,6 +2211,10 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
     await expect(h.service.capabilities(who)).resolves.toEqual({
       webSearch: false,
       deepThinking: false,
+      streaming: false,
+      memory: true,
+      memoryManage: false,
+      attachments: false,
     });
   });
 
@@ -2141,6 +2227,307 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
     await expect(h.service.capabilities(who)).resolves.toEqual({
       webSearch: false,
       deepThinking: true,
+      streaming: false,
+      memory: true,
+      memoryManage: false,
+      attachments: false,
     });
+  });
+});
+
+describe('AssistantChatService: exact calculations and fetch limits', () => {
+  const response = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    ...textResponse(),
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+  });
+  const call = (name: string, args: Record<string, unknown>, id = name) => ({
+    type: 'tool_call' as const,
+    name,
+    callId: id,
+    arguments: args,
+  });
+  const answer = (claims: object[]) => {
+    const text = JSON.stringify({
+      claims: claims.map((claim) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        entities: [],
+        ...claim,
+      })),
+      uncertaintyReasons: [],
+    });
+    return response(
+      [{ type: 'message', role: 'assistant', content: text }],
+      text,
+    );
+  };
+  const monetary = (
+    ref: string,
+    path: string,
+    value: number,
+    display: string,
+  ) => ({ ref, path, value, display, kind: 'currency_minor', unit: 'BRL' });
+  const researchResult = (fetches: number) => ({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'web-1',
+    requestId: 'web-request',
+    text: 'Consulta realizada.',
+    citations: [],
+    results: [],
+    searches: ['consulta'],
+    searchErrors: [],
+    fetches: [],
+    fetchErrors: [],
+    usage: {
+      inputTokens: 10,
+      cachedInputTokens: 0,
+      cacheWriteInputTokens: 0,
+      outputTokens: 5,
+      webSearchRequests: 1,
+      webFetchRequests: fetches,
+    },
+  });
+
+  it('resolves provider source aliases for calculate, preserves original evidence, and validates exact cents through both guards', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      deadlineMs: 120_000,
+      situation: {
+        riskLevel: 'normal',
+        evidence: [
+          {
+            ref: 'salon:branch-1',
+            kind: 'salon',
+            summary: 'Saldo R$ 2,05 e taxa R$ 1,00.',
+            totalCents: 205,
+            feeCents: 100,
+          },
+        ],
+      } as never,
+      responses: [
+        response([call('get_current_situation', {})]),
+        response([
+          call('calculate', {
+            expressao: 'saldo + taxa',
+            operandos: [
+              { nome: 'saldo', ref: 'source:1', path: '/totalCents' },
+              { nome: 'taxa', ref: 'source:1', path: '/feeCents' },
+            ],
+            literais: [],
+          }),
+        ]),
+        answer([
+          {
+            text: 'O total calculado é R$ 3,05.',
+            refs: ['source:2'],
+            figures: [monetary('source:2', '/resultado', 305, 'R$ 3,05')],
+          },
+          {
+            text: 'O saldo original é R$ 2,05.',
+            refs: ['source:1'],
+            figures: [monetary('source:1', '/totalCents', 205, 'R$ 2,05')],
+          },
+        ]),
+      ],
+    });
+    const reply = await h.service.ask({
+      ...askInput('Some o saldo e a taxa.'),
+      deepThinking: true,
+    });
+    expect(reply.claims).toHaveLength(2);
+    expect(reply.answer).toContain('R$ 3,05');
+    expect(reply.answer).toContain('R$ 2,05');
+    expect(reply.sources.map((source) => source.ref)).toEqual([
+      'calc:1',
+      'salon:branch-1',
+    ]);
+    const finalInput = h.providerRun.mock.calls.at(-1)?.[1].input ?? [];
+    const calculation = finalInput.find(
+      (item) => item.type === 'tool_result' && item.name === 'calculate',
+    );
+    expect(
+      calculation?.type === 'tool_result' && JSON.parse(calculation.output),
+    ).toMatchObject({ resultado: 305, simulacao: false });
+  });
+
+  it('reserves the fetch allowance once across concurrent searches in the same question', async () => {
+    const research = jest
+      .fn()
+      .mockResolvedValueOnce(researchResult(2))
+      .mockResolvedValueOnce(researchResult(0));
+    const h = makeService({
+      providerEnabled: true,
+      research,
+      deadlineMs: 120_000,
+      config: {
+        AI_WEB_FETCH: 'on',
+        AI_WEB_FETCH_MAX_FETCHES: 2,
+        AI_WEB_SEARCH_MAX_SEARCHES: 2,
+      },
+      responses: [
+        response([
+          call('search_web', { query: 'farinha' }, 'a'),
+          call('search_web', { query: 'frango' }, 'b'),
+        ]),
+        answer([]),
+      ],
+    });
+    await h.service.ask({
+      ...askInput('Compare fornecedores em https://supplier.com/catalogue'),
+      webSearch: true,
+    });
+    expect(research).toHaveBeenCalledTimes(2);
+    const requests = research.mock.calls.map(
+      (entry: unknown[]) =>
+        entry[1] as { maxFetches?: number; userUrls?: string[] },
+    );
+    expect(
+      requests.reduce((total, request) => total + (request.maxFetches ?? 0), 0),
+    ).toBe(2);
+    expect(requests[0].userUrls).toEqual(['https://supplier.com/catalogue']);
+  });
+
+  it('preserves web search while omitting fetch when the feature is off', async () => {
+    const research = jest.fn().mockResolvedValue(researchResult(0));
+    const h = makeService({
+      providerEnabled: true,
+      research,
+      config: { AI_WEB_FETCH: 'off' },
+      responses: [
+        response([call('search_web', { query: 'preço de farinha' })]),
+        answer([]),
+      ],
+    });
+    await h.service.ask({
+      ...askInput('Quanto custa farinha?'),
+      webSearch: true,
+    });
+    expect(research).toHaveBeenCalledTimes(1);
+    expect((research.mock.calls[0] as unknown[])[1]).not.toHaveProperty(
+      'maxFetches',
+    );
+  });
+
+  it('returns the unused fetch allowance for a later round without increasing the per-question cap', async () => {
+    const research = jest
+      .fn()
+      .mockResolvedValueOnce(researchResult(1))
+      .mockResolvedValueOnce(researchResult(1));
+    const h = makeService({
+      providerEnabled: true,
+      research,
+      deadlineMs: 120_000,
+      config: {
+        AI_WEB_FETCH: 'on',
+        AI_WEB_FETCH_MAX_FETCHES: 2,
+        AI_WEB_SEARCH_MAX_SEARCHES: 2,
+      },
+      responses: [
+        response([call('search_web', { query: 'primeiro fornecedor' }, 'a')]),
+        response([call('search_web', { query: 'segundo fornecedor' }, 'b')]),
+        answer([]),
+      ],
+    });
+    await h.service.ask({
+      ...askInput('Compare fornecedores.'),
+      webSearch: true,
+      deepThinking: true,
+    });
+    expect(
+      research.mock.calls.map(
+        (entry: unknown[]) => (entry[1] as { maxFetches: number }).maxFetches,
+      ),
+    ).toEqual([2, 1]);
+  });
+
+  it('sends exactly the saved question and literal history, without embedding ambient instructions in their text', async () => {
+    const h = makeService({ providerEnabled: true, responses: [answer([])] });
+    const history = Array.from({ length: 12 }, (_, i) => ({
+      role: i % 2 === 0 ? 'user' : 'assistant',
+      content: `Turno literal ${i}.`,
+    }));
+    h.conversations.context.mockResolvedValue(history);
+    const question = 'Analise meu caixa e considere as decisões anteriores.';
+    await h.service.ask(askInput(question));
+    const sent = h.providerRun.mock.calls[0][1];
+    const saved = (
+      h.conversations.appendUserMessage.mock.calls[0] as unknown[]
+    )[0] as { question: string };
+    expect(saved.question).toBe(question);
+    const messages = sent.input.filter((item) => item.type === 'message');
+    expect(messages.slice(0, 12)).toEqual(
+      history.map((item, index) => ({
+        type: 'message',
+        ...item,
+        ...(index === 11 ? { cacheControl: 'ephemeral' } : {}),
+      })),
+    );
+    expect(messages.at(-1)).toMatchObject({
+      role: 'user',
+      content: saved.question,
+    });
+    expect(
+      sent.input.some(
+        (item) =>
+          item.type === 'system_note' &&
+          item.content.includes('CONTEXTO DESTA PERGUNTA'),
+      ),
+    ).toBe(true);
+  });
+  it('shows the observed fetch hostname while reading and completes that progress step', async () => {
+    const research = jest.fn(
+      (
+        _context: unknown,
+        _request: unknown,
+        options: { onReading?: (url: string) => void },
+      ) => {
+        options.onReading?.(
+          'https://supplier.com/private-page?token=never-display',
+        );
+        return Promise.resolve(researchResult(1));
+      },
+    );
+    const h = makeService({
+      providerEnabled: true,
+      research,
+      responses: [
+        response([call('search_web', { query: 'fornecedor de farinha' })]),
+        answer([]),
+      ],
+    });
+    const snapshots: Array<{
+      steps: Array<{
+        tool: string | null;
+        state: string;
+        detail: string | null;
+      }>;
+    }> = [];
+    await h.service.ask({
+      ...askInput('Procure farinha.'),
+      webSearch: true,
+      stream: (event, data) => {
+        if (event === 'progress')
+          snapshots.push(data as (typeof snapshots)[number]);
+      },
+    });
+    const fetchSteps = snapshots
+      .flatMap((snapshot) => snapshot.steps)
+      .filter((step) => step.tool === 'web_fetch');
+    expect(fetchSteps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ state: 'running', detail: 'supplier.com' }),
+        expect.objectContaining({ state: 'done', detail: 'supplier.com' }),
+      ]),
+    );
+    expect(JSON.stringify(fetchSteps)).not.toContain('private-page');
+    expect(JSON.stringify(fetchSteps)).not.toContain('token');
   });
 });

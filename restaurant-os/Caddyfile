@@ -133,7 +133,8 @@
 	# hash no nome — o `serve.mjs` ja o marcava `no-cache` e a producao nao.
 	header /manifest.webmanifest Cache-Control "no-cache"
 
-	encode {
+	@compressible not path /api/assistant/chat/stream
+	encode @compressible {
 		gzip
 		zstd
 	}
@@ -250,6 +251,13 @@
 		Cache-Control "no-store"
 		Referrer-Policy "no-referrer"
 		X-Robots-Tag "noindex, nofollow, noarchive"
+	}
+	handle /api/assistant/chat/stream {
+		reverse_proxy {$API_PROXY_UPSTREAM} {
+			flush_interval -1
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Real-IP {client_ip}
+		}
 	}
 	handle @session_backend {
 		reverse_proxy {$API_PROXY_UPSTREAM} {

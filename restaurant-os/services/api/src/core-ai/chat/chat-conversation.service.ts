@@ -4,21 +4,35 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { AuditLogService } from '../../audit/audit.service';
 import { PrismaService } from '../../database/prisma.service';
 import { redactAiText } from '../common/ai-privacy';
 import type { ChatMessage, ChatReply } from './assistant-chat.service';
 import type { AiChatAction } from '@prisma/client';
+import { parseChatClarification } from './chat-clarification';
+import { validateRestaurantMemoryText } from '../memory/restaurant-memory.service';
+import {
+  RESTAURANT_MEMORY_KINDS,
+  RESTAURANT_MEMORY_SCOPES,
+} from '../memory/restaurant-memory.dto';
 import type { StructuredChatClaim } from './chat-claims';
 import {
   PREVIEW_CARD_PREFIX,
   toCard,
   type ChatActionCard,
 } from '../chat-actions/chat-action.service';
-import { AI_CHAT_EXTENDED_DEADLINE_MS } from './chat-execution.policy';
+import { chatDeepDeadlineMs } from './chat-execution.policy';
+import {
+  orderedContextRows,
+  parseConversationMemory,
+  renderConversationMemory,
+  rowsAfterSummary,
+} from './chat-conversation-summary';
 import { parseStoredCharts, type ChatChart } from './chat-charts';
 import {
   chatRequestPhase,
@@ -39,13 +53,9 @@ export type ChatHistoryMessage = ChatMessage &
     /** Os graficos que a resposta mostrou (gravados com ela). */
     charts?: readonly ChatChart[];
     feedbackDecisionId?: string | null;
+    clarification?: ChatReply['clarification'];
+    memoryProposal?: ChatReply['memoryProposal'];
   }>;
-
-const MAX_CONTEXT_MESSAGES = 10;
-const MAX_CONTEXT_CHARS = 12_000;
-// O lease acompanha o prazo da pergunta (que pode ser o estendido); o teto e
-// o maior prazo possivel, para uma pergunta longa nao perder o lease no meio.
-const REQUEST_LEASE_MS = AI_CHAT_EXTENDED_DEADLINE_MS;
 
 type ChatRow = {
   id: string;
@@ -54,6 +64,9 @@ type ChatRow = {
   createdByUserId: string;
   title: string;
   requiredPermissions: unknown;
+  summary?: unknown;
+  summaryThroughMessageId?: string | null;
+  summaryUpdatedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -124,6 +137,7 @@ export class ChatConversationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   async resolveOwnedConversation(input: {
@@ -327,6 +341,12 @@ export class ChatConversationService {
                   ? { charts: reply.charts }
                   : {}),
                 feedbackDecisionId: reply.feedbackDecisionId,
+                ...(reply.clarification
+                  ? { clarification: reply.clarification }
+                  : {}),
+                ...(reply.memoryProposal
+                  ? { memoryProposal: reply.memoryProposal }
+                  : {}),
               }
             : {}),
           ...(cards.length > 0 ? { actions: cards } : {}),
@@ -344,29 +364,82 @@ export class ChatConversationService {
       ...input,
       question: '',
     });
-    const rows = await this.db().aiChatMessage.findMany({
+    const rows = orderedContextRows(
+      await this.db().aiChatMessage.findMany({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          conversationId: conversation.id,
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
+    const summary = parseConversationMemory(conversation.summary);
+    const validCursor =
+      summary &&
+      rows.some((row) => row.id === conversation.summaryThroughMessageId);
+    const literal = validCursor
+      ? rowsAfterSummary(rows, conversation.summaryThroughMessageId)
+      : rows;
+    // Saved messages have already crossed the redaction boundary. Reapply it
+    // for legacy rows, but never trim or normalize their whitespace again.
+    const messages: ChatMessage[] = literal.map((row) => ({
+      role: row.role === 'USER' ? 'user' : 'assistant',
+      content: redactAiText(row.content),
+    }));
+    if (summary && validCursor)
+      messages.unshift({
+        role: 'user',
+        content: renderConversationMemory(summary),
+      });
+    // A newer answer may have widened the permission footprint during this read.
+    await this.resolveOwnedConversation({ ...input, question: '' });
+    return messages;
+  }
+
+  async readSummary(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+  }) {
+    const conversation = await this.requireReadable(input);
+    const summary = parseConversationMemory(conversation.summary);
+    await this.requireReadable(input);
+    return {
+      summary,
+      throughMessageId: summary
+        ? (conversation.summaryThroughMessageId ?? null)
+        : null,
+      updatedAt: summary
+        ? (conversation.summaryUpdatedAt?.toISOString() ?? null)
+        : null,
+    };
+  }
+
+  async previousProviderResponseId(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+  }): Promise<string | null> {
+    await this.resolveOwnedConversation({ ...input, question: '' });
+    const row = await this.db().aiChatMessage.findFirst({
       where: {
         tenantId: input.tenantId,
         branchId: input.branchId,
-        conversationId: conversation.id,
+        conversationId: input.conversationId,
+        role: 'ASSISTANT',
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: MAX_CONTEXT_MESSAGES,
     });
-    let remaining = MAX_CONTEXT_CHARS;
-    const bounded: ChatMessage[] = [];
-    for (const row of rows) {
-      if (row.role !== 'USER' && row.role !== 'ASSISTANT') continue;
-      if (remaining <= 0) break;
-      const content = redactAiText(row.content).slice(0, remaining);
-      remaining -= content.length;
-      bounded.push({
-        role: row.role === 'USER' ? 'user' : 'assistant',
-        content,
-      });
-    }
-    await this.assertCurrentPermissions(input, conversation);
-    return bounded.reverse();
+    await this.resolveOwnedConversation({ ...input, question: '' });
+    const value = metadataObject(row?.metadata).providerResponseId;
+    return typeof value === 'string' &&
+      value.length <= 200 &&
+      /^[A-Za-z0-9_-]+$/.test(value)
+      ? value
+      : null;
   }
 
   async appendUserMessage(input: {
@@ -377,6 +450,7 @@ export class ChatConversationService {
     clientRequestId: string;
     question: string;
     deadlineAt?: Date;
+    attachmentDigest?: string;
   }): Promise<{
     message: MessageRow;
     replay: ChatReply | null;
@@ -395,9 +469,16 @@ export class ChatConversationService {
           role: 'USER',
           content: redactAiText(input.question).slice(0, 1_000),
           clientRequestId: input.clientRequestId,
+          ...(input.attachmentDigest
+            ? { metadata: { attachmentDigest: input.attachmentDigest } }
+            : {}),
           requestStatus: 'CLAIMED',
           requestLeaseToken,
-          requestLeaseExpiresAt: requestLeaseExpiry(now, input.deadlineAt),
+          requestLeaseExpiresAt: requestLeaseExpiry(
+            now,
+            input.deadlineAt,
+            this.config?.get<number>('AI_CHAT_DEEP_DEADLINE_MS'),
+          ),
         },
       });
       await db.aiChatConversation.updateMany({
@@ -423,6 +504,17 @@ export class ChatConversationService {
         },
       });
       if (!message) throw error;
+      if (
+        message.content !== redactAiText(input.question).slice(0, 1_000) ||
+        (metadataObject(message.metadata).attachmentDigest ?? null) !==
+          (input.attachmentDigest ?? null)
+      ) {
+        throw new ConflictException({
+          code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH',
+          message:
+            'Este identificador já foi usado para outra pergunta ou outros anexos.',
+        });
+      }
       const reply = await db.aiChatMessage.findFirst({
         where: {
           tenantId: input.tenantId,
@@ -433,6 +525,9 @@ export class ChatConversationService {
         },
       });
       if (reply) {
+        // A concurrent response can widen the footprint after context was
+        // read; reconnects must authorize the persisted result again.
+        await this.resolveOwnedConversation({ ...input, question: '' });
         return {
           message,
           replay: replyFromRow(reply),
@@ -458,7 +553,11 @@ export class ChatConversationService {
         data: {
           requestStatus: 'CLAIMED',
           requestLeaseToken,
-          requestLeaseExpiresAt: requestLeaseExpiry(now, input.deadlineAt),
+          requestLeaseExpiresAt: requestLeaseExpiry(
+            now,
+            input.deadlineAt,
+            this.config?.get<number>('AI_CHAT_DEEP_DEADLINE_MS'),
+          ),
         },
       });
       if (reclaimed.count !== 1) {
@@ -479,6 +578,8 @@ export class ChatConversationService {
     replyToMessageId: string;
     requestLeaseToken: string;
     reply: ChatReply;
+    promptTokens?: number;
+    providerResponseId?: string;
     requiredPermissions: readonly string[];
     decisionLog: {
       questionChars: number;
@@ -500,6 +601,7 @@ export class ChatConversationService {
       },
     });
     if (existing) {
+      await this.resolveOwnedConversation({ ...input, question: '' });
       return {
         message: existing,
         reply: replyFromRow(existing),
@@ -577,10 +679,20 @@ export class ChatConversationService {
             conversationId: input.conversationId,
             createdByUserId: input.subjectId,
             role: 'ASSISTANT',
-            content: reply.answer.slice(0, 8_000),
+            // Claims are already bounded by the server before persistence.
+            // Keep the rendered answer intact so replay, history and the next
+            // provider turn receive exactly the answer that was displayed.
+            content: reply.answer,
             source: reply.source,
             replyToMessageId: input.replyToMessageId,
             metadata: {
+              ...(Number.isSafeInteger(input.promptTokens) &&
+              input.promptTokens! > 0
+                ? { promptTokens: input.promptTokens }
+                : {}),
+              ...(input.providerResponseId
+                ? { providerResponseId: input.providerResponseId }
+                : {}),
               toolsUsed: reply.toolsUsed,
               sources: reply.sources,
               claims: reply.claims,
@@ -589,6 +701,12 @@ export class ChatConversationService {
               actions: reply.actions ?? [],
               followUps: reply.followUps ?? [],
               charts: reply.charts ?? [],
+              ...(reply.clarification
+                ? { clarification: reply.clarification }
+                : {}),
+              ...(reply.memoryProposal
+                ? { memoryProposal: reply.memoryProposal }
+                : {}),
             } as unknown as Prisma.InputJsonValue,
           },
         });
@@ -651,6 +769,7 @@ export class ChatConversationService {
         },
       });
       if (!message) throw error;
+      await this.resolveOwnedConversation({ ...input, question: '' });
       return { message, reply: replyFromRow(message), created: false };
     }
   }
@@ -660,7 +779,7 @@ export class ChatConversationService {
    * ESTE processamento segura o lease: uma replica que perdeu a pergunta nao
    * sobrescreve o andamento de quem a retomou.
    */
-  recordProgress(input: {
+  async recordProgress(input: {
     tenantId: string;
     branchId: string;
     subjectId: string;
@@ -668,6 +787,18 @@ export class ChatConversationService {
     requestLeaseToken: string;
     progress: ChatProgressSnapshot;
   }) {
+    const previous = await this.db().aiChatMessage.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+        clientRequestId: input.clientRequestId,
+        role: 'USER',
+        requestStatus: 'CLAIMED',
+        requestLeaseToken: input.requestLeaseToken,
+      },
+      select: { metadata: true },
+    });
     return this.db().aiChatMessage.updateMany({
       where: {
         tenantId: input.tenantId,
@@ -680,6 +811,7 @@ export class ChatConversationService {
       },
       data: {
         metadata: {
+          ...metadataObject(previous?.metadata),
           progress: input.progress,
         } as unknown as Prisma.InputJsonValue,
       },
@@ -1029,10 +1161,14 @@ function titleFromQuestion(question: string) {
   );
 }
 
-function requestLeaseExpiry(now: Date, absoluteDeadline?: Date) {
+function requestLeaseExpiry(
+  now: Date,
+  absoluteDeadline?: Date,
+  configuredDeepDeadlineMs?: number,
+) {
   return new Date(
     Math.min(
-      now.getTime() + REQUEST_LEASE_MS,
+      now.getTime() + chatDeepDeadlineMs(configuredDeepDeadlineMs),
       absoluteDeadline?.getTime() ?? Number.POSITIVE_INFINITY,
     ),
   );
@@ -1055,6 +1191,8 @@ function replyFromRow(row: MessageRow): ChatReply {
       ? (row.metadata as Record<string, unknown>)
       : {};
   const charts = parseStoredCharts(metadata.charts);
+  const clarification = parseChatClarification(metadata.clarification);
+  const memoryProposal = parseStoredMemoryProposal(metadata.memoryProposal);
   // A previa nao muda depois de gravada: a resposta repetida a traz como era.
   // Acao preparada continua fora daqui (o estado dela e lido do banco).
   const previews = metadataPreviewCards(row.metadata);
@@ -1078,6 +1216,8 @@ function replyFromRow(row: MessageRow): ChatReply {
     // Resposta gravada antes dos graficos nao tem o campo: fica sem grafico.
     ...(charts.length > 0 ? { charts } : {}),
     ...(previews.length > 0 ? { actions: previews } : {}),
+    ...(clarification ? { clarification } : {}),
+    ...(memoryProposal ? { memoryProposal } : {}),
   };
 }
 
@@ -1204,4 +1344,32 @@ function isChatSource(
       value.url === undefined ||
       (typeof value.url === 'string' && /^https?:\/\//i.test(value.url))),
   );
+}
+
+function metadataObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function parseStoredMemoryProposal(
+  value: unknown,
+): ChatReply['memoryProposal'] | undefined {
+  const row = metadataObject(value);
+  if (
+    row.type !== 'memory' ||
+    !RESTAURANT_MEMORY_SCOPES.includes(row.scope as never) ||
+    !RESTAURANT_MEMORY_KINDS.includes(row.kind as never)
+  )
+    return undefined;
+  try {
+    return {
+      type: 'memory',
+      texto: validateRestaurantMemoryText(row.texto),
+      scope: row.scope as 'BRANCH' | 'TENANT',
+      kind: row.kind as 'META' | 'REGRA' | 'PREFERENCIA' | 'FATO',
+    };
+  } catch {
+    return undefined;
+  }
 }

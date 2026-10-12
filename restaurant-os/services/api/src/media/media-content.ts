@@ -7,7 +7,7 @@ import {
 /** Container signatures only: no promise of codec support or full decoding. */
 export function assertMediaHeader(
   header: Uint8Array,
-  contentType: MediaContentType,
+  contentType: MediaContentType | 'application/pdf',
 ): void {
   const bytes = Buffer.from(
     header.buffer,
@@ -18,6 +18,10 @@ export function assertMediaHeader(
     bytes.toString('latin1', start, end);
   let matches = false;
   switch (contentType) {
+    case 'application/pdf':
+      matches =
+        bytes.length >= 8 && /^%PDF-1\.[0-7]|^%PDF-2\.0/.test(text(0, 8));
+      break;
     case 'image/jpeg':
       matches =
         bytes.length >= 3 &&

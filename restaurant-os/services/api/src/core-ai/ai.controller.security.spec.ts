@@ -3,6 +3,60 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthenticatedRequest, JwtPayload } from '../auth/auth.types';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { AiController } from './ai.controller';
+import { REQUIRE_IDEMPOTENCY } from '../domain-events/require-idempotency.decorator';
+import { RestaurantMemoryController } from './memory/restaurant-memory.controller';
+
+describe('Sinapse extended API authority', () => {
+  it.each([
+    ['askChatStream', 'chat/stream', RequestMethod.POST],
+    ['chatSummary', 'chat/conversations/:id/summary', RequestMethod.GET],
+    [
+      'chatAttachment',
+      'chat/conversations/:id/attachments/:ref',
+      RequestMethod.GET,
+    ],
+  ])('protects %s with report.view', (name, path, method) => {
+    const handler = Object.getOwnPropertyDescriptor(
+      AiController.prototype,
+      String(name),
+    )?.value as object;
+    expect(handler).toBeDefined();
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual(
+      name === 'chatAttachment'
+        ? ['report.view', 'settings.manage']
+        : ['report.view'],
+    );
+  });
+
+  it('uses the same domain-owned request identity for SSE and JSON', () => {
+    const handler = Object.getOwnPropertyDescriptor(
+      AiController.prototype,
+      'askChatStream',
+    )?.value as object;
+    expect(Reflect.getMetadata(REQUIRE_IDEMPOTENCY, handler)).toEqual(
+      expect.objectContaining({
+        scope: 'assistant.ask-chat',
+        execution: 'domain',
+        receiptVersion: 1,
+      }),
+    );
+  });
+
+  it.each(['create', 'remove'])(
+    'requires settings.manage for memory %s',
+    (name) => {
+      const handler = Object.getOwnPropertyDescriptor(
+        RestaurantMemoryController.prototype,
+        name,
+      )?.value as object;
+      expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
+        'settings.manage',
+      ]);
+    },
+  );
+});
 
 describe('AiController chat permission context', () => {
   it('passes the database-authoritative permissions to the chat service', () => {

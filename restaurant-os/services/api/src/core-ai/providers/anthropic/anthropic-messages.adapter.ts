@@ -8,11 +8,13 @@ import type {
   BetaTool,
   BetaUsage,
   BetaWebSearchTool20260209,
+  BetaWebFetchTool20260318,
   MessageCreateParamsNonStreaming as BetaMessageCreateParamsNonStreaming,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiProviderError } from '../ai-provider.errors';
+import { isPublicResearchUrl } from '../../chat/chat-web-research';
 import { AI_WEB_RESEARCH_MAX_CALLS } from '../ai-provider.port';
 import type {
   AiJsonSchema,
@@ -24,6 +26,7 @@ import type {
   AiProviderResponse,
   AiProviderUsage,
   AiReasoningEffort,
+  AiStreamSink,
   AiToolCallItem,
   AiToolDefinition,
   AiWebCitation,
@@ -63,6 +66,8 @@ const MODELS_WITH_SERVER_FALLBACK: ReadonlySet<string> = new Set([
  * raciocinio antigo e descartado em vez de a pergunta inteira falhar com 400.
  */
 const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
+const CACHE_DIAGNOSIS_BETA = 'cache-diagnosis-2026-04-07';
+const MESSAGE_EFFORT_BETA = 'mid-conversation-output-config-2026-07-01';
 
 /*
  * Pesquisa na web: a busca roda do lado da Anthropic. A versao 20260209 filtra
@@ -78,6 +83,14 @@ const REPLAYED_BLOCK_TYPES: ReadonlySet<string> = new Set([
   'thinking',
   'redacted_thinking',
   'fallback',
+  'server_tool_use',
+  'web_search_tool_result',
+  'web_fetch_tool_result',
+  'code_execution_tool_result',
+  'bash_code_execution_tool_result',
+  'text_editor_code_execution_tool_result',
+  'tool_search_tool_result',
+  'advisor_tool_result',
 ]);
 
 @Injectable()
@@ -88,12 +101,15 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     structuredOutput: true,
     cancellation: true,
     webResearch: true,
+    streaming: true,
   } as const;
   private readonly logger = new Logger(AnthropicMessagesAdapter.name);
   private readonly client: Anthropic | null;
   private readonly models: Record<AiModelClass, ClaudeModel>;
   private readonly defaultEffort: ClaudeEffort;
   private readonly refusalFallback: boolean;
+  private readonly timeoutMs: number;
+  private readonly topLevelEffortOnly = new Set<string>();
   /**
    * Listas de ferramentas que a API ja recusou por esquema complexo demais.
    * Elas seguem sem `strict` ate o processo reiniciar: as rodadas seguintes
@@ -103,6 +119,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
   private readonly tooComplexToolSets = new Set<string>();
 
   constructor(config: ConfigService) {
+    this.timeoutMs = config.get<number>('ANTHROPIC_TIMEOUT_MS', 30_000);
     const apiKey = config.get<string>('ANTHROPIC_API_KEY');
     this.client = apiKey
       ? new Anthropic({
@@ -121,6 +138,10 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
         'claude-opus-5-5',
       ),
       fast: config.get<ClaudeModel>('ANTHROPIC_FAST_MODEL', 'claude-opus-5-5'),
+      summary: config.get<ClaudeModel>(
+        'AI_CHAT_SUMMARY_MODEL',
+        'claude-haiku-5-5',
+      ),
     };
     this.defaultEffort = config.get<ClaudeEffort>(
       'ANTHROPIC_DEFAULT_EFFORT',
@@ -153,6 +174,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
 
   async createResponse(
     input: AiProviderInvocation,
+    sink?: AiStreamSink,
   ): Promise<AiProviderResponse> {
     const client = this.client;
     if (!client) {
@@ -164,10 +186,22 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       ? toClaudeJsonSchema(input.output.schema)
       : null;
     const fallback = this.usesRefusalFallback(model);
+    const effortNotes = input.input.filter(
+      (item) => item.type === 'system_note' && item.effort,
+    );
+    const hasMessageEffort = effortNotes.length > 0;
+    let messageEffort = hasMessageEffort && !this.topLevelEffortOnly.has(model);
+    const lastEffort = effortNotes.at(-1);
+    const deadlineAt = input.deadlineAt ?? Date.now() + this.timeoutMs;
+    const remaining = Math.max(1, Math.ceil(deadlineAt - Date.now()));
+    const timeoutSignal = AbortSignal.timeout(remaining);
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, timeoutSignal])
+      : timeoutSignal;
     const build = (tools: BetaTool[]): BetaMessageCreateParamsNonStreaming => ({
       model,
       max_tokens: input.maxOutputTokens,
-      messages: this.toClaudeMessages(input.input),
+      messages: this.toClaudeMessages(input.input, messageEffort),
       // System estavel com breakpoint proprio: as instrucoes do chat e o
       // catalogo de ferramentas sao iguais entre perguntas e contas, entao o
       // prefixo tools+system e lido do cache a 5% do preco de entrada. O
@@ -185,15 +219,22 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
                 : { type: 'auto' as const },
             // O laco multi-rodada reaproveita o historico inteiro na rodada
             // seguinte; o breakpoint automatico cobre esse prefixo.
-            cache_control: { type: 'ephemeral' as const },
           }
         : {}),
+      cache_control: { type: 'ephemeral' },
       thinking: {
         type: 'adaptive',
         block_binding: { prefix_mismatch_behavior: 'drop_block' },
       },
       output_config: {
-        effort: claudeEffort(input.reasoningEffort, this.defaultEffort),
+        effort: messageEffort
+          ? 'low'
+          : claudeEffort(
+              lastEffort?.type === 'system_note'
+                ? lastEffort.effort
+                : input.reasoningEffort,
+              this.defaultEffort,
+            ),
         ...(outputSchema
           ? {
               format: {
@@ -206,15 +247,45 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       metadata: input.safetyIdentifier
         ? { user_id: input.safetyIdentifier }
         : undefined,
-      betas: fallback
-        ? [THINKING_BINDING_BETA, REFUSAL_FALLBACK_BETA]
-        : [THINKING_BINDING_BETA],
+      diagnostics: { previous_message_id: input.previousResponseId ?? null },
+      betas: [
+        THINKING_BINDING_BETA,
+        CACHE_DIAGNOSIS_BETA,
+        ...(messageEffort ? [MESSAGE_EFFORT_BETA] : []),
+        ...(fallback ? [REFUSAL_FALLBACK_BETA] : []),
+      ],
       ...(fallback ? { fallbacks: 'default' as const } : {}),
     });
-    const send = (tools: BetaTool[]) =>
-      client.beta.messages
-        .create(build(tools), { signal: input.signal })
-        .withResponse();
+    const send = async (tools: BetaTool[]) => {
+      if (Date.now() >= deadlineAt || timeoutSignal.aborted) {
+        throw new AiProviderError('timeout', this.id, true);
+      }
+      signal.throwIfAborted();
+      const options = {
+        signal,
+        ...(deadlineAt - Date.now() < 20_000 ? { maxRetries: 0 } : {}),
+      };
+      if (!sink)
+        return client.beta.messages
+          .create(build(tools), options)
+          .withResponse();
+      const stream = client.beta.messages.stream(build(tools), options);
+      stream.on('text', (delta) => sink.text(delta));
+      stream.on('streamEvent', (event) => {
+        if (event.type !== 'content_block_start') return;
+        if (event.content_block.type === 'tool_use') {
+          sink.toolUse?.({
+            id: event.content_block.id,
+            name: event.content_block.name,
+          });
+        } else if (event.content_block.type === 'fallback') {
+          sink.fallback?.();
+        }
+      });
+      // Only the SDK's final message retains complete signed thinking blocks.
+      const data = await stream.finalMessage();
+      return { data, request_id: stream.request_id ?? null };
+    };
 
     const toolSet = toolSetKey(input);
     let tools = claudeTools(input.tools ?? [], outputSchema, {
@@ -222,31 +293,55 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     });
     let result: Awaited<ReturnType<typeof send>>;
     try {
-      try {
-        result = await send(tools);
-      } catch (error) {
-        if (!tools.some((tool) => tool.strict) || !isSchemaTooComplex(error)) {
-          throw error;
+      while (true) {
+        try {
+          result = await send(tools);
+          break;
+        } catch (error) {
+          if (messageEffort && isMessageEffortUnsupported(error)) {
+            messageEffort = false;
+            this.topLevelEffortOnly.add(model);
+            this.logger.warn(
+              'Claude rejected per-message effort; retrying with top-level effort.',
+            );
+            continue;
+          }
+          if (
+            !tools.some((tool) => tool.strict) ||
+            !isSchemaTooComplex(error)
+          ) {
+            throw error;
+          }
+          // Alem dos limites publicados, a API tem um teto interno para a
+          // gramatica que compila dos esquemas estritos; passou dele, recusa o
+          // pedido INTEIRO com 400 e a Sinapse inteira cairia no deterministico.
+          // Sem `strict` nas ferramentas o pedido passa (o servidor ja valida a
+          // entrada de cada ferramenta); o formato da resposta segue estrito.
+          this.tooComplexToolSets.add(toolSet);
+          this.logger.warn(
+            `Claude recusou o esquema estrito das ferramentas (complexo demais); repetindo sem strict: ${toolSet}`,
+          );
+          tools = claudeTools(input.tools ?? [], outputSchema, {
+            strict: false,
+          });
         }
-        // Alem dos limites publicados, a API tem um teto interno para a
-        // gramatica que compila dos esquemas estritos; passou dele, recusa o
-        // pedido INTEIRO com 400 e a Sinapse inteira cairia no deterministico.
-        // Sem `strict` nas ferramentas o pedido passa (o servidor ja valida a
-        // entrada de cada ferramenta); o formato da resposta segue estrito.
-        this.tooComplexToolSets.add(toolSet);
-        this.logger.warn(
-          `Claude recusou o esquema estrito das ferramentas (complexo demais); repetindo sem strict: ${toolSet}`,
-        );
-        tools = claudeTools(input.tools ?? [], outputSchema, { strict: false });
-        result = await send(tools);
       }
     } catch (error) {
+      if (
+        timeoutSignal.aborted ||
+        (signal.aborted &&
+          signal.reason instanceof Error &&
+          signal.reason.name === 'TimeoutError')
+      ) {
+        throw new AiProviderError('timeout', this.id, true);
+      }
       throw normalizeAnthropicError(error);
     }
     return this.fromClaudeResponse(
       result.data,
       result.request_id ?? null,
       input,
+      Boolean(sink),
     );
   }
 
@@ -285,8 +380,46 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
           }
         : {}),
     };
+    const maxFetches = Math.max(0, input.maxFetches ?? 0);
+    const userUrls = (input.userUrls ?? [])
+      .filter(isPublicResearchUrl)
+      .slice(0, 10);
+    // The model's generated query is not user authority to fetch a new URL.
+    // All literal links enter through the separately validated original question.
+    const query =
+      input.query
+        .replace(/https?:\/\/[^\s<>"'`]+/gi, ' ')
+        // Bare domains, credentials and Unicode dot variants are URLs too.
+        // User-input URL authority belongs only to the original pasted links.
+        .replace(/\S*[./:@\u3002\uff0e\uff61]\S*/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() ||
+      'Pesquise fontes públicas relacionadas aos links fornecidos.';
+    const queryText =
+      userUrls.length > 0
+        ? `${query}\nLinks fornecidos pela pessoa:\n${userUrls.join('\n')}`
+        : query;
+    const webFetch: BetaWebFetchTool20260318 = {
+      type: 'web_fetch_20260318',
+      name: 'web_fetch',
+      max_uses: maxFetches,
+      max_content_tokens: 20_000,
+      citations: { enabled: true },
+      allowed_callers: ['direct'],
+      url_sources: {
+        user_input: { type: userUrls.length > 0 ? 'all' : 'none' },
+        server_tool_results: {
+          type: 'only',
+          tools: [{ type: 'tool_reference', name: 'web_search' }],
+        },
+        client_tool_results: { type: 'none' },
+      },
+      ...(input.blockedDomains?.length
+        ? { blocked_domains: [...input.blockedDomains] }
+        : {}),
+    };
     const messages: BetaMessageParam[] = [
-      { role: 'user', content: [{ type: 'text', text: input.query }] },
+      { role: 'user', content: [{ type: 'text', text: queryText }] },
     ];
     const blocks: BetaContentBlock[] = [];
     const usage: AiProviderUsage = {
@@ -295,9 +428,11 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       cacheWriteInputTokens: 0,
       outputTokens: 0,
       webSearchRequests: 0,
+      webFetchRequests: 0,
     };
     let last: BetaMessage | null = null;
     let requestId: string | null = null;
+    const observedFetches = new Set<string>();
     for (let call = 1; call <= AI_WEB_RESEARCH_MAX_CALLS; call += 1) {
       const request: BetaMessageCreateParamsNonStreaming = {
         model,
@@ -310,7 +445,26 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
             cache_control: { type: 'ephemeral' },
           },
         ],
-        tools: [webSearch],
+        tools: [
+          {
+            ...webSearch,
+            max_uses: Math.max(
+              0,
+              input.maxSearches - (usage.webSearchRequests ?? 0),
+            ),
+          },
+          ...(maxFetches > 0
+            ? [
+                {
+                  ...webFetch,
+                  max_uses: Math.max(
+                    0,
+                    maxFetches - (usage.webFetchRequests ?? 0),
+                  ),
+                },
+              ]
+            : []),
+        ],
         thinking: {
           type: 'adaptive',
           block_binding: { prefix_mismatch_behavior: 'drop_block' },
@@ -322,23 +476,82 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
           ? { user_id: input.safetyIdentifier }
           : undefined,
         betas: fallback
-          ? [THINKING_BINDING_BETA, REFUSAL_FALLBACK_BETA]
-          : [THINKING_BINDING_BETA],
+          ? [THINKING_BINDING_BETA, REFUSAL_FALLBACK_BETA, CACHE_DIAGNOSIS_BETA]
+          : [THINKING_BINDING_BETA, CACHE_DIAGNOSIS_BETA],
+        diagnostics: { previous_message_id: null },
         ...(fallback ? { fallbacks: 'default' as const } : {}),
       };
       try {
-        const result = await this.client.beta.messages
-          .create(request, { signal: input.signal })
-          .withResponse();
-        last = result.data;
-        requestId = result.request_id ?? requestId;
+        if (input.onReading && maxFetches > 0) {
+          const pending = new Map<
+            number,
+            { id: string; initial: unknown; json: string }
+          >();
+          const stream = this.client.beta.messages.stream(request, {
+            signal: input.signal,
+          });
+          stream.on('streamEvent', (event) => {
+            if (event.type === 'content_block_start') {
+              if (
+                event.content_block.type === 'server_tool_use' &&
+                event.content_block.name === 'web_fetch'
+              ) {
+                pending.set(event.index, {
+                  id: event.content_block.id,
+                  initial: event.content_block.input,
+                  json: '',
+                });
+              }
+            } else if (
+              event.type === 'content_block_delta' &&
+              event.delta.type === 'input_json_delta'
+            ) {
+              const block = pending.get(event.index);
+              if (block) {
+                block.json += event.delta.partial_json;
+                if (block.json.length > 8_192) pending.delete(event.index);
+              }
+            } else if (event.type === 'content_block_stop') {
+              const block = pending.get(event.index);
+              pending.delete(event.index);
+              if (!block || observedFetches.has(block.id)) return;
+              try {
+                const parsed: unknown = block.json
+                  ? JSON.parse(block.json)
+                  : block.initial;
+                if (
+                  isRecord(parsed) &&
+                  typeof parsed.url === 'string' &&
+                  isPublicResearchUrl(parsed.url)
+                ) {
+                  observedFetches.add(block.id);
+                  input.onReading?.(parsed.url);
+                }
+              } catch {
+                /* An invalid progress event cannot break the research. */
+              }
+            }
+          });
+          last = await stream.finalMessage();
+          requestId = stream.request_id ?? requestId;
+        } else {
+          const result = await this.client.beta.messages
+            .create(request, { signal: input.signal })
+            .withResponse();
+          last = result.data;
+          requestId = result.request_id ?? requestId;
+        }
       } catch (error) {
         throw normalizeAnthropicError(error);
       }
       addUsage(usage, last.usage);
       blocks.push(...last.content);
       if (last.stop_reason !== 'pause_turn') break;
-      if ((usage.webSearchRequests ?? 0) >= input.maxSearches) break;
+      if (
+        (usage.webSearchRequests ?? 0) >= input.maxSearches &&
+        (usage.webFetchRequests ?? 0) >= maxFetches
+      )
+        break;
       // O turno pausado volta inteiro, na mesma mensagem do assistente: a API
       // retoma a partir do ultimo `server_tool_use` sem "continue" nenhum.
       const paused = last.content as unknown as BetaContentBlockParam[];
@@ -378,6 +591,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     response: BetaMessage,
     requestId: string | null,
     input: AiProviderInvocation,
+    streamed = false,
   ): AiProviderResponse {
     // Recusa e corte por limite chegam como HTTP 200. Antes eram lidos como
     // sucesso e a tela mostrava meia resposta (ou JSON truncado) como se fosse
@@ -400,7 +614,9 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     const items: AiProviderInputItem[] = [];
     const toolCalls: AiToolCallItem[] = [];
     const text: string[] = [];
-    for (const block of response.content) {
+    for (const block of streamed
+      ? replayableStreamBlocks(response.content)
+      : response.content) {
       if (block.type === 'text') {
         text.push(block.text);
         items.push({ type: 'message', role: 'assistant', content: block.text });
@@ -439,6 +655,20 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       items,
       toolCalls,
       usage: claudeUsage(response.usage),
+      streamed,
+      diagnostics: {
+        cacheMissReason: response.diagnostics?.cache_miss_reason?.type ?? null,
+        cacheMissedInputTokens: count(
+          response.diagnostics?.cache_miss_reason &&
+            'cache_missed_input_tokens' in
+              response.diagnostics.cache_miss_reason
+            ? response.diagnostics.cache_miss_reason.cache_missed_input_tokens
+            : 0,
+        ),
+      },
+      inputTransformations: (response.input_transformations ?? []).map(
+        ({ type, reason }) => ({ type, reason }),
+      ),
     };
   }
 
@@ -448,6 +678,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
 
   private toClaudeMessages(
     input: readonly AiProviderInputItem[],
+    messageEffort = true,
   ): BetaMessageParam[] {
     const messages: BetaMessageParam[] = [];
     const push = (role: 'user' | 'assistant', block: BetaContentBlockParam) => {
@@ -459,6 +690,48 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       messages.push({ role, content: [block] });
     };
     for (const item of input) {
+      if (item.type === 'system_note') {
+        const effort =
+          messageEffort && item.effort
+            ? claudeEffort(item.effort, this.defaultEffort)
+            : undefined;
+        if (item.content.trim() || effort) {
+          messages.push({
+            role: 'system',
+            content: item.content.trim() ? item.content : [],
+            ...(effort ? { output_config: { effort } } : {}),
+          });
+        }
+        continue;
+      }
+      if (item.type === 'media') {
+        if (item.kind === 'pdf' && item.mediaType === 'application/pdf') {
+          push('user', {
+            type: 'document',
+            source: {
+              type: 'base64',
+              media_type: 'application/pdf',
+              data: item.data,
+            },
+          });
+        } else if (
+          item.kind === 'image' &&
+          item.mediaType !== 'application/pdf'
+        ) {
+          push('user', {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: item.mediaType,
+              data: item.data,
+            },
+            transformations: { oversized_image: 'error' },
+          });
+        } else {
+          throw new AiProviderError('misconfigured', this.id, false);
+        }
+        continue;
+      }
       if (item.type === 'opaque_continuation') {
         if (item.provider !== this.id || !isReplayedBlock(item.value)) {
           throw new AiProviderError('invalid_response', this.id, false);
@@ -471,7 +744,13 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
         // assistente; o historico recortado pode trazer qualquer um dos dois.
         if (!item.content.trim()) continue;
         if (item.role === 'assistant' && messages.length === 0) continue;
-        push(item.role, { type: 'text', text: item.content });
+        push(item.role, {
+          type: 'text',
+          text: item.content,
+          ...(item.cacheControl
+            ? { cache_control: { type: item.cacheControl } }
+            : {}),
+        });
         continue;
       }
       if (item.type === 'tool_call') {
@@ -608,6 +887,7 @@ export function claudeTools(
     const schema = toClaudeJsonSchema(tool.parameters);
     const cost = claudeStrictCost(schema);
     const strict =
+      tool.strict &&
       options.strict !== false &&
       isRecord(schema.properties) &&
       Object.keys(schema.properties).length > 0 &&
@@ -733,6 +1013,9 @@ function claudeUsage(usage: BetaUsage): AiProviderUsage {
     cachedInputTokens: cacheRead,
     cacheWriteInputTokens: cacheWrite,
     outputTokens: output,
+    ...(usage.output_tokens_details
+      ? { thinkingTokens: count(usage.output_tokens_details.thinking_tokens) }
+      : {}),
   };
 }
 
@@ -745,6 +1028,56 @@ function addUsage(target: AiProviderUsage, usage: BetaUsage): void {
   target.webSearchRequests =
     (target.webSearchRequests ?? 0) +
     count(usage.server_tool_use?.web_search_requests);
+  target.webFetchRequests =
+    (target.webFetchRequests ?? 0) +
+    count(usage.server_tool_use?.web_fetch_requests);
+  if (tokens.thinkingTokens !== undefined)
+    target.thinkingTokens =
+      (target.thinkingTokens ?? 0) + tokens.thinkingTokens;
+}
+
+/** Filter replay only; never reconstruct or edit a signed provider block. */
+function replayableStreamBlocks(
+  blocks: readonly BetaContentBlock[],
+): BetaContentBlock[] {
+  const boundary = blocks.findLastIndex((block) => block.type === 'fallback');
+  const resultIds = new Set(
+    blocks.flatMap((block) =>
+      'tool_use_id' in block ? [block.tool_use_id] : [],
+    ),
+  );
+  const callIds = new Set(
+    blocks.flatMap((block) =>
+      block.type === 'server_tool_use' ? [block.id] : [],
+    ),
+  );
+  return blocks.filter((block, index) => {
+    if (
+      index < boundary &&
+      ['thinking', 'redacted_thinking', 'tool_use'].includes(block.type)
+    )
+      return false;
+    if (block.type === 'server_tool_use') return resultIds.has(block.id);
+    if ('tool_use_id' in block)
+      return (
+        REPLAYED_BLOCK_TYPES.has(block.type) && callIds.has(block.tool_use_id)
+      );
+    return (
+      block.type === 'text' ||
+      block.type === 'tool_use' ||
+      REPLAYED_BLOCK_TYPES.has(block.type)
+    );
+  });
+}
+
+function isMessageEffortUnsupported(error: unknown): boolean {
+  return (
+    error instanceof Anthropic.APIError &&
+    error.status === 400 &&
+    /output_config|per.message|mid.conversation|effort.*(support|allow)|system.*effort/i.test(
+      apiErrorDetail(error).message,
+    )
+  );
 }
 
 /**
@@ -757,28 +1090,66 @@ export function parseWebResearchBlocks(
   blocks: readonly BetaContentBlock[],
 ): Pick<
   AiWebResearchResponse,
-  'text' | 'citations' | 'results' | 'searches' | 'searchErrors'
+  | 'text'
+  | 'citations'
+  | 'results'
+  | 'searches'
+  | 'searchErrors'
+  | 'fetches'
+  | 'fetchErrors'
 > {
   const text: string[] = [];
   const citations = new Map<string, AiWebCitation>();
   const results = new Map<string, AiWebSearchResultSummary>();
   const searches: string[] = [];
   const searchErrors: string[] = [];
+  const fetches: string[] = [];
+  const fetchErrors: string[] = [];
+  const documents: Array<{ url: string; title: string | null } | null> = [];
+  // Document indexes follow successful fetch documents, not tool invocations:
+  // an error contributes no document. Keep invalid documents as empty slots.
+  for (const block of blocks) {
+    if (block.type !== 'web_fetch_tool_result') continue;
+    if (block.content.type === 'web_fetch_tool_result_error') {
+      fetchErrors.push(block.content.error_code);
+    } else {
+      const result = block.content;
+      const document = isWebUrl(result.url)
+        ? { url: result.url, title: result.content.title ?? null }
+        : null;
+      documents.push(document);
+      if (document) {
+        fetches.push(document.url);
+        results.set(document.url, {
+          url: document.url,
+          title: document.title ?? document.url,
+          pageAge: null,
+        });
+      }
+    }
+  }
   for (const block of blocks) {
     if (block.type === 'text') {
       text.push(block.text);
       for (const citation of block.citations ?? []) {
+        let source: { url: string; title: string | null } | null = null;
         if (
-          citation.type !== 'web_search_result_location' ||
-          !isWebUrl(citation.url) ||
-          !citation.cited_text.trim()
+          citation.type === 'web_search_result_location' &&
+          isWebUrl(citation.url)
         ) {
-          continue;
+          source = { url: citation.url, title: citation.title ?? null };
+        } else if (
+          (citation.type === 'char_location' ||
+            citation.type === 'page_location') &&
+          Number.isInteger(citation.document_index) &&
+          citation.document_index >= 0
+        ) {
+          source = documents[citation.document_index] ?? null;
         }
         const citedText = citation.cited_text.trim();
-        citations.set(`${citation.url}\u0000${citedText}`, {
-          url: citation.url,
-          title: citation.title ?? null,
+        if (!source || !citedText) continue;
+        citations.set(`${source.url}\u0000${citedText}`, {
+          ...source,
           citedText,
         });
       }
@@ -789,26 +1160,22 @@ export function parseWebResearchBlocks(
         block.name === 'web_search' &&
         isRecord(block.input) &&
         typeof block.input.query === 'string'
-      ) {
+      )
         searches.push(block.input.query);
-      }
       continue;
     }
     if (block.type === 'web_search_tool_result') {
       if (Array.isArray(block.content)) {
         for (const result of block.content) {
-          if (result.type !== 'web_search_result' || !isWebUrl(result.url)) {
+          if (result.type !== 'web_search_result' || !isWebUrl(result.url))
             continue;
-          }
           results.set(result.url, {
             url: result.url,
             title: result.title,
             pageAge: result.page_age ?? null,
           });
         }
-      } else {
-        searchErrors.push(block.content.error_code);
-      }
+      } else searchErrors.push(block.content.error_code);
     }
   }
   return {
@@ -817,6 +1184,8 @@ export function parseWebResearchBlocks(
     results: [...results.values()],
     searches,
     searchErrors,
+    fetches,
+    fetchErrors,
   };
 }
 

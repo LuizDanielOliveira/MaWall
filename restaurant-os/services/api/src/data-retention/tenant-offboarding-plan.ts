@@ -136,6 +136,20 @@ export type TenantOffboardingEntry = {
 
 export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
+    model: 'AiRestaurantMemory',
+    disposition: 'DELETE',
+    fields: ['texto', 'createdByUserId'],
+    rationale:
+      'Notas operacionais humanas deixam de ter finalidade quando a conta e anonimizada; excluir a linha elimina o texto e a autoria sem deixar copia no diario.',
+  },
+  {
+    model: 'AiChatAttachment',
+    disposition: 'DELETE',
+    fields: ['extraction'],
+    rationale:
+      'Extracao redigida nao e a nota fiscal original nem prova financeira; texto humano residual perde a finalidade no encerramento da conta.',
+  },
+  {
     model: 'CourierDeliveryTrace',
     disposition: 'DELETE',
     fields: ['outbound', 'returning'],

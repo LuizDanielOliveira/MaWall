@@ -903,3 +903,31 @@ vai acusar.
 | Identificação do controlador no aviso da loja | razão social, CNPJ e canal do encarregado | **Ato do dono.** Não existe campo para nenhum dos três no sistema (medido em 02/09/2026). O aviso versionado já identifica o controlador pelo nome de fantasia e pelo endereço publicados; a identificação registral e o canal do encarregado dependem de dados que só o dono tem. Ver **D-11**. |
 | Parecer jurídico sobre a base legal do link público | validação | O aviso declara execução de contrato (art. 7, V) para nome, telefone e endereço, e trata "lembrar neste aparelho" como consentimento separado. A leitura é conservadora e está escrita; **validá-la é do jurídico**. |
 | Ligar o relógio em produção | `RETENTION_SWEEP_ENABLED=true` + `RETENTION_PURGE_ENABLED=true` | Ato do dono. O preflight torna a omissão visível; ele não decide. Medido em 30/08 contra o banco de produção, **somente leitura**: os cinco prazos novos apagariam **zero** linha hoje. |
+
+## Sinapse: anexos — capacidade inativa até aprovação do aviso
+
+`AiChatAttachment` (`extraction`) contém apenas a extração estruturada e redigida de
+texto enviado pelo operador autorizado (`settings.manage`). Arquivos e nomes de
+arquivo nunca são guardados. A capacidade nasce com `AI_CHAT_ATTACHMENTS=off`.
+O desenho técnico prevê exclusão após 180 dias na classe isolada `AI_ATTACHMENT`,
+respeitando bloqueios legais e as chaves do serviço de retenção; o encerramento
+da conta também elimina a extração. A leitura exige conta, filial e autoria da
+conversa. Os textos de transparência permanecem como rascunhos em
+`docs/lgpd/rascunhos/sinapse-anexos-2026-10-12/`; este registro de implementação
+não aprova nem ativa o novo tratamento.
+
+## Memória operacional da Sinapse — 12/10/2026
+
+`AiRestaurantMemory` guarda uma nota operacional de até 280 caracteres, seu
+escopo (filial ou restaurante), tipo e o identificador interno de quem clicou
+em Salvar. O serviço recusa dados pessoais reconhecidos, incluindo telefone,
+CPF, e-mail, endereço e nomes associados a cargos. Como texto humano pode
+conter informação não reconhecida pelo filtro, continua classificado como
+potencialmente pessoal no inventário.
+
+A nota fica até uma pessoa com `settings.manage` apagá-la. A exclusão remove a
+linha; a auditoria guarda apenas identificador, tipo, escopo e autor da ação,
+sem o texto. O recibo idempotente também não guarda uma cópia da nota. A leitura
+exige `report.view` e respeita o restaurante e a filial; notas de escopo
+restaurante são compartilhadas entre suas filiais. Até 40 notas visíveis são
+usadas como contexto da Sinapse, sem nomes ou identificadores dos autores.

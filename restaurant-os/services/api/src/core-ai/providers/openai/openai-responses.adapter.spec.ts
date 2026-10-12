@@ -83,6 +83,63 @@ function harness(result: Promise<unknown>) {
 }
 
 describe('OpenAiResponsesAdapter', () => {
+  it('maps system notes to developer messages without message effort and preserves media', async () => {
+    const { adapter, create } = harness(Promise.resolve(response([], 'ok')));
+    await adapter.createResponse({
+      ...invocation,
+      input: [
+        {
+          type: 'system_note',
+          content: 'Context after the question',
+          effort: 'high',
+        },
+        {
+          type: 'media',
+          kind: 'image',
+          mediaType: 'image/png',
+          data: 'image12345678==',
+        },
+        {
+          type: 'media',
+          kind: 'pdf',
+          mediaType: 'application/pdf',
+          data: 'pdf12345678==',
+        },
+      ],
+    });
+    expect(create.mock.calls[0][0]).toMatchObject({
+      input: [
+        {
+          type: 'message',
+          role: 'developer',
+          content: 'Context after the question',
+        },
+        {
+          type: 'message',
+          role: 'user',
+          content: [
+            {
+              type: 'input_image',
+              detail: 'auto',
+              image_url: 'data:image/png;base64,image12345678==',
+            },
+          ],
+        },
+        {
+          type: 'message',
+          role: 'user',
+          content: [
+            {
+              type: 'input_file',
+              filename: 'attachment.pdf',
+              file_data: 'data:application/pdf;base64,pdf12345678==',
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it('uses Responses API with stateless storage and strict tools', async () => {
     const { adapter, create } = harness(
       Promise.resolve(

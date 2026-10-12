@@ -48,7 +48,7 @@ type ApiOptions = {
 
 type MfaStepUpHandler = () => Promise<void>;
 
-function buildUrl(path: string, query?: QueryParams) {
+export function buildUrl(path: string, query?: QueryParams) {
   const url = new URL(`${config.apiUrl}${path}`);
 
   if (query) {
@@ -148,7 +148,7 @@ function clearCsrfToken() {
   }
 }
 
-function csrfHeader(): Record<string, string> {
+export function csrfHeader(): Record<string, string> {
   const token = storedCsrfToken() ?? cookieValue(CSRF_COOKIE);
   return token ? { "X-CSRF-Token": token } : {};
 }
@@ -171,7 +171,7 @@ export function onAuthExpired(listener: () => void) {
   return () => window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
 }
 
-function tryRefresh(): Promise<boolean> {
+export function tryRefresh(): Promise<boolean> {
   if (refreshBlocked) {
     return Promise.resolve(false);
   }
@@ -6912,7 +6912,45 @@ export type ChatClaim = {
   }>;
   entities: Array<{ ref: string; path: string; label: string }>;
 };
+export type ChatClarificationField = {
+  id: string;
+  label: string;
+  type: "choice" | "text" | "number";
+  required: boolean;
+  options?: Array<{ value: string; label: string; description?: string }>;
+  placeholder?: string;
+  description?: string;
+  unit?: string;
+  value?: string;
+  allowOther?: boolean;
+};
+export type ChatClarification = {
+  id: string;
+  title: string;
+  description?: string;
+  context?: string;
+  fields: ChatClarificationField[];
+  submitLabel?: string;
+};
+export type ChatMemoryProposal = {
+  texto: string;
+  scope: "BRANCH" | "TENANT";
+  kind: "META" | "REGRA" | "PREFERENCIA" | "FATO";
+};
+export type ChatRestaurantMemory = ChatMemoryProposal & {
+  id: string;
+  sourceConversationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type ChatStreamClaim = ChatClaim & {
+  index: number;
+  kind: "fact" | "suggestion";
+  sources: ChatSource[];
+};
 export type ChatReply = {
+  clarification?: ChatClarification;
+  memoryProposal?: ChatMemoryProposal;
   answer: string;
   source: "llm" | "deterministic";
   toolsUsed: string[];
@@ -6946,7 +6984,14 @@ export type ChatChart = {
   period?: { from: string; to: string } | null;
 };
 /** O que a conversa pode oferecer a esta conta, antes da primeira pergunta. */
-export type ChatCapabilities = { webSearch: boolean; deepThinking: boolean };
+export type ChatCapabilities = {
+  webSearch: boolean;
+  deepThinking: boolean;
+  streaming?: boolean;
+  memory?: boolean;
+  memoryManage?: boolean;
+  attachments?: boolean;
+};
 /** Um passo real da resposta (pensar, ler o cardapio, pesquisar, escrever). */
 export type ChatProgressStep = {
   key: string;
@@ -7026,6 +7071,8 @@ export type ChatConversationSummary = {
   preview: string;
 };
 export type ChatHistoryMessage = ChatMessage & {
+  clarification?: ChatClarification;
+  memoryProposal?: ChatMemoryProposal;
   id: string;
   createdAt: string;
   actions?: ChatActionCard[];

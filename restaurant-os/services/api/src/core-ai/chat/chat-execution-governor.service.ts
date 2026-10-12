@@ -6,6 +6,7 @@ import {
   Optional,
   RequestTimeoutException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ChatDistributedAdmissionService,
   DISTRIBUTED_LEASE_RENEW_MS,
@@ -13,7 +14,7 @@ import {
 import {
   AI_CHAT_CANCELLATION_POLL_MS,
   AI_CHAT_DEADLINE_MS,
-  AI_CHAT_EXTENDED_DEADLINE_MS,
+  chatDeepDeadlineMs,
   AI_CHAT_TENANT_CONCURRENCY,
   AI_CHAT_TOOL_TIMEOUT_MS,
   AI_CHAT_USER_RATE_LIMIT,
@@ -39,7 +40,8 @@ type ExecutionInput = Readonly<{
   subjectId: string;
   requestId: string;
   idempotencyKey: string;
-  /** Prazo desta pergunta; nunca passa do prazo estendido. */
+  requestFingerprint?: string;
+  /** Prazo desta pergunta; limitado pelo teto configurado para pensamento profundo. */
   deadlineMs?: number;
 }>;
 
@@ -67,12 +69,17 @@ export class ChatExecutionGovernorService {
   private readonly activeRequests = new Map<string, AbortController>();
   private readonly idempotentRuns = new Map<
     string,
-    { expiresAt: number; promise: Promise<unknown> }
+    {
+      expiresAt: number;
+      promise: Promise<unknown>;
+      requestFingerprint?: string;
+    }
   >();
 
   constructor(
     @Optional()
     private readonly distributed?: ChatDistributedAdmissionService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   async run<T>(
@@ -80,12 +87,30 @@ export class ChatExecutionGovernorService {
     operation: (signal: AbortSignal, deadlineAt: Date) => Promise<T>,
     isCancellationRequested?: () => Promise<boolean>,
     onAbort?: (signal: AbortSignal) => Promise<void>,
+    onReplay?: () => void,
   ): Promise<T> {
     this.cleanup(Date.now());
     const ownerKey = this.ownerKey(input);
     const idempotencyKey = `${ownerKey}:${input.idempotencyKey}`;
     const existing = this.idempotentRuns.get(idempotencyKey);
     if (existing && existing.expiresAt > Date.now()) {
+      if (
+        (existing.requestFingerprint ?? null) !==
+        (input.requestFingerprint ?? null)
+      ) {
+        throw new ConflictException({
+          code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH',
+          message:
+            'Este identificador já foi usado para outra pergunta ou outros anexos.',
+        });
+      }
+      // A new transport still needs a first event to start its heartbeat while
+      // it awaits the original execution. A closed observer cannot cancel it.
+      try {
+        onReplay?.();
+      } catch {
+        // The original request owns cancellation and its result.
+      }
       return existing.promise as Promise<T>;
     }
 
@@ -99,6 +124,7 @@ export class ChatExecutionGovernorService {
     );
     this.idempotentRuns.set(idempotencyKey, {
       expiresAt: Date.now() + 5 * 60_000,
+      requestFingerprint: input.requestFingerprint,
       promise,
     });
     void promise.catch(() => {
@@ -134,7 +160,7 @@ export class ChatExecutionGovernorService {
     this.activeRequests.set(ownerKey, controller);
     const deadlineMs = Math.min(
       Math.max(1_000, input.deadlineMs ?? AI_CHAT_DEADLINE_MS),
-      AI_CHAT_EXTENDED_DEADLINE_MS,
+      chatDeepDeadlineMs(this.config?.get<number>('AI_CHAT_DEEP_DEADLINE_MS')),
     );
     const deadlineAt = new Date(Date.now() + deadlineMs);
     const deadline = setTimeout(

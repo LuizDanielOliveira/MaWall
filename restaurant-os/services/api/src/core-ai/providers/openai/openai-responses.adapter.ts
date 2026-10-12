@@ -23,6 +23,7 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
     toolUse: true,
     structuredOutput: true,
     cancellation: true,
+    streaming: false,
   } as const;
   private readonly client: OpenAI | null;
   private readonly models: Record<AiModelClass, string>;
@@ -42,6 +43,7 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
       default: config.get<string>('OPENAI_DEFAULT_MODEL', 'gpt-5.6-terra'),
       complex: config.get<string>('OPENAI_COMPLEX_MODEL', 'gpt-5.6-sol'),
       fast: config.get<string>('OPENAI_FAST_MODEL', 'gpt-5.6-luna'),
+      summary: config.get<string>('OPENAI_FAST_MODEL', 'gpt-5.6-luna'),
     };
     this.defaultReasoningEffort = config.get(
       'OPENAI_DEFAULT_REASONING_EFFORT',
@@ -81,7 +83,7 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
         name: tool.name,
         description: tool.description,
         parameters: tool.parameters,
-        strict: true,
+        strict: tool.strict,
       })),
       tool_choice: input.toolChoice ?? 'auto',
       parallel_tool_calls: false,
@@ -204,6 +206,32 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
   ): OpenAI.Responses.ResponseInputItem {
     if (item.type === 'message') {
       return { type: 'message', role: item.role, content: item.content };
+    }
+    if (item.type === 'system_note') {
+      // Responses has no per-message effort control; retain the content only.
+      return { type: 'message', role: 'developer', content: item.content };
+    }
+    if (item.type === 'media') {
+      return {
+        type: 'message',
+        role: 'user',
+        content:
+          item.kind === 'image'
+            ? [
+                {
+                  type: 'input_image',
+                  detail: 'auto',
+                  image_url: `data:${item.mediaType};base64,${item.data}`,
+                },
+              ]
+            : [
+                {
+                  type: 'input_file',
+                  filename: 'attachment.pdf',
+                  file_data: `data:application/pdf;base64,${item.data}`,
+                },
+              ],
+      };
     }
     if (item.type === 'tool_call') {
       return {

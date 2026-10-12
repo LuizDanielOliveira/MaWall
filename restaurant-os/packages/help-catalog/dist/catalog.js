@@ -138,6 +138,10 @@ const SETTINGS_LABELS = {
     subscription: text("Assinatura", "Subscription"),
 };
 const BRAIN_LABELS = {
+    clarification: text("Respostas guiadas", "Guided answers"),
+    "restaurant-memory": text("Memória da Sinapse", "Sinapse memory"),
+    "conversation-memory": text("O que a Sinapse lembra desta conversa", "What Sinapse remembers from this conversation"),
+    attachments: text("Anexos da conversa", "Conversation attachments"),
     now: text("Agora", "Now"),
     forecast: text("Previsão", "Forecast"),
     memory: text("Memória", "Memory"),
@@ -309,6 +313,12 @@ const ACTION_SPECS = [
     action("delivery.register-return", "dashboard.delivery.main", "Registrar retorno desta parada", "Register return of this stop", ["delivery.return"]),
     action("delivery.register-courier", "dashboard.delivery.main", "Cadastrar", "Register", ["delivery.courier.manage"]),
     action("delivery.notify-customer", "dashboard.delivery.main", "Avisar cliente", "Notify customer", ["delivery.view"]),
+    action("ai.answer-choices", "dashboard.ai.clarification", "Continuar com essas respostas", "Continue with these answers", ["report.view"]),
+    action("ai.read-conversation-memory", "dashboard.ai.conversation-memory", "O que a Sinapse lembra desta conversa", "What Sinapse remembers from this conversation", ["report.view"]),
+    action("ai.read-restaurant-memory", "dashboard.ai.restaurant-memory", "Memória da Sinapse", "Sinapse memory", ["report.view"]),
+    action("ai.save-memory", "dashboard.ai.restaurant-memory", "Salvar memória", "Save memory", ["settings.manage"]),
+    action("ai.delete-memory", "dashboard.ai.restaurant-memory", "Apagar", "Delete", ["settings.manage"]),
+    action("ai.attach-document", "dashboard.ai.attachments", "Anexar foto ou PDF", "Attach photo or PDF", ["settings.manage"]),
     action("ai.open-chat", "dashboard.ai.chat", "Abrir conversa", "Open chat"),
     action("ai.apply-recommendation", "dashboard.ai.now", "Aplicar recomendação", "Apply recommendation"),
     action("ai.dismiss-recommendation", "dashboard.ai.now", "Dispensar recomendação", "Dismiss recommendation"),
@@ -539,8 +549,8 @@ const DASHBOARD_SYNONYMS = {
         "en-US": ["report", "revenue", "sales", "margin"],
     },
     ai: {
-        "pt-BR": ["Sinapse", "turno", "comando do turno", "conversa", "recomendação"],
-        "en-US": ["Sinapse", "shift", "chat", "recommendation"],
+        "pt-BR": ["Sinapse", "turno", "comando do turno", "conversa", "recomendação", "memória", "lembrar", "anexo", "respostas guiadas"],
+        "en-US": ["Sinapse", "shift", "chat", "recommendation", "memory", "remember", "attachment", "guided answers"],
     },
     sell: {
         "pt-BR": ["venda rápida", "balcão", "venda sem mesa"],

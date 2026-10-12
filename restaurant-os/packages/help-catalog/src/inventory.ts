@@ -95,6 +95,10 @@ export const SETTINGS_SURFACES = [
 ] as const;
 
 export const BRAIN_SURFACES = [
+  "clarification",
+  "restaurant-memory",
+  "conversation-memory",
+  "attachments",
   "now",
   "forecast",
   "memory",
@@ -265,6 +269,12 @@ export const HELP_ACTION_INVENTORY = Object.freeze(
     "onboarding.complete-run",
     "delivery.refresh",
     "ai.open-chat",
+    "ai.answer-choices",
+    "ai.read-conversation-memory",
+    "ai.read-restaurant-memory",
+    "ai.save-memory",
+    "ai.delete-memory",
+    "ai.attach-document",
     "ai.apply-recommendation",
     "ai.dismiss-recommendation",
     "ai.record-feedback",

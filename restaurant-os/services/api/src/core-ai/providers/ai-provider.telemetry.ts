@@ -24,6 +24,19 @@ export class AiProviderTelemetry {
     costCents: number;
     quotaReconciled: boolean;
   }): Promise<void> {
+    const inputTransformations = input.response.inputTransformations ?? [];
+    if (
+      inputTransformations.some(
+        (item) => item.reason === 'prefix_binding_mismatch',
+      )
+    ) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'ai_prefix_binding_mismatch',
+          provider: input.response.provider,
+        }),
+      );
+    }
     await this.write({
       context: input.context,
       descriptor: {
@@ -41,7 +54,14 @@ export class AiProviderTelemetry {
         cachedInputTokens: input.response.usage.cachedInputTokens,
         cacheWriteInputTokens: input.response.usage.cacheWriteInputTokens,
         outputTokens: input.response.usage.outputTokens,
+        thinkingTokens: input.response.usage.thinkingTokens ?? 0,
+        streamed: input.response.streamed ?? false,
+        inputTransformations,
+        cacheMissReason: input.response.diagnostics?.cacheMissReason ?? null,
+        cacheMissedInputTokens:
+          input.response.diagnostics?.cacheMissedInputTokens ?? 0,
         webSearchRequests: input.response.usage.webSearchRequests ?? 0,
+        webFetchRequests: input.response.usage.webFetchRequests ?? 0,
         toolCalls: input.response.toolCalls.map((call) => call.name),
         quotaReconciled: input.quotaReconciled,
       },

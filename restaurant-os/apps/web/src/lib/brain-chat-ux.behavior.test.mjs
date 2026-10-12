@@ -62,7 +62,11 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
           return ask(options.token, options.body, options.signal);
         }
         if (path === "/assistant/chat/capabilities") {
-          return Promise.resolve({ webSearch: false, deepThinking: false });
+          return Promise.resolve({
+            webSearch: false,
+            deepThinking: false,
+            streaming: server.streaming,
+          });
         }
         if (/^\/assistant\/chat\/requests\/[^/]+\/progress$/.test(path)) {
           return Promise.resolve({ status: "running", steps: [] });
@@ -76,6 +80,12 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
         server.feedback.push(payload);
         return {};
       },
+    },
+  },
+  "../../lib/sse-stream": {
+    streamChat: (options) => {
+      server.streamOptions = options;
+      return ask("tok", options.body, options.signal);
     },
   },
   "../../lib/operator-error": {
@@ -112,8 +122,10 @@ Object.defineProperty(navigator, "clipboard", {
   value: { writeText: async (text) => server.copied.push(text) },
 });
 
-async function open() {
+async function open(options = {}) {
   server = {
+    streaming: options.streaming ?? false,
+    streamOptions: null,
     asked: [],
     replies: [],
     cancelled: [],
@@ -198,6 +210,11 @@ test("a pergunta sai com a identidade do pedido, e parar cancela ESSE pedido no 
     await click(retry());
     assert.equal(server.asked.length, 2);
     assert.equal(server.asked[1].question, "onde esta o gargalo?");
+    assert.deepEqual(server.asked[1], server.asked[0]);
+    assert.equal(
+      env.view.element.querySelectorAll(".bchat-turn.is-user").length,
+      1,
+    );
   } finally {
     await env.close();
   }
@@ -459,4 +476,94 @@ test("o cliente manda a pergunta com a conversa e a identidade do pedido, e canc
     { path: sent[1].path, method: sent[1].method },
     { path: "/assistant/chat/requests/req-1", method: "DELETE" },
   );
+});
+
+test("validated stream claims appear before done, reset safely and preserve the final block", async () => {
+  const env = await open({ streaming: true });
+  try {
+    await env.ask("Quanto vendemos?");
+    await waitFor(() => server.streamOptions);
+    const source = { ref: "sales:today", label: "Vendas" };
+    const claim = {
+      index: 0,
+      kind: "fact",
+      text: "Vendemos hoje.",
+      refs: [source.ref],
+      figures: [],
+      entities: [],
+      sources: [source],
+    };
+    await act(async () =>
+      server.streamOptions.onEvent({ event: "claim", data: claim }),
+    );
+    const first = env.q(".bchat-block");
+    assert.ok(first);
+    assert.match(first.textContent, /Vendemos hoje/);
+    assert.equal(env.q(".bchat-orb").getAttribute("data-state"), "speaking");
+    assert.equal(env.q(".bchat-steps"), null);
+    await act(async () =>
+      server.streamOptions.onEvent({
+        event: "reset",
+        data: { reason: "fallback" },
+      }),
+    );
+    assert.equal(env.q(".bchat-block"), null);
+    await act(async () =>
+      server.streamOptions.onEvent({ event: "claim", data: claim }),
+    );
+    const resumed = env.q(".bchat-block");
+    await act(async () =>
+      server.replies[0].resolve({
+        conversationId: "stream-conv",
+        answer: claim.text,
+        source: "llm",
+        claims: [claim],
+        sources: [source],
+        toolsUsed: [],
+        actions: [],
+      }),
+    );
+    await waitFor(() => env.button("brain.chat.copyResponse"));
+    assert.equal(
+      env.q(".bchat-block"),
+      resumed,
+      "the final response keeps the same DOM block",
+    );
+    assert.equal(env.view.element.querySelectorAll(".bchat-orb").length, 1);
+  } finally {
+    await env.close();
+  }
+});
+
+test("stopping a stream retains the validated phrases and marks the interruption", async () => {
+  const env = await open({ streaming: true });
+  try {
+    await env.ask("Explique o movimento");
+    await waitFor(() => server.streamOptions);
+    await act(async () =>
+      server.streamOptions.onEvent({
+        event: "claim",
+        data: {
+          index: 0,
+          kind: "fact",
+          text: "Uma frase validada.",
+          refs: [],
+          figures: [],
+          entities: [],
+          sources: [],
+        },
+      }),
+    );
+    await click(env.button("brain.chat.stopAria"));
+    await waitFor(() => env.q(".bchat-interruption"));
+    assert.match(env.q(".bchat-answer").textContent, /Uma frase validada/);
+    assert.match(
+      env.q(".bchat-interruption").textContent,
+      /brain.chat.interrupted/,
+    );
+    assert.equal(server.asked.length, 1);
+    assert.equal(server.cancelled.length, 1);
+  } finally {
+    await env.close();
+  }
 });

@@ -1,4 +1,10 @@
-import type { ChatClaim, ChatProgressStep, ChatSource } from "../../lib/api";
+import type {
+  ChatClaim,
+  ChatClarification,
+  ChatProgressStep,
+  ChatSource,
+  ChatStreamClaim,
+} from "../../lib/api";
 
 /*
  * A CONVERSA DA SINAPSE, SEM REACT.
@@ -36,6 +42,11 @@ const TOOL_STEP_KEYS: Readonly<Record<string, string>> = {
   get_system_guide: "brain.sinapse.step.guide",
   get_account: "brain.sinapse.step.account",
   search_web: "brain.sinapse.step.web",
+  web_fetch: "brain.chat.stream.readingWeb",
+  calculate: "brain.chat.stream.calculating",
+  request_clarification: "brain.chat.clarify.kicker",
+  propose_memory: "brain.chat.memory.proposal",
+  get_attachment: "brain.chat.stream.readingAttachment",
   get_settings: "brain.sinapse.step.settings",
   get_reservations: "brain.sinapse.step.reservations",
   get_chart_data: "brain.sinapse.step.chart",
@@ -62,7 +73,7 @@ export function stepLabelKey(
 }
 
 export function isWebStep(step: Pick<ChatProgressStep, "tool">): boolean {
-  return step.tool === "search_web";
+  return step.tool === "search_web" || step.tool === "web_fetch";
 }
 
 /** A Sinapse esta pesquisando na web agora? O orbe ganha o azul. */
@@ -101,11 +112,14 @@ export function settleSteps(
   );
 }
 
-export type SourceKind = "web" | "table" | "data";
+export type SourceKind = "web" | "table" | "data" | "memory" | "calc" | "doc";
 
 export function sourceKind(ref: string): SourceKind {
   if (ref.startsWith("web:")) return "web";
   if (ref.startsWith("table:")) return "table";
+  if (ref.startsWith("memory:")) return "memory";
+  if (ref.startsWith("calc:")) return "calc";
+  if (ref.startsWith("doc:")) return "doc";
   return "data";
 }
 
@@ -345,4 +359,35 @@ function foldText(text: string): string {
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
+}
+
+/** Uses validated claims only; final and live answers share citation numbering. */
+export function streamedClaimText(claims: readonly ChatStreamClaim[]): string {
+  return claims
+    .map(
+      (claim) =>
+        `${claim.kind === "suggestion" ? SUGGESTION_PREFIX : ""}${claim.text}`,
+    )
+    .join("\n\n");
+}
+
+export function blocksFromStreamedClaims(
+  claims: readonly ChatStreamClaim[],
+  sources: readonly ChatSource[],
+): AnswerBlock[] {
+  return answerBlocks(streamedClaimText(claims), claims, sources);
+}
+
+export function clarificationAnswer(
+  card: ChatClarification,
+  values: Record<string, string>,
+): string {
+  const rows = card.fields.flatMap((field) => {
+    const value = values[field.id]?.trim();
+    if (!value) return [];
+    const label =
+      field.options?.find((option) => option.value === value)?.label ?? value;
+    return [`${field.label}: ${label}${field.unit ? ` ${field.unit}` : ""}`];
+  });
+  return [card.context ?? card.title, ...rows].join("\n");
 }

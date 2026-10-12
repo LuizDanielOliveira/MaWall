@@ -908,6 +908,24 @@ const tratarAlerta: HelpProcedure = {
   contentStatus: "STRUCTURAL_ONLY",
 };
 
+const conversarComSinapse: HelpProcedure = {
+  procedureId: "ai.guided-chat-and-memory",
+  title: text("Completar pedidos e retomar conversas com a Sinapse", "Complete requests and resume Sinapse conversations"),
+  whenToUse: text("Quando faltam detalhes de um pedido ou você quer retomar o contexto depois.", "When a request needs details or you want to resume its context later."),
+  preconditions: [text("Alterações no restaurante continuam exigindo a confirmação no cartão da ação.", "Restaurant changes still require confirmation on the action card.")],
+  steps: [
+    step("Complete as opções e os campos no cartão de respostas.", "Fill in the choices and fields in the answer card.", "Use Outra resposta para escrever livremente. Envie tudo junto em Continuar com essas respostas; isso prepara a próxima etapa, sem executar mudanças.", "Use Another answer to write freely. Send everything with Continue with these answers; this prepares the next step without executing changes."),
+    step("Abra Histórico para retomar uma conversa.", "Open History to resume a conversation.", "Busque pelo título ou trecho e escolha a conversa no dia correspondente.", "Search by title or excerpt and choose the conversation under its date."),
+    step("Consulte a memória pelo menu de opções da conversa.", "Review memory in the conversation options menu.", "O resumo desta conversa mantém decisões e pontos em aberto. Memória da Sinapse mostra as notas salvas para outras conversas. Salvar memória e Apagar exigem acesso às configurações; a IA só propõe a nota.", "The conversation summary keeps decisions and open questions. Sinapse memory shows notes saved for other conversations. Saving and deleting memories require settings access; AI only proposes the note."),
+  ],
+  outcome: text("Os detalhes chegam juntos à Sinapse, e você controla o que fica lembrado entre conversas.", "Sinapse receives the details together, and you control what is remembered between conversations."),
+  troubleshooting: [problema("O clipe de anexos não aparece.", "The attachment button is not visible.", "Anexos exigem acesso às configurações e o recurso habilitado. Quando disponível, confira o aviso antes de enviar uma foto ou PDF.", "Attachments require settings access and the feature enabled. When available, review the notice before sending a photo or PDF.")],
+  requiredPermissions: ["report.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.ai.chat", "dashboard.ai.clarification", "dashboard.ai.restaurant-memory", "dashboard.ai.conversation-memory", "dashboard.ai.attachments"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
 const lerASinapse: HelpProcedure = {
   procedureId: "ai.read-and-decide",
   title: text("Usar a Sinapse e saber quando ela está limitada", "Use Sinapse and know when it is limited"),
@@ -1543,7 +1561,7 @@ export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>>
     "dashboard.alerts": [tratarAlerta],
     "dashboard.delivery": [despacharEntrega],
     "dashboard.reports": [conferirODia],
-    "dashboard.ai": [lerASinapse],
+    "dashboard.ai": [lerASinapse, conversarComSinapse],
     "auth.login": [entrarNoTurno],
     "auth.set-password": [definirSenha],
     "waiter.tables": [atenderNoCelular],

@@ -6,6 +6,33 @@
  */
 const ptBRBrain = {
   brain: {
+    attachments: {
+      extracted: "Leitura do documento",
+      close: "Fechar anexo",
+      loadError: "Não foi possível abrir a extração.",
+      loading: "Abrindo anexo…",
+      verify: "Valores lidos automaticamente; confira com o documento original.",
+      unreadable: "Este anexo não pôde ser lido.",
+      description: "Item",
+      quantity: "Quantidade",
+      unitPrice: "Preço unitário",
+      total: "Total",
+      page: "Página",
+
+      add: "Anexar foto ou PDF",
+      label: "Anexos da pergunta",
+      preview: "Prévia do anexo {{count}}",
+      item: "Anexo {{count}}",
+      remove: "Remover anexo {{count}}",
+      processing: "Preparando imagem…",
+      tooMany: "Envie até 3 anexos por pergunta.",
+      invalidType: "Use JPEG, PNG, WebP ou PDF.",
+      tooLarge:
+        "Cada arquivo deve ter entre 1 byte e 10 MB. PDFs podem ter até 30 páginas.",
+      invalidImage: "Não foi possível preparar esta imagem. Tente outra.",
+      notice:
+        "Os arquivos são enviados à Anthropic para leitura. Não envie dados pessoais desnecessários. Guardamos apenas a extração redigida; confira os valores lidos.",
+    },
     common: {
       openTableInSalon: "Abrir a mesa no salão",
     },
@@ -274,6 +301,80 @@ const ptBRBrain = {
       },
     },
     chat: {
+      historyIntro:
+        "Retome uma ideia, uma decisão ou um cadastro de onde parou.",
+      clarify: {
+        tooLong:
+          "As respostas somam {{count}} caracteres. Resuma para até {{limit}} antes de continuar.",
+        kicker: "Vamos preparar juntos",
+        description:
+          "Escolha e complete o que falta em um só lugar. Eu cuido do próximo passo.",
+        progress: "{{completed}} de {{total}} prontos",
+        optional: "opcional",
+        other: "Outra resposta",
+        otherHint: "Conte do seu jeito",
+        otherPlaceholder: "Escreva sua resposta…",
+        required: "Escolha uma opção ou escreva uma resposta.",
+        invalidNumber:
+          "Informe um número válido. Você pode usar vírgula nos decimais.",
+        note: "Suas escolhas preparam a próxima etapa. Alterações ainda passam pela sua confirmação.",
+        submit: "Continuar com essas respostas",
+        sent: "Respostas enviadas. A Sinapse está preparando o próximo passo.",
+        sentShort: "Enviado",
+      },
+      stream: {
+        speaking: "Construindo a resposta",
+        readingWeb: "Lendo a página",
+        calculating: "Conferindo os cálculos",
+        readingAttachment: "Lendo o anexo",
+      },
+      sourceKind: {
+        memory: "Memória",
+        calc: "Cálculo",
+        doc: "Anexo",
+      },
+      memory: {
+        menu: "Opções da conversa",
+        title: "Memória da Sinapse",
+        conversation: "O que a Sinapse lembra desta conversa",
+        proposal: "Lembrar isto?",
+        saveNote: "Só será lembrado nas próximas conversas se você salvar.",
+        permission:
+          "Quem gerencia as configurações pode salvar e apagar memórias.",
+        saved: "Salvo",
+        save: "Salvar memória",
+        error:
+          "Não foi possível carregar ou alterar a memória. Tente novamente.",
+        description:
+          "Preferências, regras e metas que você escolheu guardar para as próximas conversas.",
+        summaryDescription:
+          "Resumo de contexto da conversa. Os números atuais continuam sendo conferidos nos dados do restaurante.",
+        empty:
+          "Nenhuma memória salva ainda. Você pode pedir à Sinapse para lembrar uma preferência.",
+        noSummary:
+          "Esta conversa ainda cabe no histórico completo. A Sinapse usa as mensagens originais, sem precisar de um resumo.",
+        deleteConfirm: "Apagar esta memória?",
+        delete: "Apagar",
+        cancel: "Cancelar",
+        deleteNote: "Apagar memória: {{text}}",
+        kind: {
+          META: "Meta",
+          REGRA: "Regra",
+          PREFERENCIA: "Preferência",
+          FATO: "Fato",
+        },
+        scope: {
+          BRANCH: "Esta filial",
+          TENANT: "Todas as filiais",
+        },
+        summary: {
+          decisoes: "Decisões",
+          metas: "Metas",
+          perguntasAbertas: "Pontos em aberto",
+          preferencias: "Preferências",
+          numerosCitados: "Números mencionados",
+        },
+      },
       toolAgent: {
         sentinela: "Sentinela",
         oraculo: "Oráculo",
@@ -283,7 +384,8 @@ const ptBRBrain = {
       },
       suggestions: {
         overallToday: "Como está meu restaurante hoje?",
-        moneyWeek: "Quanto faturei nos últimos 7 dias, comparado com a semana anterior?",
+        moneyWeek:
+          "Quanto faturei nos últimos 7 dias, comparado com a semana anterior?",
         busiestTimes: "Quais são meus dias e horários mais fortes?",
         dayClose: "Como deve fechar o dia de hoje?",
         menuProfit: "O que mudar no cardápio para ganhar mais?",

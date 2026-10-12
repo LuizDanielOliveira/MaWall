@@ -3,6 +3,33 @@ import type { BrainResource } from "./pt-BR.brain";
 /** English (US) — mesma arvore de chaves de pt-BR.brain. */
 const enUSBrain: BrainResource = {
   brain: {
+    attachments: {
+      extracted: "Document extraction",
+      close: "Close attachment",
+      loadError: "The extraction could not be opened.",
+      loading: "Opening attachment…",
+      verify: "Values were read automatically; check against the original document.",
+      unreadable: "This attachment could not be read.",
+      description: "Item",
+      quantity: "Quantity",
+      unitPrice: "Unit price",
+      total: "Total",
+      page: "Page",
+
+      add: "Attach photo or PDF",
+      label: "Question attachments",
+      preview: "Attachment {{count}} preview",
+      item: "Attachment {{count}}",
+      remove: "Remove attachment {{count}}",
+      processing: "Preparing image…",
+      tooMany: "Send up to 3 attachments per question.",
+      invalidType: "Use JPEG, PNG, WebP or PDF.",
+      tooLarge:
+        "Each file must be between 1 byte and 10 MB. PDFs may contain up to 30 pages.",
+      invalidImage: "This image could not be prepared. Try another one.",
+      notice:
+        "Files are sent to Anthropic for reading. Avoid unnecessary personal data. We keep only the redacted extraction; check the extracted values.",
+    },
     common: {
       openTableInSalon: "Open this table in the floor view",
     },
@@ -272,6 +299,78 @@ const enUSBrain: BrainResource = {
       },
     },
     chat: {
+      historyIntro:
+        "Pick up an idea, a decision or a draft right where you left off.",
+      clarify: {
+        tooLong:
+          "Your answers contain {{count}} characters. Shorten them to {{limit}} before continuing.",
+        kicker: "Let's prepare it together",
+        description:
+          "Choose and fill in the missing details in one place. I will handle the next step.",
+        progress: "{{completed}} of {{total}} ready",
+        optional: "optional",
+        other: "Another answer",
+        otherHint: "Tell me in your own words",
+        otherPlaceholder: "Write your answer…",
+        required: "Choose an option or write an answer.",
+        invalidNumber:
+          "Enter a valid number. You can use a comma for decimals.",
+        note: "Your choices prepare the next step. Changes still require your confirmation.",
+        submit: "Continue with these answers",
+        sent: "Answers sent. Sinapse is preparing the next step.",
+        sentShort: "Sent",
+      },
+      stream: {
+        speaking: "Building the answer",
+        readingWeb: "Reading the page",
+        calculating: "Checking the calculations",
+        readingAttachment: "Reading the attachment",
+      },
+      sourceKind: {
+        memory: "Memory",
+        calc: "Calculation",
+        doc: "Attachment",
+      },
+      memory: {
+        menu: "Conversation options",
+        title: "Sinapse memory",
+        conversation: "What Sinapse remembers from this conversation",
+        proposal: "Remember this?",
+        saveNote:
+          "This is used in future conversations only after you save it.",
+        permission: "People who manage settings can save and delete memories.",
+        saved: "Saved",
+        save: "Save memory",
+        error: "Could not load or change memory. Please try again.",
+        description:
+          "Preferences, rules and goals you chose to keep for future conversations.",
+        summaryDescription:
+          "A summary of the conversation context. Current figures are still checked against restaurant data.",
+        empty: "No saved memories yet. Ask Sinapse to remember a preference.",
+        noSummary:
+          "This conversation still fits in the full history. Sinapse uses the original messages without needing a summary.",
+        deleteConfirm: "Delete this memory?",
+        delete: "Delete",
+        cancel: "Cancel",
+        deleteNote: "Delete memory: {{text}}",
+        kind: {
+          META: "Goal",
+          REGRA: "Rule",
+          PREFERENCIA: "Preference",
+          FATO: "Fact",
+        },
+        scope: {
+          BRANCH: "This branch",
+          TENANT: "All branches",
+        },
+        summary: {
+          decisoes: "Decisions",
+          metas: "Goals",
+          perguntasAbertas: "Open questions",
+          preferencias: "Preferences",
+          numerosCitados: "Mentioned figures",
+        },
+      },
       toolAgent: {
         sentinela: "Sentinel",
         oraculo: "Oracle",
@@ -281,7 +380,8 @@ const enUSBrain: BrainResource = {
       },
       suggestions: {
         overallToday: "How is my restaurant doing today?",
-        moneyWeek: "How much did I make in the last 7 days, compared with the week before?",
+        moneyWeek:
+          "How much did I make in the last 7 days, compared with the week before?",
         busiestTimes: "What are my strongest days and hours?",
         dayClose: "How is today likely to close?",
         menuProfit: "What should I change on the menu to earn more?",

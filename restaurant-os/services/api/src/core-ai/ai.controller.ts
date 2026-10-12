@@ -1,5 +1,13 @@
+import type { Response } from 'express';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { ChatSseWriter } from './chat/chat-sse';
+import type { ChatAttachmentUpload } from './chat/chat-attachments.service';
 import {
   BadRequestException,
+  NotFoundException,
+  Res,
+  UploadedFiles,
+  UseInterceptors,
   Body,
   Controller,
   Delete,
@@ -240,15 +248,72 @@ export class AiController {
     });
   }
 
+  @RequirePermissions('report.view')
+  @RequireIdempotency({
+    scope: 'assistant.ask-chat',
+    receiptVersion: 1,
+    execution: 'domain',
+  })
+  @Post('chat/stream')
+  @UseInterceptors(
+    FilesInterceptor('anexos', 3, {
+      limits: { fileSize: 10 * 1024 * 1024, fields: 5, fieldSize: 4096 },
+    }),
+  )
+  async askChatStream(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: AssistantChatDto,
+    @Req() request: AuthenticatedRequest,
+    @Res() response: Response,
+    @UploadedFiles() files?: ChatAttachmentUpload[],
+  ) {
+    if (!this.chat.streamingAvailable())
+      throw new NotFoundException('Streaming indisponível.');
+    const branchId = this.requireBranch(user);
+    const idempotencyKey = requireIdempotencyKey(
+      request.header('idempotency-key'),
+    );
+    if (idempotencyKey !== dto.clientRequestId)
+      throw new BadRequestException(
+        'Idempotency-Key deve ser igual ao clientRequestId desta pergunta.',
+      );
+    const writer = new ChatSseWriter(response);
+    try {
+      const reply = await this.chat.ask({
+        tenantId: user.tenantId,
+        branchId,
+        subjectId: user.sub,
+        question: dto.question,
+        conversationId: dto.conversationId,
+        clientRequestId: dto.clientRequestId,
+        requestId: dto.clientRequestId,
+        idempotencyKey,
+        permissions: request.authUser?.permissions ?? [],
+        webSearch: dto.webSearch === true,
+        deepThinking: dto.deepThinking === true,
+        ...(files?.length ? { attachments: files } : {}),
+        stream: writer.send,
+      });
+      writer.send('done', reply);
+      writer.end();
+    } catch (error) {
+      writer.fail(error);
+    }
+  }
+
   // O que a conversa pode oferecer a esta conta (pesquisa na web, pensar mais
   // a fundo). So leitura; a pergunta confere de novo no servidor.
   @RequirePermissions('report.view')
   @Get('chat/capabilities')
-  chatCapabilities(@CurrentUser() user: JwtPayload) {
+  chatCapabilities(
+    @CurrentUser() user: JwtPayload,
+    @Req() request?: AuthenticatedRequest,
+  ) {
     return this.chat.capabilities({
       tenantId: user.tenantId,
       branchId: this.requireBranch(user),
       subjectId: user.sub,
+      ...(request ? { permissions: request.authUser?.permissions ?? [] } : {}),
     });
   }
 
@@ -315,6 +380,38 @@ export class AiController {
       this.requireBranch(user),
       user.sub,
       id,
+    );
+  }
+
+  @RequirePermissions('report.view')
+  @Get('chat/conversations/:id/summary')
+  chatSummary(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.chat.conversationSummary(
+      user.tenantId,
+      this.requireBranch(user),
+      user.sub,
+      id,
+    );
+  }
+
+  @RequirePermissions('report.view', 'settings.manage')
+  @Get('chat/conversations/:id/attachments/:ref')
+  chatAttachment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('ref') ref: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.chat.readAttachment(
+      user.tenantId,
+      this.requireBranch(user),
+      user.sub,
+      request.authUser?.permissions ?? [],
+      id,
+      ref,
     );
   }
 

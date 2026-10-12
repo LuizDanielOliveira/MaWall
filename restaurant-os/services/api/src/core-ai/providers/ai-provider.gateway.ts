@@ -20,6 +20,7 @@ import type {
   AiProviderInputItem,
   AiProviderRequest,
   AiProviderResponse,
+  AiStreamSink,
   AiToolDefinition,
   AiWebResearchRequest,
   AiWebResearchResponse,
@@ -48,6 +49,10 @@ export class AiProviderGateway {
     return this.router.enabled;
   }
 
+  get streamingAvailable(): boolean {
+    return this.router.active()?.capabilities.streaming === true;
+  }
+
   /**
    * Admission check for consumers that may serve provider-derived cache.
    * Network calls re-check inside `run`; this method prevents a disabled
@@ -64,7 +69,11 @@ export class AiProviderGateway {
   async run(
     context: AiProviderContext,
     request: AiProviderRequest,
-    options: { signal?: AbortSignal } = {},
+    options: {
+      signal?: AbortSignal;
+      sink?: AiStreamSink;
+      deadlineAt?: number;
+    } = {},
   ): Promise<AiProviderResponse> {
     options.signal?.throwIfAborted();
     const provider = this.router.active();
@@ -123,11 +132,18 @@ export class AiProviderGateway {
 
     const startedAt = Date.now();
     try {
-      const response = await provider.createResponse({
+      const invocation = {
         ...safeRequest,
         safetyIdentifier,
         signal: options.signal,
-      });
+        ...(options.deadlineAt !== undefined
+          ? { deadlineAt: options.deadlineAt }
+          : {}),
+      };
+      const response =
+        options.sink && provider.capabilities.streaming
+          ? await provider.createResponse(invocation, options.sink)
+          : await provider.createResponse(invocation);
       const actualCostCents = estimateProviderAiCostCents({
         provider: response.provider,
         model: response.model,
@@ -182,7 +198,7 @@ export class AiProviderGateway {
   async research(
     context: AiProviderContext,
     request: AiWebResearchRequest,
-    options: { signal?: AbortSignal } = {},
+    options: { signal?: AbortSignal; onReading?: (url: string) => void } = {},
   ): Promise<AiWebResearchResponse> {
     options.signal?.throwIfAborted();
     const provider = this.router.active();
@@ -198,6 +214,10 @@ export class AiProviderGateway {
       !Number.isInteger(request.maxSearches) ||
       request.maxSearches < 1 ||
       request.maxSearches > 5 ||
+      (request.maxFetches !== undefined &&
+        (!Number.isInteger(request.maxFetches) ||
+          request.maxFetches < 0 ||
+          request.maxFetches > 5)) ||
       !Number.isInteger(request.maxOutputTokens) ||
       request.maxOutputTokens < 1 ||
       request.maxOutputTokens > 32_000 ||
@@ -231,6 +251,7 @@ export class AiProviderGateway {
         requestPayload: safeRequest,
         maximumOutputTokens: safeRequest.maxOutputTokens,
         maxSearches: safeRequest.maxSearches,
+        maxFetches: safeRequest.maxFetches,
       }) *
       attempts *
       AI_WEB_RESEARCH_MAX_CALLS;
@@ -257,6 +278,7 @@ export class AiProviderGateway {
         ...safeRequest,
         safetyIdentifier,
         signal: options.signal,
+        onReading: options.onReading,
       });
       const actualCostCents =
         estimateProviderAiCostCents({
@@ -475,6 +497,10 @@ function sanitizeContextInstructions(text: string): string {
 }
 
 function sanitizeInputItem(item: AiProviderInputItem): AiProviderInputItem {
+  if (item.type === 'media') return item;
+  if (item.type === 'system_note') {
+    return { ...item, content: sanitizeContextInstructions(item.content) };
+  }
   if (item.type === 'message') {
     return { ...item, content: redactAiText(item.content) };
   }
@@ -503,7 +529,10 @@ function sanitizeInputItem(item: AiProviderInputItem): AiProviderInputItem {
 }
 
 function assertStrictTool(tool: AiToolDefinition): void {
-  if (tool.strict !== true || !/^[A-Za-z0-9_-]{1,64}$/.test(tool.name)) {
+  if (
+    typeof tool.strict !== 'boolean' ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(tool.name)
+  ) {
     throw new AiProviderError('invalid_tool', 'deterministic', false);
   }
   assertStrictSchema(tool.parameters);

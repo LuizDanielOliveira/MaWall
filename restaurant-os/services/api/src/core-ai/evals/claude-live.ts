@@ -1,6 +1,9 @@
+import Anthropic from '@anthropic-ai/sdk';
 import {
   estimateProviderAiCostCents,
   maximumProviderAiCostCents,
+  maximumWebResearchCostCents,
+  webSearchCostCents,
 } from '../common/ai-cost';
 import {
   AnthropicMessagesAdapter,
@@ -10,7 +13,11 @@ import { AiProviderError } from '../providers/ai-provider.errors';
 import type {
   AiProviderInvocation,
   AiProviderResponse,
+  AiStreamSink,
+  AiWebResearchInvocation,
+  AiWebResearchResponse,
 } from '../providers/ai-provider.port';
+import { AI_WEB_RESEARCH_MAX_CALLS } from '../providers/ai-provider.port';
 
 /**
  * Infra dos testes AO VIVO do Claude (`ai:claude:smoke`, `ai:claude:eval`).
@@ -35,6 +42,7 @@ export function liveClaudeAdapter(env: Env = process.env) {
     'ANTHROPIC_DEFAULT_MODEL',
     'ANTHROPIC_COMPLEX_MODEL',
     'ANTHROPIC_FAST_MODEL',
+    'AI_CHAT_SUMMARY_MODEL',
   ]) {
     const value = env[name];
     if (value && !(CLAUDE_MODELS as readonly string[]).includes(value)) {
@@ -65,6 +73,10 @@ export interface LiveCall {
   costCents: number;
 }
 
+export interface LiveResearchCall extends LiveCall {
+  researchResponse: AiWebResearchResponse | null;
+}
+
 export class LiveCostMeter {
   private spent = 0;
   readonly calls: LiveCall[] = [];
@@ -81,15 +93,17 @@ export class LiveCostMeter {
   async call(
     label: string,
     invocation: AiProviderInvocation,
+    options: { sink?: AiStreamSink; adapter?: AnthropicMessagesAdapter } = {},
   ): Promise<LiveCall> {
-    const model = this.adapter.modelFor(invocation.modelClass);
+    const adapter = options.adapter ?? this.adapter;
+    const model = adapter.modelFor(invocation.modelClass);
     const worstCase =
       maximumProviderAiCostCents({
         provider: 'anthropic',
         model,
         requestPayload: invocation,
         maximumOutputTokens: invocation.maxOutputTokens,
-      }) * this.adapter.billableAttempts(invocation.modelClass);
+      }) * adapter.billableAttempts(invocation.modelClass);
     if (this.spent + worstCase > this.capCents) {
       throw new Error(
         `Teto do teste ao vivo: ${label} poderia custar ate ${worstCase} centavos ` +
@@ -100,7 +114,7 @@ export class LiveCostMeter {
     let response: AiProviderResponse | null = null;
     let error: AiProviderError | null = null;
     try {
-      response = await this.adapter.createResponse(invocation);
+      response = await adapter.createResponse(invocation, options.sink);
     } catch (caught) {
       error =
         caught instanceof AiProviderError
@@ -125,6 +139,105 @@ export class LiveCostMeter {
     this.calls.push(call);
     return call;
   }
+
+  async research(
+    label: string,
+    invocation: AiWebResearchInvocation,
+  ): Promise<LiveResearchCall> {
+    const model = this.adapter.modelFor(invocation.modelClass);
+    const worstCase =
+      maximumWebResearchCostCents({
+        provider: 'anthropic',
+        model,
+        requestPayload: invocation,
+        maximumOutputTokens: invocation.maxOutputTokens,
+        maxSearches: invocation.maxSearches,
+        maxFetches: invocation.maxFetches,
+      }) *
+      this.adapter.billableAttempts(invocation.modelClass) *
+      AI_WEB_RESEARCH_MAX_CALLS;
+    if (this.spent + worstCase > this.capCents) {
+      throw new Error(
+        `Teto do teste ao vivo: ${label} poderia custar ate ${worstCase} centavos e ja foram ${this.spent} de ${this.capCents}. Aumente AI_LIVE_MAX_COST_CENTS.`,
+      );
+    }
+    const startedAt = Date.now();
+    let researchResponse: AiWebResearchResponse | null = null;
+    let error: AiProviderError | null = null;
+    try {
+      researchResponse = await this.adapter.research(invocation);
+    } catch (caught) {
+      error =
+        caught instanceof AiProviderError
+          ? caught
+          : new AiProviderError('upstream_failure', 'anthropic', true);
+    }
+    const costCents = researchResponse
+      ? estimateProviderAiCostCents({
+          provider: 'anthropic',
+          model: researchResponse.model,
+          ...researchResponse.usage,
+        }) + webSearchCostCents(researchResponse.usage.webSearchRequests ?? 0)
+      : worstCase;
+    this.spent += costCents;
+    const response = researchResponse
+      ? { ...researchResponse, items: [], toolCalls: [] }
+      : null;
+    const call = {
+      label,
+      response,
+      researchResponse,
+      error,
+      latencyMs: Date.now() - startedAt,
+      costCents,
+    };
+    this.calls.push(call);
+    return call;
+  }
+}
+
+export interface LiveModelCapability {
+  id: string;
+  allowedFallbackModels: string[] | null;
+  structuredOutput: boolean | null;
+  adaptiveThinking: boolean | null;
+  imageInput: boolean | null;
+  pdfInput: boolean | null;
+}
+
+/** Models metadata is read-only and unbilled; it cannot certify per-message betas. */
+export async function liveModelCatalog(
+  env: Env = process.env,
+  suppliedClient?: Anthropic,
+): Promise<LiveModelCapability[]> {
+  if (!env.ANTHROPIC_API_KEY)
+    throw new Error(
+      'Defina ANTHROPIC_API_KEY para consultar as capacidades dos modelos.',
+    );
+  const client =
+    suppliedClient ??
+    new Anthropic({
+      apiKey: env.ANTHROPIC_API_KEY,
+      timeout: 15_000,
+      maxRetries: 0,
+    });
+  const models: LiveModelCapability[] = [];
+  for await (const model of client.beta.models.list(
+    { betas: ['server-side-fallback-2026-06-01'] },
+    { signal: AbortSignal.timeout(15_000) },
+  )) {
+    models.push({
+      id: model.id,
+      allowedFallbackModels: model.allowed_fallback_models,
+      structuredOutput:
+        model.capabilities?.structured_outputs.supported ?? null,
+      adaptiveThinking:
+        model.capabilities?.thinking.types.adaptive.supported ?? null,
+      imageInput: model.capabilities?.image_input.supported ?? null,
+      pdfInput: model.capabilities?.pdf_input.supported ?? null,
+    });
+  }
+  return models;
 }
 
 export function liveCostCap(env: Env = process.env): number {

@@ -1,3 +1,5 @@
+import { CLARIFICATION_TOOL } from '../chat/chat-clarification';
+import { CALCULATE_TOOL } from '../chat/chat-calculate';
 import type {
   AiJsonSchema,
   AiToolDefinition,
@@ -136,6 +138,59 @@ const CREATE_DISH_PARAMETERS: AiJsonSchema = {
 };
 
 export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
+  {
+    definition: CLARIFICATION_TOOL,
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: CALCULATE_TOOL,
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'propose_memory',
+      description:
+        'Proponha lembrar uma meta, regra ou preferência do restaurante. Só mostra cartão; salvar exige clique humano. Nunca inclua dados pessoais.',
+      strict: true,
+      parameters: {
+        type: 'object',
+        properties: {
+          texto: { type: 'string' },
+          escopo: { type: 'string', enum: ['BRANCH', 'TENANT'] },
+        },
+        required: ['texto', 'escopo'],
+        additionalProperties: false,
+      },
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_attachment',
+      description:
+        'Recupere a extração redigida de um anexo doc:N desta conversa. Arquivos e nomes não ficam guardados.',
+      strict: true,
+      parameters: {
+        type: 'object',
+        properties: { ref: { type: 'string' } },
+        required: ['ref'],
+        additionalProperties: false,
+      },
+    },
+    permissions: ['report.view', 'settings.manage'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
   {
     definition: {
       name: 'get_current_situation',
@@ -525,7 +580,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     owner: 'core-ai',
     // A busca roda do lado do provedor e le paginas: leva mais que uma leitura
     // do banco. So entra na lista quando a pessoa liga a pesquisa na web.
-    timeoutMs: 30_000,
+    timeoutMs: 36_000,
     risk: 'read_only',
   },
   {
@@ -681,6 +736,7 @@ export function aiChatToolsForQuestion(input: {
   permissions: readonly string[];
   actionsEnabled: boolean;
   webSearchOn: boolean;
+  stableTools?: boolean;
 }): AiToolDefinition[] {
   const preparesDishes =
     input.actionsEnabled &&
@@ -688,7 +744,7 @@ export function aiChatToolsForQuestion(input: {
   return aiChatToolsForPermissions(input.permissions).filter(
     (tool) =>
       (input.actionsEnabled || !isPreparingTool(tool.name)) &&
-      (input.webSearchOn || tool.name !== 'search_web') &&
+      (input.stableTools || input.webSearchOn || tool.name !== 'search_web') &&
       !(preparesDishes && tool.name === 'plan_dish'),
   );
 }
