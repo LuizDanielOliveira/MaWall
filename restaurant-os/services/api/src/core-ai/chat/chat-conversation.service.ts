@@ -79,6 +79,7 @@ type MessageRow = {
   content: string;
   source: string | null;
   metadata: unknown;
+  replyToMessageId?: string | null;
   requestStatus?: string | null;
   requestLeaseToken?: string | null;
   requestLeaseExpiresAt?: Date | null;

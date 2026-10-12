@@ -3,14 +3,22 @@
 Este relatório acompanha a implementação local das entregas A–E de
 `codex-sinapse-api-completa.md` e dos ajustes de design solicitados pelo dono.
 A base conferida é `ce452ad0` (#436), depois de #434 e #435. O trabalho está
-na branch `work`; não houve merge na `main`, publicação ou alteração de
-variáveis na Railway.
+na branch `codex/sinapse-anexos`, com as cinco entregas preparadas em
+branches separadas. Não houve merge na `main`, publicação da aplicação ou
+alteração de variáveis na Railway.
 
 **Estado de prontidão:** as funcionalidades estão implementadas na árvore
-de trabalho e em validação integrada. Este documento não é um atestado de
-release. Smoke da Anthropic, medições ao vivo e atestação do gate continuam
-pendentes. Os resultados abaixo distinguem a implementação das provas de
-aceite.
+de trabalho e em validação integrada. A tentativa do gate final não
+concluiu; não há atestado PASS para esta árvore. As correções posteriores
+incluem a preservação da ordem causal do histórico, regressões da citação
+de memória e disponibilidade de anexos condicionada ao transporte SSE.
+Smoke da Anthropic, medições ao vivo e atestação do gate continuam
+pendentes. Este documento distingue implementação de provas de aceite.
+
+A credencial foi publicada no ambiente gerenciado, mas o vínculo com esta
+instância de execução ainda não está disponível. Portanto, não houve
+validação ao vivo da Anthropic nesta instância; disponibilizar a credencial
+no serviço de configuração não equivale a executar o smoke.
 
 ## O que muda na experiência
 
@@ -120,7 +128,7 @@ configuração de uma instância publicada.
 | `AI_CHAT_SUMMARY_MODEL` | `claude-haiku-5-5` | Modelo de resumo |
 | `AI_CHAT_DEEP_DEADLINE_MS` | `120000` | Prazo separado para perguntas profundas |
 | `AI_CHAT_MEMORY` | `on` | Memória explícita do restaurante |
-| `AI_CHAT_ATTACHMENTS` | `off` | Liberação de fotos e PDFs |
+| `AI_CHAT_ATTACHMENTS` | `off` | Liberação de fotos e PDFs; exige também `AI_CHAT_STREAMING=on` e transporte disponível no provedor |
 | `AI_CHAT_ATTACHMENTS_DAILY_LIMIT` | `30` | Quantidade de arquivos por tenant por dia |
 | `AI_WEB_FETCH` | `on` | Leitura de páginas na pesquisa lateral |
 | `AI_WEB_FETCH_MAX_FETCHES` | `2` | Leituras por pergunta |
@@ -201,31 +209,39 @@ Diferenças e limites conferidos nos tipos do SDK instalado (`0.127.0`):
 
 ## Verificação registrada
 
-Resultados são recortes locais da árvore em integração; execuções
-sobrepostas não devem ter suas contagens somadas. A última coluna deve ser
-atualizada com a execução final da árvore antes de abrir os PRs.
+Os resultados anteriores abaixo são históricos de recortes locais, não
+uma certificação do HEAD final. Execuções sobrepostas não devem ter suas
+contagens somadas. O gate completo e as conferências finais da interface
+precisam ser registrados novamente após as últimas alterações.
 
 | Verificação | Resultado observado | Fechamento da árvore final |
 | --- | --- | --- |
 | API `src/core-ai` | 126 suítes / 1248 testes passaram | Atualizar após a última alteração |
-| Relógio em 20/11/2026, `src/core-ai` | 126 suítes / 1252 testes passaram em recorte posterior | Atualizar junto ao recorte final |
-| Relógio em 01/06/2027 | 126 suítes / 1255 testes passaram | PASS no recorte integrado |
-| Memória, retenção, lifecycle e inventários de rotas | 8 suítes / 167 testes passaram, reexecutados com retenção v18 | PASS no recorte integrado da memória |
+| Relógio em 20/11/2026, `src/core-ai` | 128 suítes / 1294 testes passaram após os patches de ordem causal, memória e disponibilidade de anexos | PASS neste recorte backend; não substitui o gate completo |
+| Relógio em 01/06/2027, `src/core-ai` | 128 suítes / 1294 testes passaram após os mesmos patches | PASS neste recorte backend; não substitui o gate completo |
+| Memória, retenção, lifecycle e inventários de rotas | 8 suítes / 167 testes passaram com retenção v18 | Histórico da entrega D; E usa v19 |
 | Memória, PostgreSQL real | 4/4 passaram: isolamento, compartilhamento, exclusão/recibos e concorrência no limite | PASS no recorte da memória |
 | Anexos, PostgreSQL real | 4/4 passaram: quota concorrente, escopo, FK composta e referências não reutilizadas após expurgo | PASS no recorte dos anexos |
-| Anexos, testes unitários focados | 12/12 passaram; conjunto com retenção/offboarding/lifecycle: 110 testes | PASS no recorte dos anexos |
+| Anexos, custo, calibração e retenção | 4 suítes / 71 testes passaram, incluindo 14 testes de anexos | Histórico do recorte E; não substitui o gate final |
 | Anexos, comportamento web | 2 arquivos / 9 testes passaram | PASS no recorte dos anexos |
 | API completa | Primeira execução: 775 suítes passaram; 1 falhou em `build-identity` (11340/11341 testes) | Contrato corrigido e 18/18 testes focais passaram; gate final pendente |
 | Typecheck API | PASS no recorte integrado conferido | Atualizar após última alteração |
 | Isolamento de tenant e consultas | PASS; inventário conferido com 195 modelos, 103 relações críticas e 197 constraints | Atualizar se o schema mudar |
-| Lint web | `react-hooks/exhaustive-deps` em 39/39, PASS | Atualizar após última alteração |
-| Suíte web completa, build e orçamento do pacote | 552/557 inicialmente; cinco falhas corrigidas ou reexecutadas com permissões de rede, todas PASS. Build e TypeScript PASS | Entrada 164,61/165 KiB; CSS 64,74/70 KiB |
-| Navegador `/app/ai`, claro e escuro | Seis larguras por tema, PASS; fluxo cartão → envio agrupado → salvar memória → histórico validado com dados sintéticos | Sem erros JavaScript ou overflow no tablet; não mede latência da API |
+| TypeScript e lint finais dos arquivos web alterados | PASS após as correções de interrupção e reconexão | O gate verifica também o orçamento global de lint |
+| Suíte web completa, build e orçamento do pacote | 552/557 inicialmente; cinco falhas corrigidas ou reexecutadas com permissões de rede. Build e TypeScript passaram no recorte anterior | Medição anterior: entrada 164,61/165 KiB; CSS 64,74/70 KiB. Revalidar árvore final |
+| Navegador `/app/ai`, claro e escuro | Recorte anterior: seis larguras por tema; fluxo cartão → envio agrupado → salvar memória → histórico validado com dados sintéticos | Conferência final pendente após ajustes; não mede latência da API |
 | Goldens, avaliação offline, linguagem científica, ajuda e contratos web | 37 goldens; 9/9 cenários offline; linguagem, deploy e cobertura estrutural de ajuda PASS | Sem alegação de qualidade ao vivo com base na avaliação determinística |
-| Reconexão SSE e histórico literal | 27 testes backend e 14 casos frontend de recuperação PASS; 28 testes de conversa com resposta de aproximadamente 45 mil caracteres PASS | Mesma chave de pedido, escopo revalidado e resposta integral no histórico |
+| Reconexão SSE e histórico literal | 24 testes frontend passaram após a revisão final; 27 testes backend e 28 testes de conversa com resposta de aproximadamente 45 mil caracteres passaram nos recortes anteriores | Interromper preserva a conversa; reconectar conserva claims válidas; retry mantém corpo e chave originais |
 | Caddy | `Valid configuration`, Caddy 2.11.7 | PASS local |
-| Anthropic smoke/eval e calibração `count_tokens` | Não executados: chave não disponível no ambiente | Obrigatórios antes do merge conforme o documento |
-| `gate:attest`, `gate:verify-attestation`, `gate:audit-main` | Não executados para esta entrega | Sem atestado de release |
+| Citação de memória e disponibilidade de anexos | 3 regressões de memória e 5 de disponibilidade do transporte incluídas nas duas execuções finais de `src/core-ai`, ambas PASS | O gate completo permanece uma verificação independente |
+| Anthropic smoke/eval e calibração `count_tokens` | Não executados: credencial publicada, ainda sem vínculo disponível nesta instância | Obrigatórios antes do merge conforme o documento |
+| `gate:attest`, `gate:verify-attestation`, `gate:audit-main` | Tentativa integrada não concluiu; execução final pendente após correções | Sem atestado PASS de release |
+
+As duas execuções com relógio futuro usaram Node `22.23.3`, pnpm `11.26.0`,
+o runner unitário do repositório e `/tmp/sinapse-future-clock.cjs`, com
+`FUTURE_NOW` em `2026-11-20T15:00:00Z` e `2027-06-01T15:00:00Z`.
+Somente a data foi simulada; os temporizadores de espera continuaram reais.
+Os ajustes finais de interface não fazem parte dessas suítes backend.
 
 O Caddy foi validado com a imagem `caddy:2-alpine`, digest
 `sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f`,
@@ -236,30 +252,38 @@ upstream local ilustrativo. Nenhum servidor de produção foi iniciado.
 
 ## Entrega por PR e aceite pendente
 
-A separação nos cinco PRs ainda não foi feita. A implementação compartilhada
-está sobre #436 para permitir validar o conjunto. O plano de divisão segue
-as entregas do documento: A como fundação de transporte/pedido; B e C sobre
-essa fundação; D usando fontes e contexto; E usando mídia, SSE, reserva e
-fontes. Como há arquivos comuns, cada divisão precisa de testes próprios
-e atualização com a `main` quando as anteriores entrarem. Não é correto
-reutilizar um atestado da árvore conjunta em árvores diferentes.
+As cinco projeções cumulativas estão preparadas em branches próprias,
+sobre a base #436:
+
+| Entrega | Branch preparada |
+| --- | --- |
+| A | `codex/sinapse-streaming` |
+| B | `codex/sinapse-memoria-de-conversa` |
+| C | `codex/sinapse-web-fetch-e-calculo` |
+| D | `codex/sinapse-memoria-do-restaurante` |
+| E | `codex/sinapse-anexos` |
+
+A existência das branches não significa que os PRs estejam publicados ou
+atestados. Cada projeção precisa dos próprios testes e da atualização com
+a `main` quando as anteriores entrarem. Um atestado da árvore conjunta
+não certifica árvores diferentes.
 
 Antes de considerar a onda concluída para produção, faltam:
 
 1. Fechar e registrar todos os testes integrados e o navegador nos dois
    temas, incluindo orçamento de entrada menor que 165 KiB.
-2. Fornecer a chave pelo ambiente e executar o smoke completo do dono,
+2. Concluir o vínculo da credencial nesta instância e executar o smoke completo do dono,
    incluindo schemas rasos, extração, fallback e diagnósticos de cache;
    executar a avaliação de esforço e a calibração de mídia. Não registrar
    a chave em logs, commits ou descrições.
 3. Medir latência e custo reais, confirmar citações de fetch e resolver o
    limite aproximado de conteúdo para PDFs da web antes de prometer um
    teto de consumo.
-4. Separar e preparar os cinco PRs com árvore limpa e atestado PASS para
+4. Publicar os cinco PRs preparados com árvore limpa e atestado PASS para
    cada resultado exato, conforme [CONTRIBUTING](../../../CONTRIBUTING.md).
 5. Obter o OK explícito do dono em cada PR antes do merge. Para anexos,
    obter também a aprovação dos textos LGPD antes de ligar a flag.
 
-Nenhum teste foi pulado para produzir uma alegação de aceite. A ausência
-de chave e de atestado é registrada como pendência, sem inferir sucesso de
-produção a partir de mocks ou dos testes locais.
+Resultados de mocks e recortes locais não substituem o smoke real nem o
+atestado de release. O vínculo da credencial e o fechamento do gate estão
+registrados como pendências explícitas.

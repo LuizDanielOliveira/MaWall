@@ -110,6 +110,7 @@ export class ChatSummaryService {
           role: true,
           content: true,
           metadata: true,
+          replyToMessageId: true,
           createdAt: true,
         },
       }),

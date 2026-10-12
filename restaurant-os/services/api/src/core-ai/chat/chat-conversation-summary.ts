@@ -135,20 +135,49 @@ export type ConversationContextRow = {
   role: string;
   content: string;
   metadata: unknown;
+  replyToMessageId?: string | null;
   createdAt: Date;
 };
 
 export function orderedContextRows(
   rows: readonly ConversationContextRow[],
 ): ConversationContextRow[] {
-  return rows
+  const ordered = rows
     .filter((row) => row.role === 'USER' || row.role === 'ASSISTANT')
     .slice()
     .sort(
       (left, right) =>
         left.createdAt.getTime() - right.createdAt.getTime() ||
-        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+        (left.role === right.role
+          ? left.id < right.id
+            ? -1
+            : left.id > right.id
+              ? 1
+              : 0
+          : left.role === 'USER'
+            ? -1
+            : 1),
     );
+  // UUID order is not turn order. Attach answers to their actual question,
+  // including timestamp ties and concurrent answers completing out of order.
+  const byQuestion = new Map(
+    ordered.filter((row) => row.role === 'USER').map((row) => [row.id, [row]]),
+  );
+  const turns: ConversationContextRow[][] = [];
+  let legacyTurn: ConversationContextRow[] | undefined;
+  for (const row of ordered) {
+    if (row.role === 'USER') {
+      legacyTurn = byQuestion.get(row.id)!;
+      turns.push(legacyTurn);
+      continue;
+    }
+    const turn = row.replyToMessageId
+      ? byQuestion.get(row.replyToMessageId)
+      : legacyTurn;
+    if (turn) turn.push(row);
+    else turns.push([row]);
+  }
+  return turns.flat();
 }
 
 /** Cursor must exist in these scoped rows; otherwise retain all literal history. */

@@ -1,8 +1,11 @@
 import { ConfigService } from '@nestjs/config';
 import { ChatSummaryService } from './chat-summary.service';
 import {
+  orderedContextRows,
   parseConversationMemory,
   renderConversationMemory,
+  rowsAfterSummary,
+  summaryCandidateRows,
 } from './chat-conversation-summary';
 
 const scope = {
@@ -98,6 +101,39 @@ function fixture() {
 }
 
 describe('background conversation summaries', () => {
+  it('keeps causal pairs when UUID order and completion time disagree, before protecting the last eight turns', () => {
+    const at = new Date('2026-10-12T12:00:00.000Z');
+    const questions = Array.from({ length: 10 }, (_, index) => ({
+      id: `z-question-${String(index).padStart(2, '0')}`,
+      role: 'USER',
+      content: `Pergunta ${index}`,
+      metadata: null,
+      createdAt: at,
+    }));
+    const answers = questions.map((question, index) => ({
+      id: `a-answer-${String(9 - index).padStart(2, '0')}`,
+      role: 'ASSISTANT',
+      content: `Resposta ${index}`,
+      replyToMessageId: question.id,
+      metadata: null,
+      createdAt: at,
+    }));
+    const expected = questions.flatMap((question, index) => [
+      question,
+      answers[index],
+    ]);
+    // An older question can also finish after the next question's answer.
+    answers[0].createdAt = new Date(at.getTime() + 1_000);
+    const ordered = orderedContextRows([...answers, ...questions]);
+    expect(ordered).toEqual(expected);
+    const candidates = summaryCandidateRows(ordered);
+    expect(candidates).toEqual(expected.slice(0, 4));
+    expect(rowsAfterSummary(ordered, candidates.at(-1)!.id)).toEqual(
+      expected.slice(4),
+    );
+    expect(summaryCandidateRows(ordered, candidates.at(-1)!.id)).toEqual([]);
+  });
+
   it('runs after commit and advances the cursor only through complete turns before the last eight', async () => {
     const h = fixture();
     await expect(h.service.summarizeAfterCommit(scope)).resolves.toBe(true);

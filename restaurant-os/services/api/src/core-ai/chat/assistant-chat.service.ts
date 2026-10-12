@@ -734,6 +734,7 @@ export class AssistantChatService {
       memoryManage: memory && manage,
       attachments:
         llm &&
+        this.streamingAvailable() &&
         manage &&
         (this.config?.get<string>('AI_CHAT_ATTACHMENTS') ?? 'off') === 'on',
     };

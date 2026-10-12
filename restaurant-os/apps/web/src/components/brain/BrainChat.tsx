@@ -462,7 +462,16 @@ export function BrainChat({
         input.signal,
         capabilitiesQuery.data?.streaming === true,
         (event) => {
-          if (input.signal.aborted) return;
+          if (
+            input.signal.aborted ||
+            activeRequestIdRef.current !== input.clientRequestId
+          )
+            return;
+          if (event.event === "ready") {
+            if (event.data.conversationId)
+              setConversationId(event.data.conversationId);
+            return;
+          }
           setTurns((current) =>
             current.map((turn) => {
               if (turn.requestId !== input.clientRequestId || !turn.pending)
