@@ -313,12 +313,14 @@ async function readCash(prisma: AmbientPrisma, input: AmbientContextInput) {
 
 /** Mesas e contas abertas, com a mesma regra de "ativa" da situacao. */
 async function readSalon(prisma: AmbientPrisma, input: AmbientContextInput) {
-  const scope = { tenantId: input.tenantId, branchId: input.branchId };
+  // tenantId escrito em cada consulta (gate de escopo de tenant).
+  const { tenantId, branchId } = input;
   const [tables, sessions, openBills] = await Promise.all([
-    prisma.restaurantTable.count({ where: scope }),
+    prisma.restaurantTable.count({ where: { tenantId, branchId } }),
     prisma.tableSession.aggregate({
       where: {
-        ...scope,
+        tenantId,
+        branchId,
         status: TableSessionStatus.OPEN,
         openedAt: { gte: new Date(input.now.getTime() - STALE_SESSION_MS) },
       },
@@ -326,7 +328,7 @@ async function readSalon(prisma: AmbientPrisma, input: AmbientContextInput) {
       _sum: { partySize: true },
     }),
     prisma.bill.count({
-      where: { ...scope, status: { in: [...OPEN_BILL_STATUSES] } },
+      where: { tenantId, branchId, status: { in: [...OPEN_BILL_STATUSES] } },
     }),
   ]);
   return {

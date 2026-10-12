@@ -86,18 +86,15 @@ export async function readMenu(
   }>,
 ): Promise<MenuRead> {
   const { prisma } = deps;
-  const scope = {
-    tenantId: input.tenantId,
-    branchId: input.branchId,
-    isActive: true,
-  };
+  // tenantId escrito em cada consulta (gate de escopo de tenant).
+  const { tenantId, branchId } = input;
   const wanted = normalize(input.produto ?? '');
 
   if (wanted) {
     // Sem acento e sem caixa ("file" acha "Filé"): o filtro e feito aqui,
     // sobre os nomes, e so os achados sao lidos inteiros.
     const names = await prisma.product.findMany({
-      where: scope,
+      where: { tenantId, branchId, isActive: true },
       select: { id: true, name: true },
       orderBy: [{ name: 'asc' }],
       take: 3_000,
@@ -109,7 +106,7 @@ export async function readMenu(
     const products =
       ids.length > 0
         ? await prisma.product.findMany({
-            where: { ...scope, id: { in: ids } },
+            where: { tenantId, branchId, isActive: true, id: { in: ids } },
             select: PRODUCT_SELECT,
             orderBy: [{ name: 'asc' }],
           })
@@ -146,12 +143,12 @@ export async function readMenu(
 
   const [products, total, matrix] = await Promise.all([
     prisma.product.findMany({
-      where: scope,
+      where: { tenantId, branchId, isActive: true },
       select: PRODUCT_SELECT,
       orderBy: [{ name: 'asc' }],
       take: MENU_LIST_LIMIT,
     }),
-    prisma.product.count({ where: scope }),
+    prisma.product.count({ where: { tenantId, branchId, isActive: true } }),
     deps.matrix ? deps.matrix().catch(() => null) : Promise.resolve(null),
   ]);
   return {
@@ -241,11 +238,12 @@ export async function readInventory(
   }>,
 ) {
   const { prisma } = deps;
-  const scope = { tenantId: input.tenantId, branchId: input.branchId };
+  // tenantId escrito em cada consulta (gate de escopo de tenant).
+  const { tenantId, branchId } = input;
   const since = new Date(input.now.getTime() - 30 * 24 * 60 * 60_000);
   const [listed, all, risk, open, drafts, received] = await Promise.all([
     prisma.ingredient.findMany({
-      where: { ...scope, isActive: true },
+      where: { tenantId, branchId, isActive: true },
       select: {
         name: true,
         currentStock: true,
@@ -258,22 +256,27 @@ export async function readInventory(
     }),
     // O valor parado e o total contam TODOS os ativos, nao so a lista.
     prisma.ingredient.findMany({
-      where: { ...scope, isActive: true },
+      where: { tenantId, branchId, isActive: true },
       select: { currentStock: true, averageCostCents: true },
       take: 10_000,
     }),
     deps.risk ? deps.risk().catch(() => null) : Promise.resolve(null),
     prisma.purchaseOrder.findMany({
-      where: { ...scope, status: { in: [...OPEN_PURCHASE_STATUSES] } },
+      where: {
+        tenantId,
+        branchId,
+        status: { in: [...OPEN_PURCHASE_STATUSES] },
+      },
       select: { totalCents: true, expectedAt: true },
       take: 500,
     }),
     prisma.purchaseOrder.count({
-      where: { ...scope, status: PurchaseOrderStatus.DRAFT },
+      where: { tenantId, branchId, status: PurchaseOrderStatus.DRAFT },
     }),
     prisma.purchaseOrder.aggregate({
       where: {
-        ...scope,
+        tenantId,
+        branchId,
         status: PurchaseOrderStatus.RECEIVED,
         receivedAt: { gte: since, lte: input.now },
       },
