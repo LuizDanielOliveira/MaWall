@@ -473,6 +473,14 @@ describe('transactional idempotency kernel database contract', () => {
             unitCostCents: 700,
             reason: 'Reposição',
           },
+          // 50 chamadas iguais entram em fila atras da primeira. Com a suite
+          // de integracao inteira rodando numa maquina de 4 nucleos, a fila
+          // passava da espera padrao (5 s) e os ultimos recebiam "em
+          // processamento" (gate:attest de 12/10/2026; sozinho, 3 de 3
+          // verdes). Este teste prova uma execucao so e o journal na mesma
+          // transacao entre replicas, nao o prazo da espera: ele usa o teto
+          // que o kernel aceita (30 s), cabendo no jest.setTimeout de 60 s.
+          waitTimeoutMs: 30_000,
           handler: async () => {
             handlerInvocations += 1;
             return stock.manualIn(user, {
