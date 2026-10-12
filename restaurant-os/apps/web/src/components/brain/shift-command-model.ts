@@ -103,6 +103,18 @@ export type LiveDomain = {
   hasValue: boolean;
   state: DomainState;
   needsAction: boolean;
+  /**
+   * O salao em miniatura: quantas mesas em cada estado. So o salao tem, e so
+   * quando a leitura de mesas existe — sem ela, nada de casas apagadas fingindo
+   * um salao vazio.
+   */
+  floor?: {
+    occupied: number;
+    service: number;
+    payment: number;
+    dirty: number;
+    free: number;
+  } | null;
 };
 
 export type EvidenceLine = { label: string; value: string };
@@ -171,6 +183,11 @@ export type OutlookPoint = {
 
 export type Outlook = {
   points: OutlookPoint[];
+  /**
+   * Mesas ativas AGORA, lidas junto com a previsao (`activeNow`). E o ponto
+   * de partida do grafico: sem ele a curva comecava em +30 min, solta no ar.
+   */
+  nowDemand: number | null;
   /** Frase que interpreta o grafico — grafico sem leitura nao e informacao. */
   reading: string;
   peakAtMin: number | null;
@@ -333,6 +350,17 @@ export function shiftPhase(
   return "prep";
 }
 
+/**
+ * "ha 5 minutos", "ha 3 horas", "ha 89 dias". Uma leitura parada ha dias era
+ * contada em minutos ("ha 128679 minutos"): um numero que ninguem le.
+ */
+export function agoPhrase(t: Translator, minutes: number): string {
+  if (minutes < 60) return t("shift.ago.minutes", { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t("shift.ago.hours", { count: hours });
+  return t("shift.ago.days", { count: Math.floor(hours / 24) });
+}
+
 export function shiftPhaseLabel(t: Translator, phase: ShiftPhase): string {
   switch (phase) {
     case "prep":
@@ -426,7 +454,7 @@ export function buildShiftStatus(input: {
       health: "unknown",
       label: t("shift.state.unknown"),
       sentence: t("shift.state.staleSentence", {
-        minutes: input.staleReadingMin,
+        ago: agoPhrase(t, input.staleReadingMin),
       }),
       waiting,
     };
@@ -669,6 +697,7 @@ export function buildLiveDomains(input: {
     hasValue: salonRead,
     state: !salonRead ? "nodata" : occupancy >= 90 ? "watch" : "ok",
     needsAction: false,
+    floor: salonRead ? (data.floor ?? null) : null,
   });
 
   /* --- cozinha --- */
@@ -1293,6 +1322,7 @@ export function buildOutlook(input: {
 
   return {
     points,
+    nowDemand: Number.isFinite(forecast.activeNow) ? forecast.activeNow : null,
     reading,
     peakAtMin: peak.atMin,
     confidence: confidenceFromScore(forecast.confidence),

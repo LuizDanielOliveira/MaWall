@@ -6,6 +6,7 @@ import {
 } from '../chat/chat-claims';
 import {
   CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_PROMPT_VERSION,
   CHAT_SYSTEM_PROMPT,
 } from '../chat/chat-prompt';
 import { dailyNarrationInstructions } from '../daily/daily-summary';
@@ -274,7 +275,7 @@ async function chatWithTools(meter: LiveCostMeter): Promise<void> {
   ];
   const base = {
     workload: 'chat' as const,
-    promptVersion: 'chat-v4-claims',
+    promptVersion: CHAT_PROMPT_VERSION,
     modelClass: 'default' as const,
     instructions: CHAT_SYSTEM_PROMPT,
     tools,

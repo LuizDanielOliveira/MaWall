@@ -4,6 +4,7 @@ import type {
   BetaContentBlockParam,
   BetaMessage,
   BetaMessageParam,
+  BetaTextBlockParam,
   BetaTool,
   BetaUsage,
   BetaWebSearchTool20260209,
@@ -24,6 +25,7 @@ import type {
   AiProviderUsage,
   AiReasoningEffort,
   AiToolCallItem,
+  AiToolDefinition,
   AiWebCitation,
   AiWebResearchInvocation,
   AiWebResearchResponse,
@@ -144,12 +146,10 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     }
 
     const model = this.modelFor(input.modelClass);
-    const tools = (input.tools ?? []).map((tool): BetaTool => ({
-      name: tool.name,
-      description: tool.description,
-      input_schema: toClaudeJsonSchema(tool.parameters) as BetaTool.InputSchema,
-      strict: true,
-    }));
+    const outputSchema = input.output
+      ? toClaudeJsonSchema(input.output.schema)
+      : null;
+    const tools = claudeTools(input.tools ?? [], outputSchema);
     const fallback = this.usesRefusalFallback(model);
     const request: BetaMessageCreateParamsNonStreaming = {
       model,
@@ -157,16 +157,10 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       messages: this.toClaudeMessages(input.input),
       // System estavel com breakpoint proprio: as instrucoes do chat e o
       // catalogo de ferramentas sao iguais entre perguntas e contas, entao o
-      // prefixo tools+system e lido do cache a 5% do preco de entrada.
-      system: input.instructions
-        ? [
-            {
-              type: 'text',
-              text: input.instructions,
-              cache_control: { type: 'ephemeral' },
-            },
-          ]
-        : undefined,
+      // prefixo tools+system e lido do cache a 5% do preco de entrada. O
+      // contexto da pergunta (data, conta, modo) muda sempre: vai num bloco
+      // seguinte, DEPOIS do breakpoint, para nao invalidar o prefixo fixo.
+      system: claudeSystem(input.instructions, input.contextInstructions),
       // Sem ferramentas a API recusa `tool_choice`; com elas, a lista inteira
       // segue em todas as rodadas (mudar `tools` invalidaria o thinking).
       ...(tools.length > 0
@@ -187,11 +181,11 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       },
       output_config: {
         effort: claudeEffort(input.reasoningEffort, this.defaultEffort),
-        ...(input.output
+        ...(outputSchema
           ? {
               format: {
                 type: 'json_schema' as const,
-                schema: toClaudeJsonSchema(input.output.schema),
+                schema: outputSchema,
               },
             }
           : {}),
@@ -460,6 +454,90 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
 }
 
 /**
+ * Teto do modo estrito da Anthropic, somado por pedido sobre TODOS os
+ * esquemas estritos (as ferramentas com `strict` e o formato da resposta).
+ * Passou de qualquer um, a API recusa o pedido inteiro com 400 e o chat cai
+ * na resposta deterministica. Valores de "Schema complexity limits" em
+ * build-with-claude/structured-outputs; uniao conta `anyOf` e lista de tipos
+ * (`['string', 'null']`), opcional conta propriedade fora de `required`.
+ */
+export const CLAUDE_STRICT_LIMITS = {
+  tools: 20,
+  unionParameters: 16,
+  optionalParameters: 24,
+} as const;
+
+export type ClaudeStrictCost = { unions: number; optional: number };
+
+/** O que um esquema (ja no formato do Claude) gasta do teto do modo estrito. */
+export function claudeStrictCost(schema: unknown): ClaudeStrictCost {
+  const cost = { unions: 0, optional: 0 };
+  const visit = (node: unknown): void => {
+    if (!isRecord(node)) return;
+    if (
+      Array.isArray(node.anyOf) ||
+      (Array.isArray(node.type) && node.type.length > 1)
+    ) {
+      cost.unions += 1;
+    }
+    if (Array.isArray(node.anyOf)) node.anyOf.forEach(visit);
+    if (isRecord(node.properties)) {
+      const required = new Set(
+        Array.isArray(node.required) ? (node.required as unknown[]) : [],
+      );
+      for (const [key, child] of Object.entries(node.properties)) {
+        if (!required.has(key)) cost.optional += 1;
+        visit(child);
+      }
+    }
+    if (node.items !== undefined) visit(node.items);
+  };
+  visit(schema);
+  return cost;
+}
+
+/**
+ * As ferramentas no formato do Claude, com `strict` so onde ele garante
+ * alguma coisa e cabe no teto do pedido. Ferramenta sem parametro nao tem o
+ * que garantir (a entrada e sempre `{}`): vai sem `strict` e nao gasta a
+ * cota. As outras entram na ordem do catalogo enquanto couberem; a que nao
+ * couber vai sem `strict` e o servidor valida a entrada dela como valida a de
+ * toda ferramenta. A decisao depende so da lista e do formato da resposta,
+ * entao e a mesma em todas as rodadas da pergunta (cache e raciocinio seguem
+ * valendo).
+ */
+export function claudeTools(
+  tools: readonly AiToolDefinition[],
+  outputSchema: Record<string, unknown> | null,
+): BetaTool[] {
+  const used = outputSchema
+    ? claudeStrictCost(outputSchema)
+    : { unions: 0, optional: 0 };
+  let strictTools = 0;
+  return tools.map((tool): BetaTool => {
+    const schema = toClaudeJsonSchema(tool.parameters);
+    const cost = claudeStrictCost(schema);
+    const strict =
+      isRecord(schema.properties) &&
+      Object.keys(schema.properties).length > 0 &&
+      strictTools < CLAUDE_STRICT_LIMITS.tools &&
+      used.unions + cost.unions <= CLAUDE_STRICT_LIMITS.unionParameters &&
+      used.optional + cost.optional <= CLAUDE_STRICT_LIMITS.optionalParameters;
+    if (strict) {
+      strictTools += 1;
+      used.unions += cost.unions;
+      used.optional += cost.optional;
+    }
+    return {
+      name: tool.name,
+      description: tool.description,
+      input_schema: schema as BetaTool.InputSchema,
+      ...(strict ? { strict: true } : {}),
+    };
+  });
+}
+
+/**
  * O esquema do porto segue o dialeto da OpenAI (`type: ['number', 'null']`).
  * A saida estruturada do Claude documenta `anyOf` para unioes, entao toda
  * uniao de tipos vira `anyOf` aqui — o mesmo contrato, na forma que o Claude
@@ -514,6 +592,28 @@ function claudeEffort(
   // esforco minimo e `low`.
   if (!requested) return fallback;
   return requested === 'none' ? 'low' : requested;
+}
+
+/**
+ * Instrucoes fixas com breakpoint de cache; o contexto da pergunta num bloco
+ * a parte, depois do breakpoint e sem `cache_control` proprio (o breakpoint
+ * automatico do fim do pedido ainda o reaproveita entre as rodadas da mesma
+ * pergunta, porque ele nao muda dentro dela).
+ */
+function claudeSystem(
+  instructions: string | undefined,
+  context: string | undefined,
+): BetaTextBlockParam[] | undefined {
+  const blocks: BetaTextBlockParam[] = [];
+  if (instructions) {
+    blocks.push({
+      type: 'text',
+      text: instructions,
+      cache_control: { type: 'ephemeral' },
+    });
+  }
+  if (context) blocks.push({ type: 'text', text: context });
+  return blocks.length > 0 ? blocks : undefined;
 }
 
 /**

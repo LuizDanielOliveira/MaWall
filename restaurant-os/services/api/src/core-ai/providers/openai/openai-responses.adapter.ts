@@ -69,7 +69,12 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
     const request: OpenAI.Responses.ResponseCreateParamsNonStreaming = {
       model,
       input: input.input.map((item) => this.toOpenAiInput(item)),
-      instructions: input.instructions,
+      // O contexto da pergunta vem DEPOIS das instrucoes fixas: o cache de
+      // prefixo da OpenAI continua aproveitando a parte que nao muda.
+      instructions:
+        [input.instructions, input.contextInstructions]
+          .filter((part): part is string => Boolean(part))
+          .join('\n\n') || undefined,
       max_output_tokens: input.maxOutputTokens,
       tools: (input.tools ?? []).map((tool) => ({
         type: 'function',

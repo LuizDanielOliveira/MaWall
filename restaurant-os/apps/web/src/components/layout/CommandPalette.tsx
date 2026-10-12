@@ -42,6 +42,8 @@ type PaletteItem = {
   id: string;
   group: PaletteGroupId;
   icon: LucideIcon;
+  /** A Sinapse aparece como a personagem dela, nao como um icone de linha. */
+  character?: boolean;
   label: string;
   meta?: string;
   run: () => void;
@@ -201,6 +203,7 @@ export function CommandPalette({
         id: `nav-${section.id}`,
         group: "navigation",
         icon: Compass,
+        character: section.id === "ai",
         label: section.label,
         meta: section.desc,
         run: () => {
@@ -565,7 +568,11 @@ export function CommandPalette({
                         onClick={() => item.run()}
                       >
                         <span className="cmdp-item-icon" aria-hidden>
-                          <ItemIcon size={16} />
+                          {item.character ? (
+                            <span className="ros-sinapse-mark" />
+                          ) : (
+                            <ItemIcon size={16} />
+                          )}
                         </span>
                         <span className="cmdp-item-body">
                           <span className="cmdp-item-label">{item.label}</span>

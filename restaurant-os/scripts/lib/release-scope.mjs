@@ -135,13 +135,21 @@ const GATE_SUITE_PATTERN =
 /**
  * Limites do canario do Claude (BLK-AI-CLAUDE-001, "Evidencia que fecha":
  * canary tenant-scoped sem incidente, custo diario dentro do teto e latencia
- * do chat abaixo de 24 s). O prazo e o `AI_CHAT_DEADLINE_MS` da API
- * (`services/api/src/core-ai/chat/chat-execution.policy.ts`; um teste prende
- * os dois). Os demais numeros sao decisao desta prova, escritos aqui para o
- * dono conferir: dez conversas de chat na janela de 7 dias, ate 5% de falha
- * do provedor e nenhum erro de configuracao ou de saldo.
+ * do chat abaixo de 24 s). Duas medidas, de proposito separadas:
+ *  - `CLAUDE_CHAT_P95_TARGET_MS` e a META do dono (p95 do chat abaixo de
+ *    24 s, decisao de 11/10/2026); o canario e o eval reprovam acima dela;
+ *  - `CLAUDE_CHAT_DEADLINE_MS` e a copia do `AI_CHAT_DEADLINE_MS` da API, o
+ *    prazo de corte de uma pergunta comum
+ *    (`services/api/src/core-ai/chat/chat-execution.policy.ts`; um teste
+ *    prende os dois). Ate 11/10/2026 eram o mesmo numero; em 12/10/2026 o
+ *    prazo subiu para 40 s (cabem ate tres rodadas de ferramentas) e a meta
+ *    ficou onde o dono a pos: subir o prazo nunca afrouxa a meta.
+ * Os demais numeros sao decisao desta prova, escritos aqui para o dono
+ * conferir: dez conversas de chat na janela de 7 dias, ate 5% de falha do
+ * provedor e nenhum erro de configuracao ou de saldo.
  */
-export const CLAUDE_CHAT_DEADLINE_MS = 24_000;
+export const CLAUDE_CHAT_P95_TARGET_MS = 24_000;
+export const CLAUDE_CHAT_DEADLINE_MS = 40_000;
 export const CLAUDE_CANARY_MIN_CHAT_CALLS = 10;
 export const CLAUDE_CANARY_MAX_FAILURE_RATE = 0.05;
 export const CLAUDE_CANARY_WINDOW_DAYS = 7;
@@ -1618,10 +1626,10 @@ export const PROOF_VALIDATORS = Object.freeze({
     if (
       !Number.isInteger(payload.latenciaChatP95Ms) ||
       payload.latenciaChatP95Ms < 0 ||
-      payload.latenciaChatP95Ms >= CLAUDE_CHAT_DEADLINE_MS
+      payload.latenciaChatP95Ms >= CLAUDE_CHAT_P95_TARGET_MS
     ) {
       problems.push(
-        `latencia p95 do chat ${payload.latenciaChatP95Ms} ms; o prazo do chat e ${CLAUDE_CHAT_DEADLINE_MS} ms`,
+        `latencia p95 do chat ${payload.latenciaChatP95Ms} ms; a meta do canario e ${CLAUDE_CHAT_P95_TARGET_MS} ms`,
       );
     }
     const custo = payload.custo;
@@ -1715,7 +1723,7 @@ export const PROOF_VALIDATORS = Object.freeze({
     ) {
       problems.push("o eval precisa de duas rodadas do dataset inteiro");
     }
-    if (!(Number(report.p95LatencyMs) < CLAUDE_CHAT_DEADLINE_MS)) {
+    if (!(Number(report.p95LatencyMs) < CLAUDE_CHAT_P95_TARGET_MS)) {
       problems.push(`latencia p95 do eval ${report.p95LatencyMs} ms`);
     }
     if (!nonEmptyString(report.model)) problems.push("modelo nao registrado");

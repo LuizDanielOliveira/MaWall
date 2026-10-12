@@ -302,7 +302,12 @@ const enUSBrain: BrainResource = {
           CANCELLED: "Cancelled",
           FAILED: "Not completed",
           EXPIRED: "Expired — ask again",
+          PREVIEW: "Preview",
         },
+      },
+      preview: {
+        note: "Preview: nothing was created. You add the dish in the Menu with these details.",
+        open: "Open the Menu",
       },
       answerError: "I couldn't answer right now.",
       interrupted: "Response stopped.",
@@ -405,6 +410,7 @@ const enUSBrain: BrainResource = {
       step: {
         think: "Understanding the request",
         thinkDeep: "Thinking it through",
+        thinkMore: "Connecting what I found",
         write: "Writing the answer",
         tool: "Checking the data",
         situation: "Looking at the floor right now",
@@ -426,6 +432,9 @@ const enUSBrain: BrainResource = {
         account: "Reading your account",
         web: "Searching the web",
         settings: "Checking the settings",
+        reservations: "Checking the reservations",
+        chart: "Building the chart",
+        planDish: "Drafting the dish preview",
         prepareDish: "Putting the dish together",
         prepareDishChange: "Preparing the dish change",
         prepareSettings: "Preparing the change",
@@ -443,6 +452,11 @@ const enUSBrain: BrainResource = {
       webSourcesMeta_one: "{{count}} web source",
       webSourcesMeta_other: "{{count}} web sources",
       suggestion: "Suggestion",
+      chart: {
+        peak: "Peak: {{label}} · {{value}}",
+        when: "Period",
+        value: "Value",
+      },
       uncertainty: "Uncertainty",
       sourceN: "source {{n}}",
       sourcesAria: "Sources for this answer",
@@ -831,8 +845,16 @@ const enUSBrain: BrainResource = {
     freshness: {
       none: "No reading",
       now: "Updated just now",
-      ago_one: "Updated {{count}} minute ago",
-      ago_other: "Updated {{count}} minutes ago",
+      ago: "Updated {{ago}}",
+    },
+
+    ago: {
+      minutes_one: "{{count}} minute ago",
+      minutes_other: "{{count}} minutes ago",
+      hours_one: "{{count}} hour ago",
+      hours_other: "{{count}} hours ago",
+      days_one: "{{count}} day ago",
+      days_other: "{{count}} days ago",
     },
 
     menu: {
@@ -850,8 +872,7 @@ const enUSBrain: BrainResource = {
 
     ask: {
       label: "Ask Sinapse",
-      placeholder:
-        "Ask about the dining room, kitchen, orders, stock, staff or revenue…",
+      placeholder: "Ask anything about the shift…",
       open: "Ask Sinapse",
       send: "Ask",
       preparing: "Getting the conversation ready…",
@@ -888,7 +909,7 @@ const enUSBrain: BrainResource = {
       criticalSentence_other:
         "{{count}} situations need a decision now. The rest of the operation is still being watched.",
       staleSentence:
-        "The last full reading was {{minutes}} minutes ago. Automatic recommendations are paused until syncing resumes.",
+        "The last full reading was {{ago}}. Automatic recommendations are paused until syncing resumes.",
       limitedSentence:
         "Basic monitoring keeps working. Questions, advanced forecasts and new recommendations are paused for now.",
       closedSentence:
@@ -910,6 +931,7 @@ const enUSBrain: BrainResource = {
     outlook: {
       title: "Next 90 minutes",
       open: "Open the full forecast",
+      openShort: "See forecast",
       calm: "No occupancy pressure expected over the next hour and a half.",
       pressure:
         "Moderate peak expected in {{minutes}} minutes, still within capacity.",
@@ -926,6 +948,9 @@ const enUSBrain: BrainResource = {
       emptyBody:
         "Sinapse does not estimate occupancy without enough history from this location.",
       tableCaption: "Expected demand by window",
+      now: "now",
+      capacityLine_one: "capacity · {{count}} table",
+      capacityLine_other: "capacity · {{count}} tables",
       when: "In",
       demand: "Tables expected",
       capacity: "Capacity",
@@ -1014,6 +1039,9 @@ const enUSBrain: BrainResource = {
     priority: {
       title: "Priority now",
       why: "How we got here",
+      whyShort: "Why?",
+      count_one: "{{count}} decision",
+      count_other: "{{count}} decisions",
       blocked: "No permission",
       notNow: "Not now",
       openTable: "Open the table",

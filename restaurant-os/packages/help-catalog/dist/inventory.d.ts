@@ -7,6 +7,12 @@ export declare const SETTINGS_SURFACES: readonly ["general", "financial", "cash"
 export declare const BRAIN_SURFACES: readonly ["now", "forecast", "memory", "autonomy", "health", "audit", "chat", "council", "menu", "stock", "daily", "benchmark", "metacognition", "discoveries", "initiative"];
 export declare const ONBOARDING_SURFACES: readonly ["business_profile", "branch_operations", "catalog", "team_access", "payments_setup", "fiscal_setup", "pos_integration", "impact_baseline", "go_live_review"];
 export declare const KDS_SURFACES: readonly ["flow", "stations", "grid", "pass"];
+export declare const DASHBOARD_AREA_SURFACES: {
+    readonly menu: readonly ["products", "recipe", "modifiers", "stations", "showcase"];
+    readonly inventory: readonly ["ingredients", "menu-stock", "movements", "suppliers", "purchases"];
+    readonly floor: readonly ["table"];
+    readonly reservations: readonly ["waitlist"];
+};
 export declare const PLATFORM_TABS: readonly ["summary", "plan", "onboarding", "integrations", "data-health", "impact"];
 export declare const HELP_ROUTE_INVENTORY: readonly string[];
 export declare const HELP_SURFACE_INVENTORY: readonly string[];

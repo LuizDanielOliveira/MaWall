@@ -49,12 +49,15 @@ export class ReviewedHelpService {
   async systemGuide(input: {
     query: string;
     permissions: readonly string[];
+    /** Nome da tela que deve sair detalhada (ex.: "Cardápio"). */
+    screen?: string | null;
   }): Promise<ReturnType<typeof buildSystemGuide>> {
     const { HELP_CATALOG } = await import('@restaurant-os/help-catalog');
     return buildSystemGuide({
       pages: HELP_CATALOG.pages,
       permissions: input.permissions,
       query: input.query,
+      screen: input.screen ?? null,
     });
   }
 }

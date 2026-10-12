@@ -42,7 +42,7 @@ export type DayRange = Readonly<{
 type ReportsReader = Pick<ReportsService, 'overview'>;
 type Overview = Awaited<ReturnType<ReportsService['overview']>>;
 
-const PAYMENT_LABELS: ReadonlyArray<
+export const PAYMENT_LABELS: ReadonlyArray<
   readonly [keyof Overview['payments'], string]
 > = [
   ['cashCents', 'Dinheiro'],
@@ -58,7 +58,7 @@ const PAYMENT_LABELS: ReadonlyArray<
   ['channelPrepaidCents', 'Pago no aplicativo de delivery'],
 ];
 
-const CHANNEL_LABELS: Readonly<Record<string, string>> = {
+export const CHANNEL_LABELS: Readonly<Record<string, string>> = {
   DINE_IN: 'Salão',
   COUNTER: 'Balcão',
   TAKEAWAY: 'Retirada',
@@ -188,6 +188,108 @@ export function financePeriods(
   }
 }
 
+/** Teto de um intervalo pedido por data (um ano e um dia). */
+export const MAX_TOOL_RANGE_DAYS = 366;
+
+export type ToolDateRange = Readonly<{ from: string; to: string }>;
+
+/**
+ * O intervalo `de`/`ate` que o modelo pediu a uma ferramenta, conferido:
+ * `null` quando nao pediu (vale o periodo padrao da ferramenta), o intervalo
+ * quando e valido (o fim nunca passa de hoje) ou a frase do problema.
+ */
+export function resolveToolRange(
+  de: unknown,
+  ate: unknown,
+  todayKey: string,
+  maxDays = MAX_TOOL_RANGE_DAYS,
+  /**
+   * Agenda (reservas) olha para a frente: o fim pode passar de hoje e, sem
+   * "ate", o intervalo cobre uma semana a partir de "de".
+   */
+  future = false,
+): ToolDateRange | { problem: string } | null {
+  const from = dateKeyOrNull(de);
+  const to = dateKeyOrNull(ate);
+  if (from === undefined || to === undefined) {
+    return {
+      problem: 'Datas vão como AAAA-MM-DD (ex.: 2026-09-01), ou vazias ("").',
+    };
+  }
+  if (!from) {
+    return to ? { problem: 'Com "ate", diga também "de".' } : null;
+  }
+  const end = future
+    ? (to ?? shiftDateKey(from, 6))
+    : !to || to > todayKey
+      ? todayKey
+      : to;
+  if (from > end) {
+    return {
+      problem: 'A data inicial vem depois da final (ou depois de hoje).',
+    };
+  }
+  if (daysBetween(from, end) > maxDays) {
+    return {
+      problem: `O intervalo pode ter no máximo ${maxDays} dias; divida em partes.`,
+    };
+  }
+  return { from, to: end };
+}
+
+/** `undefined` = formato invalido; `null` = nao pediu. */
+function dateKeyOrNull(value: unknown): string | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') return undefined;
+  const key = value.trim();
+  if (!key) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return undefined;
+  const date = new Date(`${key}T12:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== key
+    ? undefined
+    : key;
+}
+
+export function daysBetween(from: string, to: string): number {
+  return (
+    Math.round(
+      (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
+        86_400_000,
+    ) + 1
+  );
+}
+
+function dayMonthYear(key: string): string {
+  return `${key.slice(8, 10)}/${key.slice(5, 7)}/${key.slice(0, 4)}`;
+}
+
+/**
+ * Periodo pedido por data: compara com o mesmo numero de dias logo antes.
+ * Se o intervalo chega a hoje, a descricao diz que hoje esta pela metade.
+ */
+export function customFinancePeriods(
+  range: ToolDateRange,
+  todayKey: string,
+): { atual: DayRange; anterior: DayRange } {
+  const days = daysBetween(range.from, range.to);
+  const today = range.to === todayKey ? ' (hoje até agora)' : '';
+  return {
+    atual: {
+      from: range.from,
+      to: range.to,
+      descricao:
+        range.from === range.to
+          ? `o dia ${dayMonthYear(range.from)}${today}`
+          : `de ${dayMonthYear(range.from)} a ${dayMonthYear(range.to)}${today}`,
+    },
+    anterior: {
+      from: shiftDateKey(range.from, -days),
+      to: shiftDateKey(range.from, -1),
+      descricao: days === 1 ? 'o dia anterior' : `os ${days} dias logo antes`,
+    },
+  };
+}
+
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -228,7 +330,7 @@ export function comparison(atual: number, anterior: number, money: boolean) {
 }
 
 /** Os relatorios so leem tenant e filial do usuario. */
-function reportScope(tenantId: string, branchId: string): JwtPayload {
+export function reportScope(tenantId: string, branchId: string): JwtPayload {
   return {
     sub: 'sinapse',
     tenantId,
@@ -245,12 +347,16 @@ export async function readFinance(
     timeZone: string;
     now: Date;
     period: FinancePeriod;
+    /** Intervalo por data (ja conferido); quando vem, vale no lugar de `period`. */
+    range?: ToolDateRange | null;
   },
 ) {
   const { prisma, reports } = deps;
   const { tenantId, branchId, timeZone, now, period } = input;
   const todayKey = localDateKey(now, timeZone);
-  const { atual, anterior } = financePeriods(period, todayKey);
+  const { atual, anterior } = input.range
+    ? customFinancePeriods(input.range, todayKey)
+    : financePeriods(period, todayKey);
   const scope = reportScope(tenantId, branchId);
   const currentRange = resolveBranchDateRange({
     from: atual.from,
@@ -258,7 +364,9 @@ export async function readFinance(
     timeZone,
   });
 
-  const partialDay = period === 'today';
+  // Comparacao ate o mesmo horario so no "hoje" padrao; um intervalo por
+  // data compara dias inteiros (e a descricao avisa se hoje esta no meio).
+  const partialDay = !input.range && period === 'today';
   const [current, previous, cancelled, previousPartial, agora] =
     await Promise.all([
       reports.overview(scope, { from: atual.from, to: atual.to }),
@@ -286,7 +394,8 @@ export async function readFinance(
             elapsedMs: now.getTime() - currentRange.startAt.getTime(),
           })
         : null,
-      period === 'today' || period === 'this_month'
+      (input.range ? input.range.to === todayKey : false) ||
+      (!input.range && (period === 'today' || period === 'this_month'))
         ? readCashNow(prisma, { tenantId, branchId, timeZone })
         : null,
     ]);

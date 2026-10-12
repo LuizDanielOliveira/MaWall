@@ -1,7 +1,9 @@
 import {
   comparison,
+  customFinancePeriods,
   financePeriods,
   readFinance,
+  resolveToolRange,
   shiftDateKey,
   summarizeMovement,
 } from './business-read-model';
@@ -44,6 +46,68 @@ describe('periodos do financeiro', () => {
   it('desloca datas sem cair em horario de verao', () => {
     expect(shiftDateKey('2026-03-01', -1)).toBe('2026-02-28');
     expect(shiftDateKey('2026-12-31', 1)).toBe('2027-01-01');
+  });
+});
+
+describe('intervalo por data pedido a uma ferramenta', () => {
+  const today = '2026-10-09';
+
+  it('sem "de" vale o periodo padrao da ferramenta', () => {
+    expect(resolveToolRange(null, null, today)).toBeNull();
+    // O esquema estrito manda texto vazio (sem uniao com null).
+    expect(resolveToolRange('', '', today)).toBeNull();
+    expect(resolveToolRange('', null, today)).toBeNull();
+  });
+
+  it('aceita o intervalo e nunca passa de hoje', () => {
+    expect(resolveToolRange('2026-09-01', '2026-09-30', today)).toEqual({
+      from: '2026-09-01',
+      to: '2026-09-30',
+    });
+    expect(resolveToolRange('2026-10-01', '', today)).toEqual({
+      from: '2026-10-01',
+      to: today,
+    });
+    expect(resolveToolRange('2026-10-01', null, today)).toEqual({
+      from: '2026-10-01',
+      to: today,
+    });
+    expect(resolveToolRange('2026-10-01', '2026-12-31', today)).toEqual({
+      from: '2026-10-01',
+      to: today,
+    });
+  });
+
+  it('formato, ordem e tamanho errados voltam como problema', () => {
+    for (const [de, ate] of [
+      ['01/09/2026', null],
+      ['2026-02-30', null],
+      ['2026-10-05', '2026-10-01'],
+      ['2025-01-01', '2026-10-09'],
+      [null, '2026-10-01'],
+      ['2026-11-01', null],
+    ]) {
+      expect(resolveToolRange(de, ate, today)).toHaveProperty('problem');
+    }
+  });
+
+  it('a comparacao e o mesmo numero de dias logo antes', () => {
+    expect(
+      customFinancePeriods({ from: '2026-10-01', to: today }, today),
+    ).toMatchObject({
+      atual: {
+        from: '2026-10-01',
+        to: today,
+        descricao: 'de 01/10/2026 a 09/10/2026 (hoje até agora)',
+      },
+      anterior: { from: '2026-09-22', to: '2026-09-30' },
+    });
+    expect(
+      customFinancePeriods({ from: '2026-10-04', to: '2026-10-04' }, today),
+    ).toMatchObject({
+      atual: { descricao: 'o dia 04/10/2026' },
+      anterior: { from: '2026-10-03', to: '2026-10-03' },
+    });
   });
 });
 
@@ -208,6 +272,37 @@ describe('financeiro com o calculo dos relatorios', () => {
       valorCanceladoCents: 3_000,
     });
     // Caixa aberto so interessa a hoje e ao mes corrente.
+    expect(finance).not.toHaveProperty('agora');
+  });
+
+  it('intervalo por data compara com o mesmo numero de dias logo antes', async () => {
+    const { reports, prisma } = deps();
+    const finance = await readFinance(
+      { prisma: prisma as never, reports },
+      {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        timeZone: TZ,
+        now: NOW,
+        period: 'today',
+        range: { from: '2026-09-01', to: '2026-09-30' },
+      },
+    );
+
+    expect(reports.overview).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ tenantId: 'tenant-1' }),
+      { from: '2026-09-01', to: '2026-09-30' },
+    );
+    expect(reports.overview).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ tenantId: 'tenant-1' }),
+      { from: '2026-08-02', to: '2026-08-31' },
+    );
+    expect(finance.ref).toBe('finance:branch-1:2026-09-01:2026-09-30');
+    expect(finance.periodo.descricao).toBe('de 01/09/2026 a 30/09/2026');
+    expect(finance.comparacao.periodo.descricao).toBe('os 30 dias logo antes');
+    // O intervalo nao chega a hoje: sem caixa aberto.
     expect(finance).not.toHaveProperty('agora');
   });
 

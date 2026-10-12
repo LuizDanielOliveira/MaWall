@@ -1012,6 +1012,12 @@ qualquer escopo que as ligue.
   retenção) e `ia-claude-avaliacao` (eval e teste ao vivo com a chave do dono
   num código de IA idêntico ao de produção). O blocker continua aberto até essa
   evidência existir.
+- **Nota 12/10/2026 (PR #433):** o prazo de corte do chat na API passou de
+  24 s para 40 s (75 s com pesquisa na web ou pensamento mais fundo), para
+  caber até três rodadas de ferramentas. A meta do canário não mudou: p95 do
+  chat abaixo de 24 s. A prova agora separa a meta (`CLAUDE_CHAT_P95_TARGET_MS`)
+  do prazo (`CLAUDE_CHAT_DEADLINE_MS`, copiado da API). Com mais rodadas a meta
+  pode ficar apertada no canário; mudar a meta é decisão do dono.
 
 ### `BLK-AI-RETIRE-001` · Retirada controlada da OpenAI
 

@@ -3,7 +3,6 @@ import {
   BarChart3,
   Bike,
   BookOpenText,
-  Brain as Bot,
   CalendarDays,
   ChefHat,
   CircleHelp,
@@ -224,7 +223,12 @@ const sections: Array<{
   { id: "reports", group: "management", icon: <BarChart3 size={18} /> },
   { id: "integrations", group: "system", icon: <PlugZap size={18} /> },
   { id: "onboarding", group: "system", icon: <ListChecks size={18} /> },
-  { id: "ai", group: "system", icon: <Bot size={18} /> },
+  // A Sinapse e a personagem (operations-shell-v2.css), nao um icone de linha.
+  {
+    id: "ai",
+    group: "system",
+    icon: <span className="ros-sinapse-mark" aria-hidden="true" />,
+  },
   { id: "settings", group: "system", icon: <Settings size={18} /> },
   { id: "help", group: "system", icon: <CircleHelp size={18} /> },
 ];

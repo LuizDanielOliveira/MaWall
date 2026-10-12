@@ -126,6 +126,34 @@ export const ONBOARDING_SURFACES = [
 
 export const KDS_SURFACES = ["flow", "stations", "grid", "pass"] as const;
 
+/*
+ * AREAS DENTRO DAS TELAS PRINCIPAIS (11/10/2026).
+ *
+ * Ate aqui cada tela do painel tinha uma superficie so, e as acoes dela
+ * ficavam soltas: a Sinapse sabia que o Cardapio tinha "Alterar
+ * disponibilidade" e mais nada, e dizia ao dono que nao dava para criar prato.
+ * As areas abaixo sao as abas e os paineis que existem de verdade no codigo
+ * da tela (apps/web/src/components/<tela>), para cada acao dizer ONDE fica.
+ */
+export const DASHBOARD_AREA_SURFACES = {
+  menu: ["products", "recipe", "modifiers", "stations", "showcase"],
+  inventory: [
+    "ingredients",
+    "menu-stock",
+    "movements",
+    "suppliers",
+    "purchases",
+  ],
+  floor: ["table"],
+  reservations: ["waitlist"],
+} as const satisfies Partial<
+  Record<(typeof DASHBOARD_SECTIONS)[number], readonly string[]>
+>;
+
+const dashboardAreaSurfaceIds = Object.entries(DASHBOARD_AREA_SURFACES).flatMap(
+  ([section, areas]) => areas.map((area) => `dashboard.${section}.${area}`),
+);
+
 export const PLATFORM_TABS = [
   "summary",
   "plan",
@@ -170,6 +198,7 @@ export const HELP_ROUTE_INVENTORY = Object.freeze(
 export const HELP_SURFACE_INVENTORY = Object.freeze(
   [
     ...DASHBOARD_SECTIONS.map((id) => `dashboard.${id}.main`),
+    ...dashboardAreaSurfaceIds,
     ...REPORT_IDS.map((id) => `dashboard.reports.${id}`),
     ...SETTINGS_SURFACES.map((id) => `dashboard.settings.${id}`),
     ...BRAIN_SURFACES.map((id) => `dashboard.ai.${id}`),
@@ -259,6 +288,87 @@ export const HELP_ACTION_INVENTORY = Object.freeze(
     "waiter.register-payment",
     "waiter.release-table",
     "waiter.filter-priorities",
+    // Acoes visiveis das telas principais, lidas do codigo das telas em
+    // 11/10/2026 (ver DASHBOARD_AREA_SURFACES e catalog.ts).
+    "menu.create-product",
+    "menu.create-category",
+    "menu.rename-category",
+    "menu.edit-product",
+    "menu.make-available",
+    "menu.duplicate-product",
+    "menu.deactivate-product",
+    "menu.reactivate-product",
+    "menu.bulk-change-category",
+    "menu.bulk-change-station",
+    "menu.recipe-edit",
+    "menu.recipe-add-ingredient",
+    "menu.recipe-save",
+    "menu.create-modifier-group",
+    "menu.create-station",
+    "menu.publish-order",
+    "inventory.create-ingredient",
+    "inventory.edit-ingredient",
+    "inventory.stock-in",
+    "inventory.stock-out",
+    "inventory.waste",
+    "inventory.create-purchase-from-ingredient",
+    "inventory.register-recipe",
+    "inventory.create-supplier",
+    "inventory.edit-supplier",
+    "inventory.create-purchase",
+    "inventory.receive-purchase",
+    "kitchen.start-ticket",
+    "kitchen.mark-ready",
+    "kitchen.deliver",
+    "bar.start-ticket",
+    "bar.mark-ready",
+    "bar.deliver",
+    "delivery.assign",
+    "delivery.assign-batch",
+    "delivery.dispatch",
+    "delivery.optimize",
+    "delivery.register-return",
+    "delivery.register-courier",
+    "delivery.notify-customer",
+    "settings.new",
+    "settings.create-user",
+    "settings.save-user-roles",
+    "settings.block-user",
+    "settings.deactivate-user",
+    "settings.revoke-sessions",
+    "settings.create-role",
+    "settings.save-permissions",
+    "cash.open-register",
+    "cash.cash-in",
+    "cash.cash-out",
+    "cash.adjust",
+    "cash.close-register",
+    "customers.create",
+    "customers.mark-important",
+    "customers.export-data",
+    "customers.erase",
+    "reservations.confirm",
+    "reservations.seat",
+    "reservations.edit",
+    "reservations.no-show",
+    "reservations.cancel",
+    "reservations.reactivate",
+    "reservations.waitlist-call",
+    "reservations.waitlist-seat",
+    "floor.edit-map",
+    "floor.unblock-table",
+    "floor.mark-clean",
+    "floor.open-and-order",
+    "floor.send-order",
+    "floor.close-bill",
+    "floor.register-payment",
+    "floor.close-attendance",
+    "floor.cancel-empty-session",
+    "orders.reject",
+    "orders.notify-ready",
+    "orders.dispatch",
+    "orders.confirm-delivery",
+    "orders.pause-store",
   ].sort(),
 );
 
@@ -269,8 +379,21 @@ export const HELP_PERMISSION_INVENTORY = Object.freeze(
     "bar.item.ready",
     "bar.item.start",
     "bar.queue.view",
+    "bill.payment.register",
+    "bill.request_payment",
     "bill.view",
     "branch.manage",
+    // Chaves reais de services/api/src/auth/rbac-catalog.ts que as acoes
+    // novas das telas principais exigem (11/10/2026).
+    "delivery.assign",
+    "delivery.courier.manage",
+    "delivery.deliver",
+    "delivery.dispatch",
+    "delivery.return",
+    "table.manage",
+    "table.session.close",
+    "table.session.open",
+    "waitlist.manage",
     "cash_register.adjust",
     "cash_register.manage",
     "cash_register.view",

@@ -23,6 +23,30 @@ describe('AI privacy boundary', () => {
     expect(redacted).toContain('[pessoa removida]');
   });
 
+  it('no catalogo, "Nome: <prato>" e prato: fica; o resto da redacao continua', () => {
+    const preview = {
+      titulo: 'Alterar o prato "Lasanha Bolonhesa"',
+      linhas: ['Nome: Lasanha Bolonhesa → Lasanha da Casa'],
+      nota: 'Contato: Marina Alves, marina@example.com, 11 99876-5432',
+    };
+
+    const catalog = sanitizeAiPayload(preview, 'catalog') as typeof preview;
+    expect(catalog.linhas).toEqual([
+      'Nome: Lasanha Bolonhesa → Lasanha da Casa',
+    ]);
+    // Rotulo de pessoa, e-mail e telefone caem mesmo dentro do catalogo.
+    expect(catalog.nota).not.toContain('Marina Alves');
+    expect(catalog.nota).not.toContain('marina@example.com');
+    expect(catalog.nota).not.toContain('99876-5432');
+
+    // Fora do catalogo (pergunta, nota, historico) o rotulo "Nome" continua
+    // protegendo: ali ele costuma vir antes do nome de uma pessoa.
+    expect(redactAiText('Nome: Marina Alves')).toBe('Nome [pessoa removida]');
+    expect(redactAiText('nome: Lasanha Bolonhesa', 'catalog')).toBe(
+      'nome: Lasanha Bolonhesa',
+    );
+  });
+
   it('removes structured PII while preserving operational values', () => {
     const safe = sanitizeAiPayload({
       customerName: 'Marina Alves',

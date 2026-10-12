@@ -501,3 +501,85 @@ test("o contêiner entrega envelope { state, data } nas fontes obrigatórias, n�
   }
   assert.match(center, /useSource\(/);
 });
+
+/* ------------------------- o Turno redesenhado (11/10) ------------------------- */
+
+/**
+ * "HA 128679 MINUTOS" NAO E UMA DATA. O retorno do dono veio com a tela dizendo
+ * que a ultima leitura foi "ha 128679 minutos": a idade da leitura passa a ser
+ * dita na maior unidade que faz sentido.
+ */
+test("a idade da leitura sai em minutos, horas ou dias, nunca em milhares de minutos", () => {
+  const plural = (key, options) => `${key}:${options?.count}`;
+  assert.equal(model.agoPhrase(plural, 4), "shift.ago.minutes:4");
+  assert.equal(model.agoPhrase(plural, 59), "shift.ago.minutes:59");
+  assert.equal(model.agoPhrase(plural, 60), "shift.ago.hours:1");
+  assert.equal(model.agoPhrase(plural, 23 * 60 + 59), "shift.ago.hours:23");
+  assert.equal(model.agoPhrase(plural, 24 * 60), "shift.ago.days:1");
+  assert.equal(model.agoPhrase(plural, 128679), "shift.ago.days:89");
+});
+
+/** O salao em miniatura so existe sobre uma leitura de mesas: nunca casas apagadas fingindo um salao vazio. */
+test("o salao em miniatura acompanha a leitura de mesas, e some sem ela", () => {
+  const floor = { occupied: 3, service: 1, payment: 1, dirty: 0, free: 3 };
+  const salonWith = (tables) =>
+    model
+      .buildLiveDomains({
+        t,
+        profileSource: ready(null),
+        stockSource: ready(null),
+        laborSource: ready(null),
+        deliverySource: ready(null),
+        timeZone: "UTC",
+        formatClock: String,
+        data: quietData({
+          floor,
+          sources: {
+            tables,
+            orders: ready({ orders: { activeCount: 0, createdLastHour: 0 } }),
+            kitchen: ready([]),
+            bar: ready([]),
+            shiftCurrent: ready(null),
+          },
+        }),
+        profile: null,
+        delivery: null,
+        canSeeDelivery: false,
+        stock: null,
+        labor: null,
+        formatMoney: (cents) => String(cents),
+      })
+      .find((domain) => domain.id === "salon");
+  assert.deepEqual(salonWith(ready([])).floor, floor);
+  assert.equal(salonWith(failed()).floor, null);
+});
+
+/** A curva comeca AGORA: o ponto de partida e a ocupacao lida junto com a previsao. */
+test("a previsao leva a ocupacao de agora como ponto de partida do grafico", () => {
+  const now = new Date("2026-10-11T19:00:00.000Z");
+  const outlook = model.buildOutlook({
+    t,
+    labor: null,
+    now,
+    forecast: {
+      generatedAt: "2026-10-11T18:59:00.000Z",
+      freshness: "fresh",
+      validUntil: "2026-10-11T19:20:00.000Z",
+      totalTables: 12,
+      activeNow: 8,
+      windows: [
+        { atMin: 30, expectedActive: 9, expectedFree: 3, departures: 1, reservations: 1, walkins: 1 },
+        { atMin: 60, expectedActive: 11, expectedFree: 1, departures: 2, reservations: 2, walkins: 1 },
+      ],
+      fillsInMin: null,
+      freeingBeforeFill: 0,
+      confidence: 0.8,
+    },
+  });
+  assert.ok(outlook);
+  assert.equal(outlook.nowDemand, 8);
+  assert.deepEqual(
+    outlook.points.map((point) => point.atMin),
+    [29, 59],
+  );
+});

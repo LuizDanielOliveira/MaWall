@@ -204,6 +204,26 @@ test("cada ferramenta tem o seu passo, e a desconhecida diz o generico", () => {
     "brain.sinapse.step.thinkDeep",
   );
   assert.equal(
+    model.stepLabelKey({ key: "tool:plan_dish", tool: "plan_dish" }),
+    "brain.sinapse.step.planDish",
+  );
+  assert.equal(
+    model.stepLabelKey({
+      key: "tool:get_reservations",
+      tool: "get_reservations",
+    }),
+    "brain.sinapse.step.reservations",
+  );
+  // A segunda e a terceira rodada de ferramentas tem passo proprio.
+  assert.equal(
+    model.stepLabelKey({ key: "think:2", tool: null }),
+    "brain.sinapse.step.thinkMore",
+  );
+  assert.equal(
+    model.stepLabelKey({ key: "think:3", tool: null }, true),
+    "brain.sinapse.step.thinkMore",
+  );
+  assert.equal(
     model.stepLabelKey({ key: "tool:nova", tool: "nova_ferramenta" }),
     "brain.sinapse.step.tool",
   );

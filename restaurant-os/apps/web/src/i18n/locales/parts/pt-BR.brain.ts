@@ -304,7 +304,12 @@ const ptBRBrain = {
           CANCELLED: "Cancelada",
           FAILED: "Não concluída",
           EXPIRED: "Expirou — peça de novo",
+          PREVIEW: "Prévia",
         },
+      },
+      preview: {
+        note: "Prévia: nada foi criado. Você cadastra o prato no Cardápio com estes dados.",
+        open: "Abrir o Cardápio",
       },
       answerError: "Não consegui responder agora.",
       interrupted: "Resposta interrompida.",
@@ -411,6 +416,7 @@ const ptBRBrain = {
       step: {
         think: "Entendendo o pedido",
         thinkDeep: "Pensando a fundo",
+        thinkMore: "Cruzando o que encontrei",
         write: "Escrevendo a resposta",
         tool: "Consultando os dados",
         situation: "Olhando o salão agora",
@@ -432,6 +438,9 @@ const ptBRBrain = {
         account: "Lendo a sua conta",
         web: "Pesquisando na web",
         settings: "Conferindo as configurações",
+        reservations: "Olhando as reservas",
+        chart: "Montando o gráfico",
+        planDish: "Montando a prévia do prato",
         prepareDish: "Montando o prato",
         prepareDishChange: "Preparando a mudança no prato",
         prepareSettings: "Preparando a mudança",
@@ -449,6 +458,11 @@ const ptBRBrain = {
       webSourcesMeta_one: "{{count}} fonte da web",
       webSourcesMeta_other: "{{count}} fontes da web",
       suggestion: "Sugestão",
+      chart: {
+        peak: "Pico: {{label}} · {{value}}",
+        when: "Período",
+        value: "Valor",
+      },
       uncertainty: "Incerteza",
       sourceN: "fonte {{n}}",
       sourcesAria: "Fontes desta resposta",
@@ -838,8 +852,17 @@ const ptBRBrain = {
     freshness: {
       none: "Sem leitura",
       now: "Atualizado agora",
-      ago_one: "Atualizado há {{count}} minuto",
-      ago_other: "Atualizado há {{count}} minutos",
+      ago: "Atualizado {{ago}}",
+    },
+
+    /* "há 5 minutos", "há 3 horas", "há 89 dias": nunca "há 128679 minutos". */
+    ago: {
+      minutes_one: "há {{count}} minuto",
+      minutes_other: "há {{count}} minutos",
+      hours_one: "há {{count}} hora",
+      hours_other: "há {{count}} horas",
+      days_one: "há {{count}} dia",
+      days_other: "há {{count}} dias",
     },
 
     menu: {
@@ -857,8 +880,7 @@ const ptBRBrain = {
 
     ask: {
       label: "Pergunte à Sinapse",
-      placeholder:
-        "Pergunte sobre salão, cozinha, pedidos, estoque, equipe ou faturamento…",
+      placeholder: "Pergunte qualquer coisa sobre o turno…",
       open: "Perguntar à Sinapse",
       send: "Perguntar",
       preparing: "Preparando a conversa…",
@@ -895,7 +917,7 @@ const ptBRBrain = {
       criticalSentence_other:
         "{{count}} situações exigem decisão agora. O resto da operação continua sendo acompanhado.",
       staleSentence:
-        "A última leitura completa foi há {{minutes}} minutos. As recomendações automáticas estão pausadas até a sincronização voltar.",
+        "A última leitura completa foi {{ago}}. As recomendações automáticas estão pausadas até a sincronização voltar.",
       limitedSentence:
         "O monitoramento básico continua funcionando. Perguntas, previsões avançadas e novas recomendações estão temporariamente pausadas.",
       closedSentence:
@@ -917,6 +939,7 @@ const ptBRBrain = {
     outlook: {
       title: "Próximos 90 minutos",
       open: "Abrir previsão completa",
+      openShort: "Ver previsão",
       calm: "Nenhuma pressão de ocupação prevista para a próxima hora e meia.",
       pressure:
         "Pico moderado previsto em {{minutes}} minutos, ainda dentro da capacidade.",
@@ -933,6 +956,9 @@ const ptBRBrain = {
       emptyBody:
         "A Sinapse não estima ocupação sem histórico suficiente desta unidade.",
       tableCaption: "Procura prevista por janela",
+      now: "agora",
+      capacityLine_one: "capacidade · {{count}} mesa",
+      capacityLine_other: "capacidade · {{count}} mesas",
       when: "Daqui a",
       demand: "Mesas previstas",
       capacity: "Capacidade",
@@ -1021,6 +1047,9 @@ const ptBRBrain = {
     priority: {
       title: "Prioridade agora",
       why: "Como chegamos a isso",
+      whyShort: "Por quê?",
+      count_one: "{{count}} decisão",
+      count_other: "{{count}} decisões",
       blocked: "Sem permissão",
       notNow: "Não agora",
       openTable: "Abrir a mesa",

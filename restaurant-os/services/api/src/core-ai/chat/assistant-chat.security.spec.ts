@@ -199,7 +199,13 @@ describe('AssistantChatService security boundary', () => {
     const bounded = boundChatToolContext(oversized);
 
     expect(JSON.stringify(bounded).length).toBeLessThanOrEqual(24_000);
-    expect(Array.isArray(bounded) ? bounded.length : 0).toBeLessThanOrEqual(20);
+    // A lista so encolhe porque passou do orcamento: fica o que cabe (nao uma
+    // largura fixa de 20), e cada texto continua limitado a mil caracteres.
+    expect(Array.isArray(bounded)).toBe(true);
+    const items = bounded as Array<{ nested: { value: string } }>;
+    expect(items.length).toBeLessThan(oversized.length);
+    expect(items.length).toBeGreaterThan(2);
+    expect(items[0].nested.value).toHaveLength(1_000);
   });
 
   it('only exposes tools covered by the authoritative permission set', () => {

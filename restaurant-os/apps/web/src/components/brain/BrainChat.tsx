@@ -39,6 +39,7 @@ import {
   type AiVerdict,
   type ChatActionCard,
   type ChatCapabilities,
+  type ChatChart,
   type ChatClaim,
   type ChatConversationSummary,
   type ChatHistoryMessage,
@@ -57,6 +58,7 @@ import {
   formatNumber,
   formatTime,
 } from "../../ui/formatters";
+import { SinapseCharts } from "./SinapseChart";
 import { SinapseOrb, type OrbState } from "./SinapseOrb";
 import { SinapseHero, SinapseNudges } from "./SinapseHome";
 import { SinapseSteps } from "./SinapseSteps";
@@ -104,6 +106,8 @@ type Turn = {
   followUps?: string[];
   feedbackDecisionId?: string | null;
   actions?: ChatActionCard[];
+  /** Graficos montados pelo servidor com os dados que a Sinapse leu. */
+  charts?: ChatChart[];
   requestId?: string;
   steps?: ChatProgressStep[];
   startedAt?: number;
@@ -155,9 +159,9 @@ function askSinapse(
     token,
     body,
     idempotencyKey: body.clientRequestId,
-    // Web e "pensar mais a fundo" tem prazo de 55 s no servidor; as outras
-    // perguntas, 24 s. O cliente espera um pouco mais que o servidor.
-    timeoutMs: body.webSearch || body.deepThinking ? 60_000 : 25_000,
+    // Web e "pensar mais a fundo" tem prazo de 75 s no servidor; as outras
+    // perguntas, 40 s. O cliente espera 5 s a mais que o servidor.
+    timeoutMs: body.webSearch || body.deepThinking ? 80_000 : 45_000,
     signal,
   });
 }
@@ -250,12 +254,15 @@ export function BrainChat({
   /* ---------------------------- capacidades ---------------------------- */
 
   // O botao de web e o de pensar mais a fundo so aparecem quando funcionam.
+  // Uma falha passageira (a API reiniciando num deploy) nao pode sumir com os
+  // botoes pela sessao inteira: tenta de novo duas vezes, com folga.
   const capabilitiesQuery = useQuery({
     queryKey: ["assistant", "chat-capabilities"],
     queryFn: () => readCapabilities(token as string),
     enabled: Boolean(token),
     staleTime: 10 * 60_000,
-    retry: false,
+    retry: 2,
+    retryDelay: 4_000,
   });
   const canUseWeb = capabilitiesQuery.data?.webSearch === true;
   const canThinkDeep = capabilitiesQuery.data?.deepThinking === true;
@@ -455,7 +462,8 @@ export function BrainChat({
     const first = panel?.querySelector<HTMLElement>(
       "button, [href], input, [tabindex]:not([tabindex='-1'])",
     );
-    first?.focus();
+    // O painel ainda esta entrando pela direita: focar sem rolar nada.
+    first?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -498,6 +506,51 @@ export function BrainChat({
     },
     [token],
   );
+
+  /*
+   * A ESFERA OLHA PARA QUEM ESTA USANDO. No inicio, o brilho da esfera grande
+   * desliza de leve na direcao do cursor (como se ela girasse para a luz) e
+   * volta ao centro quando ele sai. Sem estado React: duas variaveis CSS por
+   * quadro, so com mouse, e nada com movimento reduzido.
+   */
+  useEffect(() => {
+    const root = rootRef.current;
+    const orb = heroOrbRef.current;
+    if (!isHome || !root || !orb) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    let lookX = 0;
+    let lookY = 0;
+    const apply = () => {
+      frame = 0;
+      orb.style.setProperty("--bchat-look-x", lookX.toFixed(3));
+      orb.style.setProperty("--bchat-look-y", lookY.toFixed(3));
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(apply);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      const rect = orb.getBoundingClientRect();
+      const reach = Math.max(window.innerWidth, window.innerHeight) * 0.45;
+      const clamp = (value: number) => Math.max(-1, Math.min(1, value));
+      lookX = clamp((event.clientX - (rect.left + rect.width / 2)) / reach);
+      lookY = clamp((event.clientY - (rect.top + rect.height / 2)) / reach);
+      schedule();
+    };
+    const onLeave = () => {
+      lookX = 0;
+      lookY = 0;
+      schedule();
+    };
+    root.addEventListener("pointermove", onMove);
+    root.addEventListener("pointerleave", onLeave);
+    return () => {
+      root.removeEventListener("pointermove", onMove);
+      root.removeEventListener("pointerleave", onLeave);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [isHome]);
 
   // O campo cresce com o texto (ate um teto) e volta a uma linha quando vazio.
   useLayoutEffect(() => {
@@ -584,6 +637,7 @@ export function BrainChat({
                     feedbackDecisionId: reply.feedbackDecisionId,
                     actions: reply.actions,
                     followUps: reply.followUps ?? [],
+                    charts: reply.charts ?? [],
                     pending: false,
                     elapsedMs,
                     steps: settleSteps(turn.steps ?? []),
@@ -752,6 +806,13 @@ export function BrainChat({
     : focused || draft.trim().length > 0
       ? "listening"
       : "idle";
+  /*
+   * O convite animado e o texto de apoio do campo sao a MESMA frase em dois
+   * desenhos: quem decide qual aparece e uma condicao so. Antes o convite
+   * seguia o foco do campo e o apoio seguia o foco do formulario, e com o foco
+   * num botao do campo (pesquisa na web) os dois apareciam um por cima do outro.
+   */
+  const showHint = isHome && !draft && !focused;
 
   return (
     <div
@@ -899,9 +960,7 @@ export function BrainChat({
           {t("brain.chat.questionLabel", { name: SINAPSE_NAME })}
         </label>
         <div className="bchat-composer-row" ref={rowRef}>
-          {isHome && !draft && !focused && (
-            <ComposerHint paused={still || pending} />
-          )}
+          {showHint && <ComposerHint paused={still || pending} />}
           <textarea
             id="sinapse-chat-question"
             ref={textareaRef}
@@ -921,9 +980,11 @@ export function BrainChat({
               }
             }}
             placeholder={
-              isHome
-                ? t("brain.sinapse.placeholderHome", { name: SINAPSE_NAME })
-                : t("brain.sinapse.placeholder")
+              showHint
+                ? undefined
+                : isHome
+                  ? t("brain.sinapse.placeholderHome", { name: SINAPSE_NAME })
+                  : t("brain.sinapse.placeholder")
             }
             disabled={pending}
           />
@@ -1254,6 +1315,7 @@ function AssistantTurn({
                   >
                     {block.kind === "suggestion" && (
                       <span className="bchat-block-tag">
+                        <Lightbulb size={13} aria-hidden="true" />
                         {t("brain.sinapse.suggestion")}
                       </span>
                     )}
@@ -1282,6 +1344,10 @@ function AssistantTurn({
           </div>
         )}
       </div>
+
+      {answered && (turn.charts?.length ?? 0) > 0 && (
+        <SinapseCharts charts={turn.charts ?? []} live={Boolean(turn.live)} />
+      )}
 
       {answered && (turn.sources?.length ?? 0) > 0 && (
         <SourceList sources={turn.sources ?? []} onOpenTable={onOpenTable} />
@@ -1558,6 +1624,7 @@ function historyMessageToTurn(message: ChatHistoryMessage): Turn {
           claims: message.claims ?? [],
           followUps: message.followUps ?? [],
           feedbackDecisionId: message.feedbackDecisionId ?? null,
+          charts: message.charts ?? [],
         }
       : {}),
     ...(message.actions?.length ? { actions: message.actions } : {}),

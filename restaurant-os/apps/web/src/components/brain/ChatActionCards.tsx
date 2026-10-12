@@ -124,15 +124,20 @@ function ChatActionCardView({
       ),
   });
   const busy = confirm.isPending || cancel.isPending;
-  const phase = confirm.isPending
-    ? "running"
-    : card.status === "EXECUTED"
-      ? "done"
-      : card.status === "PROPOSED"
-        ? "waiting"
-        : card.status === "EXECUTING"
-          ? "running"
-          : "closed";
+  // Previa (modo so leitura) nunca entra no fluxo de confirmar: nao ha o que
+  // confirmar, so o caminho para a pessoa cadastrar na tela.
+  const phase =
+    card.status === "PREVIEW"
+      ? "preview"
+      : confirm.isPending
+        ? "running"
+        : card.status === "EXECUTED"
+          ? "done"
+          : card.status === "PROPOSED"
+            ? "waiting"
+            : card.status === "EXECUTING"
+              ? "running"
+              : "closed";
   const detail = card.detalhe ?? null;
   const etapas =
     detail && detail.etapas.length > 0
@@ -158,7 +163,7 @@ function ChatActionCardView({
             <i className="bchat-action-pill-spin" aria-hidden="true" />
           )}
           {phase === "done" && <Check size={13} aria-hidden="true" />}
-          {phase === "closed"
+          {phase === "closed" || phase === "preview"
             ? t(`brain.chat.action.status.${card.status}`)
             : t(`brain.sinapse.action.pill.${phase}`)}
         </span>
@@ -189,6 +194,20 @@ function ChatActionCardView({
       )}
 
       <footer className="bchat-action-foot">
+        {phase === "preview" && (
+          <div className="bchat-action-preview" role="note">
+            <p className="bchat-action-preview-note">
+              <ShieldCheck size={13} aria-hidden="true" />
+              {t("brain.chat.preview.note")}
+            </p>
+            {card.link && (
+              <a href={card.link} className="bchat-action-link">
+                {t("brain.chat.preview.open")}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        )}
         {phase === "waiting" && (
           <div className="bchat-action-buttons">
             <button

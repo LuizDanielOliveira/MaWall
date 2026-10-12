@@ -1083,7 +1083,7 @@ test("validadores: Claude somente leitura em producao (variaveis, canario, priva
       },
       /3 falha\(s\) do provedor em 40/u,
     ],
-    [{ ...ok, latenciaChatP95Ms: 24_000 }, /prazo do chat e 24000 ms/u],
+    [{ ...ok, latenciaChatP95Ms: 24_000 }, /meta do canario e 24000 ms/u],
     [{ ...ok, latenciaChatP95Ms: -1 }, /latencia p95 do chat -1/u],
     [
       { ...ok, custo: { ...ok.custo, diasDeContaAcimaDoTeto: 1 } },

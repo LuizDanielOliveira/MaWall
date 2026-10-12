@@ -485,6 +485,10 @@ test("Claude: prazo do chat, retencao, codigos de erro e contrato do registro ba
       `AI_CHAT_DEADLINE_MS = ${String(scope.CLAUDE_CHAT_DEADLINE_MS).replace(/(\d{2})(\d{3})$/u, "$1_$2")};`,
     ),
   );
+  // A meta do canario e do dono (p95 abaixo de 24 s, 11/10/2026) e nunca
+  // passa do prazo de corte: um prazo maior nao afrouxa a meta.
+  assert.equal(scope.CLAUDE_CHAT_P95_TARGET_MS, 24_000);
+  assert.ok(scope.CLAUDE_CHAT_P95_TARGET_MS <= scope.CLAUDE_CHAT_DEADLINE_MS);
   const retencao = fonteDaApi("data-retention/retention-policy.ts");
   const promptLog = retencao.slice(retencao.indexOf("key: 'ai-prompt-log'"));
   assert.match(

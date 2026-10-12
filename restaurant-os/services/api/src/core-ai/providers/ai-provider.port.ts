@@ -35,6 +35,12 @@ export interface AiToolResultItem {
   callId: string;
   name: string;
   output: string;
+  /**
+   * Escopo da redacao de privacidade que o gateway reaplica. `catalog` e o
+   * dado estruturado de cardapio e estoque (ver `AiPrivacyScope`); so o
+   * servidor marca, nunca o modelo. Ausente vale `default`.
+   */
+  privacyScope?: 'default' | 'catalog';
 }
 
 /**
@@ -82,6 +88,13 @@ export interface AiProviderRequest {
   promptVersion: string;
   modelClass: AiModelClass;
   instructions?: string;
+  /**
+   * Contexto desta chamada (data, conta, modo da Sinapse, retrato ao vivo).
+   * Vai DEPOIS de `instructions` e fora do cache delas: as instrucoes fixas
+   * sao iguais para todo mundo e ficam em cache; este muda a cada pergunta.
+   * Uma linha que e um objeto JSON e sanitizada como dado estruturado.
+   */
+  contextInstructions?: string;
   input: readonly AiProviderInputItem[];
   tools?: readonly AiToolDefinition[];
   toolChoice?: 'auto' | 'none';

@@ -3,10 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import {
   checkedAddCents,
   formatMoney,
+  localDateKey,
   resolveBranchDateRange,
   type Regionalization,
 } from '@restaurant-os/money-core';
-import { resolveProductCogs } from '../../costing/cogs';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { ForecastService } from '../patterns/forecast.service';
@@ -20,7 +20,11 @@ import { ConsolidationService } from '../consolidation/consolidation.service';
 import { BanditService } from '../learning/bandit.service';
 import { EconomicsService } from '../economics/economics.service';
 import { normalizeConfig } from '../../delivery/delivery-zones';
-import { redactAiText, sanitizeAiPayload } from '../common/ai-privacy';
+import {
+  redactAiText,
+  sanitizeAiPayload,
+  type AiPrivacyScope,
+} from '../common/ai-privacy';
 import { AiProviderGateway } from '../providers/ai-provider.gateway';
 import { MOTIVO_DO_FALLBACK } from '../providers/ai-fallback-reason';
 import {
@@ -45,8 +49,8 @@ import { ChatConversationService } from './chat-conversation.service';
 import {
   aiChatRequiredPermissions,
   aiChatToolsForPermissions,
+  aiChatToolsForQuestion,
   canUseAiChatTool,
-  isPreparingTool,
 } from '../tools/ai-tool.registry';
 import {
   guardStatements,
@@ -72,16 +76,46 @@ import {
 } from './chat-web-research';
 import { ReportsService } from '../../reports/reports.service';
 import {
+  CHAT_ACTIONS_OFF_MESSAGE,
   ChatActionService,
   type ChatActionCard,
 } from '../chat-actions/chat-action.service';
+import { missingPermissionSentence } from '../common/permission-label';
 import {
   FINANCE_PERIODS,
   readFinance,
   readMovement,
+  resolveToolRange,
   type FinancePeriod,
+  type ToolDateRange,
 } from './business-read-model';
-import { CHAT_CONCLUDE_INSTRUCTION, CHAT_SYSTEM_PROMPT } from './chat-prompt';
+import {
+  CHAT_CONCLUDE_INSTRUCTION,
+  CHAT_CONTINUE_INSTRUCTION,
+  CHAT_PROMPT_VERSION,
+  CHAT_SYSTEM_PROMPT,
+} from './chat-prompt';
+import {
+  boundChatToolContext,
+  reportsIncompleteData,
+  wasTruncated,
+} from './chat-tool-context';
+import {
+  AMBIENT_LIVE_REF,
+  buildAmbientContext,
+  type AmbientContext,
+} from './chat-context';
+import { readChartData, type ChartData } from './chart-read-model';
+import { readInventory, readMenu } from './catalog-read-model';
+import {
+  MAX_RESERVATION_DAYS,
+  readReservations,
+} from './reservations-read-model';
+import {
+  buildChatCharts,
+  type ChatChart,
+  type StoredChart,
+} from './chat-charts';
 
 /**
  * "Pergunte ao cérebro" (Degrau 3). O provider selecionado responde com
@@ -119,6 +153,11 @@ export interface ChatReply {
   actions?: readonly ChatActionCard[];
   /** Proximas perguntas sugeridas ("Continuar"). */
   followUps?: readonly string[];
+  /**
+   * Graficos montados pelo servidor a partir de `get_chart_data` desta
+   * pergunta (o modelo so escolhe qual). Ausente quando nao ha grafico.
+   */
+  charts?: readonly ChatChart[];
   conversationId?: string;
   messageId?: string;
   requestId?: string;
@@ -140,11 +179,24 @@ export interface AssistantChatInput {
   deepThinking?: boolean;
 }
 
-const MAX_TOOL_ROUNDS = 2;
+/**
+ * Rodadas em que o modelo ainda pode pedir ferramentas. A primeira traz o
+ * que a pergunta obviamente precisa; as seguintes, o que a primeira revelou
+ * (o detalhe de um prato, outro periodo, o grafico). Depois da ultima, a
+ * chamada seguinte so conclui.
+ */
+export const MAX_TOOL_ROUNDS = 3;
 /** Uma visao geral pede situacao, dinheiro, movimento e pendencias juntas. */
 const MAX_TOOLS_PER_ROUND = 6;
+/**
+ * Com menos que isto ate o prazo da pergunta, nao se oferece mais rodada de
+ * ferramentas: ler mais e ainda escrever nao caberia, e a resposta cairia no
+ * modo deterministico. A primeira rodada sempre oferece.
+ */
+export const MIN_MS_FOR_TOOL_ROUND = 12_000;
 const MAX_HISTORY = 10;
-const MAX_PROVIDER_TOOL_OUTPUT_CHARS = 24_000;
+/** Previas de prato numa resposta: uma por prato, ate tres pratos. */
+const MAX_PREVIEW_CARDS = 3;
 
 /**
  * A PESQUISA NA WEB TEM PRAZO PROPRIO, abaixo do teto da ferramenta (30 s no
@@ -172,7 +224,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -188,6 +240,42 @@ export function canUseChatTool(
   permissions: readonly string[],
 ): boolean {
   return canUseAiChatTool(toolName, permissions);
+}
+
+/**
+ * Ferramenta fora do alcance desta pessoa: o modelo ouve QUAL permissao
+ * falta (pelo nome da tela de cargos) e onde se libera, para repassar com
+ * honestidade em vez de "procure um administrador".
+ */
+export function unavailableToolError(
+  toolName: string,
+  permissions: readonly string[],
+): string {
+  const missing = aiChatRequiredPermissions(toolName).filter(
+    (permission) => !permissions.includes(permission),
+  );
+  return missing.length > 0
+    ? `ferramenta indisponível para esta sessão: ${missingPermissionSentence(missing)}`
+    : 'ferramenta indisponível para esta sessão';
+}
+
+/**
+ * Cardapio, estoque e ficha tecnica sao catalogo: ali "Nome: Lasanha" e um
+ * prato, e o filtro de privacidade nao pode apaga-lo (ver `AiPrivacyScope`).
+ * O resto da redacao continua igual para estas ferramentas.
+ */
+const CATALOG_PRIVACY_TOOLS: ReadonlySet<string> = new Set([
+  'get_menu',
+  'get_inventory',
+  // Rotulo do grafico por produto e o nome do prato.
+  'get_chart_data',
+  'plan_dish',
+  'prepare_create_dish',
+  'prepare_update_dish',
+]);
+
+export function chatToolPrivacyScope(toolName: string): AiPrivacyScope {
+  return CATALOG_PRIVACY_TOOLS.has(toolName) ? 'catalog' : 'default';
 }
 
 export function chatToolNamesForPermissions(
@@ -256,6 +344,42 @@ function withToolRef(ref: string, value: unknown): Record<string, unknown> {
   return { ref, data: value };
 }
 
+/**
+ * O resumo do grafico para o truth guard: cada ponto com o valor ja formatado
+ * (dinheiro como dinheiro), para "outubro fechou em R$ 4.823,50" achar o
+ * numero na evidencia citada.
+ */
+export function chartEvidenceSummary(
+  data: ChartData,
+  regionalization: Regionalization,
+): string {
+  const format = (value: number) =>
+    data.unidade === 'currency_minor'
+      ? formatMoney(value, regionalization)
+      : data.unidade === 'percent'
+        ? `${value}%`
+        : String(value);
+  const resumo = data.resumo;
+  const parts = [
+    `${data.titulo} de ${data.periodo.de} a ${data.periodo.ate}:`,
+    data.serie
+      .map((point) => `${point.rotulo} ${format(point.valor)}`)
+      .join('; '),
+    ...(resumo.total !== undefined ? [`total ${format(resumo.total)}`] : []),
+    ...(resumo.ticketMedioNoPeriodo !== undefined
+      ? [`ticket médio no período ${format(resumo.ticketMedioNoPeriodo)}`]
+      : []),
+    ...(resumo.maior
+      ? [`maior ${resumo.maior.rotulo} ${format(resumo.maior.valor)}`]
+      : []),
+    ...(resumo.menor
+      ? [`menor ${resumo.menor.rotulo} ${format(resumo.menor.valor)}`]
+      : []),
+  ];
+  // Local ao servidor (nao vai ao modelo): cabe ate a serie diaria de um ano.
+  return parts.join(' ').slice(0, 20_000);
+}
+
 function collectToolEvidence(
   value: unknown,
   toolName: string,
@@ -286,7 +410,12 @@ function collectToolEvidence(
       summary:
         typeof record.summary === 'string'
           ? record.summary
-          : summarizeToolEvidence(record, '', regionalization),
+          : summarizeToolEvidence(
+              record,
+              '',
+              regionalization,
+              chatToolPrivacyScope(toolName),
+            ),
     });
   }
   for (const item of Object.values(record)) {
@@ -298,12 +427,13 @@ function summarizeToolEvidence(
   value: unknown,
   key: string,
   regionalization: Regionalization,
+  scope: AiPrivacyScope,
 ): string {
   if (value === null || value === undefined) return '';
   if (Array.isArray(value)) {
     return value
       .slice(0, 50)
-      .map((item) => summarizeToolEvidence(item, key, regionalization))
+      .map((item) => summarizeToolEvidence(item, key, regionalization, scope))
       .filter(Boolean)
       .join(' ');
   }
@@ -311,7 +441,7 @@ function summarizeToolEvidence(
     return Object.entries(value)
       .filter(([entryKey]) => entryKey !== 'ref')
       .map(([entryKey, item]) =>
-        summarizeToolEvidence(item, entryKey, regionalization),
+        summarizeToolEvidence(item, entryKey, regionalization, scope),
       )
       .filter(Boolean)
       .join(' ')
@@ -331,7 +461,7 @@ function summarizeToolEvidence(
   ) {
     return '';
   }
-  return `${key} ${redactAiText(value.toString())}`.trim();
+  return `${key} ${redactAiText(value.toString(), scope)}`.trim();
 }
 
 function aliasToolRefsForProvider(
@@ -403,34 +533,9 @@ function restoreChatRefs(
   );
 }
 
-/** Top-N deterministic bound before tool JSON enters provider context. */
-export function boundChatToolContext(value: unknown): unknown {
-  for (const width of [20, 10, 5, 2]) {
-    const bounded = boundValue(value, width, 0);
-    if (JSON.stringify(bounded).length <= MAX_PROVIDER_TOOL_OUTPUT_CHARS) {
-      return bounded;
-    }
-  }
-  return { truncated: true, reason: 'context_budget_exceeded' };
-}
-
-function boundValue(value: unknown, width: number, depth: number): unknown {
-  if (depth >= 6) return '[depth-limited]';
-  if (typeof value === 'string') return value.slice(0, 1_000);
-  if (Array.isArray(value)) {
-    return value
-      .slice(0, width)
-      .map((item) => boundValue(item, width, depth + 1));
-  }
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .slice(0, width)
-        .map(([key, item]) => [key, boundValue(item, width, depth + 1)]),
-    );
-  }
-  return value;
-}
+// O corte do que a ferramenta devolve mora em `chat-tool-context.ts`; o
+// re-export mantem o ponto de importacao historico (e o teste que o cobre).
+export { boundChatToolContext };
 
 export { CHAT_SYSTEM_PROMPT };
 
@@ -589,6 +694,47 @@ export class AssistantChatService {
       requestId,
       permissions,
     } = input;
+    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem. A
+    // pesquisa na web so entra quando a instalacao permite E a pessoa pediu.
+    const actionsEnabled = this.chatActions?.enabled() ?? false;
+    const webSearchOn = Boolean(input.webSearch) && this.webSearchAvailable();
+    // O fuso da filial e o contexto da pergunta (data, conta, modo, retrato
+    // ao vivo) comecam a ser lidos ja, em paralelo com a conversa e o
+    // historico: o modelo so espera o que ainda faltar.
+    const regionalizationRead = readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    // A falha continua aparecendo no `await` mais abaixo, como antes; isto so
+    // evita uma rejeicao sem dono enquanto a conversa e resolvida.
+    regionalizationRead.catch(() => undefined);
+    const ambientRead: Promise<AmbientContext | null> = this.provider.enabled
+      ? regionalizationRead
+          .then((regionalization) =>
+            buildAmbientContext(
+              {
+                prisma: this.prisma,
+                pendingActions: (tenant, branch, now) =>
+                  this.actions.peekPending(tenant, branch, now),
+              },
+              {
+                tenantId,
+                branchId,
+                subjectId,
+                permissions,
+                now: new Date(),
+                regionalization,
+                actionsEnabled,
+                webSearch: {
+                  available: this.webSearchAvailable(),
+                  on: webSearchOn,
+                },
+                deepThinking: Boolean(input.deepThinking),
+              },
+            ),
+          )
+          .catch(() => null)
+      : Promise.resolve(null);
     const conversation = await this.conversations.resolveOwnedConversation({
       tenantId,
       branchId,
@@ -632,26 +778,22 @@ export class AssistantChatService {
       });
     }
 
-    const regionalization = await readBranchRegionalization(this.prisma, {
-      tenantId,
-      branchId,
-    });
+    const regionalization = await regionalizationRead;
     signal.throwIfAborted();
     const sourceRefs = new Map<string, string>();
     const guardEvidence = new Map<string, Evidence>();
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
     const requiredPermissions = new Set<string>(['report.view']);
-    // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem. A
-    // pesquisa na web so entra quando a instalacao permite E a pessoa pediu.
-    const actionsEnabled = this.chatActions?.enabled() ?? false;
-    const webSearchOn = Boolean(input.webSearch) && this.webSearchAvailable();
-    const availableTools = aiChatToolsForPermissions(permissions).filter(
-      (tool) =>
-        (actionsEnabled || !isPreparingTool(tool.name)) &&
-        (webSearchOn || tool.name !== 'search_web'),
-    );
+    const availableTools = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled,
+      webSearchOn,
+    });
     const preparedActionIds: string[] = [];
+    // Cartoes de previa (`plan_dish`): vao na resposta e ficam gravados
+    // nela, sem linha de acao no banco.
+    const previewCards: ChatActionCard[] = [];
     const webRefCounter: WebRefCounter = { next: 0 };
     const webUrls = new Map<string, string>();
     // Buscas que esta pergunta ainda pode fazer. Desconta na hora da chamada,
@@ -672,6 +814,12 @@ export class AssistantChatService {
       });
     });
     const toolCallCount = new Map<string, number>();
+    // Series de grafico lidas NESTA pergunta: so delas o servidor monta o
+    // grafico que a resposta mostra (ver `chat-charts.ts`).
+    const storedCharts = new Map<string, StoredChart>();
+    // Fontes desta pergunta que avisaram dado cortado, com erro ou faltando:
+    // so com uma delas a resposta pode dizer "dados incompletos".
+    const incompleteSources = new Set<string>();
 
     // Coletor de refs: tudo que uma ferramenta devolve alimenta as "fontes"
     // clicáveis + serve de guard leve (a UI mostra no que a resposta se apoia).
@@ -680,7 +828,7 @@ export class AssistantChatService {
       input: Record<string, unknown> = {},
     ): Promise<unknown> => {
       if (!canUseChatTool(name, permissions)) {
-        return { error: 'ferramenta indisponível para esta sessão' };
+        return { error: unavailableToolError(name, permissions) };
       }
       const call = (toolCallCount.get(name) ?? 0) + 1;
       toolCallCount.set(name, call);
@@ -703,6 +851,7 @@ export class AssistantChatService {
             }
             const now = new Date();
             let output: unknown;
+            let chartSummary: Evidence | null = null;
             switch (name) {
               case 'get_current_situation': {
                 const gathered = await this.evidence.gather(
@@ -789,6 +938,10 @@ export class AssistantChatService {
                       ? input.query
                       : question,
                   permissions,
+                  screen:
+                    typeof input.tela === 'string' && input.tela.trim()
+                      ? input.tela.trim().slice(0, 60)
+                      : null,
                 });
                 sourceRefs.set(guide.ref, 'Mapa do sistema');
                 for (const screen of guide.telas) {
@@ -803,6 +956,19 @@ export class AssistantChatService {
                 )
                   ? (input.period as FinancePeriod)
                   : 'today';
+                // Intervalo por data (de/ate) vale no lugar do periodo.
+                const range = resolveToolRange(
+                  input.de,
+                  input.ate,
+                  localDateKey(now, regionalization.timeZone),
+                );
+                if (range && 'problem' in range) {
+                  output = {
+                    status: 'parametros_invalidos',
+                    mensagem: range.problem,
+                  };
+                  break;
+                }
                 const finance = await readFinance(
                   { prisma: this.prisma, reports: this.reports },
                   {
@@ -811,6 +977,7 @@ export class AssistantChatService {
                     timeZone: regionalization.timeZone,
                     now,
                     period,
+                    range,
                   },
                 );
                 sourceRefs.set(
@@ -832,16 +999,91 @@ export class AssistantChatService {
                 output = movement;
                 break;
               }
-              case 'get_menu': {
-                output = await this.toolMenu(
-                  tenantId,
-                  branchId,
-                  now,
-                  sourceRefs,
+              case 'get_chart_data': {
+                if (
+                  input.agrupar === 'produto' &&
+                  !permissions.includes('product.view')
+                ) {
+                  output = {
+                    status: 'sem_permissao',
+                    mensagem: `Por produto, ${missingPermissionSentence(['product.view'])}`,
+                  };
+                  break;
+                }
+                const chart = await readChartData(
+                  { prisma: this.prisma, reports: this.reports },
+                  {
+                    tenantId,
+                    branchId,
+                    timeZone: regionalization.timeZone,
+                    currency: regionalization.currency,
+                    now,
+                    metrica: input.metrica,
+                    agrupar: input.agrupar,
+                    de: input.de,
+                    ate: input.ate,
+                  },
                 );
+                if (!chart.ok) {
+                  output = chart.problem;
+                  break;
+                }
+                // Grafico por produto mostra nome de prato: quem ler depois
+                // precisa ver o cardapio.
+                if (chart.agrupar === 'produto') {
+                  requiredPermissions.add('product.view');
+                }
+                storedCharts.set(chart.data.ref, {
+                  data: chart.data,
+                  grouping: chart.agrupar,
+                });
+                sourceRefs.set(chart.data.ref, chart.data.titulo);
+                chartSummary = {
+                  ref: chart.data.ref,
+                  kind: 'chart',
+                  summary: chartEvidenceSummary(chart.data, regionalization),
+                };
+                output = chart.data;
+                break;
+              }
+              case 'get_menu': {
+                // A ficha tecnica e tela de Estoque: so com `inventory.view`.
+                const menu = await readMenu(
+                  {
+                    prisma: this.prisma,
+                    matrix: async () =>
+                      this.menu.currentMatrix(tenantId, branchId),
+                  },
+                  {
+                    tenantId,
+                    branchId,
+                    produto:
+                      typeof input.produto === 'string'
+                        ? input.produto.trim().slice(0, 80) || null
+                        : null,
+                    canSeeRecipe: permissions.includes('inventory.view'),
+                  },
+                );
+                for (const [ref, label] of menu.sources) {
+                  sourceRefs.set(ref, label);
+                }
+                if (menu.usedRecipe) requiredPermissions.add('inventory.view');
+                output = menu.output;
                 break;
               }
               case 'get_sales': {
+                const range = resolveToolRange(
+                  input.de,
+                  input.ate,
+                  localDateKey(now, regionalization.timeZone),
+                );
+                if (range && 'problem' in range) {
+                  output = {
+                    status: 'parametros_invalidos',
+                    mensagem: range.problem,
+                  };
+                  break;
+                }
                 const ref = `sales:${branchId}`;
                 sourceRefs.set(ref, 'Vendas por produto');
                 output = withToolRef(
@@ -851,6 +1093,8 @@ export class AssistantChatService {
                     branchId,
                     now,
                     Number(input.days) || 30,
+                    range,
+                    regionalization.timeZone,
                   ),
                 );
                 break;
@@ -860,7 +1104,19 @@ export class AssistantChatService {
                 sourceRefs.set(ref, 'Estoque de insumos');
                 output = withToolRef(
                   ref,
-                  await this.toolInventory(tenantId, branchId),
+                  await readInventory(
+                    {
+                      prisma: this.prisma,
+                      risk: async () =>
+                        this.demand.currentForecast(tenantId, branchId),
+                    },
+                    {
+                      tenantId,
+                      branchId,
+                      timeZone: regionalization.timeZone,
+                      now,
+                    },
+                  ),
                 );
                 break;
               }
@@ -914,6 +1170,32 @@ export class AssistantChatService {
                 );
                 break;
               }
+              case 'get_reservations': {
+                const range = resolveToolRange(
+                  input.de,
+                  input.ate,
+                  localDateKey(now, regionalization.timeZone),
+                  MAX_RESERVATION_DAYS,
+                  true,
+                );
+                if (range && 'problem' in range) {
+                  output = {
+                    status: 'parametros_invalidos',
+                    mensagem: range.problem,
+                  };
+                  break;
+                }
+                const reservations = await readReservations(this.prisma, {
+                  tenantId,
+                  branchId,
+                  timeZone: regionalization.timeZone,
+                  now,
+                  range,
+                });
+                sourceRefs.set(reservations.ref, 'Reservas');
+                output = reservations;
+                break;
+              }
               case 'get_account': {
                 const account = await readAccount(
                   {
@@ -928,6 +1210,7 @@ export class AssistantChatService {
                     timeZone: regionalization.timeZone,
                     locale: regionalization.locale,
                     now,
+                    actionsEnabled,
                   },
                 );
                 // Plano, equipe e contagens saem de telas protegidas: quem ler
@@ -1055,12 +1338,36 @@ export class AssistantChatService {
                 );
                 break;
               }
+              case 'plan_dish': {
+                if (!this.chatActions) {
+                  output = {
+                    error: 'a prévia de prato não está disponível agora',
+                  };
+                  break;
+                }
+                const planned = await this.chatActions.planDish(
+                  { tenantId, branchId, regionalization },
+                  input,
+                );
+                if (planned.card && previewCards.length < MAX_PREVIEW_CARDS) {
+                  previewCards.push(planned.card);
+                  sourceRefs.set(
+                    String(planned.output.ref),
+                    planned.card.titulo,
+                  );
+                }
+                output = planned.output;
+                break;
+              }
               case 'prepare_create_dish':
               case 'prepare_update_dish':
               case 'prepare_settings_change': {
                 if (!actionsEnabled) {
+                  // Modo da instalacao (so leitura), nao falta de permissao:
+                  // sem `error`, para nao virar "dados incompletos".
                   output = {
-                    error: 'ferramenta indisponível para esta sessão',
+                    status: 'acoes_desligadas',
+                    mensagem: CHAT_ACTIONS_OFF_MESSAGE,
                   };
                   break;
                 }
@@ -1087,7 +1394,11 @@ export class AssistantChatService {
                 output = { error: 'ferramenta desconhecida' };
             }
 
-            const safeOutput = sanitizeAiPayload(output);
+            const safeOutput = sanitizeAiPayload(
+              output,
+              chatToolPrivacyScope(name),
+            );
+            if (reportsIncompleteData(safeOutput)) incompleteSources.add(name);
             collectToolEvidence(
               safeOutput,
               name,
@@ -1095,6 +1406,7 @@ export class AssistantChatService {
               regionalization,
               claimEvidence,
             );
+            if (chartSummary) guardEvidence.set(chartSummary.ref, chartSummary);
             return safeOutput;
           },
           aiToolTimeoutMs(name),
@@ -1114,30 +1426,51 @@ export class AssistantChatService {
     let claims: readonly StructuredChatClaim[] = [];
     let uncertainty: string;
     let followUps: readonly string[] = [];
+    let charts: readonly ChatChart[] = [];
 
     if (this.provider.enabled) {
+      // O contexto ja estava sendo lido; aqui so se espera o resto dele. O
+      // retrato ao vivo vira evidencia citavel como saida de ferramenta.
+      const ambient = await ambientRead;
+      signal.throwIfAborted();
+      if (ambient?.live) {
+        collectToolEvidence(
+          sanitizeAiPayload(ambient.live),
+          'live',
+          guardEvidence,
+          regionalization,
+          claimEvidence,
+        );
+        sourceRefs.set(AMBIENT_LIVE_REF, 'Agora no restaurante');
+      }
       try {
-        const result = await this.runLlm(
+        const result = await this.runLlm({
           tenantId,
           branchId,
+          subjectId,
           question,
           history,
           runTool,
           availableTools,
-          subjectId,
           signal,
           progress,
-          Boolean(input.deepThinking),
-        );
+          deepThinking: Boolean(input.deepThinking),
+          contextInstructions: ambient?.text ?? null,
+          deadlineAt,
+          onTruncated: (toolName) => incompleteSources.add(toolName),
+        });
         signal.throwIfAborted();
         const validated = validateStructuredChatAnswer(
           result.answer,
           claimEvidence,
+          { dataIncomplete: incompleteSources.size > 0 },
         );
         answer = validated.answer;
         claims = validated.claims;
         uncertainty = validated.uncertainty;
         followUps = validated.followUps;
+        // Os pontos saem do dado guardado desta pergunta; ref desconhecida cai.
+        charts = buildChatCharts(validated.charts, storedCharts);
         source = 'llm';
       } catch (error) {
         signal.throwIfAborted();
@@ -1176,7 +1509,11 @@ export class AssistantChatService {
 
     // LLM: somente refs das claims que sobreviveram aos dois guards. Fallback:
     // refs literais do template determinístico (com o sinal agregado de salão).
-    const citedClaimRefs = new Set(claims.flatMap((claim) => claim.refs));
+    const citedClaimRefs = new Set([
+      ...claims.flatMap((claim) => claim.refs),
+      // O grafico mostrado e fonte da resposta, citado ou nao numa claim.
+      ...charts.map((chart) => chart.ref),
+    ]);
     const shortToken = (ref: string) => ref.split(':')[1]?.slice(0, 8) ?? ref;
     const sources: ChatSource[] = [...sourceRefs.entries()]
       .filter(
@@ -1205,13 +1542,19 @@ export class AssistantChatService {
       uncertainty,
       feedbackDecisionId: null,
       ...(followUps.length > 0 ? { followUps } : {}),
-      ...(preparedActionIds.length > 0
+      ...(charts.length > 0 ? { charts } : {}),
+      ...(preparedActionIds.length > 0 || previewCards.length > 0
         ? {
-            actions: await this.chatActions.cards(
-              tenantId,
-              branchId,
-              preparedActionIds,
-            ),
+            actions: [
+              ...(preparedActionIds.length > 0
+                ? await this.chatActions.cards(
+                    tenantId,
+                    branchId,
+                    preparedActionIds,
+                  )
+                : []),
+              ...previewCards,
+            ],
           }
         : {}),
     };
@@ -1298,21 +1641,42 @@ export class AssistantChatService {
   }
 
   /** Loop de tool-use neutro, limitado a poucas rodadas. */
-  private async runLlm(
-    tenantId: string,
-    branchId: string,
-    question: string,
-    history: ChatMessage[],
+  private async runLlm(params: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    question: string;
+    history: ChatMessage[];
     runTool: (
       name: string,
       input?: Record<string, unknown>,
-    ) => Promise<unknown>,
-    availableTools: AiToolDefinition[],
-    subjectId: string,
-    signal: AbortSignal,
-    progress?: ChatProgressTracker,
-    deepThinking = false,
-  ): Promise<{ answer: string }> {
+    ) => Promise<unknown>;
+    availableTools: AiToolDefinition[];
+    signal: AbortSignal;
+    progress?: ChatProgressTracker;
+    deepThinking?: boolean;
+    /** O contexto desta pergunta (ver `chat-context.ts`), fora do cache. */
+    contextInstructions?: string | null;
+    /** O prazo da pergunta: perto dele, nao se oferece mais ferramenta. */
+    deadlineAt?: Date | null;
+    /** A saida desta ferramenta chegou cortada ao modelo (ver `truncado`). */
+    onTruncated?: (toolName: string) => void;
+  }): Promise<{ answer: string }> {
+    const {
+      tenantId,
+      branchId,
+      subjectId,
+      question,
+      history,
+      runTool,
+      availableTools,
+      signal,
+      progress,
+      deepThinking = false,
+      contextInstructions,
+      deadlineAt,
+      onTruncated,
+    } = params;
     const input: AiProviderInputItem[] = [
       ...history.slice(-MAX_HISTORY).map((message): AiProviderInputItem => ({
         type: 'message',
@@ -1327,27 +1691,35 @@ export class AssistantChatService {
     ];
     const originalRefByAlias = new Map<string, string>();
     const aliasByOriginalRef = new Map<string, string>();
+    // A rodada seguinte ainda pode pedir ferramenta? Decidido uma vez, ao
+    // fechar a rodada anterior, para a instrucao e a chamada concordarem.
+    let toolsAllowed = true;
 
-    for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+    for (let round = 0; ; round += 1) {
       signal.throwIfAborted();
-      const step = round === 0 ? 'think' : 'write';
+      // "think" e o primeiro olhar; "think:N" cruza o que voltou e pode pedir
+      // mais; "write" e a chamada que so pode concluir.
+      const step =
+        round === 0 ? 'think' : toolsAllowed ? `think:${round + 1}` : 'write';
       progress?.start(step);
       const response = await this.provider.run(
         { tenantId, branchId, subjectId },
         {
           workload: 'chat',
-          promptVersion: 'chat-v4-claims',
+          promptVersion: CHAT_PROMPT_VERSION,
           modelClass: 'default',
           instructions: CHAT_SYSTEM_PROMPT,
+          // Igual em todas as rodadas da pergunta: o prefixo segue estavel.
+          ...(contextInstructions ? { contextInstructions } : {}),
           input,
-          // A lista inteira segue nas DUAS rodadas; a ultima so proibe o uso.
-          // O Claude recusa historico com chamada de ferramenta sem as
+          // A lista inteira segue em TODAS as rodadas; a ultima so proibe o
+          // uso. O Claude recusa historico com chamada de ferramenta sem as
           // definicoes, e trocar `tools` no meio invalidaria o raciocinio e o
           // cache da rodada anterior.
           tools: availableTools,
-          toolChoice: round === 0 ? 'auto' : 'none',
+          toolChoice: toolsAllowed ? 'auto' : 'none',
           // O orcamento cobre o raciocinio (sempre ligado nos modelos atuais)
-          // e as claims estruturadas; esforco baixo cabe no prazo de 24 s.
+          // e as claims estruturadas; esforco baixo cabe no prazo normal.
           // "Pensar mais a fundo" sobe o esforco e usa o prazo estendido.
           maxOutputTokens: deepThinking ? 12_000 : 8_000,
           reasoningEffort: deepThinking ? 'medium' : 'low',
@@ -1367,7 +1739,8 @@ export class AssistantChatService {
         throw new AiProviderError('invalid_response', response.provider, false);
       }
 
-      if (round + 1 >= MAX_TOOL_ROUNDS) {
+      // Pediu ferramenta onde so podia concluir: o laco nao roda para sempre.
+      if (!toolsAllowed) {
         throw new AiProviderError('invalid_tool', response.provider, false);
       }
 
@@ -1382,15 +1755,20 @@ export class AssistantChatService {
           index < MAX_TOOLS_PER_ROUND
             ? runTool(toolCall.name, toolCall.arguments)
             : Promise.resolve({
-                error: `limite de ${MAX_TOOLS_PER_ROUND} ferramentas por pergunta`,
+                error: `limite de ${MAX_TOOLS_PER_ROUND} ferramentas por rodada`,
               }),
         ),
       );
       signal.throwIfAborted();
       for (const [index, toolCall] of response.toolCalls.entries()) {
         const output = outputs[index];
+        const privacyScope = chatToolPrivacyScope(toolCall.name);
+        const bounded = boundChatToolContext(
+          sanitizeAiPayload(output, privacyScope),
+        );
+        if (wasTruncated(bounded)) onTruncated?.(toolCall.name);
         const providerOutput = aliasToolRefsForProvider(
-          boundChatToolContext(sanitizeAiPayload(output)),
+          bounded,
           originalRefByAlias,
           aliasByOriginalRef,
         );
@@ -1399,15 +1777,24 @@ export class AssistantChatService {
           callId: toolCall.callId,
           name: toolCall.name,
           output: JSON.stringify(providerOutput),
+          ...(privacyScope === 'catalog' ? { privacyScope } : {}),
         });
       }
+      // Mais uma rodada de ferramentas so se ainda ha rodada e tempo para ler
+      // e depois escrever; senao a proxima chamada conclui.
+      const remainingMs = deadlineAt
+        ? deadlineAt.getTime() - Date.now()
+        : Number.POSITIVE_INFINITY;
+      toolsAllowed =
+        round + 1 < MAX_TOOL_ROUNDS && remainingMs >= MIN_MS_FOR_TOOL_ROUND;
       input.push({
         type: 'message',
         role: 'user',
-        content: CHAT_CONCLUDE_INSTRUCTION,
+        content: toolsAllowed
+          ? CHAT_CONTINUE_INSTRUCTION
+          : CHAT_CONCLUDE_INSTRUCTION,
       });
     }
-    throw new AiProviderError('invalid_response', 'deterministic', false);
   }
 
   /** Ver `MOTIVO_DO_FALLBACK`. */
@@ -1434,73 +1821,36 @@ export class AssistantChatService {
     );
   }
 
-  /** Cardápio real: produtos ativos com margem + engenharia de cardápio. */
-  private async toolMenu(
-    tenantId: string,
-    branchId: string,
-    _now: Date,
-    sourceRefs: Map<string, string>,
-  ): Promise<unknown> {
-    const [products, matrix] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { tenantId, branchId, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          priceCents: true,
-          // Custo via autoridade única (src/costing/cogs.ts). Ler `costCents`
-          // sozinho fazia a IA dizer "margem 100%" para todo prato que tem
-          // receita cadastrada e custo manual zerado — e a resposta saía com
-          // referência, parecendo apurada.
-          costCents: true,
-          recipe: {
-            select: {
-              items: {
-                select: {
-                  ingredientId: true,
-                  quantity: true,
-                  ingredient: {
-                    select: { name: true, averageCostCents: true },
-                  },
-                },
-              },
-            },
-          },
-          isAvailable: true,
-          category: { select: { name: true } },
-        },
-        orderBy: [{ name: 'asc' }],
-        take: 150,
-      }),
-      this.menu.currentMatrix(tenantId, branchId).catch(() => null),
-    ]);
-    const items = products.map((p) => {
-      sourceRefs.set(`menu:${p.id}`, p.name);
-      const cogs = resolveProductCogs(p);
-      return {
-        ref: `menu:${p.id}`,
-        name: p.name,
-        category: p.category?.name ?? 'Sem categoria',
-        priceCents: p.priceCents,
-        costCents: cogs.known ? cogs.unitCostCents : null,
-        costSource: cogs.source,
-        marginPct:
-          cogs.known && p.priceCents > 0
-            ? Math.round((1 - cogs.unitCostCents / p.priceCents) * 100)
-            : null,
-        available: p.isAvailable,
-      };
-    });
-    return { totalActive: items.length, products: items, engineering: matrix };
-  }
-
   /** Vendas por produto no período: mais vendidos + o que não vendeu nada. */
   private async toolSales(
     tenantId: string,
     branchId: string,
     now: Date,
     days: number,
+    range: ToolDateRange | null,
+    timeZone: string,
   ): Promise<unknown> {
+    if (range) {
+      // Dias inteiros no fuso da filial; o fim nunca passa de agora.
+      const window = resolveBranchDateRange({
+        from: range.from,
+        to: range.to,
+        timeZone,
+      });
+      const through = new Date(
+        Math.min(window.endExclusiveAt.getTime() - 1, now.getTime()),
+      );
+      return {
+        ...(await readClosedProductSales(this.prisma, {
+          tenantId,
+          branchId,
+          since: window.startAt,
+          through,
+          windowDays: window.days,
+        })),
+        periodo: { de: range.from, ate: range.to },
+      };
+    }
     const window = Math.max(1, Math.min(90, Math.round(days)));
     const since = new Date(now.getTime() - window * 24 * 60 * 60 * 1000);
     return readClosedProductSales(this.prisma, {
@@ -1510,37 +1860,6 @@ export class AssistantChatService {
       through: now,
       windowDays: window,
     });
-  }
-
-  /** Estoque de insumos: saldo/mínimo/unidade + os em risco de ruptura. */
-  private async toolInventory(
-    tenantId: string,
-    branchId: string,
-  ): Promise<unknown> {
-    const [ingredients, risk] = await Promise.all([
-      this.prisma.ingredient.findMany({
-        where: { tenantId, branchId, isActive: true },
-        select: {
-          name: true,
-          currentStock: true,
-          minimumStock: true,
-          unit: true,
-        },
-        orderBy: { name: 'asc' },
-        take: 120,
-      }),
-      this.demand.currentForecast(tenantId, branchId).catch(() => null),
-    ]);
-    return {
-      totalActive: ingredients.length,
-      ingredients: ingredients.map((i) => ({
-        name: i.name,
-        currentStock: Number(i.currentStock),
-        minimumStock: Number(i.minimumStock),
-        unit: i.unit,
-      })),
-      risk,
-    };
   }
 
   /** Read-only delivery state exposed to the chat tool. */

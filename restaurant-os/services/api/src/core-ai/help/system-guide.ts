@@ -14,7 +14,15 @@ import type { HelpPage } from '@restaurant-os/help-catalog';
  * apps/web/src/i18n/locales/pt-BR.ts), com o nome que o menu mostra.
  */
 export const SYSTEM_SCREENS: Readonly<
-  Record<string, Readonly<{ menu: string; paraQueServe: string }>>
+  Record<
+    string,
+    Readonly<{
+      menu: string;
+      paraQueServe: string;
+      /** Como a tela se organiza, quando o nome das areas nao basta. */
+      detalhe?: string;
+    }>
+  >
 > = {
   'dashboard.overview': {
     menu: 'Visão geral',
@@ -67,9 +75,13 @@ export const SYSTEM_SCREENS: Readonly<
     menu: 'Rotas & Entregas',
     paraQueServe: 'Mapa vivo + rota da IA',
   },
+  // Desde 11/10/2026 o menu chama esta tela de "Sinapse": ela abre na
+  // conversa, e o antigo Comando do turno virou a aba "Turno".
   'dashboard.ai': {
-    menu: 'Comando do turno',
-    paraQueServe: 'O que precisa de você agora',
+    menu: 'Sinapse',
+    paraQueServe: 'Pergunte, decida e acompanhe o turno',
+    detalhe:
+      'Abre na conversa com a Sinapse. A aba Turno mostra o estado do turno, os próximos 90 minutos, a faixa ao vivo, a prioridade agora, a fila de decisões e os resultados recentes; o menu Painéis abre os demais painéis.',
   },
   'dashboard.settings': {
     menu: 'Configurações',
@@ -146,12 +158,15 @@ export function buildSystemGuide(input: {
   pages: readonly HelpPage[];
   permissions: readonly string[];
   query: string;
+  /** A tela que a Sinapse ja sabe que importa: sai sempre detalhada. */
+  screen?: string | null;
 }) {
   const available = new Set(input.permissions);
   const pages = input.pages.filter((page) =>
     page.audiences.some((audience) => GUIDE_AUDIENCES.has(audience)),
   );
   const queryTokens = new Set(tokens(input.query));
+  const wantedScreen = input.screen ? normalize(input.screen) : '';
 
   const scored = pages.map((page) => {
     const screen = SYSTEM_SCREENS[page.pageId];
@@ -168,7 +183,14 @@ export function buildSystemGuide(input: {
     const pageTokens = new Set(tokens(haystack));
     let score = 0;
     for (const token of queryTokens) if (pageTokens.has(token)) score += 1;
-    return { page, screen, score };
+    // A tela pedida pelo nome vence qualquer pontuacao: "como crio um prato?"
+    // nao tem a palavra "cardapio", e antes o Cardapio podia ficar sem botoes.
+    const named =
+      Boolean(wantedScreen) &&
+      [screen?.menu ?? '', page.title['pt-BR']].some(
+        (name) => name && normalize(name) === wantedScreen,
+      );
+    return { page, screen, score: named ? Number.MAX_SAFE_INTEGER : score };
   });
 
   const detailed = new Set(
@@ -184,14 +206,17 @@ export function buildSystemGuide(input: {
 
   return {
     ref: 'help:system-map',
+    // A observacao NAO e aviso de dado faltando (nao vale "dados incompletos"):
+    // diz o que o mapa e e como usar os nomes dele.
     observacao:
-      'Mapa estrutural das telas. O passo a passo escrito ainda não foi revisado por uma pessoa e não está incluído.',
+      'Mapa das telas como aparecem na interface: nome, caminho, áreas, botões e a permissão de cada um. Explique o caminho com estes nomes. O passo a passo escrito da Central de Ajuda ainda não foi revisado por uma pessoa e não está incluído.',
     telas: scored.map(({ page, screen }) => {
       const base = {
         ref: `help:screen:${page.pageId}`,
         tela: screen?.menu ?? page.title['pt-BR'],
         caminho: screenPath(page),
         paraQueServe: screen?.paraQueServe ?? null,
+        ...(screen?.detalhe ? { detalhe: screen.detalhe } : {}),
         voceTemAcesso: permits(
           page.requiredPermissions,
           page.permissionMode,
@@ -199,17 +224,21 @@ export function buildSystemGuide(input: {
         ),
       };
       if (!detailed.has(page.pageId)) return base;
+      const isMain = (label: string) =>
+        label === base.tela || label === page.title['pt-BR'];
       const areas = page.surfaces
         .map((surface) => surface.label['pt-BR'])
-        .filter(
-          (label) => label !== base.tela && label !== page.title['pt-BR'],
-        );
+        .filter((label) => !isMain(label));
       return {
         ...base,
         areas,
         acoes: page.surfaces.flatMap((surface) =>
           surface.actions.map((action) => ({
             acao: action.label['pt-BR'],
+            // Onde o botao fica (aba ou painel); ausente = na propria tela.
+            ...(isMain(surface.label['pt-BR'])
+              ? {}
+              : { area: surface.label['pt-BR'] }),
             voceTemPermissao: permits(
               action.requiredPermissions,
               action.permissionMode,

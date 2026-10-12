@@ -37,6 +37,9 @@ const TOOL_STEP_KEYS: Readonly<Record<string, string>> = {
   get_account: "brain.sinapse.step.account",
   search_web: "brain.sinapse.step.web",
   get_settings: "brain.sinapse.step.settings",
+  get_reservations: "brain.sinapse.step.reservations",
+  get_chart_data: "brain.sinapse.step.chart",
+  plan_dish: "brain.sinapse.step.planDish",
   prepare_create_dish: "brain.sinapse.step.prepareDish",
   prepare_update_dish: "brain.sinapse.step.prepareDishChange",
   prepare_settings_change: "brain.sinapse.step.prepareSettings",
@@ -51,6 +54,9 @@ export function stepLabelKey(
       ? "brain.sinapse.step.thinkDeep"
       : "brain.sinapse.step.think";
   }
+  // Rodada seguinte ("think:2", "think:3"): cruza o que as ferramentas
+  // trouxeram e pode pedir mais.
+  if (step.key.startsWith("think:")) return "brain.sinapse.step.thinkMore";
   if (step.key === "write") return "brain.sinapse.step.write";
   return (step.tool && TOOL_STEP_KEYS[step.tool]) || "brain.sinapse.step.tool";
 }
