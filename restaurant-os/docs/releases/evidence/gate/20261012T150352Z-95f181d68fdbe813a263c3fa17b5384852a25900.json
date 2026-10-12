@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "kind": "mawall.gate-local.attestation",
+  "result": "PASS",
+  "problems": [],
+  "decision": "restaurant-os/docs/releases/ci-local-decisao-do-dono-2026-10-09.md",
+  "commit": "95f181d68fdbe813a263c3fa17b5384852a25900",
+  "tree": "d233a5621694d7cdefd5800b37a5e951e8db76ae",
+  "subject": {
+    "algorithm": "sha256(git ls-tree -r -z --full-tree) sem restaurant-os/docs/releases/evidence/gate/",
+    "excludedPrefix": "restaurant-os/docs/releases/evidence/gate/",
+    "digest": "48670d1845b63f1e75907d4888c9f73c76a643f725912995ea5e33633f65e48e"
+  },
+  "branch": "permis/intelligent-faraday-kczznz",
+  "before": "95f181d68fdbe813a263c3fa17b5384852a25900",
+  "after": "95f181d68fdbe813a263c3fa17b5384852a25900",
+  "cleanBefore": true,
+  "trackedAtEnd": "",
+  "untrackedCreated": [],
+  "base": {
+    "ref": "origin/main",
+    "sha": "c75401ab3ca5568749a42d3277cfb53b37467e3f"
+  },
+  "toolchain": {
+    "expectedNode": "22.23.3",
+    "expectedPnpm": "11.26.0",
+    "packageManager": "pnpm@11.26.0+sha512.fc0e2bf890b9f983611f1ab68c0637bce914390653699f83c1a78b005ed25f2c81e77920c8fd8eee2ecf0b58b28cdcb00a84d97f69bcf7c56b2f344710238664",
+    "node": "v22.23.3",
+    "pnpm": "11.26.0",
+    "pnpmNode": "v22.23.3",
+    "git": "git version 2.43.0",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "environment": {
+    "TEST_DATABASE_URL": true,
+    "REDIS_URL": true
+  },
+  "started": "2026-10-12T15:03:52.518Z",
+  "finished": "2026-10-12T15:55:41.850Z",
+  "install": {
+    "command": "pnpm install --frozen-lockfile",
+    "exit": 0,
+    "signal": null,
+    "seconds": 0.8
+  },
+  "gate": {
+    "command": "node ./scripts/gate-local.mjs --required",
+    "script": "restaurant-os/scripts/gate-local.mjs",
+    "scriptBlob": "536a729a510aa812fcf39d4c9aac0b66e918bc4e",
+    "exit": 0,
+    "signal": null,
+    "seconds": 3032.7,
+    "report": "OK",
+    "mode": "required",
+    "failFast": false,
+    "stepsTotal": 53,
+    "stepsPassed": 53,
+    "catalogSha256": "1d1b8475fe6d5555199ba1459d726ab8746b0f9e34d1ba19cb774c95ba6b1a10",
+    "steps": [
+      {
+        "index": 1,
+        "name": "autoteste do roteador e dos workflows",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.2
+      },
+      {
+        "index": 2,
+        "name": "build dos pacotes compartilhados (uma vez, antes de todo consumidor)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 6.1
+      },
+      {
+        "index": 3,
+        "name": "contrato de deploy e workflows",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 4,
+        "name": "capacidade de release declarada em todo servico que roda pre-deploy",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 5,
+        "name": "specs compilam para JavaScript valido",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 21.1
+      },
+      {
+        "index": 6,
+        "name": "credenciais de fixture (ratchet exato de 7 achados legados)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.4
+      },
+      {
+        "index": 7,
+        "name": "isolamento estrutural de tenant",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.3
+      },
+      {
+        "index": 8,
+        "name": "escopo de tenant",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 3
+      },
+      {
+        "index": 9,
+        "name": "specs de integracao registrados",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 10,
+        "name": "catalogo de ajuda",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.2
+      },
+      {
+        "index": 11,
+        "name": "lint de workflows (actionlint + shellcheck, sem pular)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.6
+      },
+      {
+        "index": 12,
+        "name": "toda trava de producao com blocker registrado",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 13,
+        "name": "goldens de provedor de IA",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 14,
+        "name": "compatibilidade MFA",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.7
+      },
+      {
+        "index": 15,
+        "name": "linguagem cientifica honesta",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 2.5
+      },
+      {
+        "index": 16,
+        "name": "avaliacao offline deterministica da IA",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.4
+      },
+      {
+        "index": 17,
+        "name": "contrato operacional",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1
+      },
+      {
+        "index": 18,
+        "name": "contrato de observabilidade de producao",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.9
+      },
+      {
+        "index": 19,
+        "name": "contratos de backup e restore",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 2.8
+      },
+      {
+        "index": 20,
+        "name": "contrato do monitor sintetico",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.2
+      },
+      {
+        "index": 21,
+        "name": "contrato do watchdog externo",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 18
+      },
+      {
+        "index": 22,
+        "name": "contratos de recovery/release (baseline LF isolada so no Windows)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 28.9
+      },
+      {
+        "index": 23,
+        "name": "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.9
+      },
+      {
+        "index": 24,
+        "name": "contratos canonicos compartilhados",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 3.1
+      },
+      {
+        "index": 25,
+        "name": "SDK publico",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.9
+      },
+      {
+        "index": 26,
+        "name": "catalogo compartilhado",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 2.5
+      },
+      {
+        "index": 27,
+        "name": "nucleo monetario",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 2.2
+      },
+      {
+        "index": 28,
+        "name": "sincronizacao offline",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 4.7
+      },
+      {
+        "index": 29,
+        "name": "app desktop (Electron com runtime simulado)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 2.9
+      },
+      {
+        "index": 30,
+        "name": "cliente Prisma gerado no clone limpo",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 13.6
+      },
+      {
+        "index": 31,
+        "name": "build da API (typecheck do back)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 114.1
+      },
+      {
+        "index": 32,
+        "name": "unitarios da API",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 341.2
+      },
+      {
+        "index": 33,
+        "name": "orcamento de lint da API",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 407.8
+      },
+      {
+        "index": 34,
+        "name": "typecheck do front",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 99.4
+      },
+      {
+        "index": 35,
+        "name": "orcamento de lint do front",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 60.1
+      },
+      {
+        "index": 36,
+        "name": "build do front",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 117.7
+      },
+      {
+        "index": 37,
+        "name": "contratos do front",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 528.6
+      },
+      {
+        "index": 38,
+        "name": "salao 3D fora do caminho critico do bundle",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.2
+      },
+      {
+        "index": 39,
+        "name": "motores 3D inicializam em processo isolado",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 2.6
+      },
+      {
+        "index": 40,
+        "name": "salao 3D no navegador (WebGL real, console e troca de tema)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 63.9
+      },
+      {
+        "index": 41,
+        "name": "adocao de i18n",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.4
+      },
+      {
+        "index": 42,
+        "name": "adocao de tokens",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.3
+      },
+      {
+        "index": 43,
+        "name": "contrato de design",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 44,
+        "name": "contrato de acessibilidade",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 45,
+        "name": "seguranca do front",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 46,
+        "name": "build da vitrine publica",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 99.7
+      },
+      {
+        "index": 47,
+        "name": "contratos da vitrine publica",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 108.2
+      },
+      {
+        "index": 48,
+        "name": "isolamento da vitrine publica",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 1.4
+      },
+      {
+        "index": 49,
+        "name": "qualidade do console de plataforma",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.1
+      },
+      {
+        "index": 50,
+        "name": "orcamento do bundle do painel",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 2.5
+      },
+      {
+        "index": 51,
+        "name": "exposicao de segredo no front",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 0.2
+      },
+      {
+        "index": 52,
+        "name": "integracao (Postgres real)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 927.8
+      },
+      {
+        "index": 53,
+        "name": "conta nova ponta a ponta (Postgres + Redis reais)",
+        "status": "OK",
+        "exit": 0,
+        "signal": null,
+        "seconds": 28.8
+      }
+    ]
+  },
+  "plan": {
+    "ci_mode": "gate",
+    "dependencies": "false",
+    "semgrep": "true",
+    "secret_scan": "true",
+    "program_truth": "false",
+    "contract_check": "false",
+    "workflow_lint": "false",
+    "reason": "classified-10-paths",
+    "base": "c75401ab3ca5568749a42d3277cfb53b37467e3f",
+    "head": "95f181d68fdbe813a263c3fa17b5384852a25900",
+    "changedPaths": 10
+  },
+  "lanes": {
+    "programTruth": {
+      "required": false,
+      "status": "NAO_REQUERIDO",
+      "command": null,
+      "exit": null,
+      "seconds": null,
+      "detail": "o planner do gate nao exigiu esta faixa para o diff",
+      "base": null
+    },
+    "semgrep": {
+      "required": true,
+      "status": "PASS",
+      "command": "docker run semgrep/semgrep:1.162.0@sha256:9349edbadf90c3f3c0c3f55867625354e89680e6fa10d9034042af52fdb0e0d0 semgrep scan --config .github/security/semgrep.yml --strict (fixtures + restaurant-os)",
+      "exit": 0,
+      "seconds": 52.9,
+      "detail": "zero achados, zero erros de parser",
+      "base": null
+    },
+    "dependencyAudit": {
+      "required": false,
+      "status": "NAO_REQUERIDO",
+      "command": null,
+      "exit": null,
+      "seconds": null,
+      "detail": "o planner do gate nao exigiu esta faixa para o diff",
+      "base": null
+    },
+    "secretScan": {
+      "required": true,
+      "status": "PASS",
+      "command": "docker run ghcr.io/trufflesecurity/trufflehog:3.95.2@sha256:49d1c4fbbc580aac487ac7cb0517bb085826bd352d7578d62bb4c0c6b7205075 git file:///repo --since-commit <base> --branch <head> --fail --results=verified,unknown",
+      "exit": 0,
+      "seconds": 22.6,
+      "detail": "intervalo c75401ab3ca5..95f181d68fdb sem segredo verificado ou desconhecido",
+      "base": "c75401ab3ca5568749a42d3277cfb53b37467e3f"
+    },
+    "codeql": {
+      "required": false,
+      "status": "SEM_EQUIVALENTE_LOCAL",
+      "command": null,
+      "exit": null,
+      "seconds": null,
+      "detail": "CodeQL exige GitHub Code Security; a CLI nao e licenciada para este repositorio privado fora do GitHub. Sem cobertura local; ver a decisao do dono.",
+      "base": null
+    }
+  },
+  "log": {
+    "sha256": "2b9bdc21490d52c3b09a363c92903291ee549952a69ac0b2ec92b12c37e2279c",
+    "bytes": 3150498,
+    "localPath": "restaurant-os/artifacts/gate-attest/95f181d68fdbe813a263c3fa17b5384852a25900/20261012T150352Z.log"
+  }
+}
