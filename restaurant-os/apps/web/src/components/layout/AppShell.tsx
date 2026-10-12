@@ -1441,8 +1441,10 @@ export function AppShell({
           onPointerOver={(event) => {
             const selector = ".ros-rail-link, .ros-rail-btn";
             const target = (event.target as Element).closest(selector);
-            const previous = event.relatedTarget instanceof Element
-              ? event.relatedTarget.closest(selector) : null;
+            const previous =
+              event.relatedTarget instanceof Element
+                ? event.relatedTarget.closest(selector)
+                : null;
             // Moving within a tooltip or across its bridge keeps Escape dismissal.
             if (target && target !== previous) setRailTipsDismissed(false);
           }}
@@ -2078,9 +2080,11 @@ export function AppShell({
           {/* A chave remonta o bloco a cada tela: o icone estala e o titulo
               sobe uma vez (operations-shell-v2.css), sem laco nenhum. */}
           <div className="app-topbar-left" key={activeItem.id}>
-            <span className="app-page-icon" aria-hidden="true">
-              {activeItem.icon}
-            </span>
+            {activeItem.id !== "ai" && (
+              <span className="app-page-icon" aria-hidden="true">
+                {activeItem.icon}
+              </span>
+            )}
             <div className="app-page-title">
               <span>{t(`nav.${activeItem.id}.desc`)}</span>
               <h1>{t(`nav.${activeItem.id}.label`)}</h1>
@@ -2148,7 +2152,10 @@ export function AppShell({
                     }}
                     onKeyDown={(event) => {
                       // Caminho de teclado descobrivel para o menu (o hold e so ponteiro).
-                      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      if (
+                        event.key === "ArrowDown" ||
+                        event.key === "ArrowUp"
+                      ) {
                         event.preventDefault();
                         themeHoldFiredRef.current = true;
                         cancelPendingPaletteLoad();
@@ -2194,9 +2201,14 @@ export function AppShell({
                           key={value}
                           type="button"
                           aria-pressed={themePreference === value}
-                          className={themePreference === value ? "is-active" : ""}
+                          className={
+                            themePreference === value ? "is-active" : ""
+                          }
                           onClick={() =>
-                            applyTheme(value, themeOriginOf(themeButtonRef.current))
+                            applyTheme(
+                              value,
+                              themeOriginOf(themeButtonRef.current),
+                            )
                           }
                         >
                           <Icon size={14} />

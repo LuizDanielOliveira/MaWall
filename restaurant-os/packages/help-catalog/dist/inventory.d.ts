@@ -4,7 +4,7 @@ export declare const DASHBOARD_SECTIONS: readonly ["overview", "sell", "floor", 
 export declare const REPORT_IDS: readonly ["day", "ask", "overview", "full", "impact", "reconciliation", "consistency", "payments", "gateway", "channels", "products", "cash", "tables", "production", "inventory", "customers", "reservations"];
 export declare const INTEGRATION_TABS: readonly ["overview", "orders", "store", "catalog", "reviews", "finance", "activity", "health", "settings"];
 export declare const SETTINGS_SURFACES: readonly ["general", "financial", "cash", "stock", "orders", "production", "reservations", "tables", "map", "print", "security", "personal-security", "personalization", "alert-delivery", "storefront", "users", "subscription"];
-export declare const BRAIN_SURFACES: readonly ["now", "forecast", "memory", "autonomy", "health", "audit", "chat", "council", "menu", "stock", "daily", "benchmark", "metacognition", "discoveries", "initiative"];
+export declare const BRAIN_SURFACES: readonly ["clarification", "now", "forecast", "memory", "autonomy", "health", "audit", "chat", "council", "menu", "stock", "daily", "benchmark", "metacognition", "discoveries", "initiative"];
 export declare const ONBOARDING_SURFACES: readonly ["business_profile", "branch_operations", "catalog", "team_access", "payments_setup", "fiscal_setup", "pos_integration", "impact_baseline", "go_live_review"];
 export declare const KDS_SURFACES: readonly ["flow", "stations", "grid", "pass"];
 export declare const DASHBOARD_AREA_SURFACES: {

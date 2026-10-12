@@ -703,6 +703,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /assistant/chat/actions/:id/cancel | report.view | ReleaseCapabilityGuard',
   'POST /assistant/chat/actions/:id/confirm | report.view | ReleaseCapabilityGuard',
   'POST /assistant/chat/conversations/:id/share | report.view | ReleaseCapabilityGuard',
+  'POST /assistant/chat/stream | report.view | ReleaseCapabilityGuard',
   'POST /assistant/feedback | report.view | ReleaseCapabilityGuard',
   'POST /assistant/recommendations/:id/apply | report.view | ReleaseCapabilityGuard',
   'POST /assistant/recommendations/:id/dismiss | report.view | ReleaseCapabilityGuard',

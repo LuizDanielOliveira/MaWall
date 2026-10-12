@@ -212,6 +212,72 @@ describe('ChatExecutionGovernorService', () => {
     await rejected;
   });
 
+  it('rejects a reused request key with a different fingerprint before an in-flight or completed replay', async () => {
+    const service = new ChatExecutionGovernorService();
+    const operation = deferred<string>();
+    const input = {
+      tenantId: 'tenant-fingerprint',
+      subjectId: 'owner',
+      requestId: 'request',
+      idempotencyKey: 'same-key',
+      requestFingerprint: 'sha256-original',
+    };
+    const first = service.run(input, () => operation.promise);
+    const other = jest.fn().mockResolvedValue('wrong');
+    const replayObserver = jest.fn();
+    await expect(
+      service.run(
+        { ...input, requestFingerprint: 'sha256-changed' },
+        other,
+        undefined,
+        undefined,
+        replayObserver,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH' },
+    });
+    operation.resolve('saved');
+    await expect(first).resolves.toBe('saved');
+    await expect(
+      service.run({ ...input, requestFingerprint: 'sha256-changed' }, other),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH' },
+    });
+    await expect(service.run(input, other)).resolves.toBe('saved');
+    expect(other).not.toHaveBeenCalled();
+    expect(replayObserver).not.toHaveBeenCalled();
+  });
+
+  it('starts a reconnect transport without rerunning work even when its observer has closed', async () => {
+    const service = new ChatExecutionGovernorService();
+    const gate = deferred<string>();
+    const operation = jest.fn(() => gate.promise);
+    const input = {
+      tenantId: 'tenant-1',
+      subjectId: 'user-1',
+      requestId: 'reconnect',
+      idempotencyKey: 'same-key',
+    };
+    const first = service.run(input, operation);
+    const observer = jest.fn(() => {
+      throw new Error('transport closed');
+    });
+    const replay = service.run(
+      input,
+      operation,
+      undefined,
+      undefined,
+      observer,
+    );
+    expect(observer).toHaveBeenCalledTimes(1);
+    gate.resolve('saved');
+    await expect(Promise.all([first, replay])).resolves.toEqual([
+      'saved',
+      'saved',
+    ]);
+    expect(operation).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps two ignored providers occupying tenant slots until they settle', async () => {
     jest.useFakeTimers();
     const service = new ChatExecutionGovernorService();

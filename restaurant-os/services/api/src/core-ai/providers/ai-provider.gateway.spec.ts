@@ -137,6 +137,86 @@ function harness(
 }
 
 describe('AiProviderGateway contract and fault handling', () => {
+  it('media reaches the provider byte-identical while system notes redact text and preserve structured numbers', async () => {
+    const h = harness('anthropic', () => Promise.resolve(success('anthropic')));
+    const image = {
+      type: 'media' as const,
+      kind: 'image' as const,
+      mediaType: 'image/jpeg' as const,
+      data: 'AA12345678BB99887766==',
+    };
+    await h.gateway.run(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      {
+        ...request,
+        input: [
+          image,
+          {
+            type: 'system_note',
+            content:
+              'Contato: person@example.com\n{"ref":"live:agora","salesCents":12345678}',
+            effort: 'high',
+          },
+        ],
+      },
+    );
+    const sent = h.provider.createResponse.mock.calls[0][0];
+    expect(sent.input[0]).toBe(image);
+    expect(sent.input[1]).toMatchObject({
+      type: 'system_note',
+      effort: 'high',
+    });
+    const note = sent.input[1];
+    if (note.type !== 'system_note') throw new Error('Expected system note');
+    expect(note.content).not.toContain('person@example.com');
+    expect(JSON.parse(note.content.split('\n')[1]) as unknown).toEqual({
+      ref: 'live:agora',
+      salesCents: 12345678,
+    });
+  });
+
+  it('streams through the same reservation, deadline and telemetry path', async () => {
+    const h = harness('anthropic', () =>
+      Promise.resolve({
+        ...success('anthropic'),
+        streamed: true,
+      }),
+    );
+    Object.assign(h.provider.capabilities, { streaming: true });
+    const sink = { text: jest.fn() };
+    const deadlineAt = Date.now() + 60_000;
+    expect(h.gateway.streamingAvailable).toBe(true);
+    await h.gateway.run(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      request,
+      { sink, deadlineAt },
+    );
+    expect(h.events).toEqual(['reserve', 'network']);
+    expect(h.provider.createResponse).toHaveBeenCalledWith(
+      expect.objectContaining({ deadlineAt }),
+      sink,
+    );
+    expect(h.quota.finalizeCall).toHaveBeenCalledTimes(1);
+    expect(h.telemetry.success).toHaveBeenCalledWith(
+      expect.objectContaining({
+        response: expect.objectContaining({ streamed: true }) as unknown,
+      }),
+    );
+  });
+
+  it('keeps the nonstreaming provider call unchanged when streaming is unavailable', async () => {
+    const h = harness('anthropic', () => Promise.resolve(success('anthropic')));
+    const sink = { text: jest.fn() };
+    expect(h.gateway.streamingAvailable).toBe(false);
+    await h.gateway.run(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      request,
+      { sink },
+    );
+    expect(h.provider.createResponse.mock.calls[0]).toHaveLength(1);
+    expect(sink.text).not.toHaveBeenCalled();
+  });
+
   it('does not reserve quota or touch a provider for an already cancelled call', async () => {
     const h = harness('openai', () => Promise.resolve(success('openai')), {
       safetySecret: 's'.repeat(32),

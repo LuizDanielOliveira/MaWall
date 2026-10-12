@@ -21,6 +21,31 @@ export interface AiTextMessage {
   type: 'message';
   role: 'user' | 'assistant';
   content: string;
+  /** Explicit stable prefix breakpoint; at most two in addition to system/top. */
+  cacheControl?: 'ephemeral';
+}
+
+export interface AiSystemNote {
+  type: 'system_note';
+  content: string;
+  effort?: AiReasoningEffort;
+}
+
+/** Validated, ephemeral bytes. Never redact or log the base64 payload. */
+export interface AiMediaItem {
+  type: 'media';
+  kind: 'image' | 'pdf';
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+  data: string;
+  /** Validated from PDF bytes on the server, never trusted from a client. */
+  pageCount?: number;
+}
+
+/** Raw provider deltas are private to the claim validator, never UI events. */
+export interface AiStreamSink {
+  text: (delta: string) => void;
+  toolUse?: (event: { id: string; name: string }) => void;
+  fallback?: () => void;
 }
 
 export interface AiToolCallItem {
@@ -56,7 +81,12 @@ export interface AiOpaqueContinuationItem {
 }
 
 export type AiProviderInputItem =
-  AiTextMessage | AiToolCallItem | AiToolResultItem | AiOpaqueContinuationItem;
+  | AiTextMessage
+  | AiSystemNote
+  | AiMediaItem
+  | AiToolCallItem
+  | AiToolResultItem
+  | AiOpaqueContinuationItem;
 
 export interface AiJsonSchema {
   type: string | readonly string[];
@@ -73,7 +103,7 @@ export interface AiToolDefinition {
   name: string;
   description: string;
   parameters: AiJsonSchema;
-  strict: true;
+  strict: boolean;
 }
 
 export interface AiStructuredOutput {
@@ -100,6 +130,8 @@ export interface AiProviderRequest {
   toolChoice?: 'auto' | 'none';
   maxOutputTokens: number;
   reasoningEffort?: AiReasoningEffort;
+  /** Previous response in this conversation, for cache diagnostics only. */
+  previousResponseId?: string | null;
   output?: AiStructuredOutput;
 }
 
@@ -110,6 +142,7 @@ export interface AiProviderUsage {
   /** Parte da entrada gravada no cache nesta chamada (cobrada com premio). */
   cacheWriteInputTokens: number;
   outputTokens: number;
+  thinkingTokens?: number;
   /** Buscas na web cobradas a parte (pesquisa externa da Sinapse). */
   webSearchRequests?: number;
 }
@@ -123,11 +156,20 @@ export interface AiProviderResponse {
   items: readonly AiProviderInputItem[];
   toolCalls: readonly AiToolCallItem[];
   usage: AiProviderUsage;
+  streamed?: boolean;
+  diagnostics?: {
+    cacheMissReason: string | null;
+    cacheMissedInputTokens: number;
+  };
+  /** Types/reasons only; never provider text, paths or signed blocks. */
+  inputTransformations?: readonly { type: string; reason: string }[];
 }
 
 export interface AiProviderInvocation extends AiProviderRequest {
   safetyIdentifier: string;
   signal?: AbortSignal;
+  /** Absolute deadline covering headers AND the entire response body. */
+  deadlineAt?: number;
 }
 
 export interface AiProviderCapabilities {
@@ -136,6 +178,7 @@ export interface AiProviderCapabilities {
   cancellation: boolean;
   /** Pesquisa na web com fontes citadas, feita do lado do provedor. */
   webResearch?: boolean;
+  streaming?: boolean;
 }
 
 /**
@@ -220,7 +263,10 @@ export interface AiProviderPort {
    * fallback do servidor). Ausente significa uma.
    */
   billableAttempts?(modelClass: AiModelClass): number;
-  createResponse(input: AiProviderInvocation): Promise<AiProviderResponse>;
+  createResponse(
+    input: AiProviderInvocation,
+    sink?: AiStreamSink,
+  ): Promise<AiProviderResponse>;
   /** So existe quando `capabilities.webResearch` e verdadeiro. */
   research?(input: AiWebResearchInvocation): Promise<AiWebResearchResponse>;
 }

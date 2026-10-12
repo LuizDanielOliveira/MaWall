@@ -1,0 +1,163 @@
+import {
+  CLARIFICATION_TOOL,
+  parseChatClarification,
+} from '../chat/chat-clarification';
+import {
+  CHAT_STRUCTURED_OUTPUT,
+  validateStructuredChatAnswer,
+} from '../chat/chat-claims';
+import { ChatClaimStream } from '../chat/chat-claim-stream';
+import { CHAT_PROMPT_VERSION, CHAT_SYSTEM_PROMPT } from '../chat/chat-prompt';
+import {
+  AI_CHAT_TOOL_CATALOG,
+  aiChatToolsForQuestion,
+} from '../tools/ai-tool.registry';
+import type { AiProviderInvocation } from '../providers/ai-provider.port';
+import type { LiveCostMeter } from './claude-live';
+import { describeFailure } from './claude-live';
+
+export const EXTENDED_SMOKE_SCENARIOS = [
+  'streaming-cache-effort',
+  'clarification',
+] as const;
+export type ExtendedSmokeScenario = (typeof EXTENDED_SMOKE_SCENARIOS)[number];
+export type SmokeCheck = { name: string; ok: boolean; detail: string };
+const permissions = [
+  ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((policy) => policy.permissions)),
+];
+
+/** Pure builders make every paid probe reviewable and testable without credentials. */
+export function extendedSmokeRequest(
+  scenario: ExtendedSmokeScenario,
+): AiProviderInvocation {
+  const base: AiProviderInvocation = {
+    workload: 'chat',
+    promptVersion: CHAT_PROMPT_VERSION,
+    modelClass: 'default',
+    instructions: CHAT_SYSTEM_PROMPT,
+    maxOutputTokens: 2_000,
+    reasoningEffort: 'low',
+    input: [
+      {
+        type: 'message',
+        role: 'user',
+        content: 'Olá. Responda com uma saudação curta, sem números.',
+      },
+    ],
+    tools: [],
+    toolChoice: 'none',
+    output: CHAT_STRUCTURED_OUTPUT,
+    safetyIdentifier: '',
+  };
+  if (scenario === 'streaming-cache-effort')
+    return {
+      ...base,
+      tools: aiChatToolsForQuestion({
+        permissions,
+        actionsEnabled: true,
+        webSearchOn: true,
+        stableTools: true,
+      }),
+      input: [
+        { type: 'system_note', content: '', effort: 'medium' },
+        ...base.input,
+        {
+          type: 'system_note',
+          content:
+            'CONTEXTO DESTA PERGUNTA\nDados sintéticos de teste; nenhuma alteração deve ser preparada.',
+        },
+      ],
+    };
+  return {
+    ...base,
+    tools: [CLARIFICATION_TOOL],
+    toolChoice: 'auto',
+    input: [
+      {
+        type: 'message',
+        role: 'user',
+        content:
+          'Use request_clarification para reunir em um único cartão o custo por kg e o saldo atual da farinha e do frango. Ambos estão desconhecidos. Inclua uma escolha Cozinha/Bar e outras respostas. Não invente custos nem saldos.',
+      },
+    ],
+  };
+}
+
+/** Runs only when the CLI explicitly opts into --extended. */
+export async function runExtendedSmoke(
+  meter: LiveCostMeter,
+  onCheck?: (check: SmokeCheck) => void,
+): Promise<SmokeCheck[]> {
+  const checks: SmokeCheck[] = [];
+  const add = (name: string, ok: boolean, detail = '') => {
+    const check = { name, ok, detail };
+    checks.push(check);
+    onCheck?.(check);
+  };
+  const streamed: unknown[] = [];
+  const parser = new ChatClaimStream({
+    evidence: new Map(),
+    restoreRefs: (value) => value,
+    guard: () => true,
+    emit: (claim) => streamed.push(claim),
+  });
+  const firstRequest = extendedSmokeRequest('streaming-cache-effort');
+  const first = await meter.call(
+    'streaming — esforço e contexto por mensagem',
+    firstRequest,
+    { sink: { text: (delta) => parser.push(delta) } },
+  );
+  const final = first.response
+    ? validateStructuredChatAnswer(first.response.text, new Map())
+    : null;
+  add(
+    'streaming — claims emitidas iguais às finais',
+    Boolean(final?.claims.length) &&
+      JSON.stringify(streamed) === JSON.stringify(final?.claims),
+    first.error ? describeFailure(first) : `${streamed.length} claims`,
+  );
+  if (first.response) {
+    const second = await meter.call('cache — segunda pergunta', {
+      ...firstRequest,
+      previousResponseId: first.response.responseId,
+      input: [
+        ...firstRequest.input,
+        ...first.response.items,
+        { type: 'system_note', content: '', effort: 'high' },
+        {
+          type: 'message',
+          role: 'user',
+          content: 'Agora diga apenas que está pronto para ajudar.',
+        },
+        {
+          type: 'system_note',
+          content: 'CONTEXTO DESTA PERGUNTA\nSegundo turno sintético.',
+        },
+      ],
+    });
+    add(
+      'cache — segunda pergunta lê o prefixo',
+      Boolean(second.response && second.response.usage.cachedInputTokens > 0),
+      second.error
+        ? describeFailure(second)
+        : `${second.response?.usage.cachedInputTokens ?? 0} tokens lidos; diagnóstico ${second.response?.diagnostics?.cacheMissReason ?? 'pendente'}`,
+    );
+  }
+  const clarification = await meter.call(
+    'cartão — esclarecimentos agrupados',
+    extendedSmokeRequest('clarification'),
+  );
+  const card = clarification.response?.toolCalls.find(
+    (call) => call.name === CLARIFICATION_TOOL.name,
+  );
+  add(
+    'cartão — ferramenta aceita e campos validados',
+    Boolean(card && parseChatClarification(card.arguments)),
+    clarification.error
+      ? describeFailure(clarification)
+      : card
+        ? 'cartão válido'
+        : 'nenhum cartão',
+  );
+  return checks;
+}

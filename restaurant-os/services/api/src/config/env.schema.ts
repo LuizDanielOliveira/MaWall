@@ -1328,6 +1328,7 @@ export const envSchema = z
     // Pesquisa na web da Sinapse (busca do Claude, US$ 10 a cada 1.000
     // buscas). `on`: cada pessoa liga por pergunta; `off`: some para todos.
     AI_WEB_SEARCH: z.enum(['on', 'off']).default('on'),
+    AI_CHAT_STREAMING: z.enum(['on', 'off']).default('on'),
     // Buscas por pesquisa; cada uma e cobrada a parte.
     AI_WEB_SEARCH_MAX_SEARCHES: z.coerce
       .number()

@@ -99,7 +99,16 @@ export async function bootstrapApi() {
       referrerPolicy: { policy: 'no-referrer' },
     }),
   );
-  app.use(compression());
+  app.use(
+    compression({
+      filter: (req, res) =>
+        String(res.getHeader('Content-Type') ?? '').startsWith(
+          'text/event-stream',
+        )
+          ? false
+          : compression.filter(req, res),
+    }),
+  );
   app.use(cookieParser());
   // The optional graphic layout has its own bounded payload. Other routes,
   // including signed webhooks, retain Nest's parser and original limits.

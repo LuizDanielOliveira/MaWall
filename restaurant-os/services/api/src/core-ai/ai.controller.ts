@@ -1,5 +1,9 @@
+import type { Response } from 'express';
+import { ChatSseWriter } from './chat/chat-sse';
 import {
   BadRequestException,
+  NotFoundException,
+  Res,
   Body,
   Controller,
   Delete,
@@ -240,15 +244,65 @@ export class AiController {
     });
   }
 
+  @RequirePermissions('report.view')
+  @RequireIdempotency({
+    scope: 'assistant.ask-chat',
+    receiptVersion: 1,
+    execution: 'domain',
+  })
+  @Post('chat/stream')
+  async askChatStream(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: AssistantChatDto,
+    @Req() request: AuthenticatedRequest,
+    @Res() response: Response,
+  ) {
+    if (!this.chat.streamingAvailable())
+      throw new NotFoundException('Streaming indisponível.');
+    const branchId = this.requireBranch(user);
+    const idempotencyKey = requireIdempotencyKey(
+      request.header('idempotency-key'),
+    );
+    if (idempotencyKey !== dto.clientRequestId)
+      throw new BadRequestException(
+        'Idempotency-Key deve ser igual ao clientRequestId desta pergunta.',
+      );
+    const writer = new ChatSseWriter(response);
+    try {
+      const reply = await this.chat.ask({
+        tenantId: user.tenantId,
+        branchId,
+        subjectId: user.sub,
+        question: dto.question,
+        conversationId: dto.conversationId,
+        clientRequestId: dto.clientRequestId,
+        requestId: dto.clientRequestId,
+        idempotencyKey,
+        permissions: request.authUser?.permissions ?? [],
+        webSearch: dto.webSearch === true,
+        deepThinking: dto.deepThinking === true,
+        stream: writer.send,
+      });
+      writer.send('done', reply);
+      writer.end();
+    } catch (error) {
+      writer.fail(error);
+    }
+  }
+
   // O que a conversa pode oferecer a esta conta (pesquisa na web, pensar mais
   // a fundo). So leitura; a pergunta confere de novo no servidor.
   @RequirePermissions('report.view')
   @Get('chat/capabilities')
-  chatCapabilities(@CurrentUser() user: JwtPayload) {
+  chatCapabilities(
+    @CurrentUser() user: JwtPayload,
+    @Req() request?: AuthenticatedRequest,
+  ) {
     return this.chat.capabilities({
       tenantId: user.tenantId,
       branchId: this.requireBranch(user),
       subjectId: user.sub,
+      ...(request ? { permissions: request.authUser?.permissions ?? [] } : {}),
     });
   }
 

@@ -138,6 +138,7 @@ const SETTINGS_LABELS = {
     subscription: text("Assinatura", "Subscription"),
 };
 const BRAIN_LABELS = {
+    clarification: text("Respostas guiadas", "Guided answers"),
     now: text("Agora", "Now"),
     forecast: text("Previsão", "Forecast"),
     memory: text("Memória", "Memory"),
@@ -309,6 +310,7 @@ const ACTION_SPECS = [
     action("delivery.register-return", "dashboard.delivery.main", "Registrar retorno desta parada", "Register return of this stop", ["delivery.return"]),
     action("delivery.register-courier", "dashboard.delivery.main", "Cadastrar", "Register", ["delivery.courier.manage"]),
     action("delivery.notify-customer", "dashboard.delivery.main", "Avisar cliente", "Notify customer", ["delivery.view"]),
+    action("ai.answer-choices", "dashboard.ai.clarification", "Continuar com essas respostas", "Continue with these answers", ["report.view"]),
     action("ai.open-chat", "dashboard.ai.chat", "Abrir conversa", "Open chat"),
     action("ai.apply-recommendation", "dashboard.ai.now", "Aplicar recomendação", "Apply recommendation"),
     action("ai.dismiss-recommendation", "dashboard.ai.now", "Dispensar recomendação", "Dismiss recommendation"),
@@ -539,8 +541,8 @@ const DASHBOARD_SYNONYMS = {
         "en-US": ["report", "revenue", "sales", "margin"],
     },
     ai: {
-        "pt-BR": ["Sinapse", "turno", "comando do turno", "conversa", "recomendação"],
-        "en-US": ["Sinapse", "shift", "chat", "recommendation"],
+        "pt-BR": ["Sinapse", "turno", "comando do turno", "conversa", "recomendação", "respostas guiadas"],
+        "en-US": ["Sinapse", "shift", "chat", "recommendation", "guided answers"],
     },
     sell: {
         "pt-BR": ["venda rápida", "balcão", "venda sem mesa"],

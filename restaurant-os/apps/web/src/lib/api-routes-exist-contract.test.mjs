@@ -60,9 +60,9 @@ async function rotasDoServidor(dir) {
      * mais proximo ACIMA dela; pegar o primeiro do arquivo inventava caminhos
      * que ninguem escreveu, e o contrato acusava rota boa.
      */
-    const bases = [...fonte.matchAll(/@Controller\(\s*['"`]([^'"`]*)['"`]/g)].map(
-      (achado) => ({ indice: achado.index ?? 0, base: achado[1] }),
-    );
+    const bases = [
+      ...fonte.matchAll(/@Controller\(\s*['"`]([^'"`]*)['"`]/g),
+    ].map((achado) => ({ indice: achado.index ?? 0, base: achado[1] }));
     const baseDe = (indice) => {
       let atual = "";
       for (const candidata of bases) {
@@ -98,9 +98,7 @@ function esqueleto(caminho) {
   return caminho
     .replace(/^\/+|\/+$/g, "")
     .split("/")
-    .map((segmento) =>
-      /\$\{|^:/.test(segmento) ? "*" : segmento,
-    )
+    .map((segmento) => (/\$\{|^:/.test(segmento) ? "*" : segmento))
     .join("/");
 }
 
@@ -262,4 +260,16 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
   // resolucao) e a correcao do destino (4.6) estao entre elas.
   assert.ok(total >= 6, `so ${total} chamadas nos clientes sob demanda`);
   assert.deepEqual([...orfas].sort(), []);
+});
+
+test("Sinapse streaming targets its declared route", async () => {
+  const routes = new Set(
+    (await rotasDoServidor(raizServidor)).map(
+      (route) => `${route.verbo} ${esqueleto(route.caminho)}`,
+    ),
+  );
+  for (const route of [
+    "POST assistant/chat/stream",
+  ])
+    assert.ok(routes.has(route), `missing Sinapse route: ${route}`);
 });
