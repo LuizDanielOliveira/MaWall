@@ -199,8 +199,8 @@ async function askSinapse(
       token,
       body,
       idempotencyKey: body.clientRequestId,
-      // Preserva a margem de 5 s sobre os prazos de raciocinio, web e chat.
-      timeoutMs: body.deepThinking ? 125_000 : body.webSearch ? 80_000 : 45_000,
+      // O prazo profundo configuravel chega a 300 s; preserve 5 s de margem.
+      timeoutMs: body.deepThinking ? 305_000 : body.webSearch ? 80_000 : 45_000,
       signal,
     });
   };
