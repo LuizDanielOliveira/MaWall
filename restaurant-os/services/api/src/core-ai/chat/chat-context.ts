@@ -14,6 +14,7 @@ import {
   permissionLabel,
 } from '../common/permission-label';
 import { localClock, shiftDateKey } from './business-read-model';
+import { branchRegionFromAddress, branchRegionLabel } from './branch-region';
 
 /**
  * O QUE A SINAPSE SABE ANTES DA PRIMEIRA FERRAMENTA.
@@ -235,6 +236,8 @@ type RestaurantPart = Readonly<{
   unidade: string | null;
   unidades: number;
   moeda: string;
+  /** Cidade e UF da filial ("Curitiba - PR"); nunca o endereco. */
+  cidade: string | null;
 }>;
 
 async function readRestaurant(
@@ -248,10 +251,18 @@ async function readRestaurant(
     }),
     prisma.branch.findFirst({
       where: { id: input.branchId, tenantId: input.tenantId },
-      select: { name: true, publicStoreLabel: true, currency: true },
+      select: {
+        name: true,
+        publicStoreLabel: true,
+        currency: true,
+        // Lido para tirar SO a cidade e a UF (branch-region.ts); o endereco
+        // em si nunca entra no contexto.
+        addressLabel: true,
+      },
     }),
     prisma.branch.count({ where: { tenantId: input.tenantId } }),
   ]);
+  const region = branchRegionFromAddress(branch?.addressLabel);
   return {
     nome:
       tenant?.publicNetworkName?.trim() ||
@@ -261,6 +272,7 @@ async function readRestaurant(
     unidade: branch?.name ?? null,
     unidades: units,
     moeda: branch?.currency ?? input.regionalization.currency,
+    cidade: region ? branchRegionLabel(region) : null,
   };
 }
 
@@ -401,7 +413,10 @@ function restaurantLine(part: RestaurantPart): string {
       : '';
   const units =
     part.unidades > 1 ? ` (${part.unidades} unidades na conta)` : '';
-  return `Restaurante: ${name}${unit}${units}. Moeda: ${part.moeda}.`;
+  // A cidade orienta "onde comprar", "concorrencia na regiao" e "analise meu
+  // local": a consulta da web leva a cidade, e a busca ja vem localizada.
+  const city = part.cidade ? ` Cidade da filial: ${quoted(part.cidade)}.` : '';
+  return `Restaurante: ${name}${unit}${units}. Moeda: ${part.moeda}.${city}`;
 }
 
 function personLine(

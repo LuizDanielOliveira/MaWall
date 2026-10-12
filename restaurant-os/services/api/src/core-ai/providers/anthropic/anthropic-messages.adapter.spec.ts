@@ -938,6 +938,33 @@ describe('AnthropicMessagesAdapter: pesquisa na web da Sinapse', () => {
     ).toBeUndefined();
   });
 
+  it('a cidade e o estado da filial vao para a regiao aproximada da busca', async () => {
+    const { adapter, sent } = harness({}, researchReply());
+    await adapter.research({
+      ...research,
+      location: {
+        country: 'BR',
+        timezone: 'America/Sao_Paulo',
+        city: 'Curitiba',
+        region: 'Paraná',
+      },
+    });
+    expect(sent()).toMatchObject({
+      tools: [
+        {
+          type: 'web_search_20260209',
+          user_location: {
+            type: 'approximate',
+            city: 'Curitiba',
+            region: 'Paraná',
+            country: 'BR',
+            timezone: 'America/Sao_Paulo',
+          },
+        },
+      ],
+    });
+  });
+
   it('devolve o texto, cada trecho citado, os resultados e as buscas cobradas', async () => {
     const { adapter } = harness({}, researchReply());
     const result = await adapter.research(research);

@@ -727,9 +727,10 @@ export function resolveReleaseCapabilities(
     ) as Array<keyof typeof BETA_BLOCKED_CONDITIONAL_CAPABILITIES>) {
       resolved[capability] = false;
     }
-    // Teto de IA do beta: 'read-only'. Modo acima do teto OU provider de rede
-    // sem o aceite de producao resolve 'off' mesmo fora do preflight — que,
-    // por sua vez, ja recusa a credencial.
+    // Teto de IA do beta: 'confirm' (a IA prepara e uma pessoa confirma;
+    // producao desde 12/10/2026). Modo na parede (shadow, autonomous) OU
+    // provider de rede sem o aceite de producao resolve 'off' mesmo fora do
+    // preflight — que, por sua vez, ja recusa a credencial.
     if (
       BETA_BLOCKED_AI_MODES.has(resolved.AI_MODE) ||
       (resolved.AI_MODE !== 'off' &&

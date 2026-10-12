@@ -9,6 +9,7 @@ import {
 import { createGitRunner as createAsyncGitRunner } from "../lib/release-runner.mjs";
 import { RAILWAY_RELEASE_SERVICES } from "../lib/railway-inventory.mjs";
 import {
+  CLAUDE_PRODUCTION_AI_MODE,
   GO_PROOF_PREFIX,
   PROOF_VALIDATORS,
   RELEASE_SCOPE_REPO_PATH,
@@ -76,6 +77,60 @@ test("o escopo W1 versionado e valido contra o Program Truth e as travas reais",
     if (entry.scope === "IN" && key !== "AI_MODE")
       assert.equal(BETA_PROFILE[key], "true", key);
   }
+  // AI_MODE e o modo, nao booleano: dentro, com o valor do perfil (confirm
+  // desde a decisao do dono de 12/10/2026).
+  assert.equal(SCOPE.capabilities.AI_MODE.scope, "IN");
+  assert.deepEqual(SCOPE.capabilities.AI_MODE.resolved, [BETA_PROFILE.AI_MODE]);
+});
+
+/*
+ * DECISAO DO DONO DE 12/10/2026 ("tudo ativado"). Ate 11/10 o W1 exigia
+ * `AI_MODE=read-only` ("So leitura no GO"); agora exige `confirm`: a IA
+ * prepara a acao e uma pessoa com a permissao confirma. O mesmo valor mora em
+ * quatro lugares que nao podem divergir em silencio: o perfil beta, a
+ * capacidade do escopo, a variavel lida nos cinco servicos e a prova
+ * `claude-production`. E `shadow`/`autonomous` (agir sem confirmacao) nao
+ * entram em nenhum deles: continuam na parede de codigo.
+ */
+test("AI_MODE do W1: confirm no perfil, no escopo, nos cinco servicos e na prova do Claude", () => {
+  assert.equal(BETA_PROFILE.AI_MODE, "confirm");
+  assert.equal(CLAUDE_PRODUCTION_AI_MODE, "confirm");
+  assert.deepEqual(SCOPE.capabilities.AI_MODE.resolved, ["confirm"]);
+  assert.deepEqual(SCOPE.environmentFlags.flags.AI_MODE.allowed, ["confirm"]);
+  for (const mode of ["shadow", "autonomous"]) {
+    assert.ok(!SCOPE.capabilities.AI_MODE.resolved.includes(mode), mode);
+    assert.ok(
+      !SCOPE.environmentFlags.flags.AI_MODE.allowed.includes(mode),
+      mode,
+    );
+  }
+  // A parede continua lida e com trava de codigo real.
+  const modes = SCOPE.walls["BLK-AI-MODES-001"];
+  assert.equal(modes.classification, "OUT_OF_SCOPE");
+  assert.ok(
+    modes.enforcement.includes("WALL_CODE:AI_01_AI_02_NOT_CERTIFIED"),
+    JSON.stringify(modes.enforcement),
+  );
+  assert.ok(
+    WALL_SOURCES.some((text) => text.includes("'AI_01_AI_02_NOT_CERTIFIED'")),
+  );
+  // A capacidade carrega as provas dela, como as outras decisoes do dono sem
+  // parede propria: leitura de producao e as suites das acoes confirmadas.
+  const entry = SCOPE.capabilities.AI_MODE;
+  assert.deepEqual(entry.proofs, ["ia-claude-producao", "escopo-producao"]);
+  assert.ok(entry.promotion.includes("gate-attestation"));
+  assert.ok(
+    entry.gateSuites.includes(
+      "restaurant-os/services/api/src/core-ai/chat-actions/chat-action.service.spec.ts",
+    ),
+  );
+  // Trocar o modo so no escopo, sem o perfil, reprova o escopo.
+  const readOnlyScope = clone(SCOPE);
+  readOnlyScope.capabilities.AI_MODE.resolved = ["read-only"];
+  assert.match(
+    problemsOf(readOnlyScope).join("\n"),
+    /capabilities\.AI_MODE: IN exige exatamente o valor do perfil beta \("confirm"\)/u,
+  );
 });
 
 test("parede, P0 ou capacidade sem classificacao reprova o escopo", () => {
@@ -200,7 +255,8 @@ test("o gate de cada P0 vem do Program Truth, nao do escopo", () => {
 });
 
 // Desde 11/10/2026 (decisao do dono, "So leitura no GO") o G5 se aplica ao
-// W1 pelo Claude somente leitura; G3, G4 e G6 continuam fora.
+// W1 pelo Claude (somente leitura ate 12/10/2026; desde entao com acoes que
+// uma pessoa confirma, "tudo ativado"); G3, G4 e G6 continuam fora.
 test("sem nenhuma prova os gates aplicaveis com prova ficam INCONCLUSIVE; G3, G4 e G6 nao se aplicam ao W1", () => {
   const proofEvaluation = evaluateProofs({
     scope: SCOPE,
@@ -462,12 +518,43 @@ test("a leitura de producao reprova capacidade fora do escopo ligada", () => {
     /worker: BILLING_LIFECYCLE_ENABLED="true"/u,
   );
 
-  const confirm = scopeReading();
-  confirm.version.featureFlags.AI_MODE = "confirm";
-  confirm.environment.api.AI_MODE = "confirm";
+  // Decisao do dono de 12/10/2026 ("tudo ativado"): confirm esta DENTRO do W1
+  // (a leitura base acima tem confirm na API e nos cinco servicos e passa).
+  // O read-only de 11/10 passa a reprovar, na API e em qualquer servico que
+  // ficou para tras; shadow e autonomous continuam fora.
+  assert.equal(scopeReading().version.featureFlags.AI_MODE, "confirm");
+  const readOnly = scopeReading();
+  readOnly.version.featureFlags.AI_MODE = "read-only";
+  readOnly.environment.api.AI_MODE = "read-only";
+  const readOnlyProblems = scopeProductionReadingProblems(
+    SCOPE,
+    readOnly,
+    CONTEXT,
+  ).join("\n");
+  assert.match(readOnlyProblems, /AI_MODE resolve "read-only" .*\(IN\)/u);
+  assert.match(readOnlyProblems, /api: AI_MODE="read-only" fora do escopo/u);
+  const behind = scopeReading();
+  behind.environment["kafka-consumer"].AI_MODE = "read-only";
   assert.match(
-    scopeProductionReadingProblems(SCOPE, confirm, CONTEXT).join("\n"),
-    /AI_MODE resolve "confirm"/u,
+    scopeProductionReadingProblems(SCOPE, behind, CONTEXT).join("\n"),
+    /kafka-consumer: AI_MODE="read-only" fora do escopo/u,
+  );
+  for (const mode of ["shadow", "autonomous"]) {
+    const walled = scopeReading();
+    walled.environment.worker.AI_MODE = mode;
+    assert.match(
+      scopeProductionReadingProblems(SCOPE, walled, CONTEXT).join("\n"),
+      new RegExp(`worker: AI_MODE="${mode}" fora do escopo`, "u"),
+      mode,
+    );
+  }
+  // Em producao a parede resolve shadow/autonomous para off: a API tambem
+  // reprova pelo valor resolvido.
+  const off = scopeReading();
+  off.version.featureFlags.AI_MODE = "off";
+  assert.match(
+    scopeProductionReadingProblems(SCOPE, off, CONTEXT).join("\n"),
+    /AI_MODE resolve "off"/u,
   );
 
   const missing = scopeReading();
@@ -1032,16 +1119,41 @@ test("validadores: conta por senha e mesa pelo QR", () => {
   );
 });
 
-test("validadores: Claude somente leitura em producao (variaveis, canario, privacidade)", () => {
+test("validadores: claude-production reprova com read-only e passa com confirm (decisao do dono de 12/10/2026)", () => {
   const claude = PROOF_VALIDATORS["claude-production"];
   const [, ok] = claudePayloads()["ia-claude-producao"];
+  const withMode = (mode) => ({
+    ...ok,
+    api: { ...ok.api, valores: { ...ok.api.valores, AI_MODE: mode } },
+  });
+  assert.deepEqual(claude(withMode("confirm"), CONTEXT), []);
+  // O W1 de 11/10 ("So leitura no GO") nao vale mais: a producao em
+  // read-only diria menos do que o escopo declara.
+  assert.deepEqual(claude(withMode("read-only"), CONTEXT), [
+    'AI_MODE="read-only" na API; o W1 exige "confirm"',
+  ]);
+  // Agir sem a confirmacao de uma pessoa continua fora, e o resto tambem.
+  for (const mode of ["shadow", "autonomous", "off", null]) {
+    assert.match(
+      claude(withMode(mode), CONTEXT).join("\n"),
+      new RegExp(`AI_MODE=${JSON.stringify(mode)} na API; o W1 exige "confirm"`, "u"),
+      String(mode),
+    );
+  }
+});
+
+test("validadores: Claude em producao (variaveis, canario, privacidade)", () => {
+  const claude = PROOF_VALIDATORS["claude-production"];
+  const [, ok] = claudePayloads()["ia-claude-producao"];
+  assert.equal(ok.api.valores.AI_MODE, "confirm");
   assert.deepEqual(claude(ok, CONTEXT), []);
   const withValues = (valores) => ({
     ...ok,
     api: { ...ok.api, valores: { ...ok.api.valores, ...valores } },
   });
   const cases = [
-    [withValues({ AI_MODE: "confirm" }), /AI_MODE="confirm" na API/u],
+    [withValues({ AI_MODE: "read-only" }), /AI_MODE="read-only" na API/u],
+    [withValues({ AI_MODE: "autonomous" }), /AI_MODE="autonomous" na API/u],
     [withValues({ AI_PROVIDER: "deterministic" }), /AI_PROVIDER=/u],
     [
       withValues({ AI_PRODUCTION_APPROVED_PROVIDER: null }),

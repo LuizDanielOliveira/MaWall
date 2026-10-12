@@ -2619,9 +2619,8 @@ html[data-sinapse-chat] {
   border-radius: var(--ros-radius-pill, 999px);
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
-  font: 700 0.6875rem/1.2 var(--ros-font-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  /* Caixa de frase, como os outros rotulos da conversa (12/10/2026). */
+  font: 700 0.75rem/1.2 var(--ros-font-ui);
 }
 
 .bchat-block-tag.is-quiet {
@@ -2796,10 +2795,8 @@ html[data-sinapse-chat] {
 
 .brain-chat .md-table th {
   color: var(--ros-text-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .brain-chat .md-table td {
@@ -3059,10 +3056,8 @@ button.bchat-source:hover {
 
 .bchat-action-eyebrow {
   color: var(--ros-text-muted);
-  font-size: 0.71875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .bchat-action-pill {
@@ -3167,10 +3162,8 @@ button.bchat-source:hover {
 
 .bchat-dish-price small {
   color: var(--ros-brand-strong);
-  font-size: 0.71875rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .bchat-dish-price strong {
@@ -3655,10 +3648,8 @@ button.bchat-source:hover {
 
 .bchat-progress-note {
   flex: none;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .bchat-action-done {

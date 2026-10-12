@@ -25,10 +25,19 @@ manifesto nem nos smokes.
    instante `startedAt` do ensaio. Estado parcial, captura futura/velha,
    `BUILD_ONLY` ou serviço ausente continua `NO_GO`.
 5. Mantenha integrações de escrita, impersonação e onboarding self-service
-   desligados; preserve `AI_MODE=read-only` e `DELIVERY_ENABLED=true`
+   desligados; preserve `AI_MODE=confirm` e `DELIVERY_ENABLED=true`
    exatamente como no perfil beta. Os valores valem nos **cinco** serviços de
    backend (API e quatro workers): `/health/fleet` reprova com
    `capability-drift` quando dois processos pedem capacidades diferentes.
+
+   **`AI_MODE` mudou em 12/10/2026 e este passo dizia `read-only`.** Por
+   decisão do dono naquele dia ("tudo ativado";
+   `docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md`), o perfil beta
+   declara `"confirm"`: a IA prepara ações e uma pessoa com a permissão
+   confirma cada uma. `shadow` e `autonomous` continuam na parede de código.
+   `read-only` não é aceito como freio no ensaio (`AI_MODE` não está em
+   `BETA_PROFILE_CANARY_REVERSIBLE`): com ele o ensaio reprova com
+   `RELEASE_FEATURE_FLAG_MISMATCH:AI_MODE`.
 
    **`PUBLIC_PIX_ONLINE` mudou de lado em 25/08/2026 e este passo dizia o
    contrário.** Ele saiu da parede como canário (o motivo e o critério de

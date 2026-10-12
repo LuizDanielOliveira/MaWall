@@ -152,8 +152,17 @@ export interface AiWebResearchRequest {
   maxSearches: number;
   maxOutputTokens: number;
   reasoningEffort?: AiReasoningEffort;
-  /** Regiao aproximada para resultados locais. Nunca endereco nem cidade da pessoa. */
-  location?: Readonly<{ country?: string; timezone?: string }> | null;
+  /**
+   * Regiao aproximada para resultados locais. Cidade e estado sao os da
+   * FILIAL (decisao do dono de 12/10/2026, `branch-region.ts`), nunca o
+   * endereco e nunca a cidade de uma pessoa.
+   */
+  location?: Readonly<{
+    country?: string;
+    timezone?: string;
+    city?: string;
+    region?: string;
+  }> | null;
 }
 
 /**

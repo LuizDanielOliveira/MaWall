@@ -228,9 +228,18 @@ export type FleetCapabilitySnapshot = Readonly<Record<string, string>>;
 
 const FLEET_CAPABILITY_ABSENT = 'ausente';
 const FLEET_CAPABILITY_INVALID = 'invalido';
+// `confirm` entrou no vocabulario em 12/10/2026, quando producao passou a ele
+// (decisao do dono). Sem ele, os cinco servicos apareciam como "invalido" e
+// um erro de digitacao num so deles ficava igual aos outros.
 const FLEET_CAPABILITY_VALUE =
-  /^(?:true|false|off|shadow|read-only|autonomous|ausente|invalido)$/;
-const AI_MODE_VALUES = new Set(['off', 'shadow', 'read-only', 'autonomous']);
+  /^(?:true|false|off|shadow|read-only|confirm|autonomous|ausente|invalido)$/;
+const AI_MODE_VALUES = new Set([
+  'off',
+  'shadow',
+  'read-only',
+  'confirm',
+  'autonomous',
+]);
 
 /**
  * Fotografia normalizada das capacidades pedidas. Le SOMENTE as chaves de

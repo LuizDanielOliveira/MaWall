@@ -58,6 +58,7 @@ import {
   type Statement,
 } from '../guard/truth-guard';
 import { readBranchRegionalization } from '../../settings/branch-regionalization';
+import { branchRegionFromAddress, type BranchRegion } from './branch-region';
 import { ReviewedHelpService } from '../help/reviewed-help.service';
 import { readClosedProductSales } from './sales-read-model';
 import { EntitlementsService } from '../../commercial/entitlements.service';
@@ -708,6 +709,19 @@ export class AssistantChatService {
     // A falha continua aparecendo no `await` mais abaixo, como antes; isto so
     // evita uma rejeicao sem dono enquanto a conversa e resolvida.
     regionalizationRead.catch(() => undefined);
+    // A cidade da filial (so cidade e UF, nunca o endereco: branch-region.ts)
+    // vai para a regiao da busca na web, para "onde comprar" e "concorrencia
+    // na regiao" voltarem com resultado local. Lida so com a pesquisa ligada;
+    // se falhar, a busca segue so com o pais.
+    const branchRegionRead: Promise<BranchRegion | null> = webSearchOn
+      ? (async () => {
+          const branch = await this.prisma.branch.findFirst({
+            where: { id: branchId, tenantId },
+            select: { addressLabel: true },
+          });
+          return branchRegionFromAddress(branch?.addressLabel);
+        })().catch(() => null)
+      : Promise.resolve(null);
     const ambientRead: Promise<AmbientContext | null> = this.provider.enabled
       ? regionalizationRead
           .then((regionalization) =>
@@ -1261,6 +1275,7 @@ export class AssistantChatService {
                   WEB_RESEARCH_BUDGET_MS,
                 );
                 try {
+                  const branchRegion = await branchRegionRead;
                   const research = await this.provider.research(
                     { tenantId, branchId, subjectId },
                     {
@@ -1275,6 +1290,14 @@ export class AssistantChatService {
                       location: {
                         country: countryFromLocale(regionalization.locale),
                         timezone: regionalization.timeZone,
+                        ...(branchRegion
+                          ? {
+                              city: branchRegion.city,
+                              ...(branchRegion.stateName
+                                ? { region: branchRegion.stateName }
+                                : {}),
+                            }
+                          : {}),
                       },
                     },
                     { signal: researchStop.signal },

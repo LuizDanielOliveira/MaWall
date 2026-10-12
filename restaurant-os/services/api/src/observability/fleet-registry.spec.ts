@@ -436,6 +436,14 @@ describe('capacidades de release na frota (26/09/2026: API true, workers false)'
     expect(JSON.stringify(snapshot)).not.toMatch(/secret|segredo|postgresql/);
   });
 
+  it('AI_MODE=confirm (producao desde 12/10/2026) e valor valido, nao invalido', () => {
+    const snapshot = fleetCapabilitySnapshot({
+      ...envDaApi,
+      AI_MODE: 'confirm',
+    });
+    expect(snapshot.AI_MODE).toBe('confirm');
+  });
+
   it('o codec preserva a fotografia e descarta valor fora do vocabulario', () => {
     const original = membro({
       releaseCapabilities: fleetCapabilitySnapshot(envDaApi),

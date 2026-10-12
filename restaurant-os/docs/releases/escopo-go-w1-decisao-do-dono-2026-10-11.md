@@ -48,6 +48,7 @@ respondeu no mesmo dia, nesta sessão:
    cinco serviços, então a IA não prepara nem executa ação nenhuma, e toda
    mudança continua sendo feita por uma pessoa nas telas. `confirm` (as ações
    confirmadas no chat da #425), `shadow` e `autonomous` ficam fora.
+   **Substituída em 12/10/2026 quanto ao `confirm`:** ver a seção seguinte.
 3. **Volume desanexado `postgres-volume-gYAq`:** _"Cópia e apagar"_. Não é
    escopo, é inventário: a sessão local faz um dump cifrado fora da Railway, o
    dono apaga o volume no painel e o inventário passa a ser capturado sem
@@ -55,6 +56,72 @@ respondeu no mesmo dia, nesta sessão:
    [`docs/runbooks/railway-inventory.md`](../runbooks/railway-inventory.md)
    ("Volume desanexado"), etapas `volume-copia` e `volume-desanexado` do
    roteiro.
+
+## Decisão do dono de 12/10/2026 — tudo ativado
+
+Em 12/10/2026 o dono decidiu:
+
+> "tudo ativado"
+
+Para a IA, isso troca a resposta de 11/10 ("Só leitura no GO"):
+**`AI_MODE=confirm` entra no W1.** O dono já aplicou `AI_MODE=confirm` na
+Railway nos cinco serviços de backend que leem a variável: `api`, `worker`,
+`worker-analytics`, `worker-outbound` e `kafka-consumer`. Os cinco precisam
+pedir o mesmo modo: `/api/health/fleet` reprova com `capability-drift` quando
+dois processos divergem.
+
+O que `confirm` faz (código da #425; detalhes em
+[`ai-confirm-mode-2026-10-10.md`](./ai-confirm-mode-2026-10-10.md)):
+
+- a Sinapse continua lendo e respondendo tudo o que o `read-only` lê;
+- além disso, o Claude **prepara ações** que a pessoa pediu no chat: prato
+  novo com a ficha técnica, com o insumo que ainda não existe entrando no
+  estoque junto (`menu.create_dish`); mudança de nome, preço, descrição,
+  disponibilidade, categoria ou praça de um prato (`menu.update_dish`); e
+  mudança de configurações da filial a partir de uma lista fechada
+  (`settings.update`; segurança, regionalização, usuários, pagamento,
+  assinatura, link público e integrações ficam de fora);
+- **nada acontece até uma pessoa confirmar** no botão do cartão. A
+  confirmação confere de novo a permissão de quem clicou (`product.manage`,
+  `inventory.manage`, `settings.manage`), executa pelos mesmos serviços das
+  telas, na transação idempotente da rota (um segundo clique devolve o mesmo
+  resultado), e fica na auditoria como `ai.chat_action.executed`, com quem
+  confirmou. O rascunho vale uma hora; vencido ou cancelado, não executa;
+- o mesmo modo libera o botão **Aplicar** das recomendações de um clique do
+  Comando do turno, que também é um clique humano;
+- sem provedor de rede o modo cai para `read-only` (o motor determinístico não
+  prepara ação).
+
+O que **continua fora**: `shadow` e `autonomous`, os modos em que a IA age sem
+a confirmação de uma pessoa. Eles seguem na parede de código
+(`BETA_BLOCKED_AI_MODES`, código `AI_01_AI_02_NOT_CERTIFIED`): em produção
+resolvem `off` e o preflight recusa o boot. `BLK-AI-MODES-001` continua
+`OUT_OF_SCOPE`, agora só por eles.
+
+O que muda no que o GO exige:
+
+- o perfil beta (`BETA_PROFILE.AI_MODE`, `rel-00-beta-candidate.json` e o
+  modelo do REL-01) passa de `"read-only"` para `"confirm"`;
+- no escopo, a capacidade `AI_MODE` passa a resolver `confirm`, a variável
+  `AI_MODE` lida nos cinco serviços passa a aceitar só `confirm`, e a
+  capacidade carrega as provas dela, como as outras decisões do dono sem parede
+  própria: `ia-claude-producao` e `escopo-producao`, mais as suítes do gate das
+  ações confirmadas (preparar só com `confirm`, permissão de quem clica, clique
+  repetido, ação vencida, o cartão do prato e das configurações, e a resolução
+  do modo com a parede de `shadow`/`autonomous`);
+- a prova `ia-claude-producao` exige `AI_MODE=confirm` na API; `read-only`
+  passa a reprovar;
+- risco residual novo, `IA_ACOES_CONFIRMADAS_SEM_CANARIO_PROPRIO`: o canário do
+  Claude mede conversa, custo, latência e privacidade, não a qualidade das
+  ações preparadas; o que as segura é a confirmação humana.
+
+**O freio** continua sendo uma variável: `AI_MODE=read-only` nos cinco serviços
+tira as ferramentas de preparar ação do chat e a rota de confirmação passa a
+responder 404, na hora. Ele **não** está em `BETA_PROFILE_CANARY_REVERSIBLE`
+(o mapa é booleano por desenho e `AI_MODE` nunca esteve nele), então puxá-lo é
+mudança de escopo: reprova o ensaio (`RELEASE_FEATURE_FLAG_MISMATCH:AI_MODE`) e
+as provas `escopo-producao` e `ia-claude-producao` até o perfil e o escopo
+voltarem junto.
 
 ## O que está DENTRO do W1
 
@@ -73,7 +140,7 @@ respondeu no mesmo dia, nesta sessão:
 | Entregas e link do entregador | `DELIVERY_ENABLED`, `COURIER_LINK` | DL-01 e decisão de 09/10 |
 | Pedido na mesa pelo QR, pago com o garçom | `PUBLIC_TABLE` (+ `publicOrderAcceptsTable` por filial) | decisão de 11/10 |
 | Conta do cliente por telefone e senha | `PUBLIC_CUSTOMER_PASSWORD_LOGIN` (+ captcha ativo na API) | decisão de 11/10 |
-| Sinapse somente leitura: motor determinístico, ou o Claude nas contas com a IA ligada | `AI_MODE=read-only`, `AI_LLM_ENABLED` por conta | certificado em 14/08; Claude por decisão de 11/10 |
+| Sinapse: motor determinístico, ou o Claude nas contas com a IA ligada; o Claude também prepara ações que só acontecem quando uma pessoa com a permissão confirma | `AI_MODE=confirm`, `AI_LLM_ENABLED` por conta | `read-only` certificado em 14/08; Claude por decisão de 11/10 (só leitura); ações confirmadas por decisão de 12/10 |
 | E-mail transacional | `MAIL_ENABLED` (fora do catálogo) | ligado na API |
 
 ## O que está FORA do W1, e o que o segura desligado
@@ -85,7 +152,7 @@ respondeu no mesmo dia, nesta sessão:
 | Pedidos do iFood | **zero grant de produção** ativo (`IntegrationProductionGrant`); `IFOOD_ENABLED`/`INTEGRATION_WRITES_ENABLED` atrás de `INT_01_NOT_CERTIFIED` | grant por loja + parede |
 | WhatsApp, conta do cliente por código | `PUBLIC_CUSTOMER_LOGIN` resolve `false` sem captcha + canal real + cofre | pré-requisito de runtime |
 | Segundo marketplace | não existe no código; escrita externa atrás de INT-01 | parede |
-| IA que prepara ou executa ação (`confirm`, `shadow`, `autonomous`) | `AI_MODE=read-only` lido nos cinco serviços; shadow/autonomous resolvem `off` (`AI_01_AI_02_NOT_CERTIFIED`) | variável + parede |
+| IA que age sem a confirmação de uma pessoa (`shadow`, `autonomous`) | shadow/autonomous resolvem `off` em produção e o preflight recusa (`AI_01_AI_02_NOT_CERTIFIED`); `AI_MODE=confirm` lido nos cinco serviços. Até 12/10 esta linha também tirava o `confirm`, com `AI_MODE=read-only` | parede + variável |
 | Central de ajuda | `HELP_CENTER_ENABLED` em zero contas | flag por conta |
 | Cadastro sozinho | `SELF_SERVICE_ONBOARDING` resolve `false` e `SELF_SIGNUP_ENABLED` é recusado em produção | parede + schema |
 | Cobrança SaaS | `BILLING_LIFECYCLE_ENABLED=false` | variável |
@@ -97,7 +164,8 @@ nome no roteiro) lê, só leitura: as capacidades **resolvidas** na API
 (`/api/health/version`), a frota sem divergência (`/api/health/fleet`), as
 flags por conta no banco (sessão somente leitura), os grants ativos do iFood e
 as variáveis da allowlist nos cinco serviços de backend (inclusive
-`AI_MODE=read-only` e a purga de retenção ligada). Qualquer capacidade fora do
+`AI_MODE=confirm`, que até 12/10 era `read-only`, e a purga de retenção
+ligada). Qualquer capacidade fora do
 W1 ligada, ou dentro dele desligada, reprova a prova — e sem ela os gates G2 e
 o GO não fecham.
 
@@ -134,13 +202,15 @@ capacidade, no escopo (`gateSuites`, `proofs`, `promotion`).
 
 As duas provas entram no G0 (dinheiro, dado e autoridade).
 
-## Claude somente leitura: o que o GO exige
+## Claude no GO: o que o GO exige
 
-O que a #425 (`51edf937`) entregou e entra no W1: as respostas do chat que
-deixaram de ser recusadas, as ferramentas de leitura novas (finanças,
-movimento, guia do sistema, configurações) e as sugestões rotuladas. O que ela
-entregou e **não** entra: `AI_MODE=confirm` (ações preparadas no chat), que
-continua fora por esta decisão.
+O que a #425 (`51edf937`) entregou e entrou no W1 em 11/10: as respostas do
+chat que deixaram de ser recusadas, as ferramentas de leitura novas (finanças,
+movimento, guia do sistema, configurações) e as sugestões rotuladas. Em 11/10
+`AI_MODE=confirm` (ações preparadas no chat) ficou fora; **pela decisão de
+12/10 ("tudo ativado") ele também entra**: o Claude prepara a ação e uma
+pessoa com a permissão dela confirma (seção "Decisão do dono de 12/10/2026",
+acima).
 
 O que segura o Claude em produção já está no código e o roteiro lê: o
 preflight só aceita o Claude com `AI_PROVIDER=anthropic` e
@@ -151,11 +221,16 @@ teto diário por conta bloqueia a chamada que passaria dele; o texto livre passa
 pela redação de PII antes de sair; o registro de prompts guarda só metadados.
 
 - **Suítes do gate:** gateway (flag por conta relida a cada chamada), adaptador
-  do Claude, teto de custo, ações desligadas em `read-only`, preflight do
-  Claude; e, pela privacidade, redação de PII, composição para o provedor,
-  segurança do chat, política de retenção e anonimização da conta do cliente.
+  do Claude, teto de custo, ações só com `confirm` (desligadas em `read-only`),
+  preflight do Claude; e, pela privacidade, redação de PII, composição para o
+  provedor, segurança do chat, política de retenção e anonimização da conta do
+  cliente. Desde 12/10, a capacidade `AI_MODE` nomeia as suítes das ações
+  confirmadas: permissão de quem clica, clique repetido sem duplicar, ação
+  vencida ou cancelada sem executar, o cartão do prato e das configurações, e
+  a resolução do modo com a parede de `shadow`/`autonomous`.
 - **`ia-claude-producao`** (leitura de produção, só leitura): variáveis da API
-  pela allowlist (as chaves só por presença, nunca o valor); pelo menos uma
+  pela allowlist (as chaves só por presença, nunca o valor; `AI_MODE=confirm`
+  desde 12/10, e `read-only` reprova); pelo menos uma
   conta com o Claude; **canário de 7 dias com no mínimo 10 conversas de chat**,
   p95 do chat abaixo do prazo de 24 s, nenhum dia de conta acima de
   `AI_DAILY_COST_CAP_CENTS`, até 5% de falha do provedor (recusa por política
@@ -199,11 +274,11 @@ decisão desta sessão, escritos em `release-scope.mjs` para o dono conferir.
 | `BLK-TEF-001` | OUT | sem maquininha | `BLK_TEF_001_NOT_CERTIFIED` |
 | `BLK-CARD-001` | IN | cartão recebe dinheiro real | D+1, estornos, navegador |
 | `BLK-PRIVACY-001` | IN | conversa com o Claude e conta do cliente estão ligadas | `escopo-producao`, `ia-claude-producao`, `ia-claude-avaliacao`, suítes |
-| `BLK-AI-CLAUDE-001` | IN | Claude somente leitura (11/10) | `ia-claude-producao`, `ia-claude-avaliacao`, suítes |
+| `BLK-AI-CLAUDE-001` | IN | Claude: só leitura em 11/10; ações confirmadas (`confirm`) em 12/10 | `ia-claude-producao`, `ia-claude-avaliacao`, suítes |
 | `BLK-AI-RETIRE-001` | OUT | limpeza, não capacidade | OpenAI recusada no preflight |
 | `BLK-HELP-CONTENT-001` | OUT | ajuda desligada | `HELP_CENTER_ENABLED` zero |
 | `BLK-HELP-SCOPE-001` | OUT | ajuda desligada | `HELP_CENTER_ENABLED` zero |
-| `BLK-AI-MODES-001` | OUT | só read-only | `AI_01_AI_02_NOT_CERTIFIED`, `AI_MODE` lido |
+| `BLK-AI-MODES-001` | OUT | shadow e autonomous na parede; `confirm` entrou em 12/10 (até lá, só `read-only`) | `AI_01_AI_02_NOT_CERTIFIED`, `AI_MODE` lido |
 | `BLK-DESIGN-PARTNERS-001` | OUT | W1 não é piloto medido | sem capacidade |
 | `BLK-PRICING-001` | OUT | sem oferta paga | `BILLING_LIFECYCLE_ENABLED` |
 | `BLK-HARDWARE-LAB-001` | OUT | W1 não certifica aparelho | Desktop sem distribuição; TEF |
@@ -243,8 +318,12 @@ para justificar gate não aplicável. A lista exata de provas por gate está em
 5. **iFood:** `IFOOD_ORDERS_ENABLED` continua `true`. O W1 vale enquanto não
    houver grant de produção; não emita grant durante o W1, ou desligue a flag
    (o freio não custa evidência).
-6. **`AI_MODE=confirm`** não tem parede de código. O W1 exige `read-only` nos
-   cinco serviços; trocar é mudança de escopo e reprova as leituras.
+6. **`AI_MODE=confirm`** não tem parede de código: é a sua decisão de 12/10,
+   aplicada nos cinco serviços (até 11/10 o W1 exigia `read-only`). O W1 exige
+   `confirm` nos cinco; voltar para `read-only` desliga as ações na hora, mas é
+   mudança de escopo e reprova `escopo-producao` e `ia-claude-producao` até o
+   escopo e o perfil beta voltarem junto. `shadow` e `autonomous` continuam na
+   parede (`AI_01_AI_02_NOT_CERTIFIED`).
 7. **Vale na porta** está ligado desde 26/09. Se não quiser no W1, desligue e
    tire do escopo.
 8. **E-mail** entra no W1 sem prova nova de entrega: a parede está

@@ -538,10 +538,12 @@ export function leituraDaMesa({ lidoEm, loja, sonda, contagens }) {
 }
 
 /*
- * CLAUDE SOMENTE LEITURA NO GO W1 (decisao do dono de 11/10/2026, "So leitura
- * no GO"). Duas provas: a leitura de producao (variaveis da API, canario por
- * conta no registro de prompts, privacidade desse registro) e o eval ao vivo
- * com a chave do dono num codigo de IA igual ao de producao.
+ * CLAUDE NO GO W1 (decisao do dono de 11/10/2026, "So leitura no GO"; em
+ * 12/10/2026, "tudo ativado": `AI_MODE=confirm`, a IA prepara acoes e uma
+ * pessoa com a permissao confirma cada uma). Duas provas: a leitura de
+ * producao (variaveis da API, canario por conta no registro de prompts,
+ * privacidade desse registro) e o eval ao vivo com a chave do dono num codigo
+ * de IA igual ao de producao.
  */
 
 /** Valores da allowlist do Claude na API (nenhum e segredo). */
@@ -2572,10 +2574,12 @@ const ETAPAS = [
     fase: "B",
     prova: { id: "ia-claude-producao", kind: "claude-production" },
     titulo:
-      "Claude somente leitura em producao: variaveis da API, canario por conta (custo, latencia do chat, falhas) e privacidade do registro de prompts (so leitura)",
+      "Claude em producao (AI_MODE=confirm): variaveis da API, canario por conta (custo, latencia do chat, falhas) e privacidade do registro de prompts (so leitura)",
     async rodar(pasta, log) {
-      // Decisao do dono de 11/10/2026: "So leitura no GO". O canario precisa
-      // de pelo menos 10 conversas de chat em 7 dias numa conta com o Claude.
+      // Decisoes do dono de 11/10/2026 ("So leitura no GO") e de 12/10/2026
+      // ("tudo ativado"): a API precisa estar em AI_MODE=confirm. O canario
+      // precisa de pelo menos 10 conversas de chat em 7 dias numa conta com o
+      // Claude.
       exigirAmbiente(["PROD_DATABASE_URL"]);
       const nome = RAILWAY_RELEASE_SERVICE_DEFINITIONS.api.railwayName;
       const kv = lerKvDoServico(log, nome);

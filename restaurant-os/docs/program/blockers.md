@@ -175,6 +175,15 @@ qualquer escopo que as ligue.
   `postgres-volume-gYAq`, "Cópia e apagar" (inventário, não escopo). O escopo
   ficou com 14 paredes dentro e 16 fora, e 19 provas de produção. A resolução
   declarada acima não muda.
+- **Decisão do dono 12/10/2026 (escopo W1):** "tudo ativado": `AI_MODE=confirm`
+  entrou no escopo W1 no lugar do `read-only` de 11/10
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). O perfil
+  beta passou a declarar `confirm`; a capacidade `AI_MODE` passou a carregar as
+  provas `ia-claude-producao` e `escopo-producao` e as suítes do gate das ações
+  confirmadas; a variável lida nos cinco serviços passou a aceitar só `confirm`.
+  `shadow` e `autonomous` continuam fora, na parede de código. O escopo continua
+  com 14 paredes dentro e 16 fora, e 19 provas de produção. A resolução
+  declarada acima não muda.
 
 ### `BLK-SUPPORT-ACCESS-001` · Acesso de suporte agindo como o cliente
 
@@ -960,13 +969,14 @@ qualquer escopo que as ligue.
 
 ### `BLK-AI-CLAUDE-001` · Contrato, segredo, custo e canary do Claude
 
-- **Escopo W1:** `IN_SCOPE` — Decisão do dono de 11/10/2026: "Só leitura no GO".
-  O Claude responde e sugere nas contas com AI_LLM_ENABLED, com
-  AI_MODE=read-only nos cinco serviços: nenhuma ação é preparada nem executada
-  pela IA. confirm, shadow e autonomous ficam fora (BLK-AI-MODES-001). Provas de
-  produção: `ia-claude-producao`, `ia-claude-avaliacao`, `escopo-producao`. Na
-  promoção: `gate-attestation`. Suítes que a atestação do gate precisa rodar: 6
-  (lista no escopo).
+- **Escopo W1:** `IN_SCOPE` — Decisão do dono de 11/10/2026: "Só leitura no GO"
+  (AI_MODE=read-only, nenhuma ação preparada). Decisão do dono de 12/10/2026:
+  "tudo ativado". O Claude responde, sugere e prepara ações nas contas com
+  AI_LLM_ENABLED, com AI_MODE=confirm nos cinco serviços: nenhuma ação acontece
+  sem a confirmação de uma pessoa com a permissão dela. shadow e autonomous
+  ficam fora (BLK-AI-MODES-001). Provas de produção: `ia-claude-producao`,
+  `ia-claude-avaliacao`, `escopo-producao`. Na promoção: `gate-attestation`.
+  Suítes que a atestação do gate precisa rodar: 6 (lista no escopo).
 - **O dono confere:** O canário precisa de pelo menos 10 conversas de chat com o
   Claude em 7 dias numa conta com AI_LLM_ENABLED (use a sua), custo diário por
   conta dentro de AI_DAILY_COST_CAP_CENTS e o eval ao vivo rodado com a sua
@@ -1012,12 +1022,25 @@ qualquer escopo que as ligue.
   retenção) e `ia-claude-avaliacao` (eval e teste ao vivo com a chave do dono
   num código de IA idêntico ao de produção). O blocker continua aberto até essa
   evidência existir.
-- **Nota 12/10/2026 (PR #433):** o prazo de corte do chat na API passou de
-  24 s para 40 s (75 s com pesquisa na web ou pensamento mais fundo), para
-  caber até três rodadas de ferramentas. A meta do canário não mudou: p95 do
-  chat abaixo de 24 s. A prova agora separa a meta (`CLAUDE_CHAT_P95_TARGET_MS`)
-  do prazo (`CLAUDE_CHAT_DEADLINE_MS`, copiado da API). Com mais rodadas a meta
-  pode ficar apertada no canário; mudar a meta é decisão do dono.
+- **Nota 12/10/2026 (PR #433):** o prazo de corte do chat na API passou de 24 s
+  para 40 s (75 s com pesquisa na web ou pensamento mais fundo), para caber até
+  três rodadas de ferramentas. A meta do canário não mudou: p95 do chat abaixo
+  de 24 s. A prova agora separa a meta (`CLAUDE_CHAT_P95_TARGET_MS`) do prazo
+  (`CLAUDE_CHAT_DEADLINE_MS`, copiado da API). Com mais rodadas a meta pode
+  ficar apertada no canário; mudar a meta é decisão do dono.
+- **Decisão 12/10/2026 (escopo W1):** O dono decidiu "tudo ativado" e aplicou
+  `AI_MODE=confirm` na Railway nos cinco serviços de backend (`api`, `worker`,
+  `worker-analytics`, `worker-outbound`, `kafka-consumer`), no lugar do
+  `read-only` de 11/10. O Claude passa a preparar ações — prato novo com ficha
+  técnica e insumos novos no estoque (`menu.create_dish`), mudança de prato
+  (`menu.update_dish`) e configurações da filial (`settings.update`) — que só
+  acontecem quando uma pessoa com a permissão da ação confirma no botão; a
+  confirmação executa pelos mesmos serviços das telas, na transação idempotente,
+  e fica na auditoria (`ai.chat_action.executed`). A prova `ia-claude-producao`
+  e a leitura `escopo-producao` passam a exigir `confirm`
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). `shadow`
+  e `autonomous` continuam fora (`BLK-AI-MODES-001`). O blocker continua aberto
+  até a evidência do canário.
 
 ### `BLK-AI-RETIRE-001` · Retirada controlada da OpenAI
 
@@ -1066,18 +1089,21 @@ qualquer escopo que as ligue.
 
 ### `BLK-AI-MODES-001` · Modos shadow e autonomous da IA
 
-- **Escopo W1:** `OUT_OF_SCOPE` — shadow e autonomous resolvem off em produção
-  por parede; confirm (ações preparadas no chat, #425) fica fora do W1 pela
-  decisão do dono de 11/10/2026 ("Só leitura no GO"), medida pela leitura.
-  Trava: `WALL_CODE:AI_01_AI_02_NOT_CERTIFIED`, `ENV:AI_MODE`,
-  `READING:escopo-producao`.
-- **O dono confere:** AI_MODE=confirm não tem parede de código. O W1 exige
-  read-only nos cinco serviços; trocar para confirm é mudança de escopo e
-  reprova escopo-producao e ia-claude-producao.
+- **Escopo W1:** `OUT_OF_SCOPE` — shadow e autonomous (agir sem a confirmação de
+  uma pessoa) resolvem off em produção por parede. confirm (ações preparadas no
+  chat, #425) ficou fora do W1 pela decisão do dono de 11/10/2026 ("Só leitura
+  no GO") e entrou pela de 12/10/2026 ("tudo ativado"); a leitura exige confirm
+  nos cinco serviços. Trava: `WALL_CODE:AI_01_AI_02_NOT_CERTIFIED`,
+  `ENV:AI_MODE`, `READING:escopo-producao`.
+- **O dono confere:** AI_MODE=confirm não tem parede de código: é a sua decisão
+  de 12/10/2026, aplicada nos cinco serviços. O W1 exige confirm nos cinco;
+  shadow e autonomous continuam na parede. Voltar para read-only desliga as
+  ações na hora, mas é mudança de escopo: reprova escopo-producao e
+  ia-claude-producao até o escopo e o perfil beta voltarem junto.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security — **dono a
   nomear**
-- **Destrava:** `AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual:
-  `read-only`).
+- **Destrava:** `AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual em produção:
+  `confirm`, pela decisão do dono de 12/10/2026; até 11/10, `read-only`).
 - **Ação humana:** aprovar AI-01 completo com provedor real e AI-02 — é o que a
   própria trava declara esperar.
 - **Evidência que fecha:** **não definida.** Depende de `BLK-AI-CLAUDE-001`: sem
@@ -1102,6 +1128,15 @@ qualquer escopo que as ligue.
   serviços e `ia-claude-producao` exige `read-only` na API
   ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). Shadow e
   autonomous seguem sem evidência que fecha. Estado inalterado.
+- **Decisão 12/10/2026 (escopo W1):** O dono decidiu "tudo ativado":
+  `AI_MODE=confirm` entrou no W1 e foi aplicado por ele na Railway nos cinco
+  serviços de backend. A IA prepara ações e uma pessoa com a permissão da ação
+  confirma cada uma; a leitura `escopo-producao` passa a exigir `confirm` nos
+  cinco serviços e `ia-claude-producao` exige `confirm` na API
+  ([decisão](../releases/escopo-go-w1-decisao-do-dono-2026-10-11.md)). `shadow`
+  e `autonomous`, que agem sem a confirmação de uma pessoa, continuam na parede
+  `AI_01_AI_02_NOT_CERTIFIED` e fora do W1; a evidência que fecha esta parede
+  continua não definida. Estado inalterado.
 
 ## F — Negócio, hardware e segurança externa
 

@@ -269,10 +269,16 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       type: 'web_search_20260209',
       name: 'web_search',
       max_uses: input.maxSearches,
-      ...(location && (location.country || location.timezone)
+      ...(location &&
+      (location.country ||
+        location.timezone ||
+        location.city ||
+        location.region)
         ? {
             user_location: {
               type: 'approximate' as const,
+              ...(location.city ? { city: location.city } : {}),
+              ...(location.region ? { region: location.region } : {}),
               ...(location.country ? { country: location.country } : {}),
               ...(location.timezone ? { timezone: location.timezone } : {}),
             },

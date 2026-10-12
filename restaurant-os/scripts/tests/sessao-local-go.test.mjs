@@ -309,7 +309,7 @@ test("variaveis da Railway: so a allowlist sai da saida com segredos; flags por 
     "DATABASE_URL=postgresql://app@host:5432/db",
     "PGPASSWORD=senha",
     "BILLING_LIFECYCLE_ENABLED=false",
-    "AI_MODE=read-only",
+    "AI_MODE=confirm",
     "SECRETS_MASTER_KEY=nao-pode-sair",
   ].join("\n");
   const lidas = lerVariaveisPermitidas(saida, [
@@ -319,7 +319,7 @@ test("variaveis da Railway: so a allowlist sai da saida com segredos; flags por 
   ]);
   assert.deepEqual(lidas, {
     BILLING_LIFECYCLE_ENABLED: "false",
-    AI_MODE: "read-only",
+    AI_MODE: "confirm",
     TEF_ENABLED: null,
   });
   assert.ok(!JSON.stringify(lidas).includes("senha"));
@@ -468,9 +468,9 @@ test("mesa pelo QR: token de sonda tem a forma real, e o SQL usa o autor do acei
 });
 
 /*
- * CLAUDE SOMENTE LEITURA NO GO W1 (decisao do dono de 11/10/2026). As
- * constantes da prova sao copias de constantes da API; os testes abaixo
- * prendem uma a outra.
+ * CLAUDE NO GO W1 (decisao do dono de 11/10/2026, somente leitura; desde
+ * 12/10/2026, "tudo ativado", com AI_MODE=confirm). As constantes da prova
+ * sao copias de constantes da API; os testes abaixo prendem uma a outra.
  */
 test("Claude: prazo do chat, retencao, codigos de erro e contrato do registro batem com a API", async () => {
   const scope = await import("../lib/release-scope.mjs");
@@ -534,7 +534,7 @@ test("Claude: leitura de producao sai da allowlist, da presenca das chaves e das
   const kv = [
     "AI_PROVIDER=anthropic",
     "AI_PRODUCTION_APPROVED_PROVIDER=anthropic",
-    "AI_MODE=read-only",
+    "AI_MODE=confirm",
     "AI_DAILY_COST_CAP_CENTS=500",
     "ANTHROPIC_API_KEY=sk-ant-segredo-que-nao-sai",
     "OPENAI_API_KEY=",
@@ -585,6 +585,22 @@ test("Claude: leitura de producao sai da allowlist, da presenca das chaves e das
   assert.match(
     PROOF_VALIDATORS["claude-production"](leitura).join("\n"),
     /1 dia\(s\) de conta acima do teto de 500 centavos/u,
+  );
+  // AI_MODE=confirm na Railway e o que o W1 exige desde 12/10/2026; o
+  // read-only de 11/10 reprova a mesma leitura.
+  assert.doesNotMatch(
+    PROOF_VALIDATORS["claude-production"](leitura).join("\n"),
+    /AI_MODE/u,
+  );
+  const leituraSoLeitura = leituraDoClaude({
+    lidoEm: "2026-10-14T10:00:00.000Z",
+    valores: { ...valores, AI_MODE: "read-only" },
+    presentes,
+    saida,
+  });
+  assert.match(
+    PROOF_VALIDATORS["claude-production"](leituraSoLeitura).join("\n"),
+    /AI_MODE="read-only" na API; o W1 exige "confirm"/u,
   );
   // Sem teto na API nao ha como medir o custo: reprova pelos dois lados.
   const semTeto = leituraDoClaude({
