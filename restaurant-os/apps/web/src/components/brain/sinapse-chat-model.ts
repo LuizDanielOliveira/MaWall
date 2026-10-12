@@ -145,6 +145,19 @@ const SUGGESTION_PREFIX = `Sugest${String.fromCharCode(0xe3)}o: `;
 const UNCERTAINTY_PREFIX = "Incerteza: ";
 
 /**
+ * Marca de fonte escrita no proprio texto ("... prazo [1].") sai do texto: a
+ * tela mostrava o "[1]" cru ao lado do selo numerado de verdade. A marca NAO
+ * vira citacao: o numero que o modelo escreveu nao e garantidamente a mesma
+ * numeracao da lista de fontes, e citacao vem so da claim validada. Link de
+ * markdown (`[1](...)`) fica como esta.
+ */
+const INLINE_CITATION = /\s*\[\d{1,2}\](?!\()/g;
+
+function withoutInlineCitations(text: string): string {
+  return text.replace(INLINE_CITATION, "").trim();
+}
+
+/**
  * A resposta da Sinapse e uma afirmacao por paragrafo, na ordem das claims
  * validadas (o servidor monta assim). Cada paragrafo reencontra a sua claim
  * pelo texto e herda as fontes e os numeros dela. Paragrafo sem claim
@@ -166,17 +179,24 @@ export function answerBlocks(
       if (block.startsWith(UNCERTAINTY_PREFIX)) {
         return {
           kind: "uncertainty",
-          text: block.slice(UNCERTAINTY_PREFIX.length),
+          text: withoutInlineCitations(block.slice(UNCERTAINTY_PREFIX.length)),
           citations: [],
           highlights: [],
         };
       }
       const suggestion = block.startsWith(SUGGESTION_PREFIX);
-      const text = suggestion ? block.slice(SUGGESTION_PREFIX.length) : block;
-      const at = pending.findIndex(
-        (claim) =>
-          claim.text.trim().length > 0 && text.startsWith(claim.text.trim()),
-      );
+      const raw = suggestion ? block.slice(SUGGESTION_PREFIX.length) : block;
+      // A claim e reencontrada pelo texto, com ou sem as marcas (o servidor
+      // monta a resposta com o texto dela); a tela recebe o texto sem marcas.
+      const text = withoutInlineCitations(raw);
+      const at = pending.findIndex((claim) => {
+        const said = claim.text.trim();
+        const bare = withoutInlineCitations(said);
+        return (
+          (said.length > 0 && raw.startsWith(said)) ||
+          (bare.length > 0 && text.startsWith(bare))
+        );
+      });
       if (at < 0) {
         return {
           kind: suggestion ? "suggestion" : "text",
@@ -262,4 +282,67 @@ export function conversationTitle(
   const text = firstQuestion?.replace(/\s+/g, " ").trim() ?? "";
   if (!text) return null;
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+export type ConversationGroup<T> = {
+  key: string;
+  label: string;
+  items: T[];
+};
+
+/**
+ * O HISTORICO EM DIAS: "Hoje", "Ontem" e depois uma data por dia, do mais
+ * recente para o mais antigo, filtrado pela busca (titulo ou previa, sem
+ * diferenciar acento nem maiuscula). O dia vem de fora (`dayKey`), no fuso da
+ * filial, para a meia-noite ser a do restaurante e nao a do aparelho.
+ */
+export function groupConversations<
+  T extends { title: string; preview?: string | null; updatedAt: string },
+>(
+  items: readonly T[],
+  options: {
+    query: string;
+    dayKey: (iso: string) => string;
+    dayLabel: (iso: string) => string;
+    today: string;
+    yesterday: string;
+    todayLabel: string;
+    yesterdayLabel: string;
+  },
+): ConversationGroup<T>[] {
+  const needle = foldText(options.query.trim());
+  const when = (item: T) => Date.parse(item.updatedAt) || 0;
+  const sorted = [...items].sort((a, b) => when(b) - when(a));
+  const groups: ConversationGroup<T>[] = [];
+  const byKey = new Map<string, ConversationGroup<T>>();
+  for (const item of sorted) {
+    if (
+      needle &&
+      !foldText(`${item.title} ${item.preview ?? ""}`).includes(needle)
+    ) {
+      continue;
+    }
+    const key = options.dayKey(item.updatedAt);
+    let group = byKey.get(key);
+    if (!group) {
+      const label =
+        key === options.today
+          ? options.todayLabel
+          : key === options.yesterday
+            ? options.yesterdayLabel
+            : options.dayLabel(item.updatedAt);
+      group = { key, label, items: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
+
+function foldText(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
 }

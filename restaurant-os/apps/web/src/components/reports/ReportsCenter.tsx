@@ -190,7 +190,13 @@ export function ReportsCenter({ token, canView, canExport, onRemoteStateChange }
   const printAttempt = useRef(0);
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
+  // So a TROCA de relatorio volta ao titulo dele. Na abertura a pagina ja esta
+  // no topo, e rolar ate o explorador cruzava o limiar da barra do topo: a
+  // tela abria com a barra condensada, sem a descricao (12/10/2026).
+  const scrolledTab = useRef(tab);
   useEffect(() => {
+    if (scrolledTab.current === tab) return;
+    scrolledTab.current = tab;
     document.querySelector(".rep-explorer")?.scrollIntoView?.({ block: "start", behavior: "instant" });
   }, [tab]);
   useEffect(() => {

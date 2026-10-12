@@ -133,9 +133,11 @@ test("os seis tons de categoria existem nos dois temas, e so eles", () => {
 });
 
 test("a folha poe a categoria no trilho de CIMA, nunca na borda esquerda", () => {
+  // 12/10/2026: o trilho virou filete de 1px. Com 3px sobre lados de 1px e o
+  // raio do ladrilho, a borda grossa curvava num "sorriso" nos cantos.
   assert.match(
     folha,
-    /\.sell-product\[data-cat\] \{[^}]*border-block-start: 3px solid var\(--sell-cat\);/,
+    /\.sell-product\[data-cat\] \{[^}]*border-block-start: 1px solid var\(--sell-cat\);/,
     "o trilho de categoria e a borda de cima do ladrilho",
   );
   // "Na sacola" e estado: a marca pode pintar as bordas, mas a de cima

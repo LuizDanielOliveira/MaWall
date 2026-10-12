@@ -100,7 +100,11 @@ export function AddressMiniMap({
       zones={zones}
       maxKm={maxKm}
       outOfRange={outOfRange}
-      note={t("delivery.address.map.sketchNote")}
+      note={
+        origin
+          ? t("delivery.address.map.sketchNote")
+          : t("delivery.address.map.unavailableNote")
+      }
     />
   );
 }
@@ -473,6 +477,18 @@ function SketchMiniMap({
   const pxPerKm = (half - 16) / spanKm;
 
   const projected = origin && point ? project(origin, point, pxPerKm) : null;
+
+  // Sem a loja nao ha centro, escala nem pino: o croqui seria um quadrado
+  // vazio no meio de uma moldura larga. A nota sozinha diz o que falta.
+  if (!origin) {
+    return (
+      <div className="amm-shell">
+        <p className="amm-hint">
+          <MapPinOff size={12} aria-hidden="true" /> {note}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="amm-shell">

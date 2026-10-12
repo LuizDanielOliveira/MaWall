@@ -356,6 +356,14 @@ const ptBRBrain = {
       sharedSuffix: " · compartilhada",
       localModeSuffix: " · modo local",
       todayAt: "hoje {{time}}",
+      historySearch: "Buscar nas conversas",
+      historyNoMatch: "Nenhuma conversa com “{{query}}”.",
+      historyToday: "Hoje",
+      historyYesterday: "Ontem",
+      historyOpenNow: "Aberta agora",
+      historyShared: "Compartilhada",
+      historyCount_one: "{{count}} conversa",
+      historyCount_other: "{{count}} conversas",
     },
     /*
      * A SINAPSE NOVA (11/10/2026): inicio, passos ao vivo, fontes, cartao de
@@ -1012,7 +1020,8 @@ const ptBRBrain = {
       },
       delivery: {
         label: "Delivery",
-        detail: "{{done}} entregue hoje",
+        detail_one: "{{count}} entregue hoje",
+        detail_other: "{{count}} entregues hoje",
         late_one: "{{count}} entrega atrasada",
         late_other: "{{count}} entregas atrasadas",
         lateBody_one:

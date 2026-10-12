@@ -872,12 +872,15 @@ export function SellCenter({
                             </span>
                             {/* Avisa ANTES do toque que este item pede escolha: quem
                                 esta com o cliente na frente decide por onde comecar.
-                                Sem escolha, a categoria vira a legenda do ladrilho. */}
+                                Sem escolha, a categoria vira a legenda do ladrilho, mas
+                                so no grupo SEM cabecalho: com cabecalho ela repetia o
+                                nome dele em cada ladrilho. */}
                             {productNeedsChoice(product) ? (
                               <span className="sell-product-choice">
                                 {t("sell.needsChoice")}
                               </span>
-                            ) : product.categoryId &&
+                            ) : group.name === null &&
+                              product.categoryId &&
                               categoryNames.has(product.categoryId) ? (
                               <span className="sell-product-cat">
                                 {categoryNames.get(product.categoryId)}

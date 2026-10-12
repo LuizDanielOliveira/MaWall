@@ -131,11 +131,14 @@
   flex-wrap: nowrap;
   gap: 4px;
 }
+/* Chips e ferramentas da praca: 44px (o piso de toque da casa, mao molhada e
+   em pe) e pilula, como os chips das outras telas. Eram quadrados de 32px
+   com raio de 4px fora do ponteiro grosso. */
 .operation-workspace .kds-chip {
   gap: 7px;
-  min-block-size: 32px;
-  padding: 0 8px;
-  border-radius: 4px;
+  min-block-size: 44px;
+  padding: 0 12px;
+  border-radius: var(--ros-radius-pill);
   font-size: 0.75rem;
   white-space: nowrap;
 }
@@ -144,13 +147,18 @@
   background: var(--op-surface-raised);
   box-shadow: inset 0 0 0 1px var(--op-line);
 }
+/* A contagem na fonte do texto, com digitos tabulares: "Todos 0" na mono lia
+   como a letra grega theta. */
 .operation-workspace .kds-chip b {
   min-inline-size: 1ch;
   padding: 0;
   border-radius: 0;
   background: transparent;
   color: var(--op-muted);
-  font: 600 0.75rem var(--op-mono);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .operation-workspace .kds-chip.is-active b {
   color: var(--op-text);
@@ -170,10 +178,10 @@
 .operation-workspace .kds-tool,
 .operation-workspace .kds-pressure-chip,
 .operation-workspace .kds-kiosk-cta {
-  min-block-size: 32px;
-  padding: 0 7px;
+  min-block-size: 44px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--ros-radius-pill);
   background: transparent;
   color: var(--op-muted);
   font-size: 0.75rem;
@@ -181,7 +189,7 @@
 }
 .operation-workspace .kds-tool.is-icon,
 .operation-workspace .kds-kiosk-cta {
-  inline-size: 32px;
+  inline-size: 44px;
   justify-content: center;
   padding: 0;
 }
@@ -738,19 +746,9 @@
 .operation-workspace .kds-pass-state {
   line-height: 1.4;
 }
-.operation-workspace .kds-empty-card {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 30px 0;
-}
-.operation-workspace .kds-empty-chips span {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 0 12px 0 0;
-}
+/* "Linha livre" e um cartao centrado (kds.css, `.kds-empty-card`): o achatamento
+   que morava aqui (sem borda, sem fundo, sem respiro lateral, na largura
+   toda) virava uma faixa fina atravessando a tela. */
 .operation-workspace .kds-sinapse,
 .operation-workspace .kds-demo-banner,
 .operation-workspace .kds-message {
@@ -881,10 +879,14 @@
   .kds-workspace-heading {
     gap: 0 10px;
   }
+  /* As abas descem para uma linha propria e ficam juntas, a esquerda: com
+     `space-between` elas se espalhavam de borda a borda e o sublinhado da
+     aba ativa ficava longe do rotulo vizinho. */
   .kds-workspace-heading > .kds-view-switch {
     order: 3;
     flex-basis: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 20px;
   }
   .operation-workspace .kds-stage.view-flow {
     min-block-size: 480px;

@@ -778,6 +778,7 @@ export function CashCenter({
         <div>
           <span>{t("cash.center.kicker")}</span>
           <h2>{t("cash.center.title")}</h2>
+          <p>{t("cash.center.subtitle")}</p>
         </div>
         <div className="cash-header-actions">
           <span

@@ -438,14 +438,18 @@ export function SettingsCenter({
 
   return (
     <div className="set-page" data-settings-active={active}>
+      {/* Rotulo e descricao no mesmo bloco, como em Clientes: soltos, o
+          `space-between` do cabecalho jogava a descricao para a direita. */}
       <header className="set-head">
-        <span className="cc-kicker">
-          <Settings2 size={13} />
-          {t("settings.kicker")}
-        </span>
-        <h2>{t("settings.title")}</h2>
-        <p>{t("settings.subtitle")}</p>
-        {dirty && <p role="status">{t("settings.draftRetention")}</p>}
+        <div>
+          <span className="cc-kicker">
+            <Settings2 size={13} />
+            {t("settings.kicker")}
+          </span>
+          <h2>{t("settings.title")}</h2>
+          <p>{t("settings.subtitle")}</p>
+          {dirty && <p role="status">{t("settings.draftRetention")}</p>}
+        </div>
       </header>
 
       <div className="set-shell">

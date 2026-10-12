@@ -1,7 +1,9 @@
 /* Scoped report workspace. Brand, typography and both themes come from the restaurant. */
 .rep-page.rep-explorer { gap: 24px; animation: none; padding-bottom: 32px; scroll-margin-top: 90px; }
 .rep-explorer-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 8px 0 0; }
-.rep-explorer-heading h2 { margin: 8px 0; font-family: var(--ros-font-display); font-size: clamp(1.65rem, 3vw, 2.4rem); letter-spacing: -.045em; line-height: 1.12; }
+/* Titulo de secao: o h1 da rota ja e o da barra do topo, e o slogan a 38px
+   disputava com ele. */
+.rep-explorer-heading h2 { margin: 6px 0 4px; font-family: var(--ros-font-display); font-size: var(--ros-text-xl); letter-spacing: -.025em; line-height: 1.2; }
 .rep-explorer-heading p { margin: 0; color: var(--ros-text-muted); font-size: .875rem; line-height: 1.6; }
 .rep-explorer-heading-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .rep-export-menu { position: relative; z-index: 12; }
@@ -19,7 +21,10 @@
 .rep-period-bar .rep-range { display: flex; align-items: center; gap: 10px; margin: 0; }
 .rep-period-bar .rep-range label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rep-period-bar .rep-range label > span { font-size: .65rem; color: var(--ros-text-muted); padding-left: 2px; }
-.rep-period-bar .rep-range input { width: 141px; min-width: 0; min-height: 38px; padding: 6px 8px; font-size: .8125rem; color-scheme: light dark; }
+/* Sem `color-scheme` proprio (12/10/2026): o do tema da casa vem do :root;
+   `light dark` seguia o SISTEMA, e no tema escuro do app com o sistema claro
+   o icone do calendario saia preto no fundo escuro. */
+.rep-period-bar .rep-range input { width: 141px; min-width: 0; min-height: 44px; padding: 6px 8px; font-family: inherit; font-size: .8125rem; }
 .rep-refresh { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: var(--ros-surface); color: var(--ros-text); border: 1px solid var(--ros-border); border-radius: 11px; cursor: pointer; }
 .rep-range-error { width: 100%; margin: 0; padding: 12px 14px; color: var(--ros-danger); background: var(--ros-danger-soft); border-radius: 10px; font-size: .8125rem; line-height: 1.5; }
 .rep-workspace { display: grid; grid-template-columns: 212px minmax(0, 1fr); align-items: start; gap: 26px; }
@@ -28,7 +33,7 @@
 .rep-mobile-period { display: none; }
 .rep-nav-empty { color: var(--ros-text-muted); font-size: .8125rem; line-height: 1.6; padding: 10px; }
 .rep-nav-group { margin-top: 20px; }
-.rep-nav-group h3 { margin: 0 10px 6px; color: var(--ros-text-muted); font-size: .625rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.rep-nav-group h3 { margin: 0 10px 6px; color: var(--ros-text-muted); font-size: var(--ros-text-xs); font-weight: 700; letter-spacing: 0; }
 .rep-nav-group a { display: flex; align-items: center; gap: 10px; padding: 10px 11px; min-height: 40px; margin: 2px 0; border-radius: 10px; color: var(--ros-text-soft); text-decoration: none; font-size: .8125rem; font-weight: 650; }
 .rep-nav-group a > svg { flex: 0 0 auto; }
 .rep-nav-group a > span { flex: 1; }
@@ -117,7 +122,7 @@
   .rep-explorer-heading > div > .rep-eyebrow { display: none; }
   .rep-explorer-heading p { font-size: .8125rem; line-height: 1.5; }
   .rep-explorer-heading-actions { width: 100%; justify-content: space-between; }
-  .rep-explorer-heading h2 { font-size: 1.6rem; margin-top: 0; }
+  .rep-explorer-heading h2 { font-size: var(--ros-text-lg); margin-top: 0; }
   .rep-period-bar { padding: 12px; gap: 12px; }
   .rep-period-bar .rep-presets { display: none; }
   .rep-mobile-period { display: flex; align-items: center; gap: 14px; width: 100%; font-size: .75rem; color: var(--ros-text-muted); }

@@ -161,7 +161,9 @@ test("a forma do vazio mora na bancada, e NAO na folha da rota", () => {
   );
   const vazio = corpo(bancada, ".orders-workbench .orders-list-state {");
   assert.match(vazio, /min-block-size:\s*190px;/);
-  assert.match(vazio, /border:\s*1px dashed var\(--ros-border-strong\);/);
+  /* 12/10/2026: o tracejado lia como area de soltar; a forma agora e um
+     cartao de filete solido de 1px (auditoria de telas). */
+  assert.match(vazio, /border:\s*1px solid var\(--ros-border\);/);
   assert.match(vazio, /background:\s*var\(--ros-canvas-soft\);/);
 });
 

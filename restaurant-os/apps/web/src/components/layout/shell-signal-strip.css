@@ -1,55 +1,120 @@
+/*
+ * OS TRES SINAIS NUM GRUPO SO, QUIETOS QUANDO ESTA TUDO BEM (12/10/2026;
+ * retorno do dono: "a topbar anda me incomodando").
+ *
+ * Antes eram tres caixas com rotulo em versalete ("REDE Disponivel", "EVENTOS
+ * Conectados", "DADOS Nao observados") disputando o olho com o resto da barra.
+ * Agora e uma pilula com tres icones. O texto continua no DOM (o leitor de
+ * tela le os tres, sempre) e so APARECE:
+ * - no sinal que pede atencao, que abre a propria palavra na cor do problema;
+ * - nos tres de uma vez quando o cursor passa pela pilula (uma espiada).
+ * A largura abre por `max-inline-size` com a curva de entrada da casa; nada
+ * fica em laco.
+ */
 .shell-signal-strip {
   display: inline-flex;
-  align-items: stretch;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 2px;
   min-inline-size: 0;
+  block-size: 44px;
+  padding: 0 4px;
+  border: 1px solid var(--ros-border, rgba(148, 163, 184, 0.25));
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-surface, transparent);
+  transition: border-color 220ms ease;
+}
+
+.shell-signal-strip:hover {
+  border-color: var(--ros-border-strong, rgba(100, 116, 139, 0.6));
 }
 
 .shell-signal {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
   min-inline-size: 0;
-  padding: 0.3rem 0.45rem;
-  border: 1px solid var(--ros-border, rgba(148, 163, 184, 0.25));
-  border-radius: 0.55rem;
-  background: var(--ros-canvas-soft, rgba(15, 23, 42, 0.04));
+  block-size: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill, 999px);
+  color: var(--ros-text-muted, #64748b);
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease;
 }
 
+.shell-signal svg {
+  flex: none;
+}
+
+/* O texto do sinal: fechado (largura zero), mas sempre lido pelo leitor. */
 .shell-signal > span {
-  display: grid;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
   min-inline-size: 0;
-  line-height: 1.05;
+  max-inline-size: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transition:
+    max-inline-size 380ms var(--ros-ease-enter, cubic-bezier(0.16, 1, 0.3, 1)),
+    margin 380ms var(--ros-ease-enter, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity 200ms ease;
 }
 
 .shell-signal small {
   color: var(--ros-text-muted, #64748b);
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .shell-signal b {
-  overflow: hidden;
-  max-inline-size: 7rem;
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+/* Abre: o sinal que pede atencao, ou os tres na espiada do cursor. */
+.shell-signal-strip:hover .shell-signal > span,
+.shell-signal.is-bad > span,
+.shell-signal.is-error > span,
+.shell-signal.is-offline > span,
+.shell-signal.is-failed > span,
+.shell-signal.is-unavailable > span,
+.shell-signal.is-degraded > span,
+.shell-signal.is-stale-refetch > span,
+.shell-signal.is-offline-stale > span,
+.shell-signal.is-forbidden > span {
+  max-inline-size: 13rem;
+  margin-inline-start: 6px;
+  opacity: 1;
+}
+
+.shell-signal-strip:hover .shell-signal b {
   color: var(--ros-text, currentColor);
-  font-size: 0.68rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
+/* Pane: a palavra e o icone na cor do problema, num fundo suave. */
+/* Sem borda propria: uma pilula contornada dentro da pilula contornada lia
+   como caixa dentro de caixa, encostada na borda de fora. */
 .shell-signal:is(.is-bad, .is-error, .is-offline, .is-failed, .is-unavailable) {
-  border-color: color-mix(in srgb, #dc2626 40%, transparent);
+  border-color: transparent;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
 }
 
-.shell-signal:is(
-  .is-syncing,
-  .is-degraded,
-  .is-stale-refetch,
-  .is-offline-stale
-) {
-  border-color: color-mix(in srgb, #d97706 45%, transparent);
+/* Instavel ou atrasado: o mesmo desenho, em ambar. */
+.shell-signal:is(.is-degraded, .is-stale-refetch, .is-offline-stale) {
+  border-color: transparent;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+/* Sincronizando e passagem, nao problema: so o icone muda de cor. */
+.shell-signal.is-syncing {
+  color: var(--ros-info);
 }
 
 /* Permissao negada nao e pane e nao e dado confirmado: o mesmo tom tracejado
@@ -59,15 +124,13 @@
 .shell-signal.is-forbidden {
   border-style: dashed;
   border-color: var(--ros-border-strong, rgba(100, 116, 139, 0.6));
+  color: var(--ros-text-soft);
 }
 
-@media (max-width: 72rem) {
-  .shell-signal small {
-    display: none;
-  }
-
-  .shell-signal b {
-    max-inline-size: 4.5rem;
+@media (prefers-reduced-motion: reduce) {
+  .shell-signal,
+  .shell-signal > span {
+    transition: none;
   }
 }
 

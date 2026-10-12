@@ -351,6 +351,14 @@ const enUSBrain: BrainResource = {
       sharedSuffix: " · shared",
       localModeSuffix: " · local mode",
       todayAt: "today {{time}}",
+      historySearch: "Search conversations",
+      historyNoMatch: "No conversation matches “{{query}}”.",
+      historyToday: "Today",
+      historyYesterday: "Yesterday",
+      historyOpenNow: "Open now",
+      historyShared: "Shared",
+      historyCount_one: "{{count}} conversation",
+      historyCount_other: "{{count}} conversations",
     },
     /*
      * THE NEW SINAPSE (11/10/2026): home, live steps, sources, action card
@@ -1004,7 +1012,8 @@ const enUSBrain: BrainResource = {
       },
       delivery: {
         label: "Delivery",
-        detail: "{{done}} delivered today",
+        detail_one: "{{count}} delivered today",
+        detail_other: "{{count}} delivered today",
         late_one: "{{count}} delivery running late",
         late_other: "{{count}} deliveries running late",
         lateBody_one:

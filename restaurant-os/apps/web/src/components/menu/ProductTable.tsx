@@ -11,6 +11,9 @@ const TONE: Record<SaleState, string> = {
   BLOCKED: "is-blocked",
 };
 
+/** A frase do "pode vender" sem ressalva: diz o mesmo que o selo ao lado. */
+const PLAIN_SELLING = "menu.state.explain.selling";
+
 /**
  * Uma linha de produto.
  *
@@ -119,9 +122,12 @@ export const ProductRow = memo(function ProductRow({
           <i aria-hidden="true" />
           {t(`menu.state.badge.${state.state.toLowerCase()}`)}
         </span>
-        <small title={t(state.explanation.key, state.explanation.params)}>
-          {t(state.explanation.key, state.explanation.params)}
-        </small>
+        {/* No "pode vender" sem ressalva a frase so repetiria o selo. */}
+        {state.explanation.key === PLAIN_SELLING ? null : (
+          <small title={t(state.explanation.key, state.explanation.params)}>
+            {t(state.explanation.key, state.explanation.params)}
+          </small>
+        )}
       </span>
 
       <span className="mw-row__actions" role="cell">

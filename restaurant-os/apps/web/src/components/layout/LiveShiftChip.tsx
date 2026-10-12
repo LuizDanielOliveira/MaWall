@@ -12,8 +12,10 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { trapTabKey } from "../../lib/focus-trap";
 import {
-  formatDateWithWeekday,
+  branchDateKey,
+  currentBranchDateKey,
   formatElapsed,
+  formatMonthDay,
   formatTime,
   formatTimeWithSeconds,
   minutesSince,
@@ -151,17 +153,26 @@ export function LiveShiftChip(props: {
     }),
     syncing: t("shell.live.stateSyncing", { defaultValue: "Sincronizando" }),
     degraded: t("shell.live.stateDegraded", {
-      defaultValue: "Sincronização instável",
+      defaultValue: "Conexão instável",
     }),
     offline: t("shell.live.stateOffline", { defaultValue: "Offline" }),
     error: t("shell.live.stateError", {
-      defaultValue: "Falha na sincronização",
+      defaultValue: "Erro na conexão",
     }),
   }[connection];
 
+  // Curta para caber no selo sem reticencias (retorno do dono, 12/10/2026,
+  // a linha saia cortada no meio da data): a hora, se o turno abriu hoje;
+  // senao o dia em que ele abriu.
   const shiftLine =
     hasOpenShift && shift
-      ? `${t("shell.live.shiftCurrent", { defaultValue: "Turno atual" })} · ${formatDateWithWeekday(shift.openedAt)}`
+      ? t("shell.live.shiftSince", {
+          defaultValue: "Turno desde {{when}}",
+          when:
+            branchDateKey(shift.openedAt) === currentBranchDateKey()
+              ? formatTime(shift.openedAt)
+              : formatMonthDay(shift.openedAt),
+        })
       : shiftKnown
         ? t("shell.live.shiftClosed", { defaultValue: "Turno fechado" })
         : "—";

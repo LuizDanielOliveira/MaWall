@@ -235,8 +235,11 @@ function architectureFor(
     case "door": {
       // Símbolo arquitetônico: batentes + folha + arco de abertura.
       const r = Math.min(h * 1.6, w * 0.6);
+      // O simbolo assenta na borda de CIMA do objeto (translate de -h): no
+      // centro, o batente em x = 0 e o fim do arco riscavam o titulo
+      // ("Entrada"), que e desenhado centrado no mesmo ponto.
       return (
-        <>
+        <g transform={`translate(0 ${-h})`}>
           <line
             className="salon-arch-jamb"
             x1={-w * 0.6}
@@ -256,7 +259,7 @@ function architectureFor(
             className="salon-arch-swing"
             d={`M ${-w * 0.6} ${-r} A ${r} ${r} 0 0 1 0 0`}
           />
-        </>
+        </g>
       );
     }
     default:
@@ -912,7 +915,15 @@ export function SalonLiveScene({
               height={area.height}
               rx={24}
             />
-            <text x={area.x + 18} y={area.y + 28}>
+            {/*
+             * O nome mora na borda de BAIXO da area. Em cima ele ficava a
+             * 28 unidades do topo, e a area projetada encosta no topo (o
+             * piso de y = 116 abaixo do bar e da cozinha) a menos de 20
+             * unidades da primeira fileira: a Mesa 01 cobria metade do nome.
+             * Embaixo sobra a folga de 42 unidades da area, livre das
+             * cadeiras.
+             */}
+            <text x={area.x + 18} y={area.y + area.height - 14}>
               {area.label}
             </text>
           </g>
@@ -1229,8 +1240,10 @@ export function SalonLiveScene({
             percent: Math.round(camera.zoom * 100),
           })}
         >
-          <Maximize2 size={15} />
-          <span>{t("floor.scene.fit")}</span>
+          <Maximize2 size={15} aria-hidden="true" />
+          {/* Pilula so de icone: o rotulo fica para leitor de tela, nunca
+              vazando da caixa de 32px (o nome vem do aria-label acima). */}
+          <span className="ros-sr-only">{t("floor.scene.fit")}</span>
         </button>
       </div>
 

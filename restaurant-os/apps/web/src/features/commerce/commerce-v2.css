@@ -129,15 +129,17 @@
   display: none;
 }
 
+/* Rotulo do cabecalho em caixa normal, sem espacamento: em caixa alta
+   ("CONFERENCIA FINANCEIRA OPERACIONAL") ele gritava acima do conteudo. */
 .commerce-v2
   :where(.orders-center-header, .cash-center-header)
   > div:first-child
   > span {
   color: var(--ros-text-soft);
-  font-size: var(--ros-text-2xs);
-  font-weight: 820;
-  letter-spacing: 0.115em;
-  text-transform: uppercase;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 :where(.commerce-v2) .orders-live,

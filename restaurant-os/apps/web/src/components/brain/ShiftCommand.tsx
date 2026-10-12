@@ -752,6 +752,10 @@ export function ShiftCommand(props: ShiftCommandProps) {
         decisao, a coluna da esquerda e o que fazer AGORA e a da direita e o
         que vem depois (a fila) e o que ja aconteceu (os resultados): a fila
         deixou de ser uma caixa larga com um terco usado embaixo da dobra.
+
+        A faixa nao repete o "Ver resumo do turno" (12/10/2026): o botao ja
+        esta no cartao do estado, logo acima, e os dois juntos na mesma tela
+        pareciam duas acoes diferentes.
       */}
       {quiet ? (
         <section className="cmd-allclear" aria-labelledby="cmd-allclear-title">
@@ -762,14 +766,6 @@ export function ShiftCommand(props: ShiftCommandProps) {
             <strong id="cmd-allclear-title">{t("shift.priority.clear")}</strong>
             <p>{t("shift.priority.clearBody")}</p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<CalendarRange size={15} />}
-            onClick={openSummary}
-          >
-            {t("shift.state.openSummary")}
-          </Button>
         </section>
       ) : (
         <section className="cmd-focus">

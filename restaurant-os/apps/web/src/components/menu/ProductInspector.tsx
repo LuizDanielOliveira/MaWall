@@ -26,6 +26,9 @@ const KIND_ORDER: Record<IssueKind, number> = {
   POLISH: 2,
 };
 
+/** A frase do "pode vender" sem ressalva: diz o mesmo que o selo ao lado. */
+const PLAIN_SELLING = "menu.state.explain.selling";
+
 /**
  * Inspetor do produto.
  *
@@ -124,7 +127,10 @@ export function ProductInspector({
           <i aria-hidden="true" />
           {t(`menu.state.badge.${state.state.toLowerCase()}`)}
         </span>
-        <p>{t(state.explanation.key, state.explanation.params)}</p>
+        {/* No "pode vender" sem ressalva a frase so repetiria o selo. */}
+        {state.explanation.key === PLAIN_SELLING ? null : (
+          <p>{t(state.explanation.key, state.explanation.params)}</p>
+        )}
       </div>
 
       <dl className="mw-inspector__facts">

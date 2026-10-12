@@ -1947,15 +1947,21 @@
   gap: var(--kds-gap);
 }
 
+/* Linha livre: um cartao centrado e calmo, nao uma faixa atravessando a tela.
+   Icone, frase e acoes empilhados no eixo do cartao. */
 .kds-empty-card {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  max-height: 220px;
-  padding: 18px 20px;
-  border: 1px dashed var(--ros-border-strong);
-  border-radius: var(--kds-radius);
-  background: var(--ros-surface-soft);
+  gap: 14px;
+  inline-size: 100%;
+  max-inline-size: 34rem;
+  margin: 12vh auto 0;
+  padding: 32px;
+  border: 1px solid var(--ros-border);
+  border-radius: 20px;
+  background: var(--ros-surface);
+  text-align: center;
 }
 
 .kds-empty-card > svg {
@@ -1965,7 +1971,8 @@
 
 .kds-empty-copy {
   display: grid;
-  gap: 4px;
+  justify-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -1984,6 +1991,7 @@
 .kds-empty-chips {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   margin-top: 4px;
 }
@@ -2001,24 +2009,26 @@
 }
 
 .kds-empty-actions {
-  display: grid;
-  gap: 6px;
-  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
+/* 44px e pilula: o piso de toque da casa, como os chips da praca. */
 .kds-empty-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 0 13px;
+  min-height: 44px;
+  padding: 0 18px;
   border: 1px solid var(--ros-border-strong);
-  border-radius: var(--kds-radius-sm);
+  border-radius: 999px;
   background: var(--ros-surface-raised);
   color: var(--ros-text-soft);
   font-family: var(--kds-font);
-  font-size: 0.71875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -2471,13 +2481,8 @@
 
 @media (max-width: 640px) {
   .kds-empty-card {
-    flex-wrap: wrap;
-    max-height: none;
-  }
-
-  .kds-empty-actions {
-    margin-left: 0;
-    grid-auto-flow: column;
+    margin-top: 6vh;
+    padding: 24px 18px;
   }
 
   .kds-hist-summary {
@@ -2512,8 +2517,10 @@
     max-height: calc(100dvh - 250px);
   }
 
+  /* Sem pedido nao ha fila a proteger: o cartao so encolhe o respiro. */
   .kds-empty-card {
-    padding: 12px 16px;
+    margin-top: 6vh;
+    padding: 24px;
   }
 }
 

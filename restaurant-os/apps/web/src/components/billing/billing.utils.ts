@@ -170,6 +170,23 @@ export function getBillWorkflowState(
     bill.status === 'PAYMENT_REQUESTED' ||
     bill.status === 'PARTIALLY_PAID'
   ) {
+    /*
+     * NADA FALTA ENTRAR: o proximo passo e FECHAR, nao receber. Quitada (ou
+     * paga a mais) com o estado ainda atrasado, a conta mostrava um "Receber
+     * R$ 0,00" enorme e desabilitado, um beco sem saida. O fechamento do
+     * servidor (bills.service `close`) recalcula a conta na mesma transacao e
+     * a promove a PAGA quando o pago cobre o total, entao fechar daqui e o
+     * caminho certo.
+     */
+    if (getRemainingCents(bill) <= 0) {
+      return {
+        state: bill.status,
+        title: t('billing.workflow.closeBillTitle'),
+        description: t('billing.workflow.closeBillDescription'),
+        primaryAction: 'close-bill',
+        blockedReasons: [],
+      };
+    }
     return {
       state: bill.status,
       title:
@@ -180,10 +197,7 @@ export function getBillWorkflowState(
         amount: formatMoney(getRemainingCents(bill)),
       }),
       primaryAction: 'register-payment',
-      blockedReasons:
-        getRemainingCents(bill) > 0
-          ? []
-          : [t('billing.workflow.alreadyPaid')],
+      blockedReasons: [],
     };
   }
 

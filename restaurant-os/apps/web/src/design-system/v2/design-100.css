@@ -87,7 +87,7 @@
   .cust-head h2,
   .rsv-head h2,
   .rep-head > div > h2,
-  .set-head > h2,
+  .set-head h2,
   .adm-head h2
 ) {
   display: none;
@@ -103,13 +103,13 @@
   .adm-head .cc-kicker
 ) {
   color: var(--ros-brand-strong);
-  font-size: var(--ros-text-2xs);
-  font-weight: 820;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-[data-ui-version="2"] :where(.cust-head p, .rsv-head p, .set-head p, .adm-head p) {
+[data-ui-version="2"] :where(.cust-head p, .rsv-head p, .set-head p, .adm-head p, .inventory-header p, .cash-center-header p) {
   margin: 0.18rem 0 0;
   max-inline-size: 62ch;
   color: var(--ros-text-muted);

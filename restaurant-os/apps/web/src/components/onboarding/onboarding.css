@@ -2,11 +2,6 @@
   display: grid;
   gap: 14px;
 }
-/* Keep the existing toolbar alignment regardless of lazy CSS arrival order. */
-.onboarding-head.onboarding-actions-only {
-  justify-content: space-between;
-  margin-bottom: 1.125rem;
-}
 
 .onboarding-start {
   display: grid;
@@ -54,9 +49,11 @@
   grid-column: 1 / -1;
 }
 
+/* Anel, resumo, datas e o "Atualizar": o botao mora no cartao que ele
+   atualiza, em vez de sozinho numa barra acima dele. */
 .onboarding-progress {
   display: grid;
-  grid-template-columns: auto minmax(200px, 1fr) auto;
+  grid-template-columns: auto minmax(200px, 1fr) auto auto;
   align-items: center;
   gap: 18px;
   padding: 18px;
@@ -110,9 +107,8 @@
   border-radius: 999px;
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
-  font-size: 0.625rem;
-  font-weight: 850;
-  text-transform: uppercase;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
 }
 /* Sobre o fundo `-soft`, a variante 600 do token reprova WCAG AA como TEXTO
    (danger 3,98:1 · success 4,37:1). A variante `-strong` (700) passa
@@ -134,13 +130,13 @@
 .onboarding-progress p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 0.6875rem;
+  font-size: var(--ros-text-xs);
 }
 .onboarding-dates {
   display: grid;
   gap: 7px;
   color: var(--ros-text-soft);
-  font-size: 0.6875rem;
+  font-size: var(--ros-text-xs);
 }
 .onboarding-dates span {
   display: flex;
@@ -160,6 +156,9 @@
   grid-template-columns: auto auto minmax(220px, 1fr) auto;
   align-items: flex-start;
   gap: 12px;
+  /* E item de lista: a fundacao limita `li` a 68 caracteres, e o passo ficava
+     espremido numa coluna com metade da tela vazia (12/10/2026). */
+  max-inline-size: none;
   padding: 16px;
   border: 1px solid var(--ros-border);
   border-radius: 13px;
@@ -205,14 +204,13 @@
 }
 .onboarding-step-main header > span {
   color: var(--ros-text-muted);
-  font-size: 0.5625rem;
-  font-weight: 750;
-  text-transform: uppercase;
+  font-size: var(--ros-text-xs, 0.75rem);
+  font-weight: 650;
 }
 .onboarding-step-main p {
   margin: 4px 0 0;
   color: var(--ros-text-soft);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   line-height: 1.45;
 }
 .onboarding-step-main small {
@@ -239,7 +237,6 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-  max-width: 290px;
 }
 .onboarding-block-form {
   display: grid;
@@ -279,6 +276,13 @@
 }
 
 @media (max-width: 900px) {
+  .onboarding-progress {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .onboarding-refresh {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
   .onboarding-start {
     grid-template-columns: auto 1fr;
   }

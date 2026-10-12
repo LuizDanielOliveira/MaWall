@@ -8,6 +8,7 @@ const reservations = {
        heuristicas do portao de i18n — e por isso a terceira nasceu. */
     stats: {
       reservationsToday: "Reservas no dia",
+      activeCount_zero: "Nenhuma ativa",
       activeCount_one: "{{count}} ativa",
       activeCount_other: "{{count}} ativas",
       arrivingNow: "Chegando agora",
@@ -16,6 +17,7 @@ const reservations = {
       longestWait: "Maior espera {{minutes}} min",
       noWait: "Sem espera",
       freeTables: "Mesas livres",
+      registeredTables_zero: "Nenhuma mesa cadastrada",
       registeredTables_one: "{{count}} mesa cadastrada",
       registeredTables_other: "{{count}} mesas cadastradas",
       noTableAccess: "Sem acesso ao mapa de mesas",
@@ -73,6 +75,13 @@ const reservations = {
         "Agenda, espera, chegada e mesa conectadas ao salão em tempo real.",
       newReservation: "Nova reserva",
       waitlistTab: "Fila de espera",
+      searchPlaceholder: "Buscar por nome, telefone, mesa ou observação",
+      shownReservations_zero: "Nenhuma reserva exibida",
+      shownReservations_one: "{{count}} reserva exibida",
+      shownReservations_other: "{{count}} reservas exibidas",
+      shownWaitlist_zero: "Nenhuma entrada exibida",
+      shownWaitlist_one: "{{count}} entrada exibida",
+      shownWaitlist_other: "{{count}} entradas exibidas",
       filters: {
         reservationsAria: "Filtrar reservas por status",
         waitlistAria: "Filtrar fila por status",
@@ -90,7 +99,7 @@ const reservations = {
       },
       nowKicker: "Agora",
       livePriorities: "Prioridades reais",
-      live: "ao vivo",
+      live: "Ao vivo",
       salonKicker: "Salão",
       capacityNow: "Capacidade agora",
       tablePossible: "Mesa possível",

@@ -340,7 +340,7 @@ export function DeliveryLocationCard({
               onReadyChange={setMapReady}
             />
           </div>
-          <p role="status" style={{ margin: 0 }}>
+          <p role="status" className="dloc-note">
             {t(
               pointConfirmed
                 ? "delivery.location.pointConfirmed"

@@ -135,6 +135,8 @@ const inventory = {
       accessHint: "Seu perfil não pode visualizar o estoque.",
       kicker: "Controle operacional",
       title: "Estoque e insumos",
+      subtitle:
+        "Saldo, custo e reposição dos insumos, com o que falta primeiro.",
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
       refresh: "Atualizar",
@@ -182,11 +184,15 @@ const inventory = {
       unitFilterAria: "Filtrar unidade",
       allUnits: "Todas as unidades",
       newIngredient: "Novo ingrediente",
+      ingredientCount_zero: "Nenhum ingrediente",
       ingredientCount_one: "{{count}} ingrediente",
       ingredientCount_other: "{{count}} ingredientes",
       sortedByNeed: "Ordenados pela necessidade de reposição",
       loadingStock: "Carregando estoque...",
       emptySearch: "Nenhum ingrediente encontrado",
+      emptyNoIngredients: "Nenhum ingrediente cadastrado",
+      emptyNoIngredientsHint:
+        "Cadastre os insumos para acompanhar saldo, custo e reposição.",
       table: {
         ingredient: "Ingrediente",
         balance: "Saldo",
@@ -194,6 +200,7 @@ const inventory = {
         avgCost: "Custo médio",
         status: "Status",
       },
+      recipeCount_zero: "Nenhuma receita",
       recipeCount_one: "{{count}} receita",
       recipeCount_other: "{{count}} receitas",
       detail: {

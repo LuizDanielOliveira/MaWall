@@ -1654,7 +1654,6 @@ export function KdsBoard({
                   token={token}
                   kind={kind}
                   silenced={silenced}
-                  connectionLabel={connection.label}
                   onOpenHistory={() => setHistoryOpen(true)}
                 />
               )
