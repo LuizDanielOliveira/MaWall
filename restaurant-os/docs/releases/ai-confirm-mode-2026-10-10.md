@@ -63,12 +63,25 @@ Um modo novo da IA, entre `read-only` e `autonomous`:
 
 É decisão do dono, não parede de certificação:
 
-1. Na Railway, no serviço da API, troque `AI_MODE` de `read-only` para `confirm`.
+1. Na Railway, troque `AI_MODE` de `read-only` para `confirm` nos **cinco**
+   serviços de backend que leem a variável (API, `worker`, `worker-analytics`,
+   `worker-outbound` e `kafka-consumer`), não só na API: `/api/health/fleet`
+   reprova com `capability-drift` quando dois processos pedem modos
+   diferentes, e o escopo W1 lê a variável nos cinco.
 2. Mantenha `AI_PROVIDER=anthropic` e `AI_PRODUCTION_APPROVED_PROVIDER=anthropic`.
+
+**Ligado em 12/10/2026.** O dono decidiu "tudo ativado" e aplicou
+`AI_MODE=confirm` nos cinco serviços. O perfil beta, o escopo W1 e a prova
+`ia-claude-producao` passaram a exigir `confirm`; `shadow` e `autonomous`
+continuam bloqueados (`AI_01_AI_02_NOT_CERTIFIED`). Decisão e provas em
+[`escopo-go-w1-decisao-do-dono-2026-10-11.md`](./escopo-go-w1-decisao-do-dono-2026-10-11.md).
 
 Sem provedor de rede, o modo cai para `read-only`, porque o motor
 determinístico não prepara ação. Voltar para `read-only` desliga as ações na
-hora: as ferramentas somem do chat e a rota de confirmação responde 404.
+hora: as ferramentas somem do chat e a rota de confirmação responde 404. Desde
+12/10/2026 isso é mudança de escopo: o W1 exige `confirm`, e o freio reprova
+as leituras `escopo-producao` e `ia-claude-producao` até o perfil beta e o
+escopo voltarem junto.
 
 O mesmo modo libera o botão **Aplicar** das recomendações de 1 clique do
 Comando do turno, que também é um clique humano.

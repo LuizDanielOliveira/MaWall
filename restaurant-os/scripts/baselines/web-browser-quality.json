@@ -5,7 +5,7 @@
   "updateCommand": "pnpm check:web:browser:update",
   "entries": {
     "compact:/app/ai": {
-      "signatureSha256": "97ef9ea62bbf10379108cf46989536dd61cac72e22998a9ae3d84760d99c3aa8",
+      "signatureSha256": "4bbd53c47d14f1aaa6a45da9632deb0c5cc97dfdf6b80b4c1a0188e08ba636c1",
       "contract": {
         "path": "/app/ai",
         "viewport": "compact",
@@ -539,9 +539,9 @@
               "width": 156,
               "height": 44
             },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgba(32, 28, 24, 0.75)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "rgb(222, 234, 246)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "color(srgb 0.192157 0.360784 0.576471 / 0.32)",
             "borderRadius": "999px"
           },
           {
@@ -17735,7 +17735,7 @@
       }
     },
     "desktop:/app/ai": {
-      "signatureSha256": "b17844cf5e6926c22b51f2beaca3c43ec216070d396a81cabd944a481aafb616",
+      "signatureSha256": "57f18fd931ed4cca0762928c4ca486cb247eac4a5e78997a1b88b7e945eb7ef0",
       "contract": {
         "path": "/app/ai",
         "viewport": "desktop",
@@ -18269,9 +18269,9 @@
               "width": 156,
               "height": 44
             },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgba(32, 28, 24, 0.75)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "rgb(222, 234, 246)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "color(srgb 0.192157 0.360784 0.576471 / 0.32)",
             "borderRadius": "999px"
           },
           {
@@ -40901,7 +40901,7 @@
       }
     },
     "short:/app/ai": {
-      "signatureSha256": "67c6f913612b1b53ebcdc377de2802ce2d01348db46210d7d099f0604a2f3c30",
+      "signatureSha256": "8b8ee4d0ac2d4a9f7d7c2ae048a6a4def7414c4f8846fbb9ca29c66a431f9e35",
       "contract": {
         "path": "/app/ai",
         "viewport": "short",
@@ -41435,9 +41435,9 @@
               "width": 156,
               "height": 44
             },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgba(32, 28, 24, 0.75)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "rgb(222, 234, 246)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "color(srgb 0.192157 0.360784 0.576471 / 0.32)",
             "borderRadius": "999px"
           },
           {
@@ -58631,7 +58631,7 @@
       }
     },
     "tablet-landscape:/app/ai": {
-      "signatureSha256": "4f2b0fceee94adea21570182eab2a0109655d1ba8d4d67ec3cb9189d16e38c76",
+      "signatureSha256": "5110650af471e526670f7d73e8c4f7e9ec8cc154435dee0bbb78966c47c7605a",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-landscape",
@@ -59165,9 +59165,9 @@
               "width": 156,
               "height": 44
             },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgba(32, 28, 24, 0.75)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "rgb(222, 234, 246)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "color(srgb 0.192157 0.360784 0.576471 / 0.32)",
             "borderRadius": "999px"
           },
           {
@@ -76344,7 +76344,7 @@
       }
     },
     "tablet-portrait:/app/ai": {
-      "signatureSha256": "b3f5cc31667780df237c4f14e9c08c6e74c7606eb3492a3573b63d061e8ee3e9",
+      "signatureSha256": "f9e012ed41a5d6a0dd3a03e83cf27e6d5dc3ece6f679d78a3bb057329a3c459c",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-portrait",
@@ -76878,9 +76878,9 @@
               "width": 156,
               "height": 44
             },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgba(32, 28, 24, 0.75)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "rgb(222, 234, 246)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "color(srgb 0.192157 0.360784 0.576471 / 0.32)",
             "borderRadius": "999px"
           },
           {
@@ -98620,7 +98620,7 @@
       }
     },
     "wide:/app/ai": {
-      "signatureSha256": "61c6820690d058626e4a83ebabf8d0cb0e488048cf2978a43ba73e4428e5f308",
+      "signatureSha256": "6ffb489ae6b52435f5c5e63d05cbc35c3c494dc79917a7529f71e5080a757536",
       "contract": {
         "path": "/app/ai",
         "viewport": "wide",
@@ -99154,9 +99154,9 @@
               "width": 156,
               "height": 44
             },
-            "backgroundColor": "rgb(250, 248, 243)",
-            "color": "rgba(32, 28, 24, 0.75)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
+            "backgroundColor": "rgb(222, 234, 246)",
+            "color": "rgb(49, 92, 147)",
+            "borderColor": "color(srgb 0.192157 0.360784 0.576471 / 0.32)",
             "borderRadius": "999px"
           },
           {
