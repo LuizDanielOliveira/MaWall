@@ -10,7 +10,7 @@ import type {
   BetaWebSearchTool20260209,
   MessageCreateParamsNonStreaming as BetaMessageCreateParamsNonStreaming,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiProviderError } from '../ai-provider.errors';
 import { AI_WEB_RESEARCH_MAX_CALLS } from '../ai-provider.port';
@@ -89,10 +89,18 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     cancellation: true,
     webResearch: true,
   } as const;
+  private readonly logger = new Logger(AnthropicMessagesAdapter.name);
   private readonly client: Anthropic | null;
   private readonly models: Record<AiModelClass, ClaudeModel>;
   private readonly defaultEffort: ClaudeEffort;
   private readonly refusalFallback: boolean;
+  /**
+   * Listas de ferramentas que a API ja recusou por esquema complexo demais.
+   * Elas seguem sem `strict` ate o processo reiniciar: as rodadas seguintes
+   * da pergunta (e as outras perguntas) mandam o mesmo `tools`, entao o
+   * raciocinio e o cache continuam valendo, e ninguem paga a recusa de novo.
+   */
+  private readonly tooComplexToolSets = new Set<string>();
 
   constructor(config: ConfigService) {
     const apiKey = config.get<string>('ANTHROPIC_API_KEY');
@@ -126,6 +134,11 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     return this.client !== null;
   }
 
+  /** Listas de ferramentas que a API recusou por complexidade (diagnostico). */
+  get toolSetsTooComplex(): readonly string[] {
+    return [...this.tooComplexToolSets];
+  }
+
   modelFor(modelClass: AiModelClass): string {
     return this.models[modelClass];
   }
@@ -141,7 +154,8 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
   async createResponse(
     input: AiProviderInvocation,
   ): Promise<AiProviderResponse> {
-    if (!this.client) {
+    const client = this.client;
+    if (!client) {
       throw new AiProviderError('misconfigured', this.id, false);
     }
 
@@ -149,9 +163,8 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
     const outputSchema = input.output
       ? toClaudeJsonSchema(input.output.schema)
       : null;
-    const tools = claudeTools(input.tools ?? [], outputSchema);
     const fallback = this.usesRefusalFallback(model);
-    const request: BetaMessageCreateParamsNonStreaming = {
+    const build = (tools: BetaTool[]): BetaMessageCreateParamsNonStreaming => ({
       model,
       max_tokens: input.maxOutputTokens,
       messages: this.toClaudeMessages(input.input),
@@ -197,20 +210,44 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
         ? [THINKING_BINDING_BETA, REFUSAL_FALLBACK_BETA]
         : [THINKING_BINDING_BETA],
       ...(fallback ? { fallbacks: 'default' as const } : {}),
-    };
-
-    let response: BetaMessage;
-    let requestId: string | null;
-    try {
-      const result = await this.client.beta.messages
-        .create(request, { signal: input.signal })
+    });
+    const send = (tools: BetaTool[]) =>
+      client.beta.messages
+        .create(build(tools), { signal: input.signal })
         .withResponse();
-      response = result.data;
-      requestId = result.request_id ?? null;
+
+    const toolSet = toolSetKey(input);
+    let tools = claudeTools(input.tools ?? [], outputSchema, {
+      strict: !this.tooComplexToolSets.has(toolSet),
+    });
+    let result: Awaited<ReturnType<typeof send>>;
+    try {
+      try {
+        result = await send(tools);
+      } catch (error) {
+        if (!tools.some((tool) => tool.strict) || !isSchemaTooComplex(error)) {
+          throw error;
+        }
+        // Alem dos limites publicados, a API tem um teto interno para a
+        // gramatica que compila dos esquemas estritos; passou dele, recusa o
+        // pedido INTEIRO com 400 e a Sinapse inteira cairia no deterministico.
+        // Sem `strict` nas ferramentas o pedido passa (o servidor ja valida a
+        // entrada de cada ferramenta); o formato da resposta segue estrito.
+        this.tooComplexToolSets.add(toolSet);
+        this.logger.warn(
+          `Claude recusou o esquema estrito das ferramentas (complexo demais); repetindo sem strict: ${toolSet}`,
+        );
+        tools = claudeTools(input.tools ?? [], outputSchema, { strict: false });
+        result = await send(tools);
+      }
     } catch (error) {
       throw normalizeAnthropicError(error);
     }
-    return this.fromClaudeResponse(response, requestId, input);
+    return this.fromClaudeResponse(
+      result.data,
+      result.request_id ?? null,
+      input,
+    );
   }
 
   /**
@@ -497,18 +534,65 @@ export function claudeStrictCost(schema: unknown): ClaudeStrictCost {
 }
 
 /**
+ * Uniao fora do primeiro nivel do esquema: dentro de lista, de objeto
+ * aninhado, ou uniao que carrega objeto (o `newIngredient` anulavel da ficha
+ * tecnica, com seis campos anulaveis dentro de cada insumo). E o formato que
+ * mais faz crescer a gramatica do modo estrito: a API recusa o pedido INTEIRO
+ * com 400 ("Schema is too complex for compilation") mesmo dentro dos limites
+ * publicados. Foi assim que a previa de prato derrubou o chat do dono.
+ */
+export function hasNestedUnion(schema: unknown): boolean {
+  if (!isRecord(schema) || !isRecord(schema.properties)) return false;
+  return Object.values(schema.properties).some((property) => {
+    if (!isRecord(property)) return false;
+    if (isUnion(property)) {
+      // No primeiro nivel so vale uniao de valores simples (`string | null`).
+      const types: unknown[] = Array.isArray(property.anyOf)
+        ? property.anyOf.map((variant) =>
+            isRecord(variant) ? variant.type : undefined,
+          )
+        : (property.type as unknown[]);
+      return types.some((type) => type === 'object' || type === 'array');
+    }
+    return schemaChildren(property).some(containsUnion);
+  });
+}
+
+function isUnion(node: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(node.anyOf) ||
+    (Array.isArray(node.type) && node.type.length > 1)
+  );
+}
+
+function containsUnion(node: unknown): boolean {
+  if (!isRecord(node)) return false;
+  return isUnion(node) || schemaChildren(node).some(containsUnion);
+}
+
+function schemaChildren(node: Record<string, unknown>): unknown[] {
+  return [
+    ...(isRecord(node.properties) ? Object.values(node.properties) : []),
+    ...(node.items !== undefined ? [node.items] : []),
+  ];
+}
+
+/**
  * As ferramentas no formato do Claude, com `strict` so onde ele garante
  * alguma coisa e cabe no teto do pedido. Ferramenta sem parametro nao tem o
  * que garantir (a entrada e sempre `{}`): vai sem `strict` e nao gasta a
- * cota. As outras entram na ordem do catalogo enquanto couberem; a que nao
- * couber vai sem `strict` e o servidor valida a entrada dela como valida a de
- * toda ferramenta. A decisao depende so da lista e do formato da resposta,
+ * cota; a de esquema aninhado com uniao (ver `hasNestedUnion`) tambem vai sem.
+ * As outras entram na ordem do catalogo enquanto couberem; a que nao couber
+ * vai sem `strict` e o servidor valida a entrada dela como valida a de toda
+ * ferramenta. `strict: false` tira de todas (a API recusou a lista por
+ * complexidade). A decisao depende so da lista e do formato da resposta,
  * entao e a mesma em todas as rodadas da pergunta (cache e raciocinio seguem
  * valendo).
  */
 export function claudeTools(
   tools: readonly AiToolDefinition[],
   outputSchema: Record<string, unknown> | null,
+  options: { strict?: boolean } = {},
 ): BetaTool[] {
   const used = outputSchema
     ? claudeStrictCost(outputSchema)
@@ -518,8 +602,10 @@ export function claudeTools(
     const schema = toClaudeJsonSchema(tool.parameters);
     const cost = claudeStrictCost(schema);
     const strict =
+      options.strict !== false &&
       isRecord(schema.properties) &&
       Object.keys(schema.properties).length > 0 &&
+      !hasNestedUnion(schema) &&
       strictTools < CLAUDE_STRICT_LIMITS.tools &&
       used.unions + cost.unions <= CLAUDE_STRICT_LIMITS.unionParameters &&
       used.optional + cost.optional <= CLAUDE_STRICT_LIMITS.optionalParameters;
@@ -755,6 +841,19 @@ function isCreditExhausted(error: {
   message: string;
 }) {
   if (error.status === 402) return true;
+  const { type, message } = apiErrorDetail(error);
+  return (
+    type === 'billing_error' ||
+    (error.status === 400 &&
+      /credit balance|billing|purchase credits/i.test(message))
+  );
+}
+
+/** O tipo e o texto que a API mandou no corpo do erro. */
+function apiErrorDetail(error: { error: unknown; message: string }): {
+  type: unknown;
+  message: string;
+} {
   const body: unknown = error.error;
   const detail =
     isRecord(body) && isRecord(body.error)
@@ -762,15 +861,27 @@ function isCreditExhausted(error: {
       : isRecord(body)
         ? body
         : null;
-  const type = detail?.type;
   const detailMessage =
     typeof detail?.message === 'string' ? detail.message : '';
-  const message = `${detailMessage} ${error.message}`;
+  return { type: detail?.type, message: `${detailMessage} ${error.message}` };
+}
+
+/**
+ * 400 da compilacao dos esquemas estritos ("Schema is too complex for
+ * compilation"). Unico 400 que se resolve repetindo, e so sem `strict`.
+ */
+function isSchemaTooComplex(error: unknown): boolean {
   return (
-    type === 'billing_error' ||
-    (error.status === 400 &&
-      /credit balance|billing|purchase credits/i.test(message))
+    error instanceof Anthropic.APIError &&
+    error.status === 400 &&
+    /too complex|compil/i.test(apiErrorDetail(error).message)
   );
+}
+
+/** A lista de ferramentas e o formato da resposta de um pedido. */
+function toolSetKey(input: AiProviderInvocation): string {
+  const names = (input.tools ?? []).map((tool) => tool.name).join(',');
+  return `${input.output?.name ?? '-'}:${names}`;
 }
 
 function normalizeAnthropicError(error: unknown): AiProviderError {
@@ -808,16 +919,21 @@ function classifyAnthropicError(error: unknown): {
       // conserto e configuracao, nao nova tentativa.
       return { code: 'misconfigured', retryable: false, status };
     }
+    if (status === 408) return { code: 'timeout', retryable: true, status };
+    if (status === 429)
+      return { code: 'rate_limited', retryable: true, status };
+    if (status === 409 || (status !== null && status >= 500)) {
+      return { code: 'upstream_failure', retryable: true, status };
+    }
+    // 4xx e o provedor recusando o PEDIDO que o sistema montou, nao uma
+    // resposta ilegivel: com o nome errado, a tela mandava procurar o defeito
+    // no lugar errado (foi assim com o esquema complexo demais).
     return {
       code:
-        status !== null && status >= 500
-          ? 'upstream_failure'
+        status !== null && status >= 400
+          ? 'rejected_request'
           : 'invalid_response',
-      retryable:
-        status === 408 ||
-        status === 409 ||
-        status === 429 ||
-        (status ?? 0) >= 500,
+      retryable: false,
       status,
     };
   }

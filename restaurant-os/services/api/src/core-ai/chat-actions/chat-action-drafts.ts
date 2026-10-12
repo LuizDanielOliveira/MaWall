@@ -290,6 +290,69 @@ export type CreateDishInput = Readonly<{
   }>;
 }>;
 
+/**
+ * A ficha tecnica como o modelo mandou, no formato que `draftCreateDish`
+ * espera. Ela vai ao Claude sem `strict` (o esquema aninhado estoura a
+ * gramatica do modo estrito), entao pode chegar com campo faltando ou tipo
+ * trocado: o que nao der para ler vira vazio, e a validacao do rascunho
+ * transforma o vazio em pergunta para a pessoa em vez de quebrar a ferramenta.
+ */
+export function readCreateDishInput(
+  raw: Readonly<Record<string, unknown>>,
+): CreateDishInput {
+  const lines = Array.isArray(raw.ingredients) ? raw.ingredients : [];
+  return {
+    name: textOf(raw.name),
+    priceReais: numberOrNull(raw.priceReais),
+    category: textOrNull(raw.category),
+    createCategoryIfMissing: raw.createCategoryIfMissing === true,
+    station: textOrNull(raw.station),
+    description: textOrNull(raw.description),
+    preparationTimeMinutes: numberOrNull(raw.preparationTimeMinutes),
+    ingredients: lines.filter(isPlainObject).map((line) => {
+      const fresh = line.newIngredient;
+      return {
+        name: textOf(line.name),
+        // Sem numero legivel, `NaN` cai em "quanto vai em uma porcao?".
+        quantity: numberOrNull(line.quantity) ?? Number.NaN,
+        unit: textOf(line.unit),
+        newIngredient: isPlainObject(fresh)
+          ? {
+              unit: textOf(fresh.unit),
+              costPerUnitReais: numberOrNull(fresh.costPerUnitReais),
+              packageQuantity: numberOrNull(fresh.packageQuantity),
+              packageUnit: textOrNull(fresh.packageUnit),
+              packagePriceReais: numberOrNull(fresh.packagePriceReais),
+              currentStock: numberOrNull(fresh.currentStock),
+              minimumStock: numberOrNull(fresh.minimumStock),
+            }
+          : null,
+      };
+    }),
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+/** Numero, ou texto de numero ("49,90"); o resto vira `null`. */
+function numberOrNull(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || !/^\s*-?\d+([.,]\d+)?\s*$/.test(value)) {
+    return null;
+  }
+  return Number(value.trim().replace(',', '.'));
+}
+
 const UNIT_OF_MEASURE: Readonly<Record<RecipeUnit, string>> = {
   kg: 'KG',
   g: 'G',

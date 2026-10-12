@@ -62,6 +62,9 @@ export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
     upstream_failure:
       'O provedor de IA falhou ao responder. O resumo abaixo vem direto dos ' +
       'dados, sem passar por ele.',
+    rejected_request:
+      'O provedor de IA recusou o pedido que o sistema montou. É defeito do ' +
+      'sistema, não da sua pergunta; o resumo abaixo vem direto dos dados.',
     invalid_response:
       'O provedor de IA respondeu em um formato que não foi possível ler.',
     invalid_tool:
@@ -86,6 +89,7 @@ export const MOTIVO_CURTO: Readonly<Record<AiProviderErrorCode, string>> = {
   truncated: 'Resposta cortada pelo limite',
   timeout: 'Provedor não respondeu a tempo',
   upstream_failure: 'Provedor falhou',
+  rejected_request: 'Pedido recusado pelo provedor',
   invalid_response: 'Resposta ilegível do provedor',
   invalid_tool: 'Ferramenta recusada',
 };
@@ -111,6 +115,7 @@ export const ONDE_CONSERTAR: Readonly<
   truncated: null,
   timeout: null,
   upstream_failure: null,
+  rejected_request: null,
   invalid_response: null,
   invalid_tool: null,
 };

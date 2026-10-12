@@ -37,6 +37,14 @@ export const AI_PROVIDER_ERROR_CODES = [
   'truncated',
   'timeout',
   'upstream_failure',
+  /**
+   * O provedor recusou o PEDIDO que o sistema montou (HTTP 4xx, tipicamente
+   * 400 `invalid_request_error`). Separado de `invalid_response` porque o
+   * conserto e no sistema, nao na resposta: enquanto os dois eram um codigo
+   * so, um esquema que a API nao compilava aparecia na tela como "respondeu
+   * em um formato que nao foi possivel ler" em toda pergunta.
+   */
+  'rejected_request',
   'invalid_response',
   'invalid_tool',
   'misconfigured',
