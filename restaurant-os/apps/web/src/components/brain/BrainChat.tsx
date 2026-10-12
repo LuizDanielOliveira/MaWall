@@ -216,7 +216,11 @@ export function BrainChat({
   const queryClient = useQueryClient();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
-  const [webSearch, setWebSearch] = useState(false);
+  // A pesquisa na web comeca LIGADA (decisao do dono, 12/10/2026: "tem que
+  // ja ter tudo ativado"). Ligada, ela so oferece a ferramenta: a Sinapse
+  // pesquisa quando a pergunta pede (onde comprar, preco de mercado) e
+  // responde do restaurante quando nao pede. Quem quiser desliga no globo.
+  const [webSearch, setWebSearch] = useState(true);
   const [deepThinking, setDeepThinking] = useState(false);
   const [focused, setFocused] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);

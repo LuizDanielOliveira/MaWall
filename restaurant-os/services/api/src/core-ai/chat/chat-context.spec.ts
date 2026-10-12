@@ -330,6 +330,41 @@ describe('contexto da pergunta da Sinapse', () => {
     });
   });
 
+  it('a cidade da filial entra (so cidade e UF), o endereco nunca', async () => {
+    const prisma = prismaMock({
+      branch: {
+        findFirst: jest.fn().mockResolvedValue({
+          name: 'Unidade Centro',
+          publicStoreLabel: 'Centro',
+          currency: 'BRL',
+          addressLabel:
+            'Rua Augusta, 1200 - Bela Vista, Sao Paulo - SP, 01304-001',
+        }),
+        count: jest.fn().mockResolvedValue(2),
+      },
+    });
+    const { context } = await build({}, prisma);
+    expect(context.text).toContain('Cidade da filial: "Sao Paulo - SP".');
+    expect(context.text).not.toMatch(/Augusta|1200|Bela Vista|01304/);
+  });
+
+  it('sem cidade clara no endereco, a linha fica sem cidade', async () => {
+    const prisma = prismaMock({
+      branch: {
+        findFirst: jest.fn().mockResolvedValue({
+          name: 'Unidade Centro',
+          publicStoreLabel: 'Centro',
+          currency: 'BRL',
+          addressLabel: 'Rua Augusta, 1200',
+        }),
+        count: jest.fn().mockResolvedValue(2),
+      },
+    });
+    const { context } = await build({}, prisma);
+    expect(context.text).not.toContain('Cidade da filial');
+    expect(context.text).not.toContain('Augusta');
+  });
+
   it('nome cadastrado vai entre aspas, numa linha, e curto', async () => {
     const prisma = prismaMock({
       tenant: {

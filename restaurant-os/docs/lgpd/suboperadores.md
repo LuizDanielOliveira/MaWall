@@ -77,6 +77,18 @@ jurídica e está no [README](./README.md#o-que-ainda-fica-em-aberto-e-não-trav
    citada, que é tratado como dado de terceiros. Custo: US$ 10 a cada 1.000
    buscas, além dos tokens. `AI_WEB_SEARCH=off` desliga para todos. Detalhes
    em [sinapse-nova-2026-10-11.md](../releases/sinapse-nova-2026-10-11.md).
+   **Tudo ativado, desde 12/10/2026 (decisão do dono)**: a pesquisa na web
+   começa ligada em toda pergunta (a pessoa desliga no globo), e a Sinapse
+   pesquisa só quando a pergunta é sobre fora do restaurante. Junto com o país
+   e o fuso, vão a **cidade e a UF da filial** (ex.: "Curitiba - PR"), tiradas
+   do endereço cadastrado em Configurações: para "onde comprar", "concorrência
+   na região" e "analise meu local" voltarem com resultado local. Sai só a
+   cidade e a UF, que são dado da empresa e não de pessoa: rua, número,
+   bairro e CEP nunca saem, e quando o endereço não deixa claro qual parte é a
+   cidade, não sai nada (`core-ai/chat/branch-region.ts`). A mesma cidade entra
+   no contexto da pergunta ("Cidade da filial"). O `AI_MODE` de produção passou
+   a `confirm` no mesmo dia: a Sinapse prepara as ações e uma pessoa confirma
+   cada uma.
 
 Cada confirmação leva a data em que foi lida; relato do dono é relato, leitura
 do painel é leitura. Registro da noite de 25/09:
