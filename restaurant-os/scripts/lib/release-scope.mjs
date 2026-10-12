@@ -104,7 +104,8 @@ export const PROOF_KINDS = Object.freeze([
   "super-admin-safe",
   "settlement-d1-preview",
   // Decisoes do dono de 11/10/2026 (mesa pelo QR, conta por senha e Claude
-  // somente leitura dentro do W1).
+  // dentro do W1; somente leitura ate 12/10/2026, quando o dono decidiu
+  // "tudo ativado" e o W1 passou a `AI_MODE=confirm`).
   "customer-password-production",
   "table-qr-production",
   "claude-production",
@@ -154,6 +155,13 @@ export const CLAUDE_CANARY_MIN_CHAT_CALLS = 10;
 export const CLAUDE_CANARY_MAX_FAILURE_RATE = 0.05;
 export const CLAUDE_CANARY_WINDOW_DAYS = 7;
 export const CLAUDE_EVAL_MIN_PASS_RATE = 0.85;
+/**
+ * O `AI_MODE` que a prova `claude-production` exige na API. `confirm` pela
+ * decisao do dono de 12/10/2026 ("tudo ativado"); era `read-only` pela de
+ * 11/10/2026 ("So leitura no GO"). Nunca `shadow` nem `autonomous`: esses
+ * agem sem a confirmacao de uma pessoa e continuam na parede de codigo.
+ */
+export const CLAUDE_PRODUCTION_AI_MODE = "confirm";
 /** Recusa por guarda (desligado, teto, cota) ou politica nao e falha do provedor. */
 export const CLAUDE_NON_FAILURE_ERROR_CODES = Object.freeze([
   "disabled",
@@ -1542,11 +1550,19 @@ export const PROOF_VALIDATORS = Object.freeze({
     return problems;
   },
   /**
-   * Claude em producao, somente leitura (decisao do dono de 11/10/2026): as
+   * Claude em producao (decisoes do dono de 11/10/2026 e 12/10/2026): as
    * variaveis da API (valores da allowlist; chaves so por presenca), o canario
    * por conta medido no registro de prompts (custo diario por conta contra o
    * teto, latencia do chat, falhas e incidentes) e a privacidade desse
    * registro (so metadados, nada alem da retencao de 30 dias).
+   *
+   * `AI_MODE` exigido: `confirm` desde 12/10/2026 ("tudo ativado": a IA
+   * prepara acoes e uma pessoa com a permissao da acao confirma cada uma).
+   * Ate 11/10/2026 era `read-only` ("So leitura no GO"), que agora reprova:
+   * a producao diria menos do que o escopo declara. `shadow` e `autonomous`
+   * (agir sem confirmacao) reprovam aqui e resolvem `off` pela parede
+   * `AI_01_AI_02_NOT_CERTIFIED`. O valor e o mesmo de `BETA_PROFILE.AI_MODE`
+   * e de `AI_MODE` no escopo W1; um teste prende os tres.
    */
   "claude-production"(payload) {
     const problems = [];
@@ -1558,7 +1574,7 @@ export const PROOF_VALIDATORS = Object.freeze({
     for (const [name, expected] of [
       ["AI_PROVIDER", "anthropic"],
       ["AI_PRODUCTION_APPROVED_PROVIDER", "anthropic"],
-      ["AI_MODE", "read-only"],
+      ["AI_MODE", CLAUDE_PRODUCTION_AI_MODE],
     ]) {
       if (valores[name] !== expected) {
         problems.push(

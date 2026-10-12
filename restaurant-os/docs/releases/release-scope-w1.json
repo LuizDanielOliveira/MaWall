@@ -13,7 +13,8 @@
     "Produção lida em 10/10 e 11/10/2026: API d6a68ddf, 298 migrations, frota coerente às 00:22 UTC de 11/10 (auditoria/GO-SESSAO-LOCAL-2026-10-10.md).",
     "Flags de capacidade lidas em 10/10/2026 nos cinco serviços de backend (docs/releases/evidence/capacidades-publicas-alinhadas-2026-10-10.md).",
     "Perfil beta versionado (BETA_PROFILE em scripts/lib/release-candidate.mjs) e paredes de produção (services/api/src/config/release-capabilities.ts e production-deploy-preflight.ts).",
-    "Decisões do dono de 11/10/2026 sobre o achado de 10/10: mesa pelo QR e conta do cliente por senha \"Incluir no GO\"; IA com o Claude \"Só leitura no GO\"."
+    "Decisões do dono de 11/10/2026 sobre o achado de 10/10: mesa pelo QR e conta do cliente por senha \"Incluir no GO\"; IA com o Claude \"Só leitura no GO\".",
+    "Decisão do dono de 12/10/2026, \"tudo ativado\": AI_MODE=confirm nos cinco serviços de backend (a IA prepara ações e uma pessoa com a permissão da ação confirma cada uma); shadow e autonomous continuam na parede de código (AI_01_AI_02_NOT_CERTIFIED)."
   ],
   "capabilities": {
     "PUBLIC_STOREFRONT": {
@@ -61,9 +62,16 @@
     },
     "AI_MODE": {
       "scope": "IN",
-      "resolved": ["read-only"],
-      "surface": "Sinapse somente leitura: motor determinístico, ou o Claude nas contas com AI_LLM_ENABLED (responde e sugere; não prepara nem executa ação)",
-      "reason": "read-only certificado em 14/08/2026 sobre o adaptador determinístico. Decisão do dono de 11/10/2026: \"Só leitura no GO\" — o Claude entra respondendo e sugerindo, e toda ação continua exigindo confirmação humana pelas telas (read-only não prepara ação nenhuma). confirm, shadow e autonomous ficam fora do W1."
+      "resolved": ["confirm"],
+      "surface": "Sinapse com ações confirmadas: motor determinístico (responde e sugere), ou o Claude nas contas com AI_LLM_ENABLED, que também prepara ações (prato novo com ficha técnica e insumos novos no estoque, mudança de prato, configurações da filial) que só acontecem quando uma pessoa com a permissão da ação confirma no botão",
+      "reason": "read-only certificado em 14/08/2026 sobre o adaptador determinístico. Decisão do dono de 11/10/2026: \"Só leitura no GO\" (read-only; confirm fora). Decisão do dono de 12/10/2026: \"tudo ativado\" — confirm (#425) nos cinco serviços, aplicado pelo dono na Railway: a IA prepara a ação e nada acontece até uma pessoa com a permissão dela confirmar; a confirmação executa pelos mesmos serviços das telas, na transação idempotente da rota, e fica na auditoria (ai.chat_action.executed). Sem provedor de rede o modo cai para read-only. shadow e autonomous (agir sem confirmação) continuam fora do W1, na parede AI_01_AI_02_NOT_CERTIFIED.",
+      "proofs": ["ia-claude-producao", "escopo-producao"],
+      "promotion": ["gate-attestation"],
+      "gateSuites": [
+        "restaurant-os/services/api/src/core-ai/chat-actions/chat-action.service.spec.ts",
+        "restaurant-os/services/api/src/core-ai/chat-actions/chat-action-drafts.spec.ts",
+        "restaurant-os/services/api/src/config/release-capabilities.spec.ts"
+      ]
     },
     "IFOOD_ENABLED": {
       "scope": "OUT",
@@ -177,7 +185,8 @@
     { "id": "cardapio-admin", "scope": "IN", "title": "cardápio, ficha técnica e estoque no painel" },
     { "id": "loja-publica", "scope": "IN", "title": "loja pública com retirada, delivery, Pix e cartão online, cupom e vale na porta" },
     { "id": "entregas", "scope": "IN", "title": "entregas, mapa da operação e link do entregador" },
-    { "id": "sinapse-leitura", "scope": "IN", "title": "Sinapse somente leitura: motor determinístico, ou o Claude nas contas com AI_LLM_ENABLED (responde e sugere, nenhuma ação)" },
+    { "id": "sinapse-leitura", "scope": "IN", "title": "Sinapse: motor determinístico, ou o Claude nas contas com AI_LLM_ENABLED (responde e sugere)" },
+    { "id": "sinapse-acoes-confirmadas", "scope": "IN", "title": "Sinapse prepara ações e uma pessoa confirma (AI_MODE=confirm, decisão do dono de 12/10/2026): prato novo com ficha técnica e insumos novos no estoque, mudança de prato e configurações da filial; nada acontece sem o clique de quem tem a permissão da ação" },
     { "id": "email-transacional", "scope": "IN", "title": "e-mail transacional (convite, troca de senha) pelo provedor ligado em produção" },
     { "id": "mesa-qr", "scope": "IN", "title": "pedido na mesa pelo QR (PUBLIC_TABLE), pago com o garçom na conta da mesa" },
     { "id": "conta-do-cliente-senha", "scope": "IN", "title": "conta do cliente na loja por telefone e senha (PUBLIC_CUSTOMER_PASSWORD_LOGIN)" },
@@ -188,7 +197,7 @@
     { "id": "nfce", "scope": "OUT", "title": "NFC-e e fiscal" },
     { "id": "whatsapp", "scope": "OUT", "title": "WhatsApp oficial" },
     { "id": "segundo-marketplace", "scope": "OUT", "title": "segundo marketplace" },
-    { "id": "ia-acoes", "scope": "OUT", "title": "IA que prepara ou executa ações (modos confirm, shadow e autonomous)" },
+    { "id": "ia-sem-confirmacao", "scope": "OUT", "title": "IA que age sem a confirmação de uma pessoa (modos shadow e autonomous)" },
     { "id": "central-de-ajuda", "scope": "OUT", "title": "central de ajuda e ferramentas de ajuda da IA" },
     { "id": "cadastro-sozinho", "scope": "OUT", "title": "cadastro sem contato humano" },
     { "id": "cobranca-saas", "scope": "OUT", "title": "cobrança SaaS automática" },
@@ -198,7 +207,7 @@
     "AI_LLM_ENABLED": {
       "maxTenantsEnabled": null,
       "walls": ["BLK-AI-CLAUDE-001", "BLK-PRIVACY-001"],
-      "reason": "Decisão do dono de 11/10/2026: \"Só leitura no GO\". O Claude fica ligado conta a conta, sem teto de número de contas no escopo: o freio é a flag da conta (relida a cada chamada) e o teto diário por conta (AI_DAILY_COST_CAP_CENTS). A leitura conta as contas; a prova ia-claude-producao mede o canário."
+      "reason": "Decisões do dono de 11/10/2026 (\"Só leitura no GO\") e de 12/10/2026 (\"tudo ativado\", AI_MODE=confirm). O Claude fica ligado conta a conta, sem teto de número de contas no escopo: o freio é a flag da conta (relida a cada chamada) e o teto diário por conta (AI_DAILY_COST_CAP_CENTS). A leitura conta as contas; a prova ia-claude-producao mede o canário."
     },
     "HELP_CENTER_ENABLED": {
       "maxTenantsEnabled": 0,
@@ -231,13 +240,13 @@
       "WEBHOOKS_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
       "INTEGRATION_WRITES_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
       "IMPERSONATION_ENABLED": { "allowed": ["false", null], "walls": ["BLK-SUPPORT-ACCESS-001"] },
-      "AI_MODE": { "allowed": ["read-only"], "walls": ["BLK-AI-MODES-001"] },
+      "AI_MODE": { "allowed": ["confirm"], "walls": ["BLK-AI-MODES-001"] },
       "RETENTION_SWEEP_ENABLED": { "allowed": ["true"], "walls": ["BLK-PRIVACY-001"] },
       "RETENTION_PURGE_ENABLED": { "allowed": ["true"], "walls": ["BLK-PRIVACY-001"] }
     }
   },
   "sandboxAdapters": {
-    "ai": { "scope": "PRODUCTION_PROOF", "proofs": ["escopo-producao", "ia-claude-producao", "ia-claude-avaliacao"], "reason": "W1 usa o Claude em produção (somente leitura, por conta) e o motor determinístico nas demais contas; a prova é o canário medido e o eval ao vivo no código de produção, não o sandbox. O perfil sandbox de IA autônoma é do escopo completo." },
+    "ai": { "scope": "PRODUCTION_PROOF", "proofs": ["escopo-producao", "ia-claude-producao", "ia-claude-avaliacao"], "reason": "W1 usa o Claude em produção (por conta; desde 12/10/2026 preparando ações que uma pessoa confirma, AI_MODE=confirm) e o motor determinístico nas demais contas; a prova é o canário medido e o eval ao vivo no código de produção, não o sandbox. O perfil sandbox de IA autônoma é do escopo completo." },
     "billing": { "scope": "OUT", "walls": ["BLK-BILLING-001"] },
     "captcha": { "scope": "PRODUCTION_PROOF", "proofs": ["conta-cliente-senha"], "reason": "A conta por senha está no W1 e a API só sobe com o captcha real ativo (PUBLIC_CUSTOMER_PASSWORD_CAPTCHA_REQUIRED); a prova conta-cliente-senha confirma em produção a recusa sem token." },
     "card": { "scope": "PRODUCTION_PROOF", "proofs": ["conciliacao-d1", "estornos-disposicao"], "reason": "Cartão real em produção; a prova é a conciliação D+1 e a disposição dos estornos, não o sandbox." },
@@ -383,7 +392,7 @@
     },
     "BLK-AI-CLAUDE-001": {
       "classification": "IN_SCOPE",
-      "reason": "Decisão do dono de 11/10/2026: \"Só leitura no GO\". O Claude responde e sugere nas contas com AI_LLM_ENABLED, com AI_MODE=read-only nos cinco serviços: nenhuma ação é preparada nem executada pela IA. confirm, shadow e autonomous ficam fora (BLK-AI-MODES-001).",
+      "reason": "Decisão do dono de 11/10/2026: \"Só leitura no GO\" (AI_MODE=read-only, nenhuma ação preparada). Decisão do dono de 12/10/2026: \"tudo ativado\". O Claude responde, sugere e prepara ações nas contas com AI_LLM_ENABLED, com AI_MODE=confirm nos cinco serviços: nenhuma ação acontece sem a confirmação de uma pessoa com a permissão dela. shadow e autonomous ficam fora (BLK-AI-MODES-001).",
       "proofs": ["ia-claude-producao", "ia-claude-avaliacao", "escopo-producao"],
       "promotion": ["gate-attestation"],
       "gateSuites": [
@@ -413,9 +422,9 @@
     },
     "BLK-AI-MODES-001": {
       "classification": "OUT_OF_SCOPE",
-      "reason": "shadow e autonomous resolvem off em produção por parede; confirm (ações preparadas no chat, #425) fica fora do W1 pela decisão do dono de 11/10/2026 (\"Só leitura no GO\"), medida pela leitura.",
+      "reason": "shadow e autonomous (agir sem a confirmação de uma pessoa) resolvem off em produção por parede. confirm (ações preparadas no chat, #425) ficou fora do W1 pela decisão do dono de 11/10/2026 (\"Só leitura no GO\") e entrou pela de 12/10/2026 (\"tudo ativado\"); a leitura exige confirm nos cinco serviços.",
       "enforcement": ["WALL_CODE:AI_01_AI_02_NOT_CERTIFIED", "ENV:AI_MODE", "READING:escopo-producao"],
-      "ownerCheck": "AI_MODE=confirm não tem parede de código. O W1 exige read-only nos cinco serviços; trocar para confirm é mudança de escopo e reprova escopo-producao e ia-claude-producao."
+      "ownerCheck": "AI_MODE=confirm não tem parede de código: é a sua decisão de 12/10/2026, aplicada nos cinco serviços. O W1 exige confirm nos cinco; shadow e autonomous continuam na parede. Voltar para read-only desliga as ações na hora, mas é mudança de escopo: reprova escopo-producao e ia-claude-producao até o escopo e o perfil beta voltarem junto."
     },
     "BLK-DESIGN-PARTNERS-001": {
       "classification": "OUT_OF_SCOPE",
@@ -514,7 +523,7 @@
     "G5": {
       "name": "Integrações, IA com provedor e ajuda",
       "applicable": true,
-      "definition": "No W1, só a IA com provedor: o Claude responde e sugere, somente leitura, conta a conta, com teto de custo diário por conta, canário medido em produção e eval ao vivo no código de produção (decisão do dono de 11/10/2026). iFood, segundo marketplace, WhatsApp e central de ajuda continuam fora, cada parede com a trava dela.",
+      "definition": "No W1, só a IA com provedor: o Claude responde, sugere e prepara ações que uma pessoa com a permissão confirma (AI_MODE=confirm, decisão do dono de 12/10/2026; somente leitura pela de 11/10/2026), conta a conta, com teto de custo diário por conta, canário medido em produção e eval ao vivo no código de produção. iFood, segundo marketplace, WhatsApp e central de ajuda continuam fora, cada parede com a trava dela.",
       "extraProofs": ["ia-claude-producao", "ia-claude-avaliacao"]
     },
     "G6": {
@@ -631,13 +640,13 @@
       "kind": "claude-production",
       "stage": "ia-claude",
       "window": { "maxHoursFromCapture": 24, "afterCurrentDeployment": true },
-      "runbook": "docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md (Claude somente leitura)"
+      "runbook": "docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md (Claude no GO)"
     },
     "ia-claude-avaliacao": {
       "kind": "claude-eval",
       "stage": "ia-claude-eval",
       "window": { "maxHoursFromCapture": 168, "afterCurrentDeployment": false },
-      "runbook": "docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md (Claude somente leitura)"
+      "runbook": "docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md (Claude no GO)"
     }
   },
   "promotionConditions": {
@@ -659,6 +668,7 @@
     { "id": "SEM_PENTEST", "text": "Produção sem pentest autenticado independente (BLK-PENTEST-001)." },
     { "id": "LGPD_NAO_CERTIFICADA", "text": "Dado pessoal em produção (endereço, telefone, conta do cliente por senha e conversa com o Claude, suboperador nos Estados Unidos) sem revisão jurídica do DPA e do aviso (BLK-PRIVACY-001)." },
     { "id": "IA_CLAUDE_CANARIO_CURTO", "text": "O canário do Claude é medido em 7 dias com no mínimo 10 conversas de chat; a janela longa sem incidente que BLK-AI-RETIRE-001 pede ainda não existe." },
+    { "id": "IA_ACOES_CONFIRMADAS_SEM_CANARIO_PROPRIO", "text": "As ações que a Sinapse prepara (AI_MODE=confirm, decisão do dono de 12/10/2026) não têm canário próprio: o canário do Claude mede conversa, custo, latência e privacidade, não a qualidade das ações preparadas. O que segura é a confirmação de uma pessoa com a permissão da ação, pelos mesmos serviços das telas, na transação idempotente, com auditoria (ai.chat_action.executed)." },
     { "id": "RTO_RECUPERACAO_INTEGRAL_DESCONHECIDO", "text": "RTO de recuperação integral (Postgres novo e troca de URL) não medido (CERT-RELIABILITY-001)." },
     { "id": "DLQ_NAO_FINANCEIRA", "text": "Envelopes não financeiros da DLQ (71.042 em 23/09) sem drenagem autorizada." },
     { "id": "3DS_E_CHARGEBACK", "text": "3DS produtivo e chargeback do cartão não certificados (BLK-CARD-001)." }

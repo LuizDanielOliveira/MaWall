@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-10-01-3-senha-cliente-minimo-cinco`
+Release: `2026-10-12-1-ia-confirm-tudo-ativado`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -61,6 +61,20 @@ the API on 2026-08-07.
   ambiente parecer producao.
 
 ## Historico de gatilhos
+
+- 2026-10-12: a Sinapse passa a preparar acoes que uma pessoa confirma. Por
+  decisao do dono neste dia ("tudo ativado"), `AI_MODE=confirm` foi aplicado
+  por ele na Railway nos 5 processos que leem a variavel (`api`, `worker`,
+  `worker-analytics`, `worker-outbound` e `kafka-consumer`), no lugar do
+  `AI_MODE=read-only` de 14/08 ("So leitura no GO" em 11/10). O Claude prepara
+  prato novo com ficha tecnica e insumos novos no estoque, mudanca de prato e
+  configuracoes da filial; nada acontece ate quem tem a permissao da acao
+  clicar em confirmar, e a confirmacao executa pelos mesmos servicos das
+  telas, na transacao idempotente, com auditoria. `shadow` e `autonomous`
+  continuam na parede de codigo (`AI_01_AI_02_NOT_CERTIFIED`). O perfil beta,
+  o escopo W1 e a prova `ia-claude-producao` passam a exigir `confirm`
+  (docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md). As sete
+  aplicacoes acompanham o mesmo SHA nesta atualizacao.
 
 - 2026-10-01 (3): a conta do cliente na loja publica aceita senha a partir de
   cinco caracteres no cadastro, login e recuperacao, sem exigir maiusculas,

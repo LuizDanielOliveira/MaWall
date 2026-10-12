@@ -150,6 +150,13 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * freio `"false"` fica aqui. A conta por CODIGO (`PUBLIC_CUSTOMER_LOGIN`)
  * continua `"false"` e fora daqui.
  *
+ * A SINAPSE COM ACOES CONFIRMADAS (`AI_MODE=confirm`, decisao do dono de
+ * 12/10/2026) NAO ENTROU AQUI. `AI_MODE` nao e booleana, e esta lista so
+ * conhece o freio `"false"` de uma chave que o perfil declara `"true"`; o
+ * freio da IA (`read-only`) custa evidencia, como custava o `off` quando o
+ * perfil dizia `read-only`. O motivo esta na linha de `AI_MODE` em
+ * `BETA_PROFILE`.
+ *
  * O QUE ESTA FOLGA RELAXA, e SÓ isto — conferido antes de acrescentar cada
  * chave (leia antes de acrescentar mais uma):
  *   1. `validateFeatureFlags` (release-rehearsal.mjs): ambiente REAL contra
@@ -273,7 +280,28 @@ export const BETA_PROFILE = Object.freeze({
   // e o modulo admin de entregas via DL-01
   // (docs/releases/dl01-certification-2026-08-14.md). O preflight continua
   // recusando credencial/provider de rede de IA e o delivery do link publico.
-  AI_MODE: "read-only",
+  //
+  // SINAPSE COM ACOES CONFIRMADAS (decisao do dono de 12/10/2026, "tudo
+  // ativado"). Ate esta data a linha dizia "read-only", pela decisao de
+  // 11/10/2026 ("So leitura no GO"). Agora "confirm": a IA PREPARA acoes
+  // (prato novo com ficha tecnica e insumos novos no estoque, mudanca de
+  // prato, configuracoes da filial) e uma pessoa com a permissao da acao
+  // confirma cada uma no botao (#425). O dono ja aplicou `AI_MODE=confirm` nos
+  // cinco servicos de backend. `confirm` nao esta na parede de codigo: e
+  // decisao do dono (services/api/src/config/release-capabilities.ts);
+  // `shadow` e `autonomous`, os modos que agem sem a confirmacao de uma
+  // pessoa, continuam em BETA_BLOCKED_AI_MODES (`AI_01_AI_02_NOT_CERTIFIED`).
+  // Decisao e provas: docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md.
+  //
+  // AI_MODE NAO entra em BETA_PROFILE_CANARY_REVERSIBLE: aquele mapa e
+  // booleano por desenho (o freio e sempre "false", so para chave que o
+  // perfil declara "true"; um teste prende isso), e AI_MODE nunca esteve nele.
+  // O freio imediato existe — `AI_MODE=read-only` nos cinco servicos tira as
+  // ferramentas do chat e a rota de confirmacao responde 404 —, mas custa
+  // evidencia: o ensaio reprova com RELEASE_FEATURE_FLAG_MISMATCH:AI_MODE e o
+  // escopo W1 com `escopo-producao`/`ia-claude-producao`, ate o perfil e o
+  // escopo voltarem junto.
+  AI_MODE: "confirm",
   // INT-01 nao foi certificado. A auditoria de 20/08/2026 restaurou o
   // stop-ship: decisao de risco e credencial ausente nao substituem homologacao
   // nem evidence same-SHA de provider real.

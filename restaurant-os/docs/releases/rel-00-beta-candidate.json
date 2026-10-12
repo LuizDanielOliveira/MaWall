@@ -29,7 +29,7 @@
     "PUBLIC_CARD_ONLINE": "true",
     "TERMINAL_PAYMENTS": "false",
     "PUBLIC_VOUCHER_ON_DELIVERY": "true",
-    "AI_MODE": "read-only",
+    "AI_MODE": "confirm",
     "IFOOD_ENABLED": "false",
     "IFOOD_ORDERS_ENABLED": "true",
     "INTEGRATION_WRITES_ENABLED": "false",

@@ -325,7 +325,9 @@ export function claudePayloads() {
           valores: {
             AI_PROVIDER: "anthropic",
             AI_PRODUCTION_APPROVED_PROVIDER: "anthropic",
-            AI_MODE: "read-only",
+            // Decisao do dono de 12/10/2026 ("tudo ativado"); ate 11/10 era
+            // read-only ("So leitura no GO").
+            AI_MODE: "confirm",
             AI_DAILY_COST_CAP_CENTS: "500",
             AI_ANTHROPIC_ROLLBACK_ENABLED: null,
             ANTHROPIC_DEFAULT_MODEL: null,
