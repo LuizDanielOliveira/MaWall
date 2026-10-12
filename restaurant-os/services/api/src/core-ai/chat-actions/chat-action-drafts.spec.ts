@@ -4,6 +4,7 @@ import {
   draftSettingsChange,
   draftUpdateDish,
   matchByName,
+  readCreateDishInput,
   type CreateDishInput,
 } from './chat-action-drafts';
 
@@ -426,6 +427,68 @@ describe('prato novo', () => {
       ok: false,
       problemas: ['Ovo é controlado em un; informe a quantidade em un.'],
     });
+  });
+});
+
+describe('ficha tecnica sem o modo estrito do Claude', () => {
+  it('a entrada certa passa igual', () => {
+    const input = risoto({
+      ingredients: [
+        existing('arroz arborio', 150, 'g'),
+        {
+          name: 'Trufa',
+          quantity: 5,
+          unit: 'g',
+          newIngredient: novo({ unit: 'g', costPerUnitReais: 2.5 }),
+        },
+      ],
+    });
+    expect(readCreateDishInput(input)).toEqual(input);
+  });
+
+  it('numero em texto vale, lixo vira vazio e nada lanca', () => {
+    expect(
+      readCreateDishInput({
+        name: 'Risoto',
+        priceReais: '49,90',
+        category: '  ',
+        station: 7,
+        ingredients: [
+          { name: 'Arroz', quantity: '0.15', unit: 'kg', newIngredient: 'x' },
+          'lixo',
+          { quantity: 'muito' },
+        ],
+      }),
+    ).toEqual({
+      name: 'Risoto',
+      priceReais: 49.9,
+      category: null,
+      createCategoryIfMissing: false,
+      station: null,
+      description: null,
+      preparationTimeMinutes: null,
+      ingredients: [
+        { name: 'Arroz', quantity: 0.15, unit: 'kg', newIngredient: null },
+        { name: '', quantity: Number.NaN, unit: '', newIngredient: null },
+      ],
+    });
+  });
+
+  it('entrada vazia vira pergunta para a pessoa, nao erro', async () => {
+    const prisma = prismaWith({
+      categories: [principais],
+      stations: [kitchen],
+    });
+    const draft = await draftCreateDish(ctx(prisma), readCreateDishInput({}));
+    expect(draft.ok).toBe(false);
+    if (draft.ok) return;
+    expect(draft.problemas).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('nome do prato'),
+        expect.stringContaining('preço de venda'),
+        expect.stringContaining('Quais insumos'),
+      ]),
+    );
   });
 });
 

@@ -26,10 +26,10 @@ import {
   draftCreateDish,
   draftSettingsChange,
   draftUpdateDish,
+  readCreateDishInput,
   type ChatActionDetail,
   type ChatActionKey,
   type ChatActionPreview,
-  type CreateDishInput,
   type CreateDishPayload,
   type DraftResult,
   type SettingsPayload,
@@ -214,7 +214,7 @@ export class ChatActionService {
         branchId: ctx.branchId,
         regionalization: ctx.regionalization,
       },
-      input as CreateDishInput,
+      readCreateDishInput(input),
     );
     if (!draft.ok) {
       return {
@@ -274,7 +274,7 @@ export class ChatActionService {
     };
     switch (tool) {
       case 'prepare_create_dish':
-        return draftCreateDish(draftContext, input as CreateDishInput);
+        return draftCreateDish(draftContext, readCreateDishInput(input));
       case 'prepare_update_dish':
         return draftUpdateDish(draftContext, input as UpdateDishInput);
       case 'prepare_settings_change': {

@@ -1,4 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { Logger } from '@nestjs/common';
+import { CHAT_STRUCTURED_OUTPUT } from '../../chat/chat-claims';
+import {
+  AI_CHAT_TOOL_CATALOG,
+  aiChatToolsForQuestion,
+} from '../../tools/ai-tool.registry';
 import {
   AI_WEB_RESEARCH_MAX_CALLS,
   type AiJsonSchema,
@@ -9,6 +15,7 @@ import {
   AnthropicMessagesAdapter,
   claudeStrictCost,
   claudeTools,
+  hasNestedUnion,
   toClaudeJsonSchema,
 } from './anthropic-messages.adapter';
 
@@ -488,9 +495,16 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     [apiError(529, 'overloaded_error', 'Overloaded'), 'upstream_failure', true],
     [
       apiError(400, 'invalid_request_error', 'messages: bad'),
-      'invalid_response',
+      'rejected_request',
       false,
     ],
+    [
+      apiError(413, 'request_too_large', 'Request exceeds the maximum size'),
+      'rejected_request',
+      false,
+    ],
+    [apiError(408, 'timeout_error', 'Request timed out'), 'timeout', true],
+    [apiError(409, 'conflict_error', 'Conflict'), 'upstream_failure', true],
     [new Anthropic.APIConnectionTimeoutError(), 'timeout', true],
   ])('normalizes provider failure into %#', async (error, code, retryable) => {
     const { adapter } = harness({}, error);
@@ -652,6 +666,176 @@ describe('claudeTools: teto do modo estrito por pedido', () => {
       },
       expect.objectContaining({ name: 'get_sales', strict: true }),
     ]);
+  });
+});
+
+describe('esquema complexo demais para o modo estrito (o chat do dono caiu)', () => {
+  const output = toClaudeJsonSchema(CHAT_STRUCTURED_OUTPUT.schema);
+  const tooComplex = () =>
+    apiError(
+      400,
+      'invalid_request_error',
+      'Schema is too complex for compilation.',
+    );
+  const ok = (requestId: string) => ({
+    withResponse: () =>
+      Promise.resolve({ data: message(), request_id: requestId }),
+  });
+  const failing = (error: Error) => ({
+    withResponse: () => Promise.reject(error),
+  });
+  function adapterWith(create: jest.Mock) {
+    const config = {
+      get: jest.fn((key: string, fallback?: unknown) =>
+        key === 'ANTHROPIC_API_KEY' ? `sk-ant-${'x'.repeat(32)}` : fallback,
+      ),
+    };
+    const adapter = new AnthropicMessagesAdapter(config as never);
+    Object.defineProperty(adapter, 'client', {
+      value: { beta: { messages: { create } } },
+    });
+    return adapter;
+  }
+  const sentAt = (create: jest.Mock, index: number) =>
+    (create.mock.calls[index] as unknown[])[0] as {
+      tools: Array<Record<string, unknown>>;
+      output_config: unknown;
+    };
+
+  beforeEach(() => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('a ficha tecnica do prato (uniao aninhada) vai sem strict; a rasa continua', () => {
+    const sent = claudeTools(
+      AI_CHAT_TOOL_CATALOG.map((policy) => policy.definition),
+      output,
+    );
+    const strict = new Map(
+      sent.map((tool) => [tool.name, tool.strict === true]),
+    );
+    expect(strict.get('plan_dish')).toBe(false);
+    expect(strict.get('prepare_create_dish')).toBe(false);
+    expect(strict.get('get_sales')).toBe(true);
+    expect(strict.get('get_chart_data')).toBe(true);
+  });
+
+  it('uniao de valor simples no primeiro nivel e rasa; a que carrega objeto, nao', () => {
+    const flat = toClaudeJsonSchema({
+      type: 'object',
+      properties: { days: { type: ['number', 'null'] } },
+      required: ['days'],
+      additionalProperties: false,
+    });
+    const nullableObject = toClaudeJsonSchema({
+      type: 'object',
+      properties: {
+        filter: {
+          type: ['object', 'null'],
+          properties: { name: { type: 'string' } },
+          required: ['name'],
+          additionalProperties: false,
+        },
+      },
+      required: ['filter'],
+      additionalProperties: false,
+    });
+    const unionInList = toClaudeJsonSchema({
+      type: 'object',
+      properties: {
+        rows: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { cost: { type: ['number', 'null'] } },
+            required: ['cost'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['rows'],
+      additionalProperties: false,
+    });
+    expect(hasNestedUnion(flat)).toBe(false);
+    expect(hasNestedUnion(nullableObject)).toBe(true);
+    expect(hasNestedUnion(unionInList)).toBe(true);
+  });
+
+  it('o pedido do dono no modo leitura so leva esquema estrito raso', () => {
+    const permissions = [
+      ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((policy) => policy.permissions)),
+    ];
+    const tools = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled: false,
+      webSearchOn: true,
+    });
+    expect(tools.map((tool) => tool.name)).toContain('plan_dish');
+    const strict = claudeTools(tools, output).filter((tool) => tool.strict);
+    expect(strict.some((tool) => hasNestedUnion(tool.input_schema))).toBe(
+      false,
+    );
+    // Com a previa de prato estrita a conta chegava a 15 de 16 unioes e a API
+    // recusava toda pergunta do dono com "Schema is too complex".
+    const unions = strict.reduce(
+      (total, tool) => total + claudeStrictCost(tool.input_schema).unions,
+      claudeStrictCost(output).unions,
+    );
+    expect(unions).toBeLessThanOrEqual(8);
+  });
+
+  it('a API recusa por complexidade: repete uma vez sem strict e lembra da lista', async () => {
+    const create = jest
+      .fn()
+      .mockReturnValueOnce(failing(tooComplex()))
+      .mockReturnValue(ok('req_2'));
+    const adapter = adapterWith(create);
+
+    await expect(adapter.createResponse(invocation)).resolves.toMatchObject({
+      requestId: 'req_2',
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(sentAt(create, 0).tools[0]).toHaveProperty('strict', true);
+    expect(sentAt(create, 1).tools[0]).not.toHaveProperty('strict');
+    // So as ferramentas perdem o strict; o formato da resposta nao muda.
+    expect(sentAt(create, 1).output_config).toEqual(
+      sentAt(create, 0).output_config,
+    );
+
+    // A mesma lista na rodada seguinte ja vai sem strict: sem nova recusa e
+    // com o mesmo `tools`, o raciocinio da rodada anterior segue valendo.
+    await adapter.createResponse(invocation);
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(sentAt(create, 2).tools).toEqual(sentAt(create, 1).tools);
+  });
+
+  it('outro 400 nao repete: vira pedido recusado, nao resposta ilegivel', async () => {
+    const create = jest
+      .fn()
+      .mockReturnValue(
+        failing(apiError(400, 'invalid_request_error', 'messages: bad')),
+      );
+    await expect(
+      adapterWith(create).createResponse(invocation),
+    ).rejects.toMatchObject({ code: 'rejected_request', status: 400 });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem ferramenta estrita no pedido, a recusa por complexidade nao repete', async () => {
+    const create = jest.fn().mockReturnValue(failing(tooComplex()));
+    await expect(
+      adapterWith(create).createResponse({ ...invocation, tools: [] }),
+    ).rejects.toMatchObject({ code: 'rejected_request' });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a segunda recusa nao vira laco', async () => {
+    const create = jest.fn().mockReturnValue(failing(tooComplex()));
+    await expect(
+      adapterWith(create).createResponse(invocation),
+    ).rejects.toMatchObject({ code: 'rejected_request' });
+    expect(create).toHaveBeenCalledTimes(2);
   });
 });
 

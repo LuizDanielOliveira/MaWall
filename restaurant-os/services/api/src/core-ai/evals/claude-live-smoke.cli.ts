@@ -22,7 +22,11 @@ import {
   restoreProviderEvidenceRefs,
 } from '../reasoning/briefing-prompt';
 
-import { AI_CHAT_TOOL_CATALOG } from '../tools/ai-tool.registry';
+import type { AnthropicMessagesAdapter } from '../providers/anthropic/anthropic-messages.adapter';
+import {
+  AI_CHAT_TOOL_CATALOG,
+  aiChatToolsForQuestion,
+} from '../tools/ai-tool.registry';
 import {
   brl,
   describeFailure,
@@ -355,6 +359,59 @@ async function chatWithTools(meter: LiveCostMeter): Promise<void> {
   }
 }
 
+/**
+ * O pedido do dono como a producao monta: TODAS as ferramentas que as
+ * permissoes liberam, no modo so leitura e com a web ligada. O modo estrito
+ * tem um teto interno que so a API conhece ("Schema is too complex for
+ * compilation"); foi por ele que a previa de prato derrubou toda pergunta do
+ * dono sem que nenhum teste local notasse.
+ */
+async function chatFullToolList(
+  meter: LiveCostMeter,
+  adapter: AnthropicMessagesAdapter,
+): Promise<void> {
+  const permissions = [
+    ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((policy) => policy.permissions)),
+  ];
+  const call = await meter.call('chat — lista inteira de ferramentas do dono', {
+    workload: 'chat',
+    promptVersion: CHAT_PROMPT_VERSION,
+    modelClass: 'default',
+    instructions: CHAT_SYSTEM_PROMPT,
+    input: [
+      {
+        type: 'message',
+        role: 'user',
+        content:
+          'Em uma frase: o que você consegue fazer por este restaurante?',
+      },
+    ],
+    tools: aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled: false,
+      webSearchOn: true,
+    }),
+    toolChoice: 'auto',
+    maxOutputTokens: 4_000,
+    reasoningEffort: 'low',
+    output: CHAT_STRUCTURED_OUTPUT,
+    safetyIdentifier: '',
+  });
+  record(
+    'chat — a API aceita a lista inteira de ferramentas do dono',
+    call.response !== null,
+    call.error ? describeFailure(call) : 'ok',
+  );
+  const refused = adapter.toolSetsTooComplex;
+  record(
+    'chat — o esquema estrito compila sem a reserva sem strict',
+    refused.length === 0,
+    refused.length === 0
+      ? 'ok'
+      : `a API recusou por complexidade: ${refused.join(' | ')}`,
+  );
+}
+
 function indent(text: string): string {
   return text
     .split('\n')
@@ -370,7 +427,15 @@ async function main(): Promise<void> {
       `fast=${adapter.modelFor('fast')} · teto ${brl(meter.capCents)}\n\n`,
   );
 
-  for (const scenario of [dailyNarration, briefing, chatWithTools]) {
+  async function fullToolList(scenarioMeter: LiveCostMeter): Promise<void> {
+    await chatFullToolList(scenarioMeter, adapter);
+  }
+  for (const scenario of [
+    dailyNarration,
+    briefing,
+    chatWithTools,
+    fullToolList,
+  ]) {
     try {
       await scenario(meter);
     } catch (error) {

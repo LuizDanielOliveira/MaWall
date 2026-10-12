@@ -289,6 +289,7 @@ describe('AiProviderGateway contract and fault handling', () => {
     'rate_limited',
     'timeout',
     'upstream_failure',
+    'rejected_request',
     'invalid_response',
     'invalid_tool',
   ])(

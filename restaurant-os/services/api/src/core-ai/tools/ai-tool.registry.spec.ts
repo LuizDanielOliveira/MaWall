@@ -3,6 +3,7 @@ import {
   CLAUDE_STRICT_LIMITS,
   claudeStrictCost,
   claudeTools,
+  hasNestedUnion,
   toClaudeJsonSchema,
 } from '../providers/anthropic/anthropic-messages.adapter';
 import {
@@ -133,13 +134,20 @@ describe('o pedido do chat cabe no teto do modo estrito da Anthropic', () => {
     expect(total.optional).toBeLessThanOrEqual(
       CLAUDE_STRICT_LIMITS.optionalParameters,
     );
-    // O que tem parametro e ficou de fora do estrito, so por falta de cota.
+    // O que tem parametro e ficou de fora do estrito. Os limites publicados
+    // nao bastam: a ficha tecnica do prato (uniao dentro de objeto anulavel
+    // dentro de lista) cabia neles e mesmo assim a API recusava TODA pergunta
+    // do dono com 400 "Schema is too complex for compilation". Ela vai sem
+    // strict e o servidor valida a entrada (`readCreateDishInput`).
     const withParameters = sent.filter(
       (tool) => Object.keys(tool.input_schema.properties ?? {}).length > 0,
     );
     const left = names(withParameters.filter((tool) => tool.strict !== true));
-    // No modo de producao (so leitura) nenhuma ferramenta perde a garantia:
-    // a previa de prato, a mais pesada, segue estrita.
-    expect(left).toEqual(actionsEnabled ? ['prepare_update_dish'] : []);
+    expect(left).toEqual(
+      actionsEnabled ? ['prepare_create_dish'] : ['plan_dish'],
+    );
+    expect(strict.some((tool) => hasNestedUnion(tool.input_schema))).toBe(
+      false,
+    );
   });
 });
