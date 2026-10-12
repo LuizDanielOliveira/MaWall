@@ -1719,6 +1719,7 @@ function historyPreview(text: string | null | undefined): string {
     .replace(/\[[a-z]*:?[\w:-]*\d*\]/gi, "")
     .replace(/[*_`#>|]+/g, "")
     .replace(/\s+/g, " ")
+    .replace(/\s+([.,;:!?])/g, "$1")
     .trim();
 }
 

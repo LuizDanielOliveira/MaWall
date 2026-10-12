@@ -2722,8 +2722,7 @@ html[data-ros-power="lite"] .cmd {
    * `.brain-chat`, brain-chat.css) herda 100% daqui e nao refaz a conta.
    */
   block-size: calc(
-    100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px) -
-      var(--cmd-dock, 0px)
+    100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px)
   );
   /*
    * SEM PISO DE ALTURA, de proposito: um `min-block-size` aqui faria o
@@ -2743,17 +2742,6 @@ html[data-ros-power="lite"] .cmd {
   min-inline-size: 0;
   min-block-size: 0;
   block-size: 100%;
-}
-
-/*
- * No celular a barra de baixo do shell (72px mais a area segura) fica por
- * cima do conteudo; a conta da altura desconta ela, senao o campo de pergunta
- * nascia escondido atras da barra. Mesmo corte de `operations-shell-v2.css`.
- */
-@media (max-width: 760px) {
-  .cmd-workspace.is-chat-open {
-    --cmd-dock: calc(72px + env(safe-area-inset-bottom, 0px));
-  }
 }
 
 .cmd-chat-pane[hidden] {

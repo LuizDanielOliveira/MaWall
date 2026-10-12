@@ -2094,9 +2094,6 @@ export function AppShell({
               dataState={aggregatedData?.state}
               dataUpdatedAt={aggregatedData?.updatedAt ?? 0}
             />
-            {helpEnabled && onOpenHelp ? (
-              <HelpButton compact onClick={onOpenHelp} />
-            ) : null}
             <LiveShiftChip
               token={token}
               canViewShift={canViewShift}
@@ -2113,6 +2110,11 @@ export function AppShell({
               }}
               onGoToCash={() => selectSection("cash")}
             />
+
+            {/* Os dois selos de estado ficam juntos; depois os botoes redondos. */}
+            {helpEnabled && onOpenHelp ? (
+              <HelpButton compact onClick={onOpenHelp} />
+            ) : null}
 
             {canViewAlerts && (
               <AlertsBell
