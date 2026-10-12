@@ -374,6 +374,40 @@ test("a persisted stop is never automatically restarted", async () => {
   }
 });
 
+test("stopping during reconnect retains the validated claims instead of resetting them", async () => {
+  const previous = globalThis.fetch;
+  const control = new AbortController();
+  const events = [];
+  let requests = 0;
+  const claim = {
+    index: 0,
+    kind: "fact",
+    text: "Uma frase validada antes da desconexão.",
+    sources: [],
+  };
+  globalThis.fetch = async () => {
+    requests++;
+    return streamResponse(frame("claim", claim));
+  };
+  try {
+    await assert.rejects(
+      request({
+        signal: control.signal,
+        onEvent: (event) => events.push(event),
+        onIdle: () => {
+          queueMicrotask(() => control.abort(new Error("stopped")));
+          return new Promise(() => {});
+        },
+      }),
+      /stopped/,
+    );
+    assert.equal(requests, 1);
+    assert.deepEqual(events, [{ event: "claim", data: claim }]);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
 test("unavailable or malformed recovery state is bounded and never authorizes another POST", async () => {
   const previous = globalThis.fetch;
   let requests = 0;

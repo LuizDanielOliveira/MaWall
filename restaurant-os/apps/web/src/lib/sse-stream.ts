@@ -7,7 +7,10 @@ import type {
 } from "./api";
 
 export type ChatStreamEvent =
-  | { event: "ready"; data: { requestId?: string } }
+  | {
+      event: "ready";
+      data: { requestId?: string; conversationId?: string };
+    }
   | { event: "progress"; data: { steps: ChatProgressStep[] } }
   | { event: "claim"; data: ChatStreamClaim }
   | { event: "reset"; data: { reason: string } }
@@ -160,7 +163,8 @@ export async function streamChat(options: {
     }
     // Another replica cannot attach to the original promise and answers 409.
     // Wait for its persisted progress instead of repeatedly launching requests.
-    onEvent({ event: "reset", data: { reason: "reconnect" } });
+    // A transport failure does not invalidate claims already checked by the
+    // server. Keep them through recovery or stop; only a server reset clears them.
     recoveryDeadline ??= Date.now() + (options.recoveryTimeoutMs ?? 85_000);
     await waitForReplay({
       ...options,

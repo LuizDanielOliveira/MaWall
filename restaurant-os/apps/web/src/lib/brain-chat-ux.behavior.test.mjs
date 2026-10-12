@@ -567,3 +567,53 @@ test("stopping a stream retains the validated phrases and marks the interruption
     await env.close();
   }
 });
+
+test("a stopped first stream keeps its conversation for follow-ups without changing the retry payload", async () => {
+  const env = await open({ streaming: true });
+  const retry = () =>
+    [...env.view.element.querySelectorAll(".bchat-answer-actions button")].find(
+      (node) => node.textContent.includes("brain.chat.retry") && !node.disabled,
+    );
+  try {
+    await env.ask("Crie uma esfiha com os ingredientes do estoque");
+    await waitFor(() => server.streamOptions);
+    const originalPayload = { ...server.asked[0] };
+    assert.equal(originalPayload.conversationId, undefined);
+    await act(async () =>
+      server.streamOptions.onEvent({
+        event: "ready",
+        data: {
+          requestId: originalPayload.clientRequestId,
+          conversationId: "created-before-stop",
+        },
+      }),
+    );
+    await click(env.button("brain.chat.stopAria"));
+    await waitFor(retry);
+    await click(retry());
+    assert.deepEqual(server.asked[1], originalPayload);
+    assert.equal(
+      env.view.element.querySelectorAll(".bchat-turn.is-user").length,
+      1,
+    );
+    // A replay may announce only its request ID; it must not clear the known
+    // conversation. A different question then continues that same conversation.
+    await act(async () =>
+      server.streamOptions.onEvent({
+        event: "ready",
+        data: { requestId: originalPayload.clientRequestId },
+      }),
+    );
+    await click(env.button("brain.chat.stopAria"));
+    await waitFor(retry);
+    await env.ask("Use frango e catupiry");
+    assert.equal(server.asked[2].conversationId, "created-before-stop");
+    assert.equal(server.asked[2].question, "Use frango e catupiry");
+    assert.notEqual(
+      server.asked[2].clientRequestId,
+      originalPayload.clientRequestId,
+    );
+  } finally {
+    await env.close();
+  }
+});

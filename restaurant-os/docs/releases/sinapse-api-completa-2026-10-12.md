@@ -19,9 +19,13 @@ Resumo automático, escolha adaptativa de esforço, leitura integral de páginas
 
 TypeScript da API e da web, lint dos arquivos alterados, `git diff --check` e contratos do catálogo de ajuda passaram. A bateria direcionada passou em 38 suítes de backend (455 testes distintos, incluindo as reexecuções dos arquivos ajustados) e nove arquivos de testes da web. Ela cobre provedores, streaming, esclarecimento, histórico, limites, autoridades de rota, idempotência e recuperação da conexão. O resultado do gate completo deve constar na descrição da PR e no atestado correspondente.
 
+A revisão final corrigiu dois casos de interrupção, cobertos por regressões: a primeira resposta já conserva o identificador da conversa recebido pelo streaming, permitindo continuar após parar; uma queda de conexão preserva as frases e fontes validadas durante a recuperação. Repetir mantém a chave e o payload originais, e uma invalidação enviada pelo servidor continua removendo os trechos descartados.
+
+O Core AI foi validado com os relógios em 20/11/2026 e 01/06/2027: 119 suítes e 1.148 testes em cada data. A suíte do guia do sistema precisou de reexecução com a permissão do ambiente para abrir um processo Node; os 15 casos passaram, sem alteração de código.
+
 O smoke aceita `--dry-run` sem chave, rede ou consumo de tokens. `--extended` adiciona probes ao vivo de streaming, cache, esclarecimento e modelos de fallback usando o mesmo adaptador de produção e o teto `AI_LIVE_MAX_COST_CENTS`.
 
-Não foi executado teste pago contra a API do Claude: a chave não está configurada neste ambiente. A compatibilidade real dos betas, os formatos estritos e a lista de fallbacks precisam passar no smoke antes do merge. O atestado do gate local e o merge ainda não foram realizados.
+Não foi executado teste pago contra a API do Claude: a chave está configurada no ambiente publicado do Codex, mas esta instância ainda não recebeu esse binding. A compatibilidade real dos betas, os formatos estritos e a lista de fallbacks precisam passar no smoke antes do merge. O atestado do gate local e o merge ainda não foram realizados.
 
 ## Operação
 
