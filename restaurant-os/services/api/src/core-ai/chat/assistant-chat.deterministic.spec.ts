@@ -648,6 +648,34 @@ describe('AssistantChatService: contexto da pergunta', () => {
 });
 
 describe('AssistantChatService: graficos na conversa', () => {
+  // O grafico "desde que a conta existe" termina HOJE. Sem relogio fixo, o
+  // teste escrito em 11/10/2026 quebrou no dia seguinte (gate:attest de
+  // 12/10/2026). So a data e congelada; prazos e esperas continuam reais.
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-10-11T15:00:00Z'),
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   const claude = (
     items: AiProviderResponse['items'],
     text = '',
