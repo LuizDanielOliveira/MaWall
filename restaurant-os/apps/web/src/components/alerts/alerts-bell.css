@@ -19,22 +19,27 @@
   min-block-size: 44px;
   padding: 0;
   border: 1px solid var(--ros-border, rgb(16 27 22 / 12%));
-  border-radius: 0.85rem;
-  background: var(--ros-surface-raised, #fff);
-  box-shadow: var(--ros-shadow-xs, 0 4px 12px rgb(16 27 22 / 7%));
+  /* Circulo, como o tema e a ajuda: a barra inteira na mesma familia. */
+  border-radius: 999px;
+  background: var(--ros-surface, #fff);
   color: var(--ros-text-soft, #46544c);
   transition:
     border-color var(--ros-duration-fast, 140ms),
     background var(--ros-duration-fast, 140ms),
     color var(--ros-duration-fast, 140ms),
-    transform var(--ros-duration-fast, 140ms);
+    transform 220ms var(--ros-ease-spring, ease);
 }
 
 [data-ui-version="2"] .alr-bell-btn:hover {
-  border-color: color-mix(in srgb, var(--ros-brand, #1f9d68) 35%, transparent);
-  background: var(--ros-brand-soft, #e8f6ef);
-  color: var(--ros-brand-strong, #146c4a);
+  border-color: var(--ros-border-strong, rgb(16 27 22 / 20%));
+  background: var(--ros-surface-raised, #fff);
+  color: var(--ros-text, #101b16);
   transform: translateY(-1px);
+}
+
+[data-ui-version="2"] .alr-bell-btn:active {
+  transform: scale(0.94);
+  transition-duration: 90ms;
 }
 
 [data-ui-version="2"] .alr-bell-btn:focus-visible {
@@ -43,23 +48,16 @@
   outline-offset: 3px;
 }
 
+/*
+ * A gravidade mora no SELO (vermelho, ambar ou azul) e na cor do sino; o botao
+ * nao ganha mais a borda vermelha inteira (retorno do dono, 12/10/2026: a
+ * barra parecia em erro o tempo todo, porque quase sempre ha um alerta).
+ */
 [data-ui-version="2"] .alr-bell-btn.has-critical {
-  border-color: color-mix(in srgb, var(--ros-danger, #bd3a31) 34%, transparent);
   color: var(--ros-danger, #bd3a31);
-  background: color-mix(
-    in srgb,
-    var(--ros-danger, #bd3a31) 4%,
-    var(--ros-surface-raised, #fff)
-  );
 }
 
 [data-ui-version="2"] .alr-bell-btn.has-unacknowledged:not(.has-critical) {
-  border-color: color-mix(in srgb, var(--ros-brand, #1f9d68) 42%, transparent);
-  background: color-mix(
-    in srgb,
-    var(--ros-brand-soft, #e8f6ef) 58%,
-    var(--ros-surface-raised, #fff)
-  );
   color: var(--ros-brand-strong, #146c4a);
 }
 

@@ -351,6 +351,14 @@ const enUSBrain: BrainResource = {
       sharedSuffix: " · shared",
       localModeSuffix: " · local mode",
       todayAt: "today {{time}}",
+      historySearch: "Search conversations",
+      historyNoMatch: "No conversation matches “{{query}}”.",
+      historyToday: "Today",
+      historyYesterday: "Yesterday",
+      historyOpenNow: "Open now",
+      historyShared: "Shared",
+      historyCount_one: "{{count}} conversation",
+      historyCount_other: "{{count}} conversations",
     },
     /*
      * THE NEW SINAPSE (11/10/2026): home, live steps, sources, action card

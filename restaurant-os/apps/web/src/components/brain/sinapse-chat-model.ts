@@ -263,3 +263,66 @@ export function conversationTitle(
   if (!text) return null;
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
+
+export type ConversationGroup<T> = {
+  key: string;
+  label: string;
+  items: T[];
+};
+
+/**
+ * O HISTORICO EM DIAS: "Hoje", "Ontem" e depois uma data por dia, do mais
+ * recente para o mais antigo, filtrado pela busca (titulo ou previa, sem
+ * diferenciar acento nem maiuscula). O dia vem de fora (`dayKey`), no fuso da
+ * filial, para a meia-noite ser a do restaurante e nao a do aparelho.
+ */
+export function groupConversations<
+  T extends { title: string; preview?: string | null; updatedAt: string },
+>(
+  items: readonly T[],
+  options: {
+    query: string;
+    dayKey: (iso: string) => string;
+    dayLabel: (iso: string) => string;
+    today: string;
+    yesterday: string;
+    todayLabel: string;
+    yesterdayLabel: string;
+  },
+): ConversationGroup<T>[] {
+  const needle = foldText(options.query.trim());
+  const when = (item: T) => Date.parse(item.updatedAt) || 0;
+  const sorted = [...items].sort((a, b) => when(b) - when(a));
+  const groups: ConversationGroup<T>[] = [];
+  const byKey = new Map<string, ConversationGroup<T>>();
+  for (const item of sorted) {
+    if (
+      needle &&
+      !foldText(`${item.title} ${item.preview ?? ""}`).includes(needle)
+    ) {
+      continue;
+    }
+    const key = options.dayKey(item.updatedAt);
+    let group = byKey.get(key);
+    if (!group) {
+      const label =
+        key === options.today
+          ? options.todayLabel
+          : key === options.yesterday
+            ? options.yesterdayLabel
+            : options.dayLabel(item.updatedAt);
+      group = { key, label, items: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
+
+function foldText(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}

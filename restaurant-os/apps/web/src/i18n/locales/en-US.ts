@@ -3661,6 +3661,7 @@ const enUS: TranslationResource = {
       stateOffline: "Offline",
       stateError: "Sync failure",
       shiftCurrent: "Current shift",
+      shiftSince: "Shift since {{when}}",
       shiftClosed: "Shift closed",
       popoverTitle: "Sync & shift",
       closeAria: "Close",

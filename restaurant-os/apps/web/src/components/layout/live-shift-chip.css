@@ -25,8 +25,8 @@
    * O rotulo ja trunca com reticencias (.lsc-state), entao fixar nao esconde
    * informacao — so para de contaminar o layout dos vizinhos.
    */
-  width: 184px;
-  padding: 0 14px;
+  width: 196px;
+  padding: 0 16px 0 14px;
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-pill, 999px);
@@ -35,12 +35,25 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 140ms ease,
-    background-color 140ms ease;
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 220ms var(--ros-ease-spring, ease);
 }
 
+/* A mesma familia dos outros controles da barra: sobe 1px, aperta ao clicar. */
 .lsc-chip:hover {
-  background: var(--ros-surface-soft);
+  background: var(--ros-surface-raised);
+  border-color: var(--ros-border-strong);
+  transform: translateY(-1px);
+}
+
+.lsc-chip:active {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+
+.lsc-chip[aria-expanded="true"] {
+  background: var(--ros-surface-raised);
   border-color: var(--ros-border-strong);
 }
 
@@ -52,26 +65,26 @@
 .lsc-copy {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .lsc-state {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 0.8125rem;
+  font-weight: 650;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .lsc-shift {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- Ponto de estado ------------------------------------------------------ */
@@ -85,24 +98,31 @@
   place-items: center;
 }
 
+/* O ponto tem um halo PARADO na propria cor (nada pulsa): le de longe como
+   uma luz acesa, e muda de cor junto com o estado, com uma transicao curta. */
 .lsc-dot {
+  --lsc-dot: var(--ros-success);
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--ros-success); /* connected: ESTÁTICO, sem pulso */
+  background: var(--lsc-dot); /* connected: ESTÁTICO, sem pulso */
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lsc-dot) 20%, transparent);
+  transition:
+    background-color 260ms ease,
+    box-shadow 260ms ease;
 }
 
 .lsc-chip[data-state="syncing"] .lsc-dot {
-  background: var(--ros-info);
+  --lsc-dot: var(--ros-info);
 }
 
 .lsc-chip[data-state="degraded"] .lsc-dot {
-  background: var(--ros-warning);
+  --lsc-dot: var(--ros-warning);
 }
 
 .lsc-chip[data-state="offline"] .lsc-dot,
 .lsc-chip[data-state="error"] .lsc-dot {
-  background: var(--ros-danger);
+  --lsc-dot: var(--ros-danger);
 }
 
 /* Arco girando ao redor do ponto — SÓ em syncing. */

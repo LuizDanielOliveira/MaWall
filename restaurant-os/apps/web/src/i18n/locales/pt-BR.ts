@@ -3849,6 +3849,7 @@ const ptBR = {
       stateOffline: "Offline",
       stateError: "Falha na sincronização",
       shiftCurrent: "Turno atual",
+      shiftSince: "Turno desde {{when}}",
       shiftClosed: "Turno fechado",
       popoverTitle: "Sincronização e turno",
       closeAria: "Fechar",

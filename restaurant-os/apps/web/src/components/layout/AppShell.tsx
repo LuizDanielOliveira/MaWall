@@ -2075,7 +2075,12 @@ export function AppShell({
           className="app-topbar"
           data-condensed={condensed ? "true" : undefined}
         >
-          <div className="app-topbar-left">
+          {/* A chave remonta o bloco a cada tela: o icone estala e o titulo
+              sobe uma vez (operations-shell-v2.css), sem laco nenhum. */}
+          <div className="app-topbar-left" key={activeItem.id}>
+            <span className="app-page-icon" aria-hidden="true">
+              {activeItem.icon}
+            </span>
             <div className="app-page-title">
               <span>{t(`nav.${activeItem.id}.desc`)}</span>
               <h1>{t(`nav.${activeItem.id}.label`)}</h1>

@@ -356,6 +356,14 @@ const ptBRBrain = {
       sharedSuffix: " · compartilhada",
       localModeSuffix: " · modo local",
       todayAt: "hoje {{time}}",
+      historySearch: "Buscar nas conversas",
+      historyNoMatch: "Nenhuma conversa com “{{query}}”.",
+      historyToday: "Hoje",
+      historyYesterday: "Ontem",
+      historyOpenNow: "Aberta agora",
+      historyShared: "Compartilhada",
+      historyCount_one: "{{count}} conversa",
+      historyCount_other: "{{count}} conversas",
     },
     /*
      * A SINAPSE NOVA (11/10/2026): inicio, passos ao vivo, fontes, cartao de

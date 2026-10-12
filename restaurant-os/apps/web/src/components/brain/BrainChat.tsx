@@ -17,6 +17,7 @@ import {
   Info,
   Lightbulb,
   RotateCcw,
+  Search,
   Square,
   SquarePen,
   Table2,
@@ -54,6 +55,7 @@ import { SINAPSE_NAME, type Translator } from "./agents";
 import {
   branchDateKey,
   currentBranchDateKey,
+  formatDateWithWeekday,
   formatMonthDay,
   formatNumber,
   formatTime,
@@ -65,6 +67,7 @@ import { SinapseSteps } from "./SinapseSteps";
 import {
   answerBlocks,
   conversationTitle,
+  groupConversations,
   mergeSteps,
   safeSourceUrl,
   searchingWeb,
@@ -225,6 +228,7 @@ export function BrainChat({
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [historySelection, setHistorySelection] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyFilter, setHistoryFilter] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [feedbackBusy, setFeedbackBusy] = useState<Record<string, boolean>>({});
   const feedbackInFlight = useRef(new Set<string>());
@@ -334,8 +338,36 @@ export function BrainChat({
     historyOperation.current.invalidate();
     setHistorySelection(null);
     setHistoryError(null);
+    setHistoryFilter("");
     setHistoryOpen(false);
   }, []);
+
+  // O historico em dias (Hoje, Ontem, datas), ja filtrado pela busca.
+  const historyData = historyQuery.data;
+  const historyCount = historyData?.length ?? 0;
+  const historyGroups = useMemo(
+    () =>
+      groupConversations(historyData ?? [], {
+        query: historyFilter,
+        dayKey: (iso) => branchDateKey(new Date(iso)),
+        dayLabel: (iso) => formatDateWithWeekday(iso),
+        today: currentBranchDateKey(),
+        yesterday: branchDateKey(new Date(Date.now() - 86_400_000)),
+        todayLabel: t("brain.chat.historyToday"),
+        yesterdayLabel: t("brain.chat.historyYesterday"),
+      }),
+    [historyData, historyFilter, t],
+  );
+  // A ordem de entrada da lista inteira, atravessando os dias.
+  const historyOrder = useMemo(
+    () =>
+      new Map(
+        historyGroups
+          .flatMap((group) => group.items)
+          .map((item, index) => [item.id, index]),
+      ),
+    [historyGroups],
+  );
 
   const askMutation = useMutation({
     mutationFn: (input: {
@@ -1068,10 +1100,17 @@ export function BrainChat({
           />
           <aside className="bchat-history-panel" ref={historyPanelRef}>
             <header className="bchat-history-head">
-              <strong>
-                <History size={15} aria-hidden="true" />{" "}
-                {t("brain.chat.previousChats")}
-              </strong>
+              <div className="bchat-history-heading">
+                <strong>
+                  <History size={16} aria-hidden="true" />
+                  {t("brain.chat.previousChats")}
+                </strong>
+                {historyCount > 0 && (
+                  <span className="bchat-history-count">
+                    {t("brain.chat.historyCount", { count: historyCount })}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={closeHistory}
@@ -1081,8 +1120,22 @@ export function BrainChat({
                 <X size={16} aria-hidden="true" />
               </button>
             </header>
+            {historyCount > 0 && (
+              <label className="bchat-history-search">
+                <Search size={16} aria-hidden="true" />
+                <span className="sr-only">{t("brain.chat.historySearch")}</span>
+                <input
+                  type="search"
+                  value={historyFilter}
+                  onChange={(event) => setHistoryFilter(event.target.value)}
+                  placeholder={t("brain.chat.historySearch")}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+            )}
             {historyError && (
-              <p className="bchat-text is-error" role="alert">
+              <p className="bchat-text is-error bchat-history-error" role="alert">
                 {historyError}
               </p>
             )}
@@ -1112,25 +1165,80 @@ export function BrainChat({
                 <p className="bchat-history-empty">
                   {t("brain.chat.historyEmpty")}
                 </p>
+              ) : historyGroups.length === 0 ? (
+                <p className="bchat-history-empty" role="status">
+                  {t("brain.chat.historyNoMatch", {
+                    query: historyFilter.trim(),
+                  })}
+                </p>
               ) : (
-                (historyQuery.data ?? []).map((item, i) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="bchat-history-item"
-                    style={{ "--bchat-i": i } as React.CSSProperties}
-                    onClick={() => loadFromHistory(item)}
-                    aria-busy={historySelection === item.id}
+                historyGroups.map((group) => (
+                  <section
+                    key={group.key}
+                    className="bchat-history-group"
+                    aria-label={group.label}
                   >
-                    <span className="bchat-history-q">{item.title}</span>
-                    <span className="bchat-history-meta">
-                      {formatWhen(t, item.updatedAt)}
-                      {historySelection === item.id
-                        ? ` · ${t("common.loading")}`
-                        : ""}
-                      {item.shared ? t("brain.chat.sharedSuffix") : ""}
-                    </span>
-                  </button>
+                    <h3 className="bchat-history-day">{group.label}</h3>
+                    <ul>
+                      {group.items.map((item) => {
+                        const current = item.id === conversationId;
+                        const loading = historySelection === item.id;
+                        const preview = historyPreview(item.preview);
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              className={`bchat-history-item${current ? " is-current" : ""}`}
+                              style={
+                                {
+                                  "--bchat-i": historyOrder.get(item.id) ?? 0,
+                                } as React.CSSProperties
+                              }
+                              onClick={() => loadFromHistory(item)}
+                              aria-busy={loading}
+                              aria-current={current ? "true" : undefined}
+                            >
+                              <span className="bchat-history-row">
+                                <span className="bchat-history-q">
+                                  {item.title}
+                                </span>
+                                <time
+                                  className="bchat-history-time"
+                                  dateTime={item.updatedAt}
+                                >
+                                  {formatTime(new Date(item.updatedAt))}
+                                </time>
+                              </span>
+                              {preview && (
+                                <span className="bchat-history-preview">
+                                  {preview}
+                                </span>
+                              )}
+                              {(current || item.shared || loading) && (
+                                <span className="bchat-history-tags">
+                                  {current && (
+                                    <span className="bchat-history-tag is-current">
+                                      {t("brain.chat.historyOpenNow")}
+                                    </span>
+                                  )}
+                                  {item.shared && (
+                                    <span className="bchat-history-tag">
+                                      {t("brain.chat.historyShared")}
+                                    </span>
+                                  )}
+                                  {loading && (
+                                    <span className="bchat-history-tag is-loading">
+                                      {t("common.loading")}
+                                    </span>
+                                  )}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
                 ))
               )}
             </div>
@@ -1602,6 +1710,18 @@ function ComposerHint({ paused }: { paused: boolean }) {
 }
 
 /** Data curta e amigavel para o historico ("hoje 14:32" / "07/07 14:32"). */
+/**
+ * A previa do historico em texto corrido: a ultima mensagem sem marcacao de
+ * markdown nem numero de fonte, que no painel so atrapalham a leitura.
+ */
+function historyPreview(text: string | null | undefined): string {
+  return (text ?? "")
+    .replace(/\[[a-z]*:?[\w:-]*\d*\]/gi, "")
+    .replace(/[*_`#>|]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function formatWhen(t: Translator, iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";

@@ -2701,6 +2701,7 @@ html[data-ros-power="lite"] .cmd {
  * tela.
  */
 .cmd-workspace.is-chat-open {
+  --cmd-bleed: var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px));
   grid-template-columns: minmax(0, 1fr);
   /*
    * `align-items: stretch` E O QUE FAZ A ROLAGEM EXISTIR: com `start`, a
@@ -2709,12 +2710,20 @@ html[data-ros-power="lite"] .cmd {
    */
   align-items: stretch;
   /*
+   * A SINAPSE VAI DE PONTA A PONTA (retorno do dono, 12/10/2026: "a IA nao ta
+   * pegando toda a tela, sobra bastante"). A margem negativa devolve o respiro
+   * do conteudo do shell nos quatro lados: a conversa encosta na topbar, na
+   * barra lateral e na borda da janela, e o Historico abre colado na direita.
+   */
+  inline-size: auto;
+  margin: calc(var(--cmd-bleed) * -1);
+  /*
    * A UNICA formula com dvh desta tela. A conversa (`.cmd-chat-pane` >
    * `.brain-chat`, brain-chat.css) herda 100% daqui e nao refaz a conta.
    */
   block-size: calc(
     100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px) -
-      var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px)) * 2
+      var(--cmd-dock, 0px)
   );
   /*
    * SEM PISO DE ALTURA, de proposito: um `min-block-size` aqui faria o
@@ -2734,6 +2743,17 @@ html[data-ros-power="lite"] .cmd {
   min-inline-size: 0;
   min-block-size: 0;
   block-size: 100%;
+}
+
+/*
+ * No celular a barra de baixo do shell (72px mais a area segura) fica por
+ * cima do conteudo; a conta da altura desconta ela, senao o campo de pergunta
+ * nascia escondido atras da barra. Mesmo corte de `operations-shell-v2.css`.
+ */
+@media (max-width: 760px) {
+  .cmd-workspace.is-chat-open {
+    --cmd-dock: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .cmd-chat-pane[hidden] {
