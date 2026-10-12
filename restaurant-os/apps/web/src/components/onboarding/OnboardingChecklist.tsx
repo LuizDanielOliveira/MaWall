@@ -235,22 +235,6 @@ export function OnboardingChecklist({
       <h2 id="onboarding-title" className="ros-sr-only">
         {t("onboarding.srTitle")}
       </h2>
-      <div
-        className="onboarding-head onboarding-actions-only"
-        role="group"
-        aria-label={t("onboarding.actionsAria")}
-      >
-        <button
-          className="cust-ghost"
-          onClick={() => query.refetch()}
-          disabled={query.isFetching}
-        >
-          <RefreshCcw size={14} />{" "}
-          {query.isFetching
-            ? t("onboarding.refreshing")
-            : t("onboarding.refresh")}
-        </button>
-      </div>
 
       <section
         className="onboarding-progress"
@@ -312,6 +296,19 @@ export function OnboardingChecklist({
             })}
           </span>
         </div>
+        {/* O "Atualizar" mora no cartao que ele atualiza: sozinho numa barra
+            acima do progresso, ele parecia um botao perdido. */}
+        <button
+          type="button"
+          className="cust-ghost onboarding-refresh"
+          onClick={() => query.refetch()}
+          disabled={query.isFetching}
+        >
+          <RefreshCcw size={14} aria-hidden="true" />{" "}
+          {query.isFetching
+            ? t("onboarding.refreshing")
+            : t("onboarding.refresh")}
+        </button>
       </section>
 
       {query.isFetching && (

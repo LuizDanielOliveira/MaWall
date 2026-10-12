@@ -268,8 +268,8 @@
   margin: 0 0 var(--ros-space-2);
   font-size: var(--ros-text-2xs);
   font-weight: 700;
-  letter-spacing: var(--ros-tracking-label);
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ros-text-muted);
 }
 
@@ -286,7 +286,7 @@
 /* A contagem e verdadeira: o catalogo inteiro esta no cliente (SellCenter.tsx
    explica), entao o numero e o de ladrilhos abaixo do cabecalho. */
 .sell-group-head b {
-  font-family: var(--ros-font-mono);
+  font-family: inherit;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
 }
@@ -370,10 +370,12 @@
   content: none;
 }
 
-/* O TRILHO DE CIMA E A CATEGORIA: 3px no tom, no lugar da borda de 1px. So
-   com `data-cat` — produto sem categoria nao ganha cor a inventar. */
+/* O TRILHO DE CIMA E A CATEGORIA, num filete de 1px no tom. So com
+   `data-cat` — produto sem categoria nao ganha cor a inventar. Era 3px: com
+   os lados de 1px e o raio do ladrilho, a borda grossa curvava num "sorriso"
+   colorido nos cantos. */
 .sell-product[data-cat] {
-  border-block-start: 3px solid var(--sell-cat);
+  border-block-start: 1px solid var(--sell-cat);
 }
 
 /* Item na sacola: borda e fundo da marca; o selo salta ao entrar. "Esta na
@@ -435,22 +437,27 @@
   gap: 0.5rem;
 }
 
+/* Preco na fonte do texto, com digitos tabulares: o zero da mono lia como a
+   letra grega theta. */
 .sell-product-price {
-  font-family: var(--ros-font-mono);
+  font-family: inherit;
   font-size: 0.86rem;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-soft);
 }
 
+/* A legenda de categoria so aparece no ladrilho sem cabecalho de grupo
+   (SellCenter.tsx): com o cabecalho ela repetia o nome dele. Caixa normal e
+   quebra de linha em vez de "DESTAQUES D..." cortado. */
 .sell-product-cat {
-  font-size: 0.62rem;
-  font-weight: 760;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  min-inline-size: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ros-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-align: end;
 }
 
 /* O rotulo so existe quando a categoria existe (SellCenter.tsx), e ai le no
@@ -468,9 +475,9 @@
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
   font-size: 0.66rem;
-  font-weight: 760;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* ---- Sacola ------------------------------------------------------------- */

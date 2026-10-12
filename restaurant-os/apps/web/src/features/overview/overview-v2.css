@@ -83,24 +83,9 @@
 .ros-overview-opening.is-attention::before { background: var(--ros-overview-attention); }
 .ros-overview-opening.is-positive::before { background: var(--ros-overview-positive); }
 
-/* Aurora: brilho quente no canto, tom do acento. */
-.ros-overview-opening::after {
-  content: "";
-  position: absolute;
-  top: -90px;
-  right: -70px;
-  width: 280px;
-  height: 280px;
-  border-radius: 50%;
-  background: color-mix(
-    in srgb,
-    var(--ros-overview-accent) 24%,
-    transparent
-  );
-  filter: blur(34px);
-  opacity: 0.72;
-  pointer-events: none;
-}
+/* O brilho desfocado do canto (`::after`, um circulo do acento com blur de
+   34px) saiu em 12/10/2026: lia como mancha de gradiente numa casa sem
+   gradiente, e nao dizia nada. A abertura fica plana. */
 
 .ros-overview-opening-copy,
 .ros-overview-shift-state {
@@ -138,9 +123,9 @@
 .ros-overview-timeframe {
   color: var(--ros-overview-text-soft);
   font-size: 0.72rem;
-  font-weight: 760;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .ros-overview-state-label {
@@ -378,11 +363,13 @@
   font-weight: 740;
 }
 
+/* Sem margem negativa: puxada 14px para cima, a faixa de fontes colava no
+   cartao de abertura em vez de respirar no ritmo da pagina. */
 .ros-overview-source-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: -14px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -406,9 +393,9 @@
 .ros-overview-flow > header span {
   color: var(--ros-overview-accent-strong);
   font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .ros-overview-flow > header h2 {
@@ -453,14 +440,17 @@
 .ros-overview-flow li.is-attention { --ros-overview-flow-tone: var(--ros-overview-attention); }
 .ros-overview-flow li.is-critical { --ros-overview-flow-tone: var(--ros-overview-critical); }
 
+/* Digitos na fonte do texto, com largura tabular: o zero da mono, pequeno,
+   lia como a letra grega theta. */
 .ros-overview-flow-index {
   display: grid;
   place-items: center;
   align-self: center;
   color: var(--ros-overview-text-soft);
-  font-family: var(--ros-font-mono, monospace);
+  font-family: inherit;
   font-size: 0.82rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .ros-overview-flow li > div {
@@ -595,8 +585,9 @@
   min-height: 168px;
   flex-direction: column;
   padding: 16px;
+  /* Filete de 1px nos quatro lados. A borda de cima de 3px no tom curvava
+     em "sorriso" nos cantos arredondados; o tom ja mora no icone. */
   border: 1px solid var(--ros-overview-border);
-  border-top: 3px solid var(--ros-overview-fact-tone);
   border-radius: var(--ros-overview-radius-md);
   background: var(--ros-overview-surface-raised);
   box-shadow: var(--ros-overview-shadow);
@@ -1190,8 +1181,12 @@
 .ros-overview-trend-primary > strong.is-attention { color: var(--ros-overview-attention); }
 .ros-overview-trend-primary > strong.is-positive { color: var(--ros-overview-positive); }
 .ros-overview-trend-primary > strong.is-unknown { color: var(--ros-overview-text-soft); font-size: 1.05rem; letter-spacing: 0; }
+/* Sem leitura, o lugar do NUMERO mostra um travessao apagado no tamanho do
+   numero; o estado ("sem leitura", "atualizando") fica so para o leitor de
+   tela (`StatValue`, OverviewSection.tsx). Palavras no lugar do numero
+   quebravam a linha dos sinais e liam como valor. */
 .ros-overview-shift-signals dd.is-state,
-.ros-overview-horizon-stats dd.is-state { color: var(--ros-overview-text-soft); font-size: 0.78rem; font-weight: 640; }
+.ros-overview-horizon-stats dd.is-state { color: var(--ros-overview-text-soft); }
 /* A linha do numero fica reservada enquanto ele nao chega: "atualizando"
    ocupa a mesma altura que o valor (1,3 rem x 1,05, a regra de
    `.ros-overview-shift-signals dd`). Sem isto os sinais do turno cresciam
@@ -1265,7 +1260,9 @@
    No tablet, o flex-wrap mudava de duas linhas para uma quando
    "Atualizando" virava "Ao vivo", deslocando a operação abaixo. */
 @media (min-width: 721px) and (max-width: 1180px) {
-  .ros-overview-source-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* As colunas fixas seguram as linhas; as pilulas ficam do tamanho delas,
+     a esquerda da celula, em vez de esticadas ate a borda. */
+  .ros-overview-source-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: start; }
 }
 
 @media (max-width: 980px) {

@@ -61,6 +61,8 @@ const enUSCash = {
       restrictedBody: "Your profile cannot view the branch cash register.",
       kicker: "Operational financial reconciliation",
       title: "Cash and shifts",
+      subtitle:
+        "Register opening, movements and closing, checked shift by shift.",
       liveOn: "Live updates",
       liveOff: "Periodic updates",
       refresh: "Refresh",

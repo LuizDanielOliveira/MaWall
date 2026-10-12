@@ -1,4 +1,5 @@
 import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
+import { publishGutterCompensation } from "../../lib/scrollbar-gutter";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import {
@@ -850,6 +851,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    */
   const pageRef = useRef<HTMLDivElement>(null);
   const hasToken = Boolean(token);
+  // A calha e medida ANTES de sair (o efeito de baixo a tira): a barra do topo
+  // soma essa largura a direita e os botoes nao pulam ao entrar aqui.
+  useLayoutEffect(() => {
+    if (!hasToken) return;
+    if (!pageRef.current?.closest('[data-ui-version="2"]')) return;
+    return publishGutterCompensation(document.documentElement);
+  }, [hasToken]);
   useLayoutEffect(() => {
     if (!hasToken) return;
     if (!pageRef.current?.closest('[data-ui-version="2"]')) return;

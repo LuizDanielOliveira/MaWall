@@ -1,7 +1,6 @@
 .integration-page.integration-setup {
   gap: 24px;
   max-inline-size: 1120px;
-  margin-inline: auto;
   padding-block-end: 32px;
 }
 .integration-setup-header {
@@ -307,11 +306,9 @@ a.ifood-journey-owner {
 .ifood-journey-owner {
   margin-block-start: 6px;
   color: var(--ros-text-soft);
-  font-size: 0.65625rem;
+  font-size: var(--ros-text-xs);
   font-style: normal;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .ifood-next-step {
   display: flex;
@@ -807,9 +804,9 @@ a.ifood-journey-owner {
     order: 2;
   }
 }
+/* Alinhado a esquerda e na largura toda, como as outras rotas: a coluna
+   centrada de 1120px deixava o catalogo com outra margem. */
 .integration-catalog {
-  max-inline-size: 1120px;
-  margin-inline: auto;
   padding-block: 8px 32px;
 }
 .integration-catalog > header {
@@ -867,7 +864,7 @@ a.ifood-journey-owner {
   font-size: 0.875rem;
   line-height: 1.65;
   margin: 22px 0 26px;
-  max-inline-size: 44ch;
+  max-inline-size: none;
   flex: 1;
 }
 .integration-service-card > button,
@@ -895,9 +892,10 @@ a.ifood-journey-owner {
   color: var(--ros-text-muted);
   margin-block-start: 24px;
 }
+/* A pagina do provedor guarda a largura de leitura, mas encosta na mesma
+   margem esquerda do catalogo: voltar e ir nao pula de lado. */
 .integration-provider-page {
   max-inline-size: 1120px;
-  margin-inline: auto;
 }
 .integration-back-catalog {
   display: inline-flex;
@@ -1143,10 +1141,8 @@ a.ifood-journey-owner {
 }
 .ifood-prepare-table thead th {
   color: var(--ros-text-soft);
-  font-size: 0.6875rem;
+  font-size: var(--ros-text-xs);
   font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .ifood-prepare-table tbody th {
   display: grid;

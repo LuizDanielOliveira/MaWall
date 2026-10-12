@@ -97,15 +97,17 @@
 }
 
 /* Pane: a palavra e o icone na cor do problema, num fundo suave. */
+/* Sem borda propria: uma pilula contornada dentro da pilula contornada lia
+   como caixa dentro de caixa, encostada na borda de fora. */
 .shell-signal:is(.is-bad, .is-error, .is-offline, .is-failed, .is-unavailable) {
-  border-color: color-mix(in srgb, var(--ros-danger) 30%, transparent);
+  border-color: transparent;
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
 }
 
 /* Instavel ou atrasado: o mesmo desenho, em ambar. */
 .shell-signal:is(.is-degraded, .is-stale-refetch, .is-offline-stale) {
-  border-color: color-mix(in srgb, var(--ros-warning) 32%, transparent);
+  border-color: transparent;
   background: var(--ros-warning-soft);
   color: var(--ros-warning-strong);
 }

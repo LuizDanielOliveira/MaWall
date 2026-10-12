@@ -7536,9 +7536,8 @@ textarea:focus-visible {
 .inventory-section-view > header > div > span,
 .inventory-detail > header > div > span {
   color: var(--accent-strong);
-  font-size: 0.5625rem;
-  font-weight: 900;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .inventory-header h2 {
@@ -7556,8 +7555,8 @@ textarea:focus-visible {
 
 .inventory-header-actions > button,
 .inventory-detail > header > button {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -7571,8 +7570,8 @@ textarea:focus-visible {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 0.625rem;
-  font-weight: 800;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .inventory-live i {
@@ -7593,6 +7592,7 @@ textarea:focus-visible {
 
 .inventory-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 4px;
@@ -7602,7 +7602,7 @@ textarea:focus-visible {
 }
 
 .inventory-tabs button {
-  min-height: 36px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7612,8 +7612,8 @@ textarea:focus-visible {
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.625rem;
-  font-weight: 850;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .inventory-tabs button > span {
@@ -7631,8 +7631,8 @@ textarea:focus-visible {
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 0.5625rem;
-  font-weight: 900;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .inventory-tabs button.is-active {
@@ -7719,8 +7719,8 @@ textarea:focus-visible {
 .inventory-metric small {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 0.5625rem;
-  font-weight: 750;
+  font-size: 0.75rem;
+  font-weight: 650;
 }
 
 .inventory-ops-panel {
@@ -7761,16 +7761,15 @@ textarea:focus-visible {
 .inventory-ops-panel span,
 .inventory-restock-card small {
   color: var(--muted);
-  font-size: 0.5rem;
-  font-weight: 850;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 650;
 }
 
 .inventory-ops-panel strong {
   display: block;
   margin-top: 4px;
   font-family: var(--ros-font-display);
-  font-size: 0.9375rem;
+  font-size: 1.125rem;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
@@ -7778,23 +7777,23 @@ textarea:focus-visible {
 .inventory-ops-panel p {
   margin: 5px 0 0;
   color: var(--muted);
-  font-size: 0.625rem;
+  font-size: 0.875rem;
   line-height: 1.35;
 }
 
 .inventory-ops-panel button,
 .inventory-ops-actions button {
-  min-height: 32px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--surface);
   color: var(--text);
-  font-size: 0.5625rem;
-  font-weight: 850;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .inventory-ops-actions {
@@ -7821,7 +7820,7 @@ textarea:focus-visible {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 7px;
+  padding: 4px 4px 4px 9px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--bg-soft);
@@ -7831,9 +7830,8 @@ textarea:focus-visible {
   min-width: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 0.625rem;
+  font-size: 0.875rem;
   text-overflow: ellipsis;
-  text-transform: none;
   white-space: nowrap;
 }
 
@@ -7858,7 +7856,7 @@ textarea:focus-visible {
 
 .inventory-search {
   min-width: 0;
-  height: 38px;
+  height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -7877,27 +7875,27 @@ textarea:focus-visible {
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
 }
 
 .inventory-segmented {
   display: flex;
   gap: 2px;
-  padding: 3px;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--bg-soft);
 }
 
 .inventory-segmented button {
-  min-height: 30px;
-  padding: 0 9px;
+  min-height: 44px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.5625rem;
-  font-weight: 800;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .inventory-segmented button.is-active {
@@ -7908,19 +7906,19 @@ textarea:focus-visible {
 
 .inventory-toolbar > select {
   min-width: 0;
-  height: 38px;
+  height: 44px;
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--bg-soft);
-  font-size: 0.625rem;
-  font-weight: 750;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .inventory-toolbar > button,
 .inventory-section-view > header > button,
 .inventory-section-actions button {
-  min-height: 38px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7929,8 +7927,8 @@ textarea:focus-visible {
   border: 1px solid var(--border-strong);
   border-radius: 7px;
   background: var(--surface);
-  font-size: 0.625rem;
-  font-weight: 850;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .inventory-toolbar > button.is-primary,
@@ -7944,15 +7942,17 @@ textarea:focus-visible {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(520px, 1fr) 340px;
-  align-items: start;
+  align-items: stretch;
   overflow: clip;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
 }
 
+/* Divisoria na lista esticada: o detalhe fica no topo, grudado. */
 .inventory-list-panel {
   min-width: 0;
+  border-right: 1px solid var(--border);
 }
 
 .inventory-list-panel > header {
@@ -7967,13 +7967,13 @@ textarea:focus-visible {
 }
 
 .inventory-list-panel > header strong {
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
 }
 
 .inventory-list-panel > header span {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 0.5625rem;
+  font-size: 0.75rem;
 }
 
 .inventory-table-wrap {
@@ -7998,15 +7998,14 @@ textarea:focus-visible {
 .inventory-table th {
   color: var(--muted);
   background: var(--bg-soft);
-  font-size: 0.5rem;
-  font-weight: 900;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .inventory-table td {
   overflow: hidden;
-  font-size: 0.625rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -8043,8 +8042,8 @@ textarea:focus-visible {
 .inventory-table td span {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 0.5rem;
-  font-weight: 650;
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .inventory-table td.is-positive,
@@ -8065,12 +8064,12 @@ textarea:focus-visible {
   display: inline-flex !important;
   align-items: center;
   gap: 5px;
-  min-height: 23px;
+  min-height: 24px;
   margin: 0 !important;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 0.5rem !important;
-  font-weight: 900 !important;
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
 }
 
 .stock-status::before,
@@ -8114,10 +8113,10 @@ textarea:focus-visible {
   min-width: 0;
   position: sticky;
   top: 12px;
+  align-self: start;
   display: grid;
   gap: 11px;
   padding: 13px;
-  border-left: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -8136,7 +8135,7 @@ textarea:focus-visible {
 
 .inventory-detail.is-empty span {
   max-width: 230px;
-  font-size: 0.5625rem;
+  font-size: 0.75rem;
   line-height: 1.45;
 }
 
@@ -8173,16 +8172,15 @@ textarea:focus-visible {
 
 .inventory-detail-grid dt {
   color: var(--muted);
-  font-size: 0.5rem;
-  font-weight: 850;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 650;
 }
 
 .inventory-detail-grid dd {
   margin: 3px 0 0;
   overflow: hidden;
-  font-size: 0.625rem;
-  font-weight: 850;
+  font-size: 0.875rem;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -8194,7 +8192,7 @@ textarea:focus-visible {
 }
 
 .inventory-quick-actions button {
-  min-height: 34px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8203,8 +8201,8 @@ textarea:focus-visible {
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--surface);
-  font-size: 0.5625rem;
-  font-weight: 800;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .inventory-quick-actions button.is-danger {
@@ -8233,13 +8231,12 @@ textarea:focus-visible {
 }
 
 .inventory-detail-section > header strong {
-  font-size: 0.5625rem;
-  text-transform: uppercase;
+  font-size: 0.75rem;
 }
 
 .inventory-detail-section > header span {
   color: var(--muted);
-  font-size: 0.5625rem;
+  font-size: 0.75rem;
 }
 
 .inventory-detail-section ul {
@@ -8258,7 +8255,7 @@ textarea:focus-visible {
   gap: 8px;
   padding: 6px 7px;
   background: var(--bg-soft);
-  font-size: 0.5625rem;
+  font-size: 0.875rem;
 }
 
 .inventory-detail-section li:first-child {
@@ -8279,7 +8276,7 @@ textarea:focus-visible {
 .inventory-detail-section p {
   margin: 0;
   color: var(--muted);
-  font-size: 0.5625rem;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
@@ -8329,14 +8326,14 @@ textarea:focus-visible {
 }
 
 .supplier-list article > div:first-child strong {
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
 }
 
 .supplier-list article > div:first-child span {
   margin-top: 3px;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.5625rem;
+  font-size: 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -8349,20 +8346,19 @@ textarea:focus-visible {
 
 .supplier-list dt {
   color: var(--muted);
-  font-size: 0.4375rem;
-  font-weight: 850;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 650;
 }
 
 .supplier-list dd {
   margin: 2px 0 0;
-  font-size: 0.5625rem;
-  font-weight: 800;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .supplier-list article > button {
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -8403,7 +8399,7 @@ textarea:focus-visible {
 
 .purchase-list article > header span {
   color: var(--muted);
-  font-size: 0.5625rem;
+  font-size: 0.75rem;
 }
 
 .purchase-list article > header strong {
@@ -8426,7 +8422,7 @@ textarea:focus-visible {
   gap: 8px;
   padding: 6px 7px;
   background: var(--bg-soft);
-  font-size: 0.5625rem;
+  font-size: 0.875rem;
 }
 
 .purchase-list li span {
@@ -8443,21 +8439,21 @@ textarea:focus-visible {
 
 .purchase-list article > footer > span {
   color: var(--muted);
-  font-size: 0.5rem;
+  font-size: 0.75rem;
 }
 
 .purchase-list article > footer button {
-  min-height: 32px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 9px;
+  padding: 0 12px;
   border: 1px solid var(--ros-brand-strong, var(--accent));
   border-radius: 7px;
   background: var(--ros-brand-strong, var(--accent));
   color: var(--ros-on-brand, #fff);
-  font-size: 0.5625rem;
-  font-weight: 850;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .inventory-empty,
@@ -8474,15 +8470,16 @@ textarea:focus-visible {
 .inventory-empty strong,
 .inventory-access-state strong {
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: 1rem;
 }
 
 .inventory-access-state {
   min-height: 420px;
 }
 
+.inventory-empty span,
 .inventory-access-state span {
-  font-size: 0.625rem;
+  font-size: 0.875rem;
 }
 
 .inventory-dialog-backdrop {
@@ -9037,10 +9034,13 @@ textarea:focus-visible {
     overflow: visible;
   }
 
+  .inventory-list-panel {
+    border-right: 0;
+  }
+
   .inventory-detail {
     position: static;
     border-top: 1px solid var(--border);
-    border-left: 0;
   }
 
   .purchase-list {
@@ -9198,10 +9198,8 @@ textarea:focus-visible {
 .shift-current header > div > span,
 .shift-open-panel > div > span {
   color: var(--accent);
-  font-size: 0.625rem;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .cash-center-header h2 {
@@ -10290,17 +10288,17 @@ textarea:focus-visible {
 .cash-no-open button,
 .shift-current button,
 .shift-open-panel button {
-  min-height: 34px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 11px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--surface);
-  font-size: 0.6875rem;
-  font-weight: 850;
+  font-size: 0.875rem;
+  font-weight: 750;
 }
 
 .cash-equation {
@@ -10603,7 +10601,6 @@ textarea:focus-visible {
 
 .cash-no-open button,
 .shift-open-panel button {
-  min-height: 40px;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--ros-on-brand, #fff);
@@ -10625,9 +10622,8 @@ textarea:focus-visible {
 
 .cash-no-open > aside span {
   color: var(--muted);
-  font-size: 0.625rem;
-  font-weight: 850;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .cash-no-open > aside strong {
@@ -14489,7 +14485,7 @@ textarea:focus-visible {
 /* Minimapa (Mapbox GL ou croqui) ---------------------------------------- */
 .amm-shell { display: flex; flex-direction: column; gap: 5px; }
 .amm-canvas { height: 240px; border-radius: 11px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-muted); }
-.amm-sketch { width: 100%; height: 240px; border-radius: 11px; border: 1px solid var(--border); cursor: crosshair; }
+.amm-sketch { width: 100%; height: 240px; border-radius: 11px; border: 1px solid var(--border); background: var(--surface-muted); }
 .amm-sketch-bg { fill: var(--surface-muted); }
 .amm-ring { fill: color-mix(in srgb, #2563eb 6%, transparent); stroke: color-mix(in srgb, #2563eb 45%, transparent); stroke-width: 1; }
 .amm-ring.is-limit { fill: none; stroke: color-mix(in srgb, #f97316 60%, transparent); stroke-dasharray: 4 3; }
@@ -14498,7 +14494,7 @@ textarea:focus-visible {
 .amm-sketch-pin.is-out circle:first-child { fill: color-mix(in srgb, #ef4444 30%, transparent); stroke: #ef4444; }
 .amm-sketch-pin-core { fill: #2563eb; }
 .amm-sketch-pin.is-out .amm-sketch-pin-core { fill: #ef4444; }
-.amm-hint { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 0.65625rem; color: var(--muted); }
+.amm-hint { display: flex; align-items: center; gap: 5px; margin: 0; max-inline-size: none; font-size: 0.75rem; color: var(--muted); }
 .amm-origin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--surface); background: #111827; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .amm-pin { width: 18px; height: 18px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid var(--surface); background: #2563eb; box-shadow: 0 2px 6px rgba(0,0,0,.35); cursor: grab; }
 .amm-pin.is-out { background: #ef4444; }
@@ -14532,10 +14528,10 @@ textarea:focus-visible {
 .dloc-current.is-empty { background: var(--surface-muted); border-color: var(--border); color: var(--muted); }
 .dloc-form { display: flex; gap: 8px; }
 .dloc-form input { flex: 1; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--text); font-size: 0.8125rem; }
-.dloc-without-number { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
+.dloc-without-number { display: flex; align-items: center; gap: 8px; min-block-size: 44px; font-size: 0.8125rem; }
+.dloc-note { margin: 0; font-size: 0.8125rem; }
 .dloc-without-number input { inline-size: 24px; block-size: 24px; flex: 0 0 24px; margin: 0; accent-color: var(--accent); }
 .dloc-save { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 9px; border: none; background: var(--accent); color: var(--accent-contrast, #fff); font-size: 0.8125rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
-.dloc-save:disabled { opacity: 0.55; cursor: default; }
 .dloc-spin { animation: dloc-rot 0.9s linear infinite; }
 @keyframes dloc-rot { to { transform: rotate(360deg); } }
 .dloc-err { margin: 0; font-size: 0.75rem; color: var(--danger, #ef4444); }
@@ -14547,11 +14543,14 @@ textarea:focus-visible {
 .dloc-zone-list { display: flex; flex-direction: column; gap: 6px; }
 .dloc-zone { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--muted); }
 .dloc-zone input { width: 62px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--text); font-size: 0.78125rem; font-variant-numeric: tabular-nums; }
+.dloc-zone-fee input { width: 6.5rem; }
 .dloc-zone-arrow { color: var(--muted); font-weight: 800; }
 .dloc-zone-x { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--danger, #ef4444); cursor: pointer; margin-left: auto; }
 .dloc-zone-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dloc-zone-add { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 8px; border: 1px dashed var(--border); background: transparent; color: var(--muted); font-size: 0.75rem; font-weight: 700; cursor: pointer; }
 .dloc-zone-add:hover { color: var(--text); border-color: var(--accent); }
+/* Um desabilitado so: superficie neutra, sem a marca a 55% de opacidade. */
+.dloc-save:disabled, .dloc-zone-add:disabled { opacity: 1; border-color: transparent; background: var(--ros-color-ivory-200); color: var(--ros-text-muted); }
 
 .rd-traffic { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.625rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
 .rd-traffic.is-live { background: color-mix(in srgb, var(--success, #16a34a) 18%, transparent); color: var(--success, #16a34a); }

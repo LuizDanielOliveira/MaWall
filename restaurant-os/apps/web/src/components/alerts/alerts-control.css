@@ -197,10 +197,10 @@
   gap: 4px;
 }
 .atw-filter-label {
-  font-size: 0.625rem;
-  font-weight: 780;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ros-text-muted);
   padding: 0 4px 2px;
 }
@@ -303,10 +303,10 @@
 }
 .atw-tag {
   font-style: normal;
-  font-size: 0.59375rem;
-  font-weight: 740;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
   padding: 2px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ros-text) 8%, transparent);
@@ -440,6 +440,30 @@
   height: 100%;
   color: var(--ros-text-muted);
   font-size: 0.78125rem;
+}
+/* O estado remoto do contexto (carregando, sem acesso, indisponivel) mora
+   DENTRO do cartao da coluna: centrado nele, como o "Selecione uma
+   ocorrencia" acima, e sem a segunda caixa (margem, borda, fundo) que o
+   estado traz para telas sem moldura. Era um banner a 10px do topo, caixa
+   dentro de caixa. A raiz `.alerts-tower` na frente da o peso (0,3,0) que
+   vence `.remote-data-state.is-*` qualquer que seja a ordem das folhas: esta
+   e importada antes do RemoteDataBoundary em AlertsCenter.tsx. */
+.alerts-tower .atw-context > .remote-data-state {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+}
+.alerts-tower .atw-context > .remote-data-state > div {
+  flex: 0 1 auto;
+  justify-items: center;
 }
 .atw-ctx {
   display: grid;

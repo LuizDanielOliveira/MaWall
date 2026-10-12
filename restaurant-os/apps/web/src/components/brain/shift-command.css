@@ -29,7 +29,13 @@
       movimento reduzido.
    ========================================================================== */
 
-.cmd {
+/*
+ * Os tokens valem tambem na GAVETA: ela e montada fora do `.cmd` (portal), e
+ * o que mora nela (tabela, evidencia do raciocinio, linha vazia, ressalva) lia
+ * `--cmd-*` sem valor e saia sem fio, sem cor e sem fundo (12/10/2026).
+ */
+.cmd,
+.cmd-drawer {
   /* --- superficies (as tres unicas) --- */
   --cmd-canvas: var(--ros-canvas);
   --cmd-surface: var(--ros-surface);
@@ -66,11 +72,14 @@
   --cmd-gap: 1rem;
   --cmd-pad: 1.375rem;
   --cmd-radius: 1.375rem;
-  --cmd-radius-control: 0.75rem;
-  --cmd-lift: 0 1px 0 color-mix(in srgb, var(--cmd-text) 4%, transparent),
-    0 1.25rem 2.5rem -2rem color-mix(in srgb, var(--cmd-text) 40%, transparent);
-  --cmd-lift-hover: 0 1px 0 color-mix(in srgb, var(--cmd-text) 4%, transparent),
-    0 1.75rem 3rem -1.75rem color-mix(in srgb, var(--cmd-text) 46%, transparent);
+  /*
+   * A MESMA LINGUAGEM DA SINAPSE (12/10/2026): botao em pilula, como os
+   * controles ao lado dele (o retangulo de canto de 12px destoava), e cartao
+   * chapado. A sombra longa embaixo de cada cartao saiu; fica o fio de 1px.
+   */
+  --cmd-radius-control: 999px;
+  --cmd-lift: 0 1px 0 color-mix(in srgb, var(--cmd-text) 4%, transparent);
+  --cmd-lift-hover: var(--cmd-lift);
 
   /* --- movimento: as curvas da marca --- */
   --cmd-entrar: cubic-bezier(0.16, 1, 0.3, 1);
@@ -80,15 +89,24 @@
   --cmd-girar: cubic-bezier(0.76, 0, 0.24, 1);
   --cmd-ponto: cubic-bezier(0.34, 1.4, 0.64, 1);
   --cmd-play: running;
+}
 
+.cmd {
   container: turno / inline-size;
   inline-size: 100%;
-  max-inline-size: 96rem;
   min-inline-size: 0;
-  margin-inline: auto;
   display: grid;
   gap: var(--cmd-gap);
-  padding: clamp(0.75rem, 1.4vw, 1.375rem);
+  /*
+   * DE PONTA A PONTA, COMO A SINAPSE (12/10/2026). O workspace devolve o
+   * respiro do conteudo do shell (`.cmd-workspace`, secao 9) e o respiro
+   * lateral daqui e o da barra do topo: a troca Sinapse/Turno fica embaixo do
+   * icone da tela, 8px abaixo da barra, no mesmo lugar do cabecalho da
+   * conversa, e o "Paineis" termina embaixo do ultimo botao da barra. Sem
+   * teto de largura: a coluna de 96rem centrada deixava 168px vazios de cada
+   * lado em 1920px, e a troca pulava de lugar entre as duas abas.
+   */
+  padding: 0.5rem var(--ros-shell-topbar-pad-x, 34px) clamp(1rem, 2vw, 2rem);
   background: var(--cmd-canvas);
   color: var(--cmd-text);
   font-family: var(--ros-font-ui);
@@ -140,6 +158,9 @@ html[data-ros-power="lite"] .cmd {
  */
 .cmd .ds-btn-primary {
   color: var(--cmd-on-brand);
+  /* Sem o brilho da marca embaixo (ui/components.css): nesta tela nada
+     flutua. O foco continua no contorno de `.cmd :is(button, a, summary)`. */
+  box-shadow: none;
 }
 
 .cmd-sr {
@@ -194,9 +215,18 @@ html[data-ros-power="lite"] .cmd {
    ========================================================================== */
 
 .cmd-top {
+  /* A altura do trilho Sinapse/Turno (secao 9): o botao de 2.75rem, o
+     respiro de 0.25rem em cima e embaixo e a borda de 1px. */
+  --cmd-top-row: calc(3.25rem + 2px);
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  /*
+   * A troca fica presa no alto da linha, no mesmo lugar da Sinapse, mesmo
+   * quando o nome da unidade quebra em duas linhas: com `center`, a linha
+   * mais alta a empurrava para baixo e ela pulava ao trocar de aba. Os
+   * vizinhos tem a altura do trilho e centram o que levam dentro.
+   */
+  align-items: flex-start;
   gap: 0.75rem 1.25rem;
   min-inline-size: 0;
 }
@@ -204,10 +234,16 @@ html[data-ros-power="lite"] .cmd {
 /*
  * A unidade e o assunto deste cabecalho, entao ela carrega o peso. O titulo da
  * pagina vive na barra superior do shell — repetir aqui produzia dois `h1`.
+ *
+ * Ela cede a largura (quebra dentro da propria coluna) antes de empurrar o
+ * frescor e o "Paineis" para uma linha so deles (12/10/2026).
  */
 .cmd-top-id {
-  flex: 1 1 auto;
+  display: grid;
+  flex: 1 1 12rem;
+  align-content: center;
   min-inline-size: 0;
+  min-block-size: var(--cmd-top-row);
 }
 .cmd-top-id p {
   display: flex;
@@ -272,6 +308,7 @@ html[data-ros-power="lite"] .cmd {
   display: flex;
   align-items: center;
   gap: 0.625rem;
+  min-block-size: var(--cmd-top-row);
   margin-inline-start: auto;
 }
 
@@ -477,23 +514,33 @@ html[data-ros-power="lite"] .cmd {
 }
 
 /*
- * As sugestoes dividem a linha com a pilula e ROLAM para o lado quando nao
- * cabem: quebrar para uma segunda linha empurrava a decisao para baixo da
- * dobra no tablet deitado (gate de navegador).
+ * As sugestoes dividem a linha com a pilula: quebrar a barra em duas linhas
+ * empurrava a decisao para baixo da dobra no tablet deitado (gate de
+ * navegador).
+ *
+ * SUGESTAO INTEIRA OU NENHUMA (12/10/2026). Elas rolavam para o lado, e a
+ * ultima aparecia cortada no meio da palavra ("A escal|" em 1366px). Agora a
+ * fileira tem a altura de UMA sugestao e quebra linha: a que nao cabe desce
+ * inteira para a segunda linha, que fica escondida.
+ *
+ * A largura vai primeiro para as sugestoes (fator de crescimento alto) ate
+ * caberem todas (`max-content`); o resto vai para a pilula, que nunca fica
+ * abaixo de 26rem. As visiveis encostam na direita, na mesma borda dos
+ * cartoes de baixo — antes a fileira terminava 39px antes dela.
  */
 .cmd-ask-suggestions {
   display: flex;
-  flex: 1 1 16rem;
+  flex: 999 1 16rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   min-inline-size: 0;
+  max-inline-size: max-content;
+  /* Uma sugestao (2.75rem) mais o respiro de 0.3125rem em cima e embaixo. */
+  max-block-size: 3.375rem;
   gap: 0.375rem;
   margin-block: -0.3125rem;
   padding: 0.3125rem 0.25rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.cmd-ask-suggestions::-webkit-scrollbar {
-  display: none;
+  overflow: hidden;
 }
 .cmd-ask-suggestions button {
   flex: none;
@@ -546,8 +593,9 @@ html[data-ros-power="lite"] .cmd {
 
 /*
  * O ESTADO: o anel do turno a esquerda, a palavra e a frase ao lado. A cor do
- * estado vive no anel, no icone do centro e numa aura chapada e desfocada atras
- * dele — nunca num fundo inteiro pintado, que apagava a hierarquia interna.
+ * estado vive no anel e no icone do centro — nunca num fundo inteiro pintado,
+ * que apagava a hierarquia interna. A aura desfocada que ficava atras do anel
+ * saiu em 12/10/2026: era o unico brilho da tela, e a Sinapse e chapada.
  */
 .cmd-state {
   --cmd-tone: var(--cmd-ok);
@@ -575,18 +623,6 @@ html[data-ros-power="lite"] .cmd {
   inline-size: 6.25rem;
   aspect-ratio: 1;
   color: var(--cmd-tone);
-}
-/* A aura: a cor do estado, chapada e desfocada, atras do anel. */
-.cmd-state-mark::before {
-  content: "";
-  position: absolute;
-  inset: -14%;
-  border-radius: 50%;
-  background: var(--cmd-tone);
-  opacity: 0.14;
-  filter: blur(1.75rem);
-  pointer-events: none;
-  animation: cmd-aura 1.4s var(--cmd-entrar) 0.2s backwards;
 }
 /* A batida: quando a varredura termina, um anel fino abre do centro. */
 .cmd-state-mark::after {
@@ -678,12 +714,15 @@ html[data-ros-power="lite"] .cmd {
   gap: 0.5rem;
   animation: cmd-rise 0.5s var(--cmd-entrar) 0.3s backwards;
 }
+/*
+ * A palavra do estado em caixa normal, como os rotulos da Sinapse
+ * (12/10/2026): "DADOS DESATUALIZADOS" em versal espacada era a unica voz
+ * gritada da tela. Ela e operacional, entao fica no piso de 14px.
+ */
 .cmd-state-body > header strong {
   color: var(--cmd-tone);
-  font-size: 0.8125rem;
-  font-weight: 760;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 /* A frase se escreve da esquerda para a direita, como uma leitura. */
 .cmd-state-body > p {
@@ -1198,6 +1237,11 @@ html[data-ros-power="lite"] .cmd {
   margin-block-end: 0.875rem;
 }
 
+/*
+ * O titulo de cada cartao em caixa normal e no mesmo desenho do titulo da
+ * previsao ("Proximos 90 minutos"), e nao em versal miuda (12/10/2026). Acima
+ * dos grupos da fila (`h3`, 14px) ele precisa ser o maior dos dois.
+ */
 .cmd-priority > header h2,
 .cmd-results h2,
 .cmd-queue h2 {
@@ -1205,11 +1249,8 @@ html[data-ros-power="lite"] .cmd {
   align-items: center;
   gap: 0.5rem;
   margin: 0;
-  font-size: 0.75rem;
-  font-weight: 780;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--cmd-muted);
+  font-size: 0.9375rem;
+  font-weight: 720;
 }
 .cmd-results h2,
 .cmd-queue h2 {
@@ -1695,18 +1736,22 @@ html[data-ros-power="lite"] .cmd {
   border-collapse: collapse;
   font-size: 0.875rem;
 }
+/*
+ * A tabela so aparece nas gavetas, que o portal leva para o `body`, fora do
+ * `.cmd` que define os `--cmd-*`: sem o token do tema como reserva, a linha
+ * entre as fileiras sumia e o cabecalho saia na cor do texto.
+ */
 .cmd-table th,
 .cmd-table td {
   padding: 0.5rem 0.625rem;
-  border-block-end: 1px solid var(--cmd-border);
+  border-block-end: 1px solid var(--cmd-border, var(--ros-border));
   text-align: start;
 }
+/* Cabecalho de coluna em caixa normal, como os rotulos da Sinapse. */
 .cmd-table th {
-  color: var(--cmd-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--cmd-muted, var(--ros-text-muted));
+  font-size: 0.8125rem;
+  font-weight: 650;
 }
 
 .cmd-confirm-what {
@@ -1825,12 +1870,6 @@ html[data-ros-power="lite"] .cmd {
   100% {
     opacity: 0;
     transform: scale(1.5);
-  }
-}
-@keyframes cmd-aura {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
   }
 }
 @keyframes cmd-ring-draw {
@@ -2610,12 +2649,23 @@ html[data-ros-power="lite"] .cmd {
    9. Workspace: painel + conversa
    ========================================================================== */
 
+/*
+ * O WORKSPACE DEVOLVE O RESPIRO DO SHELL NAS BORDAS, NAS DUAS VISTAS.
+ *
+ * A Sinapse encosta nos quatro lados (`.is-chat-open`, abaixo). O Turno
+ * encosta na barra do topo, na barra lateral e na direita (12/10/2026) e
+ * guarda o respiro de baixo, porque rola como pagina: o lugar das coisas no
+ * alto da tela passa a ser o mesmo nas duas vistas, e quem da o respiro
+ * lateral e o proprio `.cmd`, com a medida da barra do topo.
+ */
 .cmd-workspace {
+  --cmd-bleed: var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  inline-size: 100%;
+  inline-size: auto;
   min-inline-size: 0;
+  margin: calc(var(--cmd-bleed) * -1) calc(var(--cmd-bleed) * -1) 0;
 }
 
 /*
@@ -2624,8 +2674,10 @@ html[data-ros-power="lite"] .cmd {
  * Duas vistas da mesma tela. Na Sinapse a troca mora no cabecalho da
  * conversa; no Turno, no cabecalho do painel (`.cmd-top`), na MESMA altura do
  * botao "Paineis": uma faixa propria acima do painel empurrava a decisao para
- * baixo da dobra no tablet deitado. Mesmo desenho nos dois lugares: um trilho
- * com dois botoes de 44px, o ativo em superficie elevada.
+ * baixo da dobra no tablet deitado. Mesmo desenho e mesmo lugar nos dois
+ * cabecalhos (12/10/2026: no Turno ela perdia a borda e o respiro, e mudava
+ * de tamanho ao trocar de aba): um trilho com dois botoes de 44px, o ativo em
+ * superficie elevada.
  */
 .cmd-views {
   display: inline-flex;
@@ -2678,10 +2730,10 @@ html[data-ros-power="lite"] .cmd {
   box-shadow: var(--ros-focus-ring);
 }
 
-/* No cabecalho do Turno o trilho nao acrescenta altura a linha. */
-.cmd-top .cmd-views {
-  padding: 0;
-  border: 0;
+/* No Turno o contorno de `.cmd :is(button, a, summary)` (topo desta folha)
+   somava um segundo anel a este: o foco da troca e o mesmo nas duas vistas. */
+.cmd .cmd-view:focus-visible {
+  outline: none;
 }
 
 /*
@@ -2701,7 +2753,6 @@ html[data-ros-power="lite"] .cmd {
  * tela.
  */
 .cmd-workspace.is-chat-open {
-  --cmd-bleed: var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px));
   grid-template-columns: minmax(0, 1fr);
   /*
    * `align-items: stretch` E O QUE FAZ A ROLAGEM EXISTIR: com `start`, a
@@ -2714,12 +2765,14 @@ html[data-ros-power="lite"] .cmd {
    * pegando toda a tela, sobra bastante"). A margem negativa devolve o respiro
    * do conteudo do shell nos quatro lados: a conversa encosta na topbar, na
    * barra lateral e na borda da janela, e o Historico abre colado na direita.
+   * O `--cmd-bleed` mora no `.cmd-workspace` (as duas vistas) e E o respiro
+   * que o shell publica; a reserva so nomeia de onde ele vem.
    */
-  inline-size: auto;
-  margin: calc(var(--cmd-bleed) * -1);
+  margin: calc(var(--cmd-bleed, var(--ros-shell-content-pad)) * -1);
   /*
-   * A UNICA formula com dvh desta tela. A conversa (`.cmd-chat-pane` >
-   * `.brain-chat`, brain-chat.css) herda 100% daqui e nao refaz a conta.
+   * A UNICA formula com dvh desta tela. A conversa (`.cmd-chat-pane` e o
+   * chat dentro dele, na folha do proprio chat) herda 100% daqui e nao refaz
+   * a conta.
    */
   block-size: calc(
     100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px)
@@ -2802,15 +2855,27 @@ html[data-ros-power="lite"] .cmd {
 }
 
 /* Turno estreito: tablet em pe. A decisao continua acima da dobra porque o
-   anel e a previsao dividem a linha, a leitura sai em corpo menor e os
-   blocos ao vivo cabem numa linha so. */
+   anel e a previsao dividem a linha e a leitura sai em corpo menor. */
 @container turno (max-width: 52rem) {
   .cmd {
     --cmd-pad: 1rem;
     --cmd-gap: 0.75rem;
   }
+  /*
+   * O cabecalho em duas linhas (12/10/2026): a troca e o frescor com o
+   * "Paineis" ficam na de cima, como na Sinapse, e a unidade desce inteira
+   * para a de baixo. Antes era o "Atualizado ha... · Paineis" que caia
+   * sozinho numa linha propria.
+   */
+  .cmd-top-id {
+    order: 1;
+    flex-basis: 100%;
+    min-block-size: 0;
+  }
+  /* Numa linha so delas, as sugestoes comecam na esquerda, sob a pilula. */
   .cmd-ask-suggestions {
     flex-basis: 100%;
+    justify-content: flex-start;
   }
   .cmd-headline {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -2833,15 +2898,36 @@ html[data-ros-power="lite"] .cmd {
     font-size: 1rem;
     line-height: 1.4;
   }
+  /* Os dois botoes do estado, quando quebram, quebram com a mesma largura. */
+  .cmd-state-actions .ds-btn {
+    flex: 1 1 auto;
+  }
   .cmd-outlook-ghost {
     block-size: 2.5rem;
   }
   .cmd-focus {
     grid-template-columns: minmax(0, 1fr);
   }
+  /*
+   * A FAIXA AO VIVO EM 3 + 2 (12/10/2026). Cinco colunas de ~128px em 820px
+   * cortavam "Cozinha e bar", quebravam as mesas do salao em 7 + 1 e levavam
+   * "1 mesa aguardando pagamento" a tres linhas. Em seis colunas, cada bloco
+   * ocupa duas (tres por linha); a ultima linha incompleta se divide ao meio:
+   * com 5 (ou 8) blocos os dois ultimos ocupam tres colunas cada, e com 4 (ou
+   * 7) os quatro ultimos fazem duas linhas de dois. Com 6, tres e tres.
+   */
   .cmd-live ul {
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0.5rem;
+  }
+  .cmd-live li {
+    grid-column: span 2;
+  }
+  .cmd-live li:nth-child(3n + 1):nth-last-child(2),
+  .cmd-live li:nth-child(3n + 1):nth-last-child(2) + li,
+  .cmd-live li:nth-child(3n + 1):nth-last-child(4),
+  .cmd-live li:nth-child(3n + 1):nth-last-child(4) ~ li {
+    grid-column: span 3;
   }
   .cmd-live button {
     min-block-size: 5.75rem;
@@ -2869,6 +2955,10 @@ html[data-ros-power="lite"] .cmd {
 @container turno (max-width: 38rem) {
   .cmd-headline {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Dois blocos ao vivo por linha: tres de ~110px nao cabem num celular. */
+  .cmd-live li {
+    grid-column: span 3;
   }
   .cmd-top-side {
     inline-size: 100%;

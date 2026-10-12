@@ -136,6 +136,51 @@ test("resposta sem claim (modo deterministico) nao recebe citacao nenhuma", () =
   }
 });
 
+/*
+ * A auditoria de tela de 12/10/2026 viu "[1]" e "[2]" crus no meio da
+ * resposta, ao lado do selo numerado. A marca sai do texto, mas NAO vira
+ * citacao: so a claim validada cita, e o numero escrito pelo modelo nao e
+ * garantidamente a numeracao da lista de fontes.
+ */
+test("marca [n] escrita no texto sai da tela e nao inventa citacao", () => {
+  const sources = [
+    { ref: "salon:branch-1", label: "Salao" },
+    { ref: "orders:open", label: "Pedidos" },
+  ];
+  const claims = [
+    {
+      text: "Nenhuma mesa esta em risco agora.",
+      refs: ["salon:branch-1"],
+      figures: [],
+      entities: [],
+    },
+  ];
+  const blocks = model.answerBlocks(
+    [
+      "Nenhuma mesa esta em risco agora [1]. O salao tem 3 de 8 mesas ativas [1].",
+      "A mesa 4 esta ha 52 minutos sem pedir nada novo [2][1].",
+      "Veja [1](https://exemplo.com.br) para o detalhe.",
+    ].join("\n\n"),
+    claims,
+    sources,
+  );
+  assert.deepEqual(blocks[0], {
+    kind: "fact",
+    text: "Nenhuma mesa esta em risco agora. O salao tem 3 de 8 mesas ativas.",
+    citations: [1],
+    highlights: [],
+  });
+  // Sem claim: a marca sai e nenhuma citacao entra no lugar dela.
+  assert.deepEqual(blocks[1], {
+    kind: "text",
+    text: "A mesa 4 esta ha 52 minutos sem pedir nada novo.",
+    citations: [],
+    highlights: [],
+  });
+  // Link de markdown fica como esta.
+  assert.equal(blocks[2].text, "Veja [1](https://exemplo.com.br) para o detalhe.");
+});
+
 test("o selo quebra o texto so nos numeros com fonte, do mais longo ao mais curto", () => {
   assert.deepEqual(
     model.splitHighlights("De R$ 42 a R$ 420 na regiao.", ["R$ 42", "R$ 420"]),

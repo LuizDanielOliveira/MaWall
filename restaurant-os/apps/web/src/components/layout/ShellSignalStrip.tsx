@@ -110,7 +110,7 @@ export function ShellSignalStrip({
           className={`shell-signal ${networkOnline ? "is-ok" : "is-bad"}`}
           data-signal="network"
         >
-          {networkOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
+          {networkOnline ? <Wifi size={16} /> : <WifiOff size={16} />}
           <span>
             <small>{t("shell.signals.network")}</small>
             <b>
@@ -121,7 +121,7 @@ export function ShellSignalStrip({
           </span>
         </span>
         <span className={`shell-signal is-${eventState}`} data-signal="events">
-          <Radio size={13} />
+          <Radio size={16} />
           <span>
             <small>{t("shell.signals.events")}</small>
             <b>{eventLabel[eventState]}</b>
@@ -138,7 +138,7 @@ export function ShellSignalStrip({
               : undefined
           }
         >
-          <Database size={13} />
+          <Database size={16} />
           <span>
             <small>{t("shell.signals.data")}</small>
             <b>

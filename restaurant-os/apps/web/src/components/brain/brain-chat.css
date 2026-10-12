@@ -136,7 +136,24 @@ html[data-ros-power="lite"] .brain-chat {
   align-items: center;
   gap: 0.75rem;
   min-block-size: 3.75rem;
-  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  /*
+   * O respiro lateral e o da barra do topo (operations-shell-v2.css): a troca
+   * Sinapse/Turno fica embaixo do icone da tela, o Historico embaixo do ultimo
+   * botao, e o Turno usa a mesma conta (shift-command.css).
+   */
+  padding: 0.5rem var(--ros-shell-topbar-pad-x, 34px);
+  padding-inline-end: calc(
+    var(--ros-shell-topbar-pad-x, 34px) + var(--ros-gutter-comp, 0px)
+  );
+}
+
+/*
+ * Com a Sinapse na tela a calha da barra de rolagem sai do `html` (o
+ * BrainCenter poe o atributo): a conversa nao rola por fora, e a calha era uma
+ * faixa de 12px na direita, fora da conversa e do Historico.
+ */
+html[data-sinapse-chat] {
+  scrollbar-gutter: auto;
 }
 
 .bchat-head-start {
@@ -1775,10 +1792,18 @@ html[data-ros-power="lite"] .brain-chat {
    */
   padding: 0.5rem 1rem 1rem;
   overflow-y: auto;
+  /*
+   * A caixa de conteudo tem a largura do campo de cima (a mesma medida, mais
+   * o respiro de 1rem de cada lado): sugestoes e campo comecam e terminam na
+   * mesma linha. A medida e calculada aqui, na conversa; dentro desta caixa o
+   * `cqi` mediria ela mesma, e as sugestoes saiam 19px mais estreitas.
+   */
+  inline-size: min(100%, var(--bchat-home-measure) + 2rem);
+  margin-inline: auto;
 }
 
 .bchat-nudges {
-  inline-size: min(100%, var(--bchat-home-measure) - 1.25rem);
+  inline-size: 100%;
 }
 
 .bchat-nudge-list {
@@ -1843,10 +1868,19 @@ html[data-ros-power="lite"] .brain-chat {
   align-items: center;
   gap: 0.5rem;
   color: var(--ros-text-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+/* "Pergunte" repetido em todo cartao de pergunta era ruido: o icone ja diz,
+   e o rotulo segue lido pelo leitor de tela. */
+.bchat-nudge.is-ask .bchat-nudge-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .bchat-nudge-icon {
@@ -1894,7 +1928,7 @@ html[data-ros-power="lite"] .brain-chat {
 }
 
 .bchat-trust {
-  inline-size: min(100%, var(--bchat-home-measure) - 1.25rem);
+  inline-size: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1919,8 +1953,11 @@ html[data-ros-power="lite"] .brain-chat {
   position: relative;
   z-index: 2;
   flex: 0 0 auto;
-  /* Acompanha a coluna da conversa: a mesma medida, mais a folga de sempre. */
-  inline-size: min(100% - 2rem, var(--bchat-measure) + 2.75rem);
+  /*
+   * A mesma largura do TEXTO da conversa (a coluna menos o respiro de 1rem de
+   * cada lado, `.bchat-thread`): o campo passava 37px de cada lado da coluna.
+   */
+  inline-size: min(100% - 2rem, var(--bchat-measure) - 2rem);
   margin: 0 auto 1rem;
   border-radius: 1.75rem;
 }
@@ -1956,7 +1993,9 @@ html[data-ros-power="lite"] .brain-chat {
   inline-size: 150%;
   aspect-ratio: 1;
   translate: -50% -50%;
-  opacity: 0.45;
+  /* Parado, o ponteiro de luz era uma mancha vermelha na borda de cima, que
+     lia como defeito de pintura: ele so aparece com o campo em uso. */
+  opacity: 0;
   transition: opacity 0.5s ease;
 }
 
@@ -2033,8 +2072,11 @@ html[data-ros-power="lite"] .brain-chat {
   font-size: 1.125rem;
 }
 
+/* `opacity: 1`: a fundacao esmaece todo placeholder (0.78) e o muted ficava
+   abaixo de 3:1 no claro. */
 .bchat-composer textarea::placeholder {
   color: var(--ros-text-muted);
+  opacity: 1;
 }
 
 /*
@@ -2057,6 +2099,17 @@ html[data-ros-power="lite"] .brain-chat {
   box-shadow:
     0 0 0 0.25rem color-mix(in srgb, var(--ros-brand) 16%, transparent),
     0 1.875rem 3.75rem -2.375rem rgba(32, 28, 24, 0.45);
+}
+
+/* No inicio as sugestoes ficam logo abaixo: a sombra longa do campo pintava
+   uma faixa cinza no alto dos cartoes. Fica so o anel do foco. */
+.bchat-composer.is-home .bchat-composer-shell {
+  box-shadow: none;
+}
+
+.bchat-composer.is-home:has(textarea:focus-visible) .bchat-composer-shell {
+  box-shadow: 0 0 0 0.25rem
+    color-mix(in srgb, var(--ros-brand) 16%, transparent);
 }
 
 .bchat-composer textarea:disabled {
@@ -2086,7 +2139,9 @@ html[data-ros-power="lite"] .brain-chat {
   position: relative;
   min-inline-size: 0;
   overflow: hidden;
-  color: var(--ros-text-soft);
+  /* A mesma tinta do "Peca para a Sinapse": mais escuro, o exemplo parecia
+     texto ja digitado. */
+  color: inherit;
   text-overflow: ellipsis;
   clip-path: inset(0 0 0 0);
   animation: bchat-type calc(var(--bchat-chars, 30) * 28ms)
@@ -2846,10 +2901,8 @@ button.bchat-source:hover {
   display: block;
   margin-block-end: 0.25rem;
   color: var(--ros-text-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 650;
 }
 
 .bchat-followups ul {
@@ -2882,7 +2935,8 @@ button.bchat-source:hover {
   gap: 1rem;
   inline-size: 100%;
   min-block-size: 2.75rem;
-  padding: 0.625rem 0.25rem;
+  /* Sem recuo lateral: a linha comeca onde comecam o rotulo e a resposta. */
+  padding: 0.625rem 0;
   border: 0;
   background: transparent;
   color: var(--ros-text);
@@ -3749,10 +3803,12 @@ button.bchat-source:hover {
   z-index: 20;
 }
 
+/* Um veu leve: a conversa atras continua legivel (com o veu cheio do modal,
+   o claro virava um cinza barrento). */
 .bchat-history-overlay {
   position: absolute;
   inset: 0;
-  background: var(--ros-overlay);
+  background: color-mix(in srgb, var(--ros-overlay) 45%, transparent);
   animation: bchat-fade var(--ros-duration-base, 220ms) ease both;
 }
 
@@ -3775,7 +3831,12 @@ button.bchat-source:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.875rem 0.625rem 0.5rem 1.25rem;
+  /*
+   * UMA margem para a gaveta inteira: titulo, busca, dia e conversas comecam
+   * a 1,25rem da borda, e a busca, a hora e o X terminam a 1,25rem da outra.
+   * O X tem 44px de alvo; o desenho dele fica nessa linha.
+   */
+  padding: 0.875rem 0.5rem 0.5rem 1.25rem;
 }
 
 .bchat-history-heading {
@@ -3805,7 +3866,7 @@ button.bchat-source:hover {
   align-items: center;
   gap: 0.5rem;
   min-block-size: 2.75rem;
-  margin: 0.25rem 1rem 0.625rem;
+  margin: 0.25rem 1.25rem 0.625rem;
   padding: 0 0.875rem;
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-pill, 999px);
@@ -3836,6 +3897,7 @@ button.bchat-source:hover {
 
 .bchat-history-search input::placeholder {
   color: var(--ros-text-muted);
+  opacity: 1;
 }
 
 .bchat-history-error {
@@ -3872,7 +3934,8 @@ button.bchat-source:hover {
   flex-direction: column;
   gap: 1rem;
   min-block-size: 0;
-  padding: 0 0.625rem 1.25rem;
+  /* 0,5rem aqui + 0,75rem dentro do item = a margem de 1,25rem da gaveta. */
+  padding: 0 0.5rem 1.25rem;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -3902,6 +3965,7 @@ button.bchat-source:hover {
   background: var(--ros-surface-raised);
   color: var(--ros-text-muted);
   font: 600 0.8125rem/1.2 var(--ros-font-ui);
+  /* (0,75rem + o 0,5rem da lista: o dia comeca na margem da gaveta.) */
 }
 
 .bchat-history-day::first-letter {
@@ -3916,7 +3980,7 @@ button.bchat-source:hover {
   gap: 0.25rem;
   inline-size: 100%;
   min-block-size: 2.75rem;
-  padding: 0.625rem 0.875rem 0.6875rem;
+  padding: 0.625rem 0.75rem 0.6875rem;
   border: 0;
   border-radius: 0.875rem;
   background: transparent;
@@ -4175,7 +4239,12 @@ button.bchat-source:hover {
    Coluna estreita (tablet, celular)
    ========================================================================== */
 
-@container sinapse-chat (max-width: 768px) {
+/*
+ * As sugestoes so viram fileira de rolar de lado quando tres nao cabem MESMO.
+ * Em 768px a fileira escondia so 16px do terceiro cartao: parecia cortado, e
+ * nao rolavel. No tablet as tres ficam lado a lado.
+ */
+@container sinapse-chat (max-width: 600px) {
   /* Rolando de lado a lista tambem recorta em cima: a mesma folga para o
      cartao que sobe no hover, devolvida pela margem. */
   .bchat-nudge-list {
@@ -4186,16 +4255,15 @@ button.bchat-source:hover {
     padding-block: 0.375rem 0.25rem;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
   }
 
   .bchat-nudge-list > li {
     scroll-snap-align: start;
   }
+}
 
-  .bchat-nudge-list {
-    scrollbar-width: thin;
-  }
-
+@container sinapse-chat (max-width: 768px) {
   .bchat-dish-item {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }

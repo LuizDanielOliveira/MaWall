@@ -55,9 +55,11 @@
   cursor: pointer;
 }
 
+/* Contagem e prazo na fonte do chip, com digitos tabulares: na mono, o zero
+   pequeno de "Aceitar 0" lia como a letra grega theta. */
 .orders-center .orders-chip-count,
 .orders-center .orders-chip-clock {
-  font-family: var(--ros-font-mono);
+  font-family: inherit;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

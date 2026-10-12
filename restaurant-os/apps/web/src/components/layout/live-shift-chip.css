@@ -24,8 +24,12 @@
    * na barra. Quem esta olhando a tela ve o topo dancar sem ter tocado em nada.
    * O rotulo ja trunca com reticencias (.lsc-state), entao fixar nao esconde
    * informacao — so para de contaminar o layout dos vizinhos.
+   *
+   * 168px (12/10/2026): com 196px sobravam ~74px vazios depois do texto. Os
+   * dois rotulos longos ficaram curtos ("Conexao instavel", "Erro na
+   * conexao") e tudo cabe sem reticencias.
    */
-  width: 196px;
+  width: 168px;
   padding: 0 16px 0 14px;
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);

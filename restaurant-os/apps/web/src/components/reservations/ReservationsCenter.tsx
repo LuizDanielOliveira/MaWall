@@ -494,7 +494,7 @@ export function ReservationsCenter({
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar por nome, telefone, mesa ou observacao"
+            placeholder={t("reservations.center.searchPlaceholder")}
           />
         </label>
         <div className="rsv-date-cluster">
@@ -588,8 +588,12 @@ export function ReservationsCenter({
                 </strong>
                 <span>
                   {tab === "reservations"
-                    ? `${filteredReservations.length} reserva(s) exibida(s)`
-                    : `${filteredWaitlist.length} entrada(s) exibida(s)`}
+                    ? t("reservations.center.shownReservations", {
+                        count: filteredReservations.length,
+                      })
+                    : t("reservations.center.shownWaitlist", {
+                        count: filteredWaitlist.length,
+                      })}
                 </span>
               </div>
               {tab === "reservations" ? (

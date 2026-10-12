@@ -126,7 +126,10 @@ test("tema escuro filtra apenas tiles e preserva mapa/camera; movimentos explici
   assert.ok(tile, "real Leaflet must create raster tiles");
   const marker = host.querySelector(".leaflet-marker-icon");
   assert.ok(marker, "origin marker should remain outside the raster layer");
-  assert.equal(dom.window.getComputedStyle(tile).filter, "none");
+  // 12/10/2026: o claro deixou de ser o OSM cru; a base e dessaturada (so os
+  // tiles, como no escuro).
+  const LIGHT_TILE_FILTER = "saturate(0.35) brightness(1.04) contrast(0.92)";
+  assert.equal(dom.window.getComputedStyle(tile).filter, LIGHT_TILE_FILTER);
   assert.equal(
     dom.window.getComputedStyle(tile).transition,
     "filter 180ms ease-out",
@@ -172,5 +175,8 @@ test("tema escuro filtra apenas tiles e preserva mapa/camera; movimentos explici
   assert.equal(fitCalls.at(-1).animate, true);
   dom.window.document.documentElement.dataset.theme = "light";
   const visibleTile = host.querySelector(".rd-leaflet-basemap .leaflet-tile");
-  assert.equal(dom.window.getComputedStyle(visibleTile).filter, "none");
+  assert.equal(
+    dom.window.getComputedStyle(visibleTile).filter,
+    LIGHT_TILE_FILTER,
+  );
 });

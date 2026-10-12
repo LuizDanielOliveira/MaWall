@@ -526,7 +526,9 @@ function MenuWorkspace({
           o catálogo para baixo da dobra, que é o oposto do que esta tela é. */}
         <header className="mw-head">
           <div className="mw-head__id">
-            <h2>{t("menu.center.title")}</h2>
+            {/* A barra do topo ja mostra o nome da rota: o h2 fica so para o
+                esboco da pagina, sem repetir o titulo na tela. */}
+            <h2 className="ros-sr-only">{t("menu.center.title")}</h2>
             <p>{t("menu.workspace.subtitle")}</p>
           </div>
           <p className="mw-head__summary">

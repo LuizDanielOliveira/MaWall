@@ -866,7 +866,12 @@ export function BrainChat({
             <div className="bchat-title-text">
               <strong>{title}</strong>
               {conversationMeta && (
-                <span>{formatWhen(t, conversationMeta.createdAt)}</span>
+                <span>
+                  {formatWhen(
+                    t,
+                    lastTurnAt(turns) ?? conversationMeta.createdAt,
+                  )}
+                </span>
               )}
             </div>
           </div>
@@ -1721,6 +1726,19 @@ function historyPreview(text: string | null | undefined): string {
     .replace(/\s+/g, " ")
     .replace(/\s+([.,;:!?])/g, "$1")
     .trim();
+}
+
+/*
+ * A hora da ULTIMA mensagem, a mesma que o Historico mostra (ele lista pela
+ * ultima atividade, `updatedAt`). O cabecalho mostrava a hora de inicio, e a
+ * mesma conversa aparecia com duas horas diferentes (12:42 e 12:43).
+ */
+function lastTurnAt(turns: readonly Turn[]): string | undefined {
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const at = turns[index]?.createdAt;
+    if (at) return at;
+  }
+  return undefined;
 }
 
 function formatWhen(t: Translator, iso: string): string {

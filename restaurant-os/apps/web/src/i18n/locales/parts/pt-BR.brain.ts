@@ -1020,7 +1020,8 @@ const ptBRBrain = {
       },
       delivery: {
         label: "Delivery",
-        detail: "{{done}} entregue hoje",
+        detail_one: "{{count}} entregue hoje",
+        detail_other: "{{count}} entregues hoje",
         late_one: "{{count}} entrega atrasada",
         late_other: "{{count}} entregas atrasadas",
         lateBody_one:

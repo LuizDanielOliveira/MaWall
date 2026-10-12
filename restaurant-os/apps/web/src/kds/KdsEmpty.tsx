@@ -8,25 +8,25 @@ import type { KdsKind } from "./kds-model";
 import { playKdsTest, primeKdsAudio } from "./kds-sounds";
 
 /**
- * Estados vazios do KDS. No modo integrado o vazio e COMPACTO (max. 220px):
+ * Estados vazios do KDS. No modo integrado o vazio e um cartao centrado:
  * ate 07/09/2026 ele repetia embaixo a lista "Concluidos recentemente" que ja
  * existia no pe do quadro; agora o historico mora so na gaveta, aberta pelo
- * botao "Ver historico" daqui. No modo cozinha o vazio centraliza "LINHA
- * LIVRE" e, apos 30s, reduz o brilho para poupar o painel, voltando no
- * primeiro pedido ou toque.
+ * botao "Ver historico" daqui. A conexao NAO se repete aqui: o indicador da
+ * barra (`kds-conn`, KdsBoard.tsx) ja a mostra sempre, com icone, `title` e
+ * `role="status"`, e com o texto inteiro quando ela degrada. No modo cozinha
+ * o vazio centraliza "LINHA LIVRE" e, apos 30s, reduz o brilho para poupar o
+ * painel, voltando no primeiro pedido ou toque.
  */
 
 export function KdsEmptyIntegrated({
   token,
   kind,
   silenced,
-  connectionLabel,
   onOpenHistory,
 }: {
   token: string | null;
   kind: KdsKind;
   silenced: boolean;
-  connectionLabel: string;
   onOpenHistory: () => void;
 }) {
   const { t } = useTranslation();
@@ -60,7 +60,6 @@ export function KdsEmptyIntegrated({
           </strong>
           <p>{t("kds.calm.body")}</p>
           <div className="kds-empty-chips">
-            <span>{connectionLabel}</span>
             <span>
               {silenced ? (
                 <>

@@ -38,19 +38,24 @@
   font-size: 0.82rem;
 }
 
+/* "Tentar novamente" e acao secundaria do estado, nao um titulo: texto de
+   13px, aresta neutra e raio de controle, com o piso de toque de 44px. Com
+   `font: inherit` e borda em `currentColor` ele herdava 16px em negrito e
+   virava uma pilula quase preta. Vale para todas as telas que usam o estado. */
 .remote-data-state button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-block-size: 2.35rem;
-  padding-inline: 0.8rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  min-block-size: 2.75rem;
+  padding-inline: 0.9rem;
+  border: 1px solid var(--ros-border-strong, rgba(100, 116, 139, 0.6));
+  border-radius: var(--ros-radius-sm, 0.75rem);
   background: transparent;
   color: inherit;
   font: inherit;
-  font-weight: 700;
+  font-size: 0.8125rem;
+  font-weight: 600;
   cursor: pointer;
 }
 

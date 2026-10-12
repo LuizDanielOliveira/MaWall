@@ -222,6 +222,26 @@
   background: var(--ros-brand-strong);
 }
 
+/*
+ * PRIMARIO DESABILITADO: superficie apagada com texto legivel, e nao a marca
+ * a 55 % (texto claro sobre uma tinta lavada, contraste baixo). Opacidade 1
+ * porque quem diz "desabilitado" agora e a troca de superficie.
+ *
+ * O PESO (0,3,1) E DE PROPOSITO. As telas que repintam o primario no proprio
+ * escopo (`.ros-floor-v2 .ds-btn-primary`, `.cmd .ds-btn-primary`, 0,2,0)
+ * venceriam o fundo ou a tinta e, com a opacidade 1 daqui, deixariam o
+ * desabilitado com cara de ativo, ou com texto claro sobre o fundo apagado
+ * (o "Bloqueado" do Comando do turno). E `.table-operation-v2
+ * .ds-btn:disabled` (0,3,0) apagaria este botao a 48 % por cima da troca.
+ */
+button.ds-btn.ds-btn-primary:disabled {
+  border-color: var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  box-shadow: none;
+  opacity: 1;
+}
+
 .ds-btn-secondary {
   background: var(--ros-surface);
   border-color: var(--ros-border-strong);

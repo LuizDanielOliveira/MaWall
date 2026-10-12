@@ -7,7 +7,7 @@
 const ptBRReports = {
   reports: {
     explorer: {
-      "eyebrow": "LEITURA DO NEGÓCIO",
+      "eyebrow": "Leitura do negócio",
       "title": "Clareza para decidir.",
       "subtitle": "Entenda o resultado. Confira a origem. Encontre o próximo passo.",
       "start": "Seu panorama",
@@ -56,7 +56,7 @@ const ptBRReports = {
       "estimatedMargin": "Margem bruta estimada",
       "noCost": "Sem custo de estoque apurado: a margem ainda não tem uma base confiável.",
       "marginBasis": "Após {{cost}} de custo estimado. Não representa lucro líquido.",
-      "attention": "SINAIS DO PERÍODO",
+      "attention": "Sinais do período",
       "methodNote": "Bruto, devoluções e líquido de cada forma de pagamento. Um líquido negativo pode indicar devoluções de vendas anteriores.",
       "destination": "Destino dos recebimentos",
       "reviewedOutside": "Conferido fora do caixa",

@@ -1012,7 +1012,8 @@ const enUSBrain: BrainResource = {
       },
       delivery: {
         label: "Delivery",
-        detail: "{{done}} delivered today",
+        detail_one: "{{count}} delivered today",
+        detail_other: "{{count}} delivered today",
         late_one: "{{count}} delivery running late",
         late_other: "{{count}} deliveries running late",
         lateBody_one:

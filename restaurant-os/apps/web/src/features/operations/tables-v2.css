@@ -208,8 +208,8 @@
   margin: 0 0 var(--ros-space-2);
   font-size: var(--ros-text-2xs);
   font-weight: 700;
-  letter-spacing: var(--ros-tracking-label);
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ros-text-muted);
 }
 
@@ -232,8 +232,16 @@
   color: var(--ros-table-service);
 }
 
+/*
+ * A FILA USA A LARGURA DA TELA. Cada linha e um `<li>`, e o `li` da base V2
+ * (foundations.css) para na medida de leitura (68ch, ~608px): numa pagina de
+ * 1600px a fila virava uma coluna estreita com o resto vazio. A linha solta o
+ * teto (`max-inline-size: none`, abaixo) e a lista vira grade: duas colunas
+ * quando cabem duas linhas de 38rem, uma no tablet.
+ */
 .tbl-rows {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 38rem), 1fr));
   gap: var(--ros-space-2);
   margin: 0;
   padding: 0;
@@ -260,6 +268,7 @@
    */
   --tbl-ink: var(--tbl-tone);
   --tbl-fill: var(--tbl-ink);
+  max-inline-size: none;
   display: grid;
   grid-template-columns: 3rem minmax(0, 1fr) auto auto auto;
   gap: var(--ros-space-3);
@@ -281,9 +290,13 @@
   box-shadow: var(--ros-shadow-sm);
 }
 
+/* Selecao e foco do operador, nao estado da mesa: anel neutro. O vermelho da
+   marca numa mesa LIVRE lia como alerta. A coluna esquerda segue no tom do
+   motivo. */
 .tbl-row[data-selected="true"] {
-  border-color: var(--ros-brand);
-  box-shadow: 0 0 0 1px var(--ros-brand);
+  border-color: var(--ros-text-muted);
+  border-inline-start-color: var(--tbl-tone);
+  box-shadow: 0 0 0 1px var(--ros-text-muted);
 }
 
 /*
@@ -378,9 +391,11 @@
   white-space: nowrap;
 }
 
+/* Digitos na fonte do texto, com largura tabular: o zero da fonte mono, em
+   tamanho pequeno, lia como a letra grega theta. */
 .tbl-wait,
 .tbl-money {
-  font-family: var(--ros-font-mono);
+  font-family: inherit;
   font-size: var(--ros-text-xs);
   font-variant-numeric: tabular-nums;
   text-align: end;

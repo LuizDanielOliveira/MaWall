@@ -4,7 +4,7 @@ import type { ReportsResource } from "./pt-BR.reports";
 const enUSReports: ReportsResource = {
   reports: {
     explorer: {
-      "eyebrow": "BUSINESS INSIGHT",
+      "eyebrow": "Business insight",
       "title": "Clarity to decide.",
       "subtitle": "Understand results. Check the source. Find your next step.",
       "start": "Your overview",
@@ -53,7 +53,7 @@ const enUSReports: ReportsResource = {
       "estimatedMargin": "Estimated gross margin",
       "noCost": "No inventory cost recorded: margin does not yet have a reliable basis.",
       "marginBasis": "After {{cost}} in estimated costs. This is not net profit.",
-      "attention": "PERIOD SIGNALS",
+      "attention": "Period signals",
       "methodNote": "Gross receipts, refunds and net amounts for each payment method. Negative net values may represent refunds of older sales.",
       "destination": "Receipt destination",
       "reviewedOutside": "Reviewed outside the register",

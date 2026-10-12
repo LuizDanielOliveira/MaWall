@@ -616,6 +616,12 @@ export function OperationalDashboard() {
       reportRemoteState("settings", state, updatedAt),
     [reportRemoteState],
   );
+  // A Sinapse e o Turno: a idade da leitura que o Turno mostra.
+  const reportAiRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("ai", state, updatedAt),
+    [reportRemoteState],
+  );
   const reportFloorRemoteSources = useCallback(
     (sources: RemoteDataSourceState[]) => {
       setReportedRemoteSources({ section: "floor", sources });
@@ -2067,6 +2073,7 @@ export function OperationalDashboard() {
               openTableService(tableId);
             }}
             onOpenCash={() => setActiveSection("cash")}
+            onRemoteStateChange={reportAiRemoteState}
           />
         );
 

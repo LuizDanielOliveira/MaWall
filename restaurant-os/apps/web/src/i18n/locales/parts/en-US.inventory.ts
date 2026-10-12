@@ -134,6 +134,8 @@ const inventory = {
       accessHint: "Your profile cannot view the inventory.",
       kicker: "Operational control",
       title: "Inventory and supplies",
+      subtitle:
+        "Ingredient balance, cost and restocking, with what is running out first.",
       liveOn: "Live updates",
       liveOff: "Periodic updates",
       refresh: "Refresh",
@@ -181,11 +183,15 @@ const inventory = {
       unitFilterAria: "Filter unit",
       allUnits: "All units",
       newIngredient: "New ingredient",
+      ingredientCount_zero: "No ingredients",
       ingredientCount_one: "{{count}} ingredient",
       ingredientCount_other: "{{count}} ingredients",
       sortedByNeed: "Sorted by restocking need",
       loadingStock: "Loading inventory...",
       emptySearch: "No ingredients found",
+      emptyNoIngredients: "No ingredients registered",
+      emptyNoIngredientsHint:
+        "Add your ingredients to track balance, cost and restocking.",
       table: {
         ingredient: "Ingredient",
         balance: "Balance",
@@ -193,6 +199,7 @@ const inventory = {
         avgCost: "Avg. cost",
         status: "Status",
       },
+      recipeCount_zero: "No recipes",
       recipeCount_one: "{{count}} recipe",
       recipeCount_other: "{{count}} recipes",
       detail: {

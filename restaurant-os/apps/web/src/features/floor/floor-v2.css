@@ -2128,13 +2128,17 @@
   stroke-dasharray: 7 7;
 }
 
+/* O nome da area mora na borda de BAIXO da area (SalonLiveScene.tsx): em
+   cima ele caia sob a primeira fileira de mesas. Rotulo em caixa normal, sem
+   espacamento, e sem roubar o toque das mesas vizinhas. */
 .ros-floor-v3 .salon-live-area text {
   fill: #517064;
   font-family: var(--ros-font-ui);
   font-size: 0.75rem;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  pointer-events: none;
 }
 
 .ros-floor-v3 .salon-live-object rect {
@@ -2169,9 +2173,11 @@
   font-weight: 750;
 }
 
+/* Texto da planta em unidades do desenho: no zoom de encaixe (~0,75) 11
+   unidades viram ~8px na tela. Abaixo de 0,6875rem a legenda nao se le. */
 .ros-floor-v3 .salon-live-object-signal {
   fill: #648076;
-  font-size: 0.5625rem;
+  font-size: 0.6875rem;
   font-weight: 600;
 }
 
@@ -2254,9 +2260,9 @@
 
 .ros-floor-v3 .salon-live-table-status {
   fill: #63736d;
-  font-size: 0.5rem;
+  font-size: 0.6875rem;
   font-weight: 780;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .ros-floor-v3 .salon-live-table-name {
@@ -2268,7 +2274,7 @@
 
 .ros-floor-v3 .salon-live-table-detail {
   fill: #376254;
-  font-size: 0.5625rem;
+  font-size: 0.6875rem;
   font-weight: 650;
 }
 
@@ -2329,12 +2335,15 @@
   display: none;
 }
 
-/* "Ajustar" vira so o icone (enquadrar). */
+/* "Ajustar" vira so o icone (enquadrar). O rotulo continua no DOM como
+   `ros-sr-only` (SalonLiveScene.tsx) e o nome acessivel vem do aria-label;
+   a regra gemea mais abaixo, que devolvia fonte e largura ao rotulo e o fazia
+   vazar da pilula de 32px, saiu. */
 .ros-floor-v3 .salon-live-camera .salon-live-camera-fit {
   gap: 0;
   min-width: 32px;
   padding-inline: 0;
-  font-size: 0;
+  color: var(--floor-accent);
 }
 
 .ros-floor-v3 .salon-live-camera button,
@@ -2391,16 +2400,6 @@
     --ros-canvas-soft,
     color-mix(in srgb, var(--ros-ink) 6%, transparent)
   );
-}
-
-.ros-floor-v3 .salon-live-camera .salon-live-camera-fit {
-  display: inline-flex;
-  grid-auto-flow: column;
-  gap: 7px;
-  min-width: auto;
-  color: var(--floor-accent);
-  font-size: 0.6875rem;
-  font-weight: 750;
 }
 
 .ros-floor-v3 .salon-live-inspector {
@@ -4127,7 +4126,7 @@
 }
 
 .salon-fs-scene .salon-live-table-status {
-  font-size: 0.625rem;
+  font-size: 0.75rem;
 }
 
 .salon-fs-scene .salon-live-table-detail,
@@ -4956,7 +4955,7 @@
 }
 
 .ros-floor-v3 .salon-live-object-title {
-  font-size: 0.59375rem;
+  font-size: 0.6875rem;
   opacity: 0.75;
 }
 

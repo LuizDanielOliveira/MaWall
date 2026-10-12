@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/check-i18n-adoption.mjs",
-  "total": 1411,
+  "total": 1409,
   "files": {
     "app/App.tsx": 1,
     "components/alerts/AlertsBell.tsx": 2,
@@ -20,7 +20,7 @@
     "components/inventory/MenuStockDiagnosis.tsx": 38,
     "components/layout/AppShell.tsx": 70,
     "components/layout/CommandPalette.tsx": 35,
-    "components/layout/LiveShiftChip.tsx": 45,
+    "components/layout/LiveShiftChip.tsx": 43,
     "components/menu/AvailabilityNow.tsx": 35,
     "components/menu/BulkBar.tsx": 23,
     "components/menu/CategoryRail.tsx": 24,
@@ -52,9 +52,8 @@
     "realtime/realtime-query-router.ts": 3
   },
   "jsxText": {
-    "total": 17,
+    "total": 13,
     "files": {
-      "auth/LoginPage.tsx": 4,
       "components/boot/RestaurantBootScreen.tsx": 2,
       "components/documents/TicketDocument.tsx": 1,
       "components/errors/SectionAccessDenied.tsx": 1,
@@ -70,11 +69,11 @@
     }
   },
   "propText": {
-    "total": 20,
+    "total": 19,
     "files": {
       "components/boot/RestaurantBootScreen.tsx": 1,
       "components/layout/AppShell.tsx": 1,
-      "components/reservations/ReservationsCenter.tsx": 16,
+      "components/reservations/ReservationsCenter.tsx": 15,
       "features/commerce/StorefrontAlert.tsx": 1,
       "features/commerce/StorefrontInbox.tsx": 1
     }

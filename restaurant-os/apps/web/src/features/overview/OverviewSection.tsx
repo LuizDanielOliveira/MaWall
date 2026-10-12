@@ -720,12 +720,17 @@ function StatValue({
    * abertura (centralizado) descia 4,5 px e o portao media 0,0023 de CLS em
    * toda carga de /app/overview. Elemento novo nao tem estilo anterior: nao
    * ha transicao. A altura da linha fica reservada em overview-v2.css.
+   *
+   * SEM LEITURA, O LUGAR DO NUMERO NAO GANHA PALAVRAS. "sem leitura" escrito
+   * onde se le um numero parecia valor; agora o olho ve um travessao apagado
+   * no tamanho do numero, e o leitor de tela ouve o estado.
    */
   return state === "ready" ? (
     <dd key="value">{value}</dd>
   ) : (
     <dd key="state" className="is-state">
-      {t(`overview.state.${state}`)}
+      <span aria-hidden="true">—</span>
+      <span className="ros-sr-only">{t(`overview.state.${state}`)}</span>
     </dd>
   );
 }

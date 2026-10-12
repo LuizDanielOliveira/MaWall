@@ -332,6 +332,8 @@ export function InventoryCenter({
       }),
     [deferredSearch, ingredients, stockFilter, unitFilter],
   );
+  const ingredientQueryActive =
+    deferredSearch !== "" || stockFilter !== "ALL" || unitFilter !== "ALL";
 
   const metrics = useMemo(
     () => ({
@@ -573,6 +575,7 @@ export function InventoryCenter({
         <div>
           <span>{t("inventory.center.kicker")}</span>
           <h2>{t("inventory.center.title")}</h2>
+          <p>{t("inventory.center.subtitle")}</p>
         </div>
         <div className="inventory-header-actions">
           <span
@@ -756,10 +759,36 @@ export function InventoryCenter({
                   variant="table"
                 />
               ) : filteredIngredients.length === 0 ? (
-                <InventoryEmpty
-                  icon={<Search size={20} />}
-                  title={t("inventory.center.emptySearch")}
-                />
+                // A lupa e "nada encontrado" so quando alguem buscou ou
+                // filtrou. Sem busca, a lista vazia e um estoque sem insumos:
+                // diz isso e oferece o primeiro cadastro.
+                ingredientQueryActive ? (
+                  <InventoryEmpty
+                    icon={<Search size={20} />}
+                    title={t("inventory.center.emptySearch")}
+                  />
+                ) : (
+                  <InventoryEmpty
+                    icon={<Boxes size={20} />}
+                    title={t("inventory.center.emptyNoIngredients")}
+                    detail={t("inventory.center.emptyNoIngredientsHint")}
+                    action={
+                      canManage ? (
+                        <div className="inventory-section-actions">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDialog({ type: "ingredient", ingredient: null })
+                            }
+                          >
+                            <PackagePlus size={15} />
+                            {t("inventory.center.newIngredient")}
+                          </button>
+                        </div>
+                      ) : undefined
+                    }
+                  />
+                )
               ) : (
                 <div className="inventory-table-wrap">
                   <table className="inventory-table">
@@ -1614,11 +1643,23 @@ function PurchaseStatus({ status }: { status: PurchaseOrder["status"] }) {
   );
 }
 
-function InventoryEmpty({ icon, title }: { icon: ReactNode; title: string }) {
+function InventoryEmpty({
+  icon,
+  title,
+  detail,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  detail?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="inventory-empty">
       {icon}
       <strong>{title}</strong>
+      {detail ? <span>{detail}</span> : null}
+      {action}
     </div>
   );
 }

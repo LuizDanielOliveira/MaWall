@@ -145,6 +145,19 @@ const SUGGESTION_PREFIX = `Sugest${String.fromCharCode(0xe3)}o: `;
 const UNCERTAINTY_PREFIX = "Incerteza: ";
 
 /**
+ * Marca de fonte escrita no proprio texto ("... prazo [1].") sai do texto: a
+ * tela mostrava o "[1]" cru ao lado do selo numerado de verdade. A marca NAO
+ * vira citacao: o numero que o modelo escreveu nao e garantidamente a mesma
+ * numeracao da lista de fontes, e citacao vem so da claim validada. Link de
+ * markdown (`[1](...)`) fica como esta.
+ */
+const INLINE_CITATION = /\s*\[\d{1,2}\](?!\()/g;
+
+function withoutInlineCitations(text: string): string {
+  return text.replace(INLINE_CITATION, "").trim();
+}
+
+/**
  * A resposta da Sinapse e uma afirmacao por paragrafo, na ordem das claims
  * validadas (o servidor monta assim). Cada paragrafo reencontra a sua claim
  * pelo texto e herda as fontes e os numeros dela. Paragrafo sem claim
@@ -166,17 +179,24 @@ export function answerBlocks(
       if (block.startsWith(UNCERTAINTY_PREFIX)) {
         return {
           kind: "uncertainty",
-          text: block.slice(UNCERTAINTY_PREFIX.length),
+          text: withoutInlineCitations(block.slice(UNCERTAINTY_PREFIX.length)),
           citations: [],
           highlights: [],
         };
       }
       const suggestion = block.startsWith(SUGGESTION_PREFIX);
-      const text = suggestion ? block.slice(SUGGESTION_PREFIX.length) : block;
-      const at = pending.findIndex(
-        (claim) =>
-          claim.text.trim().length > 0 && text.startsWith(claim.text.trim()),
-      );
+      const raw = suggestion ? block.slice(SUGGESTION_PREFIX.length) : block;
+      // A claim e reencontrada pelo texto, com ou sem as marcas (o servidor
+      // monta a resposta com o texto dela); a tela recebe o texto sem marcas.
+      const text = withoutInlineCitations(raw);
+      const at = pending.findIndex((claim) => {
+        const said = claim.text.trim();
+        const bare = withoutInlineCitations(said);
+        return (
+          (said.length > 0 && raw.startsWith(said)) ||
+          (bare.length > 0 && text.startsWith(bare))
+        );
+      });
       if (at < 0) {
         return {
           kind: suggestion ? "suggestion" : "text",

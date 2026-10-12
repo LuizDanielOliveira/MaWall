@@ -153,11 +153,11 @@ export function LiveShiftChip(props: {
     }),
     syncing: t("shell.live.stateSyncing", { defaultValue: "Sincronizando" }),
     degraded: t("shell.live.stateDegraded", {
-      defaultValue: "Sincronização instável",
+      defaultValue: "Conexão instável",
     }),
     offline: t("shell.live.stateOffline", { defaultValue: "Offline" }),
     error: t("shell.live.stateError", {
-      defaultValue: "Falha na sincronização",
+      defaultValue: "Erro na conexão",
     }),
   }[connection];
 

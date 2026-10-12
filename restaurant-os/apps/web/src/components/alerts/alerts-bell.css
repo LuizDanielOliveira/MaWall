@@ -1,9 +1,16 @@
 [data-ui-version="2"] .alr-bell {
   position: relative;
   display: grid;
+  /*
+   * A caixa e maior que o botao (44px) de proposito: o selo do contador mora
+   * no canto DELA, sem cair em cima do vizinho. A margem negativa devolve a
+   * sobra ao espaco entre os controles, e o sino fica com a mesma folga de
+   * 10px que os outros da barra (antes eram 15px de um lado e 13 do outro).
+   */
   inline-size: 3.35rem;
   block-size: 3.1rem;
   flex: 0 0 3.35rem;
+  margin-inline: calc((44px - 3.35rem) / 2);
   place-items: center;
   overflow: visible;
   isolation: isolate;
@@ -57,8 +64,10 @@
   color: var(--ros-danger, #bd3a31);
 }
 
+/* Sem critico, o sino fica na tinta do texto: a cor da marca e vermelha em
+   varios temas, e um aviso ambar no selo com o sino vermelho lia critico. */
 [data-ui-version="2"] .alr-bell-btn.has-unacknowledged:not(.has-critical) {
-  color: var(--ros-brand-strong, #146c4a);
+  color: var(--ros-text, #101b16);
 }
 
 [data-ui-version="2"] .alr-bell-glyph {

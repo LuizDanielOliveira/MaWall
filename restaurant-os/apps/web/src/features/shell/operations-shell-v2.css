@@ -32,6 +32,13 @@
   --ros-shell-topbar-min: 78px;
   --ros-shell-topbar-h: var(--ros-shell-topbar-min);
   --ros-shell-content-pad: clamp(20px, 2.5vw, 38px);
+  /*
+   * O respiro lateral da barra. A Sinapse e o Turno alinham o cabecalho deles
+   * por ele (o seletor de vista embaixo do icone da tela, o Historico embaixo
+   * do tema). `--ros-gutter-comp` e a calha da barra de rolagem que a tela
+   * tirou do `html` (BrainCenter): somada a direita, os botoes nao pulam.
+   */
+  --ros-shell-topbar-pad-x: clamp(20px, 2.4vw, 34px);
   min-height: 100dvh;
   grid-template-columns: var(--ros-sidebar-expanded) minmax(0, 1fr);
   background: var(--ros-canvas);
@@ -603,7 +610,10 @@
   top: 0;
   z-index: 30;
   min-height: var(--ros-shell-topbar-min, 78px);
-  padding: 14px clamp(20px, 2.4vw, 34px);
+  padding: 14px var(--ros-shell-topbar-pad-x, 34px);
+  padding-inline-end: calc(
+    var(--ros-shell-topbar-pad-x, 34px) + var(--ros-gutter-comp, 0px)
+  );
   border-bottom: 1px solid var(--ros-border);
   background: color-mix(in srgb, var(--ros-canvas) 82%, transparent);
   box-shadow: none;
@@ -655,20 +665,15 @@
    guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
    lista dentro de `:where()` caia no balde universal, tentada em TODO
    elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
-.ros-operations-shell .app-topbar-actions .alr-bell-btn,
+/* O sino fica de fora: ele e um circulo de 44px como o tema e a ajuda
+   (alerts-bell.css). O quadrado de 46px com canto de 11px que saia daqui o
+   deixava diferente dos vizinhos e com folgas tortas (12/10/2026). */
 .ros-operations-shell .app-topbar-actions .ds-realtime,
 .ros-operations-shell .app-topbar-actions .topbar-refresh,
 .ros-operations-shell .app-topbar-actions .topbar-theme-toggle {
   height: 44px;
   min-height: 44px;
   border-radius: 11px;
-}
-
-.ros-operations-shell .app-topbar-actions .alr-bell-btn {
-  width: 46px;
-  min-width: 46px;
-  height: 46px;
-  min-height: 46px;
 }
 
 .ros-operations-shell .app-topbar-actions .ds-realtime {
@@ -1477,10 +1482,11 @@
   [data-ui-version="2"].ros-operations-shell {
     --ros-shell-topbar-min: 72px;
     --ros-shell-content-pad: 18px;
+    --ros-shell-topbar-pad-x: 18px;
   }
   .ros-operations-shell .app-topbar {
     min-height: var(--ros-shell-topbar-min, 72px);
-    padding: 12px 18px;
+    padding-block: 12px;
   }
   .ros-operations-shell .app-content {
     padding: var(--ros-shell-content-pad, 18px);
@@ -2642,8 +2648,8 @@
   block-size: 40px;
   border: 1px solid var(--ros-border);
   border-radius: 12px;
-  background: var(--ros-surface-raised);
-  box-shadow: var(--ros-shadow-xs);
+  /* Chapado como os circulos da direita: sem sombra, a mesma superficie. */
+  background: var(--ros-surface);
   color: var(--ros-text-soft);
   transition:
     inline-size 220ms var(--ros-ease-standard, ease),

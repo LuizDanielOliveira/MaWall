@@ -1,8 +1,10 @@
 import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { publishGutterCompensation } from "../../lib/scrollbar-gutter";
 import {
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,6 +15,11 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/use-auth";
 import { api, type AiVerdict } from "../../lib/api";
 import { forecastRefetchDelayMs } from "../../lib/forecast-refresh";
+import {
+  deriveRemoteDataState,
+  type RemoteDataState,
+} from "../../lib/remote-data-state";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import "./brain-legacy.css";
 import { ShiftCommand } from "./ShiftCommand";
 import { listOf, useSource } from "./brain-sources";
@@ -26,6 +33,13 @@ const BrainChat = retryableLazyComponent(() =>
 );
 
 type SinapseView = "sinapse" | "turno";
+
+/**
+ * A idade em que a leitura do turno deixa de ser "agora": a mesma linha de
+ * `buildShiftStatus` (`staleReadingMin >= 5`, shift-command-model.ts), que
+ * troca o estado do Turno para "Dados desatualizados".
+ */
+const SHIFT_READING_STALE_MS = 5 * 60_000;
 
 /*
  * O painel "IA operacional" (`BrainDashboard`) FOI SUBSTITUIDO em 16/08/2026
@@ -62,6 +76,7 @@ export function BrainCenter({
   canManageInitiative,
   canManageAutopilot,
   canViewBranch,
+  onRemoteStateChange,
 }: {
   token: string | null;
   realtimeActive: boolean;
@@ -74,6 +89,12 @@ export function BrainCenter({
   canManageInitiative: boolean;
   canManageAutopilot: boolean;
   canViewBranch: boolean;
+  /**
+   * O sinal "Dados" da barra do topo (OperationalDashboard), no mesmo
+   * contrato das outras telas: o estado da leitura do turno e quando ela foi
+   * feita.
+   */
+  onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
 }) {
   const workspaceRef = useRef<HTMLDivElement>(null);
   useShellTopbarHeight(workspaceRef);
@@ -118,6 +139,25 @@ export function BrainCenter({
       ?.focus({ preventScroll: true });
   }, [view]);
 
+  /*
+   * A SINAPSE VAI ATE A BORDA DA JANELA (12/10/2026). A calha da barra de
+   * rolagem que a casca reserva no `html` era uma faixa de 12px na direita,
+   * fora da conversa e do Historico (que nao chegava a borda). A Sinapse nao
+   * rola por fora, entao enquanto ela esta na tela a calha sai, como em
+   * Entregas (`html[data-sinapse-chat]`, brain-chat.css). No Turno a pagina
+   * rola, e a calha volta.
+   */
+  useLayoutEffect(() => {
+    if (!chatOpen) return;
+    const root = document.documentElement;
+    const releaseCompensation = publishGutterCompensation(root);
+    root.dataset.sinapseChat = "";
+    return () => {
+      delete root.dataset.sinapseChat;
+      releaseCompensation();
+    };
+  }, [chatOpen]);
+
   // Launcher global: qualquer tela pode chamar a Sinapse e cair na conversa.
   useEffect(() => {
     if (openChatSignal && openChatSignal > 0) {
@@ -133,6 +173,9 @@ export function BrainCenter({
     queryFn: () => api.brainState(token as string),
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
+    // Ela alimenta o sinal "Dados" da barra (abaixo): o relogio para com a
+    // aba escondida e o refetch de foco cobre a volta (contrato UI-01).
+    refetchIntervalInBackground: false,
   });
 
   // Passo 1: o briefing e DIRIGIDO POR EVENTO (o realtime-query-router invalida
@@ -433,6 +476,65 @@ export function BrainCenter({
     if (!decisionId) return;
     feedbackMutation.mutate({ decisionLogId: decisionId, verdict });
   }
+
+  /*
+   * O SINAL "DADOS" DA BARRA LE A MESMA LEITURA DO TURNO (12/10/2026).
+   *
+   * O Turno dizia "Atualizado ha 90 dias" e a barra do topo seguia calada: o
+   * painel so alimenta o sinal com cozinha, bar, salao ou uma tela que
+   * reporte o proprio estado (como Relatorios). Esta tela agora reporta
+   * igual: carregando, falha, permissao e sem rede pelo nucleo comum
+   * (`deriveRemoteDataState`), e a idade e a da LEITURA (`capturedAt`, a do
+   * "Atualizado ha" do Turno), nao a da ultima consulta, que pode ter acabado
+   * de trazer o mesmo retrato velho. As duas vistas leem as mesmas consultas,
+   * entao o sinal vale para a Sinapse e para o Turno.
+   */
+  const online = useOnlineStatus();
+  const lastRead = brain?.capturedAt ?? briefing?.generatedAt ?? null;
+  const parsedReadAt = lastRead ? Date.parse(lastRead) : Number.NaN;
+  const readAt = Number.isFinite(parsedReadAt) ? parsedReadAt : 0;
+  const hasReading = brain !== null;
+  useEffect(() => {
+    if (!onRemoteStateChange || !token) return;
+    const report = () => {
+      // Sem `isFetching`: a reconsulta de fundo nao rebaixa o sinal (quem
+      // diz se a leitura envelheceu e o `capturedAt`), e o conteiner nao
+      // redesenha a cada poll.
+      const state = deriveRemoteDataState({
+        signals: [
+          {
+            isError: brainQuery.isError,
+            isSuccess: brainQuery.isSuccess,
+            error: brainQuery.error,
+            dataUpdatedAt: readAt,
+          },
+        ],
+        hasData: hasReading,
+        isEmpty: false,
+        online,
+        staleAfterMs: SHIFT_READING_STALE_MS,
+      });
+      onRemoteStateChange(state, readAt);
+      return state;
+    };
+    // A leitura envelhece sem consulta nova nenhuma: no minuto em que ela
+    // passa da linha, o sinal vira sozinho.
+    if (report() !== "ready" || readAt === 0) return;
+    const timer = window.setTimeout(
+      report,
+      readAt + SHIFT_READING_STALE_MS - Date.now() + 1_000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    onRemoteStateChange,
+    token,
+    online,
+    hasReading,
+    brainQuery.isError,
+    brainQuery.isSuccess,
+    brainQuery.error,
+    readAt,
+  ]);
 
   /*
    * O INICIO DA SINAPSE LE AS MESMAS FONTES DO TURNO.

@@ -2,7 +2,10 @@
    tratamento de tema; marcadores, rotas, texto operacional e atribuicao ficam
    em suas camadas originais. Nenhum tile e baixado novamente ao trocar tema. */
 .rd-leaflet-map .rd-leaflet-basemap .leaflet-tile {
-  filter: none;
+  /* Tema claro: o OSM em saturacao cheia (verde, amarelo e rosa vivos)
+     competia com as rotas e os marcadores coloridos. A base fica calma e
+     um pouco clara; o escuro tem a sua regra abaixo. */
+  filter: saturate(0.35) brightness(1.04) contrast(0.92);
   /* Leaflet interpola opacity por frame. Uma segunda transicao CSS reinicia
      o fade a cada escrita e multiplica eventos de transicao durante o zoom. */
   transition: filter 180ms ease-out;

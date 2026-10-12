@@ -194,11 +194,21 @@ export function HelpCenter({
             <span aria-live="polite">{t("help.resultCount", { count: results.length })}</span>
           </div>
           {results.length === 0 ? (
-            <DialogState
-              kind="empty"
-              title={t("help.noResults")}
-              detail={t("help.noResultsDetail")}
-            />
+            // "Tente outro termo" so faz sentido depois de um termo: sem
+            // busca, a lista vazia e so uma area sem referencia ainda.
+            deferredQuery ? (
+              <DialogState
+                kind="empty"
+                title={t("help.noResults")}
+                detail={t("help.noResultsDetail")}
+              />
+            ) : (
+              <DialogState
+                kind="empty"
+                title={t("help.emptyCatalog")}
+                detail={t("help.emptyCatalogDetail")}
+              />
+            )
           ) : (
             <ul>
               {results.map((hit) => (
@@ -261,7 +271,11 @@ export function HelpCenter({
               ) : null}
             </>
           ) : (
-            <DialogState kind="empty" title={t("help.noContext")} />
+            <DialogState
+              kind="empty"
+              title={t("help.noContext")}
+              detail={t("help.noContextDetail")}
+            />
           )}
         </div>
       </div>

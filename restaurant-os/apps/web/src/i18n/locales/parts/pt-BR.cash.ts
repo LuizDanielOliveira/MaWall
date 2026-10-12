@@ -60,6 +60,8 @@ const ptBRCash = {
       restrictedBody: "Seu perfil não pode visualizar o caixa da filial.",
       kicker: "Conferência financeira operacional",
       title: "Caixa e turnos",
+      subtitle:
+        "Abertura, movimentos e fechamento do caixa, conferidos turno a turno.",
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
       refresh: "Atualizar",

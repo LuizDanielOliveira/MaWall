@@ -794,9 +794,10 @@ export function buildLiveDomains(input: {
       id: "delivery",
       label: t("shift.domain.delivery.label"),
       value: stats ? String(inFlight) : t("shift.domain.noReading"),
+      // `count` escolhe o plural: "1 entregue hoje", "4 entregues hoje".
       detail: stats
         ? t("shift.domain.delivery.detail", {
-            done: stats.deliveredToday,
+            count: stats.deliveredToday,
           })
         : t("shift.domain.noData"),
       comparison:

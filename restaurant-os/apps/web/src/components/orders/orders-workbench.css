@@ -241,10 +241,12 @@
   gap: 8px;
   margin: 0;
 }
+/* So a altura de toque e da bancada. A forma e a da rota (orders-v3.css):
+   pilula com respiro de pilula. A caixa cinza de raio 7px que morava aqui
+   fazia "Aceitar 0" parecer um botao desabilitado. */
 .orders-workbench .orders-chip {
   min-block-size: 2.75rem;
-  padding: 4px 8px;
-  border-radius: 7px;
+  padding-block: 4px;
   font-size: 0.75rem;
 }
 .orders-workbench .orders-list-heading {
@@ -347,12 +349,10 @@
 /* O VAZIO TEM FORMA — e a forma e a das linhas que faltam.
    Antes era texto centralizado num retangulo de 260px sem contorno nenhum: no
    tablet, as 15h, com a fila zerada, aquilo le como tela quebrada e nao como
-   "nao ha nada aqui". A casa ja tem um idioma para ausencia, e e o TRACEJADO:
-   `1px dashed var(--ros-border-strong)` aparece em salon.css, billing-v2.css,
-   menu-workspace.css, alerts-control.css, webhook-deliveries.css e
-   delivery-v2.css, e a propria Pedidos ja o usa para "vazio ou encerrado".
-   A variante `-strong` e nao `--ros-border` porque a caixa tem 190px de altura
-   e o filete mais fraco some numa superficie desse tamanho no tema escuro.
+   "nao ha nada aqui". A primeira cura foi o TRACEJADO (`1px dashed
+   var(--ros-border-strong)`); desde 12/10/2026 a forma e um cartao de filete
+   SOLIDO de 1px (`--ros-border`), porque o tracejado lia como area de soltar
+   (ver "UM VAZIO SO", abaixo).
 
    AS MEDIDAS SAO AS DA CONTA, nao numeros novos: `min-block-size: 190px` e
    `gap: 7px` sao os de `.cash-movements-empty` / `.cash-empty` /
@@ -362,13 +362,12 @@
 
    O FUNDO E O RAIO SAO OS DA PROPRIA LINHA: `--ros-canvas-soft` e
    `--ros-radius-sm` (0,75rem = 12px, o raio de `.order-row`, NAO o `-md` de
-   16px). A caixa vazia ocupa o lugar das linhas com a forma das linhas, so que
-   tracejada — que e o que tracejado significa: a forma existe, o conteudo nao.
+   16px). A caixa vazia ocupa o lugar das linhas com a forma das linhas.
    Medido nos dois temas, trocar o fundo de `--ros-canvas` para
    `--ros-canvas-soft` nao piora o texto: o corpo sai de 4,54:1 para 4,65:1 no
    claro e de 7,48:1 para 7,19:1 no escuro, e o titulo fica em 15,95:1 e
-   14,95:1. O tracejado em si mede 1,49:1 e 1,65:1 — e decorativo, nao carrega
-   informacao nenhuma que o texto ja nao diga, entao a WCAG 1.4.11 nao o cobra.
+   14,95:1. O filete e decorativo, nao carrega informacao nenhuma que o texto
+   ja nao diga, entao a WCAG 1.4.11 nao o cobra.
 
    AS MARGENS ALINHAM A PEGADA, mas nao prometem exatidao ao pixel. A lista tem
    `padding: 0 14px 12px 0` e `scrollbar-gutter: stable`: o vazio e IRMAO dela
@@ -396,9 +395,29 @@
   gap: 7px;
   margin-block-end: 12px;
   margin-inline-end: 14px;
-  border: 1px dashed var(--ros-border-strong);
+  border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-sm);
   background: var(--ros-canvas-soft);
+}
+
+/* UM VAZIO SO (12/10/2026). O tracejado virou um cartao de filete solido de
+   1px: tracejado lia como "solte aqui", area de arrastar.
+
+   E com a lista mostrando um estado (vazia ou carregando) E nenhum pedido
+   aberto no leitor, o "Selecione um pedido" ao lado era um segundo vazio
+   disputando com o primeiro, sem nada que se possa selecionar. O leitor sai
+   e a lista ocupa a largura toda. Se houver pedido aberto (`.order-detail-
+   panel` sem `.is-empty`) ou um erro do proprio leitor, nada muda. Navegador
+   sem `:has()` fica com as duas colunas de antes. */
+.orders-workbench
+  .orders-workspace:has(.orders-list-state):has(.order-detail-panel.is-empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.orders-workbench
+  .orders-workspace:has(.orders-list-state)
+  > .remote-data-boundary:has(.order-detail-panel.is-empty) {
+  display: none;
 }
 
 /* A frase para de esticar pela coluna inteira. A Conta segura o corpo do vazio
