@@ -1,0 +1,70 @@
+# Integração e limites de implantação
+
+Esta implementação está na branch `codex/agency-evolution-20261013`, em
+worktree separado, baseada em `d257526894e2c066858a0f19badd354ea94e02d3`.
+O checkout original e sua branch foram preservados. Não houve push para main,
+GitHub Actions ou implantação por esta execução. Main dispara Railway: testes
+locais não autorizam tratar esse efeito como já realizado.
+
+## Provas e inventário
+
+`execution.json` preserva os 19 achados e os 50 aceites originais. Cada item
+indica sua prova local e o que depende de ambiente externo. O inventário de
+hashes registra deriva, sem transformar logs antigos em execução atual.
+Artefatos e auditoria original permanecem locais. O gate de liberação precisa
+ser executado pelo `gate:attest` no commit exato e árvore limpa.
+
+As contagens de testes nos recibos se sobrepõem. Não somar todos os números
+para anunciar um total de casos únicos. Builds, unidades, PostgreSQL/Redis,
+Docker, motores de navegador e aparelho físico são classes de evidência
+distintas. As medições com trabalho concorrente no host não são benchmarks
+isolados nem melhoria causal em produção.
+
+## Migrações e compatibilidade
+
+Antes de uma futura implantação, seguir os runbooks específicos e ensaiar a
+sequência com backup/restauração no ambiente autorizado:
+
+- [Geração de sessão](../../services/api/src/auth/SESSION-GENERATION.md): drenar
+  autenticação antiga. Refresh legado exige nova autenticação; não promover a
+  geração de tokens existentes. Rollback do binário antigo reabre a falha.
+- [Ledger de projeções](../runbooks/projection-application-ledger.md): parar
+  consumidores antigos, registrar/reconstruir projeções e conferir drift antes
+  de retomar. Misturar runner por cursor antigo com ledger novo pode reaplicar
+  efeitos. Corrigir adiante; não fazer downgrade cego.
+- [Uploads](../../services/api/src/media/UPLOAD-SECURITY.md): bucket deve ser
+  privado e Worker deve negar quarentena. Emissores antigos precisam sair; URLs
+  antigas devem expirar. Lifecycle de `pending/`, assinatura S3 e limpeza
+  exigem prova no R2 real. Objetos confirmados não são apagados por suposição.
+- [Busca e escala](../runbooks/backend-scale-diagnostics.md): colunas STORED
+  reescrevem quatro tabelas, com limites de lock/statement. Medir cardinalidade
+  antes do rollout e tratar timeout como migração não concluída.
+- [Sinapse](../runbooks/sinapse-evidence-and-budgets.md): aplicar reparo de
+  permissões de conversas com anexos e validade/proveniência de memória. Reparo
+  de autorização não apaga mensagens derivadas nem arquivos do provedor.
+- Feedback conserva votos legados; novas chaves permitem correção idempotente
+  por pessoa/afirmação. Passagem de turno é um recibo interno com retenção e
+  isolamento próprios; recebimento não quita, conclui ou muda a fila de origem.
+
+Nenhuma dessas migrações foi aplicada à produção. A prova de conta nova e os
+testes de concorrência usam bancos descartáveis com as migrações atuais.
+
+## Distribuição e aprovações reais
+
+O desktop valida manifesto, assinatura, hash, canal, arquitetura, expiração e
+antirreplay offline. Atualização automática não está ativada; certificados e
+instaladores de produção não foram inventados. O bloqueio de impressão em
+submissão/incerta e o rollback com compatibilidade de schema devem permanecer
+antes da troca de versão. O recibo de Windows não certifica Mac ou iOS.
+
+O catálogo de ajuda possui ferramenta de revisão, mas zero páginas aprovadas
+por responsável de domínio nesta execução. Feedback não autoriza treinamento.
+Reconciliação de custo não busca fatura nem inventa uma alocação organizacional.
+Ensaios de voz usam doubles: nenhum microfone ou provedor pago foi acionado.
+O briefing fotográfico não gera ou publica imagens de pratos sem referência.
+
+Windows, Mac Intel e iOS são os alvos informados; o dono pediu otimização sem
+depender dos modelos. A implementação respeita capacidades/redução de movimento
+e inclui retomada móvel, mas bateria, GPU, impressora/gaveta e suspensão real
+dos aparelhos continuam sem recibo físico. Nenhuma pergunta adicional sobre
+modelos é necessária para concluir as alterações locais.

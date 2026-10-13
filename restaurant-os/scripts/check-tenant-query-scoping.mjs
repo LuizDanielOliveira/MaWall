@@ -17,6 +17,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "
 import { join, relative } from "node:path";
 import process from "node:process";
 import ts from "typescript";
+import { systemQueryException } from "./lib/tenant-system-query-exceptions.mjs";
 
 // `decodeURIComponent` antes do replace: `URL#pathname` vem percent-encoded, e
 // sem isto um checkout debaixo de "C:\Users\Joao Silva\" vira ".../Joao%20Silva"
@@ -88,6 +89,7 @@ function main() {
   /** @type {Map<string, Array<{line:number, model:string, op:string}>>} */
   const violationsByFile = new Map();
   let scannedCalls = 0;
+  const systemQueries = new Set();
 
   for (const file of walk(API_SRC)) {
     const text = readFileSync(file, "utf8");
@@ -108,6 +110,17 @@ function main() {
           scannedCalls += 1;
           const argsText = node.arguments.map((a) => a.getText(source)).join(",");
           if (!argsText.includes("tenantId")) {
+            let owner = node.parent;
+            while (owner && !ts.isMethodDeclaration(owner)) owner = owner.parent;
+            const exception = systemQueryException({ file: rel,
+              owner: owner?.name?.getText(source) ?? "",
+              model: scopedDelegates.get(modelAccess.name.text), op,
+              call: node.getText(source),
+            }, systemQueries);
+            if (exception) {
+              console.log(`[tenant-scoping] system query ${exception.id}: ${exception.reason}`);
+              return;
+            }
             const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
             if (!violationsByFile.has(rel)) violationsByFile.set(rel, []);
             violationsByFile.get(rel).push({

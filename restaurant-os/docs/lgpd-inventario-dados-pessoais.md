@@ -1,5 +1,13 @@
 # Inventário de dados pessoais — tabela, campo, base legal, prazo, acesso
 
+## Recibo de passagem de turno — 13/10/2026
+
+`ShiftHandoff` guarda `notes`, `snapshot`, `createdBy` e `receivedBy`: texto escolhido pelo operador e identificadores dos responsáveis e das fontes operacionais. O snapshot usa rótulos genéricos, estados e referências, sem copiar nomes, telefones, endereços, notas de ocorrências ou credenciais de pagamentos. Texto livre continua podendo conter dados pessoais residuais; a validação de padrões reconhecidos não é uma garantia de anonimização.
+
+A política técnica `shift-handoff` permite leitura por até **30 dias**, usa `createdAt` para exclusão pelo motor de retenção e inclui exclusão na anonimização da conta. Retenções legais existentes continuam sendo respeitadas pelo motor. O prazo é uma escolha operacional conservadora, não uma declaração de prazo legal. Todos os endpoints exigem a filial atual e as permissões cumulativas `shift.view`, `shift.manage`, `bill.view`, `cash_register.view`, `bill.payment.register`, `delivery.view`, `kitchen.queue.view`. A trilha guarda autor, ação, quantidade de notas e resumo criptográfico, sem texto das notas; o journal de repetição guarda apenas o ID do recibo.
+
+O recibo é comunicação interna: recebê-lo não quita conta, não conclui pedido, não resolve ocorrência nem envia aviso externo. A fotografia só pode ser recebida durante cinco minutos e enquanto as fontes consultadas permanecem com a mesma versão. Nenhuma finalidade de treinamento de IA foi adicionada.
+
 ## Incremento da onda R1 da Loja App v5 — 02/10/2026
 
 O aviso de privacidade da loja passou à versão **2026-10-02** (texto aprovado
@@ -113,6 +121,7 @@ um inventário e uma fotografia antiga.
 | Campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
 | `name`, `phone`, `email`, `birthDate` | Art. 7, V (execução de contrato) e IX (legítimo interesse do relacionamento) | Sem prazo automático — ver decisão **D-1** | `customer.view` (leitura), `customer.manage` (escrita e eliminação) |
+| `searchFolded`, `searchPhone` | Mesma finalidade de busca de `name`/`email` e `phone` | Derivados `GENERATED STORED`: recalculados na correção/anonimização da origem e eliminados com a linha; sem prazo independente nem `UPDATE` direto | Mesmas permissões do cadastro; não são uma cópia histórica |
 | `preferences` (Json livre) | Art. 7, IX | idem | idem |
 | `privacyConsentAt` | Art. 8 (registro do consentimento) | acompanha o cadastro | idem |
 | `status` | — (não identifica) | — | idem |
@@ -916,6 +925,34 @@ conversa. Os textos de transparência permanecem como rascunhos em
 `docs/lgpd/rascunhos/sinapse-anexos-2026-10-12/`; este registro de implementação
 não aprova nem ativa o novo tratamento.
 
+### Percurso técnico e dependências da extração — 13/10/2026
+
+Finalidade técnica: responder à consulta que o operador enviou sobre o documento.
+O arquivo e o texto extraído são entrada não confiável; não fornecem instruções
+de sistema e não concedem permissão para ações. `chat-evidence-policy.ts` mantém
+a origem e `settings.manage` na evidência derivada. Migrações reparam a pegada de
+conversas antigas e revogam compartilhamentos anteriores de conversas com anexo.
+
+| Etapa / dado | Onde existe | Acesso e saída | Retenção ou limite real |
+| --- | --- | --- | --- |
+| Bytes da foto/PDF | Memória do request, worker de validação PDF e payload ao provider configurado | Operador com `settings.manage`, flag explícita; até três arquivos de 10 MB, PDF até 30 páginas | Sem gravação de arquivo/nome no banco. Prazo, heap e concorrência limitam o parser; isso não é garantia de RSS rígido ou eliminação física imediata da RAM. Retenção do provider depende do contrato/configuração efetivos, ainda não comprovados aqui. |
+| Extração estruturada `AiChatAttachment.extraction` | PostgreSQL, tenant + filial + conversa + autor | Leitura revalida autoria e pegada da conversa; valores passam por filtro, que não garante anonimização | `AI_ATTACHMENT`, 180 dias de `createdAt`, `DELETE` quando purga habilitada e sem hold. Não é arquivo fiscal original. Encerramento do tenant contempla a linha. |
+| Trechos/valores incorporados à resposta | `AiChatMessage.content` e conversa | Autor ou compartilhamento autorizado, com todas as permissões herdadas revalidadas | `AI_RAW`, 180 dias para **arquivo**, `ARCHIVE_ONLY`. A purga da extração **não elimina essas cópias derivadas**. Não anunciar exclusão integral em 180 dias. |
+| Nota operacional salva explicitamente | `AiRestaurantMemory`, com origem por mensagem, versão, validade e permissões | Gestão por `settings.manage`; leitura exige as permissões herdadas e origem atual | Sem purga automática. Expiração ou mudança/exclusão da origem impede uso como contexto atual; a linha só sai por exclusão explícita/encerramento. Invalidar não é apagar. |
+| Concessão/revogação de conversa | `AiChatConversationShare` | Trilha de acesso dentro do tenant/filial | `AUDIT`, 1.825 dias para arquivo, `ARCHIVE_ONLY`; prazo técnico existente, não parecer jurídico. |
+
+Uma solicitação de exclusão deve localizar extração, mensagens derivadas, notas,
+compartilhamentos e arquivos de retenção. Não existe endpoint que elimine
+automaticamente todas essas dependências de um anexo isolado. A equipe deve
+registrar o alcance efetivo e os dados que permanecem por política/hold. A
+exclusão de cópias em backups e no provider exige o procedimento e a evidência
+próprios; `DELETE` no banco vivo não prova eliminação desses outros locais.
+
+Provas locais: `chat-attachments.integration.spec.ts`,
+`chat-conversation.integration.spec.ts`, `restaurant-memory.integration.spec.ts`
+e `retention-policy.spec.ts`. Elas comprovam os respectivos contratos locais;
+as flags, o relógio de retenção e o provider em produção não foram alterados.
+
 ## Memória operacional da Sinapse — 12/10/2026
 
 `AiRestaurantMemory` guarda uma nota operacional de até 280 caracteres, seu
@@ -931,3 +968,9 @@ sem o texto. O recibo idempotente também não guarda uma cópia da nota. A leit
 exige `report.view` e respeita o restaurante e a filial; notas de escopo
 restaurante são compartilhadas entre suas filiais. Até 40 notas visíveis são
 usadas como contexto da Sinapse, sem nomes ou identificadores dos autores.
+
+A evolução de validade não reduz esse prazo de guarda: notas vencidas ou com
+origem alterada continuam disponíveis à gestão para correção/exclusão, mas não
+são injetadas como evidência atual. Notas legadas sem origem suficientemente
+verificável ficam sujeitas ao comportamento conservador do serviço. O acesso
+também exige as permissões da evidência de origem, além de `report.view`.

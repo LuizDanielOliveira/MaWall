@@ -1,5 +1,23 @@
 # Resposta a incidentes — MaWall Restaurant OS
 
+### MaWallCommandBudgetBurn
+
+Trate inicialmente como **SEV2**. `operations-owner` confirma em 30 minutos.
+Identifique o rótulo `journey` (pedido, pagamento ou entrega), compare as janelas
+de 5 min/1 h e confira o volume de tentativas e a versão indicada. Examine
+probes, logs por correlation ID e dependências; uma falha antes da API pode não
+entrar no denominador. Não reenviar cobranças sem consultar a tentativa existente.
+
+O objetivo inicial de 99,5% é disponibilidade dos comandos HTTP selecionados,
+não liquidação/entrega física. Recusas 4xx ficam fora do denominador e precisam
+ser inspecionadas separadamente. Baixo tráfego/série ausente é evidência
+insuficiente, não aprovação. Após corrigir a causa, confirme queda na janela
+curta e teste o fluxo autorizado; o silêncio do alerta sozinho não fecha o
+incidente. Definição, limites e simulação: [SLO por jornada](agency-evolution/journey-slo.md).
+
+Os ensaios locais não confirmam entrega deste alerta a uma pessoa nem seu
+roteamento em homologação/produção. Mantenha os probes e o deadman existentes.
+
 **Estado:** baseline operacional para desenvolvimento, homologação e piloto
 controlado. Os tempos abaixo são objetivos internos de mobilização, não um SLA
 comercial. Antes de qualquer piloto devem existir contatos nominais e uma escala
@@ -885,3 +903,13 @@ Antes do shadow pilot, execute em homologação:
 
 Cada exercício gera ID, timeline, sinais observados, gaps, owners e prazo. Nada
 é executado contra produção como parte do exercício.
+
+### MaWallRefreshReuseSpike
+
+Trate como SEV2. Dono `security-reviewer`, confirmação em 30 minutos. O alerta exige pelo menos três eventos em dez minutos por um minuto contínuo; um retry isolado não dispara. O reuso já revoga as sessões do usuário no servidor, mas não demonstra roubo: procure a trilha `auth.refresh_reuse_detected`, sequência de logout/retry e versão do cliente no acesso administrativo autorizado. Não publique identidade ou tokens no alerta. Verifique se o cliente está reenviando refresh em paralelo antes de classificar incidente. Não reduza proteções de sessão para silenciar o sinal.
+
+### MaWallMfaLockoutSpike
+
+Trate como SEV2. Dono `security-reviewer`, confirmação em 30 minutos. Exige vinte recusas de MFA e três entradas em lockout em dez minutos, sustentadas por dois minutos. Tentativas durante um lockout já ativo não contam como novas entradas em lockout. A combinação é global; não afirma correlação por usuário. Consulte eventos `auth.mfa_failed` e `auth.login_failed` sob autorização, separando erro operacional, relógio TOTP e tentativa abusiva. Escale a SEV1 se houver impacto operacional relevante ou evidência de comprometimento.
+
+Os dois alertas usam contadores por processo, com quatro rótulos fixos de evento e sem PII. `increase` deve ser calculado antes da soma para respeitar reinícios. A rota warning existente agrupa por alerta/gravidade e repete após doze horas; não há nova mensagem enviada por esta implementação. Ausência de scrape não significa zero eventos; os alertas existentes de indisponibilidade do coletor continuam necessários. Os limiares são iniciais, testados com dados sintéticos; calibrar com frequência legítima observada e registrar motivo/versão da alteração. Teste local de regra não comprova entrega ao plantão.

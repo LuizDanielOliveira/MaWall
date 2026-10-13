@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -11,6 +11,8 @@ import {
   TRUFFLEHOG_IMAGE,
   judgeSemgrepRepoReport,
   mountsForRepository,
+  repositoryMounts,
+  windowsWorktreeSuffix,
   runDependencyAuditLane,
   runSecretScanLane,
   runSecurityLanes,
@@ -73,6 +75,50 @@ test("fixtures, regras esperadas, imagens e flags sao as do security.yml", () =>
     );
   }
   assert.ok(workflow.includes("pnpm audit --audit-level=moderate"));
+});
+
+test("Windows linked worktree gets a read-only gitfile overlay with bounded metadata paths and cleanup", () => {
+  assert.equal(
+    windowsWorktreeSuffix("C:/c/.git", "C:/c/.git/worktrees/wt"),
+    "worktrees/wt",
+  );
+  assert.equal(
+    windowsWorktreeSuffix("C:/c/.git", "C:/outside/worktrees/wt"),
+    null,
+  );
+  assert.equal(
+    windowsWorktreeSuffix("C:/c/.git", "D:/c/.git/worktrees/wt"),
+    null,
+  );
+  assert.equal(
+    windowsWorktreeSuffix("C:/c/.git", "C:/c/.git/worktrees/.."),
+    null,
+  );
+  const result = repositoryMounts({
+    repoRoot: "C:/wt",
+    platform: "win32",
+    target: "/src",
+    git: {
+      text: (args) =>
+        args.includes("--git-dir") ? "C:/c/.git/worktrees/wt" : "C:/c/.git",
+    },
+  });
+  assert.equal(result.problem, null);
+  assert.ok(
+    result.mounts.includes(
+      "type=bind,source=C:/c/.git,target=/git-common,readonly",
+    ),
+  );
+  const overlay = result.mounts.find((value) =>
+    value.includes("target=/src/.git,"),
+  );
+  const file = overlay.split("source=")[1].split(",target=")[0];
+  assert.equal(
+    readFileSync(file, "utf8"),
+    "gitdir: /git-common/worktrees/wt\n",
+  );
+  result.cleanup();
+  assert.equal(existsSync(file), false);
 });
 
 /** Executor falso de docker/pnpm. `respond(args)` devolve o resultado. */

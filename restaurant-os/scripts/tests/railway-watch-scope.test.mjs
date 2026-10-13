@@ -28,13 +28,12 @@
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
 
-const ROOT = decodeURIComponent(new URL("../..", import.meta.url).pathname).replace(
-  /^\/([A-Za-z]:)/,
-  "$1",
-);
+const ROOT = decodeURIComponent(
+  new URL("../..", import.meta.url).pathname,
+).replace(/^\/([A-Za-z]:)/, "$1");
 const REPO = join(ROOT, "..");
 const RAILWAY_DIR = join(ROOT, "deploy", "railway");
 
@@ -43,7 +42,8 @@ function manifests() {
   const services = {};
   for (const name of readdirSync(RAILWAY_DIR)) {
     const file = join(RAILWAY_DIR, name, "railway.json");
-    if (existsSync(file)) services[name] = JSON.parse(readFileSync(file, "utf8"));
+    if (existsSync(file))
+      services[name] = JSON.parse(readFileSync(file, "utf8"));
   }
   return services;
 }
@@ -55,7 +55,11 @@ function manifests() {
  * fora dele reprova em vez de ser lido errado.
  */
 function patternToRegExp(pattern) {
-  assert.match(pattern, /^\/[A-Za-z0-9_./*-]+$/, `padrao fora do subconjunto: ${pattern}`);
+  assert.match(
+    pattern,
+    /^\/[A-Za-z0-9_./*-]+$/,
+    `padrao fora do subconjunto: ${pattern}`,
+  );
   let source = "";
   const body = pattern.slice(1);
   for (let index = 0; index < body.length; index += 1) {
@@ -110,18 +114,45 @@ test("D11: cada mudanca reconstroi so os servicos que ela afeta", () => {
     ["restaurant-os/apps/web/src/components/menu/menu-workspace.css", ["web"]],
     ["restaurant-os/Caddyfile", ["web"]],
     // A API e os processos que rodam o MESMO artefato (homologacao inclusa).
-    ["restaurant-os/services/api/src/public-store/public-store.controller.ts", API_FAMILY],
-    ["restaurant-os/services/api/prisma/migrations/x/migration.sql", API_FAMILY],
+    [
+      "restaurant-os/services/api/src/public-store/public-store.controller.ts",
+      API_FAMILY,
+    ],
+    [
+      "restaurant-os/services/api/prisma/migrations/x/migration.sql",
+      API_FAMILY,
+    ],
     // Pacote compartilhado: SO quem o consome.
-    ["restaurant-os/packages/money-core/src/index.ts", [...API_FAMILY, "menu", "web"].sort()],
-    ["restaurant-os/packages/offline-sync/src/index.ts", [...API_FAMILY, "web"].sort()],
-    ["restaurant-os/packages/help-catalog/src/index.ts", [...API_FAMILY, "web"].sort()],
+    [
+      "restaurant-os/packages/money-core/src/index.ts",
+      [...API_FAMILY, "menu", "web"].sort(),
+    ],
+    [
+      "restaurant-os/packages/offline-sync/src/index.ts",
+      [...API_FAMILY, "web"].sort(),
+    ],
+    [
+      "restaurant-os/packages/help-catalog/src/index.ts",
+      [...API_FAMILY, "web"].sort(),
+    ],
     ["restaurant-os/packages/contracts/src/customer-password.ts", API_FAMILY],
+    [
+      "restaurant-os/scripts/build-injected-deps.mjs",
+      [...API_FAMILY, "menu", "web"],
+    ],
+    ["restaurant-os/scripts/write-build-info.mjs", API_FAMILY],
+    ["restaurant-os/scripts/lib/schema-identity.mjs", API_FAMILY],
     // Pacote que nenhum servico implantado usa nao reconstroi nada.
     ["restaurant-os/packages/api-client/src/index.ts", []],
     // Os servicos independentes.
-    ["restaurant-os/services/synthetic-monitor/src/core.mjs", ["synthetic-monitor"]],
-    ["restaurant-os/services/db-backup/src/backup.mjs", ["db-backup", "db-backup-watchdog"]],
+    [
+      "restaurant-os/services/synthetic-monitor/src/core.mjs",
+      ["synthetic-monitor"],
+    ],
+    [
+      "restaurant-os/services/db-backup/src/backup.mjs",
+      ["db-backup", "db-backup-watchdog"],
+    ],
     ["restaurant-os/deploy/railway/redpanda/Dockerfile", ["redpanda"]],
     // Documentacao, auditoria e o app desktop nao reconstroem nada.
     ["restaurant-os/docs/deploy-railway.md", []],
@@ -133,7 +164,11 @@ test("D11: cada mudanca reconstroi so os servicos que ela afeta", () => {
     ["restaurant-os/deploy/railway/RELEASE_TRIGGER.md", APP_FLEET],
   ];
   for (const [path, expected] of cases) {
-    assert.deepEqual(servicesTouchedBy(path, services), [...expected].sort(), path);
+    assert.deepEqual(
+      servicesTouchedBy(path, services),
+      [...expected].sort(),
+      path,
+    );
   }
 });
 
@@ -146,7 +181,11 @@ function workspacePackages() {
       const file = join(base, dir, "package.json");
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, "utf8"));
-      byName.set(pkg.name, { dir: join(base, dir), pkg, folder: `${group}/${dir}` });
+      byName.set(pkg.name, {
+        dir: join(base, dir),
+        pkg,
+        folder: `${group}/${dir}`,
+      });
     }
   }
   return byName;
@@ -154,7 +193,8 @@ function workspacePackages() {
 
 function sourceFiles(dir, out = []) {
   for (const entry of readdirSync(dir)) {
-    if (["node_modules", "dist", "build", ".turbo", "coverage"].includes(entry)) continue;
+    if (["node_modules", "dist", "build", ".turbo", "coverage"].includes(entry))
+      continue;
     const full = join(dir, entry);
     const info = statSync(full);
     if (info.isDirectory()) sourceFiles(full, out);
@@ -178,10 +218,14 @@ function consumedPackages(entry, byName) {
   const found = new Set();
   const visit = (name) => {
     // So pacotes de `packages/`: app e servico nao sao dependencia de build.
-    if (found.has(name) || !byName.get(name)?.folder.startsWith("packages/")) return;
+    if (found.has(name) || !byName.get(name)?.folder.startsWith("packages/"))
+      return;
     found.add(name);
     const deps = byName.get(name).pkg;
-    for (const dep of Object.keys({ ...deps.dependencies, ...deps.devDependencies })) {
+    for (const dep of Object.keys({
+      ...deps.dependencies,
+      ...deps.devDependencies,
+    })) {
       if (byName.has(dep)) visit(dep);
     }
   };
@@ -210,7 +254,9 @@ function consumedPackages(entry, byName) {
 
 /** De qual diretorio do workspace o servico Railpack constroi o artefato. */
 function buildTarget(manifest, byName) {
-  const filter = /pnpm --filter (\S+) build/.exec(manifest.build?.buildCommand ?? "")?.[1];
+  const filter = /pnpm --filter (\S+) build/.exec(
+    manifest.build?.buildCommand ?? "",
+  )?.[1];
   return filter ? byName.get(filter) : null;
 }
 
@@ -226,12 +272,19 @@ test("D11: cada servico observa TODO pacote que consome, e so eles", () => {
       `${service}: observa packages/** inteiro — liste so os pacotes que consome (D11)`,
     );
     const watched = patterns
-      .map((pattern) => /^\/restaurant-os\/(packages\/[a-z0-9-]+)\/\*\*$/.exec(pattern)?.[1])
+      .map(
+        (pattern) =>
+          /^\/restaurant-os\/(packages\/[a-z0-9-]+)\/\*\*$/.exec(pattern)?.[1],
+      )
       .filter(Boolean)
       .sort();
     if (!target) {
       // Servico de Dockerfile proprio (cron, broker): nao constroi pacote.
-      assert.deepEqual(watched, [], `${service} nao constroi pacote do workspace`);
+      assert.deepEqual(
+        watched,
+        [],
+        `${service} nao constroi pacote do workspace`,
+      );
       continue;
     }
     const consumed = consumedPackages(target, byName);
@@ -252,10 +305,70 @@ test("D11: o manifesto da raiz (servico web sem caminho de config) espelha o do 
   assert.deepEqual(root.build.watchPatterns, web.build.watchPatterns);
 });
 
+// Derive shared executable inputs from actual build/prebuild commands, then
+// follow static relative imports. The release roster reads these same manifests.
+// Helpers elsewhere in scripts/ must not trigger unrelated fleet rebuilds.
+test("D11: build commands and their transitive local helpers are watched", () => {
+  const byName = workspacePackages();
+  for (const [name, manifest] of Object.entries(manifests())) {
+    const target = buildTarget(manifest, byName);
+    if (!target) continue;
+    const inputs = new Set();
+    const visit = (file) => {
+      const full = resolve(file);
+      if (inputs.has(full)) return;
+      assert.ok(existsSync(full), `${name}: missing build input ${full}`);
+      inputs.add(full);
+      const source = readFileSync(full, "utf8");
+      for (const match of source.matchAll(
+        /(?:from\s*|import\s*|import\s*\()\s*["'](\.[^"']+)["']/gu,
+      )) {
+        visit(resolve(dirname(full), match[1]));
+      }
+    };
+    for (const [command, cwd] of [
+      [manifest.build.buildCommand, ROOT],
+      [target.pkg.scripts?.prebuild ?? "", target.dir],
+      [target.pkg.scripts?.build ?? "", target.dir],
+    ]) {
+      for (const match of command.matchAll(
+        /\bnode\s+([\w./-]+\.[cm]?js)\b/gu,
+      )) {
+        visit(resolve(cwd, match[1]));
+      }
+    }
+    for (const file of inputs) {
+      const repoPath = relative(REPO, file).replaceAll("\\", "/");
+      assert.ok(
+        servicesTouchedBy(repoPath, { [name]: manifest }).includes(name),
+        `${name} executes ${repoPath} without watching it`,
+      );
+    }
+  }
+});
+
 test("D11: o casador de padroes le gitignore ancorado como a Railway", () => {
-  assert.ok(patternToRegExp("/restaurant-os/apps/menu/**").test("restaurant-os/apps/menu/a/b.ts"));
-  assert.ok(!patternToRegExp("/restaurant-os/apps/menu/**").test("restaurant-os/apps/menu-x/a.ts"));
-  assert.ok(patternToRegExp("/restaurant-os/Caddyfile").test("restaurant-os/Caddyfile"));
-  assert.ok(!patternToRegExp("/restaurant-os/Caddyfile").test("restaurant-os/Caddyfile.bak"));
-  assert.ok(!patternToRegExp("/restaurant-os/package.json").test("restaurant-os/apps/web/package.json"));
+  assert.ok(
+    patternToRegExp("/restaurant-os/apps/menu/**").test(
+      "restaurant-os/apps/menu/a/b.ts",
+    ),
+  );
+  assert.ok(
+    !patternToRegExp("/restaurant-os/apps/menu/**").test(
+      "restaurant-os/apps/menu-x/a.ts",
+    ),
+  );
+  assert.ok(
+    patternToRegExp("/restaurant-os/Caddyfile").test("restaurant-os/Caddyfile"),
+  );
+  assert.ok(
+    !patternToRegExp("/restaurant-os/Caddyfile").test(
+      "restaurant-os/Caddyfile.bak",
+    ),
+  );
+  assert.ok(
+    !patternToRegExp("/restaurant-os/package.json").test(
+      "restaurant-os/apps/web/package.json",
+    ),
+  );
 });

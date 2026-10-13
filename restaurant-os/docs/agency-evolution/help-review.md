@@ -1,0 +1,9 @@
+# Ajuda versionada e revisão operacional
+
+`pnpm dev:help-review` gera `artifacts/agency-evolution/help-review/index.html` e snapshot com as 30 páginas. Abra o HTML localmente: busca, permissões, flags, pré-condições, passos e recuperação são derivados do catálogo. Cada página recebe hash do conteúdo e cada recibo registra SHA do checkout, release declarada e hash do catálogo. A ferramenta funciona sem rede e não carrega dados de clientes.
+
+O revisor de domínio executa a jornada no ambiente autorizado, marca passos e registra papel, ambiente/versão, evidência e limites. O download é uma tentativa declarada, sempre `PENDING_DOMAIN_REVIEW`. Ele não modifica `STRUCTURAL_ONLY`, não habilita flags, não autentica a identidade declarada e não constitui certificação. Antes da aprovação, o responsável compara a evidência com a fonte atual e executa `check:help-catalog` e o gate `--require-reviewed`; um subconjunto não libera o catálogo inteiro. Regerar após mudanças de código/conteúdo e repetir passos afetados. O hash detecta deriva, não prova correção.
+
+Começar pelas jornadas abrir turno, atender mesa, enviar pedido, cobrar com recuperação de resposta perdida e encerrar operação. Páginas sem procedimento permanecem lacunas; a ferramenta impede declarar passos executados quando não há passos. Não incluir dados pessoais ou credenciais nos recibos.
+
+Na Sinapse, a recuperação continua lexical e restrita a conteúdo revisado. A seleção ignora palavras funcionais, exige cobertura de termos significativos, considera sinônimos e se abstém de perguntas sem evidência. Cada resultado conserva permissões realmente concedidas e proveniência; referências incluem um hash do texto para detectar mudança sem atualização do release. Os 13 casos locais cobrem abstenção, português, termos parciais, falta/revogação de permissão e deriva. Não houve publicação de conteúdo nem revisão humana das 30 páginas nesta etapa.

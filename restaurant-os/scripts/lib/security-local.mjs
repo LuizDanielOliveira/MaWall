@@ -34,11 +34,13 @@ import {
   mkdtempSync,
   openSync,
   rmSync,
+  unlinkSync,
+  rmdirSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 
 export const SEMGREP_IMAGE =
   "semgrep/semgrep:1.162.0@sha256:9349edbadf90c3f3c0c3f55867625354e89680e6fa10d9034042af52fdb0e0d0";
@@ -266,6 +268,10 @@ export function semgrepDockerArgs({ mounts, fixtureRoot, targetArgs }) {
     "--config",
     SEMGREP_RULES,
     "--strict",
+    // The 400 KB browser harness exceeds Semgrep's 5 s rule/file default on
+    // Windows bind mounts. Keep a finite budget and still fail on any timeout.
+    "--timeout=30",
+    "--jobs=4",
     "--metrics=off",
     "--disable-version-check",
     ...targetArgs,
@@ -319,7 +325,7 @@ export async function runSemgrepLane({
       detail: "docker indisponivel (daemon fora do ar ou ausente)",
     });
   }
-  const { mounts, problem } = repositoryMounts({
+  const { mounts, problem, cleanup } = repositoryMounts({
     repoRoot,
     git,
     platform,
@@ -413,6 +419,7 @@ export async function runSemgrepLane({
       // limpeza best-effort
     }
     rmSync(fixtureRoot, { recursive: true, force: true });
+    cleanup?.();
   }
 }
 
@@ -421,7 +428,8 @@ export async function runSemgrepLane({
  * um arquivo que aponta para o diretorio comum por caminho ABSOLUTO do host;
  * no Linux/macOS esse diretorio e montado no mesmo caminho dentro do
  * container, para o scanner enxergar o mesmo repositorio que o CI enxergava.
- * No Windows o caminho nao existe no container: a faixa recusa.
+ * No Windows, um gitfile temporario aponta para a montagem somente leitura
+ * do commonDir. O gitfile original e o checkout permanecem intactos.
  */
 export function mountsForRepository({
   repoRoot,
@@ -429,14 +437,25 @@ export function mountsForRepository({
   commonDir,
   platform = process.platform,
   target,
+  gitRedirectFile,
 }) {
   const mounts = bindReadOnly(repoRoot, target);
   const linkedWorktree = gitDir !== commonDir;
   if (!linkedWorktree) return { mounts, problem: null };
   if (platform === "win32") {
+    if (gitRedirectFile && windowsWorktreeSuffix(commonDir, gitDir)) {
+      return {
+        mounts: [
+          ...mounts,
+          ...bindReadOnly(commonDir, "/git-common"),
+          ...bindReadOnly(gitRedirectFile, `${target}/.git`),
+        ],
+        problem: null,
+      };
+    }
     return {
       mounts,
-      problem: "worktree ligada no Windows: rode no clone principal",
+      problem: "worktree ligada no Windows sem gitfile traduzido verificavel",
     };
   }
   return {
@@ -457,7 +476,42 @@ export function repositoryMounts({
     "--path-format=absolute",
     "--git-common-dir",
   ]);
+  if (platform === "win32" && gitDir !== commonDir) {
+    const suffix = windowsWorktreeSuffix(commonDir, gitDir);
+    if (!suffix)
+      return {
+        mounts: [],
+        problem:
+          "Windows worktree metadata is outside the expected commonDir/worktrees directory",
+      };
+    const temporary = mkdtempSync(join(tmpdir(), "mawall-scan-gitfile-"));
+    const gitRedirectFile = join(temporary, "gitfile");
+    writeFileSync(gitRedirectFile, `gitdir: /git-common/${suffix}\n`);
+    return {
+      ...mountsForRepository({
+        repoRoot,
+        gitDir,
+        commonDir,
+        platform,
+        target,
+        gitRedirectFile,
+      }),
+      cleanup: () => {
+        unlinkSync(gitRedirectFile);
+        rmdirSync(temporary);
+      },
+    };
+  }
   return mountsForRepository({ repoRoot, gitDir, commonDir, platform, target });
+}
+
+export function windowsWorktreeSuffix(commonDir, gitDir) {
+  const suffix = win32.relative(commonDir, gitDir).replaceAll("\\", "/");
+  return /^worktrees\/[A-Za-z0-9._-]+$/u.test(suffix) &&
+    !suffix.endsWith("/..") &&
+    !suffix.endsWith("/.")
+    ? suffix
+    : null;
 }
 
 export function trufflehogDockerArgs({ mounts, base, head }) {
@@ -511,7 +565,7 @@ export async function runSecretScanLane({
       detail: "docker indisponivel (daemon fora do ar ou ausente)",
     });
   }
-  const { mounts, problem } = repositoryMounts({
+  const { mounts, problem, cleanup } = repositoryMounts({
     repoRoot,
     git,
     platform,
@@ -526,11 +580,16 @@ export async function runSecretScanLane({
       detail: problem,
     });
   }
-  const result = await exec(
-    "docker",
-    trufflehogDockerArgs({ mounts, base, head }),
-    { cwd: repoRoot },
-  );
+  let result;
+  try {
+    result = await exec(
+      "docker",
+      trufflehogDockerArgs({ mounts, base, head }),
+      { cwd: repoRoot },
+    );
+  } finally {
+    cleanup?.();
+  }
   return lane({
     required,
     status: result.exit === 0 ? "PASS" : "FAIL",

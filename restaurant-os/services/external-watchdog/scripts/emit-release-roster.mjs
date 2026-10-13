@@ -4,10 +4,10 @@
  * entrega-lo ao vigia em `wrangler deploy --var WATCHDOG_RELEASE_ROSTER:<linha>`.
  *
  * USO
- *   RELEASE_SHA=<40 hex> node scripts/emit-release-roster.mjs
+ *   RELEASE_SHA=<40 hex> node scripts/emit-release-roster.mjs [--roster-stdout]
  *
  * SAIDAS
- *   stdout            tabela legivel: servico, commit esperado, por que
+ *   stdout            tabela legivel; com --roster-stdout, somente a linha
  *   $GITHUB_OUTPUT    roster=<linha>  tag=<sha>
  *
  * ELE NAO TEM MODO SILENCIOSO. Qualquer duvida — manifesto ilegivel, clone raso
@@ -24,6 +24,14 @@ import {
   releaseRosterLine,
 } from "./release-roster.mjs";
 
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== "--roster-stdout")) {
+  console.error(
+    "Uso: RELEASE_SHA=<40 hex> node emit-release-roster.mjs [--roster-stdout]",
+  );
+  process.exit(1);
+}
+const machineOutput = args[0] === "--roster-stdout";
 const release = (process.env.RELEASE_SHA ?? "").trim().toLowerCase();
 if (!/^[a-f0-9]{40}$/u.test(release)) {
   console.error(
@@ -50,12 +58,17 @@ try {
 
 const line = releaseRosterLine(release, services);
 
-console.log(`release  ${release}`);
-for (const [service, sha] of Object.entries(services)) {
-  const marca = sha === release ? "subiu neste release" : "nao precisou subir";
-  console.log(
-    `${service.padEnd(20)} ${sha}  ${marca} (entradas: deploy/railway/${ROSTER_MANIFESTS[service]})`,
-  );
+if (machineOutput) {
+  console.log(line);
+} else {
+  console.log(`release  ${release}`);
+  for (const [service, sha] of Object.entries(services)) {
+    const marca =
+      sha === release ? "subiu neste release" : "nao precisou subir";
+    console.log(
+      `${service.padEnd(20)} ${sha}  ${marca} (entradas: deploy/railway/${ROSTER_MANIFESTS[service]})`,
+    );
+  }
 }
 
 if (process.env.GITHUB_OUTPUT) {

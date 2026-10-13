@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "date": "2026-10-13",
+  "status": "Specification plus component regressions; browser receipts are separate. No physical platform certification.",
+  "matrix": {
+    "viewports": [[1440, 900], [390, 844], [320, 568]],
+    "themes": ["light", "dark"],
+    "locales": ["pt-BR", "en-US where supported"],
+    "zoom": [100, 200, 400],
+    "motion": ["no-preference", "reduce", "preference-change-while-closing"],
+    "contrast": ["normal", "forced-colors"],
+    "input": ["keyboard", "fine-pointer", "touch"]
+  },
+  "surfaces": [
+    { "id": "shell", "root": ".ros-nav-v3", "preserve": "Rail, contextual navigation, central of modules and single route title. Existing topbar/brand motion keeps ownership.", "states": ["rail", "flyout-open-and-close", "modules-open-and-close", "theme-menu", "account-menu", "mobile-bottom-bar", "offline", "loading-palette", "failed-palette"], "assert": ["Closing overlay is inert and aria-hidden; background releases immediately", "No duplicate tab targets or page-scroll shift", "Focus returns to connected trigger", "No hover-only mobile action", "No hidden-route motion replay"] },
+    { "id": "catalog", "root": ".mw", "preserve": "Sale state, reason and next action in the row; compact health strip and category/list/inspector hierarchy.", "states": ["catalog", "availability", "showcase", "empty", "error", "bulk-pending", "filter-popover", "nested-row-action"], "assert": ["Arrow/Home/End navigate one tab stop and linked active panel", "Space on checkbox does not select row", "Action button activates once", "No horizontal page overflow at narrow widths", "Tab and native select keys remain usable"] },
+    { "id": "sinapse", "root": ".bchat", "preserve": "Question, answer, evidence and prepared action in that order; no generic dashboard replacement.", "states": ["draft", "pending", "interrupted", "error", "line-chart", "bar-chart", "chart-values-expanded"], "assert": ["Visible table matches chart order and exact values", "Period, reference and partial/truncated note remain readable", "No fabricated currentness or inferred chart precision", "Opening data preserves focus and screen-reader access"] },
+    { "id": "delivery-address", "root": ".amm-adjust", "preserve": "Origin, destination and zone are distinct; map failure never confirms an entrance.", "states": ["ready", "tile-failure", "recovery", "keyboard-preview", "cancel", "apply", "changed-address", "theme-change"], "assert": ["Arrow adjustments remain a draft until Apply", "Cancel/Escape restore original point and trigger focus", "Unusable map cannot apply a point", "Theme repaints current zone data without stale radius", "All directions and step sizes have visible labels"] },
+    { "id": "courier", "root": "apps/menu/src/courier/render.ts", "preserve": "Current stop, address, money due and confirmation lead. Live versus stale position stays explicit.", "states": ["next-stop", "payment-due", "offline", "stale-gps", "reconnect", "delivery-confirmation"], "assert": ["No motion implies completed delivery before authoritative success", "Critical action reachable with one hand and keyboard", "Map and textual itinerary agree", "Existing request identity and retry contracts preserved"] },
+    { "id": "login", "root": "apps/web/src/auth/AuthLayout.tsx", "preserve": "Existing Login V5 identity and server-authoritative MFA/reset flows.", "states": ["login", "mfa", "recovery", "temporary-password", "error", "reduced-motion", "save-data"], "assert": ["Form remains usable with animation unavailable", "No new media payload", "No lost password-manager/autofill semantics", "Transitions keep field labels, focus and error descriptions"] }
+  ]
+}

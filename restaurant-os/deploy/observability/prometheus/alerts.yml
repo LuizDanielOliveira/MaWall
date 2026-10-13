@@ -12,14 +12,41 @@
 #     identidade no Alertmanager, entao um SHA ali faria todo alerta aberto
 #     resolver e disparar de novo a cada deploy. A versao viraria o ruido.
 #
-# O `release` e byte a byte identico nas 44 regras porque grupos do Prometheus
+# O `release` e byte a byte identico em todas as regras porque grupos do Prometheus
 # avaliam concorrentemente: uma regra de gravacao compartilhada poderia nao ter
 # rodado ainda quando um alerta sem `for:` dispara. check-operations-contract.mjs
-# exige as 44 copias identicas, entao mudar a janela continua sendo uma edicao so.
+# exige todas as copias identicas, entao mudar a janela continua sendo uma edicao so.
 #
 # A justificativa de cada corte esta em docs/resposta-a-incidentes.md, secao
 # "Dono e prazo dentro do alerta".
 groups:
+  - name: mawall-authentication-security
+    interval: 30s
+    rules:
+      - alert: MaWallRefreshReuseSpike
+        expr: sum(increase(restaurant_os_auth_security_events_total{event="refresh_reuse"}[10m])) >= 3
+        for: 1m
+        labels:
+          severity: warning
+          owner: security-reviewer
+          sla: 30m
+        annotations:
+          summary: Repeated refresh token reuse detected
+          description: At least three reuse events in ten minutes; investigate audit evidence before classifying an attack. Counts are events, not unique accounts.
+          runbook: docs/resposta-a-incidentes.md#mawallrefreshreusespike
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
+      - alert: MaWallMfaLockoutSpike
+        expr: (sum(increase(restaurant_os_auth_security_events_total{event="mfa_failure"}[10m])) >= 20) and (sum(increase(restaurant_os_auth_security_events_total{event="account_lockout"}[10m])) >= 3)
+        for: 2m
+        labels:
+          severity: warning
+          owner: security-reviewer
+          sla: 30m
+        annotations:
+          summary: MFA failures and account lockouts increased
+          description: MFA failures and lockouts exceeded the minimum volume in the same window. This aggregate does not prove they concern the same account.
+          runbook: docs/resposta-a-incidentes.md#mawallmfalockoutspike
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
   # DEAD-MAN SWITCH.
   #
   # Todos os outros alertas deste arquivo compartilham um ponto unico de falha:
@@ -754,4 +781,65 @@ groups:
           summary: OpenTelemetry Collector cannot deliver spans
           description: The Collector has reported sustained trace export failures for five minutes.
           runbook: docs/resposta-a-incidentes.md#mawallcollectorexportfailures
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
+
+  - name: mawall-command-journey-slo
+    interval: 30s
+    rules:
+      - record: restaurant_os_journey_requests:increase5m
+        expr: sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[5m]))
+        labels: { journey: order }
+      - record: restaurant_os_journey_error_ratio:rate5m
+        expr: ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"5.."}[5m])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[5m]))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[5m])) > 0)
+        labels: { journey: order }
+      - record: restaurant_os_journey_requests:increase1h
+        expr: sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[1h]))
+        labels: { journey: order }
+      - record: restaurant_os_journey_error_ratio:rate1h
+        expr: ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"5.."}[1h])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[1h]))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[1h])) > 0)
+        labels: { journey: order }
+      - record: restaurant_os_journey_availability:ratio28d
+        expr: (1 - ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"5.."}[28d])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[28d])))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/orders(/direct)?",status_code=~"2..|5.."}[28d])) > 0)
+        labels: { journey: order }
+      - record: restaurant_os_journey_requests:increase5m
+        expr: sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[5m]))
+        labels: { journey: payment }
+      - record: restaurant_os_journey_error_ratio:rate5m
+        expr: ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"5.."}[5m])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[5m]))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[5m])) > 0)
+        labels: { journey: payment }
+      - record: restaurant_os_journey_requests:increase1h
+        expr: sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[1h]))
+        labels: { journey: payment }
+      - record: restaurant_os_journey_error_ratio:rate1h
+        expr: ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"5.."}[1h])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[1h]))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[1h])) > 0)
+        labels: { journey: payment }
+      - record: restaurant_os_journey_availability:ratio28d
+        expr: (1 - ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"5.."}[28d])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[28d])))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/bills/:id/payments",status_code=~"2..|5.."}[28d])) > 0)
+        labels: { journey: payment }
+      - record: restaurant_os_journey_requests:increase5m
+        expr: sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[5m]))
+        labels: { journey: delivery }
+      - record: restaurant_os_journey_error_ratio:rate5m
+        expr: ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"5.."}[5m])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[5m]))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[5m])) > 0)
+        labels: { journey: delivery }
+      - record: restaurant_os_journey_requests:increase1h
+        expr: sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[1h]))
+        labels: { journey: delivery }
+      - record: restaurant_os_journey_error_ratio:rate1h
+        expr: ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"5.."}[1h])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[1h]))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[1h])) > 0)
+        labels: { journey: delivery }
+      - record: restaurant_os_journey_availability:ratio28d
+        expr: (1 - ((sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"5.."}[28d])) or vector(0)) / sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[28d])))) and (sum(increase(restaurant_os_http_requests_total{method="POST",route=~"(/v1)?/delivery/:id/(dispatch|deliver)",status_code=~"2..|5.."}[28d])) > 0)
+        labels: { journey: delivery }
+      - alert: MaWallCommandBudgetBurn
+        expr: (restaurant_os_journey_error_ratio:rate5m / 0.005 > 7.2) and (restaurant_os_journey_error_ratio:rate1h / 0.005 > 7.2) and (restaurant_os_journey_requests:increase5m >= 20) and (restaurant_os_journey_requests:increase1h >= 100)
+        for: 2m
+        labels:
+          severity: warning
+          owner: operations-owner
+          sla: 30m
+        annotations:
+          summary: Selected operational commands are consuming their error budget
+          description: Both five-minute and one-hour windows exceed 7.2 times the 0.5 percent error budget with minimum traffic. This is API command availability, not confirmed payment settlement or delivery completion.
+          runbook: docs/resposta-a-incidentes.md#mawallcommandbudgetburn
           release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
