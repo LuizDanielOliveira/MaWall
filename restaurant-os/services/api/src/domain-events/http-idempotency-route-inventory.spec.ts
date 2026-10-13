@@ -497,7 +497,12 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 293 em `required`.
   // +3 REQUIRED: SSE reuses the chat domain journal; memory create/delete
   // own their domain receipt to avoid persisting human note text in replay.
-  total: 362,
+  // +3 REQUIRED (13/10/2026), revisadas contra controllers e servicos:
+  // selecionar uma comparacao cria apenas o rascunho pelo recibo HTTP
+  // `assistant.select-dish-comparison`; criar/receber passagem de turno
+  // usam recibos do dominio que guardam apenas { id } e releem a vista.
+  // Nenhuma nova excecao ou rota sem politica: 66 explicitSkip, zero legacy.
+  total: 365,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -538,10 +543,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
-  required: 296,
+  required: 299,
   explicitSkip: 66,
   legacy: 0,
-  sha256: '12f8ab18036dd404250775f5db1432b6c963527050f9d72980a38d49aa3371a2',
+  sha256: '39d9b8567d3c55a3399d16ca867f7f46091484867b7fbd4793e4cf367d066653',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -799,6 +804,11 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /public/v1/s/:storeSlug/me/cards': 'customer-card.save',
   'DELETE /public/v1/s/:storeSlug/me/cards/:id': 'customer-card.remove',
   'POST /public/v1/run/:token/share-consent': 'courier-run.share-consent',
+  // Passagem de turno: o servico abre o kernel com tenant/filial/ator,
+  // grava somente { id } no recibo e rele a vista apos commit. O wrapper
+  // HTTP guardaria snapshot/notas humanas no replay; nao deve envolve-lo.
+  'POST /shifts/handoff': 'shift.handoff.create',
+  'POST /shifts/handoff/:id/acknowledge': 'shift.handoff.acknowledge',
   'POST /stock-movements/adjustment': 'stock.adjustment',
   'POST /stock-movements/manual-in': 'stock.manual-in',
   'POST /stock-movements/manual-out': 'stock.manual-out',
@@ -832,6 +842,7 @@ const MANDATED_OPERATIONAL_CONTROLLERS = new Set([
   'BarController',
   'BillsController',
   'CashRegistersController',
+  'HandoffController',
   'KitchenController',
   'PublicOrderInboxController',
   'PurchaseOrdersController',
@@ -919,6 +930,41 @@ describe('HTTP idempotency route inventory', () => {
     };
 
     expect(actual).toEqual(EXPECTED_UNSAFE_INVENTORY);
+  });
+
+  it('keeps handoff receipts owned by their domain kernel', () => {
+    for (const [path, handler, scope] of [
+      ['POST /shifts/handoff', 'create', 'shift.handoff.create'],
+      [
+        'POST /shifts/handoff/:id/acknowledge',
+        'acknowledge',
+        'shift.handoff.acknowledge',
+      ],
+    ] as const) {
+      const route = unsafe.find((entry) => entry.route === path);
+      expect(route).toMatchObject({
+        controller: 'HandoffController',
+        handler,
+        required: { scope, receiptVersion: 1, execution: 'domain' },
+      });
+      expect(route?.skip).toBeNull();
+    }
+  });
+
+  it('wraps dish comparison selection in an HTTP transaction receipt', () => {
+    const route = unsafe.find(
+      (entry) => entry.route === 'POST /assistant/chat/dish-comparisons/select',
+    );
+    expect(route).toMatchObject({
+      controller: 'AiController',
+      handler: 'selectDishComparison',
+      required: {
+        scope: 'assistant.select-dish-comparison',
+        receiptVersion: 1,
+        execution: 'http',
+      },
+    });
+    expect(route?.skip).toBeNull();
   });
 
   it('requires an HTTP transaction receipt for the managed iFood draft', () => {

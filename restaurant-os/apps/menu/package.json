@@ -16,7 +16,7 @@
     "prebuild": "node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core",
     "build": "tsc -b && vite build && vite build --config vite.courier.config.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test ./src/*.test.ts ./src/state/*.test.ts ./src/courier/*.test.ts ./*.test.mjs",
+    "test": "node --test --test-concurrency=2 ./src/*.test.ts ./src/state/*.test.ts ./src/courier/*.test.ts ./*.test.mjs",
     "preview": "vite preview --port 4174",
     "start": "node ./serve.mjs"
   },

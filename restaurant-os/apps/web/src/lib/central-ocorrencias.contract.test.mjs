@@ -248,7 +248,13 @@ test("4.8e: o alvo `delivery` do alerta existe dos dois lados, com o endereco da
   const dashboard = read("../pages/OperationalDashboard.tsx");
   assert.match(
     dashboard,
-    /focusedIncident=\{\s*operationTarget\?\.section === "delivery"\s*\? operationTarget\.entityId\s*: null\s*\}/,
+    /focusedIncident=\{\s*operationTarget\?\.section === "delivery"\s*&&\s*operationTarget\.entity !== "delivery"\s*\? operationTarget\.entityId\s*: null\s*\}/,
+  );
+  // Delivery and incident identifiers belong to different authorities. A
+  // handoff delivery must never become an incident-inspector identifier.
+  assert.match(
+    dashboard,
+    /focusedDeliveryId=\{\s*operationTarget\?\.section === "delivery"\s*&&\s*operationTarget\.entity === "delivery"\s*\? operationTarget\.entityId\s*: null\s*\}/,
   );
 });
 

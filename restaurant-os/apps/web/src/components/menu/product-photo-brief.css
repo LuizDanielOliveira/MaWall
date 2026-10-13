@@ -43,7 +43,8 @@
     transform: translateY(-4px);
   }
 }
-.product-photo-brief__body :is(input, textarea) {
+.product-photo-brief__body input,
+.product-photo-brief__body textarea {
   inline-size: 100%;
   min-inline-size: 0;
   box-sizing: border-box;
@@ -104,7 +105,8 @@
   }
 }
 @media (pointer: coarse) {
-  .product-photo-brief__body :is(input, textarea) {
-    font-size: max(1rem, 16px);
+  .product-photo-brief__body input,
+  .product-photo-brief__body textarea {
+    font-size: 1rem;
   }
 }

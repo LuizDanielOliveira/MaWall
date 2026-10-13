@@ -51,27 +51,55 @@ describe('RetentionService', () => {
 
   it('produces an audited dry-run without issuing a delete', async () => {
     const context = createContext();
-    context.queryRaw
-      .mockResolvedValueOnce([{ locked: true }])
-      .mockResolvedValueOnce([
-        {
-          count: 2n,
-          oldest: new Date('2026-01-01'),
-          newest: new Date('2026-02-01'),
-        },
-      ])
-      .mockResolvedValueOnce([{ rows: 100n, bytes: 4096n }]);
+    context.queryRaw.mockImplementation((sql: string) => {
+      if (sql.includes('pg_try_advisory_xact_lock')) {
+        return Promise.resolve([{ locked: true }]);
+      }
+      if (sql.includes('pg_total_relation_size')) {
+        return Promise.resolve([{ rows: 100n, bytes: 4096n }]);
+      }
+      if (sql.includes('"OperationalMetricSnapshot"')) {
+        return Promise.resolve([
+          {
+            count: 2n,
+            oldest: new Date('2026-01-01'),
+            newest: new Date('2026-02-01'),
+          },
+        ]);
+      }
+      return Promise.resolve([{ count: 0n, oldest: null, newest: null }]);
+    });
 
     const report = await context.service.dryRun({
       ...SCOPE,
       dataClass: 'OPERATIONAL_SNAPSHOT',
     });
 
+    expect(report.mode).toBe('DRY_RUN');
     expect(report.totals.eligibleRows).toBe('2');
-    expect(report.resources[0]).toEqual(
+    expect(
+      report.resources.find(
+        (resource) => resource.resource === 'operational-metric-snapshot',
+      ),
+    ).toEqual(
       expect.objectContaining({
         resource: 'operational-metric-snapshot',
         disposition: 'DELETE',
+        cutoff: '2026-04-14T12:00:00.000Z',
+        eligibleRows: '2',
+        blockedByHoldIds: [],
+      }),
+    );
+    expect(
+      report.resources.find(
+        (resource) => resource.resource === 'shift-handoff',
+      ),
+    ).toEqual(
+      expect.objectContaining({
+        resource: 'shift-handoff',
+        disposition: 'DELETE',
+        cutoff: '2026-06-13T12:00:00.000Z',
+        eligibleRows: '0',
         blockedByHoldIds: [],
       }),
     );

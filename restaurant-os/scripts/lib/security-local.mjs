@@ -40,7 +40,8 @@ import {
   writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, win32 } from "node:path";
+import { basename, dirname, join, resolve, win32 } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const SEMGREP_IMAGE =
   "semgrep/semgrep:1.162.0@sha256:9349edbadf90c3f3c0c3f55867625354e89680e6fa10d9034042af52fdb0e0d0";
@@ -537,6 +538,123 @@ export function trufflehogDockerArgs({ mounts, base, head }) {
   ];
 }
 
+/**
+ * TruffleHog reads <source>/.git/index before cloning; a linked worktree's
+ * gitfile is not accepted by that reader, even when native Git resolves it.
+ * Fetch complete ancestry into a private, ordinary repository using the
+ * host's Git, which understands its own worktree metadata. Only the two exact
+ * refs and committed files are copied; source refs/index and dirty files stay
+ * untouched. No depth, filter, shared object store or detector exclusion.
+ */
+export async function materializeSecretScanRepository({
+  repoRoot,
+  base,
+  head,
+  exec,
+}) {
+  if (!FULL_SHA.test(base ?? "") || !FULL_SHA.test(head ?? "")) {
+    throw new Error("SECRET_SCAN_SNAPSHOT_REQUIRES_EXACT_COMMITS");
+  }
+  const temporaryRoot = resolve(tmpdir());
+  const snapshotRoot = mkdtempSync(join(temporaryRoot, "mawall-secret-scan-"));
+  const hooksRoot = join(snapshotRoot, "empty-hooks");
+  mkdirSync(hooksRoot);
+  const configPath = join(hooksRoot, "config");
+  writeFileSync(configPath, "");
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    if (
+      dirname(resolve(snapshotRoot)) !== temporaryRoot ||
+      !basename(snapshotRoot).startsWith("mawall-secret-scan-")
+    ) {
+      throw new Error("SECRET_SCAN_SNAPSHOT_CLEANUP_OUTSIDE_TEMP");
+    }
+    rmSync(snapshotRoot, {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+      retryDelay: 100,
+    });
+    cleaned = true;
+  };
+  let seconds = 0;
+  const run = async (stage, args, expected = null) => {
+    const result = await exec(
+      "git",
+      [
+        "-c",
+        `core.hooksPath=${hooksRoot}`,
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.file.allow=always",
+        ...args,
+      ],
+      {
+        cwd: snapshotRoot,
+        capture: true,
+        extraEnv: {
+          GIT_OPTIONAL_LOCKS: "0",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: configPath,
+          GIT_TERMINAL_PROMPT: "0",
+          // A developer's inherited Git context must not redirect writes
+          // from the private snapshot to the source checkout/index.
+          GIT_DIR: undefined,
+          GIT_COMMON_DIR: undefined,
+          GIT_WORK_TREE: undefined,
+          GIT_INDEX_FILE: undefined,
+          GIT_OBJECT_DIRECTORY: undefined,
+          GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
+          GIT_CONFIG: undefined,
+          GIT_CONFIG_PARAMETERS: undefined,
+          GIT_CONFIG_COUNT: undefined,
+        },
+      },
+    );
+    seconds += result.seconds ?? 0;
+    if (
+      result.exit !== 0 ||
+      (expected !== null && result.stdout.trim() !== expected)
+    ) {
+      throw new Error(
+        `SECRET_SCAN_SNAPSHOT_${stage}_FAILED:${result.exit ?? result.error}`,
+      );
+    }
+  };
+  try {
+    await run("INIT", ["init", "--quiet", "--template=", "."]);
+    await run("FETCH", [
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-recurse-submodules",
+      "--no-write-fetch-head",
+      "--no-auto-maintenance",
+      "--",
+      pathToFileURL(resolve(repoRoot)).href,
+      `${base}:refs/heads/scan-base`,
+      `${head}:refs/heads/scan-head`,
+    ]);
+    await run("BASE", ["rev-parse", "refs/heads/scan-base^{commit}"], base);
+    await run("HEAD", ["rev-parse", "refs/heads/scan-head^{commit}"], head);
+    await run("HISTORY", ["rev-parse", "--is-shallow-repository"], "false");
+    await run("CHECKOUT", ["checkout", "--quiet", "--detach", head]);
+    return {
+      snapshotRoot,
+      mounts: bindReadOnly(snapshotRoot, "/repo"),
+      cleanup,
+      seconds: Number(seconds.toFixed(1)),
+    };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}
+
 export async function runSecretScanLane({
   repoRoot,
   base,
@@ -544,7 +662,6 @@ export async function runSecretScanLane({
   exec,
   git,
   required = true,
-  platform = process.platform,
 }) {
   const command = `docker run ${TRUFFLEHOG_IMAGE} git file:///repo --since-commit <base> --branch <head> --fail --results=verified,unknown`;
   if (!FULL_SHA.test(base ?? "") || !FULL_SHA.test(head ?? "")) {
@@ -565,37 +682,43 @@ export async function runSecretScanLane({
       detail: "docker indisponivel (daemon fora do ar ou ausente)",
     });
   }
-  const { mounts, problem, cleanup } = repositoryMounts({
-    repoRoot,
-    git,
-    platform,
-    target: "/repo",
-  });
-  if (problem) {
+  const gitDir = git.text(["rev-parse", "--path-format=absolute", "--git-dir"]);
+  const commonDir = git.text([
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]);
+  let repository;
+  try {
+    repository =
+      gitDir === commonDir
+        ? { mounts: bindReadOnly(repoRoot, "/repo"), seconds: 0 }
+        : await materializeSecretScanRepository({ repoRoot, base, head, exec });
+  } catch (error) {
     return lane({
       required,
-      status: "INDISPONIVEL",
+      status: "FAIL",
       command,
       base,
-      detail: problem,
+      detail: error.message,
     });
   }
   let result;
   try {
     result = await exec(
       "docker",
-      trufflehogDockerArgs({ mounts, base, head }),
+      trufflehogDockerArgs({ mounts: repository.mounts, base, head }),
       { cwd: repoRoot },
     );
   } finally {
-    cleanup?.();
+    repository.cleanup?.();
   }
   return lane({
     required,
     status: result.exit === 0 ? "PASS" : "FAIL",
     command,
     exit: result.exit,
-    seconds: result.seconds,
+    seconds: Number((repository.seconds + result.seconds).toFixed(1)),
     base,
     detail:
       result.exit === 0

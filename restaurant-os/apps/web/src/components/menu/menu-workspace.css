@@ -1208,16 +1208,31 @@
 }
 
 /* Press communicates the gesture; selection/status still comes from state. */
-.mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-btn, .mw-icon-btn, .mw-health__stat, .mw-rail__list li > button:first-child) {
+.mw .mw-tabs button,
+.mw .mw-health__modes button,
+.mw .mw-now__switch button,
+.mw .mw-btn,
+.mw .mw-icon-btn,
+.mw .mw-health__stat,
+.mw .mw-rail__list li > button:first-child {
   transition: transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out),
     background-color var(--ros-duration-fast, 140ms) ease,
     color var(--ros-duration-fast, 140ms) ease;
 }
-.mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-btn, .mw-icon-btn, .mw-health__stat, .mw-rail__list li > button:first-child):active:not(:disabled):not([aria-disabled="true"]) {
+.mw .mw-tabs button:active:not(:disabled):not([aria-disabled="true"]),
+.mw .mw-health__modes button:active:not(:disabled):not([aria-disabled="true"]),
+.mw .mw-now__switch button:active:not(:disabled):not([aria-disabled="true"]),
+.mw .mw-btn:active:not(:disabled):not([aria-disabled="true"]),
+.mw .mw-icon-btn:active:not(:disabled):not([aria-disabled="true"]),
+.mw .mw-health__stat:active:not(:disabled):not([aria-disabled="true"]),
+.mw .mw-rail__list li > button:first-child:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.965);
   transition-duration: var(--ros-duration-press, 90ms);
 }
-.mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-icon-btn):focus-visible {
+.mw .mw-tabs button:focus-visible,
+.mw .mw-health__modes button:focus-visible,
+.mw .mw-now__switch button:focus-visible,
+.mw .mw-icon-btn:focus-visible {
   outline: 2px solid var(--ros-brand-action);
   outline-offset: 2px;
 }
@@ -1234,7 +1249,13 @@
 }
 @keyframes mw-popover-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-btn, .mw-icon-btn, .mw-health__stat, .mw-rail__list li > button:first-child) {
+  .mw .mw-tabs button,
+  .mw .mw-health__modes button,
+  .mw .mw-now__switch button,
+  .mw .mw-btn,
+  .mw .mw-icon-btn,
+  .mw .mw-health__stat,
+  .mw .mw-rail__list li > button:first-child {
     transition: none !important;
     transform: none !important;
   }

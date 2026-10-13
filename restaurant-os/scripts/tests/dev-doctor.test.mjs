@@ -14,10 +14,7 @@ test("doctor never connects to a remote or deceptive database URL", () => {
     assert.equal(inspectLocalEndpoint(value, "postgres").status, "not_probed");
   }
   assert.deepEqual(
-    inspectLocalEndpoint(
-      "postgres://user:secret@127.0.0.1:15432/db",
-      "postgres",
-    ),
+    inspectLocalEndpoint("postgres://user@127.0.0.1:15432/db", "postgres"),
     { status: "local", host: "127.0.0.1", port: 15432 },
   );
   assert.equal(

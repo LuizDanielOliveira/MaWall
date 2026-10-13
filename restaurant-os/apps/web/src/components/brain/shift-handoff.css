@@ -11,7 +11,9 @@
 .shift-handoff__actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .shift-handoff__note { display: grid; gap: .6rem; margin: .7rem 0; padding: .8rem; min-width: 0; border: 1px solid var(--ros-border); border-radius: 12px; }
 .shift-handoff__note label { display: grid; gap: .35rem; }
-.shift-handoff__note :is(select, textarea) { box-sizing: border-box; min-width: 0; width: 100%; font: inherit; color: var(--ros-text); background: var(--ros-surface); border: 1px solid var(--ros-border); border-radius: 8px; padding: .65rem; }
+.shift-handoff__note select,
+.shift-handoff__note textarea { box-sizing: border-box; min-width: 0; width: 100%; font: inherit; color: var(--ros-text); background: var(--ros-surface); border: 1px solid var(--ros-border); border-radius: 8px; padding: .65rem; }
 .shift-handoff__note .shift-handoff__check { display: flex; min-height: 44px; align-items: center; gap: .5rem; }
 .shift-handoff__history { display: grid; gap: .5rem; }
-@media (pointer: coarse) { .shift-handoff__note :is(select, textarea) { font-size: max(1rem, 16px); } }
+@media (pointer: coarse) { .shift-handoff__note select,
+.shift-handoff__note textarea { font-size: 1rem; } }

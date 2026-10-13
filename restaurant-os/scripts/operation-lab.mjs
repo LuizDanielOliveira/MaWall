@@ -242,18 +242,100 @@ function browserLaboratory(config) {
     host.style.cssText =
       "position:fixed;top:0;left:0;right:0;z-index:2147483647;pointer-events:none";
     const shadow = host.attachShadow({ mode: "open" });
-    shadow.innerHTML = `<style>:host{font:13px/1.4 system-ui;color:#fff}*{box-sizing:border-box}header{background:#622800;padding:6px 12px;pointer-events:auto;display:flex;gap:12px;align-items:center}button,select{font:inherit;min-height:30px}details{position:absolute;top:40px;left:8px;pointer-events:auto;background:#19232d;border:1px solid white;border-radius:8px;padding:8px;max-width:min(380px,96vw);max-height:70vh;overflow:auto}summary{cursor:pointer}label{display:block;margin:8px 0}p{margin:6px 0}button{margin:3px}output{display:block}</style>
-    <header><strong>LABORATÓRIO SINTÉTICO · sem pagamento real</strong><span>${config.scenario}</span></header>
-    <details><summary>Roteiro e caderno voluntário</summary><p id="task"></p><p>Use somente dados fictícios. Nada é gravado automaticamente. Sem nome, áudio, tela, valores digitados ou histórico de requisições. O caderno contém contagens, tempo e respostas escolhidas abaixo.</p>
-    <label><input id="consent" type="checkbox"> Consinto em registrar esta tentativa anônima com dados sintéticos.</label>
-    <label>Leitor/tecnologia assistiva <select id="at"><option value="not-reported">Não informado</option><option value="none">Nenhum</option><option value="screen-reader">Leitor de tela</option><option value="other">Outro</option></select></label>
-    <button id="start">Iniciar tentativa consentida</button><button id="stop" disabled>Encerrar tentativa</button><button id="discard">Descartar</button>
-    <label>Resultado <select id="outcome"><option value="incomplete">Incompleta</option><option value="completed">Concluída</option><option value="abandoned">Abandonada</option></select></label>
-    <label>Ajuda <select id="help"><option value="none">Sem ajuda</option><option value="facilitator">Facilitador</option><option value="instructions">Instrução adicional</option></select></label>
-    <label>Recuperação <select id="recovery"><option value="not-attempted">Não tentada</option><option value="completed">Concluída</option><option value="incomplete">Incompleta</option></select></label>
-    <button id="wrong">Marcar acionamento incorreto (+1)</button><button id="export" disabled>Salvar JSON anônimo nesta máquina</button><output id="status" aria-live="polite">Sem registro iniciado.</output>
-    <hr><button id="restore">Restaurar permissão sintética (catálogo)</button><button id="clock">Avançar relógio sintético 5 s</button><p>Para repetir, feche e reabra o laboratório com a mesma seed. Tempo da tentativa usa relógio monotônico real; domínio usa relógio fixo.</p></details>`;
-    shadow.querySelector("#task").textContent = config.task;
+    const element = (tag, text) => {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const style = element(
+      "style",
+      ":host{font:13px/1.4 system-ui;color:#fff}*{box-sizing:border-box}header{background:#622800;padding:6px 12px;pointer-events:auto;display:flex;gap:12px;align-items:center}button,select{font:inherit;min-height:30px}details{position:absolute;top:40px;left:8px;pointer-events:auto;background:#19232d;border:1px solid white;border-radius:8px;padding:8px;max-width:min(380px,96vw);max-height:70vh;overflow:auto}summary{cursor:pointer}label{display:block;margin:8px 0}p{margin:6px 0}button{margin:3px}output{display:block}",
+    );
+    const header = element("header");
+    header.append(
+      element("strong", "LABORATÓRIO SINTÉTICO · sem pagamento real"),
+      element("span", config.scenario),
+    );
+    const details = element("details");
+    const task = element("p", config.task);
+    task.id = "task";
+    details.append(
+      element("summary", "Roteiro e caderno voluntário"),
+      task,
+      element(
+        "p",
+        "Use somente dados fictícios. Nada é gravado automaticamente. Sem nome, áudio, tela, valores digitados ou histórico de requisições. O caderno contém contagens, tempo e respostas escolhidas abaixo.",
+      ),
+    );
+    const consentLabel = element("label");
+    const consent = element("input");
+    consent.id = "consent";
+    consent.type = "checkbox";
+    consentLabel.append(
+      consent,
+      document.createTextNode(
+        " Consinto em registrar esta tentativa anônima com dados sintéticos.",
+      ),
+    );
+    details.append(consentLabel);
+    const select = (id, label, options) => {
+      const container = element("label", `${label} `);
+      const control = element("select");
+      control.id = id;
+      for (const [value, text] of options) {
+        const option = element("option", text);
+        option.value = value;
+        control.append(option);
+      }
+      container.append(control);
+      details.append(container);
+    };
+    const button = (id, text, disabled = false) => {
+      const control = element("button", text);
+      control.id = id;
+      control.type = "button";
+      control.disabled = disabled;
+      details.append(control);
+    };
+    select("at", "Leitor/tecnologia assistiva", [
+      ["not-reported", "Não informado"],
+      ["none", "Nenhum"],
+      ["screen-reader", "Leitor de tela"],
+      ["other", "Outro"],
+    ]);
+    button("start", "Iniciar tentativa consentida");
+    button("stop", "Encerrar tentativa", true);
+    button("discard", "Descartar");
+    select("outcome", "Resultado", [
+      ["incomplete", "Incompleta"],
+      ["completed", "Concluída"],
+      ["abandoned", "Abandonada"],
+    ]);
+    select("help", "Ajuda", [
+      ["none", "Sem ajuda"],
+      ["facilitator", "Facilitador"],
+      ["instructions", "Instrução adicional"],
+    ]);
+    select("recovery", "Recuperação", [
+      ["not-attempted", "Não tentada"],
+      ["completed", "Concluída"],
+      ["incomplete", "Incompleta"],
+    ]);
+    button("wrong", "Marcar acionamento incorreto (+1)");
+    button("export", "Salvar JSON anônimo nesta máquina", true);
+    const output = element("output", "Sem registro iniciado.");
+    output.id = "status";
+    output.setAttribute("aria-live", "polite");
+    details.append(output, element("hr"));
+    button("restore", "Restaurar permissão sintética (catálogo)");
+    button("clock", "Avançar relógio sintético 5 s");
+    details.append(
+      element(
+        "p",
+        "Para repetir, feche e reabra o laboratório com a mesma seed. Tempo da tentativa usa relógio monotônico real; domínio usa relógio fixo.",
+      ),
+    );
+    shadow.append(style, header, details);
     document.documentElement.append(host);
     // Preserve the permanent label without covering the real product's controls.
     document.documentElement.style.scrollPaddingTop = "44px";

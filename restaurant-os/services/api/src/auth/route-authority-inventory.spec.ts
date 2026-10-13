@@ -236,6 +236,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /assistant/chat/history | report.view | ReleaseCapabilityGuard',
   'GET /assistant/chat/requests/:requestId/progress | report.view | ReleaseCapabilityGuard',
   'GET /assistant/eval | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/feedback/review-queue | report.view+settings.manage | ReleaseCapabilityGuard',
   'GET /assistant/interventions | report.view | ReleaseCapabilityGuard',
   'GET /assistant/labor-plan | report.view | ReleaseCapabilityGuard',
   'GET /assistant/learning | report.view | ReleaseCapabilityGuard',
@@ -562,6 +563,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /shifts | shift.view',
   'GET /shifts/:id/summary | shift.view',
   'GET /shifts/current | shift.view',
+  // 13/10/2026: recibos agregam fontes de dinheiro, entrega e producao;
+  // as sete permissoes da classe sao cumulativas inclusive para ler/repetir.
+  'GET /shifts/handoff/:id | shift.view+shift.manage+bill.view+cash_register.view+bill.payment.register+delivery.view+kitchen.queue.view',
+  'GET /shifts/handoff/context | shift.view+shift.manage+bill.view+cash_register.view+bill.payment.register+delivery.view+kitchen.queue.view',
   'GET /stock-movements | inventory.view',
   'GET /suppliers | inventory.view',
   'GET /table-sessions/:id | table.view',
@@ -701,12 +706,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /assistant/autopilot | table.manage | ReleaseCapabilityGuard',
   'POST /assistant/autopilot/emergency-stop | table.manage | ReleaseCapabilityGuard',
   'POST /assistant/chat | report.view | ReleaseCapabilityGuard',
-  // AI_MODE=confirm (10/10/2026): a rota so exige o acesso ao chat; a
-  // permissao DA ACAO (product.manage, inventory.manage, settings.manage) e
-  // conferida pelo servico, com as permissoes frescas de quem clicou.
-  'POST /assistant/chat/actions/:id/cancel | report.view | ReleaseCapabilityGuard',
-  'POST /assistant/chat/actions/:id/confirm | report.view | ReleaseCapabilityGuard',
+  // AI_MODE=confirm: report.view e o piso; o ChatActionAccessGuard confere
+  // a autoridade da acao e da comparacao antes do interceptor idempotente,
+  // inclusive no replay. A confirmacao tambem revalida no servico.
+  'POST /assistant/chat/actions/:id/cancel | report.view | ReleaseCapabilityGuard,ChatActionAccessGuard',
+  'POST /assistant/chat/actions/:id/confirm | report.view | ReleaseCapabilityGuard,ChatActionAccessGuard',
   'POST /assistant/chat/conversations/:id/share | report.view | ReleaseCapabilityGuard',
+  'POST /assistant/chat/dish-comparisons/select | report.view+product.view+inventory.view+product.manage+inventory.manage | ReleaseCapabilityGuard',
   'POST /assistant/chat/stream | report.view | ReleaseCapabilityGuard',
   'POST /assistant/feedback | report.view | ReleaseCapabilityGuard',
   'POST /assistant/memory | settings.manage | ReleaseCapabilityGuard',
@@ -1039,6 +1045,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /reservations | reservation.manage',
   'POST /roles | role.manage | StepUpGuard',
   'POST /shifts/:id/close | shift.manage',
+  'POST /shifts/handoff | shift.view+shift.manage+bill.view+cash_register.view+bill.payment.register+delivery.view+kitchen.queue.view',
+  'POST /shifts/handoff/:id/acknowledge | shift.view+shift.manage+bill.view+cash_register.view+bill.payment.register+delivery.view+kitchen.queue.view',
   'POST /shifts/open | shift.manage',
   'POST /simulator/what-if | report.view',
   'POST /stock-movements/adjustment | inventory.manage',

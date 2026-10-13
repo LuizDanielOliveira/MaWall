@@ -45,7 +45,30 @@ const ts = require("typescript");
 
 /** Execute the source component with real React; replace only explicit imports. */
 export function loadComponent(file, stubs = {}) {
+  const entry = isAbsolute(file) ? file : resolve(srcRoot, file);
   const cache = new Map();
+  function resolveLocalModule(filename, id) {
+    const base = resolve(dirname(filename), id);
+    return [
+      base,
+      `${base}.tsx`,
+      `${base}.ts`,
+      `${base}.js`,
+      `${base}/index.tsx`,
+      `${base}/index.ts`,
+    ].find(
+      (candidate) =>
+        existsSync(candidate) && /\.[cm]?[jt]sx?$/.test(candidate),
+    );
+  }
+  // A boundary explicitly replaced at the entry remains the same boundary
+  // when a nested module imports it through another relative path.
+  const resolvedStubs = new Map();
+  for (const [id, replacement] of Object.entries(stubs)) {
+    if (!id.startsWith(".")) continue;
+    const target = resolveLocalModule(entry, id);
+    if (target) resolvedStubs.set(target, replacement);
+  }
   function load(filename) {
     if (cache.has(filename)) return cache.get(filename).exports;
     const module = { exports: {} };
@@ -72,18 +95,9 @@ export function loadComponent(file, stubs = {}) {
       if (!id.startsWith(".")) return require(id);
       const base = resolve(dirname(filename), id);
       if (id.endsWith(".json")) return JSON.parse(readFileSync(base, "utf8"));
-      const target = [
-        base,
-        `${base}.tsx`,
-        `${base}.ts`,
-        `${base}.js`,
-        `${base}/index.tsx`,
-        `${base}/index.ts`,
-      ].find(
-        (candidate) =>
-          existsSync(candidate) && /\.[cm]?[jt]sx?$/.test(candidate),
-      );
+      const target = resolveLocalModule(filename, id);
       if (!target) throw new Error(`Cannot resolve ${id} from ${filename}`);
+      if (resolvedStubs.has(target)) return resolvedStubs.get(target);
       return load(target);
     }
     const run = vm.runInThisContext(
@@ -93,7 +107,7 @@ export function loadComponent(file, stubs = {}) {
     run(localRequire, module, module.exports);
     return module.exports;
   }
-  return load(isAbsolute(file) ? file : resolve(srcRoot, file));
+  return load(entry);
 }
 
 export async function flush() {

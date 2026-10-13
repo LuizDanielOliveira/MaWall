@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import test from "node:test";
 
 import {
@@ -10,6 +20,8 @@ import {
   SEMGREP_RULES,
   TRUFFLEHOG_IMAGE,
   judgeSemgrepRepoReport,
+  materializeSecretScanRepository,
+  createStreamingExec,
   mountsForRepository,
   repositoryMounts,
   windowsWorktreeSuffix,
@@ -233,7 +245,7 @@ test("sem docker a faixa e INDISPONIVEL, nunca PASS", async () => {
   assert.equal(secret.status, "INDISPONIVEL");
 });
 
-test("segredo: exige base exata e cobre o intervalo; worktree no Windows recusa", async () => {
+test("segredo: exige base exata e preserva flags do intervalo", async () => {
   const noBase = await runSecretScanLane({
     repoRoot: "/clone",
     base: null,
@@ -358,4 +370,224 @@ test("julgamento do JSON do Semgrep falha fechado", () => {
     judgeSemgrepRepoReport(0, JSON.stringify({ results: [], errors: [] })).ok,
     true,
   );
+});
+
+function linkedFixture() {
+  const parent = resolve(tmpdir());
+  const root = mkdtempSync(join(parent, "mawall-secret-fixture-"));
+  const source = join(root, "source with spaces");
+  const worktree = join(root, "linked worktree");
+  const run = (cwd, args) =>
+    execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      windowsHide: true,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  run(root, ["init", "--quiet", "--template=", source]);
+  const git = (args) => run(source, args);
+  git(["config", "user.name", "Synthetic Fixture"]);
+  git(["config", "user.email", "fixture@example.invalid"]);
+  git(["config", "commit.gpgsign", "false"]);
+  git(["config", "core.autocrlf", "false"]);
+  writeFileSync(join(source, "kept.txt"), "base fixture\n");
+  git(["add", "kept.txt"]);
+  git(["commit", "--quiet", "-m", "base"]);
+  const base = git(["rev-parse", "HEAD"]);
+  writeFileSync(join(source, "historical.txt"), "historical fixture marker\n");
+  git(["add", "historical.txt"]);
+  git(["commit", "--quiet", "-m", "intermediate"]);
+  const intermediate = git(["rev-parse", "HEAD"]);
+  git(["rm", "--quiet", "historical.txt"]);
+  git(["commit", "--quiet", "-m", "head without historical file"]);
+  const head = git(["rev-parse", "HEAD"]);
+  git(["worktree", "add", "--quiet", "--detach", worktree, head]);
+  writeFileSync(
+    join(worktree, "kept.txt"),
+    "dirty fixture must not be copied\n",
+  );
+  writeFileSync(join(worktree, ".env"), "fixtureOnly=not-committed\n");
+  const worktreeGit = (args) => run(worktree, args);
+  return {
+    root,
+    source,
+    worktree,
+    base,
+    head,
+    intermediate,
+    git,
+    run,
+    worktreeGit,
+    cleanup() {
+      git(["worktree", "remove", "--force", worktree]);
+      assert.equal(dirname(resolve(root)), parent);
+      assert.ok(basename(root).startsWith("mawall-secret-fixture-"));
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 100,
+      });
+    },
+  };
+}
+
+test("secret snapshot handles a real linked worktree, preserves ancestry and never copies dirty files", async () => {
+  const fixture = linkedFixture();
+  const exec = createStreamingExec({ echo: false });
+  const before = {
+    refs: fixture.git(["show-ref"]),
+    worktrees: fixture.git(["worktree", "list", "--porcelain"]),
+    index: readFileSync(
+      fixture.worktreeGit([
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "index",
+      ]),
+    ),
+    gitfile: readFileSync(join(fixture.worktree, ".git")),
+  };
+  let snapshot;
+  try {
+    snapshot = await materializeSecretScanRepository({
+      repoRoot: fixture.worktree,
+      base: fixture.base,
+      head: fixture.head,
+      exec,
+    });
+    assert.ok(lstatSync(join(snapshot.snapshotRoot, ".git")).isDirectory());
+    assert.ok(existsSync(join(snapshot.snapshotRoot, ".git", "index")));
+    assert.equal(
+      existsSync(
+        join(snapshot.snapshotRoot, ".git", "objects", "info", "alternates"),
+      ),
+      false,
+    );
+    assert.equal(
+      existsSync(join(snapshot.snapshotRoot, ".git", "shallow")),
+      false,
+    );
+    assert.equal(
+      fixture.run(snapshot.snapshotRoot, ["rev-parse", "HEAD"]),
+      fixture.head,
+    );
+    assert.equal(
+      fixture.run(snapshot.snapshotRoot, [
+        "rev-list",
+        `${fixture.base}..${fixture.head}`,
+      ]),
+      fixture.git(["rev-list", `${fixture.base}..${fixture.head}`]),
+    );
+    assert.equal(
+      fixture.run(snapshot.snapshotRoot, [
+        "show",
+        `${fixture.intermediate}:historical.txt`,
+      ]),
+      "historical fixture marker",
+    );
+    assert.equal(
+      readFileSync(join(snapshot.snapshotRoot, "kept.txt"), "utf8"),
+      "base fixture\n",
+    );
+    assert.equal(
+      existsSync(join(snapshot.snapshotRoot, "historical.txt")),
+      false,
+    );
+    assert.equal(existsSync(join(snapshot.snapshotRoot, ".env")), false);
+    assert.equal(fixture.git(["show-ref"]), before.refs);
+    assert.equal(
+      fixture.git(["worktree", "list", "--porcelain"]),
+      before.worktrees,
+    );
+    assert.deepEqual(
+      readFileSync(
+        fixture.worktreeGit([
+          "rev-parse",
+          "--path-format=absolute",
+          "--git-path",
+          "index",
+        ]),
+      ),
+      before.index,
+    );
+    assert.deepEqual(
+      readFileSync(join(fixture.worktree, ".git")),
+      before.gitfile,
+    );
+    assert.equal(
+      readFileSync(join(fixture.worktree, "kept.txt"), "utf8"),
+      "dirty fixture must not be copied\n",
+    );
+  } finally {
+    snapshot?.cleanup();
+    if (snapshot) assert.equal(existsSync(snapshot.snapshotRoot), false);
+    fixture.cleanup();
+  }
+});
+
+test("linked-worktree secret lane mounts only its ordinary snapshot and cleans it after scanner failure", async () => {
+  const fixture = linkedFixture();
+  const realExec = createStreamingExec({ echo: false });
+  let snapshotRoot;
+  try {
+    const lane = await runSecretScanLane({
+      repoRoot: fixture.worktree,
+      base: fixture.base,
+      head: fixture.head,
+      git: { text: fixture.worktreeGit },
+      exec: async (command, args, options) => {
+        if (command === "git") return realExec(command, args, options);
+        if (args[0] === "version")
+          return { exit: 0, seconds: 0, stdout: "fixture" };
+        const mount = args.find((arg) => arg.startsWith("type=bind,"));
+        snapshotRoot = mount.split("source=")[1].split(",target=")[0];
+        assert.ok(lstatSync(join(snapshotRoot, ".git")).isDirectory());
+        assert.equal(args.filter((arg) => arg === "--mount").length, 1);
+        assert.ok(mount.endsWith(",target=/repo,readonly"));
+        assert.equal(args.includes(fixture.worktree), false);
+        assert.equal(args[args.indexOf("--since-commit") + 1], fixture.base);
+        assert.equal(args[args.indexOf("--branch") + 1], fixture.head);
+        return { exit: 183, seconds: 0, stdout: "" };
+      },
+    });
+    assert.equal(lane.status, "FAIL");
+    assert.equal(lane.exit, 183);
+    assert.ok(snapshotRoot);
+    assert.equal(existsSync(snapshotRoot), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("snapshot preparation fails closed and cleans its directory before invoking any scanner", async () => {
+  let snapshotRoot;
+  const lane = await runSecretScanLane({
+    repoRoot: "synthetic-worktree",
+    base: "a".repeat(40),
+    head: "b".repeat(40),
+    git: {
+      text: (args) =>
+        args.includes("--git-dir")
+          ? "/repo/.git/worktrees/fixture"
+          : "/repo/.git",
+    },
+    exec: async (command, args, options) => {
+      if (command === "docker") {
+        assert.equal(
+          args[0],
+          "version",
+          "the scanner must not run after preparation failure",
+        );
+        return { exit: 0, seconds: 0, stdout: "fixture" };
+      }
+      snapshotRoot = options.cwd;
+      return { exit: 128, seconds: 0, stdout: "" };
+    },
+  });
+  assert.equal(lane.status, "FAIL");
+  assert.match(lane.detail, /SNAPSHOT_INIT_FAILED/);
+  assert.ok(snapshotRoot);
+  assert.equal(existsSync(snapshotRoot), false);
 });

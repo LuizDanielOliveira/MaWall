@@ -51,13 +51,21 @@ test("DS tabs preserve external panel IDs and reverse horizontal keys in RTL", a
   const app = await mount(Example);
   try {
     const tabs = app.element.querySelectorAll('[role="tab"]');
-    tabs[0].style.direction = "rtl";
     tabs[0].focus();
+    await key(tabs[0], "ArrowLeft"); assert.equal(document.activeElement, tabs[2]);
+    await key(tabs[2], "Home"); assert.equal(document.activeElement, tabs[0]);
+    await key(tabs[0], "End"); assert.equal(document.activeElement, tabs[2]);
+    await key(tabs[2], "ArrowRight"); assert.equal(document.activeElement, tabs[0]);
+    for (const tab of tabs) tab.style.direction = "rtl";
     await key(tabs[0], "ArrowRight");
     assert.equal(document.activeElement, tabs[2]);
     assert.equal(tabs[2].getAttribute("aria-controls"), "panel-c");
     assert.equal(tabs[2].id, "external-c");
     assert.deepEqual([...tabs].map(tab => tab.tabIndex), [-1, -1, 0]);
+    await key(tabs[2], "ArrowLeft"); assert.equal(document.activeElement, tabs[0]);
+    await key(tabs[0], "End"); assert.equal(document.activeElement, tabs[2]);
+    await key(tabs[2], "Home"); assert.equal(document.activeElement, tabs[0]);
+    assert.deepEqual([...tabs].map(tab => tab.tabIndex), [0, -1, -1]);
   } finally { await app.unmount(); }
 });
 
@@ -103,9 +111,19 @@ test("OrderPad follows the responsive rail orientation without losing panel link
     assert.equal(document.activeElement, tabs[1]);
     assert.equal(tabs[1].getAttribute("aria-selected"), "true");
     assert.equal(app.element.querySelector('[role="tabpanel"]').getAttribute("aria-labelledby"), tabs[1].id);
+    assert.equal((await key(tabs[1], "ArrowRight")).defaultPrevented, false);
+    assert.equal(document.activeElement, tabs[1]);
+    await key(tabs[1], "ArrowUp"); assert.equal(document.activeElement, tabs[0]);
+    await key(tabs[0], "ArrowUp"); assert.equal(document.activeElement, tabs[2]);
+    await key(tabs[2], "Home"); assert.equal(document.activeElement, tabs[0]);
+    await key(tabs[0], "End"); assert.equal(document.activeElement, tabs[2]);
+    await key(tabs[2], "ArrowUp"); assert.equal(document.activeElement, tabs[1]);
     await act(async () => { rail.style.flexDirection = "row"; observer.callback(); });
     assert.equal(rail.getAttribute("aria-orientation"), "horizontal");
     await key(tabs[1], "ArrowRight"); assert.equal(document.activeElement, tabs[2]);
+    assert.equal((await key(tabs[2], "ArrowDown")).defaultPrevented, false);
+    assert.equal(document.activeElement, tabs[2]);
+    assert.deepEqual([...tabs].map(tab => tab.tabIndex), [-1, -1, 0]);
   } finally { await app.unmount(); globalThis.ResizeObserver = previous; }
 });
 
