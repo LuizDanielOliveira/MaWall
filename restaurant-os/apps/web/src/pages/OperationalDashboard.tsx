@@ -151,11 +151,11 @@ const BarSection = retryableLazyComponent(withLocalePart("kds", () =>
   })),
 ));
 
-const BillingCenter = retryableLazyComponent(() =>
+const BillingCenter = retryableLazyComponent(withLocalePart("billing", () =>
   loadSectionModule<typeof BillingCenterModule>("billing").then(
     ({ BillingCenter }) => ({ default: BillingCenter }),
   ),
-);
+));
 /*
  * O CAIXA CARREGA A PARTE `reports` PORQUE MONTA UM COMPONENTE DELA.
  *
@@ -234,11 +234,11 @@ const OnboardingChecklist = retryableLazyComponent(
 const OnboardingReturn = retryableLazyComponent(withLocalePart("onboarding", () =>
   import("../components/onboarding/OnboardingReturn").then(({ OnboardingReturn }) => ({ default: OnboardingReturn })),
 ));
-const AlertsCenter = retryableLazyComponent(() =>
+const AlertsCenter = retryableLazyComponent(withLocalePart("alerts", () =>
   loadSectionModule<typeof AlertsCenterModule>("alerts").then(
     ({ AlertsCenter }) => ({ default: AlertsCenter }),
   ),
-);
+));
 const InventoryCenter = retryableLazyComponent(
   withLocalePart("inventory", () =>
     loadSectionModule<typeof InventoryCenterModule>("inventory").then(
