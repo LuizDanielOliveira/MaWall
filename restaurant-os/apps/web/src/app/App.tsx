@@ -46,10 +46,11 @@ const loadWaiterApp = withLocalePart("waiter", () =>
     default: module.WaiterApp,
   })),
 );
-const loadKdsKioskPage = () =>
+const loadKdsKioskPage = withLocalePart("kds", () =>
   import("../kds/KdsKioskPage").then((module) => ({
     default: module.KdsKioskPage,
-  }));
+  })),
+);
 const loadHelpCenter = () =>
   import("../components/help/HelpCenter").then((module) => ({
     default: module.HelpCenter,

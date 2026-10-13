@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /*
  * A VISAO GERAL EXPLICA O TOTAL QUE MOSTRA.
@@ -15,8 +16,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").repl
 const schema = read("../../../../services/api/prisma/schema.prisma");
 const api = read("./api.ts");
 const overview = read("../features/overview/OverviewSection.tsx");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR").replace(/\r\n/g, "\n");
+const enUS = readCatalogSource("en-US").replace(/\r\n/g, "\n");
 
 function prismaEnum(name) {
   const block = schema.match(new RegExp(`enum ${name} \\{([\\s\\S]*?)\\n\\}`));

@@ -118,11 +118,11 @@ import { LoadingPanel } from "./LoadingPanel";
 import "../features/overview/overview-v2.css";
 import "../features/operations/operations-v2.css";
 
-const OverviewSection = retryableLazyComponent(() =>
+const OverviewSection = retryableLazyComponent(withLocalePart("overview", () =>
   loadSectionModule<typeof OverviewSectionModule>("overview").then(
     ({ OverviewSection }) => ({ default: OverviewSection }),
   ),
-);
+));
 const SellCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof SellCenterModule>("sell").then(({ SellCenter }) => ({
     default: SellCenter,
@@ -140,16 +140,16 @@ const TablesSection = retryableLazyComponent(() =>
 );
 
 // KDS dual-mode — telas gêmeas: a mesma seção serve Cozinha e Bar.
-const KitchenSection = retryableLazyComponent(() =>
+const KitchenSection = retryableLazyComponent(withLocalePart("kds", () =>
   loadSectionModule<typeof KdsSectionModule>("kitchen").then((module) => ({
     default: module.KdsSection,
   })),
-);
-const BarSection = retryableLazyComponent(() =>
+));
+const BarSection = retryableLazyComponent(withLocalePart("kds", () =>
   loadSectionModule<typeof KdsSectionModule>("bar").then((module) => ({
     default: module.KdsSection,
   })),
-);
+));
 
 const BillingCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof BillingCenterModule>("billing").then(

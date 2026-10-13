@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * A Visao geral com seis fontes, cada numero dizendo de qual veio
@@ -30,14 +31,8 @@ const styles = readFileSync(
   new URL("../features/overview/overview-v2.css", import.meta.url),
   "utf8",
 ).replace(/\r\n/g, "\n");
-const ptBR = readFileSync(
-  new URL("../i18n/locales/pt-BR.ts", import.meta.url),
-  "utf8",
-).replace(/\r\n/g, "\n");
-const enUS = readFileSync(
-  new URL("../i18n/locales/en-US.ts", import.meta.url),
-  "utf8",
-).replace(/\r\n/g, "\n");
+const ptBR = readCatalogSource("pt-BR").replace(/\r\n/g, "\n");
+const enUS = readCatalogSource("en-US").replace(/\r\n/g, "\n");
 
 function between(source, start, end) {
   const from = source.indexOf(start);

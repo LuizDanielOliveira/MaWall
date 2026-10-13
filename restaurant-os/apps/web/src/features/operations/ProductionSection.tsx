@@ -1,15 +1,16 @@
 import { api } from "../../lib/api";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { withLocalePart } from "../../i18n";
 
-const ProductionBoard = retryableLazyComponent(() =>
+const ProductionBoard = retryableLazyComponent(withLocalePart("kds", () =>
   import("../../components/production/ProductionBoard").then(({ ProductionBoard }) => ({ default: ProductionBoard })),
-);
-const KitchenRankingStrip = retryableLazyComponent(() =>
+));
+const KitchenRankingStrip = retryableLazyComponent(withLocalePart("kds", () =>
   import("../../components/production/KitchenRankingStrip").then(({ KitchenRankingStrip }) => ({ default: KitchenRankingStrip })),
-);
-const OperationalRiskBadge = retryableLazyComponent(() =>
+));
+const OperationalRiskBadge = retryableLazyComponent(withLocalePart("kds", () =>
   import("../../components/production/OperationalRiskBadge").then(({ OperationalRiskBadge }) => ({ default: OperationalRiskBadge })),
-);
+));
 
 export function ProductionSection({
   token,

@@ -7,7 +7,7 @@ import {
   loadComponent,
   mount,
 } from "./test-support/component-harness.mjs";
-import { catalogValue, loadCatalogCore } from "./locale-catalog.mjs";
+import { catalogValue, loadCatalogWithParts } from "./locale-catalog.mjs";
 
 /*
  * A VISAO GERAL DIZ DE QUAL FONTE VEIO CADA NUMERO — montada (auditoria de
@@ -358,7 +358,7 @@ test("historico de caixa: falha nao e 'base em formacao', e a diferenca tem a co
 test("os estados que a tela compoe por chave existem nos dois idiomas, e o rotulo de acesso e um so", async () => {
   const states = ["unavailable", "loading", "forbidden", "error"];
   for (const locale of ["pt-BR", "en-US"]) {
-    const catalog = await loadCatalogCore(locale);
+    const catalog = await loadCatalogWithParts(locale, ["overview"]);
     for (const state of states) {
       for (const key of [
         `overview.header.noFloorTitle.${state}`,
@@ -379,7 +379,7 @@ test("os estados que a tela compoe por chave existem nos dois idiomas, e o rotul
   // "Acesso restrito" e UM rotulo so, no cartao e na faixa de fontes; 403 e
   // "Sem acesso". As frases antigas ("Restrita", "Score determinístico", "A
   // interface mantém dados vivos") nao voltam.
-  const pt = await loadCatalogCore("pt-BR");
+  const pt = await loadCatalogWithParts("pt-BR", ["overview"]);
   assert.equal(
     catalogValue(pt, "overview.facts.restricted"),
     "Acesso restrito",
