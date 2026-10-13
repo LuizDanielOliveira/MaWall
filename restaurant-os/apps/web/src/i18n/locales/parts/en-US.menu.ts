@@ -1,6 +1,10 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    draftResume: {
+      confirming: "Draft restored. Reconnect and wait for the current record to be confirmed before saving.",
+      changed: "The record changed or was removed while this screen was closed. Your text is still available; copy what you need, cancel and reopen the record to review before saving.",
+    },
     storefrontFields: {
       publicNote: "Public category note (up to 160 characters)",
       isFeatured: "Feature this category",

@@ -1,6 +1,10 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    draftResume: {
+      confirming: "Rascunho recuperado. Reconecte e aguarde a confirmação do cadastro atual antes de salvar.",
+      changed: "O cadastro mudou ou foi removido enquanto esta tela estava fechada. Seu texto foi mantido para consulta; copie o necessário, cancele e reabra o cadastro para revisar antes de salvar.",
+    },
     storefrontFields: {
       publicNote: "Texto público da categoria (até 160 caracteres)",
       isFeatured: "Destacar esta categoria",

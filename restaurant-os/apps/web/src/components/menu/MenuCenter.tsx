@@ -1,4 +1,5 @@
 import {
+  useContext,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -59,6 +60,7 @@ import { getMenuErrorMessage } from "./menu.utils";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 import { useTabList } from "../../ui/use-tab-list";
+import { MenuResizeDraftContext } from "../../app/menu-resize-draft";
 import "./menu-workspace.css";
 
 type Tab = "products" | "modifiers" | "production";
@@ -106,6 +108,8 @@ function MenuWorkspace({
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   const formRequests = useCatalogFormRequests();
+  const draft = useContext(MenuResizeDraftContext);
+  const [restoredDraft] = useState(() => canManage ? draft?.read() : null);
 
   const [tab, setTab] = useState<Tab>("products");
   const [mode, setMode] = useState<Mode>("catalog");
@@ -115,10 +119,14 @@ function MenuWorkspace({
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selection, setSelection] = useState<Set<string>>(new Set());
-  const [panel, setPanel] = useState<MenuPanelState>({
+  const [panel, updatePanel] = useState<MenuPanelState>(() => restoredDraft?.panel ?? ({
     mode: "detail",
     productId: null,
-  });
+  }));
+  function setPanel(next: MenuPanelState) {
+    draft?.panel(next);
+    updatePanel(next);
+  }
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -138,6 +146,7 @@ function MenuWorkspace({
     queryKey: ["products", "menu", "all"],
     queryFn: () => api.products(token as string),
     enabled: Boolean(token && canView),
+    refetchOnMount: restoredDraft?.panel.mode === "product-form" && restoredDraft.panel.productId ? "always" : undefined,
     refetchInterval: realtimeActive ? false : 30_000,
   });
 
@@ -145,6 +154,7 @@ function MenuWorkspace({
     queryKey: ["categories"],
     queryFn: () => api.categories(token as string),
     enabled: Boolean(token && canView),
+    refetchOnMount: restoredDraft?.panel.mode === "category-form" && restoredDraft.panel.category ? "always" : undefined,
   });
 
   const stationsQuery = useQuery({
@@ -254,6 +264,21 @@ function MenuWorkspace({
 
   const selectedId = panel.mode === "detail" ? panel.productId : null;
   const selected = products.find((item) => item.id === selectedId) ?? null;
+  const restoring = restoredDraft?.panel === panel;
+  const restoredQuery = panel.mode === "category-form" ? categoriesQuery : productsQuery;
+  const restoredOriginal = panel.mode === "product-form" && panel.productId
+    ? panel.values : panel.mode === "category-form" ? panel.category : null;
+  const restoredCurrent = panel.mode === "product-form"
+    ? products.find((item) => item.id === panel.productId)
+    : panel.mode === "category-form"
+      ? categories.find((item) => item.id === panel.category?.id) : null;
+  // Cached success alone cannot authorize an edit resumed after the shell was gone.
+  const restoreBlockedReason = restoring && restoredOriginal
+    ? !online || !restoredQuery.isFetchedAfterMount || restoredQuery.isFetching || restoredQuery.isError
+      ? t("menu.draftResume.confirming")
+      : !restoredCurrent || !restoredOriginal.updatedAt || restoredCurrent.updatedAt !== restoredOriginal.updatedAt
+        ? t("menu.draftResume.changed") : undefined
+    : undefined;
 
   useEffect(() => {
     if (!message) return;
@@ -285,8 +310,10 @@ function MenuWorkspace({
 
   async function saveProduct(input: ProductInput) {
     const signal = formRequests.current.signal;
-    if (!token || signal.aborted || authenticationTransitionPending())
+    if (!token || !canManage || restoreBlockedReason || signal.aborted || authenticationTransitionPending())
       return false;
+    // A request interrupted by resize may already have committed. Never resume it.
+    draft?.clear();
     setSaving(true);
     setMessage(null);
     try {
@@ -326,8 +353,9 @@ function MenuWorkspace({
     isFeatured: boolean;
   }) {
     const signal = formRequests.current.signal;
-    if (!token || signal.aborted || authenticationTransitionPending())
+    if (!token || !canManage || restoreBlockedReason || signal.aborted || authenticationTransitionPending())
       return false;
+    draft?.clear();
     setSaving(true);
     setMessage(null);
     try {
@@ -859,6 +887,9 @@ function MenuWorkspace({
                 {panel.mode === "product-form" ? (
                   <ProductForm
                     responsiveDialog
+                    draft={restoredDraft?.panel === panel ? restoredDraft.product : undefined}
+                    onDraftChange={(fields) => draft?.product(panel, fields)}
+                    saveBlockedReason={restoreBlockedReason}
                     values={panel.values}
                     editing={panel.productId !== null}
                     categories={categories}
@@ -872,6 +903,9 @@ function MenuWorkspace({
                 ) : panel.mode === "category-form" ? (
                   <CategoryForm
                     responsiveDialog
+                    draft={restoredDraft?.panel === panel ? restoredDraft.category : undefined}
+                    onDraftChange={(fields) => draft?.category(panel, fields)}
+                    saveBlockedReason={restoreBlockedReason}
                     category={panel.category}
                     saving={saving}
                     onSave={saveCategory}

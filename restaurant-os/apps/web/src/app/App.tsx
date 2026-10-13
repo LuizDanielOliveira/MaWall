@@ -13,6 +13,7 @@ import { SmallScreenGate } from "../components/layout/SmallScreenGate";
 import { withLocalePart } from "../i18n";
 import { useViewportAccess } from "../lib/use-viewport-access";
 import { useEffectiveFeatureFlags } from "./use-effective-feature-flags";
+import { MenuResizeDraftContext, useMenuResizeDraft } from "./menu-resize-draft";
 import { parseDashboardRoute } from "../lib/dashboard-route";
 import {
   authorizedMobileSections,
@@ -192,7 +193,7 @@ const RecoveryCodesPage = telaDeIdentidade(loadRecoveryCodesPage);
 const MustChangePasswordGate = telaDeIdentidade(loadMustChangePasswordGate);
 
 export function App() {
-  const { token, user, initializing, recoveryCodes } = useAuth();
+  const { token, user, initializing, recoveryCodes, sessionVersion, authorizationIdentity } = useAuth();
   const effectiveFeatureFlags = useEffectiveFeatureFlags();
   const path = typeof window !== "undefined" ? window.location.pathname : "/";
   const dashboardRoute = parseDashboardRoute(path);
@@ -201,6 +202,11 @@ export function App() {
     featureFlags: effectiveFeatureFlags.flags,
     releaseCapabilities: effectiveFeatureFlags.releaseCapabilities,
   };
+  const menuDraft = useMenuResizeDraft({
+    user, token, initializing, sessionVersion, authorizationIdentity,
+    authorized: !recoveryCodes && user?.mustChangePassword !== true &&
+      sectionAccessDecision("menu", sectionAccessContext).allowed,
+  });
   const mobileSections = authorizedMobileSections(sectionAccessContext);
   // A trava de viewport e avaliada em todo render autenticado, mas a decisao e
   // pura e vive em lib/viewport-gate — aqui so escolhemos o que montar.
@@ -415,11 +421,13 @@ export function App() {
   }
 
   return (
+    <MenuResizeDraftContext.Provider value={menuDraft}>
     <LazyScreen
       key="dashboard"
       routePath={path}
       loader={loadOperationalDashboard}
       render={(Component) => <Component />}
     />
+    </MenuResizeDraftContext.Provider>
   );
 }
