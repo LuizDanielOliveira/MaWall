@@ -74,6 +74,81 @@ describe('structured chat claim validator', () => {
     expect(result.refused).toBe(0);
   });
 
+  it('requires both the numeric source and the named product source in a mixed-source claim', () => {
+    const sources = new Map<string, unknown>([
+      ['analysis:contribution', { contributionCents: 1200 }],
+      ['menu:soup', { name: 'Sopa' }],
+      ['inventory:other', { quantity: 8 }],
+    ]);
+    const statement = {
+      text: 'Sopa deixa R$ 12,00 de contribuição.',
+      refs: ['analysis:contribution', 'menu:soup'],
+      figures: [
+        {
+          ref: 'analysis:contribution',
+          path: '/contributionCents',
+          value: 1200,
+          display: 'R$ 12,00',
+          kind: 'currency_minor',
+          unit: 'BRL',
+        },
+      ],
+      entities: [{ ref: 'menu:soup', path: '/name', label: 'Sopa' }],
+    };
+    expect(
+      validateStructuredChatAnswer(answer([statement]), sources).claims,
+    ).toHaveLength(1);
+    for (const refs of [
+      ['analysis:contribution'],
+      [...statement.refs, 'inventory:other'],
+    ]) {
+      expect(
+        validateStructuredChatAnswer(answer([{ ...statement, refs }]), sources)
+          .refused,
+      ).toBe(1);
+    }
+  });
+
+  it('requires a product entity for each cited source that names that product', () => {
+    const sources = new Map<string, unknown>([
+      ['inventory:soup', { name: 'Sopa', portions: 8 }],
+      ['menu:soup', { name: 'Sopa' }],
+    ]);
+    const menuEntity = { ref: 'menu:soup', path: '/name', label: 'Sopa' };
+    const statement = {
+      text: 'Sopa tem 8 porções no estoque.',
+      refs: ['inventory:soup', 'menu:soup'],
+      figures: [
+        {
+          ref: 'inventory:soup',
+          path: '/portions',
+          value: 8,
+          display: '8',
+          kind: 'count',
+          unit: null,
+        },
+      ],
+      entities: [menuEntity],
+    };
+    expect(
+      validateStructuredChatAnswer(answer([statement]), sources).refused,
+    ).toBe(1);
+    expect(
+      validateStructuredChatAnswer(
+        answer([
+          {
+            ...statement,
+            entities: [
+              menuEntity,
+              { ref: 'inventory:soup', path: '/name', label: 'Sopa' },
+            ],
+          },
+        ]),
+        sources,
+      ).claims,
+    ).toHaveLength(1);
+  });
+
   it.each([
     ['4 cannot bind 40', 'Picanha vendeu 40 unidades.', [qtyFigure()]],
     ['undeclared 999 is rejected', 'Picanha vendeu 999 unidades.', []],
