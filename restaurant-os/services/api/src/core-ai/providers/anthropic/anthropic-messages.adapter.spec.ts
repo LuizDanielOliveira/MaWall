@@ -823,9 +823,16 @@ describe('esquema complexo demais para o modo estrito (o chat do dono caiu)', ()
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('a ficha tecnica do prato (uniao aninhada) vai sem strict; a rasa continua', () => {
+  it('isolates nested versus shallow unions from the full catalog property budget', () => {
     const sent = claudeTools(
-      AI_CHAT_TOOL_CATALOG.map((policy) => policy.definition),
+      AI_CHAT_TOOL_CATALOG.filter((policy) =>
+        [
+          'plan_dish',
+          'prepare_create_dish',
+          'get_sales',
+          'get_chart_data',
+        ].includes(policy.definition.name),
+      ).map((policy) => policy.definition),
       output,
     );
     const strict = new Map(
