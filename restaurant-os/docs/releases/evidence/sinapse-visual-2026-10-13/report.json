@@ -1,6 +1,6 @@
 {
   "fixture": "synthetic local API; real source components and real Chromium",
-  "startedAt": "2026-10-13T11:21:32.178Z",
+  "startedAt": "2026-10-13T11:43:09.490Z",
   "runs": [
     {
       "name": "desktop-dark",
@@ -19,7 +19,7 @@
         "gaze": "pointer",
         "x": "-1.000",
         "y": "0.335",
-        "translate": "-4.4573px 1.06183px"
+        "translate": "-4.5px 1.072px"
       },
       "gazeRight": {
         "gaze": "pointer",
@@ -31,7 +31,7 @@
         "gaze": null,
         "x": "",
         "y": "",
-        "translate": "1.15911px 0.276125px"
+        "translate": "0px"
       },
       "gazeReduced": {
         "gaze": null,
@@ -89,7 +89,7 @@
         "gaze": "pointer",
         "x": "-1.000",
         "y": "0.335",
-        "translate": "-4.5px 1.072px"
+        "translate": "-4.45721px 1.06181px"
       },
       "gazeRight": {
         "gaze": "pointer",
@@ -101,7 +101,7 @@
         "gaze": null,
         "x": "",
         "y": "",
-        "translate": "1.15829px 0.275929px"
+        "translate": "0px"
       },
       "gazeReduced": {
         "gaze": null,
@@ -194,7 +194,7 @@
       "homeOverflow": {
         "viewport": 390,
         "document": 390,
-        "chat": 438
+        "chat": 439
       },
       "suggestionCount": 1,
       "replyOverflow": {
@@ -2561,8 +2561,77 @@
       }
     }
   ],
+  "reducedAllStates": [
+    {
+      "theme": "dark",
+      "states": [
+        {
+          "state": "idle",
+          "animated": []
+        },
+        {
+          "state": "listening",
+          "animated": []
+        },
+        {
+          "state": "thinking",
+          "animated": []
+        },
+        {
+          "state": "searching",
+          "animated": []
+        },
+        {
+          "state": "speaking",
+          "animated": []
+        },
+        {
+          "state": "done",
+          "animated": []
+        },
+        {
+          "state": "still",
+          "animated": []
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "states": [
+        {
+          "state": "idle",
+          "animated": []
+        },
+        {
+          "state": "listening",
+          "animated": []
+        },
+        {
+          "state": "thinking",
+          "animated": []
+        },
+        {
+          "state": "searching",
+          "animated": []
+        },
+        {
+          "state": "speaking",
+          "animated": []
+        },
+        {
+          "state": "done",
+          "animated": []
+        },
+        {
+          "state": "still",
+          "animated": []
+        }
+      ]
+    }
+  ],
+  "revalidationReason": "The CSS style-cost gate rejected two new universal selectors. They were replaced with explicit animation-play-state declarations after state animation shorthands, retaining pause behavior without increasing the selector budget. This complete browser matrix was rerun on the revised source.",
   "result": "PASS",
-  "completedAt": "2026-10-13T11:24:54.190495+00:00",
+  "completedAt": "2026-10-13T11:44:35.654432+00:00",
   "scope": {
     "desktop": "Real /app/ai route, official deterministic authentication/API fixture plus synthetic chat reply; Vite source, Chromium headless.",
     "mobile": "Real BrainChat component in a separate external preview. The operational app route retains its mobile viewport gate.",
@@ -2584,12 +2653,13 @@
   "sourceSha256": {
     "apps/web/src/components/brain/BrainChat.tsx": "8b02d1bcf00efb9c557161bffeefd3c8c5cc9772bf692f1332c619336482cc50",
     "apps/web/src/components/brain/SinapseOrb.tsx": "f811addb5b191e3acae16b024ce6cc000376878d425460fef031c2f25d8a255a",
-    "apps/web/src/components/brain/brain-chat.css": "89400310a94603d7a2bb7a326425efd39f0c1a145ec45c7b1b0f0f9cad18e2fd",
+    "apps/web/src/components/brain/brain-chat.css": "271eff1bbd473a39663df9e36ee7c83d647a2d3889efaa9c4a9cefb5712451c9",
     "apps/web/src/components/brain/use-sinapse-gaze.ts": "d0bedfa57122abf3f6671e39e77a4dc45be333c43834b4aafbaeef61b7c36fcb",
     "apps/web/src/components/brain/SinapseHome.tsx": "1d9c69bcc6817bbd60189b1ae46b578e4bc1348d1413d702ea5b953546836a14"
   },
   "harnessSha256": {
     "capture.mjs": "e9a226728cacf440c263d34b49567e48b367018f3c06fb23b4d9558db9dfcda5",
+    "capture-reduced.mjs": "6e8c6ec5d6dd4164a4e4a0b75352537f6b98a99220d0e4b34d546a2e9ae94d59",
     "preview.tsx": "3d4288660a8f236feba9e91a9e5f1cab536c1617cdbeaec5740e9e214207404a",
     "preview.html": "bba74462e08a12ed42dd193b56a12f1a88919c62dc3864f6a66c079330ed0ff9",
     "server.mjs": "8d919e57b5063a0b7816dea1faab399dc4a4a343505237ca9c84e64b1c517302"
