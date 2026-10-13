@@ -13,6 +13,7 @@ import type {
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiProviderError } from '../ai-provider.errors';
+import { validateToolArguments } from './anthropic-tool-arguments';
 import { AI_WEB_RESEARCH_MAX_CALLS } from '../ai-provider.port';
 import type {
   AiJsonSchema,
@@ -37,6 +38,9 @@ export const CLAUDE_MODELS = [
   'claude-opus-5-5',
   'claude-sonnet-5-5',
   'claude-haiku-5-5',
+  // Destinos publicados do fallback de recusa; o smoke valida o layout real.
+  'claude-opus-5',
+  'claude-opus-4-8',
 ] as const;
 
 export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
@@ -491,7 +495,9 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       throw new AiProviderError('invalid_response', this.id, false);
     }
 
-    const allowedTools = new Set((input.tools ?? []).map((tool) => tool.name));
+    const allowedTools = new Map(
+      (input.tools ?? []).map((tool) => [tool.name, tool.parameters]),
+    );
     const items: AiProviderInputItem[] = [];
     const toolCalls: AiToolCallItem[] = [];
     const text: string[] = [];
@@ -504,7 +510,14 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
         continue;
       }
       if (block.type === 'tool_use') {
-        if (!allowedTools.has(block.name) || !isRecord(block.input)) {
+        const parameters = allowedTools.get(block.name);
+        // Provider strictness is a grammar allocation, never the trust boundary.
+        // Validate the unchanged complete contract before any tool can execute.
+        if (
+          !parameters ||
+          !isRecord(block.input) ||
+          !validateToolArguments(block.input, parameters)
+        ) {
           throw new AiProviderError('invalid_tool', this.id, false);
         }
         const toolCall: AiToolCallItem = {
@@ -668,6 +681,10 @@ export const CLAUDE_STRICT_LIMITS = {
   tools: 20,
   unionParameters: 16,
   optionalParameters: 24,
+  // Live Opus 5.5 compilation rejects the owner's combined schemas at 44
+  // recursive properties, even with a one-string update tool (43 passed).
+  // Leave headroom; this is an observed grammar budget, not a published limit.
+  properties: 40,
 } as const;
 
 export type ClaudeStrictCost = { unions: number; optional: number };
@@ -697,6 +714,28 @@ export function claudeStrictCost(schema: unknown): ClaudeStrictCost {
   };
   visit(schema);
   return cost;
+}
+
+/** Properties in the complete grammar, including nested arrays and unions. */
+export function claudeSchemaPropertyCount(schema: unknown): number {
+  if (!isRecord(schema)) return 0;
+  const properties = isRecord(schema.properties)
+    ? Object.values(schema.properties)
+    : [];
+  return (
+    properties.length +
+    properties.reduce<number>(
+      (total, child) => total + claudeSchemaPropertyCount(child),
+      0,
+    ) +
+    claudeSchemaPropertyCount(schema.items) +
+    (Array.isArray(schema.anyOf)
+      ? schema.anyOf.reduce<number>(
+          (total, child) => total + claudeSchemaPropertyCount(child),
+          0,
+        )
+      : 0)
+  );
 }
 
 /**
@@ -764,9 +803,11 @@ export function claudeTools(
     ? claudeStrictCost(outputSchema)
     : { unions: 0, optional: 0 };
   let strictTools = 0;
+  let properties = claudeSchemaPropertyCount(outputSchema);
   return tools.map((tool): BetaTool => {
     const schema = toClaudeJsonSchema(tool.parameters);
     const cost = claudeStrictCost(schema);
+    const propertyCount = claudeSchemaPropertyCount(schema);
     const strict =
       tool.strict &&
       options.strict !== false &&
@@ -774,10 +815,12 @@ export function claudeTools(
       Object.keys(schema.properties).length > 0 &&
       !hasNestedUnion(schema) &&
       strictTools < CLAUDE_STRICT_LIMITS.tools &&
+      properties + propertyCount <= CLAUDE_STRICT_LIMITS.properties &&
       used.unions + cost.unions <= CLAUDE_STRICT_LIMITS.unionParameters &&
       used.optional + cost.optional <= CLAUDE_STRICT_LIMITS.optionalParameters;
     if (strict) {
       strictTools += 1;
+      properties += propertyCount;
       used.unions += cost.unions;
       used.optional += cost.optional;
     }

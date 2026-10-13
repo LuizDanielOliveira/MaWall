@@ -26,6 +26,8 @@ import type { AnthropicMessagesAdapter } from '../providers/anthropic/anthropic-
 import {
   CLAUDE_MODELS,
   hasNestedUnion,
+  claudeSchemaPropertyCount,
+  claudeTools,
   toClaudeJsonSchema,
 } from '../providers/anthropic/anthropic-messages.adapter';
 import {
@@ -386,6 +388,27 @@ async function chatFullToolList(
   const permissions = [
     ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((policy) => policy.permissions)),
   ];
+  const tools = aiChatToolsForQuestion({
+    permissions,
+    actionsEnabled: true,
+    webSearchOn: true,
+    stableTools: true,
+  });
+  const output = toClaudeJsonSchema(CHAT_STRUCTURED_OUTPUT.schema);
+  const offered = claudeTools(tools, output);
+  const strict = offered.filter((tool) => tool.strict);
+  const properties = strict.reduce(
+    (total, tool) => total + claudeSchemaPropertyCount(tool.input_schema),
+    claudeSchemaPropertyCount(output),
+  );
+  process.stdout.write(
+    `\n  Catálogo do dono: ${offered.length} ferramentas; ${strict.length} com strict no provedor; ` +
+      `${properties} propriedades na gramática; todas validadas localmente antes de executar.\n` +
+      `  Validação local sem strict do provedor: ${offered
+        .filter((tool) => !tool.strict)
+        .map((tool) => tool.name)
+        .join(', ')}\n`,
+  );
   const call = await meter.call('chat — lista inteira de ferramentas do dono', {
     workload: 'chat',
     promptVersion: CHAT_PROMPT_VERSION,
@@ -399,12 +422,7 @@ async function chatFullToolList(
           'Em uma frase: o que você consegue fazer por este restaurante?',
       },
     ],
-    tools: aiChatToolsForQuestion({
-      permissions,
-      actionsEnabled: true,
-      webSearchOn: true,
-      stableTools: true,
-    }),
+    tools,
     toolChoice: 'auto',
     maxOutputTokens: 4_000,
     reasoningEffort: 'low',
