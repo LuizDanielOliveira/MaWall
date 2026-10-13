@@ -2,6 +2,7 @@ import { CHAT_STRUCTURED_OUTPUT } from '../chat/chat-claims';
 import {
   CLAUDE_STRICT_LIMITS,
   claudeStrictCost,
+  claudeSchemaPropertyCount,
   claudeTools,
   hasNestedUnion,
   toClaudeJsonSchema,
@@ -148,6 +149,19 @@ describe('o pedido do chat cabe no teto do modo estrito da Anthropic', () => {
     expect(total.optional).toBeLessThanOrEqual(
       CLAUDE_STRICT_LIMITS.optionalParameters,
     );
+    expect(
+      [output, ...strict.map((tool) => tool.input_schema)].reduce(
+        (sum, schema) => sum + claudeSchemaPropertyCount(schema),
+        0,
+      ),
+    ).toBeLessThanOrEqual(CLAUDE_STRICT_LIMITS.properties);
+    // Provider allocation must never remove a tool or weaken its input schema.
+    expect(names(sent)).toEqual(names(tools));
+    sent.forEach((tool, index) => {
+      expect(tool.input_schema).toEqual(
+        toClaudeJsonSchema(tools[index].parameters),
+      );
+    });
     // O que tem parametro e ficou de fora do estrito. Os limites publicados
     // nao bastam: a ficha tecnica do prato (uniao dentro de objeto anulavel
     // dentro de lista) cabia neles e mesmo assim a API recusava TODA pergunta
@@ -157,10 +171,12 @@ describe('o pedido do chat cabe no teto do modo estrito da Anthropic', () => {
       (tool) => Object.keys(tool.input_schema.properties ?? {}).length > 0,
     );
     const left = names(withParameters.filter((tool) => tool.strict !== true));
-    expect(left).toEqual([
-      'request_clarification',
-      actionsEnabled ? 'prepare_create_dish' : 'plan_dish',
-    ]);
+    expect(left).toEqual(
+      expect.arrayContaining([
+        'request_clarification',
+        actionsEnabled ? 'prepare_create_dish' : 'plan_dish',
+      ]),
+    );
     expect(strict.some((tool) => hasNestedUnion(tool.input_schema))).toBe(
       false,
     );

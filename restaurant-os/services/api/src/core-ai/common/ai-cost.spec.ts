@@ -53,6 +53,41 @@ describe('AI cost accounting', () => {
     ).toBe(2_500);
   });
 
+  it.each(['claude-opus-4-8', 'claude-opus-5'])(
+    'prices fallback %s and its snapshots at the reviewed input/cache/output rates',
+    (model) => {
+      for (const id of [model, `${model}-20261001`]) {
+        const base = {
+          provider: 'anthropic' as const,
+          model: id,
+          inputTokens: 1_000_000,
+          outputTokens: 0,
+        };
+        // USD 5 / 0.50 / 6.25 input/cache-read/cache-write; USD 25 output.
+        expect(estimateProviderAiCostCents(base)).toBe(2_500);
+        expect(
+          estimateProviderAiCostCents({
+            ...base,
+            cachedInputTokens: 1_000_000,
+          }),
+        ).toBe(250);
+        expect(
+          estimateProviderAiCostCents({
+            ...base,
+            cacheWriteInputTokens: 1_000_000,
+          }),
+        ).toBe(3_125);
+        expect(
+          estimateProviderAiCostCents({
+            ...base,
+            inputTokens: 0,
+            outputTokens: 1_000_000,
+          }),
+        ).toBe(12_500);
+      }
+    },
+  );
+
   it('applies the Haiku long-context rate above 100K input tokens', () => {
     expect(
       estimateProviderAiCostCents({

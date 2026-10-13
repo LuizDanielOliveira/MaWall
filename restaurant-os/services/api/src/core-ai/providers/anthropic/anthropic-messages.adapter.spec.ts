@@ -14,6 +14,7 @@ import {
 import {
   AnthropicMessagesAdapter,
   claudeStrictCost,
+  claudeSchemaPropertyCount,
   claudeTools,
   hasNestedUnion,
   toClaudeJsonSchema,
@@ -664,6 +665,102 @@ describe('claudeTools: teto do modo estrito por pedido', () => {
     );
     expect(sent.filter((item) => item.strict === true)).toHaveLength(20);
     expect(sent.slice(20).some((item) => 'strict' in item)).toBe(false);
+  });
+
+  it('reserves recursive grammar properties for the answer before allocating strict tools', () => {
+    const output = toClaudeJsonSchema(CHAT_STRUCTURED_OUTPUT.schema);
+    const permissions = [
+      ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((item) => item.permissions)),
+    ];
+    const catalog = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled: true,
+      webSearchOn: true,
+      stableTools: true,
+    });
+    const sent = claudeTools(catalog, output);
+    expect(sent.map((item) => item.name)).toEqual(
+      catalog.map((item) => item.name),
+    );
+    const properties = sent
+      .filter((item) => item.strict)
+      .reduce(
+        (total, item) => total + claudeSchemaPropertyCount(item.input_schema),
+        claudeSchemaPropertyCount(output),
+      );
+    expect(properties).toBeLessThanOrEqual(40);
+    expect(
+      sent.find((item) => item.name === 'prepare_update_dish'),
+    ).not.toHaveProperty('strict');
+    expect(
+      sent.find((item) => item.name === 'prepare_update_dish')?.input_schema,
+    ).toEqual(
+      toClaudeJsonSchema(
+        catalog.find((item) => item.name === 'prepare_update_dish')!.parameters,
+      ),
+    );
+  });
+
+  describe('full owner catalog: local enforcement before tool execution', () => {
+    const permissions = [
+      ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((item) => item.permissions)),
+    ];
+    const tools = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled: true,
+      webSearchOn: true,
+      stableTools: true,
+    });
+    const valid = {
+      dish: 'Picanha',
+      newName: null,
+      priceReais: 94.9,
+      description: null,
+      available: false,
+      category: null,
+      station: null,
+    };
+    const request = { ...invocation, tools, output: CHAT_STRUCTURED_OUTPUT };
+    const reply = (input: unknown) =>
+      message({
+        stop_reason: 'tool_use',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'update_1',
+            name: 'prepare_update_dish',
+            input,
+          },
+        ],
+      });
+
+    it.each([
+      { ...valid, priceReais: '94.9' },
+      { ...valid, unexpected: true },
+      { dish: 'Picanha', priceReais: 94.9 },
+    ])(
+      'rejects invalid arguments even when the provider did not enforce strict',
+      async (arguments_) => {
+        const { adapter, sent } = harness({}, reply(arguments_));
+        await expect(adapter.createResponse(request)).rejects.toMatchObject({
+          code: 'invalid_tool',
+          retryable: false,
+        });
+        expect(
+          (sent().tools as Array<{ name: string; strict?: boolean }>).find(
+            (tool) => tool.name === 'prepare_update_dish',
+          ),
+        ).not.toHaveProperty('strict');
+      },
+    );
+
+    it('preserves valid nulls, false and numeric values unchanged for execution and replay', async () => {
+      const { adapter } = harness({}, reply(valid));
+      const response = await adapter.createResponse(request);
+      expect(response.toolCalls).toHaveLength(1);
+      expect(response.toolCalls[0].arguments).toEqual(valid);
+      expect(response.items).toEqual(response.toolCalls);
+    });
   });
 
   it('o pedido enviado leva a decisao', async () => {
