@@ -56,7 +56,10 @@ export const ProductRow = memo(function ProductRow({
       role="row"
       aria-selected={selected}
       tabIndex={0}
-      onClick={onSelect}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        onSelect();
+      }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
@@ -140,6 +143,7 @@ export const ProductRow = memo(function ProductRow({
           })}
           onClick={(event) => {
             event.stopPropagation();
+            event.currentTarget.focus({ preventScroll: true });
             onOpenActions();
           }}
         >

@@ -18,6 +18,7 @@ import {
 import { moneyInputErrorKey } from "../../ui/formatters";
 import type { ProductFormValues } from "./menu.types";
 import { menuFormShellRef } from "./menu-form-shell";
+import { useMenuPanelDialog } from "./use-menu-panel-dialog";
 import { ProductGalleryField } from "./ProductGalleryField";
 import { ProductPhotoBrief } from "./ProductPhotoBrief";
 import { ProductMediaUpload } from "./ProductMediaUpload";
@@ -41,6 +42,7 @@ export function ProductForm({
   saving,
   onSave,
   onCancel,
+  responsiveDialog = false,
 }: {
   values: ProductFormValues | null;
   editing: boolean;
@@ -49,9 +51,11 @@ export function ProductForm({
   saving: boolean;
   onSave: (input: ProductInput) => Promise<boolean>;
   onCancel: () => void;
+  responsiveDialog?: boolean;
 }) {
   const product = values;
   const { t } = useTranslation();
+  const dialog = useMenuPanelDialog(onCancel, responsiveDialog, false, menuFormShellRef);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -210,7 +214,7 @@ export function ProductForm({
   const needsStation = type !== "SERVICE" && !stationId;
 
   return (
-    <aside className="menu-form-panel" ref={menuFormShellRef}>
+    <aside className="menu-form-panel" {...dialog} aria-label={t("menu.productForm.fallbackTitle")}>
       <header>
         <div>
           <span>

@@ -6497,6 +6497,98 @@ async function browserInteractionAudit(pathname) {
       Number(style.opacity) > 0
     );
   };
+  if (pathname === "/app/menu") {
+    // Identity and actions must survive the space shared with categories and
+    // the inspector. A nonempty DOM label is not proof: a zero-width grid
+    // track can hide every product name while all data/row counts still pass.
+    await waitFor(() => document.querySelector(".mw-row:not(.is-skeleton)"));
+    const rows = [...document.querySelectorAll(".mw-row:not(.is-skeleton)")];
+    const positions = new Map();
+    const measurements = [];
+    const intersect = (a, b) => ({
+      left: Math.max(a.left, b.left), right: Math.min(a.right, b.right),
+      top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom),
+    });
+    const areaOf = (bounds) => Math.max(0, bounds.right - bounds.left) *
+      Math.max(0, bounds.bottom - bounds.top);
+    const visibleBox = (element) => {
+      if (!isVisible(element) || element.closest("[hidden], [inert]")) return null;
+      let visible = intersect(rect(element), { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.visibility === "hidden" || Number(style.opacity) === 0) return null;
+        const bounds = parent.getBoundingClientRect();
+        if (/hidden|clip|auto|scroll/.test(style.overflowX)) {
+          visible.left = Math.max(visible.left, bounds.left + parent.clientLeft);
+          visible.right = Math.min(visible.right, bounds.left + parent.clientLeft + parent.clientWidth);
+        }
+        if (/hidden|clip|auto|scroll/.test(style.overflowY)) {
+          visible.top = Math.max(visible.top, bounds.top + parent.clientTop);
+          visible.bottom = Math.min(visible.bottom, bounds.top + parent.clientTop + parent.clientHeight);
+        }
+      }
+      return visible;
+    };
+    const textArea = (element) => {
+      const visible = visibleBox(element);
+      if (!visible || !element.textContent.trim()) return 0;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return [...range.getClientRects()].reduce((sum, box) => sum + areaOf(intersect(box, visible)), 0);
+    };
+    try {
+      for (const row of rows) {
+        // Scroll only vertically. A horizontal scrollIntoView could make the
+        // action reachable by moving the invisible name farther off the list.
+        for (let parent = row.parentElement; parent; parent = parent.parentElement) {
+          if (!positions.has(parent)) positions.set(parent, { top: parent.scrollTop, left: parent.scrollLeft });
+          if (!/auto|scroll/.test(getComputedStyle(parent).overflowY) && parent !== document.scrollingElement) continue;
+          const bounds = parent === document.scrollingElement
+            ? { top: 0, bottom: innerHeight }
+            : parent.getBoundingClientRect();
+          const current = row.getBoundingClientRect();
+          if (current.bottom > bounds.bottom) parent.scrollTop += current.bottom - bounds.bottom;
+          if (current.top < bounds.top) parent.scrollTop -= bounds.top - current.top;
+        }
+        await settle();
+        const name = row.querySelector(".mw-row__identity strong");
+        const action = row.querySelector(".mw-row__actions button");
+        const actionRect = rect(action);
+        const actionClip = visibleBox(action);
+        const wholeAction = Boolean(actionRect && actionClip &&
+          actionClip.right - actionClip.left >= actionRect.width - 1 &&
+          actionClip.bottom - actionClip.top >= actionRect.height - 1);
+        const hit = wholeAction ? document.elementFromPoint(
+          (actionRect.left + actionRect.right) / 2,
+          (actionRect.top + actionRect.bottom) / 2,
+        ) : null;
+        const measured = {
+          name: name?.textContent?.trim() ?? "",
+          nameRect: rect(name), visibleNameArea: textArea(name),
+          visiblePriceArea: textArea(row.querySelector(".mw-row__money strong")),
+          visibleStatusArea: textArea(row.querySelector(".mw-state")),
+          actionRect, actionClip, wholeAction,
+          actionReachable: Boolean(hit && action?.contains(hit)),
+        };
+        measurements.push(measured);
+        if (measured.visibleNameArea <= 0) failures.push(`menu product name is not visible: ${measured.name || "unnamed row"}`);
+        if (!measured.actionReachable) failures.push(`menu product action is clipped or covered: ${measured.name}`);
+        // The operating tablet/desktop list promises price and sale status.
+        // The existing compact phone presentation has its own inspector.
+        if (innerWidth >= 768 && (measured.visiblePriceArea <= 0 || measured.visibleStatusArea <= 0)) {
+          failures.push(`menu price or sale status is not visible: ${measured.name}`);
+        }
+      }
+      if (rows.length === 0) failures.push("menu catalog fixture renders no product rows");
+      result.checks.push({ name: "menu-catalog-identity-actions", rows: rows.length, measurements });
+    } finally {
+      for (const [element, position] of positions) {
+        element.scrollTop = position.top;
+        element.scrollLeft = position.left;
+      }
+      await settle();
+    }
+  }
   const findButtonByText = (label, root = document) =>
     [...root.querySelectorAll("button")].find(
       (button) =>

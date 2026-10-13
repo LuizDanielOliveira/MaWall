@@ -765,7 +765,17 @@
 
 /* Cartão baixo: some só o texto SECUNDÁRIO (SPEC §2), nunca valor ou estado. */
 @container (max-height: 11rem) {
-  .sfx-tile__p--pay,
+  .sfx-tile__p--pay {
+    display: none;
+  }
+  .sfx-tile--funnel .sfx-ticketline {
+    margin-top: 0.125rem;
+  }
+}
+/* O periodo abre a metodologia com alvo de 44px, e a cobertura fica visivel.
+   As barras repetem os KPIs (aria-hidden): cedem altura antes de cortar o
+   ticket medio, inclusive no quadro wide com a previa ao lado. */
+@container (max-height: 13rem) {
   .sfx-funnel {
     display: none;
   }

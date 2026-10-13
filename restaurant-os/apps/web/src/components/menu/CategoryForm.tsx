@@ -4,12 +4,14 @@ import { useTranslation } from "react-i18next";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
 import type { Category } from "../../lib/api";
 import { menuFormShellRef } from "./menu-form-shell";
+import { useMenuPanelDialog } from "./use-menu-panel-dialog";
 
 export function CategoryForm({
   category,
   saving,
   onSave,
   onCancel,
+  responsiveDialog = false,
 }: {
   category: Category | null;
   saving: boolean;
@@ -21,8 +23,10 @@ export function CategoryForm({
     isFeatured: boolean;
   }) => Promise<boolean>;
   onCancel: () => void;
+  responsiveDialog?: boolean;
 }) {
   const { t } = useTranslation();
+  const dialog = useMenuPanelDialog(onCancel, responsiveDialog, false, menuFormShellRef);
   const [name, setName] = useState("");
   const [sortOrder, setSortOrder] = useState("0");
   const [isActive, setIsActive] = useState(true);
@@ -71,7 +75,8 @@ export function CategoryForm({
   return (
     <aside
       className="menu-form-panel menu-category-form-panel"
-      ref={menuFormShellRef}
+      {...dialog}
+      aria-label={t("menu.categoryForm.fallbackTitle")}
     >
       <header>
         <div>

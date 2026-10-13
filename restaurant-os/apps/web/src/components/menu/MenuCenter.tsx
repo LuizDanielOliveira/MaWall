@@ -858,6 +858,7 @@ function MenuWorkspace({
 
                 {panel.mode === "product-form" ? (
                   <ProductForm
+                    responsiveDialog
                     values={panel.values}
                     editing={panel.productId !== null}
                     categories={categories}
@@ -870,6 +871,7 @@ function MenuWorkspace({
                   />
                 ) : panel.mode === "category-form" ? (
                   <CategoryForm
+                    responsiveDialog
                     category={panel.category}
                     saving={saving}
                     onSave={saveCategory}

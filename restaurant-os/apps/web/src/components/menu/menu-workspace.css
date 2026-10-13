@@ -1104,29 +1104,26 @@
 
 /* ── Responsivo ──────────────────────────────────────────────────────────── */
 
-/* 1280: a coluna de rota sai da linha. Ela e a primeira a cair porque estacao e
-   tempo continuam visiveis no inspetor, enquanto preco e estado nao tem
-   substituto de relance. */
-@media (max-width: 1439px) {
+/* O inspetor deixa de reservar uma terceira coluna antes de zerar a largura
+   do nome do produto. Categorias e lista continuam lado a lado; o detalhe
+   aparece como o painel temporario que ja serve as larguras menores.
+   Rota e tempo seguem no inspetor, enquanto nome, preco, estado e acoes
+   permanecem na lista. */
+@media (max-width: 1599px) {
+  .mw-workspace:has(> [aria-modal="true"])::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--ros-z-overlay, 1200) - 1);
+    background: var(--ros-overlay);
+  }
   .mw-workspace {
-    grid-template-columns: 208px minmax(0, 1fr) 340px;
+    grid-template-columns: 208px minmax(0, 1fr);
   }
   .mw-row {
     grid-template-columns: 26px 44px minmax(0, 1fr) 92px 168px 32px;
   }
   .mw-row__route {
-    display: none;
-  }
-}
-
-/* Abaixo de 1024 o inspetor deixa de disputar largura e vira camada sobre a
-   lista: em 900px de largura, tres colunas fariam a lista caber sete
-   caracteres. */
-@media (max-width: 1023px) {
-  .mw-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .mw-rail {
     display: none;
   }
   .mw-inspector {
@@ -1138,6 +1135,17 @@
     box-shadow: var(--ros-shadow-lg);
   }
   .mw-inspector.is-empty {
+    display: none;
+  }
+}
+
+/* Abaixo de 1024 a lista ocupa a largura toda. As categorias continuam
+   acessiveis pelo filtro, e o detalhe permanece no painel temporario. */
+@media (max-width: 1023px) {
+  .mw-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mw-rail {
     display: none;
   }
   .mw-head {
@@ -1163,8 +1171,22 @@
 }
 
 /* The inspector shares the application's usable canvas with its navigation. */
-@media (min-width: 761px) and (max-width: 1023px) {
+@media (min-width: 761px) and (max-width: 1599px) {
   .ros-nav-v3 .mw-inspector {
+    inset-inline-start: var(--ros-rail-w, 72px);
+  }
+  /* Abrir a edicao usa a mesma area temporaria, sem criar uma nova linha da
+     grade nem empurrar o catalogo. O formulario do celular segue sua folha. */
+  .mw-workspace > .menu-form-panel {
+    position: fixed;
+    inset: auto 0 0 0;
+    max-height: 82dvh;
+    z-index: var(--ros-z-overlay, 1200);
+    border-radius: var(--ros-radius-lg) var(--ros-radius-lg) 0 0;
+    box-shadow: var(--ros-shadow-lg);
+    overflow-y: auto;
+  }
+  .ros-nav-v3 .mw-workspace > .menu-form-panel {
     inset-inline-start: var(--ros-rail-w, 72px);
   }
 }

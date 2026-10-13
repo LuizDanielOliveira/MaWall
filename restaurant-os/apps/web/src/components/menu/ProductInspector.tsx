@@ -16,6 +16,7 @@ import type { IssueKind, ProductState } from "../../lib/menu-product-state";
 import { formatCurrency, formatDateTime } from "../../ui/formatters";
 import { ProductRecipePanel } from "./ProductRecipePanel";
 import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
+import { useMenuPanelDialog } from "./use-menu-panel-dialog";
 
 /** Quantas pendências cabem antes de a lista virar um relatório. */
 const MAX_ISSUES = 3;
@@ -74,6 +75,7 @@ export function ProductInspector({
 }) {
   const { t } = useTranslation();
   const [checksOpen, setChecksOpen] = useState(false);
+  const dialog = useMenuPanelDialog(onClose, Boolean(product && state));
 
   if (!product || !state) {
     return (
@@ -96,6 +98,7 @@ export function ProductInspector({
   return (
     <aside
       className="mw-inspector"
+      {...dialog}
       aria-label={t("menu.workspace.inspector.aria")}
     >
       <header className="mw-inspector__head">
