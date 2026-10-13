@@ -572,6 +572,19 @@ button.ds-metric-clickable {
   background: var(--ros-color-ivory-200);
   color: var(--ros-text);
 }
+.ds-modal-close:focus {
+  /* A one-control dialog keeps Tab on this button. Firefox can retain mouse
+     modality after that wrap, so :focus-visible alone would hide its ring. */
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+@media (forced-colors: active) {
+  .ds-modal-close:focus {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+    box-shadow: none;
+  }
+}
 
 .ds-modal-body {
   min-height: 0;

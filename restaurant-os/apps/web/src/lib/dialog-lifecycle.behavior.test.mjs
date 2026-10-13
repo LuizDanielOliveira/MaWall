@@ -233,3 +233,36 @@ test("Tab e Shift+Tab dao a volta sem parar no botao de um details fechado", asy
     await view.unmount();
   }
 });
+
+test("dialogo com um controle preserva Tab, Shift+Tab e retorno ao gatilho apos clique", async () => {
+  function SingleControlApp() {
+    const [open, setOpen] = React.useState(false);
+    return h(
+      React.Fragment,
+      null,
+      h("button", { id: "open-single", onClick: () => setOpen(true) }, "como medimos"),
+      open && h(
+        Dialog,
+        { id: "single", onClose: () => setOpen(false) },
+        h("button", { id: "single-close", onClick: () => setOpen(false) }, "fechar"),
+      ),
+    );
+  }
+  const view = await mount(SingleControlApp);
+  try {
+    // jsdom does not focus a clicked button. Model that browser behavior;
+    // the actual mouse-to-keyboard focus ring is verified in the browser.
+    byId("open-single").focus();
+    await click(byId("open-single"));
+    await waitFor(() => focused() === "single-close");
+    await key("Tab");
+    assert.equal(focused(), "single-close");
+    await key("Tab", { shiftKey: true });
+    assert.equal(focused(), "single-close");
+    await key("Escape");
+    assert.equal(document.querySelector('[data-dialog="single"]') == null, true);
+    assert.equal(focused(), "open-single");
+  } finally {
+    await view.unmount();
+  }
+});
