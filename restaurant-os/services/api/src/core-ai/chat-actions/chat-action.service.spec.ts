@@ -230,7 +230,7 @@ describe('settings preparation is read-only', () => {
       ),
     ).toMatchObject({ status: 'faltam_dados' });
     expect(
-      await h.service.readSettings(user.tenantId, user.branchId, user.sub),
+      await h.service.readSettings(user.tenantId, user.branchId),
     ).toMatchObject({ configuracoes: [] });
     expect(h.settings.getBranchSettings).not.toHaveBeenCalled();
     expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();

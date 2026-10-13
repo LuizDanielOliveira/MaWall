@@ -225,7 +225,7 @@ describe('ProjectionDriftService', () => {
   it('rejects excess cardinality without returning a partial consistent report', async () => {
     const { service, tx } = fixture();
     tx.bill.findMany.mockResolvedValueOnce(
-      Array.from({ length: 5001 }, () => ({})) as never,
+      Array.from({ length: 5001 }, () => ({})),
     );
     await expect(
       service.inspect({ tenantId: 'tenant-1', branchId: 'branch-1' }),

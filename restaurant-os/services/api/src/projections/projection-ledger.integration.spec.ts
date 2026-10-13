@@ -205,7 +205,7 @@ describe('Projection application ledger PostgreSQL convergence gate', () => {
       const p = projection();
       await runner.catchUp(p);
       const event = await append(p);
-      const handle = p.handle;
+      const handle = p.handle.bind(p);
       p.handle = async (entry, tx) => {
         await handle(entry, tx);
         throw new Error('injected crash');
@@ -334,10 +334,8 @@ describe('Projection application ledger PostgreSQL convergence gate', () => {
             },
           }),
         ).toBe(2);
-        const original = p.handle;
-        p.handle = async () => {
-          throw new Error('rebuild crash');
-        };
+        const original = p.handle.bind(p);
+        p.handle = () => Promise.reject(new Error('rebuild crash'));
         await expect(runner.rebuild(p)).rejects.toThrow('rebuild crash');
         p.handle = original;
         expect((await runner.catchUp(p, 1)).applied).toBe(2);
@@ -358,7 +356,7 @@ describe('Projection application ledger PostgreSQL convergence gate', () => {
       const entry = await append(p);
       const controller = new AbortController();
       const notify = jest.fn();
-      const original = p.handle;
+      const original = p.handle.bind(p);
       p.handle = async (event, tx) => {
         await original(event, tx);
         prisma.deferAfterCommit(notify);

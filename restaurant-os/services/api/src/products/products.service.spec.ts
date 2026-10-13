@@ -16,8 +16,10 @@ describe('ProductsService menu rules', () => {
       create: jest.fn(),
     };
     const channelAvailability = {
-      propagate: jest.fn(async () => ({ enqueued: 0, outcomes: [] })),
-      propagatePrice: jest.fn(async () => ({ enqueued: 0, outcomes: [] })),
+      propagate: jest.fn(() => Promise.resolve({ enqueued: 0, outcomes: [] })),
+      propagatePrice: jest.fn(() =>
+        Promise.resolve({ enqueued: 0, outcomes: [] }),
+      ),
       drainNow: jest.fn(),
     };
     const service = new ProductsService(

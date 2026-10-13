@@ -21,14 +21,12 @@ describe('distributed chat ownership loss', () => {
   ) {
     const distributed = {
       consumeUserRate: jest.fn().mockResolvedValue(undefined),
-      acquireTenant: jest
-        .fn()
-        .mockResolvedValue({
-          tenantId: 't',
-          slot: 0,
-          leaseToken: 'token',
-          leaseExpiresAt: new Date(expiry),
-        }),
+      acquireTenant: jest.fn().mockResolvedValue({
+        tenantId: 't',
+        slot: 0,
+        leaseToken: 'token',
+        leaseExpiresAt: new Date(expiry),
+      }),
       renewTenant: jest.fn(renew),
       releaseTenant: jest.fn().mockResolvedValue(undefined),
     };
@@ -56,9 +54,16 @@ describe('distributed chat ownership loss', () => {
         (received) => {
           signal = received;
           return new Promise((_resolve, reject) =>
-            received.addEventListener('abort', () => reject(received.reason), {
-              once: true,
-            }),
+            received.addEventListener(
+              'abort',
+              () => {
+                const reason: unknown = received.reason;
+                reject(
+                  reason instanceof Error ? reason : new Error(String(reason)),
+                );
+              },
+              { once: true },
+            ),
           );
         },
         undefined,

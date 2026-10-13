@@ -33,10 +33,10 @@ describe('Bill reversal projection convergence corpus', () => {
     };
     const tx = {
       billStateView: {
-        findFirst: jest.fn(async () => ({ ...row })),
-        updateMany: jest.fn(async (query: { data: object }) => {
+        findFirst: jest.fn(() => Promise.resolve({ ...row })),
+        updateMany: jest.fn((query: { data: object }) => {
           row = { ...row, ...query.data };
-          return { count: 1 };
+          return Promise.resolve({ count: 1 });
         }),
       },
     };
@@ -54,7 +54,7 @@ describe('Bill reversal projection convergence corpus', () => {
   ])(
     'replays v1 %s refund %i - %i without reopening terminals',
     async (status, paid, amount, expectedStatus, expectedPaid) => {
-      const f = fixture(status as string, paid as number);
+      const f = fixture(status, paid);
       const reversal = event(3, { billId: 'bill', amountCents: amount });
       await f.projection.handle(
         reversal,

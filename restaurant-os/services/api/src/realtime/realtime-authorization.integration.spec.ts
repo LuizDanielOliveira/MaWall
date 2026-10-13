@@ -220,14 +220,15 @@ describe('Realtime authorization: measured isolated PostgreSQL', () => {
     const reconnect = new RealtimeGateway(
       {} as never,
       {
-        verifyAsync: async () => ({
-          sub: affected.id,
-          tenantId,
-          branchId: affected.branchId,
-          email: affected.email,
-          authVersion: affected.authVersion,
-          exp: Math.floor(Date.now() / 1000) + 60,
-        }),
+        verifyAsync: () =>
+          Promise.resolve({
+            sub: affected.id,
+            tenantId,
+            branchId: affected.branchId,
+            email: affected.email,
+            authVersion: affected.authVersion,
+            exp: Math.floor(Date.now() / 1000) + 60,
+          }),
       } as never,
       config,
       users,

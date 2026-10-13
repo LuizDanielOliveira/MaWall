@@ -8,7 +8,10 @@ import { RestaurantMemoryController } from './memory/restaurant-memory.controlle
 
 describe('Sinapse extended API authority', () => {
   it('requires both report and settings permission for the content-free review queue', () => {
-    const handler = AiController.prototype.feedbackReview;
+    const handler = Object.getOwnPropertyDescriptor(
+      AiController.prototype,
+      'feedbackReview',
+    )?.value as object;
     expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
       'report.view',
       'settings.manage',

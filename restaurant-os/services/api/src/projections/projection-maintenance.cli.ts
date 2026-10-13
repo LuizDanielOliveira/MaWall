@@ -87,7 +87,7 @@ async function main() {
           // Bounded deletion of superseded generations only. Current receipts
           // remain the exactly-once record and are NEVER age-pruned.
           const state = await prisma.projectionCheckpoint.findUnique({
-            where: { name: name! },
+            where: { name },
           });
           if (state) {
             const old = await prisma.projectionEventApplication.findMany({

@@ -42,7 +42,7 @@ describe('chat evidence policy', () => {
       {
         type: 'message',
         role: 'user',
-        content: expect.stringContaining(marker),
+        content: expect.stringContaining(marker) as unknown,
       },
     ]);
     expect(JSON.parse((items[0] as { content: string }).content)).toMatchObject(

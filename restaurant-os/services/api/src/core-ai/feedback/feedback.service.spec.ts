@@ -135,7 +135,7 @@ describe('FeedbackService atomic granular merge', () => {
           verdict: AiFeedbackVerdict.ACCEPTED,
           note: 'útil',
           createdBy: 'user-a',
-        }),
+        }) as unknown,
       }),
     );
 

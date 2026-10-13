@@ -582,7 +582,7 @@ export class ChatActionService {
   }
 
   /** As configuracoes que a Sinapse pode ler e preparar, com o valor atual. */
-  async readSettings(tenantId: string, branchId: string, _subjectId: string) {
+  async readSettings(tenantId: string, branchId: string) {
     const current = await this.prisma.branchSettings.findFirst({
       where: { tenantId, branchId },
     });
@@ -943,15 +943,6 @@ function requireBranch(user: JwtPayload): string {
     throw new BadRequestException('Usuário sem filial ativa.');
   }
   return user.branchId;
-}
-
-/** Os servicos de leitura de configuracao so usam tenant, filial e sujeito. */
-function scopeUser(
-  tenantId: string,
-  branchId: string,
-  subjectId: string,
-): JwtPayload {
-  return { sub: subjectId, tenantId, branchId, email: '' };
 }
 
 export function requiredPermissions(

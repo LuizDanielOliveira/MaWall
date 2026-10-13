@@ -13,10 +13,12 @@ describe('Bounded realtime authorization sweep', () => {
     permissions: ['order.view'],
   };
   function harness(count = 30, distinct = 3) {
-    const lookup = jest.fn(async (id: string): Promise<AuthUser | null> => ({
-      ...user,
-      id,
-    }));
+    const lookup = jest.fn((id: string): Promise<AuthUser | null> =>
+      Promise.resolve({
+        ...user,
+        id,
+      }),
+    );
     const gateway = new RealtimeGateway(
       {} as never,
       {} as never,
@@ -66,9 +68,11 @@ describe('Bounded realtime authorization sweep', () => {
 
   it('fails closed on query error, deleted identity or revoked permissions', async () => {
     const h = harness();
-    h.lookup.mockImplementation(async (id) => {
-      if (id === '0') throw new Error('unavailable');
-      return id === '1' ? null : { ...user, id, permissions: [] };
+    h.lookup.mockImplementation((id) => {
+      if (id === '0') return Promise.reject(new Error('unavailable'));
+      return Promise.resolve(
+        id === '1' ? null : { ...user, id, permissions: [] },
+      );
     });
     await h.sweep();
     expect(
@@ -95,7 +99,7 @@ describe('Bounded realtime authorization sweep', () => {
     expect(h.lookup).toHaveBeenCalledTimes(4);
     releases.forEach((release) => release());
     await jest.advanceTimersByTimeAsync(0);
-    h.lookup.mockImplementation(async (id) => ({ ...user, id }));
+    h.lookup.mockImplementation((id) => Promise.resolve({ ...user, id }));
     await h.sweep();
     expect(h.lookup).toHaveBeenCalledTimes(24);
   });

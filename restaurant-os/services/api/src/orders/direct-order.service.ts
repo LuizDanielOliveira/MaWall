@@ -7,7 +7,6 @@ import {
   OrderItemStatus,
   OrderStatus,
   Prisma,
-  ProductType,
   StationType,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';

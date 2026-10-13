@@ -118,7 +118,8 @@ export class AuthService {
     user?: { id: string; tenantId: string; branchId: string | null } | null,
   ) {
     authSecuritySignals.record('login_failure');
-    if (reason === 'invalid_password_lockout') authSecuritySignals.record('account_lockout');
+    if (reason === 'invalid_password_lockout')
+      authSecuritySignals.record('account_lockout');
     const emailRef = this.identityRef(email);
     const ipRef = ip ? this.identityRef(ip) : null;
     this.logger.warn(
@@ -999,7 +1000,8 @@ export class AuthService {
     });
 
     if (!auditAction) return;
-    if (auditAction === 'auth.refresh_reuse_detected') authSecuritySignals.record('refresh_reuse');
+    if (auditAction === 'auth.refresh_reuse_detected')
+      authSecuritySignals.record('refresh_reuse');
 
     const user = await this.prisma.user
       .findUnique({

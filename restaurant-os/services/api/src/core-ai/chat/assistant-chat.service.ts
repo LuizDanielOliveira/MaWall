@@ -1659,7 +1659,6 @@ export class AssistantChatService {
                 output = await this.chatActions.readSettings(
                   tenantId,
                   branchId,
-                  subjectId,
                 );
                 sourceRefs.set(
                   `settings:${branchId}`,

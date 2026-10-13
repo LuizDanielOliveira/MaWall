@@ -202,7 +202,7 @@ describe('RestaurantMemoryService privacy and scope', () => {
           sourceConversationId: null,
           sourceUpdatedAt: null,
           sourceMessageId: null,
-          validUntil: expect.any(Date),
+          validUntil: expect.any(Date) as unknown,
           requiredPermissions: ['report.view'],
           createdByUserId: input.subjectId,
         },
@@ -334,7 +334,9 @@ describe('RestaurantMemoryService privacy and scope', () => {
     expect(first?.line).toBe(second?.line);
     expect(JSON.parse(first!.line)).toEqual({
       ref: 'memory:notas',
-      natureza: expect.stringContaining('não são observações atuais'),
+      natureza: expect.stringContaining(
+        'não são observações atuais',
+      ) as unknown,
       notas: [
         {
           ref: `memory:${row.id}`,
@@ -424,7 +426,7 @@ describe('RestaurantMemoryService privacy and scope', () => {
       data: expect.objectContaining({
         sourceUpdatedAt: row.updatedAt,
         requiredPermissions: ['report.view', 'settings.manage'],
-      }),
+      }) as unknown,
     });
     await expect(
       service.create(input, {
