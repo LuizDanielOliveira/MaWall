@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-01.v17';
+export const RETENTION_POLICY_VERSION = '2026-10-12.v18';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -291,6 +291,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Titulo de conversa pode conter texto humano; qualquer descarte futuro exige arquivo coordenado com mensagens e compartilhamentos.',
+  },
+  {
+    key: 'ai-restaurant-memory',
+    dataClass: 'AI_RAW',
+    model: 'AiRestaurantMemory',
+    table: 'AiRestaurantMemory',
+    timestampColumn: 'createdAt',
+    retentionDays: null,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Texto humano aprovado e mantido ate exclusao explicita por settings.manage; sem purga automatica ou copia do texto em auditoria ou recibo. A exclusao e definitiva.',
   },
   {
     key: 'ai-chat-action',
@@ -1526,6 +1539,17 @@ export type PersonalDataModelDeclaration = {
 };
 
 export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
+  {
+    model: 'AiRestaurantMemory',
+    subject: 'EMPLOYEE',
+    fields: ['texto', 'createdByUserId'],
+    retentionKey: 'ai-restaurant-memory',
+    executor: {
+      module: 'core-ai/memory/restaurant-memory.service.ts',
+      symbol: 'remove',
+    },
+    note: 'Nota operacional aprovada por pessoa com settings.manage e recusada se contiver dados pessoais reconhecidos. Mantida ate exclusao explicita, sem copia do texto em auditoria ou recibo; autoria e identificador interno do usuario.',
+  },
   {
     model: 'CourierDeliveryTrace',
     subject: 'COURIER',

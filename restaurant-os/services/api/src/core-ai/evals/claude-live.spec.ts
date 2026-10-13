@@ -192,6 +192,7 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
       expect.arrayContaining([
         'request_clarification',
         'calculate',
+        'propose_memory',
         'prepare_create_dish',
         'search_web',
       ]),

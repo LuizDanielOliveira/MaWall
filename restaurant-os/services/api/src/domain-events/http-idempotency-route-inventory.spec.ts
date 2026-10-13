@@ -495,8 +495,9 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // eles UMA transacao (tudo ou nada) e devolve o mesmo resultado a um duplo
   // clique. Medido com a suite inteira: 357 + 2 = 359 em `total`, 291 + 2 =
   // 293 em `required`.
-  // +1 REQUIRED: SSE reuses the existing chat domain journal.
-  total: 360,
+  // +3 REQUIRED: SSE reuses the chat domain journal; memory create/delete
+  // own their domain receipt to avoid persisting human note text in replay.
+  total: 362,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -537,10 +538,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
-  required: 294,
+  required: 296,
   explicitSkip: 66,
   legacy: 0,
-  sha256: 'b96685663857b1ae3645e27ae3eeed4d3b0720b1ad20fa7f6c4b088fbdffa866',
+  sha256: '12f8ab18036dd404250775f5db1432b6c963527050f9d72980a38d49aa3371a2',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -696,6 +697,8 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
 const CRITICAL_COMMAND_ROUTES = {
   'POST /assistant/chat': 'assistant.ask-chat',
   'POST /assistant/chat/stream': 'assistant.ask-chat',
+  'POST /assistant/memory': 'assistant.memory.create',
+  'DELETE /assistant/memory/:id': 'assistant.memory.delete',
   'PATCH /orders/:id/cancel': 'order.cancel',
   'PATCH /orders/:id/items/:itemId': 'order.item.update',
   'PATCH /orders/:id/items/:itemId/cancel': 'order.item.cancel',

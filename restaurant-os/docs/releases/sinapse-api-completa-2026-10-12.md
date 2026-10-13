@@ -1,95 +1,111 @@
-# Sinapse: páginas, cálculo e conversa — 12/10/2026
+# Sinapse — entrega D: memória do restaurante
 
-Esta revisão reúne as entregas A, B e C de `codex-sinapse-api-completa.md`,
-a partir de `ce452ad0` (#436). As entregas D (memória do restaurante) e E
-(anexos) serão acrescentadas nas revisões seguintes. Não houve publicação,
-alteração de variáveis de produção ou atestação desta árvore.
+Esta entrega acrescenta notas operacionais lembradas entre conversas. A
+pessoa pode salvar uma proposta da Sinapse ou consultar e apagar notas no
+painel “Memória da Sinapse”. Salvar e apagar exigem `settings.manage`;
+consultar exige `report.view`. A IA apenas propõe o conteúdo: nenhuma nota
+é gravada sem o clique da pessoa.
 
-## Experiência e processamento
+A branch `codex/sinapse-memoria-do-restaurante` contém a fundação cumulativa
+das entregas A, B e C: streaming, histórico com resumo, esforço adaptativo,
+pesquisa com leitura de páginas e calculadora. A base local conferida é
+`ce452ad0` (#436), depois de #434 e #435. Esta árvore não inclui a entrega E:
+não oferece upload nem extração de fotos/PDFs, não tem sua tabela, quota,
+rotas ou textos LGPD. Os tipos genéricos de mídia do porto do provedor
+permanecem como fundação da entrega A, sem entrada de anexos pelo chat.
 
-- Respostas aparecem em trechos completos validados, com progresso real,
-  interrupção, reconexão e recuperação pela mesma chave idempotente. Uma
-  réplica diferente aguarda o andamento persistido antes de recuperar a
-  resposta. Retentar uma resposta interrompida preserva pergunta e opções.
-  Parar durante a recuperação mantém os trechos já validados e a conversa
-  informada pelo servidor para a próxima pergunta.
-- Dados indispensáveis são reunidos em um cartão com escolhas, “Outra
-  resposta”, números e texto. Custos ou saldos desconhecidos ficam vazios.
-- A personagem aparece na sidebar e no centro da experiência; topbar,
-  cartões e etapas têm animações com suporte a movimento reduzido.
-- O histórico oferece busca, grupos, prévia e acesso ao resumo da conversa.
-  O resumo só é calculado depois de gravar a resposta, preserva os últimos
-  oito turnos e nunca é tratado como evidência de fatos atuais.
-- O esforço low/medium/high acompanha a pergunta e pode subir durante as
-  rodadas. Diagnóstico de cache, ferramentas estáveis e contexto dinâmico
-  separado mantêm a base reaproveitável entre perguntas.
+## Comportamento e contratos
 
-## Entrega C
+Uma nota pode ter até 280 caracteres, escopo `BRANCH` por padrão ou
+`TENANT`, e tipo `META`, `REGRA`, `PREFERENCIA` ou `FATO`. Até 40 notas ficam
+visíveis por filial, incluindo as notas compartilhadas pelo restaurante.
+O limite usa lock transacional e é verificado novamente sob concorrência.
 
-A pesquisa lateral oferece `web_fetch` para ler páginas dos resultados da
-busca ou links públicos fornecidos pela pessoa. URLs inventadas pelo modelo
-não viram autorização de leitura. Os limites são compartilhados pelas
-chamadas da pergunta, inclusive paralelas; desligar fetch mantém a busca.
-Os eventos de leitura só aparecem após observar uma chamada real ao
-provedor e mostram o domínio, sem caminho ou parâmetros privados.
+A ferramenta `propose_memory` devolve o cartão “Lembrar isto?”. As notas
+salvas entram no contexto como dados e podem ser citadas por `memory:<id>`.
+A indisponibilidade da leitura de memória não interrompe a pergunta.
 
-Citações de páginas são vinculadas aos documentos retornados pelo provedor.
-Erros de leitura são informados; conteúdo de página não se torna instrução.
-O prompt lateral é `web-research-v2-fetch`.
+| Rota | Permissão | Escrita |
+| --- | --- | --- |
+| `GET /assistant/memory` | `report.view` | Nenhuma |
+| `POST /assistant/memory` | `settings.manage` | Idempotente, por clique |
+| `DELETE /assistant/memory/:id` | `settings.manage` | Exclusão definitiva, idempotente |
 
-`calculate` opera localmente, sem executar código, com inteiros e frações
-exatas. Os operandos apontam para evidências da própria pergunta. Acesso a
-propriedades herdadas, getters e caminhos de protótipo é recusado; tamanho,
-profundidade e quantidade de termos têm limites. Decimais exatos não sofrem
-arredondamento binário; frações não terminantes permanecem frações.
+A memória também pode ser salva no modo somente leitura da IA, pois é uma
+ação explícita da pessoa autorizada. O modo de ações da Sinapse continua
+`confirm`; esta entrega não libera `shadow` ou `autonomous`.
 
-Literais declarados e cálculos derivados deles são simulações. O portão de
-claims permite usá-los somente em sugestões, sem transformá-los em fatos.
-Fontes `calc:*` mostram a proveniência dos resultados.
+O portão de privacidade recusa notas alteradas pela redação de dados
+pessoais e rótulos reconhecidos de pessoas, endereço e identificadores.
+Texto humano permanece classificado como potencialmente pessoal. Auditoria
+e recibos não guardam o conteúdo da nota. Repetir uma criação já apagada
+não recria a memória.
 
-## Configuração e banco
+## Configuração e dados
 
-| Variável | Padrão |
+`AI_CHAT_MEMORY=on` é o padrão. Desligar a configuração impede novas
+propostas e o uso das notas como contexto; as rotas aplicam a configuração
+no servidor. A interface segue as capabilities, sem poder liberar o
+recurso por conta própria.
+
+A migration desta entrega é
+`20261012133000_ai_restaurant_memory`. A migration de resumo da entrega B
+(`20261012130100_ai_chat_conversation_summary`) é uma dependência cumulativa.
+O modelo `AiRestaurantMemory` consta no contrato de isolamento como
+`branchOptional`, com relações compostas de tenant/filial/autor.
+
+A política de retenção `2026-10-12.v18` mantém notas até exclusão explícita.
+O encerramento do tenant remove as notas e coordena o mesmo lock usado para
+salvar, impedindo recriação durante o encerramento. Inventários de rotas,
+idempotência, dados pessoais e ajuda acompanham o recurso.
+
+## Verificação e prontidão
+
+Resultados medidos nesta árvore D:
+
+| Verificação | Resultado |
 | --- | --- |
-| `AI_CHAT_STREAMING` | `on` |
-| `AI_CHAT_HISTORY_TOKENS` | `40000` |
-| `AI_CHAT_SUMMARY_MODEL` | `claude-haiku-5-5` |
-| `AI_CHAT_DEEP_DEADLINE_MS` | `120000` |
-| `AI_WEB_FETCH` | `on` |
-| `AI_WEB_FETCH_MAX_FETCHES` | `2` |
-| `AI_WEB_FETCH_BLOCKED_DOMAINS` | vazio |
+| Core de IA, memória, retenção, lifecycle, inventários de rotas/idempotência e build identity | Recorte inicial: 132 suítes / 1383 testes PASS |
+| Core de IA com relógio em 20/11/2026, após regressões de citação da memória e ordem causal | 126 suítes / 1251 testes PASS |
+| Core de IA com relógio em 01/06/2027, após as mesmas regressões | 126 suítes / 1251 testes PASS |
+| Memória em PostgreSQL descartável, com as migrations desta árvore | 4/4 PASS: isolamento, compartilhamento, exclusão/recibos e concorrência |
+| Typecheck API e web | PASS |
+| ESLint nos arquivos API alterados | 69 arquivos PASS |
+| Lint web | PASS; `react-hooks/exhaustive-deps` em 39/39 |
+| Web: memória, cartão de perguntas, SSE, UX e contrato de rotas | 5 arquivos de testes PASS |
+| Interrupção e retomada: testes de UX e SSE | 2 arquivos / 24 testes PASS; frases validadas e conversa inicial preservadas ao parar |
+| Isolamento de tenant | PASS: 194 modelos, 100 relações críticas e 193 constraints |
+| Consulta com tenant explícito | PASS: nenhuma consulta nova sem `tenantId` |
+| Catálogo de ajuda | Rotas, superfícies e ações em 100%; 13 contratos de interface PASS |
+| Linguagem científica, design e tokens | PASS: 19 contratos de design; sem regressão de tokens |
+| Build web e orçamento do pacote | PASS: entrada JS 164,59/165 KiB; CSS global 64,74/70 KiB; rota IA 359,75/400 KiB |
 
-A migration desta revisão é
-`20261012130100_ai_chat_conversation_summary`. Os prazos comum e estendido
-continuam em 40 e 75 segundos; o prazo profundo tem configuração própria.
-O modo de confirmação e o teto diário de custo continuam sendo aplicados.
+A primeira rodada do catálogo de ajuda encontrou `spawnSync EPERM` no
+sandbox. A repetição com a permissão do ambiente passou nos 15 testes da
+suíte e na rodada completa de 132 suítes, sem modificar ou pular testes.
+O catálogo continua com conteúdo `STRUCTURAL_ONLY`, aguardando a revisão
+humana dos procedimentos; cobertura estrutural não aprova conteúdo.
 
-## Verificação
+A credencial já foi disponibilizada pelo dono, mas não foi injetada neste
+ambiente de execução. Não houve chamada à Anthropic nesta validação.
+O smoke do catálogo completo do dono, a avaliação de custo/cache/latência
+e o gate de release seguem pendentes. A meta de p95 abaixo de 24 segundos
+não foi alterada nem considerada medida por testes locais.
 
-Instalação com lockfile congelado, geração do cliente Prisma e construção
-dos pacotes internos foram executadas nesta árvore. Typechecks da API e do
-web passaram, assim como o ESLint dos arquivos alterados na projeção.
+Não há atestado PASS desta branch, push, merge ou publicação. O aceite
+exige árvore limpa e atestada, validações ao vivo e OK explícito do dono no
+PR, conforme [CONTRIBUTING](../../../CONTRIBUTING.md).
 
-As 17 suítes selecionadas da API passaram (279 testes), cobrindo cálculo
-exato e simulações, origem dos URLs, citações, orçamento de fetch,
-reconexão, isolamento de conversa e contratos das rotas. Quatro arquivos
-de comportamento do frontend passaram: SSE, cartão interativo, histórico e
-resumo da conversa. O catálogo de ajuda compila; a cobertura estrutural de
-rotas, superfícies e ações é 100%, com revisão editorial ainda pendente.
+## Diferenças de implementação
 
-As 124 suítes de `src/core-ai` passaram com 1.209 testes em cada execução
-com relógio futuro: `2026-11-20T15:00:00Z` e `2027-06-01T15:00:00Z`.
-Essas execuções usaram a revisão `5c73f41a` e o setup de relógio do Jest,
-antes da correção exclusiva do frontend para interrupção e recuperação.
-Após essa correção, os dois arquivos de comportamento de SSE e conversa
-passaram com 24 testes, incluindo interrupção durante a reconexão e a
-continuidade da conversa recebida em `ready`.
+O cartão e o painel usam `SinapseMemory.tsx`, separado dos cartões de
+confirmação de ações. A API usa controller próprio para manter as mesmas
+rotas e permissões. A fundação mantém ferramentas estáveis; recursos
+indisponíveis retornam erro explicativo em vez de usar o beta de
+`tool_removal`, alternativa prevista no documento.
 
-A credencial já publicada não foi injetada neste ambiente de execução.
-Por isso, a validação real da Anthropic permanece pendente: compilação dos
-schemas, cache, disponibilidade dos fallbacks, latência e consumo faturado. Também
-é necessário conferir a ordem real de `document_index` nas citações. O
-limite de conteúdo do fetch é uma estimativa do provedor, não um teto
-absoluto de bytes ou tokens. Nenhuma medição simulada é apresentada como
-latência real ou economia comprovada. O gate local ainda precisa atestar
-a revisão exata antes de qualquer merge em `main`.
+A pesquisa herdada de C pede `max_content_tokens: 20000`, que o SDK define
+como aproximado e não aplicável a PDFs da web. A reserva não deve ser
+interpretada como teto rígido de conteúdo binário. Esse limite externo e
+as métricas do provedor precisam de calibração ao vivo antes da certificação
+de custo de produção.

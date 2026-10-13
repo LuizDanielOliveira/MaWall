@@ -4,6 +4,7 @@ import type { AuthenticatedRequest, JwtPayload } from '../auth/auth.types';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { AiController } from './ai.controller';
 import { REQUIRE_IDEMPOTENCY } from '../domain-events/require-idempotency.decorator';
+import { RestaurantMemoryController } from './memory/restaurant-memory.controller';
 
 describe('Sinapse extended API authority', () => {
   it.each([
@@ -35,6 +36,19 @@ describe('Sinapse extended API authority', () => {
       }),
     );
   });
+
+  it.each(['create', 'remove'])(
+    'requires settings.manage for memory %s',
+    (name) => {
+      const handler = Object.getOwnPropertyDescriptor(
+        RestaurantMemoryController.prototype,
+        name,
+      )?.value as object;
+      expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
+        'settings.manage',
+      ]);
+    },
+  );
 });
 
 describe('AiController chat permission context', () => {

@@ -4,10 +4,11 @@ export type ChatEffort = 'low' | 'medium' | 'high';
 export function chooseChatEffort(input: {
   question: string;
   deepThinking?: boolean;
+  hasAttachments?: boolean;
   webSearch?: boolean;
   hasRestaurantData?: boolean;
 }): ChatEffort {
-  if (input.deepThinking) return 'high';
+  if (input.deepThinking || input.hasAttachments) return 'high';
   const question = input.question
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

@@ -45,6 +45,7 @@ import {
   type ChatChart,
   type ChatClaim,
   type ChatClarification,
+  type ChatMemoryProposal,
   type ChatStreamClaim,
   type ChatConversationSummary,
   type ChatHistoryMessage,
@@ -55,7 +56,7 @@ import {
 } from "../../lib/api";
 import type { ChatStreamEvent } from "../../lib/sse-stream";
 import { ChatClarificationCard } from "./ChatClarificationCard";
-import { SinapseMemoryPanel } from "./SinapseMemory";
+import { ChatMemoryProposalCard, SinapseMemoryPanel } from "./SinapseMemory";
 import { Markdown } from "./Markdown";
 import { ChatActionCards } from "./ChatActionCards";
 import { SINAPSE_NAME, type Translator } from "./agents";
@@ -115,6 +116,7 @@ type Turn = {
   retryPayload?: ChatRequestPayload;
   streamClaims?: ChatStreamClaim[];
   clarification?: ChatClarification;
+  memoryProposal?: ChatMemoryProposal;
   interruption?: string;
   id: string;
   role: "user" | "assistant";
@@ -275,7 +277,7 @@ export function BrainChat({
   const [streaming, setStreaming] = useState(false);
   const [conversationMenu, setConversationMenu] = useState(false);
   const [memoryPanel, setMemoryPanel] = useState<
-    "conversation" | null
+    "restaurant" | "conversation" | null
   >(null);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const closeMemory = useCallback(() => {
@@ -800,6 +802,7 @@ export function BrainChat({
                     followUps: reply.followUps ?? [],
                     charts: reply.charts ?? [],
                     clarification: reply.clarification,
+                    memoryProposal: reply.memoryProposal,
                     streamClaims: undefined,
                     pending: false,
                     elapsedMs,
@@ -1019,7 +1022,7 @@ export function BrainChat({
           </div>
         )}
         <div className="bchat-head-tools">
-          {conversationId && (
+          {(conversationId || capabilitiesQuery.data?.memory) && (
             <div className="bchat-menu">
               <button
                 type="button"
@@ -1054,6 +1057,18 @@ export function BrainChat({
                     >
                       <BookOpen size={16} aria-hidden="true" />
                       {t("brain.chat.memory.conversation")}
+                    </button>
+                  )}
+                  {capabilitiesQuery.data?.memory && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConversationMenu(false);
+                        setMemoryPanel("restaurant");
+                      }}
+                    >
+                      <BookOpen size={16} aria-hidden="true" />
+                      {t("brain.chat.memory.title")}
                     </button>
                   )}
                 </div>
@@ -1126,6 +1141,11 @@ export function BrainChat({
                   key={turn.id}
                   turn={turn}
                   token={token}
+                  conversationId={conversationId}
+                  memoryScope={memoryScope}
+                  canManageMemory={
+                    capabilitiesQuery.data?.memoryManage === true
+                  }
                   isLast={index === turns.length - 1}
                   still={still}
                   busy={pending}
@@ -1276,9 +1296,11 @@ export function BrainChat({
 
       {memoryPanel && token && (
         <SinapseMemoryPanel
+          mode={memoryPanel}
           token={token}
           memoryScope={memoryScope}
           conversationId={conversationId}
+          canManage={capabilitiesQuery.data?.memoryManage === true}
           onClose={closeMemory}
         />
       )}
@@ -1473,6 +1495,9 @@ const BLOCK_STEP_MS = 90;
 function AssistantTurn({
   turn,
   token,
+  memoryScope,
+  conversationId,
+  canManageMemory,
   isLast,
   still,
   busy,
@@ -1490,6 +1515,9 @@ function AssistantTurn({
 }: {
   turn: Turn;
   token: string | null;
+  memoryScope: string;
+  conversationId?: string;
+  canManageMemory: boolean;
   isLast: boolean;
   still: boolean;
   busy: boolean;
@@ -1701,6 +1729,15 @@ function AssistantTurn({
           onSubmit={onAsk}
         />
       )}
+      {answered && turn.memoryProposal && token && (
+        <ChatMemoryProposalCard
+          proposal={turn.memoryProposal}
+          token={token}
+          memoryScope={memoryScope}
+          canManage={canManageMemory}
+          conversationId={conversationId}
+        />
+      )}
       {answered && (turn.charts?.length ?? 0) > 0 && (
         <SinapseCharts charts={turn.charts ?? []} live={Boolean(turn.live)} />
       )}
@@ -1883,7 +1920,9 @@ function SourceList({
             </span>
             {kind === "web" && <Globe size={13} aria-hidden="true" />}
             {kind === "table" && <Table2 size={13} aria-hidden="true" />}
-            {kind === "calc" && <span>{t("brain.chat.sourceKind.calc")}</span>}
+            {["memory", "calc"].includes(kind) && (
+              <span>{t(`brain.chat.sourceKind.${kind}`)}</span>
+            )}
             <span className="bchat-source-label">{source.label}</span>
             {url && <ArrowUpRight size={13} aria-hidden="true" />}
           </>
@@ -2015,6 +2054,7 @@ function historyMessageToTurn(message: ChatHistoryMessage): Turn {
           feedbackDecisionId: message.feedbackDecisionId ?? null,
           charts: message.charts ?? [],
           clarification: message.clarification,
+          memoryProposal: message.memoryProposal,
         }
       : {}),
     ...(message.actions?.length ? { actions: message.actions } : {}),

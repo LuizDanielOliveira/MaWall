@@ -15,6 +15,11 @@ import { redactAiText } from '../common/ai-privacy';
 import type { ChatMessage, ChatReply } from './assistant-chat.service';
 import type { AiChatAction } from '@prisma/client';
 import { parseChatClarification } from './chat-clarification';
+import { validateRestaurantMemoryText } from '../memory/restaurant-memory.service';
+import {
+  RESTAURANT_MEMORY_KINDS,
+  RESTAURANT_MEMORY_SCOPES,
+} from '../memory/restaurant-memory.dto';
 import type { StructuredChatClaim } from './chat-claims';
 import {
   PREVIEW_CARD_PREFIX,
@@ -49,6 +54,7 @@ export type ChatHistoryMessage = ChatMessage &
     charts?: readonly ChatChart[];
     feedbackDecisionId?: string | null;
     clarification?: ChatReply['clarification'];
+    memoryProposal?: ChatReply['memoryProposal'];
   }>;
 
 type ChatRow = {
@@ -339,6 +345,9 @@ export class ChatConversationService {
                 ...(reply.clarification
                   ? { clarification: reply.clarification }
                   : {}),
+                ...(reply.memoryProposal
+                  ? { memoryProposal: reply.memoryProposal }
+                  : {}),
               }
             : {}),
           ...(cards.length > 0 ? { actions: cards } : {}),
@@ -496,7 +505,7 @@ export class ChatConversationService {
         throw new ConflictException({
           code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH',
           message:
-            'Este identificador já foi usado para outra pergunta ou outro contexto.',
+            'Este identificador já foi usado para outra pergunta ou outras opções.',
         });
       }
       const reply = await db.aiChatMessage.findFirst({
@@ -687,6 +696,9 @@ export class ChatConversationService {
               charts: reply.charts ?? [],
               ...(reply.clarification
                 ? { clarification: reply.clarification }
+                : {}),
+              ...(reply.memoryProposal
+                ? { memoryProposal: reply.memoryProposal }
                 : {}),
             } as unknown as Prisma.InputJsonValue,
           },
@@ -1173,6 +1185,7 @@ function replyFromRow(row: MessageRow): ChatReply {
       : {};
   const charts = parseStoredCharts(metadata.charts);
   const clarification = parseChatClarification(metadata.clarification);
+  const memoryProposal = parseStoredMemoryProposal(metadata.memoryProposal);
   // A previa nao muda depois de gravada: a resposta repetida a traz como era.
   // Acao preparada continua fora daqui (o estado dela e lido do banco).
   const previews = metadataPreviewCards(row.metadata);
@@ -1197,6 +1210,7 @@ function replyFromRow(row: MessageRow): ChatReply {
     ...(charts.length > 0 ? { charts } : {}),
     ...(previews.length > 0 ? { actions: previews } : {}),
     ...(clarification ? { clarification } : {}),
+    ...(memoryProposal ? { memoryProposal } : {}),
   };
 }
 
@@ -1329,4 +1343,26 @@ function metadataObject(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+function parseStoredMemoryProposal(
+  value: unknown,
+): ChatReply['memoryProposal'] | undefined {
+  const row = metadataObject(value);
+  if (
+    row.type !== 'memory' ||
+    !RESTAURANT_MEMORY_SCOPES.includes(row.scope as never) ||
+    !RESTAURANT_MEMORY_KINDS.includes(row.kind as never)
+  )
+    return undefined;
+  try {
+    return {
+      type: 'memory',
+      texto: validateRestaurantMemoryText(row.texto),
+      scope: row.scope as 'BRANCH' | 'TENANT',
+      kind: row.kind as 'META' | 'REGRA' | 'PREFERENCIA' | 'FATO',
+    };
+  } catch {
+    return undefined;
+  }
 }
