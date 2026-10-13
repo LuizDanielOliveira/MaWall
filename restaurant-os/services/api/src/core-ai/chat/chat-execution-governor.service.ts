@@ -101,7 +101,7 @@ export class ChatExecutionGovernorService {
         throw new ConflictException({
           code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH',
           message:
-            'Este identificador já foi usado para outra pergunta ou outras opções.',
+            'Este identificador já foi usado para outra pergunta ou outros anexos.',
         });
       }
       // A new transport still needs a first event to start its heartbeat while

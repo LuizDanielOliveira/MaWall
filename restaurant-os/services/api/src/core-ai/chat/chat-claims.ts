@@ -13,6 +13,7 @@ export const CHAT_UNCERTAINTY_REASON_CODES = [
   'FORECAST_UNCERTAIN',
   'PROVIDER_LIMITATION',
   'NO_CURRENT_EVIDENCE',
+  'ATTACHMENT_READ',
 ] as const;
 
 export type ChatUncertaintyReasonCode =
@@ -243,6 +244,7 @@ const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
     'O provedor de IA não concluiu toda a análise desta vez.',
   NO_CURRENT_EVIDENCE:
     'Não há dado atual suficiente para afirmar mais que isso.',
+  ATTACHMENT_READ: 'Valores lidos do anexo; confira antes de confirmar.',
 };
 
 /** Codigos que falam de uma FONTE de dados: sem dado citado, nao se aplicam. */
@@ -267,7 +269,7 @@ export type ChatValidationOptions = Readonly<{
 }>;
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source|memory|calc):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source|memory|calc|doc):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -293,8 +295,24 @@ export function validateStructuredChatAnswer(
     supported.push(validated);
   }
 
+  const reasons = [...parsed.uncertaintyReasons];
+  if (
+    supported.some((claim) =>
+      claim.refs.some((ref) => {
+        const payload = evidenceByRef.get(ref);
+        return (
+          ref.startsWith('doc:') ||
+          (ref.startsWith('calc:') &&
+            isRecord(payload) &&
+            payload.anexo === true)
+        );
+      }),
+    ) &&
+    !reasons.includes('ATTACHMENT_READ')
+  )
+    reasons.push('ATTACHMENT_READ');
   const uncertainty = renderUncertainty(
-    applicableUncertainty(parsed.uncertaintyReasons, supported, options),
+    applicableUncertainty(reasons, supported, options),
   );
   const lines = supported.map((claim) => {
     // A sugestao sai sem citacao no texto: o rotulo a separa do fato, e os
@@ -405,6 +423,8 @@ function validateClaim(
   for (const figure of claim.figures) {
     if (!refs.includes(figure.ref)) return false;
     const payload = evidenceByRef.get(figure.ref);
+    if (!documentPathIsAvailable(figure.ref, payload, figure.path))
+      return false;
     const resolved = resolveJsonPointer(payload, figure.path);
     if (
       figure.ref.startsWith('calc:') &&
@@ -421,11 +441,14 @@ function validateClaim(
   for (const entity of claim.entities) {
     if (
       !refs.includes(entity.ref) ||
+      isCalculationSyntax(entity.ref, entity.path) ||
       !containsExactText(claim.text, entity.label)
     ) {
       return false;
     }
     const payload = evidenceByRef.get(entity.ref);
+    if (!documentPathIsAvailable(entity.ref, payload, entity.path))
+      return false;
     const resolved = resolveJsonPointer(payload, entity.path);
     if (!entityIsGrounded(resolved, entity)) return false;
     const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
@@ -445,6 +468,15 @@ function validateClaim(
     for (const scalar of stringScalars(evidenceByRef.get(ref))) {
       if (!isDataName(ref, scalar.path, scalar.value)) continue;
       if (containsExactText(claim.text, scalar.value)) {
+        // A summary is a sentence, not a second identity. The entity was
+        // already checked against this exact source field above.
+        if (
+          scalar.path.endsWith('/summary') &&
+          claim.entities.some(
+            (entity) => entity.ref === ref && entity.path === scalar.path,
+          )
+        )
+          continue;
         mentioned.add(scalar.value);
       }
     }
@@ -462,6 +494,24 @@ function validateClaim(
     }
   }
   return true;
+}
+
+function documentPathIsAvailable(
+  ref: string,
+  payload: unknown,
+  path: string,
+): boolean {
+  if (!ref.startsWith('doc:')) return true;
+  return (
+    isRecord(payload) &&
+    payload.legivel === true &&
+    (!Array.isArray(payload.naoLidos) ||
+      !payload.naoLidos.some(
+        (unread: unknown) =>
+          typeof unread === 'string' &&
+          (unread === '/' || path === unread || path.startsWith(`${unread}/`)),
+      ))
+  );
 }
 
 /**
@@ -552,7 +602,7 @@ function displayMatchesFigure(figure: ChatClaimFigure): boolean {
 
 function extractFigureTokens(text: string): string[] {
   const expression =
-    /(?:R\$|US\$|\$|€)\s*-?\d(?:[\d.]*(?:,\d+)?|[\d,]*(?:\.\d+)?)|-?\d+(?:[.,]\d+)?%|-?\d+(?:[.,]\d+)?/gu;
+    /[+-]*(?:R\$|US\$|\$|€)\s*[+-]*\d(?:[\d.,]*\d)?|-?\d+(?:[.,]\d+)?%|-?\d+(?:[.,]\d+)?/gu;
   return [...text.matchAll(expression)].map((match) =>
     normalizeDisplay(match[0]),
   );
@@ -561,10 +611,10 @@ function extractFigureTokens(text: string): string[] {
 function parseCurrency(
   display: string,
 ): { major: number; unit: 'BRL' | 'USD' | 'EUR' } | null {
-  const match = display.match(/^(R\$|US\$|\$|€)\s*(-?[\d.,]+)$/u);
-  if (!match) return null;
-  const symbol = match[1];
-  const raw = match[2];
+  const match = display.match(/^(-?)(R\$|US\$|\$|€)\s*(-?)([\d.,]+)$/u);
+  if (!match || (match[1] && match[3])) return null;
+  const symbol = match[2];
+  const raw = `${match[1] || match[3]}${match[4]}`;
   const commaDecimal = symbol === 'R$' || symbol === '€';
   const valid = commaDecimal
     ? /^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/u
@@ -770,10 +820,19 @@ export function isUiVocabulary(value: string): boolean {
 function isDataName(ref: string, path: string, value: string): boolean {
   return (
     !ref.startsWith('help:') &&
+    !isCalculationSyntax(ref, path) &&
     !ROLE_PATH.test(path) &&
     !DATA_WORDING_PATH.test(path) &&
     !isUiVocabulary(value) &&
     isEntityCandidate(path, value)
+  );
+}
+
+/** Formula and variable aliases are model-chosen syntax, not restaurant names. */
+function isCalculationSyntax(ref: string, path: string): boolean {
+  return (
+    ref.startsWith('calc:') &&
+    /^(?:\/formula|\/(?:operandos|literais)\/\d+\/nome)$/.test(path)
   );
 }
 

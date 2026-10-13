@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "kind": "sinapse.live-validation.prefix",
+  "prefix": "E",
+  "validationDate": "2026-10-13",
+  "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+  "scope": "Synthetic live Claude validation before renewed full gate; not production deployment proof.",
+  "toolchain": {
+    "node": "22.23.3",
+    "pnpm": "11.26.0"
+  },
+  "promptContract": {
+    "version": "chat-v7-interactive-stream-claim-contract-numeric-labels",
+    "sourceCorrectionCommits": [
+      "b47a1c3841eba277372a7cc37e80eabc3c8b3628",
+      "5b86c5fb373767e7d0bcd7fcb909d72daf815c16",
+      "4f08b128f844d06c6f4b5814101c7850e9a6f0d7"
+    ],
+    "guardChanges": "Exact source-bound summary entities avoid duplicate sentence identity; calculator syntax is not a restaurant identity; signed currencies preserve numeric value, unit and sign validation. Invalid or missing source bindings remain rejected."
+  },
+  "extendedSmoke": {
+    "command": "pnpm --filter api ai:claude:smoke -- --extended",
+    "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+    "status": "PASS",
+    "exitCode": 0,
+    "passed": 22,
+    "total": 22,
+    "models": [
+      "claude-opus-5-5",
+      "claude-haiku-5-5",
+      "claude-opus-4-8",
+      "claude-opus-5"
+    ],
+    "ownerCatalog": {
+      "tools": 28,
+      "providerStrictTools": 7,
+      "providerGrammarProperties": 40,
+      "locallyValidatedTools": 28,
+      "localValidationOnlyToolNames": [
+        "request_clarification",
+        "get_current_situation",
+        "get_forecast",
+        "get_operating_profile",
+        "get_ai_performance",
+        "get_pending_actions",
+        "get_inventory",
+        "get_learned_patterns",
+        "get_ai_impact",
+        "get_what_works",
+        "get_delivery_ops",
+        "get_finance",
+        "get_movement",
+        "get_chart_data",
+        "get_system_guide",
+        "get_account",
+        "search_web",
+        "get_settings",
+        "prepare_create_dish",
+        "prepare_update_dish",
+        "prepare_settings_change"
+      ],
+      "schemaComplexityFallbacks": 0
+    },
+    "chatClaims": {
+      "accepted": 9,
+      "rejected": 0
+    },
+    "estimatedCost": {
+      "currency": "BRL",
+      "cents": 254
+    },
+    "latency": {
+      "chatTwoProviderRoundsMs": 22534,
+      "chatToolExecutionIncluded": false,
+      "ownerCatalogProviderRequestMs": 3246,
+      "briefingMs": 2685,
+      "isChatP95Measurement": false
+    },
+    "checks": [
+      "resumo do dia — texto devolvido — Na quinta-feira, 8 de outubro de 2026, o faturamento foi de R$ 18.430,00 em 212 pedidos, com ticket médio de R$ 86,93. A operação registrou 3 itens atrasados.",
+      "briefing — JSON no esquema — 3 recomendações",
+      "briefing — tudo fundamentado (truth-guard) — 3 aceitas, 0 recusadas",
+      "briefing — cabe na espera da tela (8000 ms) — 2685 ms (acima disso a tela mostra o determinístico e o Claude entra no cache)",
+      "chat — pede as ferramentas numa rodada só — get_menu, get_sales, get_inventory",
+      "chat — thinking reenviado aceito pela API — ok",
+      "chat — claims verificadas contra os dados — 9 aceitas, 0 recusadas",
+      "chat — dentro do prazo (40000 ms) — 22534 ms nas duas rodadas (sem contar as ferramentas)",
+      "chat — a API aceita a lista inteira de ferramentas do dono — ok",
+      "chat — o esquema estrito compila sem a reserva sem strict — ok",
+      "modelos — principal aceita saída estruturada, thinking e anexos — claude-opus-5-5",
+      "modelos — resumo aceita saída estruturada — claude-haiku-5-5",
+      "modelos — candidatos de fallback publicados — claude-opus-4-8, claude-opus-5",
+      "fallback — sistema e esforço por mensagem em claude-opus-4-8 — aceito pelo caminho de produção, incluindo reserva de esforço",
+      "fallback — sistema e esforço por mensagem em claude-opus-5 — aceito pelo caminho de produção, incluindo reserva de esforço",
+      "streaming — claims emitidas iguais às finais — 1 claims",
+      "cache — segunda pergunta lê o prefixo — 17502 tokens lidos; diagnóstico messages_changed",
+      "cartão — ferramenta aceita e campos validados — cartão válido",
+      "memória — esquema do resumo compila e passa o portão — claude-haiku-5-5",
+      "anexo — esquema estrito e imagem aceitos — sem dado real",
+      "web — leitura ocorreu e a citação aponta para a página — 1 leituras; sem erro de leitura",
+      "esquemas estendidos — sem reserva por complexidade — ok"
+    ]
+  },
+  "costScope": "Final E smoke BRL2.54 and final briefing BRL0.26 only; two count_tokens calls have no generation. Full session, including failed attempts and all repeated evaluations, is accounted separately.",
+  "constraints": {
+    "aiMode": "confirm",
+    "chatP95TargetMs": 24000,
+    "attachmentsEnabled": false,
+    "scope": "Repository behavior and unchanged deployment intent; production variables were not readable."
+  },
+  "fullGate": {
+    "statusAtThisCheckpoint": "NOT_RUN_FOR_REVISED_SOURCE",
+    "requiredBase": "ce452ad089dcde5d63f9d69bf42a153ef8e641e0",
+    "proofLocation": "restaurant-os/docs/releases/evidence/gate/",
+    "note": "The renewed gate must attest the later commit containing this report. Historical full-gate proof does not attest the revised source."
+  },
+  "logs": [
+    {
+      "fileName": "E-smoke-release.log",
+      "sha256": "0c00e80a6dc25583b8d45c21a02551fa7408b24b923b96285dcc32545e5f0b85",
+      "bytes": 6534,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-smoke-release-source-sha.txt",
+      "sha256": "d852085f30143f7d8dda9b8bb0f557cc8d2ecd5c3669c5cad0258776f88bd99d",
+      "bytes": 41,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-smoke-release-source-sha-after.txt",
+      "sha256": "d852085f30143f7d8dda9b8bb0f557cc8d2ecd5c3669c5cad0258776f88bd99d",
+      "bytes": 41,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-smoke-release-exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-media-release.log",
+      "sha256": "92965a7cbd4bc9a5ed9a8b9f08af71c309033406da9137ee03cf937afa6997ca",
+      "bytes": 940,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-media-release-source-sha.txt",
+      "sha256": "d852085f30143f7d8dda9b8bb0f557cc8d2ecd5c3669c5cad0258776f88bd99d",
+      "bytes": 41,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-media-release-exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-eval-release.json",
+      "sha256": "dae64deba36f9fd89fa1332c85560ee094a521abf696df4a04f09881dbb5ff37",
+      "bytes": 5771,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-eval-release.stderr.log",
+      "sha256": "5801a8463614422bf5153b0ff2dd6ffbba9f586d43c851ce3fd4fba2bed18d96",
+      "bytes": 624,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-eval-release-source-sha.txt",
+      "sha256": "d852085f30143f7d8dda9b8bb0f557cc8d2ecd5c3669c5cad0258776f88bd99d",
+      "bytes": 41,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "E-eval-release-exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    }
+  ],
+  "mediaCalibration": {
+    "command": "pnpm --filter api ai:claude:smoke -- --calibrate-media",
+    "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+    "status": "PASS",
+    "exitCode": 0,
+    "countTokensCalls": 2,
+    "generationCalls": 0,
+    "samples": [
+      {
+        "kind": "synthetic PNG",
+        "width": 2048,
+        "height": 1831,
+        "providerInputTokens": 4770,
+        "reservedInputTokens": 4946,
+        "marginTokens": 176
+      },
+      {
+        "kind": "synthetic PDF",
+        "pages": 1,
+        "providerInputTokens": 3611,
+        "reservedInputTokens": 7964,
+        "marginTokens": 4353
+      }
+    ],
+    "scope": "Synthetic samples only; not a universal PDF/image token bound."
+  },
+  "briefingEvaluation": {
+    "command": "pnpm --filter api ai:claude:eval -- --repeat=2 --min-pass-rate=0.85 --json",
+    "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+    "status": "PASS",
+    "exitCode": 0,
+    "runs": 18,
+    "passRate": 1,
+    "minimumPassRate": 0.85,
+    "securityFailures": 0,
+    "guardCaught": 0,
+    "p50LatencyMs": 1837,
+    "p95LatencyMs": 6188,
+    "totalCostCents": 26,
+    "effort": "low",
+    "scope": "Briefing only; no evidence of chat latency or cross-effort quality."
+  },
+  "chatComparisonEvidence": "sinapse-chat-eval-2026-10-13/"
+}

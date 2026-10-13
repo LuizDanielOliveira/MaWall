@@ -3,6 +3,33 @@ import type { BrainResource } from "./pt-BR.brain";
 /** English (US) — mesma arvore de chaves de pt-BR.brain. */
 const enUSBrain: BrainResource = {
   brain: {
+    attachments: {
+      extracted: "Document extraction",
+      close: "Close attachment",
+      loadError: "The extraction could not be opened.",
+      loading: "Opening attachment…",
+      verify: "Values were read automatically; check against the original document.",
+      unreadable: "This attachment could not be read.",
+      description: "Item",
+      quantity: "Quantity",
+      unitPrice: "Unit price",
+      total: "Total",
+      page: "Page",
+
+      add: "Attach photo or PDF",
+      label: "Question attachments",
+      preview: "Attachment {{count}} preview",
+      item: "Attachment {{count}}",
+      remove: "Remove attachment {{count}}",
+      processing: "Preparing image…",
+      tooMany: "Send up to 3 attachments per question.",
+      invalidType: "Use JPEG, PNG, WebP or PDF.",
+      tooLarge:
+        "Each file must be between 1 byte and 10 MB. PDFs may contain up to 30 pages.",
+      invalidImage: "This image could not be prepared. Try another one.",
+      notice:
+        "Files are sent to Anthropic for reading. Avoid unnecessary personal data. We keep only the redacted extraction; check the extracted values.",
+    },
     common: {
       openTableInSalon: "Open this table in the floor view",
     },
@@ -297,10 +324,12 @@ const enUSBrain: BrainResource = {
         speaking: "Building the answer",
         readingWeb: "Reading the page",
         calculating: "Checking the calculations",
+        readingAttachment: "Reading the attachment",
       },
       sourceKind: {
         memory: "Memory",
         calc: "Calculation",
+        doc: "Attachment",
       },
       memory: {
         menu: "Conversation options",

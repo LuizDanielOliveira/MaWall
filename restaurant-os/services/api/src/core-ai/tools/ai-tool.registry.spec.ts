@@ -199,7 +199,20 @@ describe('stable per-conversation tool definitions', () => {
         'calculate',
         'request_clarification',
         'propose_memory',
+        'get_attachment',
       ]),
+    );
+  });
+  it('never advertises attachment access without its managing permission', () => {
+    const tools = aiChatToolsForQuestion({
+      permissions: ['report.view'],
+      actionsEnabled: false,
+      webSearchOn: true,
+      stableTools: true,
+    });
+    expect(names(tools)).not.toContain('get_attachment');
+    expect(names(tools)).toEqual(
+      expect.arrayContaining(['calculate', 'request_clarification']),
     );
   });
 });

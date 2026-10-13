@@ -274,6 +274,7 @@ test("Sinapse streaming, memory and document readers target declared routes", as
     "POST assistant/memory",
     "DELETE assistant/memory/*",
     "GET assistant/chat/conversations/*/summary",
+    "GET assistant/chat/conversations/*/attachments/*",
   ])
     assert.ok(routes.has(route), `missing Sinapse route: ${route}`);
 });

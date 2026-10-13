@@ -5629,6 +5629,17 @@ html[data-ros-power="lite"][data-sinapse-chat] .app-topbar-actions > div {
   color: var(--ros-danger);
   font-size: 0.875rem;
 }
+.bchat-attachment-count {
+  display: inline-block;
+  margin-top: 0.5rem;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.bchat-composer > .chat-attachments {
+  position: relative;
+  z-index: 1;
+  padding: 0.875rem 1rem 0;
+}
 /* Topbar motion belongs to this lazy view and follows actual signal changes. */
 html[data-sinapse-chat] .shell-signal > svg {
   transition: transform 350ms var(--ros-ease-enter);

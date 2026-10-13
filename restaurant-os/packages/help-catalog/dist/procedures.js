@@ -374,10 +374,10 @@ const conversarComSinapse = {
         step("Consulte a memória pelo menu de opções da conversa.", "Review memory in the conversation options menu.", "O resumo desta conversa mantém decisões e pontos em aberto. Memória da Sinapse mostra as notas salvas para outras conversas. Salvar memória e Apagar exigem acesso às configurações; a IA só propõe a nota.", "The conversation summary keeps decisions and open questions. Sinapse memory shows notes saved for other conversations. Saving and deleting memories require settings access; AI only proposes the note."),
     ],
     outcome: text("Os detalhes chegam juntos à Sinapse, e você controla o que fica lembrado entre conversas.", "Sinapse receives the details together, and you control what is remembered between conversations."),
-    troubleshooting: [],
+    troubleshooting: [problema("O clipe de anexos não aparece.", "The attachment button is not visible.", "Anexos exigem acesso às configurações e o recurso habilitado. Quando disponível, confira o aviso antes de enviar uma foto ou PDF.", "Attachments require settings access and the feature enabled. When available, review the notice before sending a photo or PDF.")],
     requiredPermissions: ["report.view"],
     permissionMode: "all",
-    surfaceIds: ["dashboard.ai.chat", "dashboard.ai.clarification", "dashboard.ai.restaurant-memory", "dashboard.ai.conversation-memory"],
+    surfaceIds: ["dashboard.ai.chat", "dashboard.ai.clarification", "dashboard.ai.restaurant-memory", "dashboard.ai.conversation-memory", "dashboard.ai.attachments"],
     contentStatus: "STRUCTURAL_ONLY",
 };
 const lerASinapse = {

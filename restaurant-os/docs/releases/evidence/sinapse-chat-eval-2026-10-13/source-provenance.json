@@ -1,0 +1,20 @@
+{
+  "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+  "sourceHashes": {
+    "core-ai/chat/assistant-chat.service.ts": "f36cf6d631fd7dda23b6f4d2468df77195b2a49de22e8ec18a319273d2425bf1",
+    "core-ai/chat/chat-prompt.ts": "c9ce8ee97bd407c440911f741918dfc2e67efdd6acc9d04cfbf571585bc87366",
+    "core-ai/chat/chat-effort.ts": "379405bfc7ec20f6985c8b9b9029524962fcd70b3f50fe38648bf3a8b516aa93",
+    "core-ai/chat/chat-claims.ts": "29ab21ec6e2f119f11588abfd155205e1e92b8aa2be922109293ecb5a182a40f",
+    "core-ai/chat/chat-calculate.ts": "b472f4dc95e1314d56aa202e3d8c657b19bcd8ac547cd91f76f08c76628ef0cc",
+    "core-ai/providers/anthropic/anthropic-messages.adapter.ts": "f2a0597aba4e28be6fe9dde57f467d89a58ac174c653f0fe67724ef66b784c72",
+    "core-ai/common/ai-cost.ts": "9a6a118cca62c3cb26d71f897034338c2464208c669304a3b3e76e669f3d8b47",
+    "core-ai/chat/chat-execution.policy.ts": "1086b9e1bdc70b35d3455eaa5c8ceccd9a8be56c30459e98fa9d99a780e1b1e6",
+    "core-ai/tools/ai-tool.registry.ts": "0233a4271779d63b2767fa21399d10f438df6ecb4363d779ffd5c186bc3448c0",
+    "core-ai/common/ai-privacy.ts": "12e2b4f9449d7aaea06aa4b5c279102f142bb293184252053850750472a40208",
+    "core-ai/providers/anthropic/anthropic-tool-arguments.ts": "6ca5b6130103be7e66bffd28e553eedb31d65d32ab225020beda4011a9026113",
+    "core-ai/chat/chat-claim-contract.ts": "238eddf5a5764074f46d1db5f632a3edd6538106fafff5f3a0d10d2f2c144411"
+  },
+  "harnessSha256": "a9c951a2eb8be6b7dc04f60c23ed951b644450f8fa83bb2d375ce84ff0a5ac7d",
+  "priceTableVersion": "2026-10-09",
+  "referenceUsdToBrl": 5
+}

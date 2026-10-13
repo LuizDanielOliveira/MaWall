@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-12.v18';
+export const RETENTION_POLICY_VERSION = '2026-10-12.v19';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -99,6 +99,7 @@ const NO_MONEY_ATTACHED_DRIVER_REQUEST =
 
 export const RETENTION_DATA_CLASSES = [
   'AI_RAW',
+  'AI_ATTACHMENT',
   'AI_DERIVED',
   'AI_DECISION',
   'AUDIT',
@@ -317,6 +318,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Acao preparada pela IA e confirmada por uma pessoa integra a trilha da mudanca que ela causou; descarte isolado quebraria a auditoria.',
+  },
+  {
+    key: 'ai-chat-attachment',
+    dataClass: 'AI_ATTACHMENT',
+    model: 'AiChatAttachment',
+    table: 'AiChatAttachment',
+    timestampColumn: 'createdAt',
+    retentionDays: 180,
+    disposition: 'DELETE',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Extracao redigida de anexo e texto humano potencial; eliminada apos 180 dias, sem bytes nem nome. Nao e documento fiscal original e nao substitui a guarda pelo restaurante.',
   },
   {
     key: 'ai-chat-message',
@@ -1549,6 +1563,13 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       symbol: 'remove',
     },
     note: 'Nota operacional aprovada por pessoa com settings.manage e recusada se contiver dados pessoais reconhecidos. Mantida ate exclusao explicita, sem copia do texto em auditoria ou recibo; autoria e identificador interno do usuario.',
+  },
+  {
+    model: 'AiChatAttachment',
+    subject: 'SUPPLIER',
+    fields: ['extraction'],
+    retentionKey: 'ai-chat-attachment',
+    note: 'Extracao redigida ainda pode conter texto humano. Bytes e nomes nunca sao armazenados; a extracao e eliminada apos 180 dias e na exclusao da conversa.',
   },
   {
     model: 'CourierDeliveryTrace',

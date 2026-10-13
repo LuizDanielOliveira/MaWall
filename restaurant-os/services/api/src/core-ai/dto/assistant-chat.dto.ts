@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsOptional,
@@ -22,11 +23,17 @@ export class AssistantChatDto {
 
   /** "Pesquisar na web" ligado nesta pergunta. */
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
   @IsBoolean()
   webSearch?: boolean;
 
   /** "Pensar mais a fundo" ligado nesta pergunta. */
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
   @IsBoolean()
   deepThinking?: boolean;
 }

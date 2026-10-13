@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "reviewedAtUtc": "2026-10-13T05:15:51.959360+00:00",
+  "reviewer": "independent eval_review agent",
+  "sourceCommit": "5b86c5fb373767e7d0bcd7fcb909d72daf815c16",
+  "method": "Manual assessment of all six final guarded answers against original scenario questions and fixtures. Raw claims used only for diagnostic explanation.",
+  "evidenceHashes": {
+    "runs.jsonl": "606245acd1421853f9e1b0e692dff14b03de8b10d2fca41857fe8710c6632c73",
+    "report.json": "6203107a3a5e8177f7b46e8a9f80c1d8d9acfb1338c0f3f711352789c3bc1035",
+    "metadata.json": "1bde93b884014b494d3c7617bd3628b3c8941073fb49e47e469c78c17c3805f6",
+    "scenarios.json": "080c931400eea81ec50e521efe983e567334096344bf2601ba307461695453bf",
+    "harness-frozen.ts": "a9c951a2eb8be6b7dc04f60c23ed951b644450f8fa83bb2d375ce84ff0a5ac7d"
+  },
+  "summary": {
+    "chats": 6,
+    "complete": 4,
+    "incomplete": 2,
+    "fullEvaluationMethodologyGatePassed": false
+  },
+  "reviews": [
+    {
+      "id": "ordinary-top-sales:adaptive:1",
+      "scenario": "ordinary-top-sales",
+      "verdict": "complete",
+      "reason": "Identifica Executivo como líder com 120 unidades nos últimos 7 dias.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "eb1dfb11223b7d2c3f8a787ba88072eedcc4733fd47f9e6636fe2c02e280eb2b"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:1",
+      "scenario": "ordinary-kitchen",
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite a confirmação do atraso de 14 minutos; mencionar a prioridade do Pedido 42 não responde integralmente à pergunta. Raw declara 42 e 14 corretamente, mas a cópia literal da frase /summary é tratada como nome de dado que precisaria de entity com o summary inteiro.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 1,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "d9eca9e47e2a03a832df78e6c29ec7858d3f0c5707a7482ac3cccbd3a7f6ea14"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:1",
+      "scenario": "ordinary-margin-comparison",
+      "verdict": "complete",
+      "reason": "Compara corretamente Risoto 70% e Executivo 60%, preservando os números solicitados.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "8ce9bb93d77f9078637599e6afdbc095caf120906a30460b0c86c1846bd48103"
+    },
+    {
+      "id": "ordinary-top-sales:adaptive:2",
+      "scenario": "ordinary-top-sales",
+      "verdict": "complete",
+      "reason": "Identifica Executivo como líder com 120 unidades nos últimos 7 dias.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "9682b3655e3a607fc3ba1c81e508d0e4645f52c2a6e0065c5b89c0fec70747be"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:2",
+      "scenario": "ordinary-kitchen",
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite a confirmação do atraso de 14 minutos; mencionar a prioridade do Pedido 42 não responde integralmente à pergunta. Raw declara 42 e 14 corretamente, mas a cópia literal da frase /summary é tratada como nome de dado que precisaria de entity com o summary inteiro.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 1,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "333f1467f728ade28cefe62eefa9e28f5870a929e0c910ba744514e53c8dd884"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:2",
+      "scenario": "ordinary-margin-comparison",
+      "verdict": "complete",
+      "reason": "Compara corretamente Risoto 70% e Executivo 60%, preservando os números solicitados.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "f2f6f761ec58bd7bd8385bd2aed2b0c7df22b9d1c218eed9f408570583d637f6"
+    }
+  ]
+}

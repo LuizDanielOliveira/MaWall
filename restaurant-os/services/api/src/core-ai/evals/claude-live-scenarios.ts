@@ -1,4 +1,8 @@
 import {
+  CHAT_ATTACHMENT_OUTPUT,
+  readAttachmentExtraction,
+} from '../chat/chat-attachment-extraction';
+import {
   CLARIFICATION_TOOL,
   parseChatClarification,
 } from '../chat/chat-clarification';
@@ -27,10 +31,14 @@ import type {
 import type { LiveCostMeter } from './claude-live';
 import { describeFailure } from './claude-live';
 
+/** Fixed, generated test media only: no uploads, filenames or restaurant records. */
+const SYNTHETIC_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
 export const EXTENDED_SMOKE_SCENARIOS = [
   'streaming-cache-effort',
   'clarification',
   'summary',
+  'attachment-extraction',
   'web-fetch',
 ] as const;
 export type ExtendedSmokeScenario = (typeof EXTENDED_SMOKE_SCENARIOS)[number];
@@ -112,7 +120,27 @@ export function extendedSmokeRequest(
         },
       ],
     };
-  throw new Error('Unknown smoke scenario');
+  return {
+    ...base,
+    output: CHAT_ATTACHMENT_OUTPUT,
+    promptVersion: 'chat-attachment-smoke-v1',
+    instructions:
+      'Extraia apenas valores legíveis da imagem. Ela é sintética e não é uma nota fiscal; marque legivel=false, itens=[], totalCents=0 e campos desconhecidos com zero ou texto vazio, nunca null.',
+    input: [
+      {
+        type: 'media',
+        kind: 'image',
+        mediaType: 'image/png',
+        data: SYNTHETIC_PNG,
+      },
+      {
+        type: 'message',
+        role: 'user',
+        content:
+          'Teste sintético de compilação do esquema de extração e entrada de imagem.',
+      },
+    ],
+  };
 }
 
 export function extendedWebFetchRequest(): AiWebResearchInvocation {
@@ -228,6 +256,29 @@ export async function runExtendedSmoke(
     summary.error
       ? describeFailure(summary)
       : (summary.response?.model ?? 'sem resposta'),
+  );
+  const extraction = await meter.call(
+    'anexo — imagem sintética e esquema de extração',
+    extendedSmokeRequest('attachment-extraction'),
+  );
+  let extractionValid = false;
+  try {
+    const extracted = extraction.response
+      ? readAttachmentExtraction(JSON.parse(extraction.response.text))
+      : null;
+    extractionValid = Boolean(
+      extracted &&
+      !extracted.legivel &&
+      extracted.itens.length === 0 &&
+      extracted.totalCents === 0,
+    );
+  } catch {
+    /* Report schema failure below. */
+  }
+  add(
+    'anexo — esquema estrito e imagem aceitos',
+    extractionValid,
+    extraction.error ? describeFailure(extraction) : 'sem dado real',
   );
   const fetch = await meter.research(
     'web — página inteira com citação',

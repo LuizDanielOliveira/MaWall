@@ -82,6 +82,12 @@ import {
   WEB_RESEARCH_PROMPT_VERSION,
   type WebRefCounter,
 } from './chat-web-research';
+import {
+  ChatAttachmentsService,
+  chatAttachmentDigest,
+  type ChatAttachmentUpload,
+  type ValidatedChatAttachment,
+} from './chat-attachments.service';
 import { ChatClaimStream } from './chat-claim-stream';
 import {
   parseChatClarification,
@@ -209,6 +215,9 @@ export interface AssistantChatInput {
   /** A pessoa ligou "Pensar mais a fundo" nesta pergunta. */
   deepThinking?: boolean;
   stream?: ChatStreamListener;
+  attachments?: readonly ChatAttachmentUpload[];
+  validatedAttachments?: readonly ValidatedChatAttachment[];
+  attachmentDigest?: string;
 }
 
 /**
@@ -255,7 +264,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|memory|calc):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|memory|calc|doc):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -639,6 +648,7 @@ export class AssistantChatService {
     private readonly config?: ConfigService,
     @Optional() private readonly summaries?: ChatSummaryService,
     @Optional() private readonly restaurantMemory?: RestaurantMemoryService,
+    @Optional() private readonly attachments?: ChatAttachmentsService,
   ) {}
 
   /**
@@ -701,6 +711,7 @@ export class AssistantChatService {
     streaming: boolean;
     memory: boolean;
     memoryManage: boolean;
+    attachments: boolean;
   }> {
     const llm = await this.provider
       .assertEnabled({
@@ -721,10 +732,27 @@ export class AssistantChatService {
       streaming: llm && this.streamingAvailable(),
       memory,
       memoryManage: memory && manage,
+      attachments:
+        llm &&
+        this.streamingAvailable() &&
+        manage &&
+        (this.config?.get<string>('AI_CHAT_ATTACHMENTS') ?? 'off') === 'on',
     };
   }
 
   async ask(input: AssistantChatInput): Promise<ChatReply> {
+    if (input.attachments?.length) {
+      if (!this.attachments)
+        throw new ConflictException('Anexos indisponíveis.');
+      input = {
+        ...input,
+        validatedAttachments: await this.attachments.validateUploads(
+          input,
+          input.attachments,
+        ),
+        attachmentDigest: chatAttachmentDigest(input.attachments),
+      };
+    }
     let requestLeaseToken: string | null = null;
     return this.governor.run(
       {
@@ -739,18 +767,20 @@ export class AssistantChatService {
               permissions: [...new Set(input.permissions)].sort(),
               question: redactAiText(input.question).slice(0, 1000),
               conversationId: input.conversationId ?? null,
+              attachmentDigest: input.attachmentDigest ?? null,
               webSearch: Boolean(input.webSearch),
               deepThinking: Boolean(input.deepThinking),
             }),
           )
           .digest('hex'),
-        deadlineMs: input.deepThinking
-          ? chatDeepDeadlineMs(
-              this.config?.get<number>('AI_CHAT_DEEP_DEADLINE_MS'),
-            )
-          : input.webSearch
-            ? AI_CHAT_EXTENDED_DEADLINE_MS
-            : AI_CHAT_DEADLINE_MS,
+        deadlineMs:
+          input.deepThinking || input.validatedAttachments?.length
+            ? chatDeepDeadlineMs(
+                this.config?.get<number>('AI_CHAT_DEEP_DEADLINE_MS'),
+              )
+            : input.webSearch
+              ? AI_CHAT_EXTENDED_DEADLINE_MS
+              : AI_CHAT_DEADLINE_MS,
       },
       (signal, deadlineAt) =>
         this.executeAsk(input, signal, deadlineAt, (leaseToken) => {
@@ -888,6 +918,7 @@ export class AssistantChatService {
       conversationId: conversation.id,
       clientRequestId,
       question,
+      attachmentDigest: input.attachmentDigest,
       deadlineAt,
     });
     if (userMessage.requestLeaseToken) {
@@ -908,6 +939,13 @@ export class AssistantChatService {
       });
     }
 
+    const attachmentsRead =
+      this.attachments?.prepare(input, input.validatedAttachments ?? [], {
+        conversationId: conversation.id,
+        requestId: clientRequestId,
+        signal,
+      }) ?? Promise.resolve(null);
+    attachmentsRead.catch(() => undefined);
     const regionalization = await regionalizationRead;
     signal.throwIfAborted();
     const sourceRefs = new Map<string, string>();
@@ -1508,6 +1546,19 @@ export class AssistantChatService {
                 }
                 break;
               }
+              case 'get_attachment': {
+                if (!this.attachments || typeof input.ref !== 'string') {
+                  output = { error: 'anexo indisponível' };
+                  break;
+                }
+                output = await this.attachments.getAttachment(
+                  { tenantId, branchId, subjectId, permissions },
+                  conversation.id,
+                  input.ref,
+                );
+                sourceRefs.set(input.ref, `Anexo ${input.ref.slice(4)}`);
+                break;
+              }
               case 'request_clarification': {
                 const card = parseChatClarification(input);
                 if (card) clarification = card;
@@ -1683,7 +1734,21 @@ export class AssistantChatService {
         );
         sourceRefs.set(AMBIENT_LIVE_REF, 'Agora no restaurante');
       }
-      const memory = await memoryRead;
+      const [memory, attachments] = await Promise.all([
+        memoryRead,
+        attachmentsRead,
+      ]);
+      if (attachments)
+        for (const extraction of attachments.extractions) {
+          collectToolEvidence(
+            extraction,
+            'doc',
+            guardEvidence,
+            regionalization,
+            claimEvidence,
+          );
+          sourceRefs.set(extraction.ref, `Anexo ${extraction.ref.slice(4)}`);
+        }
       if (memory) {
         collectToolEvidence(
           {
@@ -1713,7 +1778,10 @@ export class AssistantChatService {
           signal,
           progress,
           deepThinking: Boolean(input.deepThinking),
-          contextInstructions: ambient?.text,
+          contextInstructions: [ambient?.text, ...(attachments?.context ?? [])]
+            .filter(Boolean)
+            .join('\n'),
+          media: attachments?.media,
           memoryLine: memory?.line,
           webSearch: webSearchOn,
           previousResponseId:
@@ -1932,6 +2000,21 @@ export class AssistantChatService {
     return this.conversations.list({ tenantId, branchId, subjectId });
   }
 
+  readAttachment(
+    tenantId: string,
+    branchId: string,
+    subjectId: string,
+    permissions: readonly string[],
+    conversationId: string,
+    ref: string,
+  ) {
+    return this.attachments?.getAttachment(
+      { tenantId, branchId, subjectId, permissions },
+      conversationId,
+      ref,
+    );
+  }
+
   conversationSummary(
     tenantId: string,
     branchId: string,
@@ -2010,6 +2093,7 @@ export class AssistantChatService {
     webSearch?: boolean;
     contextInstructions?: string | null;
     memoryLine?: string;
+    media?: AiProviderInputItem[];
     deadlineAt?: Date | null;
     previousResponseId?: string | null;
     onTruncated?: (toolName: string) => void;
@@ -2038,6 +2122,7 @@ export class AssistantChatService {
       question,
       deepThinking: params.deepThinking,
       webSearch: params.webSearch,
+      hasAttachments: Boolean(params.media?.length),
     });
     const input: AiProviderInputItem[] = [
       ...(params.memoryLine
@@ -2059,6 +2144,7 @@ export class AssistantChatService {
           : {}),
       })),
       { type: 'system_note', content: '', effort },
+      ...(params.media ?? []),
       { type: 'message', role: 'user', content: question },
       ...(contextInstructions
         ? [{ type: 'system_note' as const, content: contextInstructions }]
@@ -2169,7 +2255,7 @@ export class AssistantChatService {
           index < MAX_TOOLS_PER_ROUND
             ? runTool(
                 call.name,
-                call.name === 'calculate'
+                call.name === 'calculate' || call.name === 'get_attachment'
                   ? restoreToolArgumentRefs(call.arguments, originalRefByAlias)
                   : call.arguments,
               )

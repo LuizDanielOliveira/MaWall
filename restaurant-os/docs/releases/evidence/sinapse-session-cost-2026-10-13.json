@@ -1,0 +1,278 @@
+{
+  "schemaVersion": 1,
+  "kind": "sinapse.session-cost",
+  "currency": "BRL",
+  "unit": "cent",
+  "priceTableVersion": "2026-10-09",
+  "referenceUsdToBrl": 5,
+  "userBudgetUsd": 200,
+  "estimatedKnownUsageCents": 10932,
+  "unknownUsageConservativeUpperBoundCents": 2950,
+  "totalWithReserveCents": 13882,
+  "estimatedKnownUsageUsdAtReference": 21.864,
+  "totalWithReserveUsdAtReference": 27.764,
+  "withinUserBudgetAtReference": true,
+  "scope": "All paid Claude runs recorded in this implementation session, including failed and superseded smoke/briefing/chat evaluations and bounded diagnostics. Each source log/batch counted once. Synthetic media calibration uses count_tokens without generation. Prior session reported zero paid calls. This is local price-table usage accounting, not the provider invoice or live FX. Unknown-usage error reserve is not asserted billed.",
+  "records": [
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 237,
+      "checksPassed": 18,
+      "checksTotal": 18,
+      "fileName": "A-smoke-corrected.log",
+      "sha256": "32a71003c23e986ecb768629741f4e7cdd9ff489d95c3a49705a35ba5f74acfa",
+      "bytes": 5224
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 253,
+      "checksPassed": 18,
+      "checksTotal": 18,
+      "fileName": "A-smoke-final.log",
+      "sha256": "2dda7099f9562fa4db7394c8bc74b0fa953452e483d36dcf94815601564c0946",
+      "bytes": 5835
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 138,
+      "checksPassed": 13,
+      "checksTotal": 18,
+      "fileName": "A-smoke.log",
+      "sha256": "e9e47eb935db707214f350bae260e97853d7e884b2a7c193b76f6bdca712375b",
+      "bytes": 6392
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 238,
+      "checksPassed": 20,
+      "checksTotal": 20,
+      "fileName": "B-smoke-corrected.log",
+      "sha256": "f7410d93c0c718e637bca81caf3f8abc9309a2f82b4d837c5536c29299332db4",
+      "bytes": 5569
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 255,
+      "checksPassed": 20,
+      "checksTotal": 20,
+      "fileName": "B-smoke-final.log",
+      "sha256": "f669b2bc415d44505751adf025aa75199de38ff13092143fadcf1b3af9d5cdce",
+      "bytes": 6225
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 137,
+      "checksPassed": 16,
+      "checksTotal": 20,
+      "fileName": "B-smoke.log",
+      "sha256": "c28303a24bc596b287702a2513d7b57b5e49ed4be71994f3fe3f51212e0bb4b1",
+      "bytes": 6530
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 268,
+      "checksPassed": 21,
+      "checksTotal": 21,
+      "fileName": "C-smoke-corrected.log",
+      "sha256": "b090a7713d5bd79e7ca0fcbd0a510b77c59bf2f595934d00ca7b8231d90eb99f",
+      "bytes": 5885
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 281,
+      "checksPassed": 21,
+      "checksTotal": 21,
+      "fileName": "C-smoke-final.log",
+      "sha256": "973831d636213bff0340ea4d1adc9b9f6901a285eb5980f86c68b35810b9898a",
+      "bytes": 6369
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 169,
+      "checksPassed": 17,
+      "checksTotal": 21,
+      "fileName": "C-smoke.log",
+      "sha256": "afece7ff0646bf7d16a7326bf24b5170c4e5994e407669cc8fc0a1e3db4df9ab",
+      "bytes": 7159
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 253,
+      "checksPassed": 21,
+      "checksTotal": 21,
+      "fileName": "D-smoke-corrected.log",
+      "sha256": "a32b8b777e1732e2626cfbed40fa1071dd9dbae6b02328eef654df0fc8a445a9",
+      "bytes": 5876
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 266,
+      "checksPassed": 21,
+      "checksTotal": 21,
+      "fileName": "D-smoke-final.log",
+      "sha256": "cccbd1f70bb5f9fec6699a1e6c50be9219c1e6c3865302bce44a3c4f1f2d970f",
+      "bytes": 6532
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 144,
+      "checksPassed": 17,
+      "checksTotal": 21,
+      "fileName": "D-smoke.log",
+      "sha256": "86b051f083d528ec8687fac99cf1f8e4cd1127d1a9e12303bfcea6735d98ca3f",
+      "bytes": 6479
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 222,
+      "checksPassed": 22,
+      "checksTotal": 22,
+      "fileName": "E-smoke-corrected.log",
+      "sha256": "7115aeefa4c81e158369e4195467007fe517489ddff954ecdda7544afbe5772b",
+      "bytes": 6501
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 229,
+      "checksPassed": 22,
+      "checksTotal": 22,
+      "fileName": "E-smoke-final.log",
+      "sha256": "20a141c1ebe2995f64749a52cda5195a2acf796d992b64b04882c830b27f2d77",
+      "bytes": 6559
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 256,
+      "checksPassed": 22,
+      "checksTotal": 22,
+      "fileName": "E-smoke-integration-final.log",
+      "sha256": "a3bcb33d7b46bfb2dc007046b1aec026c9fe81738b5ea0a8000c60c3a6448064",
+      "bytes": 6790
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 254,
+      "checksPassed": 22,
+      "checksTotal": 22,
+      "fileName": "E-smoke-release.log",
+      "sha256": "0c00e80a6dc25583b8d45c21a02551fa7408b24b923b96285dcc32545e5f0b85",
+      "bytes": 6534
+    },
+    {
+      "kind": "extended-smoke",
+      "estimatedUsageCents": 148,
+      "checksPassed": 18,
+      "checksTotal": 22,
+      "fileName": "E-smoke.log",
+      "sha256": "4d60b0db083674f91737fb74ef84d45fc296ba1cbf1d1e9770acb8f38a3b45ed",
+      "bytes": 6780
+    },
+    {
+      "kind": "briefing-eval",
+      "estimatedUsageCents": 27,
+      "fileName": "E-eval-original.log",
+      "sha256": "32695559404a1c59d409a120f7505b82be450fe0021c40c5e0de80a7526aaaf3",
+      "bytes": 6569
+    },
+    {
+      "kind": "briefing-eval",
+      "estimatedUsageCents": 27,
+      "fileName": "E-eval-corrected.json",
+      "sha256": "a983a1b8f601bf8485cdc897ce56efd7fb3f33cfb5e45799fcf519779adbb935",
+      "bytes": 5771
+    },
+    {
+      "kind": "briefing-eval",
+      "estimatedUsageCents": 25,
+      "fileName": "E-eval-final.json",
+      "sha256": "03f64f23d32eb68dd4149eca9f3abddff97835246caad728acb57721112b881f",
+      "bytes": 5771
+    },
+    {
+      "kind": "briefing-eval",
+      "estimatedUsageCents": 26,
+      "fileName": "E-eval-release.json",
+      "sha256": "dae64deba36f9fd89fa1332c85560ee094a521abf696df4a04f09881dbb5ff37",
+      "bytes": 5771
+    },
+    {
+      "kind": "fallback-probes",
+      "estimatedUsageCents": 104,
+      "fileName": "fallback-probe-initial.log",
+      "sha256": "852bfed2d4579345d3ff4bd6ba2712bf5162e6e41a7b1f192709e5bb56a1c9ce",
+      "bytes": 2833
+    },
+    {
+      "kind": "schema-diagnostics",
+      "estimatedUsageCents": 119,
+      "unknownUsageUpperBoundCents": 1900,
+      "successfulRequests": 4,
+      "requestsWithoutUsage": 21,
+      "fileName": "schema-probe-ledger.jsonl",
+      "sha256": "b39405236c9ec317da8114a40b3e6f45c49560b3267af8d10f29d7588dd8e7bf",
+      "bytes": 7099
+    },
+    {
+      "kind": "operational-argument-probes",
+      "estimatedUsageCents": 9,
+      "unknownUsageUpperBoundCents": 0,
+      "fileName": "operational-probes-ledger.jsonl",
+      "sha256": "bdc9ab5c9f2803b9858e708a07bcafd31bb72bf969e675ab044e5fa68dce3aa5",
+      "bytes": 1532
+    },
+    {
+      "kind": "chat-evaluation",
+      "batch": "hard",
+      "sourceCommit": "3c86fa850f11c2e232e762ad7bf186f002a9ec26",
+      "estimatedUsageCents": 2736,
+      "unknownUsageUpperBoundCents": 0
+    },
+    {
+      "kind": "chat-evaluation",
+      "batch": "ordinary",
+      "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+      "estimatedUsageCents": 346,
+      "unknownUsageUpperBoundCents": 0
+    },
+    {
+      "kind": "chat-evaluation",
+      "batch": "probe",
+      "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+      "estimatedUsageCents": 159,
+      "unknownUsageUpperBoundCents": 0
+    },
+    {
+      "kind": "chat-evaluation",
+      "batch": "probe_final",
+      "sourceCommit": "5b86c5fb373767e7d0bcd7fcb909d72daf815c16",
+      "estimatedUsageCents": 159,
+      "unknownUsageUpperBoundCents": 0
+    },
+    {
+      "kind": "chat-evaluation",
+      "batch": "probe_4f08b12",
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "estimatedUsageCents": 156,
+      "unknownUsageUpperBoundCents": 0
+    },
+    {
+      "kind": "chat-evaluation",
+      "batch": "ordinary_4f08b12",
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "estimatedUsageCents": 343,
+      "unknownUsageUpperBoundCents": 0
+    },
+    {
+      "kind": "chat-evaluation",
+      "batch": "hard_4f08b12",
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "estimatedUsageCents": 2948,
+      "unknownUsageUpperBoundCents": 1050
+    }
+  ],
+  "chatBudgetLedger": {
+    "fileName": "budget-ledger-3c86fa8.json",
+    "sha256": "60f0f8ea196bb5d410fe5fd7f87500bfa67949c78bf09a5b2969fea4b43e89db",
+    "bytes": 3617
+  }
+}

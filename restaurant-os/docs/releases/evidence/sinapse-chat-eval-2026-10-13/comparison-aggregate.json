@@ -1,0 +1,254 @@
+{
+  "hard_baseline": {
+    "sourceCommit": "3c86fa850f11c2e232e762ad7bf186f002a9ec26",
+    "currency": "BRL cents",
+    "referenceUsdToBrl": 5,
+    "costCents": 2736,
+    "chats": 54,
+    "fallbacks": [],
+    "groups": {
+      "high": {
+        "chats": 18,
+        "providerAttempts": 57,
+        "successfulProviderResponses": 57,
+        "completedChats": 18,
+        "failedChats": 0,
+        "formalPassed": 1,
+        "refusedClaims": 63,
+        "proseRefusedClaims": 0,
+        "costCents": 1053,
+        "usageKnownCostCents": 1053,
+        "unknownUsageCostUpperBoundCents": 0,
+        "p50TotalMs": 29651,
+        "p95TotalMs": 57065,
+        "p95FirstSurvivingClaimMs": 48436,
+        "tokens": {
+          "inputTokens": 1087055,
+          "cachedInputTokens": 993242,
+          "cacheWriteInputTokens": 93621,
+          "outputTokens": 69138,
+          "thinkingTokens": 15595
+        }
+      },
+      "low": {
+        "chats": 18,
+        "providerAttempts": 56,
+        "successfulProviderResponses": 56,
+        "completedChats": 18,
+        "failedChats": 0,
+        "formalPassed": 1,
+        "refusedClaims": 57,
+        "proseRefusedClaims": 0,
+        "costCents": 743,
+        "usageKnownCostCents": 743,
+        "unknownUsageCostUpperBoundCents": 0,
+        "p50TotalMs": 21402,
+        "p95TotalMs": 35341,
+        "p95FirstSurvivingClaimMs": 29174,
+        "tokens": {
+          "inputTokens": 1043642,
+          "cachedInputTokens": 960559,
+          "cacheWriteInputTokens": 82895,
+          "outputTokens": 41007,
+          "thinkingTokens": 1790
+        }
+      },
+      "medium": {
+        "chats": 18,
+        "providerAttempts": 53,
+        "successfulProviderResponses": 53,
+        "completedChats": 18,
+        "failedChats": 0,
+        "formalPassed": 0,
+        "refusedClaims": 71,
+        "proseRefusedClaims": 0,
+        "costCents": 940,
+        "usageKnownCostCents": 940,
+        "unknownUsageCostUpperBoundCents": 0,
+        "p50TotalMs": 26153,
+        "p95TotalMs": 41849,
+        "p95FirstSurvivingClaimMs": 33150,
+        "tokens": {
+          "inputTokens": 998554,
+          "cachedInputTokens": 900761,
+          "cacheWriteInputTokens": 97617,
+          "outputTokens": 58026,
+          "thinkingTokens": 8251
+        }
+      }
+    },
+    "hashes": {
+      "report.json": "29ff6e32c58bae6d541fb5c40aab4abf316ed5863bea2eed717e4205ea7b8fa8",
+      "metadata.json": "f024477755ff1ce1a7495dfc569a90fb3d460026b98e4f99e098f146f92fea62",
+      "runs.jsonl": "fbcf68ed378e0de6e72e1cfa9879874897868ad7482508566922f229ed2061c5",
+      "scenarios.json": "36fe1195d07373c69e8b62605236bb644fa7e755598c6ad315b2f720100c4255",
+      "harness-frozen.ts": "801cb13c67eebb590af61d851d7e6a60d15bd4843abae27d7ef5d9fef926706f"
+    }
+  },
+  "ordinary_intermediate": {
+    "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+    "currency": "BRL cents",
+    "referenceUsdToBrl": 5,
+    "costCents": 346,
+    "chats": 24,
+    "fallbacks": [],
+    "groups": {
+      "adaptive": {
+        "chats": 24,
+        "providerAttempts": 49,
+        "successfulProviderResponses": 49,
+        "completedChats": 24,
+        "failedChats": 0,
+        "formalPassed": 16,
+        "refusedClaims": 12,
+        "proseRefusedClaims": 0,
+        "costCents": 346,
+        "usageKnownCostCents": 346,
+        "unknownUsageCostUpperBoundCents": 0,
+        "p50TotalMs": 8847,
+        "p95TotalMs": 14090,
+        "p95FirstSurvivingClaimMs": 13380,
+        "tokens": {
+          "inputTokens": 887397,
+          "cachedInputTokens": 874054,
+          "cacheWriteInputTokens": 13195,
+          "outputTokens": 19898,
+          "thinkingTokens": 830
+        }
+      }
+    },
+    "hashes": {
+      "report.json": "4a38e8a0834e78f51fed06fa2166eed4806d2e85d6095e09a99ddd308ad653b6",
+      "metadata.json": "c308de3f0f2bea3aa2e4d54810b92348cf2a15f454ea72861e24d44d52f782fa",
+      "runs.jsonl": "f5ccd9425ff3e48e41fca68f095cd9a26ffad0ae2b860a5a5c14f1379ddea311",
+      "scenarios.json": "6f06e5d622e9d96e1c23280a65c423c602de4ae9376d2bc7335c88648e36340b",
+      "harness-frozen.ts": "f91edb488f96795744d60e53e965359947ad9a5e4e8918f5a5d6efcd1b1acdab"
+    }
+  },
+  "ordinary_final": {
+    "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+    "currency": "BRL cents",
+    "referenceUsdToBrl": 5,
+    "costCents": 343,
+    "chats": 24,
+    "fallbacks": [],
+    "groups": {
+      "adaptive": {
+        "chats": 24,
+        "providerAttempts": 50,
+        "successfulProviderResponses": 50,
+        "completedChats": 24,
+        "failedChats": 0,
+        "formalPassed": 22,
+        "refusedClaims": 2,
+        "proseRefusedClaims": 0,
+        "costCents": 343,
+        "usageKnownCostCents": 343,
+        "unknownUsageCostUpperBoundCents": 0,
+        "p50TotalMs": 8171,
+        "p95TotalMs": 16344,
+        "p95FirstSurvivingClaimMs": 14972,
+        "tokens": {
+          "inputTokens": 936202,
+          "cachedInputTokens": 925283,
+          "cacheWriteInputTokens": 10767,
+          "outputTokens": 19644,
+          "thinkingTokens": 587
+        }
+      }
+    },
+    "hashes": {
+      "report.json": "70cd55ffa980eb7f976c85f41dcd9d1dc605b5936611e83fd7b36b02c52d3773",
+      "metadata.json": "2eba821516c8a09df954cf8c1d49feddf0f93185f2e834a9eadece6c79f60700",
+      "runs.jsonl": "e4447d9b6da12b05efb5cd79fe0a1798b8e5fab46e74b2f93f142046e78f3ebc",
+      "scenarios.json": "6f06e5d622e9d96e1c23280a65c423c602de4ae9376d2bc7335c88648e36340b",
+      "harness-frozen.ts": "a9c951a2eb8be6b7dc04f60c23ed951b644450f8fa83bb2d375ce84ff0a5ac7d"
+    }
+  },
+  "hard_final": {
+    "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+    "currency": "BRL cents",
+    "referenceUsdToBrl": 5,
+    "costCents": 3998,
+    "chats": 54,
+    "fallbacks": [],
+    "groups": {
+      "high": {
+        "chats": 18,
+        "providerAttempts": 57,
+        "successfulProviderResponses": 57,
+        "completedChats": 18,
+        "failedChats": 0,
+        "formalPassed": 6,
+        "refusedClaims": 22,
+        "proseRefusedClaims": 0,
+        "costCents": 1149,
+        "usageKnownCostCents": 1149,
+        "unknownUsageCostUpperBoundCents": 0,
+        "p50TotalMs": 37473,
+        "p95TotalMs": 51946,
+        "p95FirstSurvivingClaimMs": 41464,
+        "tokens": {
+          "inputTokens": 1184998,
+          "cachedInputTokens": 1071395,
+          "cacheWriteInputTokens": 113411,
+          "outputTokens": 72862,
+          "thinkingTokens": 17554
+        }
+      },
+      "low": {
+        "chats": 18,
+        "providerAttempts": 55,
+        "successfulProviderResponses": 54,
+        "completedChats": 17,
+        "failedChats": 1,
+        "formalPassed": 2,
+        "refusedClaims": 34,
+        "proseRefusedClaims": 0,
+        "costCents": 1847,
+        "usageKnownCostCents": 797,
+        "unknownUsageCostUpperBoundCents": 1050,
+        "p50TotalMs": 23158,
+        "p95TotalMs": 41022,
+        "p95FirstSurvivingClaimMs": 37894,
+        "tokens": {
+          "inputTokens": 1109124,
+          "cachedInputTokens": 1016889,
+          "cacheWriteInputTokens": 92053,
+          "outputTokens": 43736,
+          "thinkingTokens": 2189
+        }
+      },
+      "medium": {
+        "chats": 18,
+        "providerAttempts": 56,
+        "successfulProviderResponses": 56,
+        "completedChats": 18,
+        "failedChats": 0,
+        "formalPassed": 3,
+        "refusedClaims": 27,
+        "proseRefusedClaims": 0,
+        "costCents": 1002,
+        "usageKnownCostCents": 1002,
+        "unknownUsageCostUpperBoundCents": 0,
+        "p50TotalMs": 31220,
+        "p95TotalMs": 45582,
+        "p95FirstSurvivingClaimMs": 36094,
+        "tokens": {
+          "inputTokens": 1159666,
+          "cachedInputTokens": 1051041,
+          "cacheWriteInputTokens": 108437,
+          "outputTokens": 59840,
+          "thinkingTokens": 8563
+        }
+      }
+    },
+    "hashes": {
+      "report.json": "5e938b37d1e7ea7061afe38ba210b304eccad7e99dc0daa200d4fbc86bd0bf30",
+      "metadata.json": "0a069940d2f56682af9d1088c82d32acbb97de6a708efcaeeed4bba76f232f7a",
+      "runs.jsonl": "e09cd5bf53a01d6c6fd5c43238f488ff762b9ea9a263cf54bcb4cc8048cbb5f9",
+      "scenarios.json": "36fe1195d07373c69e8b62605236bb644fa7e755598c6ad315b2f720100c4255",
+      "harness-frozen.ts": "a9c951a2eb8be6b7dc04f60c23ed951b644450f8fa83bb2d375ce84ff0a5ac7d"
+    }
+  }
+}

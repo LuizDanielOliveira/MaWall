@@ -4,6 +4,7 @@ import {
   type ChatClaimEntity,
   type ChatClaimFigure,
 } from './chat-claims';
+import { calculateChat } from './chat-calculate';
 
 describe('structured chat claim validator', () => {
   const evidence = new Map<string, unknown>([
@@ -72,6 +73,23 @@ describe('structured chat claim validator', () => {
     );
     expect(result.uncertainty).not.toContain('WINDOW_LIMITED');
     expect(result.refused).toBe(0);
+  });
+
+  it('requires digit displays for factual counts instead of spelled-out numbers', () => {
+    const spelled = validateStructuredChatAnswer(
+      answer([
+        claim({
+          text: 'Picanha vendeu quatro unidades.',
+          figures: [qtyFigure('quatro')],
+        }),
+      ]),
+      evidence,
+    );
+    expect(spelled.claims).toEqual([]);
+    expect(spelled.refused).toBe(1);
+    expect(
+      validateStructuredChatAnswer(answer([claim()]), evidence).claims,
+    ).toHaveLength(1);
   });
 
   it('requires both the numeric source and the named product source in a mixed-source claim', () => {
@@ -259,6 +277,61 @@ describe('structured chat claim validator', () => {
     }
   });
 
+  describe('negative currency displays', () => {
+    const validate = (display: string, unit: string, value = -123456) =>
+      validateStructuredChatAnswer(
+        answer([
+          {
+            text: `O saldo disponível é ${display}.`,
+            refs: ['finance:balance'],
+            figures: [
+              {
+                ref: 'finance:balance',
+                path: '/balanceCents',
+                value,
+                display,
+                kind: 'currency_minor',
+                unit,
+              },
+            ],
+            entities: [],
+          },
+        ]),
+        new Map([['finance:balance', { balanceCents: value }]]),
+      );
+
+    it.each([
+      ['-R$ 1.234,56', 'BRL'],
+      ['R$ -1.234,56', 'BRL'],
+      ['-US$ 1,234.56', 'USD'],
+      ['US$ -1,234.56', 'USD'],
+      ['-$1,234.56', 'USD'],
+      ['$-1,234.56', 'USD'],
+      ['-€ 1.234,56', 'EUR'],
+      ['€ -1.234,56', 'EUR'],
+    ])(
+      'accepts one minus before or after the currency symbol: %s',
+      (display, unit) => {
+        expect(validate(display, unit).claims).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      ['-R$ -1.234,56', 'BRL', -123456],
+      ['--R$ 1.234,56', 'BRL', -123456],
+      ['R$ --1.234,56', 'BRL', -123456],
+      ['-R$ 1.234,56', 'BRL', 123456],
+      ['R$ -1.234,56', 'BRL', 123456],
+      ['R$ 1.234,56', 'BRL', -123456],
+      ['-R$ 1.234,56', 'USD', -123456],
+    ])(
+      'rejects invalid signs, value or unit: %s / %s / %s',
+      (display, unit, value) => {
+        expect(validate(display, unit, value).refused).toBe(1);
+      },
+    );
+  });
+
   it('rejects the right scalar claimed from the wrong JSON Pointer', () => {
     const result = validateStructuredChatAnswer(
       answer([
@@ -307,6 +380,67 @@ describe('structured chat claim validator', () => {
     expect(result.claims).toHaveLength(1);
     expect(result.refused).toBe(1);
     expect(result.answer).not.toContain('40 unidades');
+  });
+
+  it.each([
+    { legivel: false, naoLidos: [] },
+    { legivel: true, naoLidos: ['/'] },
+    { legivel: true, naoLidos: ['/itens'] },
+    { legivel: true, naoLidos: ['/itens/0'] },
+    { legivel: true, naoLidos: ['/itens/0/descricao'] },
+  ])('rejects document entities from unread content: %j', (availability) => {
+    const result = validateStructuredChatAnswer(
+      answer([
+        claim({
+          text: 'O documento contém Farinha.',
+          refs: ['doc:receipt'],
+          figures: [],
+          entities: [
+            {
+              ref: 'doc:receipt',
+              path: '/itens/0/descricao',
+              label: 'Farinha',
+            },
+          ],
+        }),
+      ]),
+      new Map([
+        ['doc:receipt', { ...availability, itens: [{ descricao: 'Farinha' }] }],
+      ]),
+    );
+    expect(result.claims).toEqual([]);
+    expect(result.refused).toBe(1);
+  });
+
+  it('allows a readable document entity when only a sibling value is unread', () => {
+    const result = validateStructuredChatAnswer(
+      answer([
+        claim({
+          text: 'O documento contém Farinha.',
+          refs: ['doc:receipt'],
+          figures: [],
+          entities: [
+            {
+              ref: 'doc:receipt',
+              path: '/itens/0/descricao',
+              label: 'Farinha',
+            },
+          ],
+        }),
+      ]),
+      new Map([
+        [
+          'doc:receipt',
+          {
+            legivel: true,
+            naoLidos: ['/itens/0/totalCents'],
+            itens: [{ descricao: 'Farinha', totalCents: 0 }],
+          },
+        ],
+      ]),
+    );
+    expect(result.claims).toHaveLength(1);
+    expect(result.refused).toBe(0);
   });
 
   it('rejects malformed, free-text or injected uncertainty', () => {
@@ -425,6 +559,89 @@ describe('structured chat claim validator', () => {
           situation,
         ).claims,
       ).toEqual([]);
+    });
+
+    it('requires a separate figure for the numeric identifier inside an entity label', () => {
+      const mesa = {
+        text: 'A Mesa 12 chama atendimento há 9 min.',
+        refs: ['table:t12'],
+        figures: [
+          {
+            ...fromSummary('table:t12', 9),
+            kind: 'duration' as const,
+            unit: 'min',
+          },
+        ],
+        entities: [{ ref: 'table:t12', path: '/summary', label: 'Mesa 12' }],
+      };
+      const missingIdentifier = validateStructuredChatAnswer(
+        answer([mesa]),
+        situation,
+      );
+      expect(missingIdentifier.claims).toEqual([]);
+      expect(missingIdentifier.refused).toBe(1);
+
+      const withIdentifier = validateStructuredChatAnswer(
+        answer([
+          {
+            ...mesa,
+            figures: [
+              ...mesa.figures,
+              { ...fromSummary('table:t12', 12), kind: 'number' as const },
+            ],
+          },
+        ]),
+        situation,
+      );
+      expect(withIdentifier.claims).toHaveLength(1);
+      expect(withIdentifier.refused).toBe(0);
+    });
+
+    it('accepts a repeated summary with an entity bound to that exact narrative field', () => {
+      const mesa = {
+        text: 'Confirme: Mesa 12 chamando atendimento há 9 min.',
+        refs: ['table:t12'],
+        figures: [fromSummary('table:t12', 12), fromSummary('table:t12', 9)],
+        entities: [{ ref: 'table:t12', path: '/summary', label: 'Mesa 12' }],
+      };
+      const sources = new Map(situation);
+      sources.set('table:t12', {
+        name: 'Mesa 12',
+        summary: 'Mesa 12 chamando atendimento há 9 min',
+      });
+      expect(
+        validateStructuredChatAnswer(answer([mesa]), sources).claims,
+      ).toHaveLength(1);
+      for (const overrides of [
+        { entities: [] },
+        { entities: [{ ref: 'table:t12', path: '/name', label: 'Mesa 12' }] },
+        {
+          entities: [
+            { ref: 'load:branch-1', path: '/summary', label: 'Mesa 12' },
+          ],
+        },
+        {
+          entities: [{ ref: 'table:t12', path: '/summary', label: 'Lasanha' }],
+        },
+        { text: mesa.text.replace('9 min', '10 min') },
+      ]) {
+        expect(
+          validateStructuredChatAnswer(
+            answer([{ ...mesa, ...overrides }]),
+            sources,
+          ).refused,
+        ).toBe(1);
+      }
+    });
+
+    it('still refuses an unreferenced nonnumeric summary as free conversation', () => {
+      const summary = 'A equipe concluiu a limpeza da cozinha.';
+      expect(
+        validateStructuredChatAnswer(
+          answer([{ text: summary, refs: [], figures: [], entities: [] }]),
+          new Map([['operation:cleaning', { summary }]]),
+        ).refused,
+      ).toBe(1);
     });
 
     it('aceita frase de conversa sem refs, sem numero e sem nome dos dados', () => {
@@ -1107,6 +1324,132 @@ describe('calculation evidence truth boundary', () => {
       new Map(),
     );
     expect(result.claims).toHaveLength(0);
+  });
+
+  describe('variable aliases are calculation syntax, not restaurant identities', () => {
+    const sources = new Map<string, unknown>([
+      [
+        'menu:comparison',
+        {
+          products: [
+            { name: 'Lasanha', marginPct: 65 },
+            { name: 'Sopa', marginPct: 45 },
+          ],
+        },
+      ],
+    ]);
+    const calculation = calculateChat(
+      {
+        expressao: 'lasanha - sopa',
+        operandos: [
+          {
+            nome: 'lasanha',
+            ref: 'menu:comparison',
+            path: '/products/0/marginPct',
+          },
+          {
+            nome: 'sopa',
+            ref: 'menu:comparison',
+            path: '/products/1/marginPct',
+          },
+        ],
+        literais: [],
+      },
+      sources,
+      { next: 0 },
+    );
+    const evidence = new Map([...sources, ['calc:1', calculation]]);
+    const comparison = {
+      kind: 'fact',
+      text: 'A margem da Lasanha supera a da Sopa em 20 pontos percentuais.',
+      refs: ['menu:comparison', 'calc:1'],
+      figures: [
+        {
+          ref: 'calc:1',
+          path: '/resultado',
+          value: 20,
+          display: '20',
+          kind: 'number',
+          unit: null,
+        },
+      ],
+      entities: [
+        {
+          ref: 'menu:comparison',
+          path: '/products/0/name',
+          label: 'Lasanha',
+        },
+        {
+          ref: 'menu:comparison',
+          path: '/products/1/name',
+          label: 'Sopa',
+        },
+      ],
+      proposedFigures: [],
+    };
+    const validate = (statement: object) =>
+      validateStructuredChatAnswer(
+        JSON.stringify({ claims: [statement], uncertaintyReasons: [] }),
+        evidence,
+      );
+
+    it('accepts the verified result with identities grounded in the menu', () => {
+      expect(calculation).toMatchObject({ resultado: 20, simulacao: false });
+      expect(validate(comparison).claims).toHaveLength(1);
+    });
+
+    it('still requires the actual menu identities even when aliases match them', () => {
+      expect(
+        validate({ ...comparison, entities: comparison.entities.slice(0, 1) })
+          .refused,
+      ).toBe(1);
+    });
+
+    it('still rejects a figure that disagrees with the calculated result', () => {
+      expect(
+        validate({
+          ...comparison,
+          text: comparison.text.replace('20', '21'),
+          figures: [{ ...comparison.figures[0], value: 21, display: '21' }],
+        }).refused,
+      ).toBe(1);
+    });
+
+    it.each(['/formula', '/operandos/0/nome', '/literais/0/nome'])(
+      'does not let a model-chosen %s ground a restaurant identity',
+      (path) => {
+        const result = validateStructuredChatAnswer(
+          JSON.stringify({
+            claims: [
+              {
+                kind: 'suggestion',
+                text: 'Coloque Inventado em destaque no cardápio.',
+                refs: ['calc:1'],
+                figures: [],
+                entities: [{ ref: 'calc:1', path, label: 'Inventado' }],
+                proposedFigures: [],
+              },
+            ],
+            uncertaintyReasons: [],
+          }),
+          new Map([
+            [
+              'calc:1',
+              {
+                ref: 'calc:1',
+                resultado: 1,
+                formula: 'Inventado',
+                operandos: [{ nome: 'Inventado', valor: 1 }],
+                literais: [{ nome: 'Inventado', valor: 1 }],
+                simulacao: true,
+              },
+            ],
+          ]),
+        );
+        expect(result.claims).toEqual([]);
+        expect(result.refused).toBe(1);
+      },
+    );
   });
 });
 

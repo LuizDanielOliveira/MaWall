@@ -20,6 +20,7 @@ export type ChatCalculation = Readonly<{
   operandos: readonly Operand[];
   literais: readonly Readonly<{ nome: string; valor: number }>[];
   simulacao: boolean;
+  anexo?: true;
 }>;
 export type ChatCalculationError = Readonly<{ erro: string; mensagem: string }>;
 
@@ -81,6 +82,7 @@ export function calculateChat(
     const operandos: Operand[] = [];
     const literais: { nome: string; valor: number }[] = [];
     let simulacao = input.literais.length > 0;
+    let anexo = false;
     for (const raw of input.operandos as unknown[]) {
       if (
         !record(raw) ||
@@ -91,6 +93,29 @@ export function calculateChat(
       )
         throw new Error('UNKNOWN_EVIDENCE');
       const source = evidence.get(raw.ref);
+      if (raw.ref.startsWith('doc:')) {
+        anexo = true;
+        if (
+          !record(source) ||
+          source.legivel !== true ||
+          (Array.isArray(source.naoLidos) &&
+            source.naoLidos.some(
+              (path: unknown) =>
+                typeof path === 'string' &&
+                (path === '/' ||
+                  raw.path === path ||
+                  (raw.path as string).startsWith(`${path}/`)),
+            ))
+        ) {
+          throw new Error('UNREAD_ATTACHMENT_FIELD');
+        }
+      }
+      if (
+        raw.ref.startsWith('calc:') &&
+        record(source) &&
+        source.anexo === true
+      )
+        anexo = true;
       const value = readNumericPointer(source, raw.path);
       addVariable(variables, raw.nome, value);
       operandos.push({
@@ -132,6 +157,7 @@ export function calculateChat(
       operandos,
       literais,
       simulacao,
+      ...(anexo ? { anexo: true as const } : {}),
     };
   } catch (error) {
     return {

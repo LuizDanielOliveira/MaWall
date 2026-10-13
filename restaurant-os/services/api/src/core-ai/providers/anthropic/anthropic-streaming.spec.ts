@@ -379,7 +379,7 @@ describe('Anthropic streaming and append-only request foundation', () => {
     }
   });
 
-  it('passes inline media without alteration and rejects silent image resizing', async () => {
+  it('preserves inline media bytes and permits downsizing to the model token ceiling', async () => {
     const { adapter, stream, sink } = harness();
     await adapter.createResponse(
       {
@@ -415,7 +415,7 @@ describe('Anthropic streaming and append-only request foundation', () => {
               media_type: 'image/jpeg',
               data: 'AA12345678BB==',
             },
-            transformations: { oversized_image: 'error' },
+            transformations: { oversized_image: 'downsize' },
           },
           {
             type: 'document',

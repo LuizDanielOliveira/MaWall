@@ -904,6 +904,18 @@ vai acusar.
 | Parecer jurídico sobre a base legal do link público | validação | O aviso declara execução de contrato (art. 7, V) para nome, telefone e endereço, e trata "lembrar neste aparelho" como consentimento separado. A leitura é conservadora e está escrita; **validá-la é do jurídico**. |
 | Ligar o relógio em produção | `RETENTION_SWEEP_ENABLED=true` + `RETENTION_PURGE_ENABLED=true` | Ato do dono. O preflight torna a omissão visível; ele não decide. Medido em 30/08 contra o banco de produção, **somente leitura**: os cinco prazos novos apagariam **zero** linha hoje. |
 
+## Sinapse: anexos — capacidade inativa até aprovação do aviso
+
+`AiChatAttachment` (`extraction`) contém apenas a extração estruturada e redigida de
+texto enviado pelo operador autorizado (`settings.manage`). Arquivos e nomes de
+arquivo nunca são guardados. A capacidade nasce com `AI_CHAT_ATTACHMENTS=off`.
+O desenho técnico prevê exclusão após 180 dias na classe isolada `AI_ATTACHMENT`,
+respeitando bloqueios legais e as chaves do serviço de retenção; o encerramento
+da conta também elimina a extração. A leitura exige conta, filial e autoria da
+conversa. Os textos de transparência permanecem como rascunhos em
+`docs/lgpd/rascunhos/sinapse-anexos-2026-10-12/`; este registro de implementação
+não aprova nem ativa o novo tratamento.
+
 ## Memória operacional da Sinapse — 12/10/2026
 
 `AiRestaurantMemory` guarda uma nota operacional de até 280 caracteres, seu

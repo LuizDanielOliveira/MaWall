@@ -174,3 +174,59 @@ describe('request-local exact calculator', () => {
     expect(answer.claims).toHaveLength(1);
   });
 });
+
+describe('attachment operands retain extraction limits', () => {
+  const input = {
+    expressao: 'price',
+    operandos: [{ nome: 'price', ref: 'doc:1', path: '/itens/0/totalCents' }],
+    literais: [],
+  };
+  it.each([
+    { legivel: false, naoLidos: [] },
+    { legivel: true, naoLidos: ['/itens/0/totalCents'] },
+    { legivel: true, naoLidos: ['/itens'] },
+    { legivel: true, naoLidos: ['/'] },
+  ])(
+    'refuses unread attachment values instead of laundering a placeholder through calc',
+    (limits) => {
+      const output = calculateChat(
+        input,
+        new Map([
+          ['doc:1', { ref: 'doc:1', itens: [{ totalCents: 0 }], ...limits }],
+        ]),
+        { next: 0 },
+      );
+      expect(output).toMatchObject({ erro: 'UNREAD_ATTACHMENT_FIELD' });
+      expect(output).not.toHaveProperty('resultado');
+    },
+  );
+  it('keeps attachment provenance through subsequent arithmetic', () => {
+    const counter = { next: 0 };
+    const first = calculateChat(
+      input,
+      new Map([
+        [
+          'doc:1',
+          {
+            ref: 'doc:1',
+            legivel: true,
+            naoLidos: [],
+            itens: [{ totalCents: 305 }],
+          },
+        ],
+      ]),
+      counter,
+    );
+    expect(first).toMatchObject({ resultado: 305, anexo: true });
+    const next = calculateChat(
+      {
+        expressao: 'price',
+        operandos: [{ nome: 'price', ref: 'calc:1', path: '/resultado' }],
+        literais: [],
+      },
+      new Map([['calc:1', first]]),
+      counter,
+    );
+    expect(next).toMatchObject({ resultado: 305, anexo: true });
+  });
+});

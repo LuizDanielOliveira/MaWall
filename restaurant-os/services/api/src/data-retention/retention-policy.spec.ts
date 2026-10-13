@@ -108,6 +108,7 @@ describe('retention policy', () => {
 
     expect(deletable).toEqual([
       'AiPromptLog',
+      'AiChatAttachment',
       'OperationalMetricSnapshot',
       // 29/08/2026 — resumo AGREGADO do uso da API do iFood: contadores por
       // janela, sem payload e sem dado de cliente. Entra em DELETE (e na
@@ -197,6 +198,18 @@ describe('retention policy', () => {
     ]);
   });
 
+  it('purges sanitized attachments in an independent class without purging conversations', () => {
+    expect(resourcesForClass('AI_ATTACHMENT')).toEqual([
+      expect.objectContaining({
+        model: 'AiChatAttachment',
+        retentionDays: 180,
+        disposition: 'DELETE',
+      }),
+    ]);
+    expect(classesPurgaveisPorTenant()).toContain('AI_ATTACHMENT');
+    expect(classesPurgaveisPorTenant()).not.toContain('AI_RAW');
+  });
+
   it('never purges ambiguous, financial or explicitly reconciled commands', () => {
     const policy = RETENTION_RESOURCES.find(
       ({ key }) => key === 'idempotency-expired',
@@ -267,8 +280,10 @@ describe('retention policy', () => {
   });
 
   it('catalogs private AI conversations without enabling isolated purge', () => {
-    const chat = RETENTION_RESOURCES.filter((resource) =>
-      resource.model.startsWith('AiChat'),
+    const chat = RETENTION_RESOURCES.filter(
+      (resource) =>
+        resource.model.startsWith('AiChat') &&
+        resource.model !== 'AiChatAttachment',
     );
     expect(chat.map(({ model }) => model)).toEqual([
       'AiChatConversation',

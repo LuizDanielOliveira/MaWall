@@ -1168,19 +1168,20 @@ describe('long conversation context', () => {
     expect(await h.service.context(scope)).toHaveLength(60);
   });
 
-  it('rejects reused request IDs for different questions before replay', async () => {
+  it('rejects reused request IDs for different question or attachment bytes before replay', async () => {
     const h = harness();
     h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
     h.prisma.aiChatMessage.findFirst.mockResolvedValue({
       id: 'saved-user',
       content: 'Pergunta',
-      metadata: {},
+      metadata: { attachmentDigest: 'original-sha' },
     });
     await expect(
       h.service.appendUserMessage({
         ...scope,
         clientRequestId: 'request-1',
-        question: 'Outra pergunta',
+        question: 'Pergunta',
+        attachmentDigest: 'different-sha',
       }),
     ).rejects.toMatchObject({
       response: { code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH' },
@@ -1211,10 +1212,10 @@ describe('long conversation context', () => {
     });
   });
 
-  it('retains existing metadata while publishing progress', async () => {
+  it('retains the attachment fingerprint while publishing progress', async () => {
     const h = harness();
     h.prisma.aiChatMessage.findFirst.mockResolvedValue({
-      metadata: { providerResponseId: 'msg-original' },
+      metadata: { attachmentDigest: 'sha256-original' },
     });
     await h.service.recordProgress({
       tenantId: scope.tenantId,
@@ -1230,7 +1231,7 @@ describe('long conversation context', () => {
     expect(update).toMatchObject({
       data: {
         metadata: {
-          providerResponseId: 'msg-original',
+          attachmentDigest: 'sha256-original',
           progress: { version: 1, steps: [] },
         },
       },

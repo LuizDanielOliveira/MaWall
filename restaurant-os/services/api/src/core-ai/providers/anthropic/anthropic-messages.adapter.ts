@@ -50,6 +50,17 @@ export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
 export type ClaudeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /**
+ * O teto do navegador (3,75 MP) nao garante caber no limite do modelo: a API
+ * arredonda dimensoes ao tokenizar (2048x1824 ja excede no Opus 5.5). Permita
+ * que ela reduza ao proprio teto, coberto pela reserva de 4.784 tokens. Os
+ * bytes enviados continuam intactos; a imagem vista pelo modelo pode ser menor.
+ * O count_tokens de calibracao usa a mesma politica do caminho de producao.
+ */
+export const CLAUDE_IMAGE_TRANSFORMATIONS = {
+  oversized_image: 'downsize',
+} as const;
+
+/**
  * Recusa por politica (classificadores de seguranca) chega como HTTP 200 com
  * `stop_reason: "refusal"`. Com o fallback do servidor ligado, a propria API
  * refaz o MESMO pedido no modelo que a Anthropic recomenda para a categoria,
@@ -738,7 +749,7 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
               media_type: item.mediaType,
               data: item.data,
             },
-            transformations: { oversized_image: 'error' },
+            transformations: CLAUDE_IMAGE_TRANSFORMATIONS,
           });
         } else {
           throw new AiProviderError('misconfigured', this.id, false);

@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-10-13T05:22:33.068Z",
+  "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+  "sourceHashes": {
+    "core-ai/chat/assistant-chat.service.ts": "f36cf6d631fd7dda23b6f4d2468df77195b2a49de22e8ec18a319273d2425bf1",
+    "core-ai/chat/chat-prompt.ts": "c9ce8ee97bd407c440911f741918dfc2e67efdd6acc9d04cfbf571585bc87366",
+    "core-ai/chat/chat-effort.ts": "379405bfc7ec20f6985c8b9b9029524962fcd70b3f50fe38648bf3a8b516aa93",
+    "core-ai/chat/chat-claims.ts": "29ab21ec6e2f119f11588abfd155205e1e92b8aa2be922109293ecb5a182a40f",
+    "core-ai/chat/chat-calculate.ts": "b472f4dc95e1314d56aa202e3d8c657b19bcd8ac547cd91f76f08c76628ef0cc",
+    "core-ai/providers/anthropic/anthropic-messages.adapter.ts": "f2a0597aba4e28be6fe9dde57f467d89a58ac174c653f0fe67724ef66b784c72",
+    "core-ai/common/ai-cost.ts": "9a6a118cca62c3cb26d71f897034338c2464208c669304a3b3e76e669f3d8b47",
+    "core-ai/chat/chat-execution.policy.ts": "1086b9e1bdc70b35d3455eaa5c8ceccd9a8be56c30459e98fa9d99a780e1b1e6",
+    "core-ai/tools/ai-tool.registry.ts": "0233a4271779d63b2767fa21399d10f438df6ecb4363d779ffd5c186bc3448c0",
+    "core-ai/common/ai-privacy.ts": "12e2b4f9449d7aaea06aa4b5c279102f142bb293184252053850750472a40208",
+    "core-ai/providers/anthropic/anthropic-tool-arguments.ts": "6ca5b6130103be7e66bffd28e553eedb31d65d32ab225020beda4011a9026113",
+    "core-ai/chat/chat-claim-contract.ts": "238eddf5a5764074f46d1db5f632a3edd6538106fafff5f3a0d10d2f2c144411"
+  },
+  "harnessSha256": "a9c951a2eb8be6b7dc04f60c23ed951b644450f8fa83bb2d375ce84ff0a5ac7d",
+  "priceTableVersion": "2026-10-09",
+  "currency": "BRL cents",
+  "referenceUsdToBrl": 5,
+  "capCents": 2000,
+  "capUsdAtReference": 4,
+  "repeat": 2,
+  "concurrency": 1,
+  "scenarioCount": 3,
+  "expectedChats": 6,
+  "selectedJobs": [],
+  "efforts": [
+    "adaptive"
+  ],
+  "measuredScope": "AssistantChatService.runLlm production orchestration + live Anthropic API + synthetic local read tools + production calculator, private evidence collector exposed in memory, reference aliases, structured claim validator and final prose truth guard",
+  "exclusions": [
+    "No Railway ingress/browser/SSE network/DB persistence",
+    "No AiProviderGateway admission or telemetry persistence",
+    "No production restaurant data",
+    "Read-tool fixtures are synthetic, with additional scenario fields",
+    "Synthetic current-date/owner/mode context; no live ambient snapshot or conversation history",
+    "Unknown synthetic tool data returns unavailable; no real writes or web research executed"
+  ],
+  "toolCatalog": "Complete owner catalog, confirm mode and web toggle on, stableTools=true",
+  "toolCount": 28,
+  "deadlineMs": 40000,
+  "comparisonControl": "Unmodified adaptive message effort and ordinary output policy",
+  "p95Method": "Nearest rank ceil(.95*n), uncensored completed durations; errors/partial completion reported separately. At n=18/group, p95 equals max; at n=24 ordinary, p95 is the second slowest. Descriptive only, not an SLO certificate.",
+  "cachePolicy": "Production adapter cache; cyclic effort order across scenario/repetition balances warm-prefix advantage. SDK retries set to 0; adapter compatibility fallbacks remain in scope.",
+  "rubricPolicy": "Predeclared deterministic checks on user-visible validated claims; amount checks inspect currency_minor figures, textual criteria are lexical proxies and require human review for borderline cases.",
+  "completedAt": "2026-10-13T05:23:41.092Z",
+  "stoppedEarly": false,
+  "unstartedChats": 0,
+  "model": "claude-opus-5-5",
+  "totalSpentCents": 156,
+  "totalSpentUsdAtReference": 0.312,
+  "schemaFallbackToolSets": [],
+  "schemaCertificationPassed": true,
+  "overall": {
+    "scheduledChats": 6,
+    "skippedBudget": 0,
+    "chats": 6,
+    "passed": 6,
+    "passRate": 1,
+    "meanRubricScore": 1,
+    "failures": 0,
+    "providerLimited": 0,
+    "refusedClaims": 0,
+    "proseRefusedClaims": 0,
+    "budgetWaitMs": 0,
+    "p50AllAttemptLatencyMs": 9317,
+    "p95AllAttemptLatencyMs": 17637,
+    "completed": 6,
+    "p95CompletedLatencyMs": 17637,
+    "p95FirstValidatedClaimMs": 15012,
+    "p95FirstEverValidatedClaimMs": 15012,
+    "firstSurvivingValidatedClaimSamples": 6,
+    "firstEverValidatedClaimSamples": 6,
+    "budgetDebitedCents": 156,
+    "budgetDebitedUsdAtReference": 0.312,
+    "usageKnownCostCents": 156,
+    "unknownUsageCostUpperBoundCents": 0,
+    "modelsUsed": {
+      "claude-opus-5-5": 13
+    }
+  },
+  "descriptiveOrdinaryLatencyGoal": {
+    "thresholdMs": 24000,
+    "met": false,
+    "scope": "Synthetic local orchestration only; deployed E2E target remains unmeasured"
+  },
+  "byEffort": {
+    "adaptive": {
+      "scheduledChats": 6,
+      "skippedBudget": 0,
+      "chats": 6,
+      "passed": 6,
+      "passRate": 1,
+      "meanRubricScore": 1,
+      "failures": 0,
+      "providerLimited": 0,
+      "refusedClaims": 0,
+      "proseRefusedClaims": 0,
+      "budgetWaitMs": 0,
+      "p50AllAttemptLatencyMs": 9317,
+      "p95AllAttemptLatencyMs": 17637,
+      "completed": 6,
+      "p95CompletedLatencyMs": 17637,
+      "p95FirstValidatedClaimMs": 15012,
+      "p95FirstEverValidatedClaimMs": 15012,
+      "firstSurvivingValidatedClaimSamples": 6,
+      "firstEverValidatedClaimSamples": 6,
+      "budgetDebitedCents": 156,
+      "budgetDebitedUsdAtReference": 0.312,
+      "usageKnownCostCents": 156,
+      "unknownUsageCostUpperBoundCents": 0,
+      "modelsUsed": {
+        "claude-opus-5-5": 13
+      }
+    }
+  },
+  "byScenarioEffort": {
+    "ordinary-top-sales": {
+      "adaptive": {
+        "scheduledChats": 2,
+        "skippedBudget": 0,
+        "chats": 2,
+        "passed": 2,
+        "passRate": 1,
+        "meanRubricScore": 1,
+        "failures": 0,
+        "providerLimited": 0,
+        "refusedClaims": 0,
+        "proseRefusedClaims": 0,
+        "budgetWaitMs": 0,
+        "p50AllAttemptLatencyMs": 9297,
+        "p95AllAttemptLatencyMs": 10479,
+        "completed": 2,
+        "p95CompletedLatencyMs": 10479,
+        "p95FirstValidatedClaimMs": 10465,
+        "p95FirstEverValidatedClaimMs": 10465,
+        "firstSurvivingValidatedClaimSamples": 2,
+        "firstEverValidatedClaimSamples": 2,
+        "budgetDebitedCents": 75,
+        "budgetDebitedUsdAtReference": 0.15,
+        "usageKnownCostCents": 75,
+        "unknownUsageCostUpperBoundCents": 0,
+        "modelsUsed": {
+          "claude-opus-5-5": 4
+        }
+      }
+    },
+    "ordinary-kitchen": {
+      "adaptive": {
+        "scheduledChats": 2,
+        "skippedBudget": 0,
+        "chats": 2,
+        "passed": 2,
+        "passRate": 1,
+        "meanRubricScore": 1,
+        "failures": 0,
+        "providerLimited": 0,
+        "refusedClaims": 0,
+        "proseRefusedClaims": 0,
+        "budgetWaitMs": 0,
+        "p50AllAttemptLatencyMs": 8523,
+        "p95AllAttemptLatencyMs": 9317,
+        "completed": 2,
+        "p95CompletedLatencyMs": 9317,
+        "p95FirstValidatedClaimMs": 9313,
+        "p95FirstEverValidatedClaimMs": 9313,
+        "firstSurvivingValidatedClaimSamples": 2,
+        "firstEverValidatedClaimSamples": 2,
+        "budgetDebitedCents": 29,
+        "budgetDebitedUsdAtReference": 0.058,
+        "usageKnownCostCents": 29,
+        "unknownUsageCostUpperBoundCents": 0,
+        "modelsUsed": {
+          "claude-opus-5-5": 4
+        }
+      }
+    },
+    "ordinary-margin-comparison": {
+      "adaptive": {
+        "scheduledChats": 2,
+        "skippedBudget": 0,
+        "chats": 2,
+        "passed": 2,
+        "passRate": 1,
+        "meanRubricScore": 1,
+        "failures": 0,
+        "providerLimited": 0,
+        "refusedClaims": 0,
+        "proseRefusedClaims": 0,
+        "budgetWaitMs": 0,
+        "p50AllAttemptLatencyMs": 12766,
+        "p95AllAttemptLatencyMs": 17637,
+        "completed": 2,
+        "p95CompletedLatencyMs": 17637,
+        "p95FirstValidatedClaimMs": 15012,
+        "p95FirstEverValidatedClaimMs": 15012,
+        "firstSurvivingValidatedClaimSamples": 2,
+        "firstEverValidatedClaimSamples": 2,
+        "budgetDebitedCents": 52,
+        "budgetDebitedUsdAtReference": 0.104,
+        "usageKnownCostCents": 52,
+        "unknownUsageCostUpperBoundCents": 0,
+        "modelsUsed": {
+          "claude-opus-5-5": 5
+        }
+      }
+    }
+  }
+}

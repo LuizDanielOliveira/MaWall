@@ -118,6 +118,7 @@
     "otplib": "13.5.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
+    "pdf-lib": "1.17.1",
     "pg": "8.21.0",
     "prisma": "7.10.0",
     "reflect-metadata": "^0.2.2",

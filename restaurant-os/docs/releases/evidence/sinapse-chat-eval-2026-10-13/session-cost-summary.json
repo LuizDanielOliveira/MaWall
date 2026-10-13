@@ -1,0 +1,32 @@
+{
+  "currency": "BRL cents",
+  "referenceUsdToBrl": 5,
+  "userGlobalCapUsd": 200,
+  "userGlobalCapCentsAtReference": 100000,
+  "evaluation": {
+    "knownUsageCostCents": 6847,
+    "unknownUsageReservedUpperBoundCents": 1050,
+    "budgetDebitedCents": 7897,
+    "preferredCapCents": 20000,
+    "ledger": "budget-ledger.json"
+  },
+  "otherSessionWork": {
+    "provenance": "Totals reported by coordinating root agent; these external calls were not performed or independently audited by this evaluation harness.",
+    "knownUsageCostCents": 4085,
+    "unknownUsageReservedUpperBoundCents": 1900,
+    "breakdownKnownCents": {
+      "officialSmokes17": 3748,
+      "briefing4": 105,
+      "fallback2": 104,
+      "schemaSuccesses4": 119,
+      "operational2": 9
+    }
+  },
+  "sessionTotal": {
+    "knownUsageCostCents": 10932,
+    "unknownUsageReservedUpperBoundCents": 2950,
+    "budgetDebitedCents": 13882,
+    "usdAtReferenceIncludingUpperBound": 27.764
+  },
+  "notProviderInvoice": true
+}
