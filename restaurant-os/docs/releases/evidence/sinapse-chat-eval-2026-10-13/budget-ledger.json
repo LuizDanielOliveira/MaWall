@@ -1,0 +1,92 @@
+{
+  "createdAt": "2026-10-13T04:44:35.699813+00:00",
+  "sourceCommit": "3c86fa850f11c2e232e762ad7bf186f002a9ec26",
+  "currency": "BRL cents",
+  "referenceUsdToBrl": 5,
+  "combinedCapCents": 20000,
+  "combinedCapUsdAtReference": 40,
+  "batches": {
+    "hard": {
+      "capCents": 15000,
+      "status": "complete",
+      "output": "/tmp/sinapse-eval-prep/hard-final-3c86fa8",
+      "startedAt": "2026-10-13T04:45:13.236097+00:00",
+      "purpose": "pre-fix baseline",
+      "budgetDebitedCents": 2736,
+      "usageKnownCostCents": 2736,
+      "unknownUsageCostUpperBoundCents": 0
+    },
+    "ordinary": {
+      "capCents": 5000,
+      "status": "complete",
+      "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+      "output": "/tmp/sinapse-eval-prep/ordinary-final-14656c8",
+      "startedAt": "2026-10-13T05:01:04.702715+00:00",
+      "purpose": "intermediate E checkpoint; quality gaps remain",
+      "budgetDebitedCents": 346,
+      "usageKnownCostCents": 346,
+      "unknownUsageCostUpperBoundCents": 0
+    },
+    "probe": {
+      "capCents": 2000,
+      "status": "complete",
+      "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+      "output": "/tmp/sinapse-eval-prep/probes-14656c8",
+      "startedAt": "2026-10-13T04:58:20.595062+00:00",
+      "budgetDebitedCents": 159,
+      "usageKnownCostCents": 159,
+      "unknownUsageCostUpperBoundCents": 0
+    },
+    "probe_final": {
+      "capCents": 2000,
+      "status": "complete",
+      "sourceCommit": "5b86c5fb373767e7d0bcd7fcb909d72daf815c16",
+      "output": "/tmp/sinapse-eval-prep/probes-5b86c5f",
+      "startedAt": "2026-10-13T05:12:15.722847+00:00",
+      "purpose": "intermediate E probes; kitchen summary guard gap remains",
+      "budgetDebitedCents": 159,
+      "usageKnownCostCents": 159,
+      "unknownUsageCostUpperBoundCents": 0
+    },
+    "probe_4f08b12": {
+      "capCents": 2000,
+      "status": "complete",
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "output": "/tmp/sinapse-eval-prep/probes-4f08b12",
+      "startedAt": "2026-10-13T05:22:22.234243+00:00",
+      "purpose": "final E bounded ordinary gate",
+      "budgetDebitedCents": 156,
+      "usageKnownCostCents": 156,
+      "unknownUsageCostUpperBoundCents": 0
+    },
+    "ordinary_4f08b12": {
+      "capCents": 2500,
+      "status": "complete",
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "output": "/tmp/sinapse-eval-prep/ordinary-final-4f08b12",
+      "startedAt": "2026-10-13T05:24:58.332445+00:00",
+      "purpose": "final E ordinary24 descriptive latency + quality",
+      "budgetDebitedCents": 343,
+      "usageKnownCostCents": 343,
+      "unknownUsageCostUpperBoundCents": 0
+    },
+    "hard_4f08b12": {
+      "capCents": 15000,
+      "status": "complete",
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "output": "/tmp/sinapse-eval-prep/hard-final-4f08b12",
+      "startedAt": "2026-10-13T05:27:35.167372+00:00",
+      "purpose": "final E54 hard controlled effort comparison",
+      "budgetDebitedCents": 3998,
+      "usageKnownCostCents": 2948,
+      "unknownUsageCostUpperBoundCents": 1050
+    }
+  },
+  "globalUserCapCentsAtReference": 100000,
+  "budgetPolicy": "Preferred combined actual/debited evaluation cost <=20000 cents; released unused reservations from completed batches finance subsequent batches. User global cap100000 cents at reference FX.",
+  "totalSettledDebitedCents": 7897,
+  "totalUsageKnownCostCents": 6847,
+  "totalUnknownUsageCostUpperBoundCents": 1050,
+  "remainingPreferredCapCents": 12103,
+  "completedAt": "2026-10-13T05:43:46.864961+00:00"
+}

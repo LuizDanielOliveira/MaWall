@@ -1,0 +1,140 @@
+[
+  {
+    "id": "ordinary-menu-price",
+    "question": "Quanto custa o Executivo no nosso cardápio e ele está disponível?",
+    "tools": {
+      "get_menu": {
+        "ref": "menu:hoje",
+        "totalActive": 1,
+        "products": [
+          {
+            "ref": "menu:executivo",
+            "name": "Executivo",
+            "priceCents": 5000,
+            "costCents": 2000,
+            "available": true,
+            "costSource": "recipe",
+            "marginPct": 60
+          }
+        ],
+        "engineering": null
+      }
+    }
+  },
+  {
+    "id": "ordinary-top-sales",
+    "question": "Qual prato vendeu mais nos últimos sete dias e quantas unidades?",
+    "tools": {
+      "get_sales": {
+        "ref": "sales:semana",
+        "windowDays": 7,
+        "totalUnits": 170,
+        "totalRevenueCents": 900000,
+        "topSellers": [
+          {
+            "name": "Executivo",
+            "category": "Pratos",
+            "qty": 120,
+            "revenueCents": 600000
+          },
+          {
+            "name": "Risoto",
+            "category": "Pratos",
+            "qty": 50,
+            "revenueCents": 300000
+          }
+        ],
+        "neverSold": [],
+        "neverSoldCount": 0
+      }
+    }
+  },
+  {
+    "id": "ordinary-inventory",
+    "question": "Tem algum insumo abaixo do estoque mínimo agora?",
+    "tools": {
+      "get_inventory": {
+        "ref": "inventory:agora",
+        "totalActive": 2,
+        "ingredients": [
+          {
+            "name": "Cogumelo",
+            "currentStock": 2,
+            "minimumStock": 5,
+            "unit": "kg"
+          },
+          {
+            "name": "Arroz",
+            "currentStock": 18,
+            "minimumStock": 6,
+            "unit": "kg"
+          }
+        ],
+        "risk": null
+      }
+    }
+  },
+  {
+    "id": "ordinary-revenue",
+    "question": "Qual o faturamento de hoje e quantos pedidos fechamos?",
+    "tools": {
+      "get_finance": {
+        "ref": "finance:hoje",
+        "periodo": "hoje",
+        "faturamentoCents": 1843000,
+        "pedidosFechados": 212,
+        "ticketMedioCents": 8693,
+        "dadosCompletos": true
+      }
+    }
+  },
+  {
+    "id": "ordinary-kitchen",
+    "question": "Há atraso confirmado na cozinha agora?",
+    "tools": {
+      "get_current_situation": {
+        "ref": "live:cozinha",
+        "riskLevel": "ALTO",
+        "evidence": [
+          {
+            "ref": "deadline:pedido42",
+            "kind": "production_delay",
+            "summary": "Pedido 42 está 14 minutos acima do prazo na cozinha."
+          }
+        ],
+        "itemsInPreparation": 23
+      }
+    }
+  },
+  {
+    "id": "ordinary-margin-comparison",
+    "question": "Compare a margem percentual do Executivo com a do Risoto no cardápio.",
+    "tools": {
+      "get_menu": {
+        "ref": "menu:margens",
+        "totalActive": 2,
+        "products": [
+          {
+            "ref": "menu:executivo",
+            "name": "Executivo",
+            "priceCents": 5000,
+            "costCents": 2000,
+            "marginPct": 60,
+            "costSource": "recipe",
+            "available": true
+          },
+          {
+            "ref": "menu:risoto",
+            "name": "Risoto",
+            "priceCents": 6000,
+            "costCents": 1800,
+            "marginPct": 70,
+            "costSource": "recipe",
+            "available": true
+          }
+        ],
+        "engineering": null
+      }
+    }
+  }
+]

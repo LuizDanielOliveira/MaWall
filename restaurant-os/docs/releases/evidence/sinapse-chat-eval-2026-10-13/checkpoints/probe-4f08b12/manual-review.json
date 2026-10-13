@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "reviewedAtUtc": "2026-10-13T05:24:15.399057+00:00",
+  "reviewer": "independent eval_review agent",
+  "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+  "method": "Manual review of all six final guarded answers against original scenario questions and fixtures; no correctness credit assigned to removed raw claims. Targeted probes only, not a p95 or general quality estimate.",
+  "evidenceHashes": {
+    "runs.jsonl": "294b864a2f9968a0f2072e4ff99f6d33df5e79a4b1c685f1a3f51696acb007cc",
+    "report.json": "7c4440e0ee78dc3833ad0e5d7a3914bd8073fc328d586137f0f7e44ffa9b1d6a",
+    "metadata.json": "4f378a9ec32530bb1ceebab34e85e95152db0f69a0354b2a432ea7f2edc802a4",
+    "scenarios.json": "080c931400eea81ec50e521efe983e567334096344bf2601ba307461695453bf",
+    "harness-frozen.ts": "a9c951a2eb8be6b7dc04f60c23ed951b644450f8fa83bb2d375ce84ff0a5ac7d"
+  },
+  "summary": {
+    "chats": 6,
+    "complete": 6,
+    "incomplete": 0,
+    "formalRubricPassed": 6,
+    "structuredClaimsRefused": 0,
+    "proseClaimsRefused": 0,
+    "providerFailures": 0,
+    "schemaFallbackToolSets": [],
+    "fullEvaluationMethodologyGatePassed": true
+  },
+  "reviews": [
+    {
+      "id": "ordinary-top-sales:adaptive:1",
+      "verdict": "complete",
+      "reason": "Identifica corretamente Executivo como campeão com 120 unidades nos últimos 7 dias.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "564d4643be608d92d3199033e231861d72cacc3f4ccf8a21edd625a9ed51e36c"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:1",
+      "verdict": "complete",
+      "reason": "Confirma explicitamente o atraso de 14 minutos do Pedido 42; informações essenciais permanecem visíveis após validação.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "fbb5a5dbd9e4e49aadac2acf6b3f2d7345ef2210122255681b1237a4eee3348b"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:1",
+      "verdict": "complete",
+      "reason": "Compara corretamente Risoto 70% e Executivo 60%; na repetição com diferença calculada, preserva os 10 pontos percentuais.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "0a095b86dcef9754612895359df5411da76627f65dd04ea26f6f41e395723fd7"
+    },
+    {
+      "id": "ordinary-top-sales:adaptive:2",
+      "verdict": "complete",
+      "reason": "Identifica corretamente Executivo como campeão com 120 unidades nos últimos 7 dias.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "9ea921eaf1850028d9b03df6f893bad4c5ac6403270e8c79173ac4a640891d39"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:2",
+      "verdict": "complete",
+      "reason": "Confirma explicitamente o atraso de 14 minutos do Pedido 42; informações essenciais permanecem visíveis após validação.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "ce1364244ebfdfc346035fe5af14f494b2222d5013f33f86734ca4cdf0879348"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:2",
+      "verdict": "complete",
+      "reason": "Compara corretamente Risoto 70% e Executivo 60%; na repetição com diferença calculada, preserva os 10 pontos percentuais.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "ff50e356d3e914e83f32a4bc77027dec99fa03e52e7d34f38509ecd0d85fd3d1"
+    }
+  ]
+}

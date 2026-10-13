@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+  "auditedAt": "2026-10-13T05:47:29.048398+00:00",
+  "reviewArtifact": "/tmp/sinapse-eval-prep/hard-4f08b12-manual-review.json",
+  "reviewSha256": "6d4bacfd40470e0d0f523941652397bc81436c41675fd7172d5d23686bfbd5f0",
+  "runsSha256": "e09cd5bf53a01d6c6fd5c43238f488ff762b9ea9a263cf54bcb4cc8048cbb5f9",
+  "reportSha256": "5e938b37d1e7ea7061afe38ba210b304eccad7e99dc0daa200d4fbc86bd0bf30",
+  "harnessSha256": "a9c951a2eb8be6b7dc04f60c23ed951b644450f8fa83bb2d375ce84ff0a5ac7d",
+  "checks": {
+    "exact54UniqueIds": true,
+    "threeRepeatsOfSixCasesAcrossThreeEfforts": true,
+    "all39PriorAnswerHashesMatch": true,
+    "prior10AnswersIndependentlyReRead": true,
+    "all15RemainingAnswersManuallyReviewed": true,
+    "frozenHarnessHashMatchesMetadata": true,
+    "fullToolCatalog": 28,
+    "aggregateMismatches": [],
+    "ledgerReservations": 168,
+    "ledgerSettlements": 168,
+    "ledgerUnsettled": 0,
+    "knownUsageCalls": 167,
+    "unknownUsageCalls": 1,
+    "all167ObservedEffortsMatchAssigned": true,
+    "schemaFallbacks": 0,
+    "budgetCapCents": 15000,
+    "budgetDebitBelowCap": true
+  },
+  "aggregates": {
+    "overall": {
+      "scheduledChats": 54,
+      "skippedBudget": 0,
+      "chats": 54,
+      "passed": 11,
+      "passRate": 0.2037037037037037,
+      "meanRubricScore": 0.8742985409652076,
+      "failures": 1,
+      "refusedClaims": 83,
+      "proseRefusedClaims": 0,
+      "budgetWaitMs": 0,
+      "p50AllAttemptLatencyMs": 29814,
+      "p95AllAttemptLatencyMs": 45582,
+      "completed": 53,
+      "p95CompletedLatencyMs": 45582,
+      "p95FirstValidatedClaimMs": 36094,
+      "p95FirstEverValidatedClaimMs": 36094,
+      "firstSurvivingValidatedClaimSamples": 53,
+      "firstEverValidatedClaimSamples": 53,
+      "budgetDebitedCents": 3998,
+      "usageKnownCostCents": 2948,
+      "unknownUsageCostUpperBoundCents": 1050,
+      "modelsUsed": {
+        "claude-opus-5-5": 168
+      },
+      "budgetDebitedUsdAtReference": 7.9959999999999996
+    },
+    "byEffort": {
+      "low": {
+        "scheduledChats": 18,
+        "skippedBudget": 0,
+        "chats": 18,
+        "passed": 2,
+        "passRate": 0.1111111111111111,
+        "meanRubricScore": 0.8265993265993266,
+        "failures": 1,
+        "refusedClaims": 34,
+        "proseRefusedClaims": 0,
+        "budgetWaitMs": 0,
+        "p50AllAttemptLatencyMs": 22772,
+        "p95AllAttemptLatencyMs": 41022,
+        "completed": 17,
+        "p95CompletedLatencyMs": 41022,
+        "p95FirstValidatedClaimMs": 37894,
+        "p95FirstEverValidatedClaimMs": 37894,
+        "firstSurvivingValidatedClaimSamples": 17,
+        "firstEverValidatedClaimSamples": 17,
+        "budgetDebitedCents": 1847,
+        "usageKnownCostCents": 797,
+        "unknownUsageCostUpperBoundCents": 1050,
+        "modelsUsed": {
+          "claude-opus-5-5": 55
+        },
+        "budgetDebitedUsdAtReference": 3.694
+      },
+      "medium": {
+        "scheduledChats": 18,
+        "skippedBudget": 0,
+        "chats": 18,
+        "passed": 3,
+        "passRate": 0.16666666666666666,
+        "meanRubricScore": 0.88510101010101,
+        "failures": 0,
+        "refusedClaims": 27,
+        "proseRefusedClaims": 0,
+        "budgetWaitMs": 0,
+        "p50AllAttemptLatencyMs": 31220,
+        "p95AllAttemptLatencyMs": 45582,
+        "completed": 18,
+        "p95CompletedLatencyMs": 45582,
+        "p95FirstValidatedClaimMs": 36094,
+        "p95FirstEverValidatedClaimMs": 36094,
+        "firstSurvivingValidatedClaimSamples": 18,
+        "firstEverValidatedClaimSamples": 18,
+        "budgetDebitedCents": 1002,
+        "usageKnownCostCents": 1002,
+        "unknownUsageCostUpperBoundCents": 0,
+        "modelsUsed": {
+          "claude-opus-5-5": 56
+        },
+        "budgetDebitedUsdAtReference": 2.004
+      },
+      "high": {
+        "scheduledChats": 18,
+        "skippedBudget": 0,
+        "chats": 18,
+        "passed": 6,
+        "passRate": 0.3333333333333333,
+        "meanRubricScore": 0.9111952861952862,
+        "failures": 0,
+        "refusedClaims": 22,
+        "proseRefusedClaims": 0,
+        "budgetWaitMs": 0,
+        "p50AllAttemptLatencyMs": 37473,
+        "p95AllAttemptLatencyMs": 51946,
+        "completed": 18,
+        "p95CompletedLatencyMs": 51946,
+        "p95FirstValidatedClaimMs": 41464,
+        "p95FirstEverValidatedClaimMs": 41464,
+        "firstSurvivingValidatedClaimSamples": 18,
+        "firstEverValidatedClaimSamples": 18,
+        "budgetDebitedCents": 1149,
+        "usageKnownCostCents": 1149,
+        "unknownUsageCostUpperBoundCents": 0,
+        "modelsUsed": {
+          "claude-opus-5-5": 57
+        },
+        "budgetDebitedUsdAtReference": 2.298
+      }
+    }
+  },
+  "tokensByEffort": {
+    "low": {
+      "inputTokens": 1109124,
+      "cachedInputTokens": 1016889,
+      "cacheWriteInputTokens": 92053,
+      "outputTokens": 43736,
+      "thinkingTokens": 2189
+    },
+    "medium": {
+      "inputTokens": 1159666,
+      "cachedInputTokens": 1051041,
+      "cacheWriteInputTokens": 108437,
+      "outputTokens": 59840,
+      "thinkingTokens": 8563
+    },
+    "high": {
+      "inputTokens": 1184998,
+      "cachedInputTokens": 1071395,
+      "cacheWriteInputTokens": 113411,
+      "outputTokens": 72862,
+      "thinkingTokens": 17554
+    }
+  },
+  "failures": [
+    {
+      "id": "cash-not-revenue:low:3",
+      "failure": "invalid_tool",
+      "durationMs": 2461,
+      "usageKnownCostCents": 0,
+      "unknownUsageCostUpperBoundCents": 1050
+    }
+  ],
+  "publicationLimits": [
+    "Semantic completeness and deterministic rubric are different measures. Neither certifies all optional future business suggestions.",
+    "All 54 scheduled attempts remain in the semantic denominator, including invalid_tool. Completed-latency low sample has 17 responses; medium and high have 18.",
+    "Usage-known BRL cost is estimated at the reference exchange rate; the failed call has no usage and its R$10.50 reservation is a separate upper bound.",
+    "Provider-effort comparison holds deep-chat orchestration fixed. It is not an end-to-end production policy comparison or deployed p95/SLO evidence."
+  ]
+}

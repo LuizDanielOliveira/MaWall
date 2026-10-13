@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+  "chatId": "cash-not-revenue:low:3",
+  "attemptPreservedInDenominator": 54,
+  "replacementOrRetryPerformed": false,
+  "errorCode": "invalid_tool",
+  "toolCallsExecuted": 0,
+  "localValidationRejection": true,
+  "origin": {
+    "file": "restaurant-os/services/api/src/core-ai/providers/anthropic/anthropic-messages.adapter.ts",
+    "function": "toResponse",
+    "line": 651,
+    "sha256": "f2a0597aba4e28be6fe9dde57f467d89a58ac174c653f0fe67724ef66b784c72"
+  },
+  "knownConditions": "The immutable adapter emits invalid_tool only when a tool_use block has a name absent from the invocation catalog, a non-object input, or arguments rejected by validateToolArguments. HTTP error classification does not emit this code. Rejection precedes tool execution.",
+  "exactRejectedToolNameAndArgumentsAvailable": false,
+  "responseIdAvailable": false,
+  "usageAvailable": false,
+  "unknownUsageReservedUpperBoundCents": 1050,
+  "limitations": "The production adapter throws before returning its normalized response and retains no cause or rejected tool block for this error. The frozen harness records only error code/time/reservation on this path. The exact offending field and whether the particular rejection was a validator false positive cannot be determined post hoc. No deterministic production or harness defect is established by this one event.",
+  "paidDiagnosticCalls": 0
+}

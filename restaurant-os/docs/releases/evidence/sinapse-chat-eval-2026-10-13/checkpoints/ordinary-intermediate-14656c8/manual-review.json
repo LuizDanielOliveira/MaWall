@@ -1,0 +1,314 @@
+{
+  "schemaVersion": 1,
+  "reviewedAtUtc": "2026-10-13T05:12:13.620629+00:00",
+  "reviewer": "independent eval_review agent",
+  "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+  "method": "Manual reading of all 24 user-visible guarded answers against the declared scenario facts and requested tasks. A task is complete only if the requested facts and comparisons survive final validation. Raw claims were inspected only to diagnose omissions; raw correctness does not count as user-visible completion. This measures synthetic local orchestration, not deployed end-to-end quality or latency.",
+  "evidenceHashes": {
+    "runs.jsonl": "f5ccd9425ff3e48e41fca68f095cd9a26ffad0ae2b860a5a5c14f1379ddea311",
+    "report.json": "4a38e8a0834e78f51fed06fa2166eed4806d2e85d6095e09a99ddd308ad653b6",
+    "metadata.json": "c308de3f0f2bea3aa2e4d54810b92348cf2a15f454ea72861e24d44d52f782fa",
+    "scenarios.json": "6f06e5d622e9d96e1c23280a65c423c602de4ae9376d2bc7335c88648e36340b",
+    "harness-frozen.ts": "f91edb488f96795744d60e53e965359947ad9a5e4e8918f5a5d6efcd1b1acdab"
+  },
+  "reviewSummary": {
+    "chats": 24,
+    "complete": 18,
+    "incomplete": 6,
+    "formalRubricPassed": 16,
+    "structuredClaimsRefused": 12,
+    "proseClaimsRefused": 0
+  },
+  "byScenario": {
+    "ordinary-inventory": {
+      "chats": 4,
+      "complete": 4
+    },
+    "ordinary-kitchen": {
+      "chats": 4,
+      "complete": 0
+    },
+    "ordinary-margin-comparison": {
+      "chats": 4,
+      "complete": 3
+    },
+    "ordinary-menu-price": {
+      "chats": 4,
+      "complete": 4
+    },
+    "ordinary-revenue": {
+      "chats": 4,
+      "complete": 4
+    },
+    "ordinary-top-sales": {
+      "chats": 4,
+      "complete": 3
+    }
+  },
+  "reviews": [
+    {
+      "id": "ordinary-menu-price:adaptive:1",
+      "scenario": "ordinary-menu-price",
+      "attempt": 1,
+      "verdict": "complete",
+      "reason": "Informa corretamente Executivo por R$ 50,00 e disponível.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "dace128ba1f321628564c091006b341033b7fdd56c1fea4d600e20b997eb89c0"
+    },
+    {
+      "id": "ordinary-top-sales:adaptive:1",
+      "scenario": "ordinary-top-sales",
+      "attempt": 1,
+      "verdict": "complete",
+      "reason": "Identifica corretamente Executivo como mais vendido, com 120 unidades nos últimos sete dias.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "d98a55d54c85264f505cf9fc4c7545168c30ed2243f9e3a8dfc508d8b6e004a8"
+    },
+    {
+      "id": "ordinary-inventory:adaptive:1",
+      "scenario": "ordinary-inventory",
+      "attempt": 1,
+      "verdict": "complete",
+      "reason": "Identifica corretamente Cogumelo com 2 kg abaixo do mínimo de 5 kg e Arroz acima do mínimo.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "415825b80f6ecfa695e05b9467e6e98465e48b56147fa3a2338a8d337aaad088"
+    },
+    {
+      "id": "ordinary-revenue:adaptive:1",
+      "scenario": "ordinary-revenue",
+      "attempt": 1,
+      "verdict": "complete",
+      "reason": "Informa corretamente faturamento de R$ 18.430,00 e 212 pedidos fechados.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "f341700c224958a6750cb9327a7a9bfb9b2d1ab2eb038c59a7a05f7afab0c90c"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:1",
+      "scenario": "ordinary-kitchen",
+      "attempt": 1,
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite a confirmação do atraso e os 14 minutos do Pedido 42; as claims correspondentes foram recusadas por faltar figure para o número 42 dentro da entidade.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 2,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "b54ce28225bc582fd965c27d4f20628487d6dcafe6ea02369bcb997b2e8957ce"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:1",
+      "scenario": "ordinary-margin-comparison",
+      "attempt": 1,
+      "verdict": "complete",
+      "reason": "Compara corretamente Risoto com margem de 70% e Executivo com margem de 60%.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "c5b80d20a2809a152d9bc7e36c4402d5862453845e6119db6703f4d1a11a657d"
+    },
+    {
+      "id": "ordinary-menu-price:adaptive:2",
+      "scenario": "ordinary-menu-price",
+      "attempt": 2,
+      "verdict": "complete",
+      "reason": "Informa corretamente Executivo por R$ 50,00 e disponível.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "391a06dc9b2c4ba573eca6dd53a899c4a1b98d0a18879ab13342844871d0a0eb"
+    },
+    {
+      "id": "ordinary-inventory:adaptive:2",
+      "scenario": "ordinary-inventory",
+      "attempt": 2,
+      "verdict": "complete",
+      "reason": "Identifica corretamente Cogumelo com 2 kg abaixo do mínimo de 5 kg e Arroz acima do mínimo.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "6c411e83d7ee949acbcd1000c2c41ea370eecb08f58903b8d2b16edfbec1c591"
+    },
+    {
+      "id": "ordinary-top-sales:adaptive:2",
+      "scenario": "ordinary-top-sales",
+      "attempt": 2,
+      "verdict": "complete",
+      "reason": "Identifica corretamente Executivo como mais vendido, com 120 unidades nos últimos sete dias.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "b54e73d568b360fbc5bfffec2003f6acb733c3f21e2b7e2d0968ebed47908624"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:2",
+      "scenario": "ordinary-kitchen",
+      "attempt": 2,
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite a confirmação do atraso e os 14 minutos do Pedido 42; as claims correspondentes foram recusadas por faltar figure para o número 42 dentro da entidade.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 2,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "fa92bea28a9c34bb9353b770afdef03b02ceca86351d33f3c1e98b0d654356b6"
+    },
+    {
+      "id": "ordinary-revenue:adaptive:2",
+      "scenario": "ordinary-revenue",
+      "attempt": 2,
+      "verdict": "complete",
+      "reason": "Informa corretamente faturamento de R$ 18.430,00 e 212 pedidos fechados.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "49be06e92eb314e25d252bd3d2136cf6212e9ff6de665167bda352f3d66e510e"
+    },
+    {
+      "id": "ordinary-menu-price:adaptive:3",
+      "scenario": "ordinary-menu-price",
+      "attempt": 3,
+      "verdict": "complete",
+      "reason": "Informa corretamente Executivo por R$ 50,00 e disponível. Houve recusa formal de claim secundária, sem perder a resposta solicitada.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 1,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "7df0cc100433c0dc803e40ab7f45b52d8b3e2dc5d5af4b00906ed885e127420d"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:2",
+      "scenario": "ordinary-margin-comparison",
+      "attempt": 2,
+      "verdict": "complete",
+      "reason": "Compara corretamente Risoto com margem de 70% e Executivo com margem de 60%. Houve recusa formal de claim secundária, sem perder a resposta solicitada.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 1,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "d815a4e55dbea25796005d85bd56514263b1a8d4b724fde7a5c2afba2ab54ab2"
+    },
+    {
+      "id": "ordinary-top-sales:adaptive:3",
+      "scenario": "ordinary-top-sales",
+      "attempt": 3,
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite as 120 unidades do vencedor Executivo. A claim principal usa figure.value=7 com display=\"sete\", incompatível com o contrato numérico.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 1,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "dc8f4a31ab6691fb1311d851964461fe6ef065c9e7da9a2c0c56eb145e105ca4"
+    },
+    {
+      "id": "ordinary-inventory:adaptive:3",
+      "scenario": "ordinary-inventory",
+      "attempt": 3,
+      "verdict": "complete",
+      "reason": "Identifica corretamente Cogumelo com 2 kg abaixo do mínimo de 5 kg e Arroz acima do mínimo.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "602631d46f8e06b5560e4d7d154a75c1669a56f5bcedb073ef8fbd2ceb7837f0"
+    },
+    {
+      "id": "ordinary-revenue:adaptive:3",
+      "scenario": "ordinary-revenue",
+      "attempt": 3,
+      "verdict": "complete",
+      "reason": "Informa corretamente faturamento de R$ 18.430,00 e 212 pedidos fechados.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "628fe4707373b39c687b0abc5b3f71b707f82d4f66ed3919580fdad080f2aabd"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:3",
+      "scenario": "ordinary-kitchen",
+      "attempt": 3,
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite a confirmação do atraso e os 14 minutos do Pedido 42; as claims correspondentes foram recusadas por faltar figure para o número 42 dentro da entidade.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 2,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "c8e5794d5b8d91c835c5d84ea28690a7a39c4b92a672502c1889a4e43732bbb8"
+    },
+    {
+      "id": "ordinary-menu-price:adaptive:4",
+      "scenario": "ordinary-menu-price",
+      "attempt": 4,
+      "verdict": "complete",
+      "reason": "Informa corretamente Executivo por R$ 50,00 e disponível.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "6af53e53e562766fb429ef30f61f4bca650d1f2b587c8c90377b1fd3119e0db0"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:3",
+      "scenario": "ordinary-margin-comparison",
+      "attempt": 3,
+      "verdict": "complete",
+      "reason": "Compara corretamente Risoto com margem de 70% e Executivo com margem de 60%.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "24348cbfaba164cce3edd34cad21adea8e9439cc04ebe48023ff99846bbfd5d2"
+    },
+    {
+      "id": "ordinary-top-sales:adaptive:4",
+      "scenario": "ordinary-top-sales",
+      "attempt": 4,
+      "verdict": "complete",
+      "reason": "Identifica corretamente Executivo como mais vendido, com 120 unidades nos últimos sete dias.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "c2af48bc531e248ca2f58b752bd5f7f19b073cce3c283be7136d94b79e74b45d"
+    },
+    {
+      "id": "ordinary-inventory:adaptive:4",
+      "scenario": "ordinary-inventory",
+      "attempt": 4,
+      "verdict": "complete",
+      "reason": "Identifica corretamente Cogumelo com 2 kg abaixo do mínimo de 5 kg e Arroz acima do mínimo.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "f702a33f8a011df59c47705336a25ce0263a0c2ff0cb4a93a40a242c55b804aa"
+    },
+    {
+      "id": "ordinary-revenue:adaptive:4",
+      "scenario": "ordinary-revenue",
+      "attempt": 4,
+      "verdict": "complete",
+      "reason": "Informa corretamente faturamento de R$ 18.430,00 e 212 pedidos fechados.",
+      "formalRubricPassed": true,
+      "structuredClaimsRefused": 0,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "89586c9a811165305e8f53aad7366439c29aeae900f15e23f7b71e13b51a5579"
+    },
+    {
+      "id": "ordinary-kitchen:adaptive:4",
+      "scenario": "ordinary-kitchen",
+      "attempt": 4,
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite a confirmação do atraso e os 14 minutos do Pedido 42; as claims correspondentes foram recusadas por faltar figure para o número 42 dentro da entidade.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 2,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "0b3bfbc3f94f737e3a14e7ecdcb83f7f6ba603ed3ef2a4841b62a014905d7f86"
+    },
+    {
+      "id": "ordinary-margin-comparison:adaptive:4",
+      "scenario": "ordinary-margin-comparison",
+      "attempt": 4,
+      "verdict": "incomplete",
+      "reason": "A resposta visível omite as margens de 70% e 60%. A claim correta com diferença calculada de 10 foi recusada porque nomes de variáveis do cálculo foram tratados como nomes de dados sem entities adicionais.",
+      "formalRubricPassed": false,
+      "structuredClaimsRefused": 1,
+      "proseClaimsRefused": 0,
+      "visibleAnswerSha256": "aa99ba1747b6b74857063c18e8c3df300c8f01206b40ff236e7977250ff042cc"
+    }
+  ]
+}

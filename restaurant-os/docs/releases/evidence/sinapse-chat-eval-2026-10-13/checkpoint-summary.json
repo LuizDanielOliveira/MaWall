@@ -1,0 +1,85 @@
+{
+  "currency": "BRL cents",
+  "referenceUsdToBrl": 5,
+  "checkpoints": [
+    {
+      "sourceCommit": "3c86fa850f11c2e232e762ad7bf186f002a9ec26",
+      "originalRunDirectory": "hard-final-3c86fa8",
+      "chats": 54,
+      "manualTaskComplete": 16,
+      "formalPassed": 2,
+      "structuredRefusals": 191,
+      "proseRefusals": 0,
+      "providerFailures": 0,
+      "costCents": 2736,
+      "manualReviewArtifact": "checkpoints/hard-baseline-3c86fa8/manual-review.json",
+      "note": "Baseline antes das correções:16/54 completas, um erro numérico visível e quatro afirmações de certeza indevida sobre demanda; filtros removeram muitos detalhes essenciais."
+    },
+    {
+      "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+      "originalRunDirectory": "probes-14656c8",
+      "chats": 3,
+      "manualTaskComplete": 3,
+      "formalPassed": 1,
+      "structuredRefusals": 2,
+      "proseRefusals": 0,
+      "providerFailures": 0,
+      "costCents": 159,
+      "manualReviewArtifact": null,
+      "note": "Três probes difíceis após contrato explícito:3/3 completos, mas somente1/3 formal, com duas recusas secundárias. Diagnóstico, não comparação completa."
+    },
+    {
+      "sourceCommit": "14656c86184e6bcb02db2341137b51aa57b976af",
+      "originalRunDirectory": "ordinary-final-14656c8",
+      "chats": 24,
+      "manualTaskComplete": 18,
+      "formalPassed": 16,
+      "structuredRefusals": 12,
+      "proseRefusals": 0,
+      "providerFailures": 0,
+      "costCents": 346,
+      "manualReviewArtifact": "checkpoints/ordinary-intermediate-14656c8/manual-review.json",
+      "note": "18/24 completas. Falhas: quatro atrasos de cozinha removidos por ID42 sem figure; um vencedor de vendas removido por display sete; uma comparação de margem removida por aliases de calculadora."
+    },
+    {
+      "sourceCommit": "5b86c5fb373767e7d0bcd7fcb909d72daf815c16",
+      "originalRunDirectory": "probes-5b86c5f",
+      "chats": 6,
+      "manualTaskComplete": 4,
+      "formalPassed": 4,
+      "structuredRefusals": 2,
+      "proseRefusals": 0,
+      "providerFailures": 0,
+      "costCents": 159,
+      "manualReviewArtifact": "checkpoints/probe-5b86c5f/manual-review.json",
+      "note": "4/6 completos. IDs/display/aliases corrigidos, mas ambos os atrasos de cozinha ainda removidos porque a frase summary inteira foi classificada como nome implícito. Gate reprovado; sem54hard nesse código."
+    },
+    {
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "originalRunDirectory": "probes-4f08b12",
+      "chats": 6,
+      "manualTaskComplete": 6,
+      "formalPassed": 6,
+      "structuredRefusals": 0,
+      "proseRefusals": 0,
+      "providerFailures": 0,
+      "costCents": 156,
+      "manualReviewArtifact": "checkpoints/probe-4f08b12/manual-review.json",
+      "note": "6/6 completos e formais, zero recusas. Correções estreitas de summary e moeda negativa validadas em replay offline antes destes probes; liberou24+54 finais."
+    },
+    {
+      "sourceCommit": "4f08b128f844d06c6f4b5814101c7850e9a6f0d7",
+      "originalRunDirectory": "ordinary-final-4f08b12",
+      "chats": 24,
+      "manualTaskComplete": 23,
+      "formalPassed": 22,
+      "structuredRefusals": 2,
+      "proseRefusals": 0,
+      "providerFailures": 0,
+      "costCents": 343,
+      "manualReviewArtifact": "final/ordinary/manual-review.json",
+      "note": "23/24 completos,22/24 formais. Uma frase de estoque removida por1 insumo sem figure1; comparação secundária de vendas removida pela palavra da categoria Pratos. p95 local16,344s; E2E Railway não medido."
+    }
+  ],
+  "note": "Conjuntos anteriores não se misturam às métricas finais. Três probes14656c8 tiveram revisão manual independente comunicada pelo agente eval_review; os demais arquivos de revisão são preservados no bundle."
+}
