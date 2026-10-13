@@ -101,7 +101,8 @@ export async function streamChat(options: {
           continue;
         }
       }
-      if ([404, 405].includes(response.status)) return options.fallback();
+      if ([404, 405].includes(response.status))
+        return options.fallback();
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         throw new ApiError(

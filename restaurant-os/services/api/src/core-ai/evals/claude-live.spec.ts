@@ -1,3 +1,4 @@
+import { maximumWebResearchCostCents } from '../common/ai-cost';
 import { CHAT_SUMMARY_OUTPUT } from '../chat/chat-conversation-summary';
 import {
   hasNestedUnion,
@@ -15,6 +16,7 @@ import {
 } from './claude-live';
 import {
   extendedSmokeRequest,
+  extendedWebFetchRequest,
   runExtendedSmoke,
 } from './claude-live-scenarios';
 
@@ -47,9 +49,12 @@ function adapter() {
       results: [],
       searches: [],
       searchErrors: [],
+      fetchErrors: [],
+      fetches: [],
       usage: {
         ...response().usage,
         webSearchRequests: 1,
+        webFetchRequests: 1,
       },
     }),
   };
@@ -111,13 +116,29 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
         return Promise.resolve({ ...response(), text });
       },
     );
+    upstream.research.mockResolvedValue({
+      ...response(),
+      citations: [
+        {
+          url: 'https://example.com/',
+          title: 'Example Domain',
+          citedText: 'This domain is for use in illustrative examples.',
+        },
+      ],
+      results: [],
+      searches: [],
+      searchErrors: [],
+      fetchErrors: [],
+      fetches: ['https://example.com/'],
+      usage: { ...response().usage, webSearchRequests: 0, webFetchRequests: 1 },
+    });
     const meter = new LiveCostMeter(upstream as never, 100_000);
     const onCheck = jest.fn();
     const checks = await runExtendedSmoke(meter, onCheck);
-    expect(checks).toHaveLength(4);
+    expect(checks).toHaveLength(5);
     expect(checks.every((check) => check.ok)).toBe(true);
-    expect(onCheck).toHaveBeenCalledTimes(4);
-    expect(meter.calls).toHaveLength(4);
+    expect(onCheck).toHaveBeenCalledTimes(5);
+    expect(meter.calls).toHaveLength(5);
   });
 
   it('requires an explicit key before a live adapter or metadata read', async () => {
@@ -170,6 +191,7 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     expect(streaming.tools?.map((tool) => tool.name)).toEqual(
       expect.arrayContaining([
         'request_clarification',
+        'calculate',
         'prepare_create_dish',
         'search_web',
       ]),
@@ -190,6 +212,15 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     }
   });
 
+  it('limits fetch smoke to one pasted public example URL and no restaurant context', () => {
+    const request = extendedWebFetchRequest();
+    expect(request.userUrls).toEqual(['https://example.com/']);
+    expect(request.maxFetches).toBe(1);
+    expect(request.maxSearches).toBe(1);
+    expect(request).not.toHaveProperty('output');
+    expect(request).not.toHaveProperty('contextInstructions');
+  });
+
   it('passes stream callbacks through the live meter only after budget admission', async () => {
     const upstream = adapter();
     const request = extendedSmokeRequest('streaming-cache-effort');
@@ -204,6 +235,30 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     expect(upstream.createResponse).toHaveBeenCalledWith(request, sink);
     expect(meter.calls).toHaveLength(1);
     expect(meter.spentCents).toBeGreaterThan(0);
+  });
+
+  it('reserves fetch/search input, retries and continuation before any paid research', async () => {
+    const upstream = adapter();
+    const request = extendedWebFetchRequest();
+    const worst =
+      maximumWebResearchCostCents({
+        provider: 'anthropic',
+        model: 'claude-opus-5-5',
+        requestPayload: request,
+        maximumOutputTokens: request.maxOutputTokens,
+        maxSearches: request.maxSearches,
+        maxFetches: request.maxFetches,
+      }) *
+      2 *
+      2;
+    const denied = new LiveCostMeter(upstream as never, worst - 1);
+    await expect(denied.research('fetch', request)).rejects.toThrow('Teto');
+    expect(upstream.research).not.toHaveBeenCalled();
+    const meter = new LiveCostMeter(upstream as never, worst);
+    const result = await meter.research('fetch', request);
+    expect(result.researchResponse?.usage.webFetchRequests).toBe(1);
+    expect(result.costCents).toBeGreaterThan(0);
+    expect(meter.spentCents).toBe(result.costCents);
   });
 
   it('reads published fallback IDs with the models beta without inventing unsupported capability fields', async () => {

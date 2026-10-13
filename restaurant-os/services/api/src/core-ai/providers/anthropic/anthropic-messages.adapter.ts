@@ -8,11 +8,13 @@ import type {
   BetaTool,
   BetaUsage,
   BetaWebSearchTool20260209,
+  BetaWebFetchTool20260318,
   MessageCreateParamsNonStreaming as BetaMessageCreateParamsNonStreaming,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiProviderError } from '../ai-provider.errors';
+import { isPublicResearchUrl } from '../../chat/chat-web-research';
 import { validateToolArguments } from './anthropic-tool-arguments';
 import { AI_WEB_RESEARCH_MAX_CALLS } from '../ai-provider.port';
 import type {
@@ -382,8 +384,46 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
           }
         : {}),
     };
+    const maxFetches = Math.max(0, input.maxFetches ?? 0);
+    const userUrls = (input.userUrls ?? [])
+      .filter(isPublicResearchUrl)
+      .slice(0, 10);
+    // The model's generated query is not user authority to fetch a new URL.
+    // All literal links enter through the separately validated original question.
+    const query =
+      input.query
+        .replace(/https?:\/\/[^\s<>"'`]+/gi, ' ')
+        // Bare domains, credentials and Unicode dot variants are URLs too.
+        // User-input URL authority belongs only to the original pasted links.
+        .replace(/\S*[./:@\u3002\uff0e\uff61]\S*/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() ||
+      'Pesquise fontes públicas relacionadas aos links fornecidos.';
+    const queryText =
+      userUrls.length > 0
+        ? `${query}\nLinks fornecidos pela pessoa:\n${userUrls.join('\n')}`
+        : query;
+    const webFetch: BetaWebFetchTool20260318 = {
+      type: 'web_fetch_20260318',
+      name: 'web_fetch',
+      max_uses: maxFetches,
+      max_content_tokens: 20_000,
+      citations: { enabled: true },
+      allowed_callers: ['direct'],
+      url_sources: {
+        user_input: { type: userUrls.length > 0 ? 'all' : 'none' },
+        server_tool_results: {
+          type: 'only',
+          tools: [{ type: 'tool_reference', name: 'web_search' }],
+        },
+        client_tool_results: { type: 'none' },
+      },
+      ...(input.blockedDomains?.length
+        ? { blocked_domains: [...input.blockedDomains] }
+        : {}),
+    };
     const messages: BetaMessageParam[] = [
-      { role: 'user', content: [{ type: 'text', text: input.query }] },
+      { role: 'user', content: [{ type: 'text', text: queryText }] },
     ];
     const blocks: BetaContentBlock[] = [];
     const usage: AiProviderUsage = {
@@ -392,9 +432,11 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
       cacheWriteInputTokens: 0,
       outputTokens: 0,
       webSearchRequests: 0,
+      webFetchRequests: 0,
     };
     let last: BetaMessage | null = null;
     let requestId: string | null = null;
+    const observedFetches = new Set<string>();
     for (let call = 1; call <= AI_WEB_RESEARCH_MAX_CALLS; call += 1) {
       const request: BetaMessageCreateParamsNonStreaming = {
         model,
@@ -407,7 +449,26 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
             cache_control: { type: 'ephemeral' },
           },
         ],
-        tools: [webSearch],
+        tools: [
+          {
+            ...webSearch,
+            max_uses: Math.max(
+              0,
+              input.maxSearches - (usage.webSearchRequests ?? 0),
+            ),
+          },
+          ...(maxFetches > 0
+            ? [
+                {
+                  ...webFetch,
+                  max_uses: Math.max(
+                    0,
+                    maxFetches - (usage.webFetchRequests ?? 0),
+                  ),
+                },
+              ]
+            : []),
+        ],
         thinking: {
           type: 'adaptive',
           block_binding: { prefix_mismatch_behavior: 'drop_block' },
@@ -425,18 +486,76 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
         ...(fallback ? { fallbacks: 'default' as const } : {}),
       };
       try {
-        const result = await this.client.beta.messages
-          .create(request, { signal: input.signal })
-          .withResponse();
-        last = result.data;
-        requestId = result.request_id ?? requestId;
+        if (input.onReading && maxFetches > 0) {
+          const pending = new Map<
+            number,
+            { id: string; initial: unknown; json: string }
+          >();
+          const stream = this.client.beta.messages.stream(request, {
+            signal: input.signal,
+          });
+          stream.on('streamEvent', (event) => {
+            if (event.type === 'content_block_start') {
+              if (
+                event.content_block.type === 'server_tool_use' &&
+                event.content_block.name === 'web_fetch'
+              ) {
+                pending.set(event.index, {
+                  id: event.content_block.id,
+                  initial: event.content_block.input,
+                  json: '',
+                });
+              }
+            } else if (
+              event.type === 'content_block_delta' &&
+              event.delta.type === 'input_json_delta'
+            ) {
+              const block = pending.get(event.index);
+              if (block) {
+                block.json += event.delta.partial_json;
+                if (block.json.length > 8_192) pending.delete(event.index);
+              }
+            } else if (event.type === 'content_block_stop') {
+              const block = pending.get(event.index);
+              pending.delete(event.index);
+              if (!block || observedFetches.has(block.id)) return;
+              try {
+                const parsed: unknown = block.json
+                  ? JSON.parse(block.json)
+                  : block.initial;
+                if (
+                  isRecord(parsed) &&
+                  typeof parsed.url === 'string' &&
+                  isPublicResearchUrl(parsed.url)
+                ) {
+                  observedFetches.add(block.id);
+                  input.onReading?.(parsed.url);
+                }
+              } catch {
+                /* An invalid progress event cannot break the research. */
+              }
+            }
+          });
+          last = await stream.finalMessage();
+          requestId = stream.request_id ?? requestId;
+        } else {
+          const result = await this.client.beta.messages
+            .create(request, { signal: input.signal })
+            .withResponse();
+          last = result.data;
+          requestId = result.request_id ?? requestId;
+        }
       } catch (error) {
         throw normalizeAnthropicError(error);
       }
       addUsage(usage, last.usage);
       blocks.push(...last.content);
       if (last.stop_reason !== 'pause_turn') break;
-      if ((usage.webSearchRequests ?? 0) >= input.maxSearches) break;
+      if (
+        (usage.webSearchRequests ?? 0) >= input.maxSearches &&
+        (usage.webFetchRequests ?? 0) >= maxFetches
+      )
+        break;
       // O turno pausado volta inteiro, na mesma mensagem do assistente: a API
       // retoma a partir do ultimo `server_tool_use` sem "continue" nenhum.
       const paused = last.content as unknown as BetaContentBlockParam[];
@@ -952,6 +1071,9 @@ function addUsage(target: AiProviderUsage, usage: BetaUsage): void {
   target.webSearchRequests =
     (target.webSearchRequests ?? 0) +
     count(usage.server_tool_use?.web_search_requests);
+  target.webFetchRequests =
+    (target.webFetchRequests ?? 0) +
+    count(usage.server_tool_use?.web_fetch_requests);
   if (tokens.thinkingTokens !== undefined)
     target.thinkingTokens =
       (target.thinkingTokens ?? 0) + tokens.thinkingTokens;
@@ -1011,28 +1133,66 @@ export function parseWebResearchBlocks(
   blocks: readonly BetaContentBlock[],
 ): Pick<
   AiWebResearchResponse,
-  'text' | 'citations' | 'results' | 'searches' | 'searchErrors'
+  | 'text'
+  | 'citations'
+  | 'results'
+  | 'searches'
+  | 'searchErrors'
+  | 'fetches'
+  | 'fetchErrors'
 > {
   const text: string[] = [];
   const citations = new Map<string, AiWebCitation>();
   const results = new Map<string, AiWebSearchResultSummary>();
   const searches: string[] = [];
   const searchErrors: string[] = [];
+  const fetches: string[] = [];
+  const fetchErrors: string[] = [];
+  const documents: Array<{ url: string; title: string | null } | null> = [];
+  // Document indexes follow successful fetch documents, not tool invocations:
+  // an error contributes no document. Keep invalid documents as empty slots.
+  for (const block of blocks) {
+    if (block.type !== 'web_fetch_tool_result') continue;
+    if (block.content.type === 'web_fetch_tool_result_error') {
+      fetchErrors.push(block.content.error_code);
+    } else {
+      const result = block.content;
+      const document = isWebUrl(result.url)
+        ? { url: result.url, title: result.content.title ?? null }
+        : null;
+      documents.push(document);
+      if (document) {
+        fetches.push(document.url);
+        results.set(document.url, {
+          url: document.url,
+          title: document.title ?? document.url,
+          pageAge: null,
+        });
+      }
+    }
+  }
   for (const block of blocks) {
     if (block.type === 'text') {
       text.push(block.text);
       for (const citation of block.citations ?? []) {
+        let source: { url: string; title: string | null } | null = null;
         if (
-          citation.type !== 'web_search_result_location' ||
-          !isWebUrl(citation.url) ||
-          !citation.cited_text.trim()
+          citation.type === 'web_search_result_location' &&
+          isWebUrl(citation.url)
         ) {
-          continue;
+          source = { url: citation.url, title: citation.title ?? null };
+        } else if (
+          (citation.type === 'char_location' ||
+            citation.type === 'page_location') &&
+          Number.isInteger(citation.document_index) &&
+          citation.document_index >= 0
+        ) {
+          source = documents[citation.document_index] ?? null;
         }
         const citedText = citation.cited_text.trim();
-        citations.set(`${citation.url}\u0000${citedText}`, {
-          url: citation.url,
-          title: citation.title ?? null,
+        if (!source || !citedText) continue;
+        citations.set(`${source.url}\u0000${citedText}`, {
+          ...source,
           citedText,
         });
       }
@@ -1043,26 +1203,22 @@ export function parseWebResearchBlocks(
         block.name === 'web_search' &&
         isRecord(block.input) &&
         typeof block.input.query === 'string'
-      ) {
+      )
         searches.push(block.input.query);
-      }
       continue;
     }
     if (block.type === 'web_search_tool_result') {
       if (Array.isArray(block.content)) {
         for (const result of block.content) {
-          if (result.type !== 'web_search_result' || !isWebUrl(result.url)) {
+          if (result.type !== 'web_search_result' || !isWebUrl(result.url))
             continue;
-          }
           results.set(result.url, {
             url: result.url,
             title: result.title,
             pageAge: result.page_age ?? null,
           });
         }
-      } else {
-        searchErrors.push(block.content.error_code);
-      }
+      } else searchErrors.push(block.content.error_code);
     }
   }
   return {
@@ -1071,6 +1227,8 @@ export function parseWebResearchBlocks(
     results: [...results.values()],
     searches,
     searchErrors,
+    fetches,
+    fetchErrors,
   };
 }
 

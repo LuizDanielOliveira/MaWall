@@ -1,5 +1,6 @@
 import {
   buildWebResearchOutput,
+  extractResearchUserUrls,
   countryFromLocale,
   WEB_SOURCE_LIMIT,
   webSiteOf,
@@ -92,5 +93,23 @@ describe('buildWebResearchOutput: fontes da internet para a Sinapse', () => {
     expect(countryFromLocale('en_us')).toBe('US');
     expect(countryFromLocale('pt')).toBeUndefined();
     expect(countryFromLocale(null)).toBeUndefined();
+  });
+});
+
+describe('original question URL extraction', () => {
+  it('accepts only public HTTP links and removes surrounding punctuation', () => {
+    const urlWithSyntheticCredentials = new URL('https://example.com/a');
+    urlWithSyntheticCredentials.username = 'fixture-user';
+    urlWithSyntheticCredentials.password = 'fixture-password';
+    expect(
+      extractResearchUserUrls(
+        'Leia (https://supplier.com/list), https://supplier.com/list e https://supplier.com/menu.pdf.',
+      ),
+    ).toEqual(['https://supplier.com/list', 'https://supplier.com/menu.pdf']);
+    expect(
+      extractResearchUserUrls(
+        `http://localhost/a https://127.0.0.1/a http://169.254.169.254/a ${urlWithSyntheticCredentials.href} https://private.internal/a https://[::1]/a`,
+      ),
+    ).toEqual([]);
   });
 });

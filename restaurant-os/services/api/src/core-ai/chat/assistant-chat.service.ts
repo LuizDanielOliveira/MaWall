@@ -97,6 +97,8 @@ import {
 } from './chat-effort';
 import { chatDeepDeadlineMs } from './chat-execution.policy';
 import { ChatSummaryService } from './chat-summary.service';
+import { calculateChat } from './chat-calculate';
+import { extractResearchUserUrls } from './chat-web-research';
 import { ReportsService } from '../../reports/reports.service';
 import {
   CHAT_ACTIONS_OFF_MESSAGE,
@@ -248,7 +250,7 @@ const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
 };
 
 const CHAT_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|calc):[A-Za-z0-9][A-Za-z0-9._:-]*/g;
 // "(ref)" que o servidor renderiza ao fim de cada fato para o truth guard.
 const CHAT_CITATION_PATTERN = new RegExp(
   `[ \\t]*\\((?:${CHAT_REF_PATTERN.source})\\)`,
@@ -442,6 +444,29 @@ function collectToolEvidence(
             ),
     });
   }
+  // Calculator operands are provenance links, not replacement source objects.
+  if (
+    toolName === 'calculate' &&
+    typeof record.ref === 'string' &&
+    record.ref.startsWith('calc:')
+  ) {
+    const result = record.resultado;
+    if (typeof result === 'number' && Number.isFinite(result)) {
+      const formats = [
+        String(result),
+        `${result}%`,
+        ...(Number.isSafeInteger(result)
+          ? [formatMoney(result, regionalization)]
+          : []),
+      ];
+      target.set(record.ref, {
+        ref: record.ref,
+        kind: 'calculate',
+        summary: `Cálculo conferido: ${formats.join('; ')}`,
+      });
+    }
+    return;
+  }
   for (const item of Object.values(record)) {
     collectToolEvidence(item, toolName, target, regionalization, payloadByRef);
   }
@@ -555,6 +580,25 @@ function restoreChatRefs(
     /\bsource:\d+\b/g,
     (alias) => originalByAlias.get(alias) ?? alias,
   );
+}
+
+function restoreToolArgumentRefs(
+  value: Record<string, unknown>,
+  aliases: ReadonlyMap<string, string>,
+): Record<string, unknown> {
+  const restore = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(restore);
+    if (!item || typeof item !== 'object') return item;
+    return Object.fromEntries(
+      Object.entries(item).map(([key, entry]) => [
+        key,
+        key === 'ref' && typeof entry === 'string'
+          ? (aliases.get(entry) ?? entry)
+          : restore(entry),
+      ]),
+    );
+  };
+  return restore(value) as Record<string, unknown>;
 }
 
 // O corte do que a ferramenta devolve mora em `chat-tool-context.ts`; o
@@ -862,6 +906,7 @@ export class AssistantChatService {
       stableTools: true,
     });
     let clarification: ChatClarification | undefined;
+    const calculationCounter = { next: 0 };
     const preparedActionIds: string[] = [];
     // Cartoes de previa (`plan_dish`): vao na resposta e ficam gravados
     // nela, sem linha de acao no banco.
@@ -871,6 +916,11 @@ export class AssistantChatService {
     // Buscas que esta pergunta ainda pode fazer. Desconta na hora da chamada,
     // entao as chamadas paralelas da mesma rodada tambem respeitam o teto.
     let webSearchesLeft = this.webMaxSearches();
+    const webFetchEnabled =
+      (this.config?.get<string>('AI_WEB_FETCH') ?? 'on') === 'on';
+    let webFetchesLeft = webFetchEnabled
+      ? Number(this.config?.get<number>('AI_WEB_FETCH_MAX_FETCHES') ?? 2)
+      : 0;
     const leaseToken = userMessage.requestLeaseToken;
     // O que a tela mostra enquanto a pergunta roda: cada passo e uma chamada
     // real. Harness sem a gravacao simplesmente nao grava.
@@ -1321,9 +1371,13 @@ export class AssistantChatService {
                   break;
                 }
                 webSearchesLeft -= 1;
+                const reservedFetches = webFetchesLeft;
+                webFetchesLeft = 0;
                 // A pesquisa para com a pergunta (cancelada ou fora do prazo)
                 // ou no prazo dela, o que vier primeiro.
                 const researchStop = new AbortController();
+                const readingSteps: string[] = [];
+                let researchSucceeded = false;
                 const stopWithQuestion = () =>
                   researchStop.abort(signal.reason as unknown);
                 signal.addEventListener('abort', stopWithQuestion, {
@@ -1332,7 +1386,7 @@ export class AssistantChatService {
                 const researchTimer = setTimeout(
                   () =>
                     researchStop.abort(new Error('AI_WEB_RESEARCH_TIMEOUT')),
-                  WEB_RESEARCH_BUDGET_MS,
+                  webFetchEnabled ? 35_000 : WEB_RESEARCH_BUDGET_MS,
                 );
                 try {
                   const branchRegion = await branchRegionRead;
@@ -1345,6 +1399,20 @@ export class AssistantChatService {
                       instructions: WEB_RESEARCH_INSTRUCTIONS,
                       query,
                       maxSearches: 1,
+                      ...(reservedFetches > 0
+                        ? {
+                            maxFetches: reservedFetches,
+                            userUrls: extractResearchUserUrls(question),
+                            blockedDomains: (
+                              this.config?.get<string>(
+                                'AI_WEB_FETCH_BLOCKED_DOMAINS',
+                              ) ?? ''
+                            )
+                              .split(',')
+                              .map((domain) => domain.trim())
+                              .filter(Boolean),
+                          }
+                        : {}),
                       maxOutputTokens: 3_000,
                       reasoningEffort: 'low',
                       location: {
@@ -1360,7 +1428,18 @@ export class AssistantChatService {
                           : {}),
                       },
                     },
-                    { signal: researchStop.signal },
+                    {
+                      signal: researchStop.signal,
+                      onReading: (url) => {
+                        const key = `${progressKey}:fetch:${readingSteps.length + 1}`;
+                        readingSteps.push(key);
+                        progress.start(key, 'web_fetch', new URL(url).hostname);
+                      },
+                    },
+                  );
+                  webFetchesLeft += Math.max(
+                    0,
+                    reservedFetches - (research.usage.webFetchRequests ?? 0),
                   );
                   const web = buildWebResearchOutput(
                     query,
@@ -1381,6 +1460,7 @@ export class AssistantChatService {
                       .slice(0, 3)
                       .join(', ') || null,
                   );
+                  researchSucceeded = true;
                   output = web;
                 } catch (error) {
                   signal.throwIfAborted();
@@ -1404,6 +1484,8 @@ export class AssistantChatService {
                     motivo: providerError,
                   };
                 } finally {
+                  for (const key of readingSteps)
+                    progress.finish(key, researchSucceeded ? 'done' : 'failed');
                   clearTimeout(researchTimer);
                   signal.removeEventListener('abort', stopWithQuestion);
                 }
@@ -1423,6 +1505,16 @@ export class AssistantChatService {
                       error:
                         'cartão inválido; use de 1 a 12 campos, escolhas com 2 a 6 opções e IDs únicos',
                     };
+                break;
+              }
+              case 'calculate': {
+                output = calculateChat(
+                  input,
+                  claimEvidence,
+                  calculationCounter,
+                );
+                if (output && typeof output === 'object' && 'ref' in output)
+                  sourceRefs.set(String(output.ref), 'Cálculo conferido');
                 break;
               }
               case 'get_settings': {
@@ -2004,7 +2096,12 @@ export class AssistantChatService {
       const outputs = await Promise.all(
         response.toolCalls.map((call, index) =>
           index < MAX_TOOLS_PER_ROUND
-            ? runTool(call.name, call.arguments)
+            ? runTool(
+                call.name,
+                call.name === 'calculate'
+                  ? restoreToolArgumentRefs(call.arguments, originalRefByAlias)
+                  : call.arguments,
+              )
             : Promise.resolve({
                 error: `limite de ${MAX_TOOLS_PER_ROUND} ferramentas por rodada`,
               }),

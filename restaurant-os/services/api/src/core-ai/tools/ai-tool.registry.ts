@@ -1,4 +1,5 @@
 import { CLARIFICATION_TOOL } from '../chat/chat-clarification';
+import { CALCULATE_TOOL } from '../chat/chat-calculate';
 import type {
   AiJsonSchema,
   AiToolDefinition,
@@ -139,6 +140,13 @@ const CREATE_DISH_PARAMETERS: AiJsonSchema = {
 export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
     definition: CLARIFICATION_TOOL,
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: CALCULATE_TOOL,
     permissions: ['report.view'],
     owner: 'core-ai',
     timeoutMs: 5_000,
@@ -533,7 +541,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     owner: 'core-ai',
     // A busca roda do lado do provedor e le paginas: leva mais que uma leitura
     // do banco. So entra na lista quando a pessoa liga a pesquisa na web.
-    timeoutMs: 30_000,
+    timeoutMs: 36_000,
     risk: 'read_only',
   },
   {

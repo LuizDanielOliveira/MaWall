@@ -42,6 +42,8 @@ const TOOL_STEP_KEYS: Readonly<Record<string, string>> = {
   get_system_guide: "brain.sinapse.step.guide",
   get_account: "brain.sinapse.step.account",
   search_web: "brain.sinapse.step.web",
+  web_fetch: "brain.chat.stream.readingWeb",
+  calculate: "brain.chat.stream.calculating",
   request_clarification: "brain.chat.clarify.kicker",
   get_settings: "brain.sinapse.step.settings",
   get_reservations: "brain.sinapse.step.reservations",
@@ -69,7 +71,7 @@ export function stepLabelKey(
 }
 
 export function isWebStep(step: Pick<ChatProgressStep, "tool">): boolean {
-  return step.tool === "search_web";
+  return step.tool === "search_web" || step.tool === "web_fetch";
 }
 
 /** A Sinapse esta pesquisando na web agora? O orbe ganha o azul. */
@@ -108,11 +110,12 @@ export function settleSteps(
   );
 }
 
-export type SourceKind = "web" | "table" | "data";
+export type SourceKind = "web" | "table" | "data" | "calc";
 
 export function sourceKind(ref: string): SourceKind {
   if (ref.startsWith("web:")) return "web";
   if (ref.startsWith("table:")) return "table";
+  if (ref.startsWith("calc:")) return "calc";
   return "data";
 }
 

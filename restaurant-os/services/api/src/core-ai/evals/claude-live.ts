@@ -152,6 +152,7 @@ export class LiveCostMeter {
         requestPayload: invocation,
         maximumOutputTokens: invocation.maxOutputTokens,
         maxSearches: invocation.maxSearches,
+        maxFetches: invocation.maxFetches,
       }) *
       this.adapter.billableAttempts(invocation.modelClass) *
       AI_WEB_RESEARCH_MAX_CALLS;

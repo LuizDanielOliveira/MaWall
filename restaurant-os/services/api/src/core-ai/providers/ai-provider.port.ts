@@ -145,6 +145,7 @@ export interface AiProviderUsage {
   thinkingTokens?: number;
   /** Buscas na web cobradas a parte (pesquisa externa da Sinapse). */
   webSearchRequests?: number;
+  webFetchRequests?: number;
 }
 
 export interface AiProviderResponse {
@@ -193,6 +194,10 @@ export interface AiWebResearchRequest {
   instructions: string;
   query: string;
   maxSearches: number;
+  maxFetches?: number;
+  blockedDomains?: readonly string[];
+  /** URLs pasted by the user, validated on the server before research. */
+  userUrls?: readonly string[];
   maxOutputTokens: number;
   reasoningEffort?: AiReasoningEffort;
   /**
@@ -216,6 +221,8 @@ export interface AiWebResearchRequest {
 export const AI_WEB_RESEARCH_MAX_CALLS = 2;
 
 export interface AiWebResearchInvocation extends AiWebResearchRequest {
+  /** Observed server web_fetch invocations; never sent to the provider. */
+  onReading?: (url: string) => void;
   safetyIdentifier: string;
   signal?: AbortSignal;
 }
@@ -243,6 +250,8 @@ export interface AiWebResearchResponse {
   results: readonly AiWebSearchResultSummary[];
   searches: readonly string[];
   searchErrors: readonly string[];
+  fetchErrors?: readonly string[];
+  fetches?: readonly string[];
   usage: AiProviderUsage;
 }
 
