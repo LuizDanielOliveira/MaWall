@@ -25,6 +25,12 @@ Esta entrega implementa UX-01–04 e DM-01–02, amplia a infraestrutura de inte
 
 `useSurfacePresence` cancela prazos antigos ao reabrir e termina ao ocultar a aba ou ativar movimento reduzido. Não usa clones de formulários, timers infinitos ou transição global em todos os descendentes. Estado de loading, erro e confirmação deve continuar expresso por texto/semântica, independentemente do movimento.
 
+## Painéis do cardápio e mudança de largura
+
+Até 1599 px, o editor/inspector do cardápio usa um painel temporário para preservar a largura da lista; abaixo de 1024 px, a área de trabalho usa uma coluna. A partir de 1600 px, permanece a composição de três colunas. Enquanto o painel está aberto, o shell declara rail, topbar, navegação móvel, atalhos e acessos auxiliares inativos, inclusive quando seus elementos são substituídos durante um resize. O conteúdo do painel conserva foco, teclado e fechamento explícito.
+
+Abaixo do mínimo administrativo de 768 px, o dashboard continua desmontado. Rascunhos de produto e categoria ficam somente na memória da sessão, acima dessa desmontagem, e retornam quando a largura permitida volta. Identidade, filial, sessão, rota, cancelamento e sucesso delimitam essa memória. Edições retomadas revalidam o registro antes de liberar Salvar; registro alterado, removido ou indisponível mantém o texto e bloqueia o envio. Um envio já iniciado consome o snapshot: interrupção de rede não autoriza repetir a operação. Isso não persiste rascunhos após reload/reinício nem substitui controle de concorrência no servidor.
+
 ## Corpus geográfico
 
 `apps/web/src/lib/test-support/geographic-quality-corpus.json` v1 contém somente entradas sintéticas: rua/número, condomínio, S/N, homônimo, ausência de número, metadado desconhecido, coordenadas inválidas/ambíguas, limites de zona e passos que atravessam o antimeridiano. O teste executa os helpers reais do web e da API. O erro numérico de uma fórmula esférica não mede a precisão da localização física. Uma inversão lat/lng dentro dos intervalos válidos continua ambígua e requer contexto; o teste documenta esse limite.
