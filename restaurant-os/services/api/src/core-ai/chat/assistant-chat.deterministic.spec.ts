@@ -26,8 +26,8 @@ import type {
  *    e marcada `source: 'deterministic'` e NENHUMA chamada de provider ocorre;
  * 2. `get_pending_actions` usa o probe puro `peekPending` — a leitura do chat
  *    nunca dispara a expiracao/exposicao que pertence ao job com fence;
- * 3. o laco de provider respeita MAX_TOOL_ROUNDS: depois de tres rodadas de
- *    ferramentas a chamada seguinte proibe ferramentas (mesma lista,
+ * 3. o laco de provider respeita o teto de esforço: depois de no máximo cinco
+ *    rodadas a chamada seguinte proibe ferramentas (mesma lista,
  *    `toolChoice: 'none'`) e um modelo que insiste em ferramenta cai no
  *    fallback deterministico em vez de rodar para sempre.
  */
@@ -259,26 +259,24 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     expect(h.actions.pending).not.toHaveBeenCalled();
   });
 
-  // Mudanca intencional (11/10/2026): eram duas chamadas (uma rodada de
-  // ferramentas); agora sao ate tres rodadas e uma chamada que so conclui.
-  it('ate tres rodadas de ferramentas; a chamada seguinte so conclui e a insistencia cai no fallback', async () => {
+  // A terceira rodada aumenta o esforço e o teto chega a cinco; a última só escreve.
+  it('escala o raciocínio até cinco rodadas; a chamada seguinte só conclui e a insistência cai no fallback', async () => {
     const h = makeService({
       providerEnabled: true,
-      responses: [
+      responses: Array.from({ length: 6 }, () =>
         toolResponse('get_current_situation'),
-        toolResponse('get_current_situation'),
-        toolResponse('get_current_situation'),
-        toolResponse('get_current_situation'),
-      ],
+      ),
     });
 
     const reply = (await h.service.ask(askInput('E agora?'))) as {
       source: string;
     };
 
-    expect(h.providerRun).toHaveBeenCalledTimes(4);
+    expect(h.providerRun).toHaveBeenCalledTimes(6);
     const rounds = h.providerRun.mock.calls.map((call) => call[1]);
     expect(rounds.map((round) => round.toolChoice)).toEqual([
+      'auto',
+      'auto',
       'auto',
       'auto',
       'auto',
@@ -290,8 +288,10 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     for (const round of rounds) expect(round.tools).toEqual(rounds[0].tools);
     // Entre as rodadas, a instrucao diz se ainda pode pedir ou se conclui
     // (o historico e append-only: a ultima chamada traz a conversa inteira).
-    expect(userMessages(rounds[3])).toEqual([
+    expect(userMessages(rounds[5])).toEqual([
       'E agora?',
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONTINUE_INSTRUCTION,
       CHAT_CONTINUE_INSTRUCTION,
       CHAT_CONTINUE_INSTRUCTION,
       CHAT_CONCLUDE_INSTRUCTION,
@@ -307,7 +307,14 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
       lastSnapshot[0] as { progress: { steps: Array<{ key: string }> } }
     ).progress.steps.map((step) => step.key);
     expect(steps).toEqual(
-      expect.arrayContaining(['think', 'think:2', 'think:3', 'write']),
+      expect.arrayContaining([
+        'think',
+        'think:2',
+        'think:3',
+        'think:4',
+        'think:5',
+        'write',
+      ]),
     );
   });
 
@@ -2212,12 +2219,35 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
   });
 });
 
-describe('AssistantChatService: literal request prefix', () => {
-  it('sends exactly the saved question and literal history, without embedding ambient instructions in their text', async () => {
-    const h = makeService({
-      providerEnabled: true,
-      responses: [textResponse()],
+describe('AssistantChatService: literal cached conversation context', () => {
+  const response = (
+    items: AiProviderResponse['items'],
+    text = '',
+  ): AiProviderResponse => ({
+    ...textResponse(),
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    text,
+    items,
+    toolCalls: items.filter((item) => item.type === 'tool_call'),
+  });
+  const answer = (claims: object[]) => {
+    const text = JSON.stringify({
+      claims: claims.map((claim) => ({
+        kind: 'fact',
+        proposedFigures: [],
+        entities: [],
+        ...claim,
+      })),
+      uncertaintyReasons: [],
     });
+    return response(
+      [{ type: 'message', role: 'assistant', content: text }],
+      text,
+    );
+  };
+  it('sends exactly the saved question and literal history, without embedding ambient instructions in their text', async () => {
+    const h = makeService({ providerEnabled: true, responses: [answer([])] });
     const history = Array.from({ length: 12 }, (_, i) => ({
       role: i % 2 === 0 ? 'user' : 'assistant',
       content: `Turno literal ${i}.`,

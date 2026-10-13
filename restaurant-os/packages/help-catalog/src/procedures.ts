@@ -17,7 +17,10 @@ const problema = (
   sintomaEn: string,
   saidaPt: string,
   saidaEn: string,
-) => ({ symptom: text(sintomaPt, sintomaEn), resolution: text(saidaPt, saidaEn) });
+) => ({
+  symptom: text(sintomaPt, sintomaEn),
+  resolution: text(saidaPt, saidaEn),
+});
 
 /**
  * PROCEDIMENTOS DA CENTRAL DE AJUDA — como se faz, não o que existe.
@@ -46,7 +49,10 @@ const problema = (
 
 const abrirTurno: HelpProcedure = {
   procedureId: "cash.open-shift",
-  title: text("Abrir o caixa e começar o dia", "Open the register and start the day"),
+  title: text(
+    "Abrir o caixa e começar o dia",
+    "Open the register and start the day",
+  ),
   whenToUse: text(
     "Antes do primeiro pedido do dia. Sem turno aberto o sistema recusa cobranças e pagamentos — é proteção, não travamento.",
     "Before the first order of the day. With no open shift the system refuses charges and payments — that is protection, not a malfunction.",
@@ -107,7 +113,10 @@ const abrirTurno: HelpProcedure = {
 
 const atenderMesa: HelpProcedure = {
   procedureId: "floor.serve-table",
-  title: text("Receber o cliente e abrir a mesa", "Seat the guest and open the table"),
+  title: text(
+    "Receber o cliente e abrir a mesa",
+    "Seat the guest and open the table",
+  ),
   whenToUse: text(
     "Quando o cliente senta. Abrir a mesa é o que cria a comanda onde todos os pedidos daquele grupo se acumulam.",
     "When the guest sits down. Opening the table is what creates the tab where all of that group's orders accumulate.",
@@ -165,7 +174,10 @@ const atenderMesa: HelpProcedure = {
 
 const enviarPedido: HelpProcedure = {
   procedureId: "floor.send-order",
-  title: text("Lançar o pedido e mandar para a cozinha", "Place the order and send it to the kitchen"),
+  title: text(
+    "Lançar o pedido e mandar para a cozinha",
+    "Place the order and send it to the kitchen",
+  ),
   whenToUse: text(
     "Assim que o cliente pede. O pedido só chega à cozinha quando é enviado — enquanto estiver em rascunho, ninguém do outro lado o vê.",
     "As soon as the guest orders. The order only reaches the kitchen once sent — while it is a draft, nobody on the other side sees it.",
@@ -290,7 +302,10 @@ const cobrarEFechar: HelpProcedure = {
 
 const fecharCaixa: HelpProcedure = {
   procedureId: "cash.close-shift",
-  title: text("Fechar o caixa e conferir o dia", "Close the register and reconcile the day"),
+  title: text(
+    "Fechar o caixa e conferir o dia",
+    "Close the register and reconcile the day",
+  ),
   whenToUse: text(
     "No fim do serviço, depois que a última mesa foi paga. É o momento em que a diferença entre o esperado e o contado aparece.",
     "At the end of service, after the last table has paid. This is when the difference between expected and counted shows up.",
@@ -351,7 +366,10 @@ const fecharCaixa: HelpProcedure = {
 
 const controlarUsuario: HelpProcedure = {
   procedureId: "admin.control-user",
-  title: text("Liberar, bloquear e encerrar sessão de alguém", "Grant, block and end someone's session"),
+  title: text(
+    "Liberar, bloquear e encerrar sessão de alguém",
+    "Grant, block and end someone's session",
+  ),
   whenToUse: text(
     "Ao contratar, demitir ou quando um acesso precisa ser cortado agora — celular perdido, desligamento no meio do turno.",
     "When hiring, terminating, or when an access must be cut right now — lost phone, dismissal mid-shift.",
@@ -408,7 +426,10 @@ const controlarUsuario: HelpProcedure = {
 
 const ligarRecurso: HelpProcedure = {
   procedureId: "admin.toggle-feature",
-  title: text("Ligar ou desligar um recurso do sistema", "Turn a system feature on or off"),
+  title: text(
+    "Ligar ou desligar um recurso do sistema",
+    "Turn a system feature on or off",
+  ),
   whenToUse: text(
     "Quando quiser habilitar a IA com modelo de linguagem, a Central de Ajuda ou outro recurso da conta — ou desligá-los por custo.",
     "When enabling the language-model AI, the Help Center or another account feature — or turning them off for cost.",
@@ -453,7 +474,10 @@ const ligarRecurso: HelpProcedure = {
 
 const prepararNaCozinha: HelpProcedure = {
   procedureId: "kds.prepare-item",
-  title: text("Preparar e passar um item na cozinha", "Prepare and pass an item in the kitchen"),
+  title: text(
+    "Preparar e passar um item na cozinha",
+    "Prepare and pass an item in the kitchen",
+  ),
   whenToUse: text(
     "Durante o serviço, a cada item que chega na fila.",
     "During service, for each item arriving in the queue.",
@@ -567,7 +591,10 @@ const entrarNoTurno: HelpProcedure = {
 
 const definirSenha: HelpProcedure = {
   procedureId: "auth.set-own-password",
-  title: text("Ativar seu acesso e definir a senha", "Activate your access and set your password"),
+  title: text(
+    "Ativar seu acesso e definir a senha",
+    "Activate your access and set your password",
+  ),
   whenToUse: text(
     "Ao receber o convite de acesso, ou depois de pedir recuperação de senha.",
     "When you receive the access invitation, or after requesting a password reset.",
@@ -612,13 +639,19 @@ const definirSenha: HelpProcedure = {
 
 const venderNoBalcao: HelpProcedure = {
   procedureId: "sell.counter-sale",
-  title: text("Vender no balcão, sem abrir mesa", "Sell at the counter, with no table"),
+  title: text(
+    "Vender no balcão, sem abrir mesa",
+    "Sell at the counter, with no table",
+  ),
   whenToUse: text(
     "Venda avulsa que não ocupa mesa: retirada, viagem, balcão. É paga na hora.",
     "A standalone sale that occupies no table: pickup, takeaway, counter. It is paid on the spot.",
   ),
   preconditions: [
-    text("O turno de caixa precisa estar aberto.", "The register shift must be open."),
+    text(
+      "O turno de caixa precisa estar aberto.",
+      "The register shift must be open.",
+    ),
   ],
   steps: [
     step(
@@ -672,7 +705,10 @@ const venderNoBalcao: HelpProcedure = {
 
 const aceitarPedidoDeCanal: HelpProcedure = {
   procedureId: "orders.accept-channel-order",
-  title: text("Aceitar ou recusar um pedido que chegou de fora", "Accept or refuse an order that arrived from outside"),
+  title: text(
+    "Aceitar ou recusar um pedido que chegou de fora",
+    "Accept or refuse an order that arrived from outside",
+  ),
   whenToUse: text(
     "Quando entra pedido do iFood ou do link público. Enquanto ninguém decide, a cozinha não vê o pedido.",
     "When an order arrives from iFood or the public link. Until someone decides, the kitchen does not see it.",
@@ -729,7 +765,10 @@ const aceitarPedidoDeCanal: HelpProcedure = {
 
 const destravarProduto: HelpProcedure = {
   procedureId: "menu.unblock-product",
-  title: text("Destravar um produto que não vende", "Unblock a product that will not sell"),
+  title: text(
+    "Destravar um produto que não vende",
+    "Unblock a product that will not sell",
+  ),
   whenToUse: text(
     "Quando um item não aparece para lançar, ou aparece marcado como Bloqueado no cardápio.",
     "When an item does not show up to be ordered, or appears marked Blocked in the menu.",
@@ -786,7 +825,10 @@ const destravarProduto: HelpProcedure = {
 
 const movimentarEstoque: HelpProcedure = {
   procedureId: "inventory.record-movement",
-  title: text("Lançar entrada, perda e ajuste no estoque", "Record stock in, waste and adjustment"),
+  title: text(
+    "Lançar entrada, perda e ajuste no estoque",
+    "Record stock in, waste and adjustment",
+  ),
   whenToUse: text(
     "Quando chega mercadoria, quando algo se perde, e quando a contagem física não bate com o sistema.",
     "When goods arrive, when something is lost, and when the physical count does not match the system.",
@@ -847,7 +889,10 @@ const movimentarEstoque: HelpProcedure = {
 
 const tratarAlerta: HelpProcedure = {
   procedureId: "alerts.handle",
-  title: text("Assumir e resolver uma ocorrência da central", "Take on and resolve a case in the operations centre"),
+  title: text(
+    "Assumir e resolver uma ocorrência da central",
+    "Take on and resolve a case in the operations centre",
+  ),
   whenToUse: text(
     "Durante o serviço, sempre que a Central operacional acusa algo. Ela só interrompe quando há motivo verificável.",
     "During service, whenever the operations centre flags something. It only interrupts when there is a verifiable reason.",
@@ -909,25 +954,62 @@ const tratarAlerta: HelpProcedure = {
 };
 
 const conversarComSinapse: HelpProcedure = {
-  procedureId: "ai.guided-chat",
-  title: text("Completar pedidos e retomar conversas com a Sinapse", "Complete requests and resume Sinapse conversations"),
-  whenToUse: text("Quando faltam detalhes de um pedido ou você quer retomar o contexto depois.", "When a request needs details or you want to resume its context later."),
-  preconditions: [text("Alterações no restaurante continuam exigindo a confirmação no cartão da ação.", "Restaurant changes still require confirmation on the action card.")],
-  steps: [
-    step("Complete as opções e os campos no cartão de respostas.", "Fill in the choices and fields in the answer card.", "Use Outra resposta para escrever livremente. Envie tudo junto em Continuar com essas respostas; isso prepara a próxima etapa, sem executar mudanças.", "Use Another answer to write freely. Send everything with Continue with these answers; this prepares the next step without executing changes."),
-    step("Abra Histórico para retomar uma conversa.", "Open History to resume a conversation.", "Busque pelo título ou trecho e escolha a conversa no dia correspondente.", "Search by title or excerpt and choose the conversation under its date."),
+  procedureId: "ai.guided-chat-and-memory",
+  title: text(
+    "Completar pedidos e retomar conversas com a Sinapse",
+    "Complete requests and resume Sinapse conversations",
+  ),
+  whenToUse: text(
+    "Quando faltam detalhes de um pedido ou você quer retomar o contexto depois.",
+    "When a request needs details or you want to resume its context later.",
+  ),
+  preconditions: [
+    text(
+      "Alterações no restaurante continuam exigindo a confirmação no cartão da ação.",
+      "Restaurant changes still require confirmation on the action card.",
+    ),
   ],
-  outcome: text("Os detalhes chegam juntos à Sinapse, e as conversas ficam acessíveis pelo histórico.", "Sinapse receives the details together, and conversations remain accessible in history."),
+  steps: [
+    step(
+      "Complete as opções e os campos no cartão de respostas.",
+      "Fill in the choices and fields in the answer card.",
+      "Use Outra resposta para escrever livremente. Envie tudo junto em Continuar com essas respostas; isso prepara a próxima etapa, sem executar mudanças.",
+      "Use Another answer to write freely. Send everything with Continue with these answers; this prepares the next step without executing changes.",
+    ),
+    step(
+      "Abra Histórico para retomar uma conversa.",
+      "Open History to resume a conversation.",
+      "Busque pelo título ou trecho e escolha a conversa no dia correspondente.",
+      "Search by title or excerpt and choose the conversation under its date.",
+    ),
+    step(
+      "Consulte a memória pelo menu de opções da conversa.",
+      "Review memory in the conversation options menu.",
+      "O resumo desta conversa mantém decisões e pontos em aberto.",
+      "The conversation summary keeps decisions and open questions.",
+    ),
+  ],
+  outcome: text(
+    "Os detalhes chegam juntos à Sinapse, e você pode consultar as decisões desta conversa.",
+    "Sinapse receives the details together, and you can review the decisions from this conversation.",
+  ),
   troubleshooting: [],
   requiredPermissions: ["report.view"],
   permissionMode: "all",
-  surfaceIds: ["dashboard.ai.chat", "dashboard.ai.clarification"],
+  surfaceIds: [
+    "dashboard.ai.chat",
+    "dashboard.ai.clarification",
+    "dashboard.ai.conversation-memory",
+  ],
   contentStatus: "STRUCTURAL_ONLY",
 };
 
 const lerASinapse: HelpProcedure = {
   procedureId: "ai.read-and-decide",
-  title: text("Usar a Sinapse e saber quando ela está limitada", "Use Sinapse and know when it is limited"),
+  title: text(
+    "Usar a Sinapse e saber quando ela está limitada",
+    "Use Sinapse and know when it is limited",
+  ),
   whenToUse: text(
     "Quando quiser saber o que está pressionando a operação agora, e o que fazer a respeito.",
     "When you want to know what is pressuring operations right now, and what to do about it.",
@@ -984,7 +1066,10 @@ const lerASinapse: HelpProcedure = {
 
 const cadastrarCliente: HelpProcedure = {
   procedureId: "customers.register-and-use",
-  title: text("Cadastrar o cliente e usar o histórico dele", "Register the customer and use their history"),
+  title: text(
+    "Cadastrar o cliente e usar o histórico dele",
+    "Register the customer and use their history",
+  ),
   whenToUse: text(
     "Quando o cliente é frequente, tem preferência ou restrição, ou quando você quer medir quem volta.",
     "When the guest is a regular, has a preference or restriction, or when you want to measure who returns.",
@@ -1143,7 +1228,10 @@ const despacharEntrega: HelpProcedure = {
 
 const conferirODia: HelpProcedure = {
   procedureId: "reports.review-day",
-  title: text("Conferir o dia depois que ele acaba", "Review the day after it ends"),
+  title: text(
+    "Conferir o dia depois que ele acaba",
+    "Review the day after it ends",
+  ),
   whenToUse: text(
     "Depois do fechamento do caixa, quando as perguntas são quanto entrou, por onde, e o que não bate.",
     "After the register closes, when the questions are how much came in, through which channel, and what does not reconcile.",
@@ -1194,7 +1282,10 @@ const conferirODia: HelpProcedure = {
 
 const atenderNoCelular: HelpProcedure = {
   procedureId: "waiter.serve-from-phone",
-  title: text("Atender pelo celular, no salão", "Serve from your phone, on the floor"),
+  title: text(
+    "Atender pelo celular, no salão",
+    "Serve from your phone, on the floor",
+  ),
   whenToUse: text(
     "Quando você atende andando entre as mesas, sem voltar ao terminal a cada pedido.",
     "When you serve while walking between tables, without returning to the terminal for every order.",
@@ -1251,7 +1342,10 @@ const atenderNoCelular: HelpProcedure = {
 
 const provisionarConta: HelpProcedure = {
   procedureId: "platform.provision-account",
-  title: text("Abrir uma conta nova na plataforma", "Provision a new account on the platform"),
+  title: text(
+    "Abrir uma conta nova na plataforma",
+    "Provision a new account on the platform",
+  ),
   whenToUse: text(
     "Quando entra um cliente novo e ele precisa da própria operação, isolada das demais.",
     "When a new client arrives and needs their own operation, isolated from the others.",
@@ -1435,7 +1529,10 @@ const conectarCanal: HelpProcedure = {
 
 const implantar: HelpProcedure = {
   procedureId: "onboarding.go-live",
-  title: text("Preparar a filial para o primeiro serviço", "Prepare the branch for its first service"),
+  title: text(
+    "Preparar a filial para o primeiro serviço",
+    "Prepare the branch for its first service",
+  ),
   whenToUse: text(
     "Na implantação, antes de atender o primeiro cliente de verdade.",
     "During implementation, before serving the first real guest.",
@@ -1492,7 +1589,10 @@ const implantar: HelpProcedure = {
 
 const usarAAjuda: HelpProcedure = {
   procedureId: "help.find-answer",
-  title: text("Achar a resposta sem sair do serviço", "Find the answer without leaving service"),
+  title: text(
+    "Achar a resposta sem sair do serviço",
+    "Find the answer without leaving service",
+  ),
   whenToUse: text(
     "No meio da operação, quando aparece uma tarefa que você faz pouco.",
     "Mid-operation, when a task you rarely perform comes up.",
@@ -1541,36 +1641,37 @@ const usarAAjuda: HelpProcedure = {
  * simplesmente não têm procedimento escrito ainda, e a tela diz isso em vez de
  * apresentar a referência estrutural como se fosse um passo a passo.
  */
-export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>> =
-  Object.freeze({
-    "dashboard.cash": [abrirTurno, fecharCaixa],
-    "dashboard.floor": [atenderMesa, enviarPedido, cobrarEFechar],
-    "dashboard.tables": [atenderMesa, enviarPedido, cobrarEFechar],
-    "dashboard.billing": [cobrarEFechar],
-    "dashboard.kitchen": [prepararNaCozinha],
-    "dashboard.bar": [prepararNaCozinha],
-    "dashboard.settings": [controlarUsuario, ligarRecurso],
-    "dashboard.overview": [atenderMesa, tratarAlerta],
-    "dashboard.sell": [venderNoBalcao],
-    "dashboard.orders": [aceitarPedidoDeCanal, enviarPedido],
-    "dashboard.menu": [destravarProduto],
-    "dashboard.inventory": [movimentarEstoque],
-    "dashboard.customers": [cadastrarCliente],
-    "dashboard.reservations": [receberComReserva],
-    "dashboard.alerts": [tratarAlerta],
-    "dashboard.delivery": [despacharEntrega],
-    "dashboard.reports": [conferirODia],
-    "dashboard.ai": [lerASinapse, conversarComSinapse],
-    "auth.login": [entrarNoTurno],
-    "auth.set-password": [definirSenha],
-    "waiter.tables": [atenderNoCelular],
-    "waiter.table-detail": [atenderNoCelular],
-    "waiter.order": [atenderNoCelular],
-    "waiter.priorities": [atenderNoCelular],
-    "waiter.checkout": [cobrarEFechar],
-    "kds.board": [prepararNaCozinha],
-    "platform.accounts": [provisionarConta, entenderAFilaDeFalhas],
-    "dashboard.integrations": [conectarCanal],
-    "dashboard.onboarding": [implantar],
-    "dashboard.help": [usarAAjuda],
-  });
+export const HELP_PROCEDURES: Readonly<
+  Record<string, readonly HelpProcedure[]>
+> = Object.freeze({
+  "dashboard.cash": [abrirTurno, fecharCaixa],
+  "dashboard.floor": [atenderMesa, enviarPedido, cobrarEFechar],
+  "dashboard.tables": [atenderMesa, enviarPedido, cobrarEFechar],
+  "dashboard.billing": [cobrarEFechar],
+  "dashboard.kitchen": [prepararNaCozinha],
+  "dashboard.bar": [prepararNaCozinha],
+  "dashboard.settings": [controlarUsuario, ligarRecurso],
+  "dashboard.overview": [atenderMesa, tratarAlerta],
+  "dashboard.sell": [venderNoBalcao],
+  "dashboard.orders": [aceitarPedidoDeCanal, enviarPedido],
+  "dashboard.menu": [destravarProduto],
+  "dashboard.inventory": [movimentarEstoque],
+  "dashboard.customers": [cadastrarCliente],
+  "dashboard.reservations": [receberComReserva],
+  "dashboard.alerts": [tratarAlerta],
+  "dashboard.delivery": [despacharEntrega],
+  "dashboard.reports": [conferirODia],
+  "dashboard.ai": [lerASinapse, conversarComSinapse],
+  "auth.login": [entrarNoTurno],
+  "auth.set-password": [definirSenha],
+  "waiter.tables": [atenderNoCelular],
+  "waiter.table-detail": [atenderNoCelular],
+  "waiter.order": [atenderNoCelular],
+  "waiter.priorities": [atenderNoCelular],
+  "waiter.checkout": [cobrarEFechar],
+  "kds.board": [prepararNaCozinha],
+  "platform.accounts": [provisionarConta, entenderAFilaDeFalhas],
+  "dashboard.integrations": [conectarCanal],
+  "dashboard.onboarding": [implantar],
+  "dashboard.help": [usarAAjuda],
+});

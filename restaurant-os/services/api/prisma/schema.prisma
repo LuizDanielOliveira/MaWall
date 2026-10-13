@@ -5586,6 +5586,10 @@ model AiChatConversation {
   /// Teto cumulativo de leitura. Cada resposta acrescenta as permissoes dos
   /// dados que entrou na conversa; revogar um cargo revoga a leitura futura.
   requiredPermissions String[] @default(["report.view"])
+  /// Redacted conversational context, never evidence for factual claims.
+  summary                 Json?
+  summaryThroughMessageId String?
+  summaryUpdatedAt        DateTime?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 

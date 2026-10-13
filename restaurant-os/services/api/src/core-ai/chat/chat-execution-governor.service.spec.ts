@@ -278,6 +278,30 @@ describe('ChatExecutionGovernorService', () => {
     expect(operation).toHaveBeenCalledTimes(1);
   });
 
+  it('allows a deep question beyond the ordinary and web deadlines', async () => {
+    jest.useFakeTimers();
+    const service = new ChatExecutionGovernorService();
+    const completed = deferred<string>();
+    const operation = jest.fn((_signal: AbortSignal, deadlineAt: Date) => {
+      expect(deadlineAt.getTime() - Date.now()).toBe(120_000);
+      return completed.promise;
+    });
+    const running = service.run(
+      {
+        tenantId: 'deep-tenant',
+        subjectId: 'owner',
+        requestId: 'deep-request',
+        idempotencyKey: 'deep-idempotency',
+        deadlineMs: 120_000,
+      },
+      operation,
+    );
+    await jest.advanceTimersByTimeAsync(90_000);
+    expect(operation.mock.calls[0][0].aborted).toBe(false);
+    completed.resolve('deep answer');
+    await expect(running).resolves.toBe('deep answer');
+  });
+
   it('keeps two ignored providers occupying tenant slots until they settle', async () => {
     jest.useFakeTimers();
     const service = new ChatExecutionGovernorService();

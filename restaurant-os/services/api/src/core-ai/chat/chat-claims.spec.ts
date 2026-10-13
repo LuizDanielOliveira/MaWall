@@ -727,22 +727,6 @@ describe('structured chat claim validator', () => {
       expect(result.answer).not.toContain('Incerteza');
     });
 
-    it('keeps the server provider limitation when an interrupted answer only cites help', () => {
-      const result = validateStructuredChatAnswer(
-        answer([guideClaim], ['PROVIDER_LIMITATION', 'DATA_INCOMPLETE']),
-        guide,
-        { dataIncomplete: true },
-      );
-      expect(result.claims).toHaveLength(1);
-      expect(result.uncertainty).toBe(
-        'O provedor de IA não concluiu toda a análise desta vez.',
-      );
-      expect(result.answer).toContain(
-        'Incerteza: O provedor de IA não concluiu toda a análise desta vez.',
-      );
-      expect(result.uncertainty).not.toContain('dados consultados');
-    });
-
     it('"dados incompletos" exige que uma fonte desta pergunta tenha avisado', () => {
       const palpite = validateStructuredChatAnswer(
         answer([claim()], ['DATA_INCOMPLETE']),

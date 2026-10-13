@@ -230,6 +230,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /assistant/briefing | report.view | ReleaseCapabilityGuard',
   'GET /assistant/chat/capabilities | report.view | ReleaseCapabilityGuard',
   'GET /assistant/chat/conversations/:id/messages | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/chat/conversations/:id/summary | report.view | ReleaseCapabilityGuard',
   'GET /assistant/chat/history | report.view | ReleaseCapabilityGuard',
   'GET /assistant/chat/requests/:requestId/progress | report.view | ReleaseCapabilityGuard',
   'GET /assistant/eval | report.view | ReleaseCapabilityGuard',

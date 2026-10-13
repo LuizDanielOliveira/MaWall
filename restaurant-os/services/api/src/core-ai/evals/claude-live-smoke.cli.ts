@@ -23,7 +23,11 @@ import {
 } from '../reasoning/briefing-prompt';
 
 import type { AnthropicMessagesAdapter } from '../providers/anthropic/anthropic-messages.adapter';
-import { CLAUDE_MODELS } from '../providers/anthropic/anthropic-messages.adapter';
+import {
+  CLAUDE_MODELS,
+  hasNestedUnion,
+  toClaudeJsonSchema,
+} from '../providers/anthropic/anthropic-messages.adapter';
 import {
   AI_CHAT_TOOL_CATALOG,
   aiChatToolsForQuestion,
@@ -54,7 +58,7 @@ import {
  *
  * Uso: ANTHROPIC_API_KEY=... pnpm --filter api ai:claude:smoke
  * --dry-run: valida os novos formatos offline, sem chave ou rede.
- * --extended: inclui streaming/cache, cartao, resumo, imagem sintetica e web_fetch.
+ * --extended: inclui streaming/cache, cartao e resumo da conversa.
  * Custo tipico: poucos centavos; teto AI_LIVE_MAX_COST_CENTS (padrao R$ 5,00, que e o PIOR caso
  * reservado; o gasto real fica em centavos).
  * Dados 100% sinteticos — nenhum dado de restaurante real sai daqui.
@@ -446,6 +450,13 @@ async function main(): Promise<void> {
   if (args.has('--dry-run')) {
     for (const scenario of EXTENDED_SMOKE_SCENARIOS) {
       const request = extendedSmokeRequest(scenario);
+      if (
+        scenario !== 'streaming-cache-effort' &&
+        scenario !== 'clarification' &&
+        request.output &&
+        hasNestedUnion(toClaudeJsonSchema(request.output.schema))
+      )
+        throw new Error(`Esquema de ${scenario} contém união aninhada.`);
       process.stdout.write(
         `OFFLINE ${scenario}: modelo=${request.modelClass}, formato=${request.output?.name ?? 'texto'}, ferramentas=${request.tools?.length ?? 0}\n`,
       );
@@ -489,10 +500,23 @@ async function main(): Promise<void> {
       const primary = catalog.find(
         (model) => model.id === adapter.modelFor('default'),
       );
+      const summary = catalog.find(
+        (model) => model.id === adapter.modelFor('summary'),
+      );
       record(
-        'modelos — principal aceita saída estruturada e thinking',
-        Boolean(primary?.structuredOutput && primary.adaptiveThinking),
+        'modelos — principal aceita saída estruturada, thinking e anexos',
+        Boolean(
+          primary?.structuredOutput &&
+          primary.adaptiveThinking &&
+          primary.imageInput &&
+          primary.pdfInput,
+        ),
         primary?.id ?? 'modelo ausente',
+      );
+      record(
+        'modelos — resumo aceita saída estruturada',
+        summary?.structuredOutput === true,
+        summary?.id ?? 'modelo ausente',
       );
       record(
         'modelos — candidatos de fallback publicados',

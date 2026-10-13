@@ -1329,6 +1329,21 @@ export const envSchema = z
     // buscas). `on`: cada pessoa liga por pergunta; `off`: some para todos.
     AI_WEB_SEARCH: z.enum(['on', 'off']).default('on'),
     AI_CHAT_STREAMING: z.enum(['on', 'off']).default('on'),
+    AI_CHAT_HISTORY_TOKENS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(200_000)
+      .default(40_000),
+    AI_CHAT_SUMMARY_MODEL: z
+      .enum(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'])
+      .default('claude-haiku-5-5'),
+    AI_CHAT_DEEP_DEADLINE_MS: z.coerce
+      .number()
+      .int()
+      .min(75_000)
+      .max(300_000)
+      .default(120_000),
     // Buscas por pesquisa; cada uma e cobrada a parte.
     AI_WEB_SEARCH_MAX_SEARCHES: z.coerce
       .number()

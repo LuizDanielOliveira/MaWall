@@ -1,6 +1,6 @@
 export type AiProviderId = 'openai' | 'anthropic';
 
-export type AiModelClass = 'default' | 'fast' | 'complex';
+export type AiModelClass = 'default' | 'fast' | 'complex' | 'summary';
 
 export type AiWorkload = 'briefing' | 'chat' | 'daily';
 

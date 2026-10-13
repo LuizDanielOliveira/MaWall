@@ -373,6 +373,20 @@ export class AiController {
   }
 
   @RequirePermissions('report.view')
+  @Get('chat/conversations/:id/summary')
+  chatSummary(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.chat.conversationSummary(
+      user.tenantId,
+      this.requireBranch(user),
+      user.sub,
+      id,
+    );
+  }
+
+  @RequirePermissions('report.view')
   @Post('chat/conversations/:id/share')
   shareChat(
     @CurrentUser() user: JwtPayload,

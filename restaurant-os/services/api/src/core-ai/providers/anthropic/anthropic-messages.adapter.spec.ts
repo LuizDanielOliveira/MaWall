@@ -104,6 +104,13 @@ function apiError(status: number, type: string, text: string) {
 }
 
 describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
+  it('uses the configured summary model without changing the fast chat model', () => {
+    const { adapter } = harness();
+    expect(adapter.modelFor('summary')).toBe('claude-haiku-5-5');
+    expect(adapter.modelFor('fast')).toBe('claude-opus-5-5');
+    expect(adapter.billableAttempts('summary')).toBe(1);
+  });
+
   it('honors a server-owned nonstrict tool even when its schema could compile strictly', () => {
     expect(
       claudeTools([{ ...getStatusTool, strict: false }], null)[0],

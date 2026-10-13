@@ -738,17 +738,7 @@ describe('private AI conversations', () => {
     const history = await h.service.messages(scope);
     expect(history).toHaveLength(1);
     expect(history[0]?.content).toBe(answer);
-    h.prisma.aiChatMessage.findMany.mockResolvedValue([
-      {
-        id: 'question-1',
-        role: 'USER',
-        content: 'Analise a operação.',
-        createdAt: new Date(saved.message.createdAt.getTime() - 1),
-      },
-      saved.message,
-    ]);
     expect(await h.service.context(scope)).toEqual([
-      { role: 'user', content: 'Analise a operação.' },
       { role: 'assistant', content: answer },
     ]);
   });
@@ -1074,7 +1064,7 @@ describe('private AI conversations', () => {
   });
 });
 
-describe('bounded literal conversation context', () => {
+describe('long conversation context', () => {
   const scope = {
     tenantId: 'tenant-a',
     branchId: 'branch-a',
@@ -1118,78 +1108,79 @@ describe('bounded literal conversation context', () => {
     expect(JSON.stringify(await h.service.context(scope))).toBe(
       JSON.stringify(first),
     );
-    expect(first[0].content).toBe(rows[50].content);
+    expect(first[0].content).toBe(rows[0].content);
   });
 
-  it('keeps the five newest complete turns byte-identical', async () => {
+  it('keeps the first turns of a 30-turn conversation within budget', async () => {
     const h = harness();
     h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
     h.prisma.aiChatMessage.findMany.mockResolvedValue(rows);
     const context = await h.service.context(scope);
-    expect(context).toHaveLength(10);
-    expect(context[0]).toEqual({ role: 'user', content: rows[50].content });
+    expect(context).toHaveLength(60);
+    expect(context[0]).toEqual({ role: 'user', content: rows[0].content });
     expect(context.at(-1)).toEqual({
       role: 'assistant',
       content: 'Resposta 30',
     });
   });
 
-  it('keeps the newest complete turn when its answer exceeds the character budget', async () => {
+  it('uses summary plus every literal recent turn after the committed cursor when over budget', async () => {
     const h = harness();
-    h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
-    const literal = 'Resposta grande. '.repeat(1000);
-    h.prisma.aiChatMessage.findMany.mockResolvedValue([
-      ...rows.slice(0, -1),
-      { ...rows.at(-1), content: literal },
-    ]);
-    expect(await h.service.context(scope)).toEqual([
-      { role: 'user', content: rows.at(-2)!.content },
-      { role: 'assistant', content: literal },
-    ]);
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      ...conversation,
+      summary: {
+        decisoes: ['Nova esfiha'],
+        metas: ['CMV 30%'],
+        perguntasAbertas: [],
+        numerosCitados: [],
+        preferencias: [],
+      },
+      summaryThroughMessageId: '22-assistant',
+    });
+    h.prisma.aiChatMessage.findMany.mockResolvedValue(rows);
+    const context = await h.service.context(scope);
+    expect(context).toHaveLength(17);
+    expect(context[0].content).toContain('Nova esfiha');
+    expect(context[1].content).toBe(rows[44].content);
+    expect(context.at(-1)!.content).toBe('Resposta 30');
   });
 
-  it('uses the persisted reply relationship when multiple turns share a timestamp', async () => {
+  it('retains the literal window when a summary is invalid or its cursor disappeared', async () => {
     const h = harness();
-    h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
-    const createdAt = new Date('2026-01-01T00:00:00Z');
-    h.prisma.aiChatMessage.findMany.mockResolvedValue([
-      {
-        id: 'answer-b',
-        role: 'ASSISTANT',
-        content: 'Resposta B',
-        replyToMessageId: 'question-b',
-        createdAt,
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      ...conversation,
+      summary: { metas: ['Contato João Silva'] },
+      summaryThroughMessageId: '22-assistant',
+    });
+    h.prisma.aiChatMessage.findMany.mockResolvedValue(rows);
+    expect(await h.service.context(scope)).toHaveLength(60);
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      ...conversation,
+      summary: {
+        decisoes: [],
+        metas: [],
+        perguntasAbertas: [],
+        numerosCitados: [],
+        preferencias: [],
       },
-      { id: 'question-a', role: 'USER', content: 'Pergunta A', createdAt },
-      {
-        id: 'answer-a',
-        role: 'ASSISTANT',
-        content: 'Resposta A',
-        replyToMessageId: 'question-a',
-        createdAt,
-      },
-      { id: 'question-b', role: 'USER', content: 'Pergunta B', createdAt },
-    ]);
-    expect(await h.service.context(scope)).toEqual([
-      { role: 'user', content: 'Pergunta A' },
-      { role: 'assistant', content: 'Resposta A' },
-      { role: 'user', content: 'Pergunta B' },
-      { role: 'assistant', content: 'Resposta B' },
-    ]);
+      summaryThroughMessageId: 'deleted',
+    });
+    expect(await h.service.context(scope)).toHaveLength(60);
   });
 
-  it('rejects reused request IDs for a different question before replay', async () => {
+  it('rejects reused request IDs for different questions before replay', async () => {
     const h = harness();
     h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
     h.prisma.aiChatMessage.findFirst.mockResolvedValue({
       id: 'saved-user',
       content: 'Pergunta',
+      metadata: null,
     });
     await expect(
       h.service.appendUserMessage({
         ...scope,
         clientRequestId: 'request-1',
-        question: 'Outra pergunta',
+        question: 'Pergunta diferente',
       }),
     ).rejects.toMatchObject({
       response: { code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH' },
@@ -1198,10 +1189,10 @@ describe('bounded literal conversation context', () => {
     expect(h.prisma.aiChatMessage.updateMany).not.toHaveBeenCalled();
   });
 
-  it('preserves the extended request lease and exact saved question bytes', async () => {
+  it('gives deep questions their complete request lease and preserves exact saved question bytes', async () => {
     const h = harness();
     const createdAt = new Date();
-    const deadlineAt = new Date(createdAt.getTime() + 70_000);
+    const deadlineAt = new Date(createdAt.getTime() + 115_000);
     h.prisma.aiChatMessage.create.mockResolvedValue({ id: 'message-new' });
     await h.service.appendUserMessage({
       ...scope,
@@ -1216,6 +1207,32 @@ describe('bounded literal conversation context', () => {
       data: {
         content: '  Minha pergunta\ncontinua  ',
         requestLeaseExpiresAt: deadlineAt,
+      },
+    });
+  });
+
+  it('retains existing request metadata while publishing progress', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.findFirst.mockResolvedValue({
+      metadata: { requestContext: 'original' },
+    });
+    await h.service.recordProgress({
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      subjectId: scope.subjectId,
+      clientRequestId: 'request-1',
+      requestLeaseToken: 'lease-1',
+      progress: { version: 1, steps: [] },
+    });
+    const updateCall = h.prisma.aiChatMessage.updateMany.mock.calls[0] as
+      unknown[] | undefined;
+    const update: unknown = updateCall?.[0];
+    expect(update).toMatchObject({
+      data: {
+        metadata: {
+          requestContext: 'original',
+          progress: { version: 1, steps: [] },
+        },
       },
     });
   });

@@ -181,4 +181,13 @@ describe('stable per-conversation tool definitions', () => {
       expect.arrayContaining(['search_web', 'request_clarification']),
     );
   });
+  it('keeps clarification available to report readers', () => {
+    const tools = aiChatToolsForQuestion({
+      permissions: ['report.view'],
+      actionsEnabled: false,
+      webSearchOn: true,
+      stableTools: true,
+    });
+    expect(names(tools)).toContain('request_clarification');
+  });
 });

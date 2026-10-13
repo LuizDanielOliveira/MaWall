@@ -136,6 +136,10 @@ export class AnthropicMessagesAdapter implements AiProviderPort {
         'claude-opus-5-5',
       ),
       fast: config.get<ClaudeModel>('ANTHROPIC_FAST_MODEL', 'claude-opus-5-5'),
+      summary: config.get<ClaudeModel>(
+        'AI_CHAT_SUMMARY_MODEL',
+        'claude-haiku-5-5',
+      ),
     };
     this.defaultEffort = config.get<ClaudeEffort>(
       'ANTHROPIC_DEFAULT_EFFORT',

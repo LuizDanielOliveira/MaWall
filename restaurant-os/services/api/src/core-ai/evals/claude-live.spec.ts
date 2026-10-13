@@ -1,3 +1,8 @@
+import { CHAT_SUMMARY_OUTPUT } from '../chat/chat-conversation-summary';
+import {
+  hasNestedUnion,
+  toClaudeJsonSchema,
+} from '../providers/anthropic/anthropic-messages.adapter';
 import type {
   AiProviderInvocation,
   AiProviderResponse,
@@ -36,6 +41,17 @@ function adapter() {
     modelFor: () => 'claude-opus-5-5',
     billableAttempts: () => 2,
     createResponse: jest.fn().mockResolvedValue(response()),
+    research: jest.fn().mockResolvedValue({
+      ...response(),
+      citations: [],
+      results: [],
+      searches: [],
+      searchErrors: [],
+      usage: {
+        ...response().usage,
+        webSearchRequests: 1,
+      },
+    }),
   };
 }
 
@@ -44,6 +60,17 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     const upstream = adapter();
     upstream.createResponse.mockImplementation(
       (request: AiProviderInvocation, sink?: AiStreamSink) => {
+        if (request.output?.name === CHAT_SUMMARY_OUTPUT.name)
+          return Promise.resolve({
+            ...response(),
+            text: JSON.stringify({
+              decisoes: ['Revisar o cardápio'],
+              metas: [],
+              perguntasAbertas: [],
+              numerosCitados: [],
+              preferencias: [],
+            }),
+          });
         if (request.tools?.length === 1)
           return Promise.resolve({
             ...response(),
@@ -87,10 +114,10 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     const meter = new LiveCostMeter(upstream as never, 100_000);
     const onCheck = jest.fn();
     const checks = await runExtendedSmoke(meter, onCheck);
-    expect(checks).toHaveLength(3);
+    expect(checks).toHaveLength(4);
     expect(checks.every((check) => check.ok)).toBe(true);
-    expect(onCheck).toHaveBeenCalledTimes(3);
-    expect(meter.calls).toHaveLength(3);
+    expect(onCheck).toHaveBeenCalledTimes(4);
+    expect(meter.calls).toHaveLength(4);
   });
 
   it('requires an explicit key before a live adapter or metadata read', async () => {
@@ -100,6 +127,20 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
       liveModelCatalog({}, { beta: { models: { list } } } as never),
     ).rejects.toThrow('ANTHROPIC_API_KEY');
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('configures the independent summary model and rejects unknown model names', () => {
+    expect(
+      liveClaudeAdapter({ ANTHROPIC_API_KEY: syntheticKey }).modelFor(
+        'summary',
+      ),
+    ).toBe('claude-haiku-5-5');
+    expect(() =>
+      liveClaudeAdapter({
+        ANTHROPIC_API_KEY: syntheticKey,
+        AI_CHAT_SUMMARY_MODEL: 'unknown-model',
+      }),
+    ).toThrow('AI_CHAT_SUMMARY_MODEL');
   });
 
   it('uses production schemas and the entire confirm-mode tool catalog', () => {
@@ -119,6 +160,12 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     expect(streaming.input.at(-1)).toMatchObject({ type: 'system_note' });
     expect(streaming.reasoningEffort).toBe('low');
     expect(extendedSmokeRequest('clarification').tools?.[0].strict).toBe(false);
+    expect(extendedSmokeRequest('summary').output).toBe(CHAT_SUMMARY_OUTPUT);
+    expect(extendedSmokeRequest('summary').modelClass).toBe('summary');
+    for (const output of [CHAT_SUMMARY_OUTPUT]) {
+      expect(output.strict).toBe(true);
+      expect(hasNestedUnion(toClaudeJsonSchema(output.schema))).toBe(false);
+    }
   });
 
   it('passes stream callbacks through the live meter only after budget admission', async () => {
@@ -172,7 +219,7 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     upstream.createResponse.mockRejectedValueOnce(new Error('connection lost'));
     const meter = new LiveCostMeter(upstream as never, 100_000);
     const request: AiProviderInvocation = {
-      ...extendedSmokeRequest('streaming-cache-effort'),
+      ...extendedSmokeRequest('summary'),
       maxOutputTokens: 100,
     };
     const result = await meter.call('failed', request);
