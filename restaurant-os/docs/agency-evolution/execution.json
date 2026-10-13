@@ -316,7 +316,7 @@
       "priority": "later",
       "theme": "Voz operacional",
       "proposal": "Explorar entrada push-to-talk para consulta/rascunho em cozinha/estoque, transcrição visível e confirmação antes de ação. Benchmark em português com ruído de restaurante e diferentes dispositivos.",
-      "acceptance": "Taxa de erro e latência medidas, interrupção confiável, nenhum comando executado por transcrição incerta; retenção/consentimento definidos. Não implementado.",
+      "acceptance": "Taxa de erro e latência medidas, interrupção confiável, nenhum comando executado por transcrição incerta; retenção/consentimento definidos. Fluxo local de ditado implementado; medição em aparelhos e ruído reais permanece pendente.",
       "status": "dependencia_externa",
       "evidence": [
         "artifacts/agency-evolution/ux/voice-feedback-focused.log",
