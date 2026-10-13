@@ -277,6 +277,61 @@ describe('structured chat claim validator', () => {
     }
   });
 
+  describe('negative currency displays', () => {
+    const validate = (display: string, unit: string, value = -123456) =>
+      validateStructuredChatAnswer(
+        answer([
+          {
+            text: `O saldo disponível é ${display}.`,
+            refs: ['finance:balance'],
+            figures: [
+              {
+                ref: 'finance:balance',
+                path: '/balanceCents',
+                value,
+                display,
+                kind: 'currency_minor',
+                unit,
+              },
+            ],
+            entities: [],
+          },
+        ]),
+        new Map([['finance:balance', { balanceCents: value }]]),
+      );
+
+    it.each([
+      ['-R$ 1.234,56', 'BRL'],
+      ['R$ -1.234,56', 'BRL'],
+      ['-US$ 1,234.56', 'USD'],
+      ['US$ -1,234.56', 'USD'],
+      ['-$1,234.56', 'USD'],
+      ['$-1,234.56', 'USD'],
+      ['-€ 1.234,56', 'EUR'],
+      ['€ -1.234,56', 'EUR'],
+    ])(
+      'accepts one minus before or after the currency symbol: %s',
+      (display, unit) => {
+        expect(validate(display, unit).claims).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      ['-R$ -1.234,56', 'BRL', -123456],
+      ['--R$ 1.234,56', 'BRL', -123456],
+      ['R$ --1.234,56', 'BRL', -123456],
+      ['-R$ 1.234,56', 'BRL', 123456],
+      ['R$ -1.234,56', 'BRL', 123456],
+      ['R$ 1.234,56', 'BRL', -123456],
+      ['-R$ 1.234,56', 'USD', -123456],
+    ])(
+      'rejects invalid signs, value or unit: %s / %s / %s',
+      (display, unit, value) => {
+        expect(validate(display, unit, value).refused).toBe(1);
+      },
+    );
+  });
+
   it('rejects the right scalar claimed from the wrong JSON Pointer', () => {
     const result = validateStructuredChatAnswer(
       answer([
@@ -540,6 +595,53 @@ describe('structured chat claim validator', () => {
       );
       expect(withIdentifier.claims).toHaveLength(1);
       expect(withIdentifier.refused).toBe(0);
+    });
+
+    it('accepts a repeated summary with an entity bound to that exact narrative field', () => {
+      const mesa = {
+        text: 'Confirme: Mesa 12 chamando atendimento há 9 min.',
+        refs: ['table:t12'],
+        figures: [fromSummary('table:t12', 12), fromSummary('table:t12', 9)],
+        entities: [{ ref: 'table:t12', path: '/summary', label: 'Mesa 12' }],
+      };
+      const sources = new Map(situation);
+      sources.set('table:t12', {
+        name: 'Mesa 12',
+        summary: 'Mesa 12 chamando atendimento há 9 min',
+      });
+      expect(
+        validateStructuredChatAnswer(answer([mesa]), sources).claims,
+      ).toHaveLength(1);
+      for (const overrides of [
+        { entities: [] },
+        { entities: [{ ref: 'table:t12', path: '/name', label: 'Mesa 12' }] },
+        {
+          entities: [
+            { ref: 'load:branch-1', path: '/summary', label: 'Mesa 12' },
+          ],
+        },
+        {
+          entities: [{ ref: 'table:t12', path: '/summary', label: 'Lasanha' }],
+        },
+        { text: mesa.text.replace('9 min', '10 min') },
+      ]) {
+        expect(
+          validateStructuredChatAnswer(
+            answer([{ ...mesa, ...overrides }]),
+            sources,
+          ).refused,
+        ).toBe(1);
+      }
+    });
+
+    it('still refuses an unreferenced nonnumeric summary as free conversation', () => {
+      const summary = 'A equipe concluiu a limpeza da cozinha.';
+      expect(
+        validateStructuredChatAnswer(
+          answer([{ text: summary, refs: [], figures: [], entities: [] }]),
+          new Map([['operation:cleaning', { summary }]]),
+        ).refused,
+      ).toBe(1);
     });
 
     it('aceita frase de conversa sem refs, sem numero e sem nome dos dados', () => {

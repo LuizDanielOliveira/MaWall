@@ -468,6 +468,15 @@ function validateClaim(
     for (const scalar of stringScalars(evidenceByRef.get(ref))) {
       if (!isDataName(ref, scalar.path, scalar.value)) continue;
       if (containsExactText(claim.text, scalar.value)) {
+        // A summary is a sentence, not a second identity. The entity was
+        // already checked against this exact source field above.
+        if (
+          scalar.path.endsWith('/summary') &&
+          claim.entities.some(
+            (entity) => entity.ref === ref && entity.path === scalar.path,
+          )
+        )
+          continue;
         mentioned.add(scalar.value);
       }
     }
@@ -593,7 +602,7 @@ function displayMatchesFigure(figure: ChatClaimFigure): boolean {
 
 function extractFigureTokens(text: string): string[] {
   const expression =
-    /(?:R\$|US\$|\$|€)\s*-?\d(?:[\d.]*(?:,\d+)?|[\d,]*(?:\.\d+)?)|-?\d+(?:[.,]\d+)?%|-?\d+(?:[.,]\d+)?/gu;
+    /[+-]*(?:R\$|US\$|\$|€)\s*[+-]*\d(?:[\d.,]*\d)?|-?\d+(?:[.,]\d+)?%|-?\d+(?:[.,]\d+)?/gu;
   return [...text.matchAll(expression)].map((match) =>
     normalizeDisplay(match[0]),
   );
@@ -602,10 +611,10 @@ function extractFigureTokens(text: string): string[] {
 function parseCurrency(
   display: string,
 ): { major: number; unit: 'BRL' | 'USD' | 'EUR' } | null {
-  const match = display.match(/^(R\$|US\$|\$|€)\s*(-?[\d.,]+)$/u);
-  if (!match) return null;
-  const symbol = match[1];
-  const raw = match[2];
+  const match = display.match(/^(-?)(R\$|US\$|\$|€)\s*(-?)([\d.,]+)$/u);
+  if (!match || (match[1] && match[3])) return null;
+  const symbol = match[2];
+  const raw = `${match[1] || match[3]}${match[4]}`;
   const commaDecimal = symbol === 'R$' || symbol === '€';
   const valid = commaDecimal
     ? /^-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/u
