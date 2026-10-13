@@ -1,4 +1,9 @@
 import type { AiStructuredOutput } from '../providers/ai-provider.port';
+import {
+  CHAT_CLAIM_ENTITIES_RULE,
+  CHAT_CLAIM_NUMBERS_RULE,
+  CHAT_CLAIM_REFS_RULE,
+} from './chat-claim-contract';
 import { CHAT_CHART_LIMIT, type ChatChartRequest } from './chat-charts';
 
 export const CHAT_UNCERTAINTY_REASON_CODES = [
@@ -122,11 +127,13 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
               type: 'array',
               items: { type: 'string' },
               description:
-                'Refs que sustentam o texto. Vazio (com figures e entities vazios) so para frase de conversa sem numero e sem nome vindo dos dados.',
+                CHAT_CLAIM_REFS_RULE +
+                'Vazio (com figures e entities vazios) so para frase de conversa sem numero e sem nome vindo dos dados.',
             },
             figures: { type: 'array', items: figureSchema },
             entities: {
               type: 'array',
+              description: CHAT_CLAIM_ENTITIES_RULE,
               items: {
                 type: 'object',
                 properties: {
@@ -146,7 +153,8 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
               type: 'array',
               items: { type: 'string' },
               description:
-                'So em suggestion: o display literal de cada numero que voce PROPOE e que nao vem dos dados (ex.: "R$ 42,90", "15%"). Em fact, sempre vazio.',
+                CHAT_CLAIM_NUMBERS_RULE +
+                'Declare o display literal do valor proposto (ex.: "R$ 42,90", "15%").',
             },
           },
           required: [
