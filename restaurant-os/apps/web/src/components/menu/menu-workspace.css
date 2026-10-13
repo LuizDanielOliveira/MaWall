@@ -1264,6 +1264,14 @@
   }
 }
 
+@media (max-width: 1599px), (hover: none) {
+  .mw-workspace > .menu-form-panel > header button,
+  .mw-workspace > .menu-form-panel form > footer button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 720px) {
   .mw-row {
     grid-template-columns: 26px 44px minmax(0, 1fr) 32px;

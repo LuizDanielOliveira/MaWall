@@ -26,9 +26,10 @@ const products = [{ id: "dish", categoryId: categories[0].id }, { id: "loose", c
 // jsdom does not evaluate viewport/hover media queries. Let its CSSOM parse the
 // real sheet, then apply only rules matching this explicit viewport and input.
 // This checks visibility/access contracts; native geometry and Tab are browser evidence.
-function categoryStyles(width, touch = false) {
+function categoryStyles(width, touch = false, includeForms = false) {
   const style = document.createElement("style");
-  style.textContent = readFileSync(new URL("../components/menu/menu-workspace.css", import.meta.url), "utf8");
+  style.textContent = (includeForms ? readFileSync(new URL("../styles.css", import.meta.url), "utf8") : "")
+    + readFileSync(new URL("../components/menu/menu-workspace.css", import.meta.url), "utf8");
   document.head.append(style);
   function matches(query) {
     return query.split(",").some(branch => [...branch.matchAll(/\(([^:]+):\s*([^)]+)\)/g)].every(([, feature, value]) => {
@@ -43,7 +44,10 @@ function categoryStyles(width, touch = false) {
     return [...rules].flatMap(rule => {
       if (rule.type === window.CSSRule.MEDIA_RULE)
         return matches(rule.conditionText) ? relevant(rule.cssRules) : [];
-      return rule.type === window.CSSRule.STYLE_RULE && /\.mw-(?:rail|workspace|icon-btn)/.test(rule.selectorText)
+      return rule.type === window.CSSRule.STYLE_RULE && (
+        /\.mw-(?:rail|workspace|icon-btn)/.test(rule.selectorText)
+        || (includeForms && /\.menu-(?:form-panel|product-form|category-form)/.test(rule.selectorText))
+      )
         ? [rule.cssText] : [];
     });
   }
@@ -191,3 +195,39 @@ test("44px edit target has no absolute pseudo-element covering category selectio
     }
   }
 });
+
+for (const [width, touch] of [[768, false], [1023, false], [1599, false], [1920, true], [1920, false]]) {
+  test(`form close/cancel/save targets respect compact and touch sizing at ${width}px touch=${touch}`, () => {
+    const removeStyle = categoryStyles(width, touch, true);
+    const workspace = document.createElement("div");
+    workspace.className = "mw-workspace";
+    // CSS contract fixtures mirror both existing form structures. Native hit-testing
+    // remains a browser check; jsdom only proves the applicable sizing cascade.
+    workspace.innerHTML = ["product", "category"].map(kind => `
+      <aside class="menu-form-panel"><header><button>Fechar</button></header>
+        <form class="menu-${kind}-form"><footer>
+          <button type="button">Cancelar</button><button type="submit">Salvar</button>
+        </footer></form>
+      </aside>`).join("");
+    document.body.append(workspace);
+    try {
+      const compactOrTouch = width <= 1599 || touch;
+      for (const button of workspace.querySelectorAll("button")) {
+        const computed = window.getComputedStyle(button);
+        const label = `${button.textContent} in ${button.closest("aside").querySelector("form").className}`;
+        if (compactOrTouch) {
+          assert.ok(Number.parseFloat(computed.minWidth) >= 44, `${label}: minimum width must be 44px`);
+          assert.ok(Number.parseFloat(computed.minHeight) >= 44, `${label}: minimum height must be 44px`);
+        } else if (button.closest("header")) {
+          assert.equal(computed.width, "30px", "wide fine-pointer header keeps its existing sizing");
+          assert.equal(computed.height, "30px");
+        } else {
+          assert.equal(computed.minHeight, "36px", "wide fine-pointer footer keeps its existing sizing");
+        }
+      }
+    } finally {
+      workspace.remove();
+      removeStyle();
+    }
+  });
+}
