@@ -4,6 +4,7 @@ import {
   type ChatClaimEntity,
   type ChatClaimFigure,
 } from './chat-claims';
+import { calculateChat } from './chat-calculate';
 
 describe('structured chat claim validator', () => {
   const evidence = new Map<string, unknown>([
@@ -72,6 +73,23 @@ describe('structured chat claim validator', () => {
     );
     expect(result.uncertainty).not.toContain('WINDOW_LIMITED');
     expect(result.refused).toBe(0);
+  });
+
+  it('requires digit displays for factual counts instead of spelled-out numbers', () => {
+    const spelled = validateStructuredChatAnswer(
+      answer([
+        claim({
+          text: 'Picanha vendeu quatro unidades.',
+          figures: [qtyFigure('quatro')],
+        }),
+      ]),
+      evidence,
+    );
+    expect(spelled.claims).toEqual([]);
+    expect(spelled.refused).toBe(1);
+    expect(
+      validateStructuredChatAnswer(answer([claim()]), evidence).claims,
+    ).toHaveLength(1);
   });
 
   it('requires both the numeric source and the named product source in a mixed-source claim', () => {
@@ -486,6 +504,42 @@ describe('structured chat claim validator', () => {
           situation,
         ).claims,
       ).toEqual([]);
+    });
+
+    it('requires a separate figure for the numeric identifier inside an entity label', () => {
+      const mesa = {
+        text: 'A Mesa 12 chama atendimento há 9 min.',
+        refs: ['table:t12'],
+        figures: [
+          {
+            ...fromSummary('table:t12', 9),
+            kind: 'duration' as const,
+            unit: 'min',
+          },
+        ],
+        entities: [{ ref: 'table:t12', path: '/summary', label: 'Mesa 12' }],
+      };
+      const missingIdentifier = validateStructuredChatAnswer(
+        answer([mesa]),
+        situation,
+      );
+      expect(missingIdentifier.claims).toEqual([]);
+      expect(missingIdentifier.refused).toBe(1);
+
+      const withIdentifier = validateStructuredChatAnswer(
+        answer([
+          {
+            ...mesa,
+            figures: [
+              ...mesa.figures,
+              { ...fromSummary('table:t12', 12), kind: 'number' as const },
+            ],
+          },
+        ]),
+        situation,
+      );
+      expect(withIdentifier.claims).toHaveLength(1);
+      expect(withIdentifier.refused).toBe(0);
     });
 
     it('aceita frase de conversa sem refs, sem numero e sem nome dos dados', () => {
@@ -1168,6 +1222,132 @@ describe('calculation evidence truth boundary', () => {
       new Map(),
     );
     expect(result.claims).toHaveLength(0);
+  });
+
+  describe('variable aliases are calculation syntax, not restaurant identities', () => {
+    const sources = new Map<string, unknown>([
+      [
+        'menu:comparison',
+        {
+          products: [
+            { name: 'Lasanha', marginPct: 65 },
+            { name: 'Sopa', marginPct: 45 },
+          ],
+        },
+      ],
+    ]);
+    const calculation = calculateChat(
+      {
+        expressao: 'lasanha - sopa',
+        operandos: [
+          {
+            nome: 'lasanha',
+            ref: 'menu:comparison',
+            path: '/products/0/marginPct',
+          },
+          {
+            nome: 'sopa',
+            ref: 'menu:comparison',
+            path: '/products/1/marginPct',
+          },
+        ],
+        literais: [],
+      },
+      sources,
+      { next: 0 },
+    );
+    const evidence = new Map([...sources, ['calc:1', calculation]]);
+    const comparison = {
+      kind: 'fact',
+      text: 'A margem da Lasanha supera a da Sopa em 20 pontos percentuais.',
+      refs: ['menu:comparison', 'calc:1'],
+      figures: [
+        {
+          ref: 'calc:1',
+          path: '/resultado',
+          value: 20,
+          display: '20',
+          kind: 'number',
+          unit: null,
+        },
+      ],
+      entities: [
+        {
+          ref: 'menu:comparison',
+          path: '/products/0/name',
+          label: 'Lasanha',
+        },
+        {
+          ref: 'menu:comparison',
+          path: '/products/1/name',
+          label: 'Sopa',
+        },
+      ],
+      proposedFigures: [],
+    };
+    const validate = (statement: object) =>
+      validateStructuredChatAnswer(
+        JSON.stringify({ claims: [statement], uncertaintyReasons: [] }),
+        evidence,
+      );
+
+    it('accepts the verified result with identities grounded in the menu', () => {
+      expect(calculation).toMatchObject({ resultado: 20, simulacao: false });
+      expect(validate(comparison).claims).toHaveLength(1);
+    });
+
+    it('still requires the actual menu identities even when aliases match them', () => {
+      expect(
+        validate({ ...comparison, entities: comparison.entities.slice(0, 1) })
+          .refused,
+      ).toBe(1);
+    });
+
+    it('still rejects a figure that disagrees with the calculated result', () => {
+      expect(
+        validate({
+          ...comparison,
+          text: comparison.text.replace('20', '21'),
+          figures: [{ ...comparison.figures[0], value: 21, display: '21' }],
+        }).refused,
+      ).toBe(1);
+    });
+
+    it.each(['/formula', '/operandos/0/nome', '/literais/0/nome'])(
+      'does not let a model-chosen %s ground a restaurant identity',
+      (path) => {
+        const result = validateStructuredChatAnswer(
+          JSON.stringify({
+            claims: [
+              {
+                kind: 'suggestion',
+                text: 'Coloque Inventado em destaque no cardápio.',
+                refs: ['calc:1'],
+                figures: [],
+                entities: [{ ref: 'calc:1', path, label: 'Inventado' }],
+                proposedFigures: [],
+              },
+            ],
+            uncertaintyReasons: [],
+          }),
+          new Map([
+            [
+              'calc:1',
+              {
+                ref: 'calc:1',
+                resultado: 1,
+                formula: 'Inventado',
+                operandos: [{ nome: 'Inventado', valor: 1 }],
+                literais: [{ nome: 'Inventado', valor: 1 }],
+                simulacao: true,
+              },
+            ],
+          ]),
+        );
+        expect(result.claims).toEqual([]);
+        expect(result.refused).toBe(1);
+      },
+    );
   });
 });
 

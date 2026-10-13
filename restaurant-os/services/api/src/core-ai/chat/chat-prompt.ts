@@ -15,7 +15,8 @@ import {
  * texto: e por ela que o custo e a qualidade de uma versao se separam da
  * outra nos registros.
  */
-export const CHAT_PROMPT_VERSION = 'chat-v7-interactive-stream-claim-contract';
+export const CHAT_PROMPT_VERSION =
+  'chat-v7-interactive-stream-claim-contract-numeric-labels';
 
 export const CHAT_SYSTEM_PROMPT =
   'Você é a SINAPSE, a inteligência deste restaurante dentro do sistema, ' +

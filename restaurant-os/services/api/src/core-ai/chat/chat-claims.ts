@@ -441,6 +441,7 @@ function validateClaim(
   for (const entity of claim.entities) {
     if (
       !refs.includes(entity.ref) ||
+      isCalculationSyntax(entity.ref, entity.path) ||
       !containsExactText(claim.text, entity.label)
     ) {
       return false;
@@ -810,10 +811,19 @@ export function isUiVocabulary(value: string): boolean {
 function isDataName(ref: string, path: string, value: string): boolean {
   return (
     !ref.startsWith('help:') &&
+    !isCalculationSyntax(ref, path) &&
     !ROLE_PATH.test(path) &&
     !DATA_WORDING_PATH.test(path) &&
     !isUiVocabulary(value) &&
     isEntityCandidate(path, value)
+  );
+}
+
+/** Formula and variable aliases are model-chosen syntax, not restaurant names. */
+function isCalculationSyntax(ref: string, path: string): boolean {
+  return (
+    ref.startsWith('calc:') &&
+    /^(?:\/formula|\/(?:operandos|literais)\/\d+\/nome)$/.test(path)
   );
 }
 
