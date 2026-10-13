@@ -89,6 +89,12 @@ import {
   type ValidatedChatAttachment,
 } from './chat-attachments.service';
 import { ChatClaimStream } from './chat-claim-stream';
+import { ChatDeliveryTiming } from './chat-delivery-timing';
+import {
+  ATTACHMENT_PERMISSIONS,
+  ChatEvidenceLedger,
+  chatDocumentData,
+} from './chat-evidence-policy';
 import {
   parseChatClarification,
   type ChatClarification,
@@ -108,6 +114,7 @@ import {
   type RestaurantMemoryProposal,
 } from '../memory/restaurant-memory.service';
 import { calculateChat } from './chat-calculate';
+import { analyzeFinancial } from './financial-analysis';
 import { extractResearchUserUrls } from './chat-web-research';
 import { ReportsService } from '../../reports/reports.service';
 import {
@@ -310,6 +317,7 @@ const CATALOG_PRIVACY_TOOLS: ReadonlySet<string> = new Set([
   // Rotulo do grafico por produto e o nome do prato.
   'get_chart_data',
   'plan_dish',
+  'compare_dishes',
   'prepare_create_dish',
   'prepare_update_dish',
 ]);
@@ -460,10 +468,13 @@ function collectToolEvidence(
   }
   // Calculator operands are provenance links, not replacement source objects.
   if (
-    toolName === 'calculate' &&
+    (toolName === 'calculate' || toolName === 'analyze_financial') &&
     typeof record.ref === 'string' &&
     record.ref.startsWith('calc:')
   ) {
+    // The financial tool's server-rendered claim includes both operands and
+    // their relation. Keep that full summary for the second truth guard.
+    if (toolName === 'analyze_financial') return;
     const result = record.resultado;
     if (typeof result === 'number' && Number.isFinite(result)) {
       const formats = [
@@ -741,15 +752,12 @@ export class AssistantChatService {
   }
 
   async ask(input: AssistantChatInput): Promise<ChatReply> {
+    const requestStartedAt = Date.now();
     if (input.attachments?.length) {
       if (!this.attachments)
         throw new ConflictException('Anexos indisponíveis.');
       input = {
         ...input,
-        validatedAttachments: await this.attachments.validateUploads(
-          input,
-          input.attachments,
-        ),
         attachmentDigest: chatAttachmentDigest(input.attachments),
       };
     }
@@ -774,7 +782,7 @@ export class AssistantChatService {
           )
           .digest('hex'),
         deadlineMs:
-          input.deepThinking || input.validatedAttachments?.length
+          input.deepThinking || input.attachments?.length
             ? chatDeepDeadlineMs(
                 this.config?.get<number>('AI_CHAT_DEEP_DEADLINE_MS'),
               )
@@ -782,10 +790,27 @@ export class AssistantChatService {
               ? AI_CHAT_EXTENDED_DEADLINE_MS
               : AI_CHAT_DEADLINE_MS,
       },
-      (signal, deadlineAt) =>
-        this.executeAsk(input, signal, deadlineAt, (leaseToken) => {
-          requestLeaseToken = leaseToken;
-        }),
+      async (signal, deadlineAt) => {
+        if (input.attachments?.length)
+          input = {
+            ...input,
+            validatedAttachments: await this.attachments!.validateUploads(
+              input,
+              input.attachments,
+              signal,
+            ),
+          };
+        signal.throwIfAborted();
+        return this.executeAsk(
+          input,
+          signal,
+          deadlineAt,
+          (leaseToken) => {
+            requestLeaseToken = leaseToken;
+          },
+          requestStartedAt,
+        );
+      },
       () =>
         this.conversations.isCancellationRequested({
           tenantId: input.tenantId,
@@ -828,7 +853,9 @@ export class AssistantChatService {
     signal: AbortSignal,
     deadlineAt: Date,
     registerLeaseToken: (leaseToken: string) => void,
+    requestStartedAt = Date.now(),
   ): Promise<ChatReply> {
+    const deliveryTiming = new ChatDeliveryTiming(requestStartedAt);
     const {
       tenantId,
       branchId,
@@ -893,8 +920,12 @@ export class AssistantChatService {
           .catch(() => null)
       : Promise.resolve(null);
     const memoryRead =
-      this.restaurantMemory?.context({ tenantId, branchId }) ??
-      Promise.resolve(null);
+      this.restaurantMemory?.context({
+        tenantId,
+        branchId,
+        subjectId,
+        permissions,
+      }) ?? Promise.resolve(null);
     const conversation = await this.conversations.resolveOwnedConversation({
       tenantId,
       branchId,
@@ -952,7 +983,8 @@ export class AssistantChatService {
     const guardEvidence = new Map<string, Evidence>();
     const claimEvidence = new Map<string, unknown>();
     const toolsUsed = new Set<string>();
-    const requiredPermissions = new Set<string>(['report.view']);
+    const evidenceLedger = new ChatEvidenceLedger(permissions);
+    const requiredPermissions = evidenceLedger.requiredPermissions;
     const availableTools = aiChatToolsForQuestion({
       permissions,
       actionsEnabled,
@@ -1103,6 +1135,8 @@ export class AssistantChatService {
                   permissions,
                 });
                 for (const procedure of procedures) {
+                  for (const permission of procedure.requiredPermissions)
+                    requiredPermissions.add(permission);
                   for (const step of procedure.steps) {
                     sourceRefs.set(step.ref, procedure.title);
                   }
@@ -1585,6 +1619,19 @@ export class AssistantChatService {
                   sourceRefs.set(String(output.ref), 'Cálculo conferido');
                 break;
               }
+              case 'analyze_financial': {
+                output = analyzeFinancial(
+                  input,
+                  claimEvidence,
+                  calculationCounter,
+                );
+                if (output && typeof output === 'object' && 'ref' in output)
+                  sourceRefs.set(
+                    String(output.ref),
+                    'Comparação financeira conferida',
+                  );
+                break;
+              }
               case 'propose_memory': {
                 if (
                   !this.restaurantMemory ||
@@ -1618,6 +1665,28 @@ export class AssistantChatService {
                   `settings:${branchId}`,
                   'Configurações da filial',
                 );
+                break;
+              }
+              case 'compare_dishes': {
+                const compared = await this.chatActions.compareDishes(
+                  {
+                    tenantId,
+                    branchId,
+                    subjectId,
+                    conversationId: conversation.id,
+                    permissions,
+                    regionalization,
+                  },
+                  input,
+                );
+                if (previewCards.length < MAX_PREVIEW_CARDS) {
+                  previewCards.push(compared.card);
+                  sourceRefs.set(
+                    String(compared.output.ref),
+                    compared.card.titulo,
+                  );
+                }
+                output = compared.output;
                 break;
               }
               case 'plan_dish': {
@@ -1681,6 +1750,9 @@ export class AssistantChatService {
               chatToolPrivacyScope(name),
             );
             if (reportsIncompleteData(safeOutput)) incompleteSources.add(name);
+            // Derived calculations inherit every input permission seen so far;
+            // preloads and tool outputs use the same persisted receipt contract.
+            evidenceLedger.record(name, safeOutput, [...requiredPermissions]);
             collectToolEvidence(
               safeOutput,
               name,
@@ -1712,8 +1784,11 @@ export class AssistantChatService {
     let promptTokens: number | undefined;
     let providerResponseId: string | undefined;
     const streamedClaims: StructuredChatClaim[] = [];
+    let usedMemory: Awaited<ReturnType<RestaurantMemoryService['context']>> =
+      null;
     const streamedSources: ChatSource[] = [];
     const resetStream = (reason: string) => {
+      deliveryTiming.reset();
       if (streamedClaims.length) input.stream?.('reset', { reason });
       streamedClaims.length = 0;
       streamedSources.length = 0;
@@ -1725,6 +1800,7 @@ export class AssistantChatService {
       const ambient = await ambientRead;
       signal.throwIfAborted();
       if (ambient?.live) {
+        evidenceLedger.record('ambient_live', ambient.live, ['report.view']);
         collectToolEvidence(
           sanitizeAiPayload(ambient.live),
           'live',
@@ -1740,6 +1816,11 @@ export class AssistantChatService {
       ]);
       if (attachments)
         for (const extraction of attachments.extractions) {
+          evidenceLedger.record(
+            'attachment',
+            extraction,
+            ATTACHMENT_PERMISSIONS,
+          );
           collectToolEvidence(
             extraction,
             'doc',
@@ -1750,12 +1831,20 @@ export class AssistantChatService {
           sourceRefs.set(extraction.ref, `Anexo ${extraction.ref.slice(4)}`);
         }
       if (memory) {
+        usedMemory = memory;
+        evidenceLedger.record(
+          'restaurant_memory',
+          memory.notes.map((note) => ({ ref: `memory:${note.id}` })),
+          memory.requiredPermissions,
+        );
         collectToolEvidence(
           {
             ref: 'memory:notas',
             notas: memory.notes.map((note) => ({
               ref: `memory:${note.id}`,
               texto: note.texto,
+              aprovadaEm: note.createdAt,
+              validaAte: note.validUntil,
             })),
           },
           'memory',
@@ -1778,9 +1867,8 @@ export class AssistantChatService {
           signal,
           progress,
           deepThinking: Boolean(input.deepThinking),
-          contextInstructions: [ambient?.text, ...(attachments?.context ?? [])]
-            .filter(Boolean)
-            .join('\n'),
+          contextInstructions: ambient?.text,
+          documentData: chatDocumentData(attachments?.context ?? []),
           media: attachments?.media,
           memoryLine: memory?.line,
           webSearch: webSearchOn,
@@ -1810,6 +1898,7 @@ export class AssistantChatService {
                     );
                   },
                   emit: (claim) => {
+                    deliveryTiming.claim(claim);
                     streamedClaims.push(claim);
                     for (const ref of claim.refs) {
                       if (
@@ -1955,6 +2044,15 @@ export class AssistantChatService {
         : {}),
     };
     signal.throwIfAborted();
+    if (usedMemory && this.restaurantMemory) {
+      try {
+        await this.restaurantMemory.assertCurrent(input, usedMemory.notes);
+      } catch (error) {
+        resetStream('memory_context_changed');
+        throw error;
+      }
+      signal.throwIfAborted();
+    }
     const persisted = await this.conversations.appendAssistantMessage({
       tenantId,
       branchId,
@@ -1973,6 +2071,8 @@ export class AssistantChatService {
         toolsUsed: [...toolsUsed],
         refs: sources.map((sourceEntry) => sourceEntry.ref),
         latencyMs: Date.now() - startedAt,
+        evidence: evidenceLedger.receipts,
+        memoryContextChars: usedMemory?.line.length ?? 0,
       },
     });
 
@@ -1984,6 +2084,17 @@ export class AssistantChatService {
         conversationId: conversation.id,
         committedMessageId: persisted.message.id,
       });
+    this.logger.log(
+      JSON.stringify({
+        event: 'ai_chat_delivery_timing',
+        source,
+        ...deliveryTiming.complete(
+          claims,
+          claims.length > 0 ||
+            (source === 'deterministic' && sources.length > 0),
+        ),
+      }),
+    );
     return {
       ...persisted.reply,
       conversationId: conversation.id,
@@ -2092,6 +2203,7 @@ export class AssistantChatService {
     deepThinking?: boolean;
     webSearch?: boolean;
     contextInstructions?: string | null;
+    documentData?: AiProviderInputItem[];
     memoryLine?: string;
     media?: AiProviderInputItem[];
     deadlineAt?: Date | null;
@@ -2145,6 +2257,7 @@ export class AssistantChatService {
       })),
       { type: 'system_note', content: '', effort },
       ...(params.media ?? []),
+      ...(params.documentData ?? []),
       { type: 'message', role: 'user', content: question },
       ...(contextInstructions
         ? [{ type: 'system_note' as const, content: contextInstructions }]
@@ -2255,7 +2368,9 @@ export class AssistantChatService {
           index < MAX_TOOLS_PER_ROUND
             ? runTool(
                 call.name,
-                call.name === 'calculate' || call.name === 'get_attachment'
+                call.name === 'calculate' ||
+                  call.name === 'analyze_financial' ||
+                  call.name === 'get_attachment'
                   ? restoreToolArgumentRefs(call.arguments, originalRefByAlias)
                   : call.arguments,
               )

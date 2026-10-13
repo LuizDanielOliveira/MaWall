@@ -127,6 +127,13 @@ describe('chat attachments PostgreSQL boundaries', () => {
       expect(rows[0].ref).toBe('doc:1');
       expect(JSON.stringify(rows)).not.toContain(png.buffer.toString('base64'));
       expect(rows[0]).not.toHaveProperty('filename');
+      const conversation = await prisma.aiChatConversation.findFirstOrThrow({
+        where: { tenantId: first.actor.tenantId, id: first.conversationId },
+      });
+      expect(conversation.requiredPermissions).toEqual([
+        'report.view',
+        'settings.manage',
+      ]);
     });
   });
   it('never resolves a document from a different tenant, branch or owner', async () => {
@@ -153,6 +160,31 @@ describe('chat attachments PostgreSQL boundaries', () => {
       await expect(
         service.getAttachment(first.actor, first.conversationId, 'doc:1'),
       ).resolves.toMatchObject({ ref: 'doc:1' });
+    });
+  });
+
+  it('protects conversation permissions for an old replica inserting an attachment directly', async () => {
+    const legacy = await fixture();
+    await harness.runInTenant(legacy.actor.tenantId, async () => {
+      await prisma.aiChatAttachment.create({
+        data: {
+          tenantId: legacy.actor.tenantId,
+          branchId: legacy.actor.branchId,
+          conversationId: legacy.conversationId,
+          createdByUserId: legacy.actor.subjectId,
+          requestId: randomUUID(),
+          ordinal: 0,
+          ref: 'doc:1',
+          extraction: unreadAttachment(),
+        },
+      });
+      const saved = await prisma.aiChatConversation.findFirstOrThrow({
+        where: { tenantId: legacy.actor.tenantId, id: legacy.conversationId },
+      });
+      expect(saved.requiredPermissions).toEqual([
+        'report.view',
+        'settings.manage',
+      ]);
     });
   });
   it('composite database constraints reject a document associated with another tenant conversation', async () => {

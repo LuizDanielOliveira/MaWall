@@ -10,6 +10,7 @@ export const BillEventType = {
   Opened: 'bill.opened',
   PaymentRequested: 'bill.payment_requested',
   PaymentRegistered: 'bill.payment_registered',
+  PaymentReversed: 'bill.payment_reversed',
   DiscountApplied: 'bill.discount_applied',
   Resumed: 'bill.resumed',
   Closed: 'bill.closed',
@@ -43,4 +44,16 @@ export interface BillClosedPayload {
   orderId?: string | null;
   channel?: string;
   status: string;
+}
+
+/** v1 contains a compensating delta; v2 also includes the locked bill snapshot. */
+export interface BillPaymentReversedPayload {
+  billId: string;
+  paymentId: string;
+  reversalId: string;
+  kind: string;
+  amountCents: number;
+  status?: string;
+  totalCents?: number;
+  paidCents?: number;
 }

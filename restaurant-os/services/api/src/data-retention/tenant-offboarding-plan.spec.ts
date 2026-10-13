@@ -42,7 +42,7 @@ describe('plano de encerramento de conta', () => {
     // V3 5.2). 29 desde 29/09/2026 (Loja App v5): a conta do cliente da loja
     // publica (REDACT), o desafio de login, o endereco salvo e a avaliacao do
     // pedido (os tres DELETE).
-    expect(decided).toHaveLength(34);
+    expect(decided).toHaveLength(35);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -131,6 +131,7 @@ describe('plano de encerramento de conta', () => {
       'ProvisionAttempt',
       'PublicOrderTicket',
       'Reservation',
+      'ShiftHandoff',
       'StoreCustomerAccount',
       'StoreCustomerAddress',
       'StoreCustomerAuthToken',

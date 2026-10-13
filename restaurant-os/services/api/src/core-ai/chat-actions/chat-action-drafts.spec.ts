@@ -184,10 +184,15 @@ describe('prato novo', () => {
       permissions: ['product.manage', 'inventory.manage'],
     });
     if (!draft.ok) throw new Error('rascunho recusado');
-    // 0,15 kg x R$ 20,00 + 0,1 kg x R$ 60,00 = R$ 9,00 de R$ 49,90.
-    expect(draft.preview.linhas).toContain(
-      'Custo por porção: R$ 9,00 · CMV 18% · margem R$ 40,90 por prato',
-    );
+    // Os R$ 9,00 conhecidos não são custo/CMV completos: falta Parmesão.
+    expect(
+      draft.preview.linhas.some((line) => line.startsWith('Custo por porção:')),
+    ).toBe(false);
+    expect(draft.preview.detalhe).toMatchObject({
+      custo: null,
+      cmv: null,
+      margem: null,
+    });
     // O cogumelo (1 kg / 0,1 kg) limita: 10 porcoes.
     expect(draft.preview.linhas).toContain(
       'Com o estoque atual dá para 10 porções',
@@ -259,7 +264,7 @@ describe('prato novo', () => {
       expect.arrayContaining([
         'Ficha técnica por porção: 0,15 kg de Arroz arbóreo; 0,1 kg de Cogumelo shitake (novo no estoque)',
         'Novos insumos no estoque: Cogumelo shitake: controle em kg, custo R$ 60,00/kg (pacote de 500 g por R$ 30,00), estoque inicial 2 kg, mínimo 0,5 kg',
-        'Custo por porção: R$ 9,00 · CMV 18% · margem R$ 40,90 por prato',
+        'Custo por porção: R$ 9,00 · CMV 18% · contribuição parcial dos insumos R$ 40,90 por prato (não é lucro líquido)',
         'Com o estoque atual dá para 20 porções',
       ]),
     );
@@ -330,7 +335,7 @@ describe('prato novo', () => {
     expect(draft.ok).toBe(true);
     if (!draft.ok) return;
     expect(draft.preview.linhas).toContain(
-      'Custo por porção: R$ 8,00 · CMV 80% · margem R$ 2,00 por prato',
+      'Custo por porção: R$ 8,00 · CMV 80% · contribuição parcial dos insumos R$ 2,00 por prato (não é lucro líquido)',
     );
     expect(draft.preview.avisos).toEqual([
       'O custo de Açafrão por g arredonda de 0,035 para R$ 0,04; controlar em kg deixa o custo exato.',

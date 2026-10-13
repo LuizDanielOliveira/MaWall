@@ -48,6 +48,9 @@ export async function serveMedia(request, env) {
   }
   if (url.search || request.headers.has('Authorization') || request.headers.has('Cookie')) return empty(400, headers);
   const key = url.pathname.slice(1);
+  // Direct PUTs land in quarantine. Only the API can promote validated bytes
+  // into tenants/...; pending objects must never enter the public cache.
+  if (key.startsWith('pending/')) return empty(404, headers);
   const shape = KEY.exec(key);
   if (!shape || (shape[1] === 'product_video') !== TYPES[shape[2]].startsWith('video/')) return empty(404, headers);
   if (request.method === 'OPTIONS') {

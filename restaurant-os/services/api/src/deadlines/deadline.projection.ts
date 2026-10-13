@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { DeadlineStatus, Prisma } from '@prisma/client';
 import { ProjectionRegistry } from '../projections/projection-registry.service';
 import type { Projection, StoredEvent } from '../projections/projection.types';
@@ -28,7 +28,11 @@ export class DeadlineProjection implements Projection, OnModuleInit {
 
   constructor(
     private readonly registry: ProjectionRegistry,
-    private readonly alerts: OperationalAlertsService,
+    @Inject(OperationalAlertsService)
+    private readonly alerts: Pick<
+      OperationalAlertsService,
+      'resolveByReference'
+    >,
   ) {}
 
   onModuleInit() {
@@ -93,7 +97,7 @@ export class DeadlineProjection implements Projection, OnModuleInit {
   private async resolveItems(event: StoredEvent, tx: Prisma.TransactionClient) {
     const payload = event.payload as unknown as OrderItemsBatchStatusPayload;
     await this.resolve(tx, payload.orderItemIds, event.occurredAt);
-    await this.resolveAlerts(event, payload.orderItemIds);
+    await this.resolveAlerts(event, payload.orderItemIds, tx);
   }
 
   private async resolveCancelled(
@@ -102,12 +106,16 @@ export class DeadlineProjection implements Projection, OnModuleInit {
   ) {
     const payload = event.payload as unknown as { orderItemId: string };
     await this.resolve(tx, [payload.orderItemId], event.occurredAt);
-    await this.resolveAlerts(event, [payload.orderItemId]);
+    await this.resolveAlerts(event, [payload.orderItemId], tx);
   }
 
   // Item saiu do PENDING → resolve eventual alerta de prazo estourado.
   // Idempotente (no-op se não houver alerta ativo): seguro no rebuild.
-  private async resolveAlerts(event: StoredEvent, orderItemIds: string[]) {
+  private async resolveAlerts(
+    event: StoredEvent,
+    orderItemIds: string[],
+    tx: Prisma.TransactionClient,
+  ) {
     if (!event.branchId) return;
     for (const orderItemId of orderItemIds) {
       await this.alerts.resolveByReference(
@@ -116,6 +124,7 @@ export class DeadlineProjection implements Projection, OnModuleInit {
         [DEADLINE_BREACH_ALERT_TYPE],
         'OrderItem',
         orderItemId,
+        tx,
       );
     }
   }

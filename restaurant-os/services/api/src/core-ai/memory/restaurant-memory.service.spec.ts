@@ -27,12 +27,20 @@ const row = {
   texto: 'Meta de CMV: 30%',
   createdByUserId: 'user-1',
   sourceConversationId: null,
+  sourceMessageId: null,
+  sourceUpdatedAt: null,
+  validUntil: new Date(Date.now() + 90 * 86_400_000),
+  requiredPermissions: ['report.view'],
   createdAt: new Date('2026-10-12T12:00:00Z'),
   updatedAt: new Date('2026-10-12T12:00:00Z'),
 };
 
 function harness(enabled = 'on') {
   const db = {
+    aiChatMessage: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     tenant: { findFirst: jest.fn().mockResolvedValue({ id: input.tenantId }) },
     aiRestaurantMemory: {
       findMany: jest.fn().mockResolvedValue([row]),
@@ -42,6 +50,7 @@ function harness(enabled = 'on') {
       groupBy: jest.fn().mockResolvedValue([]),
     },
     aiChatConversation: {
+      findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue({
         id: 'conversation-1',
         requiredPermissions: ['report.view'],
@@ -191,6 +200,10 @@ describe('RestaurantMemoryService privacy and scope', () => {
           kind: 'META',
           texto: row.texto,
           sourceConversationId: null,
+          sourceUpdatedAt: null,
+          sourceMessageId: null,
+          validUntil: expect.any(Date),
+          requiredPermissions: ['report.view'],
           createdByUserId: input.subjectId,
         },
       });
@@ -234,7 +247,7 @@ describe('RestaurantMemoryService privacy and scope', () => {
         id: 'conversation-1',
         createdByUserId: input.subjectId,
       },
-      select: { id: true, requiredPermissions: true },
+      select: { id: true, requiredPermissions: true, updatedAt: true },
     });
     expect(db.aiRestaurantMemory.create).not.toHaveBeenCalled();
   });
@@ -321,7 +334,16 @@ describe('RestaurantMemoryService privacy and scope', () => {
     expect(first?.line).toBe(second?.line);
     expect(JSON.parse(first!.line)).toEqual({
       ref: 'memory:notas',
-      notas: [{ ref: `memory:${row.id}`, texto: row.texto }],
+      natureza: expect.stringContaining('não são observações atuais'),
+      notas: [
+        {
+          ref: `memory:${row.id}`,
+          texto: row.texto,
+          aprovadaEm: row.createdAt.toISOString(),
+          validaAte: row.validUntil.toISOString(),
+          origem: 'nota_manual',
+        },
+      ],
     });
     expect(first?.line).not.toContain(input.subjectId);
   });
@@ -332,6 +354,91 @@ describe('RestaurantMemoryService privacy and scope', () => {
       new Error('database unavailable'),
     );
     await expect(service.context(input)).resolves.toBeNull();
+  });
+
+  it('revalidates memory removal before committing a reply', async () => {
+    const { service, db } = harness();
+    const context = await service.context(input);
+    db.aiRestaurantMemory.findMany.mockResolvedValue([]);
+    await expect(
+      service.assertCurrent(input, context!.notes),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_MEMORY_CONTEXT_CHANGED' },
+    });
+  });
+
+  it('excludes expired notes from context but preserves them for human review', async () => {
+    const { service, db } = harness();
+    db.aiRestaurantMemory.findMany.mockResolvedValue([
+      { ...row, validUntil: new Date(0) },
+    ]);
+    expect((await service.list(input)).notes[0].validity).toBe('expired');
+    expect(await service.context(input)).toBeNull();
+  });
+
+  it.each(['missing', 'changed', 'revoked'])(
+    'invalidates dependent memory when source is %s',
+    async (mode) => {
+      const { service, db } = harness();
+      db.aiRestaurantMemory.findMany.mockResolvedValue([
+        {
+          ...row,
+          sourceConversationId: 'source',
+          sourceUpdatedAt: row.updatedAt,
+        },
+      ]);
+      db.aiChatConversation.findMany.mockResolvedValue(
+        mode === 'missing'
+          ? []
+          : [
+              {
+                id: 'source',
+                updatedAt:
+                  mode === 'changed'
+                    ? new Date(row.updatedAt.getTime() + 1)
+                    : row.updatedAt,
+                requiredPermissions:
+                  mode === 'revoked' ? ['delivery.view'] : ['report.view'],
+              },
+            ],
+      );
+      expect(await service.context(input)).toBeNull();
+      const notes = (await service.list(input)).notes;
+      if (mode === 'revoked') expect(notes).toHaveLength(0);
+      else expect(notes[0].validity).toBe(`source_${mode}`);
+    },
+  );
+
+  it('inherits origin permissions and rejects cross-branch promotion', async () => {
+    const { service, db } = harness();
+    db.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'source',
+      updatedAt: row.updatedAt,
+      requiredPermissions: ['report.view', 'settings.manage'],
+    });
+    await service.create(input, {
+      texto: row.texto,
+      sourceConversationId: 'source',
+    });
+    expect(db.aiRestaurantMemory.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        sourceUpdatedAt: row.updatedAt,
+        requiredPermissions: ['report.view', 'settings.manage'],
+      }),
+    });
+    await expect(
+      service.create(input, {
+        texto: row.texto,
+        sourceConversationId: 'source',
+        scope: 'TENANT',
+      }),
+    ).rejects.toThrow('filial');
+    db.aiRestaurantMemory.findMany.mockResolvedValue([
+      { ...row, requiredPermissions: ['report.view', 'settings.manage'] },
+    ]);
+    expect(
+      (await service.list({ ...input, permissions: ['report.view'] })).notes,
+    ).toHaveLength(0);
   });
 
   it('the off switch preserves a memory-free context and rejects writes', async () => {

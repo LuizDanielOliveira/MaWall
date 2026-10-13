@@ -19,6 +19,7 @@ function build(
     },
     aiFeedback: {
       create: jest.fn().mockResolvedValue({ id: 'feedback-a' }),
+      upsert: jest.fn().mockResolvedValue({ id: 'feedback-a' }),
     },
     $queryRaw: jest
       .fn()
@@ -125,16 +126,18 @@ describe('FeedbackService atomic granular merge', () => {
       where: { id: decisionLogId, tenantId, branchId },
       select: { id: true },
     });
-    expect(tx.aiFeedback.create).toHaveBeenCalledWith({
-      data: {
-        tenantId,
-        branchId,
-        decisionLogId,
-        verdict: AiFeedbackVerdict.ACCEPTED,
-        note: 'útil',
-        createdBy: 'user-a',
-      },
-    });
+    expect(tx.aiFeedback.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          tenantId,
+          branchId,
+          decisionLogId,
+          verdict: AiFeedbackVerdict.ACCEPTED,
+          note: 'útil',
+          createdBy: 'user-a',
+        }),
+      }),
+    );
 
     const mergeCall = tx.$queryRaw.mock.calls[0] as unknown[];
     const sql = sqlText(mergeCall);

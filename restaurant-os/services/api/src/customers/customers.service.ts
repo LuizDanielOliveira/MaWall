@@ -22,6 +22,10 @@ import {
 import { CustomerQueryDto } from './dto/customer-query.dto';
 import { marketingConsentOf } from '../public-store/customer/store-customer-marketing';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
+import {
+  commercialPhoneSearch,
+  foldCommercialSearch,
+} from '../common/commercial-search';
 
 @Injectable()
 export class CustomersService {
@@ -37,6 +41,7 @@ export class CustomersService {
   ) {
     const branchId = this.getBranchId(user);
     const term = this.normalizeText(query.search);
+    const phoneTerm = term ? commercialPhoneSearch(term) : null;
     const where: Prisma.CustomerWhereInput = {
       tenantId: user.tenantId,
       branchId,
@@ -44,9 +49,14 @@ export class CustomersService {
       ...(term
         ? {
             OR: [
-              { name: { contains: term, mode: 'insensitive' } },
+              {
+                searchFolded: {
+                  contains: foldCommercialSearch(term),
+                  mode: 'insensitive',
+                },
+              },
               { phone: { contains: term, mode: 'insensitive' } },
-              { email: { contains: term, mode: 'insensitive' } },
+              ...(phoneTerm ? [{ searchPhone: { contains: phoneTerm } }] : []),
             ],
           }
         : {}),
@@ -54,6 +64,7 @@ export class CustomersService {
 
     const customers = await this.prisma.customer.findMany({
       where,
+      omit: { searchFolded: true, searchPhone: true },
       orderBy: { name: 'asc' },
       take: query.limit,
       skip: (query.page - 1) * query.limit,

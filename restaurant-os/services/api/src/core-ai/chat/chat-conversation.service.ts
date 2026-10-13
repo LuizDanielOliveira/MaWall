@@ -589,6 +589,8 @@ export class ChatConversationService {
       toolsUsed: string[];
       refs: string[];
       latencyMs: number;
+      evidence?: import('./chat-evidence-policy').ChatEvidenceReceipt[];
+      memoryContextChars?: number;
     };
   }): Promise<{ message: MessageRow; reply: ChatReply; created: boolean }> {
     const db = this.db();

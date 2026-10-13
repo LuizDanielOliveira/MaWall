@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import type { AiChatAction, UnitOfMeasure } from '@prisma/client';
+import { Prisma, type AiChatAction, type UnitOfMeasure } from '@prisma/client';
 import type { Regionalization } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../../auth/auth.types';
 import { AuditLogService } from '../../audit/audit.service';
@@ -26,6 +26,7 @@ import {
   draftCreateDish,
   draftSettingsChange,
   draftUpdateDish,
+  loadDishDraftSnapshot,
   readCreateDishInput,
   type ChatActionDetail,
   type ChatActionKey,
@@ -37,6 +38,19 @@ import {
   type UpdateDishPayload,
 } from './chat-action-drafts';
 import { AI_EDITABLE_SETTINGS, displaySettingValue } from './settings-catalog';
+import {
+  COMPARISON_TTL_MS,
+  COMPARISON_READ_PERMISSIONS,
+  COMPARISON_WRITE_PERMISSIONS,
+  CONTRIBUTION_NOTICE,
+  comparisonPermissions,
+  dishSnapshotHash,
+  readComparisonVariants,
+  signComparison,
+  verifyComparison,
+  type ComparisonSource,
+  type DishComparison,
+} from './dish-comparison';
 
 /** Tempo para a pessoa ler, responder a Sinapse e confirmar. */
 const ACTION_TTL_MS = 60 * 60 * 1000;
@@ -79,6 +93,7 @@ export type ChatActionCard = Readonly<{
   link: string | null;
   /** Campos para o cartao desenhar; rascunho antigo nao tem. */
   detalhe: ChatActionDetail | null;
+  comparacao?: DishComparison;
 }>;
 
 export type PlanContext = Readonly<{
@@ -173,7 +188,12 @@ export class ChatActionService {
         conversationId: ctx.conversationId,
         createdByUserId: ctx.subjectId,
         actionKey: draft.actionKey,
-        payload: draft.payload,
+        payload: {
+          ...draft.payload,
+          ...(draft.previousValues
+            ? { previousValues: draft.previousValues }
+            : {}),
+        },
         preview: draft.preview,
         expiresAt: new Date(Date.now() + ACTION_TTL_MS),
       },
@@ -261,6 +281,269 @@ export class ChatActionService {
     };
   }
 
+  /** All variants use one repeatable-read snapshot and the normal dish validator. */
+  async compareDishes(
+    ctx: PrepareContext,
+    input: Readonly<Record<string, unknown>>,
+  ): Promise<{
+    output: Readonly<Record<string, unknown>>;
+    card: ChatActionCard;
+  }> {
+    this.requireComparisonPermissions(
+      ctx.permissions,
+      COMPARISON_READ_PERMISSIONS,
+    );
+    const variants = readComparisonVariants(input);
+    const snapshot = await this.prisma.$transaction(
+      (tx) => loadDishDraftSnapshot({ ...ctx, prisma: tx }),
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        timeout: 15_000,
+      },
+    );
+    const drafts = await Promise.all(
+      variants.map((variant) =>
+        draftCreateDish({ ...ctx, prisma: this.prisma }, variant, snapshot),
+      ),
+    );
+    const observedAt = new Date();
+    const expiresAt = new Date(observedAt.getTime() + COMPARISON_TTL_MS);
+    const ingredientIds = [
+      ...new Set(
+        drafts.flatMap((draft) =>
+          draft.ok
+            ? (draft.payload as CreateDishPayload).recipe.flatMap((item) =>
+                item.ingredientId ? [item.ingredientId] : [],
+              )
+            : [],
+        ),
+      ),
+    ].sort();
+    const comparison: DishComparison = {
+      observedAt: observedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      currency: ctx.regionalization.currency,
+      snapshotToken: signComparison(
+        {
+          version: 1,
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          subjectId: ctx.subjectId,
+          conversationId: ctx.conversationId,
+          variantes: variants,
+          expiresAt: expiresAt.getTime(),
+          snapshotHash: dishSnapshotHash(snapshot),
+          permissionsHash: comparisonPermissions(ctx.permissions),
+          regionalization: ctx.regionalization,
+          ingredientIds,
+        },
+        this.config.get<string>('JWT_ACCESS_SECRET') ?? '',
+      ),
+      variantes: drafts.map((draft, indice) => {
+        const economics = draft.ok ? draft.economics : undefined;
+        const missing = draft.ok
+          ? (economics?.missingCosts ?? []).map(
+              (name) => `Custo não informado: ${name}`,
+            )
+          : draft.problemas;
+        return {
+          indice,
+          nome: variants[indice].name,
+          status: draft.ok && missing.length === 0 ? 'pronta' : 'faltam_dados',
+          precoCents: economics?.priceCents ?? null,
+          custoInsumosCents: economics?.costCents ?? null,
+          contribuicaoParcialCents: economics?.contributionCents ?? null,
+          cmvPercent: economics?.cmvPercent ?? null,
+          porcoes: economics?.portions ?? null,
+          dadosFaltantes: missing,
+          avisos: draft.ok ? draft.preview.avisos : [],
+          fontes: draft.ok
+            ? (draft.payload as CreateDishPayload).recipe.map((item) =>
+                item.ingredientId
+                  ? `ingredient:${item.ingredientId}`
+                  : `declarado:${(draft.payload as CreateDishPayload).newIngredients[item.newIngredientIndex!].name}`,
+              )
+            : [],
+        };
+      }),
+    };
+    const id = randomUUID();
+    const card: ChatActionCard = {
+      id: `${PREVIEW_CARD_PREFIX}${id}`,
+      actionKey: 'menu.compare_dishes',
+      status: 'PREVIEW',
+      titulo: 'Comparação de pratos',
+      linhas: [
+        'As variantes usam os mesmos dados de insumos e estoque. Escolher prepara um rascunho; cadastrar exige outra confirmação.',
+      ],
+      avisos: [CONTRIBUTION_NOTICE],
+      expiresAt: comparison.expiresAt,
+      resultado: null,
+      link: '/app/menu',
+      detalhe: null,
+      comparacao: comparison,
+    };
+    // The bearer token belongs to the UI. Never send it to the model/provider.
+    return {
+      card,
+      output: {
+        ref: `plan:${id}`,
+        status: 'comparacao_pronta',
+        variantes: comparison.variantes,
+        observedAt: comparison.observedAt,
+        expiresAt: comparison.expiresAt,
+        aviso: CONTRIBUTION_NOTICE,
+        instrucao: card.linhas[0],
+      },
+    };
+  }
+
+  async selectDishComparison(
+    user: JwtPayload,
+    permissions: readonly string[],
+    token: string,
+    indice: number,
+  ): Promise<ChatActionCard> {
+    if (!this.enabled()) throw new ForbiddenException(CHAT_ACTIONS_OFF_MESSAGE);
+    this.requireComparisonPermissions(
+      permissions,
+      COMPARISON_WRITE_PERMISSIONS,
+    );
+    const branchId = requireBranch(user);
+    const value = verifyComparison(
+      token,
+      this.config.get<string>('JWT_ACCESS_SECRET') ?? '',
+    );
+    if (
+      value.tenantId !== user.tenantId ||
+      value.branchId !== branchId ||
+      value.subjectId !== user.sub
+    )
+      throw new ForbiddenException(
+        'Esta comparação pertence a outra pessoa ou filial.',
+      );
+    if (
+      !Number.isInteger(indice) ||
+      indice < 0 ||
+      indice >= value.variantes.length
+    )
+      throw new BadRequestException('Escolha uma das variantes da comparação.');
+    const conversation = await this.prisma.aiChatConversation.findFirst({
+      where: {
+        id: value.conversationId,
+        tenantId: user.tenantId,
+        branchId,
+        createdByUserId: user.sub,
+      },
+      select: { id: true, requiredPermissions: true },
+    });
+    if (!conversation) throw new NotFoundException('Conversa não encontrada.');
+    this.requireComparisonPermissions(
+      permissions,
+      conversation.requiredPermissions,
+    );
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockComparisonIngredients(
+          tx,
+          user.tenantId,
+          branchId,
+          value.ingredientIds,
+        );
+        const ctx = {
+          prisma: tx,
+          tenantId: user.tenantId,
+          branchId,
+          regionalization: value.regionalization,
+        };
+        const snapshot = await loadDishDraftSnapshot(ctx);
+        this.assertComparisonCurrent(
+          value,
+          permissions,
+          dishSnapshotHash(snapshot),
+        );
+        const draft = await draftCreateDish(
+          ctx,
+          readCreateDishInput(value.variantes[indice]),
+          snapshot,
+        );
+        if (
+          !draft.ok ||
+          !draft.economics ||
+          draft.economics.missingCosts.length
+        )
+          throw new ConflictException(
+            'A variante tem dados faltantes. Complete os dados e compare novamente.',
+          );
+        const source: ComparisonSource = {
+          snapshotHash: value.snapshotHash,
+          permissionsHash: value.permissionsHash,
+          regionalization: value.regionalization,
+          ingredientIds: value.ingredientIds,
+        };
+        const action = await tx.aiChatAction.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            conversationId: conversation.id,
+            createdByUserId: user.sub,
+            actionKey: draft.actionKey,
+            payload: {
+              ...draft.payload,
+              comparisonSource: {
+                ...source,
+                regionalization: { ...source.regionalization },
+              },
+            },
+            preview: draft.preview,
+            expiresAt: new Date(Date.now() + ACTION_TTL_MS),
+          },
+        });
+        return toCard(action);
+      },
+      { timeout: 15_000 },
+    );
+  }
+
+  private requireComparisonPermissions(
+    permissions: readonly string[],
+    required: readonly string[],
+  ) {
+    if (required.some((permission) => !permissions.includes(permission)))
+      throw new ForbiddenException(
+        'Você não tem as permissões atuais para esta comparação.',
+      );
+  }
+
+  private assertComparisonCurrent(
+    source: ComparisonSource,
+    permissions: readonly string[],
+    snapshotHash: string,
+  ) {
+    if (
+      source.permissionsHash !== comparisonPermissions(permissions) ||
+      source.snapshotHash !== snapshotHash
+    )
+      throw new ConflictException(
+        'Os custos, estoque, cadastro ou permissões mudaram. Compare novamente antes de preparar ou confirmar.',
+      );
+  }
+
+  /** Lock only the at-most-120 referenced ingredients, so cost/stock writers wait until the draft/confirmation commits. */
+  private async lockComparisonIngredients(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    ids: readonly string[],
+  ) {
+    if (ids.length > 120)
+      throw new BadRequestException('Comparação excede o limite de insumos.');
+    if (ids.length)
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "Ingredient" WHERE "tenantId" = ${tenantId} AND "branchId" = ${branchId} AND "id" IN (${Prisma.join([...ids].sort())}) ORDER BY "id" FOR SHARE`,
+      );
+  }
+
   private async draft(
     ctx: PrepareContext,
     tool: string,
@@ -278,9 +561,16 @@ export class ChatActionService {
       case 'prepare_update_dish':
         return draftUpdateDish(draftContext, input as UpdateDishInput);
       case 'prepare_settings_change': {
-        const current = await this.settings.getBranchSettings(
-          scopeUser(ctx.tenantId, ctx.branchId, ctx.subjectId),
-        );
+        const current = await this.prisma.branchSettings.findFirst({
+          where: { tenantId: ctx.tenantId, branchId: ctx.branchId },
+        });
+        if (!current)
+          return {
+            ok: false,
+            problemas: [
+              'As configurações desta filial ainda não foram inicializadas. Conclua a configuração na tela antes de preparar uma alteração.',
+            ],
+          };
         const changes = Array.isArray(input.changes)
           ? (input.changes as Array<{ setting: string; value: string }>)
           : [];
@@ -292,20 +582,55 @@ export class ChatActionService {
   }
 
   /** As configuracoes que a Sinapse pode ler e preparar, com o valor atual. */
-  async readSettings(tenantId: string, branchId: string, subjectId: string) {
-    const current = (await this.settings.getBranchSettings(
-      scopeUser(tenantId, branchId, subjectId),
-    )) as unknown as Record<string, unknown>;
+  async readSettings(tenantId: string, branchId: string, _subjectId: string) {
+    const current = await this.prisma.branchSettings.findFirst({
+      where: { tenantId, branchId },
+    });
+    if (!current)
+      return {
+        ref: `settings:${branchId}`,
+        configuracoes: [],
+        mensagem:
+          'As configurações desta filial ainda não foram inicializadas.',
+      };
     return {
       ref: `settings:${branchId}`,
       configuracoes: Object.entries(AI_EDITABLE_SETTINGS).map(
         ([chave, field]) => ({
           chave,
           nome: field.label,
-          valor: displaySettingValue(chave, current[chave]),
+          valor: displaySettingValue(
+            chave,
+            current[chave as keyof typeof current],
+          ),
         }),
       ),
     };
+  }
+
+  async assertActionAccess(
+    user: JwtPayload,
+    permissions: readonly string[],
+    id: string,
+  ): Promise<void> {
+    const action = await this.load(
+      user.tenantId,
+      requireBranch(user),
+      user.sub,
+      id,
+    );
+    const missing = requiredPermissions(action).filter(
+      (permission) => !permissions.includes(permission),
+    );
+    if (missing.length)
+      throw new ForbiddenException(
+        `Você precisa da permissão ${missing.join(' e ')} para acessar esta ação.`,
+      );
+    if ((action.payload as Record<string, unknown>).comparisonSource)
+      this.requireComparisonPermissions(
+        permissions,
+        COMPARISON_WRITE_PERMISSIONS,
+      );
   }
 
   async confirm(
@@ -314,7 +639,29 @@ export class ChatActionService {
     id: string,
   ): Promise<ChatActionCard> {
     const branchId = requireBranch(user);
+    // Read status only after waiting for any earlier confirmation transaction.
+    // Otherwise a fresh source check can mistake our own completed write for drift.
+    await this.prisma.$queryRaw(
+      Prisma.sql`SELECT "id" FROM "AiChatAction" WHERE "id" = ${id} AND "tenantId" = ${user.tenantId} AND "branchId" = ${branchId} AND "createdByUserId" = ${user.sub} FOR UPDATE`,
+    );
     const action = await this.load(user.tenantId, branchId, user.sub, id);
+    const required = requiredPermissions(action);
+    const missing = required.filter(
+      (permission) => !permissions.includes(permission),
+    );
+    if (missing.length > 0) {
+      throw new ForbiddenException(
+        `Você precisa da permissão ${missing.join(' e ')} para confirmar esta ação.`,
+      );
+    }
+
+    const replaySource = (action.payload as Record<string, unknown>)
+      .comparisonSource;
+    if (replaySource)
+      this.requireComparisonPermissions(
+        permissions,
+        COMPARISON_WRITE_PERMISSIONS,
+      );
     if (action.status === 'EXECUTED') return toCard(action);
     if (action.status !== 'PROPOSED') {
       throw new ConflictException(
@@ -328,13 +675,66 @@ export class ChatActionService {
         'Esta ação expirou. Peça de novo à Sinapse para conferir os dados atuais.',
       );
     }
-    const required = requiredPermissions(action);
-    const missing = required.filter(
-      (permission) => !permissions.includes(permission),
-    );
-    if (missing.length > 0) {
-      throw new ForbiddenException(
-        `Você precisa da permissão ${missing.join(' e ')} para confirmar esta ação.`,
+    const previousValues = (action.payload as Record<string, unknown>)
+      .previousValues as Record<string, unknown> | undefined;
+    if (previousValues) {
+      let current: Record<string, unknown> | null;
+      if (action.actionKey === 'menu.update_dish') {
+        const productId = (action.payload as unknown as UpdateDishPayload)
+          .productId;
+        await this.prisma.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Product" WHERE "tenantId" = ${user.tenantId} AND "branchId" = ${branchId} AND "id" = ${productId} FOR UPDATE`,
+        );
+        current = await this.prisma.product.findFirst({
+          where: {
+            id: productId,
+            tenantId: user.tenantId,
+            branchId,
+            isActive: true,
+          },
+        });
+      } else {
+        await this.prisma.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "BranchSettings" WHERE "tenantId" = ${user.tenantId} AND "branchId" = ${branchId} FOR UPDATE`,
+        );
+        current = await this.prisma.branchSettings.findFirst({
+          where: { tenantId: user.tenantId, branchId },
+        });
+      }
+      if (
+        !current ||
+        Object.entries(previousValues).some(
+          ([key, expected]) =>
+            JSON.stringify(current[key] ?? null) !== JSON.stringify(expected),
+        )
+      )
+        throw new ConflictException(
+          'Os valores da origem mudaram desde o rascunho. Peça uma nova proposta antes de confirmar.',
+        );
+    }
+    const source = (action.payload as Record<string, unknown>)
+      .comparisonSource as ComparisonSource | undefined;
+    if (source) {
+      this.requireComparisonPermissions(
+        permissions,
+        COMPARISON_WRITE_PERMISSIONS,
+      );
+      await this.lockComparisonIngredients(
+        this.prisma,
+        user.tenantId,
+        branchId,
+        source.ingredientIds,
+      );
+      const snapshot = await loadDishDraftSnapshot({
+        prisma: this.prisma,
+        tenantId: user.tenantId,
+        branchId,
+        regionalization: source.regionalization,
+      });
+      this.assertComparisonCurrent(
+        source,
+        permissions,
+        dishSnapshotHash(snapshot),
       );
     }
 

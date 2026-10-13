@@ -140,6 +140,7 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private databaseOutage: DatabaseOutageState | null = null;
+  private readonly unverifiedProjections = new Set<string>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -207,6 +208,22 @@ export class ProjectionScheduler implements OnModuleInit, OnModuleDestroy {
           );
           this.recordDatabaseRecovery();
           applied += result.applied;
+          if (
+            result.repairRequired &&
+            !this.unverifiedProjections.has(projection.name)
+          ) {
+            this.unverifiedProjections.add(projection.name);
+            this.logger.warn(
+              JSON.stringify({
+                event: 'projection_repair_required',
+                projection: projection.name,
+                reason:
+                  'Legacy checkpoint has no complete application receipts; explicit maintenance rebuild required',
+              }),
+            );
+          } else if (!result.repairRequired) {
+            this.unverifiedProjections.delete(projection.name);
+          }
         } catch (error) {
           // Perda de ownership nao e uma falha local da projecao: interrompe o
           // tick inteiro para que BullMQ aplique retry sob uma nova lease.

@@ -35,18 +35,15 @@ import {
   type StorageAdapter,
 } from './media-storage';
 import { assertMediaHeader } from './media-content';
+import { MediaUploadLedger } from './media-upload-ledger.service';
+import { pendingMediaKey } from './media-storage';
 
 /**
- * O upload em DOIS TEMPOS.
- *
- *   1. `requestUpload` assina um PUT direto para o R2 e devolve a chave.
- *   2. o navegador sobe o byte sem passar por aqui.
- *   3. `confirmUpload` LE o objeto gravado e so entao cria a linha.
- *
- * A ordem importa: a linha do banco nasce depois do arquivo existir, entao
- * `MediaAsset` nunca aponta para um endereco vazio. E como o passo 3 nao
- * confia em nada que o passo 1 declarou, uma imagem de 40 MB enviada com um
- * pedido de "2 MB, image/png" e recusada e APAGADA na confirmacao.
+ * Reserve declared capacity before signing an exact-size PUT into pending/.
+ * Confirmation checks actual metadata and container bytes, then promotes the
+ * inspected version to its public key before committing MediaAsset. A durable
+ * intent reconciles abandoned writes and a copy accepted before a DB failure.
+ * See UPLOAD-SECURITY.md for the cross-system boundary and rollout requirements.
  */
 @Injectable()
 export class MediaService {
@@ -55,6 +52,10 @@ export class MediaService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(MEDIA_STORAGE) private readonly storage: StorageAdapter,
+    private readonly uploads: MediaUploadLedger = new MediaUploadLedger(
+      prisma,
+      storage,
+    ),
   ) {}
 
   requestProductUpload(user: JwtPayload, dto: CreateMediaUploadDto) {
@@ -89,13 +90,26 @@ export class MediaService {
         randomId: randomBytes(16).toString('hex'),
       });
 
+      // Disabled storage keeps its named 503 without reserving capacity.
+      if (this.storage.driver !== 'disabled') {
+        await this.uploads.reserve(
+          scope,
+          kind,
+          contentType,
+          dto.byteSize,
+          storageKey,
+        );
+      }
       const presigned = await this.storage.createUploadUrl({
-        storageKey,
+        storageKey: pendingMediaKey(storageKey),
         contentType,
+        byteSize: dto.byteSize,
       });
 
       return {
         ...presigned,
+        storageKey,
+        publicUrl: this.storage.publicUrlFor(storageKey),
         kind,
         maxBytes: MEDIA_KIND_LIMITS[kind].maxBytes,
         expiresInSeconds: MEDIA_UPLOAD_URL_TTL_SECONDS,
@@ -128,7 +142,10 @@ export class MediaService {
       return confirmed;
     }
 
-    const facts = await this.storage.headObject(storageKey).catch((error) => {
+    if (this.storage.driver !== 'disabled')
+      await this.uploads.requirePending(scope, storageKey, kind);
+    const uploadKey = pendingMediaKey(storageKey);
+    const facts = await this.storage.headObject(uploadKey).catch((error) => {
       throw toHttpError(error);
     });
 
@@ -152,7 +169,7 @@ export class MediaService {
       assertStorageKeyContentType(storageKey, contentType);
       byteSize = assertMediaByteSize(facts.byteSize, kind);
     } catch (error) {
-      await this.discardOrphan(storageKey);
+      await this.discardOrphan(scope, storageKey);
       throw toHttpError(error);
     }
 
@@ -166,7 +183,7 @@ export class MediaService {
     }
     // Network/ETag failures are retryable: do not discard on an inconclusive read.
     const header = await this.storage
-      .readObjectHeader(storageKey, {
+      .readObjectHeader(uploadKey, {
         checksum: facts.checksum,
         byteSize,
       })
@@ -176,7 +193,7 @@ export class MediaService {
     try {
       assertMediaHeader(header, contentType);
     } catch (error) {
-      await this.discardOrphan(storageKey);
+      await this.discardOrphan(scope, storageKey);
       throw toHttpError(error);
     }
 
@@ -192,24 +209,54 @@ export class MediaService {
       // deixa `check-tenant-query-scoping.mjs` cego: ele le o texto dos
       // argumentos da chamada e exige o literal `tenantId` ali. Uma consulta
       // que o gate nao consegue ler e uma consulta que ninguem revisa.
-      return await this.prisma.mediaAsset.create({
-        data: {
-          tenantId: scope.tenantId,
-          branchId: scope.branchId,
-          kind,
-          storageKey,
-          publicUrl,
-          contentType,
-          byteSize,
-          width: dto.width ?? null,
-          height: dto.height ?? null,
-          focalX: dto.focalX ?? 0.5,
-          focalY: dto.focalY ?? 0.5,
-          checksum: facts.checksum,
-          uploadedBy: effectiveActorId(user),
+      return await this.uploads.withConfirmation(
+        scope,
+        storageKey,
+        async (tx, intent) => {
+          const existing = await tx.mediaAsset.findFirst({
+            where: {
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              storageKey,
+            },
+            select: ASSET_SELECT,
+          });
+          if (existing) {
+            if (existing.kind !== kind) throw assetKindConflict();
+            return existing;
+          }
+          if (
+            intent.kind !== kind ||
+            intent.contentType !== contentType ||
+            intent.byteSize !== byteSize
+          ) {
+            throw assetKindConflict();
+          }
+          await this.storage.promoteObject(
+            uploadKey,
+            storageKey,
+            facts.checksum!,
+          );
+          return tx.mediaAsset.create({
+            data: {
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              kind,
+              storageKey,
+              publicUrl,
+              contentType,
+              byteSize,
+              width: dto.width ?? null,
+              height: dto.height ?? null,
+              focalX: dto.focalX ?? 0.5,
+              focalY: dto.focalY ?? 0.5,
+              checksum: facts.checksum,
+              uploadedBy: effectiveActorId(user),
+            },
+            select: ASSET_SELECT,
+          });
         },
-        select: ASSET_SELECT,
-      });
+      );
     } catch (error) {
       // Confirmar duas vezes o MESMO objeto e repeticao, nao conflito: devolve
       // a linha que ja existe — lida com escopo, para que a colisao de chave
@@ -240,9 +287,13 @@ export class MediaService {
   }
 
   /** Falha ao limpar nao pode mascarar o motivo da recusa. So registra. */
-  private async discardOrphan(storageKey: string): Promise<void> {
+  private async discardOrphan(
+    scope: MediaScope,
+    storageKey: string,
+  ): Promise<void> {
     try {
-      await this.storage.deleteObject(storageKey);
+      await this.uploads.reject(scope, storageKey);
+      await this.storage.deleteObject(pendingMediaKey(storageKey));
     } catch {
       this.logger.warn(
         'MEDIA_ORPHAN_CLEANUP_FAILED: não foi possível remover a mídia recusada.',

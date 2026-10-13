@@ -168,7 +168,7 @@ export class RumSampleDto {
    * descartar sinal de quem esta com a versao anterior sem nem saber.
    */
   @IsInt()
-  @IsIn([1])
+  @IsIn([1, 2])
   version!: number;
 
   @IsIn(RUM_APPS)

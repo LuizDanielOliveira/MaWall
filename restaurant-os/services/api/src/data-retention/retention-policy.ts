@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-12.v19';
+export const RETENTION_POLICY_VERSION = '2026-10-13.v20';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -170,6 +170,34 @@ export type RetentionResourcePolicy = {
  * Todas as demais classes exigem arquivo, mas continuam sem caminho de purge.
  */
 export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
+  {
+    key: 'shift-handoff',
+    dataClass: 'OPERATIONAL_SNAPSHOT',
+    model: 'ShiftHandoff',
+    table: 'ShiftHandoff',
+    timestampColumn: 'createdAt',
+    retentionDays: 30,
+    disposition: 'DELETE',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Recibo operacional minimizado e notas escolhidas por pessoa; não substitui fonte financeira ou auditoria. Leitura expira em30dias; o motor existente elimina por tenant, respeitando legal hold.',
+  },
+  {
+    key: 'media-upload-intent',
+    dataClass: 'TECHNICAL_TRANSIENT',
+    model: 'MediaUploadIntent',
+    table: 'MediaUploadIntent',
+    timestampColumn: 'createdAt',
+    retentionDays: 7,
+    disposition: 'DELETE',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: false,
+    extraPredicate:
+      't."cleanedAt" IS NOT NULL AND t."cleanupLeaseToken" IS NULL',
+    rationale:
+      'Recibo técnico sem conteúdo ou credencial: remover somente após limpeza confirmada dos objetos pelo MediaUploadCleanupMonitor; falhas conservam recibo e reserva de capacidade.',
+  },
   {
     key: 'ai-prompt-log',
     dataClass: 'AI_RAW',
@@ -1554,6 +1582,13 @@ export type PersonalDataModelDeclaration = {
 
 export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
   {
+    model: 'ShiftHandoff',
+    subject: 'EMPLOYEE',
+    fields: ['notes', 'snapshot', 'createdBy', 'receivedBy'],
+    retentionKey: 'shift-handoff',
+    note: 'Notas de operação e identificadores dos responsáveis. Sem nome/telefone/endereço de clientes copiados; o texto livre pode conter dados residuais. Leitura máxima30dias, purga pelo motor e exclusão na anonimização da conta.',
+  },
+  {
     model: 'AiRestaurantMemory',
     subject: 'EMPLOYEE',
     fields: ['texto', 'createdByUserId'],
@@ -1581,9 +1616,17 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
   {
     model: 'Customer',
     subject: 'CUSTOMER',
-    fields: ['name', 'phone', 'email', 'birthDate', 'preferences'],
+    fields: [
+      'name',
+      'phone',
+      'searchFolded',
+      'searchPhone',
+      'email',
+      'birthDate',
+      'preferences',
+    ],
     retentionKey: 'customer',
-    note: 'Art. 7 V (execucao de contrato) e IX (legitimo interesse do relacionamento). Eliminacao por pedido do titular; ver customers/data-subject.service.ts.',
+    note: 'Art. 7 V (execucao de contrato) e IX (legitimo interesse do relacionamento). Eliminacao por pedido do titular; ver customers/data-subject.service.ts. searchFolded/searchPhone sao colunas GENERATED STORED derivadas de name/email e phone: acompanham automaticamente a redacao da origem ou o DELETE, sem UPDATE direto nem prazo proprio.',
   },
   {
     model: 'CustomerNote',
@@ -1885,6 +1928,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
 /** Projecoes sao derivadas e administradas por rebuild, nao por retencao. */
 export const REBUILDABLE_PROJECTION_MODELS = [
   'ProjectionCheckpoint',
+  'ProjectionEventApplication',
   'OrderStateView',
   'OrderItemStateView',
   'BillStateView',

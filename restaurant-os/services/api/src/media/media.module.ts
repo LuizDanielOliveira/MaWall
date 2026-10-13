@@ -4,6 +4,8 @@ import { DatabaseModule } from '../database/database.module';
 import { UsersModule } from '../users/users.module';
 import { MediaController } from './media.controller';
 import { MediaService } from './media.service';
+import { MediaUploadLedger } from './media-upload-ledger.service';
+import { MediaUploadCleanupMonitor } from './media-upload-cleanup.monitor';
 import {
   MEDIA_STORAGE,
   createMediaStorageAdapter,
@@ -25,6 +27,8 @@ import {
   controllers: [MediaController],
   providers: [
     MediaService,
+    MediaUploadLedger,
+    MediaUploadCleanupMonitor,
     {
       provide: MEDIA_STORAGE,
       inject: [ConfigService],

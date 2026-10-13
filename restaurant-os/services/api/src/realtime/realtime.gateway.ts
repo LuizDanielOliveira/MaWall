@@ -107,6 +107,9 @@ export class RealtimeGateway
   >();
   private authorizationSweepTimer?: ReturnType<typeof setInterval>;
   private authorizationSweepInFlight = false;
+  // Counts unresolved database promises across sweeps, including timed-out
+  // calls. A timeout must not create an unbounded pile of orphaned queries.
+  private authorizationLookupsInFlight = 0;
 
   @WebSocketServer()
   server!: Namespace;
@@ -577,17 +580,100 @@ export class RealtimeGateway
     if (!sockets) return;
 
     this.authorizationSweepInFlight = true;
+    const startedAt = Date.now();
+    const pending = new Set<RealtimeSocket>();
+    const groups = new Map<string, RealtimeSocket[]>();
+    let disconnected = 0;
+    let queryErrors = 0;
+    let lookups = 0;
+    const revoke = (client: RealtimeSocket) => {
+      if (!pending.delete(client)) return;
+      disconnected++;
+      client.emit('realtime.error', { message: 'Sessão revogada' });
+      client.disconnect(true);
+    };
+    for (const socket of sockets.values()) {
+      const client = socket as RealtimeSocket;
+      pending.add(client);
+      const user = client.data.user;
+      if (!user || (client.data.tokenExpiresAtMs ?? 0) <= Date.now()) {
+        revoke(client);
+        continue;
+      }
+      const group = groups.get(user.id) ?? [];
+      group.push(client);
+      groups.set(user.id, group);
+    }
+    const entries = [...groups.entries()];
+    let next = 0;
+    let expired = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    // Interval and JWT expiry are unchanged. Queue + query share this tighter
+    // fail-closed budget; no user waits an additional sweep for authorization.
+    const deadline = new Promise<null>((resolve) => {
+      timeout = setTimeout(() => {
+        expired = true;
+        for (const client of pending) revoke(client);
+        resolve(null);
+      }, 1_000);
+      timeout.unref?.();
+    });
     try {
-      await Promise.allSettled(
-        [...sockets.values()].map(async (socket) => {
-          const client = socket as RealtimeSocket;
-          if (await this.isClientAuthorizationCurrent(client)) return;
-          client.emit('realtime.error', { message: 'Sessão revogada' });
-          client.disconnect(true);
+      const worker = async () => {
+        while (!expired && next < entries.length) {
+          if (this.authorizationLookupsInFlight >= 4) return;
+          const [id, clients] = entries[next++];
+          this.authorizationLookupsInFlight++;
+          lookups++;
+          const lookup = Promise.resolve()
+            .then(() => this.usersService.findAuthUserById(id))
+            .then(
+              (user) => {
+                this.authorizationLookupsInFlight--;
+                return user;
+              },
+              () => {
+                this.authorizationLookupsInFlight--;
+                queryErrors++;
+                return null;
+              },
+            );
+          const current = await Promise.race([lookup, deadline]);
+          if (expired) return;
+          const fingerprint = current
+            ? this.authorizationFingerprint(current)
+            : null;
+          for (const client of clients) {
+            if (
+              !fingerprint ||
+              fingerprint !== client.data.authorizationFingerprint ||
+              (client.data.tokenExpiresAtMs ?? 0) <= Date.now()
+            )
+              revoke(client);
+            else pending.delete(client);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: 4 }, () => worker()));
+      // Previous unresolved queries can occupy every slot. Never keep these
+      // sockets authorized simply because their lookup could not be admitted.
+      for (const client of pending) revoke(client);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+      this.authorizationSweepInFlight = false;
+      this.logger.debug(
+        JSON.stringify({
+          event: 'realtime_auth_sweep',
+          sockets: sockets.size,
+          users: groups.size,
+          lookups,
+          disconnected,
+          queryErrors,
+          deadlineExceeded: expired,
+          unresolvedQueries: this.authorizationLookupsInFlight,
+          durationMs: Date.now() - startedAt,
         }),
       );
-    } finally {
-      this.authorizationSweepInFlight = false;
     }
   }
 

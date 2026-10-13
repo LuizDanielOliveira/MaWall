@@ -858,6 +858,7 @@ model Branch {
   cashRegisters     CashRegister[]
   cashWalletEntries CashWalletEntry[]
   shifts            Shift[]
+  shiftHandoffs     ShiftHandoff[]
 
   kitchenTickets KitchenTicket[]
   orders         Order[]
@@ -2325,6 +2326,8 @@ model RolePermission {
 model RefreshToken {
   id        String    @id @default(uuid())
   userId    String
+  // 0 marks legacy/unversioned issuances and is rejected by authentication.
+  authVersion Int     @default(0)
   // Toda renovacao de sessao entra por aqui: `refresh()` procura o token pelo
   // hash, sem saber de quem ele e. Sem indice isso era Seq Scan na tabela
   // inteira — e a rotacao MARCA em vez de apagar, entao cada linha vive ate
@@ -2639,6 +2642,10 @@ model Customer {
   @@index([tenantId, branchId])
   @@index([phone])
   @@index([email])
+  /// Database-generated Portuguese search fields; never supplied by clients.
+  searchFolded String @default(dbgenerated())
+  searchPhone String @default(dbgenerated())
+
 }
 
 model CustomerNote {
@@ -3986,6 +3993,9 @@ model Category {
 
   @@index([tenantId, branchId])
   @@index([isActive])
+  /// Database-generated Portuguese search fields; never supplied by clients.
+  searchFolded String @default(dbgenerated())
+
 }
 
 model KitchenStation {
@@ -4008,6 +4018,9 @@ model KitchenStation {
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([type])
+  /// Database-generated Portuguese search fields; never supplied by clients.
+  searchFolded String @default(dbgenerated())
+
 }
 
 model Product {
@@ -4081,6 +4094,9 @@ model Product {
   @@index([categoryId])
   @@index([kitchenStationId])
   @@index([isActive, isAvailable])
+  /// Database-generated Portuguese search fields; never supplied by clients.
+  searchFolded String @default(dbgenerated())
+
 }
 
 model ProductComponent {
@@ -5199,6 +5215,25 @@ model CashMovement {
   @@index([type])
 }
 
+/// Operational handoff receipt only. Source states remain in their own domains.
+model ShiftHandoff {
+  id           String   @id @default(uuid())
+  tenantId     String
+  branchId     String
+  createdBy    String
+  receivedBy   String?
+  receivedAt   DateTime?
+  snapshot     Json
+  snapshotHash String
+  notes        Json
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "ShiftHandoff_branch_scope_fkey")
+
+  @@index([tenantId, branchId, createdAt, id])
+}
+
 model Shift {
   id        String      @id @default(uuid())
   tenantId  String
@@ -5571,12 +5606,17 @@ model AiFeedback {
   note          String?
   createdBy     String?
   createdAt     DateTime          @default(now())
+  reasonCode    String?
+  statementRef  String?
+  voteKey       String?
+  updatedAt     DateTime          @default(now())
 
   decisionLog AiDecisionLog @relation(fields: [decisionLogId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, branchId, createdAt])
   @@index([tenantId, branchId, createdAt, id])
   @@index([decisionLogId])
+  @@unique([tenantId, branchId, voteKey])
 }
 
 enum AiRestaurantMemoryScope {
@@ -5600,8 +5640,12 @@ model AiRestaurantMemory {
   kind                 AiRestaurantMemoryKind
   texto                String                  @db.VarChar(280)
   createdByUserId      String
-  /// Referencia informativa validada no servico; apagar a conversa nao apaga a nota.
+  /// Apagar/alterar a origem invalida uso da nota; texto fica revisável até remoção.
   sourceConversationId String?
+  sourceMessageId      String?
+  sourceUpdatedAt      DateTime?
+  validUntil           DateTime?
+  requiredPermissions  String[] @default(["report.view"])
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt
 
@@ -6101,9 +6145,8 @@ model PlatformRetentionRun {
 
 model EventStoreEntry {
   id               String   @id @default(uuid())
-  // Ordem TOTAL do log (para projeções/replay determinístico). A unique por
-  // [aggregateType, aggregateId, aggregateVersion] resolve concorrência por
-  // stream; globalSequence dá a ordenação global que o projection runner lê.
+  // Unique allocation order; PostgreSQL sequences are NOT commit order.
+  // Per-stream versions order the aggregate; projection receipts track commits.
   globalSequence   BigInt   @unique @default(autoincrement())
   tenantId         String
   branchId         String?
@@ -6119,6 +6162,7 @@ model EventStoreEntry {
   createdBy        String?
   causationId      String?
   correlationId    String?
+  projectionApplications ProjectionEventApplication[]
 
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
@@ -6132,14 +6176,37 @@ model EventStoreEntry {
   @@index([occurredAt])
 }
 
-// Onde cada projeção parou de ler o log global (globalSequence) → habilita
-// rebuild idempotente: zerar a projeção, reaplicar o log do início, comparar.
+// Subscription/backfill state and observational high-water, not a commit cursor.
 model ProjectionCheckpoint {
   name          String   @id
   lastGlobalSeq BigInt   @default(0)
   updatedAt     DateTime @updatedAt
+  // High-water is telemetry, not proof that lower sequence values were applied.
+  aggregateTypes String[] @default([])
+  subscriptionActive Boolean @default(false)
+  generation Int @default(0)
+  backfillCursor BigInt @default(0)
+  backfillUntil BigInt @default(0)
+  repairRequired Boolean @default(false)
+  applications ProjectionEventApplication[]
 
   @@index([lastGlobalSeq])
+}
+
+// Global worker bookkeeping. No payload/tenant authority is copied here;
+// the event FK is the sole source of scope. Never expose this table to clients.
+model ProjectionEventApplication {
+  projectionName String
+  generation Int
+  eventId String
+  globalSequence BigInt
+  appliedAt DateTime?
+  projection ProjectionCheckpoint @relation(fields: [projectionName], references: [name], onDelete: Cascade)
+  event EventStoreEntry @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([projectionName, generation, eventId])
+  @@index([eventId])
+  @@index([projectionName, generation, appliedAt, globalSequence], map: "ProjectionEventApplication_pending_idx")
 }
 
 // Read model (projeção) do agregado Order, reconstruído 100% do event store
@@ -8257,6 +8324,30 @@ enum MediaAssetKind {
 /// `DeliveryProofPhoto` (40-120 KB, prova de disputa, uma por entrega), estas
 /// sao imagens de catalogo servidas a cada abertura do cardapio — no Postgres
 /// elas engordariam todo backup e fariam o banco pagar banda de CDN.
+// Durable reservation and cleanup authority for direct uploads. The ledger is
+// retained after tenant removal so abandoned objects can still be collected.
+model MediaUploadIntent {
+  id                String         @id @default(uuid())
+  tenantId          String
+  branchId          String
+  kind              MediaAssetKind
+  storageKey        String         @unique
+  contentType       String
+  byteSize          Int
+  expiresAt         DateTime
+  cleanupAfter      DateTime
+  confirmedAt       DateTime?
+  rejectedAt        DateTime?
+  cleanedAt         DateTime?
+  cleanupLeaseUntil DateTime?
+  cleanupLeaseToken String?
+  createdAt         DateTime       @default(now())
+
+  @@index([tenantId, confirmedAt, cleanedAt])
+  @@index([tenantId, branchId])
+  @@index([cleanupAfter, cleanupLeaseUntil])
+}
+
 model MediaAsset {
   id       String @id @default(uuid())
   tenantId String

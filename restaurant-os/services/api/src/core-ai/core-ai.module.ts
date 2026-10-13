@@ -18,6 +18,7 @@ import { ReportsModule } from '../reports/reports.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { SettingsModule } from '../settings/settings.module';
 import { ChatActionService } from './chat-actions/chat-action.service';
+import { ChatActionAccessGuard } from './chat-actions/chat-action-access.guard';
 import { RealtimeCoreModule } from '../realtime/realtime-core.module';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { AiController } from './ai.controller';
@@ -173,6 +174,7 @@ import { ArrivalService } from './arrival/arrival.service';
     ChatExecutionGovernorService,
     AssistantChatService,
     ChatActionService,
+    ChatActionAccessGuard,
     AgentsService,
     CouncilService,
     MenuIntelService,

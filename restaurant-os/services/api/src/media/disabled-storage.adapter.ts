@@ -38,6 +38,10 @@ export class DisabledStorageAdapter implements StorageAdapter {
     return Promise.reject(notConfigured());
   }
 
+  promoteObject(): Promise<void> {
+    return Promise.reject(notConfigured());
+  }
+
   publicUrlFor(): string {
     throw notConfigured();
   }

@@ -136,6 +136,13 @@ export type TenantOffboardingEntry = {
 
 export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
+    model: 'ShiftHandoff',
+    disposition: 'DELETE',
+    fields: ['notes', 'snapshot', 'createdBy', 'receivedBy'],
+    rationale:
+      'Recibo de comunicação operacional sem autoridade financeira; remover notas e responsáveis no encerramento da finalidade.',
+  },
+  {
     model: 'AiRestaurantMemory',
     disposition: 'DELETE',
     fields: ['texto', 'createdByUserId'],
@@ -159,9 +166,17 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
     model: 'Customer',
     disposition: 'REDACT',
-    fields: ['name', 'phone', 'email', 'birthDate', 'preferences'],
+    fields: [
+      'name',
+      'phone',
+      'searchFolded',
+      'searchPhone',
+      'email',
+      'birthDate',
+      'preferences',
+    ],
     rationale:
-      'REDACT e nao DELETE porque a ficha e apontada por conta fechada e sessao de mesa, que sustentam o fechamento de caixa e a nota. Apagar a linha ou quebraria a chave estrangeira ou deixaria a venda orfa. Sem nome, telefone, e-mail, aniversario e preferencias, o que resta e um identificador de ticket medio.',
+      'REDACT e nao DELETE porque a ficha e apontada por conta fechada e sessao de mesa, que sustentam o fechamento de caixa e a nota. Apagar a linha ou quebraria a chave estrangeira ou deixaria a venda orfa. Sem nome, telefone, e-mail, aniversario e preferencias, o que resta e um identificador de ticket medio. searchFolded/searchPhone sao tratados indiretamente: GENERATED STORED recalcula ao redigir name/email e phone; nunca executar UPDATE nessas colunas geradas.',
   },
   {
     model: 'CustomerNote',

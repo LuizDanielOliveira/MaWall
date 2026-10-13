@@ -15,6 +15,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
+import { saleAvailabilityWhere } from '../products/sale-availability';
 
 import { STANDARD_ONBOARDING_STEPS } from './onboarding-steps';
 
@@ -377,6 +378,7 @@ export class OnboardingService {
         branchId: input.branchId ?? null,
         key: input.key,
         steps: run.steps,
+        actorId: input.actorId,
         baselineStartedAt: run.startedAt ?? run.createdAt,
       });
       const now = new Date();
@@ -443,6 +445,7 @@ export class OnboardingService {
         status: OnboardingStepStatus;
       }>;
       baselineStartedAt: Date;
+      actorId?: string;
     },
   ): Promise<SystemVerification> {
     const branch = await tx.branch.findFirst({
@@ -512,24 +515,40 @@ export class OnboardingService {
     }
 
     if (input.key === 'catalog') {
+      const actor = input.actorId
+        ? await tx.user.findFirst({
+            where: { id: input.actorId, tenantId: input.tenantId },
+            select: { operationalView: true },
+          })
+        : null;
+      const streetSale = actor?.operationalView === 'STREET';
       const [products, categories] = branchId
         ? await Promise.all([
             tx.product.count({
-              where: { tenantId: input.tenantId, branchId },
+              where: {
+                tenantId: input.tenantId,
+                branchId,
+                ...saleAvailabilityWhere(streetSale),
+              },
             }),
             tx.category.count({
-              where: { tenantId: input.tenantId, branchId },
+              where: { tenantId: input.tenantId, branchId, isActive: true },
             }),
           ])
         : [0, 0];
-      const passed = products > 0 && categories > 0;
+      const passed = products > 0;
       return verification(
         passed,
-        'catalog.minimum.v1',
+        'catalog.availability.v2',
         passed
-          ? `${products} produtos em ${categories} categorias confirmados.`
-          : 'Cadastre ao menos uma categoria e um produto vendavel.',
-        { branchId: branchId ?? null, products, categories },
+          ? `${products} produtos ativos e disponiveis; ${categories} categorias ativas. Preco, complementos e estoque serao revalidados no pedido.`
+          : 'Ative e disponibilize um produto; confira categoria e praca. Servicos e venda STREET dispensam praca quando nao vinculada.',
+        {
+          branchId: branchId ?? null,
+          products,
+          categories,
+          channel: streetSale ? 'STREET' : 'STANDARD',
+        },
       );
     }
 

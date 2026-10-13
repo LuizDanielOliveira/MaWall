@@ -96,15 +96,32 @@ export class StorefrontFunnelService {
     visits: number;
     orders: number;
     conversionPercent: number | null;
+    startsAt: string;
+    endsAt: string;
+    summarizedAt: string;
+    resolution: 'closed_hour';
+    coverage: 'unknown';
+    visitsMeaning: 'page_openings';
+    ordersMeaning: 'created_tickets';
   }> {
-    const since = new Date(now.getTime() - windowHours * 3_600_000);
+    if (
+      !Number.isInteger(windowHours) ||
+      windowHours < 1 ||
+      windowHours > 24 * 90 ||
+      !Number.isFinite(now.getTime())
+    ) {
+      throw new RangeError('Invalid funnel window');
+    }
+    // Complete hour buckets, with the same [start, end) interval for both sources.
+    const endsAt = this.bucketOf(now);
+    const since = new Date(endsAt.getTime() - windowHours * 3_600_000);
 
     const [visitas, orders] = await Promise.all([
       this.prisma.storefrontHourlyVisit.aggregate({
         where: {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
-          hourStartsAt: { gte: this.bucketOf(since) },
+          hourStartsAt: { gte: since, lt: endsAt },
         },
         _sum: { visits: true },
       }),
@@ -112,7 +129,7 @@ export class StorefrontFunnelService {
         where: {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
-          createdAt: { gte: since },
+          createdAt: { gte: since, lt: endsAt },
         },
       }),
     ]);
@@ -122,6 +139,13 @@ export class StorefrontFunnelService {
       windowHours,
       visits,
       orders,
+      startsAt: since.toISOString(),
+      endsAt: endsAt.toISOString(),
+      summarizedAt: now.toISOString(),
+      resolution: 'closed_hour',
+      coverage: 'unknown',
+      visitsMeaning: 'page_openings',
+      ordersMeaning: 'created_tickets',
       conversionPercent:
         visits > 0 ? Math.round((orders / visits) * 1000) / 10 : null,
     };

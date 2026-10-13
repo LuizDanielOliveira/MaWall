@@ -238,16 +238,10 @@ describe('OrderStateProjection (rebuild DoD)', () => {
   ti(
     'serializa catch-ups concorrentes antes de aplicar incrementos',
     async () => {
-      await prisma.$transaction(async (tx) => {
-        await projection.reset(tx);
-        await tx.projectionCheckpoint.upsert({
-          where: { name: projection.name },
-          create: { name: projection.name, lastGlobalSeq: 0n },
-          update: { lastGlobalSeq: 0n },
-        });
-      });
+      // Reset the view and ledger generation through the operational protocol.
+      // A scalar high-water reset alone intentionally does not erase receipts.
       await Promise.all([
-        runner.catchUp(projection),
+        runner.rebuild(projection),
         runner.catchUp(projection),
       ]);
       const row = await prisma.orderStateView.findUnique({

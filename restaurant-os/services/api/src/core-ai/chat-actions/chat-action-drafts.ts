@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
 import type { PrismaService } from '../../database/prisma.service';
 import {
@@ -129,6 +130,17 @@ export type DraftResult =
       payload: ChatActionPayload;
       preview: ChatActionPreview;
       permissions: readonly string[];
+      previousValues?: Readonly<
+        Record<string, string | number | boolean | null>
+      >;
+      economics?: Readonly<{
+        priceCents: number;
+        costCents: number | null;
+        contributionCents: number | null;
+        cmvPercent: number | null;
+        portions: number;
+        missingCosts: readonly string[];
+      }>;
     }>
   | Readonly<{
       ok: false;
@@ -136,8 +148,11 @@ export type DraftResult =
       opcoes?: Readonly<Record<string, readonly string[]>>;
     }>;
 
-type DraftContext = Readonly<{
-  prisma: PrismaService;
+export type DraftContext = Readonly<{
+  prisma: Pick<
+    PrismaService,
+    'product' | 'category' | 'kitchenStation' | 'ingredient' | 'branchSettings'
+  >;
   tenantId: string;
   branchId: string;
   regionalization: Regionalization;
@@ -492,27 +507,27 @@ function planNewIngredient(
   return { ok: true, plan, nota, avisos };
 }
 
-export async function draftCreateDish(
-  ctx: DraftContext,
-  input: CreateDishInput,
-): Promise<DraftResult> {
-  const { prisma, tenantId, branchId, regionalization } = ctx;
+export async function loadDishDraftSnapshot(ctx: DraftContext) {
+  const { prisma, tenantId, branchId } = ctx;
   const [existing, categories, stations, ingredients, settings] =
     await Promise.all([
       prisma.product.findMany({
         where: { tenantId, branchId },
-        select: { name: true },
-        take: 2_000,
+        select: { id: true, name: true },
+        orderBy: { id: 'asc' },
+        take: 2_001,
       }),
       prisma.category.findMany({
         where: { tenantId, branchId },
         select: { id: true, name: true, isActive: true },
-        take: 500,
+        orderBy: { id: 'asc' },
+        take: 501,
       }),
       prisma.kitchenStation.findMany({
         where: { tenantId, branchId, isActive: true },
         select: { id: true, name: true },
-        take: 100,
+        orderBy: { id: 'asc' },
+        take: 101,
       }),
       prisma.ingredient.findMany({
         where: { tenantId, branchId },
@@ -524,16 +539,44 @@ export async function draftCreateDish(
           currentStock: true,
           isActive: true,
         },
-        take: 3_000,
+        orderBy: { id: 'asc' },
+        take: 3_001,
       }) as Promise<IngredientRow[]>,
       prisma.branchSettings.findFirst({
         where: { tenantId, branchId },
         select: {
+          timezone: true,
+          currency: true,
+          locale: true,
           blockSaleWithoutStock: true,
           autoMarkProductUnavailableWithoutStock: true,
         },
       }),
     ]);
+  if (
+    existing.length > 2000 ||
+    categories.length > 500 ||
+    stations.length > 100 ||
+    ingredients.length > 3000
+  )
+    throw new ServiceUnavailableException(
+      'Catálogo excede o orçamento de comparação; refine o cadastro antes de continuar. Nenhum snapshot parcial foi aprovado.',
+    );
+  return { existing, categories, stations, ingredients, settings };
+}
+
+export type DishDraftSnapshot = Awaited<
+  ReturnType<typeof loadDishDraftSnapshot>
+>;
+
+export async function draftCreateDish(
+  ctx: DraftContext,
+  input: CreateDishInput,
+  snapshot?: DishDraftSnapshot,
+): Promise<DraftResult> {
+  const { regionalization } = ctx;
+  const { existing, categories, stations, ingredients, settings } =
+    snapshot ?? (await loadDishDraftSnapshot(ctx));
   const activeIngredients = ingredients.filter((item) => item.isActive);
 
   const problemas: string[] = [];
@@ -854,10 +897,10 @@ export async function draftCreateDish(
   // A conta do prato, como o CMV do relatorio vai ve-la.
   const costCents = Math.round(recipeCostCents);
   const costLine: string[] = [];
-  if (costCents > 0) {
+  if (costCents > 0 && unpriced.length === 0) {
     const cmv = Math.round((costCents / priceCents) * 100);
     costLine.push(
-      `Custo por porção: ${money(costCents, regionalization)} · CMV ${cmv}% · margem ${money(priceCents - costCents, regionalization)} por prato`,
+      `Custo por porção: ${money(costCents, regionalization)} · CMV ${cmv}% · contribuição parcial dos insumos ${money(priceCents - costCents, regionalization)} por prato (não é lucro líquido)`,
     );
     if (costCents >= priceCents) {
       avisos.push('O preço não cobre o custo dos insumos.');
@@ -914,10 +957,18 @@ export async function draftCreateDish(
     preco: money(priceCents, regionalization),
     partes: [categoryLabel, stationLabel, ...(prep ? [`${prep} min`] : [])],
     itens: items,
-    custo: costCents > 0 ? money(costCents, regionalization) : null,
+    custo:
+      costCents > 0 && unpriced.length === 0
+        ? money(costCents, regionalization)
+        : null,
     margem:
-      costCents > 0 ? money(priceCents - costCents, regionalization) : null,
-    cmv: costCents > 0 ? Math.round((costCents / priceCents) * 100) : null,
+      costCents > 0 && unpriced.length === 0
+        ? money(priceCents - costCents, regionalization)
+        : null,
+    cmv:
+      costCents > 0 && unpriced.length === 0
+        ? Math.round((costCents / priceCents) * 100)
+        : null,
     porcoes: possible,
     etapas,
   };
@@ -943,6 +994,16 @@ export async function draftCreateDish(
     } satisfies CreateDishPayload,
     preview: { titulo: `Criar o prato "${name}"`, linhas, avisos, detalhe },
     permissions: ['product.manage', 'inventory.manage'],
+    economics: {
+      priceCents,
+      costCents: unpriced.length ? null : costCents,
+      contributionCents: unpriced.length ? null : priceCents - costCents,
+      cmvPercent: unpriced.length
+        ? null
+        : Math.round((costCents / priceCents) * 10_000) / 100,
+      portions: possible,
+      missingCosts: unpriced,
+    },
   };
 }
 
@@ -1151,6 +1212,12 @@ export async function draftUpdateDish(
       },
     },
     permissions: ['product.manage'],
+    previousValues: Object.fromEntries(
+      Object.keys(changes).map((key) => [
+        key,
+        product[key as keyof typeof product] ?? null,
+      ]),
+    ),
   };
 }
 
@@ -1247,5 +1314,11 @@ export function draftSettingsChange(
       },
     },
     permissions: ['settings.manage'],
+    previousValues: Object.fromEntries(
+      Object.keys(changes).map((key) => [
+        key,
+        (current[key] ?? null) as SettingsValue,
+      ]),
+    ),
   };
 }

@@ -86,6 +86,7 @@ export class RumController {
     if (this.config.get<string>('RUM_ENABLED', 'true') !== 'true') return;
 
     this.metrics.observeRumSample({
+      version: dto.version === 2 ? 2 : 1,
       app: dto.app,
       route: normalizeRumRoute(dto.route),
       metric: dto.metric,

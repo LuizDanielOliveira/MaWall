@@ -40,6 +40,8 @@ describe('reconcileProjectionRecords', () => {
       lastGlobalSequence: '20',
       latestRelevantGlobalSequence: '20',
       eventsBehind: 0,
+      repairRequired: false,
+      backfillPending: false,
     });
   });
 

@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
-import { PDFDocument } from 'pdf-lib';
+import { parseChatPdfPages } from './chat-pdf-budget';
+import { ATTACHMENT_PERMISSIONS } from './chat-evidence-policy';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { assertMediaHeader } from '../../media/media-content';
@@ -44,8 +45,19 @@ export function chatAttachmentDigest(
   uploads: readonly ChatAttachmentUpload[],
 ): string {
   const hash = createHash('sha256');
-  for (const upload of uploads)
+  if (uploads.length > CHAT_ATTACHMENT_MAX_FILES)
+    throw new BadRequestException('Envie no máximo 3 anexos por pergunta.');
+  for (const upload of uploads) {
+    if (
+      !Buffer.isBuffer(upload.buffer) ||
+      upload.buffer.length < 1 ||
+      upload.buffer.length > CHAT_ATTACHMENT_MAX_BYTES
+    )
+      throw new BadRequestException(
+        'Cada anexo deve ter entre 1 byte e 10 MB.',
+      );
     hash.update(`${upload.buffer.length}:`).update(upload.buffer);
+  }
   return hash.digest('hex');
 }
 export type ValidatedChatAttachment = { media: AiMediaItem };
@@ -82,64 +94,54 @@ export class ChatAttachmentsService {
   async validateUploads(
     actor: ChatAttachmentActor,
     uploads: readonly ChatAttachmentUpload[],
+    signal?: AbortSignal,
   ): Promise<ValidatedChatAttachment[]> {
     if (uploads.length === 0) return [];
     this.assertEnabled(actor);
     if (uploads.length > CHAT_ATTACHMENT_MAX_FILES)
       throw new BadRequestException('Envie no máximo 3 anexos por pergunta.');
-    return Promise.all(
-      uploads.map(async (upload) => {
-        if (
-          !Buffer.isBuffer(upload.buffer) ||
-          upload.buffer.length === 0 ||
-          upload.buffer.length > CHAT_ATTACHMENT_MAX_BYTES
-        ) {
-          throw new BadRequestException(
-            'Cada anexo deve ter entre 1 byte e 10 MB.',
-          );
+    const validated: ValidatedChatAttachment[] = [];
+    // Sequential per request; the worker pool bounds concurrency across tenants.
+    for (const upload of uploads) {
+      signal?.throwIfAborted();
+      if (
+        !Buffer.isBuffer(upload.buffer) ||
+        upload.buffer.length === 0 ||
+        upload.buffer.length > CHAT_ATTACHMENT_MAX_BYTES
+      ) {
+        throw new BadRequestException(
+          'Cada anexo deve ter entre 1 byte e 10 MB.',
+        );
+      }
+      const mediaType = MEDIA_TYPES.find((type) => {
+        try {
+          assertMediaHeader(upload.buffer.subarray(0, 4096), type);
+          return true;
+        } catch {
+          return false;
         }
-        const mediaType = MEDIA_TYPES.find((type) => {
-          try {
-            assertMediaHeader(upload.buffer.subarray(0, 4096), type);
-            return true;
-          } catch {
-            return false;
-          }
-        });
-        if (!mediaType)
-          throw new BadRequestException(
-            'Use uma imagem JPEG, PNG, WebP ou um PDF válido.',
-          );
-        let pageCount: number | undefined;
-        if (mediaType === 'application/pdf') {
-          try {
-            const document = await PDFDocument.load(upload.buffer, {
-              ignoreEncryption: false,
-              updateMetadata: false,
-              throwOnInvalidObject: true,
-            });
-            pageCount = document.getPageCount();
-          } catch {
-            throw new BadRequestException(
-              'Não foi possível abrir o PDF. Use um arquivo válido e sem senha.',
-            );
-          }
-          if (pageCount < 1 || pageCount > CHAT_ATTACHMENT_MAX_PAGES)
-            throw new BadRequestException(
-              'O PDF deve ter entre 1 e 30 páginas.',
-            );
-        }
-        return {
-          media: {
-            type: 'media',
-            kind: mediaType === 'application/pdf' ? 'pdf' : 'image',
-            mediaType,
-            data: upload.buffer.toString('base64'),
-            ...(pageCount === undefined ? {} : { pageCount }),
-          },
-        };
-      }),
-    );
+      });
+      if (!mediaType)
+        throw new BadRequestException(
+          'Use uma imagem JPEG, PNG, WebP ou um PDF válido.',
+        );
+      let pageCount: number | undefined;
+      if (mediaType === 'application/pdf') {
+        pageCount = await parseChatPdfPages(upload.buffer, signal);
+        if (pageCount < 1 || pageCount > CHAT_ATTACHMENT_MAX_PAGES)
+          throw new BadRequestException('O PDF deve ter entre 1 e 30 páginas.');
+      }
+      validated.push({
+        media: {
+          type: 'media',
+          kind: mediaType === 'application/pdf' ? 'pdf' : 'image',
+          mediaType,
+          data: upload.buffer.toString('base64'),
+          ...(pageCount === undefined ? {} : { pageCount }),
+        },
+      });
+    }
+    return validated;
   }
 
   /** Runs beside live context loading, only after the chat request lease is held. */
@@ -269,6 +271,21 @@ export class ChatAttachmentsService {
       });
       if (!conversation)
         throw new NotFoundException('Conversa não encontrada.');
+      // Persist before extraction starts, even if the answer later fails. This
+      // also invalidates existing weaker shares as soon as a document is added.
+      const missingPermissions = ATTACHMENT_PERMISSIONS.filter(
+        (permission) => !conversation.requiredPermissions.includes(permission),
+      );
+      if (missingPermissions.length)
+        await tx.aiChatConversation.updateMany({
+          where: {
+            tenantId: actor.tenantId,
+            branchId: actor.branchId,
+            id: input.conversationId,
+            createdByUserId: actor.subjectId,
+          },
+          data: { requiredPermissions: { push: missingPermissions } },
+        });
       const previous = await tx.aiChatAttachment.findMany({
         where: {
           tenantId: actor.tenantId,

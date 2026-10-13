@@ -19,6 +19,7 @@ describe('MfaService concurrency and recovery', () => {
 
   function setup() {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: user.id }]),
       mfaLoginChallenge: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -122,10 +123,11 @@ describe('MfaService concurrency and recovery', () => {
       1,
     );
     expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
-    const auditPayload = tx.auditLog.create.mock.calls[0]?.[0];
-    expect(auditPayload?.data.metadata).toMatchObject({
-      ipRef: expect.stringMatching(/^[0-9a-f]{24}$/),
-    });
+    const auditCalls = tx.auditLog.create.mock.calls as unknown as Array<
+      [{ data: { metadata: { ipRef: string } } }]
+    >;
+    const auditPayload = auditCalls[0][0];
+    expect(auditPayload.data.metadata.ipRef).toMatch(/^[0-9a-f]{24}$/);
     expect(JSON.stringify(auditPayload)).not.toContain('127.0.0.1');
     expect(auditPayload?.data.metadata).not.toHaveProperty('ip');
   });

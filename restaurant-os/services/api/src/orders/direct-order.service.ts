@@ -19,6 +19,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 
 import { resolveModifiers } from './modifier-selection';
+import { saleAvailabilityBlocker } from '../products/sale-availability';
 
 export type DirectOrderInput = {
   channel: Exclude<OrderChannel, 'DINE_IN'>;
@@ -211,22 +212,22 @@ export class DirectOrderService {
 
     for (const [lineIndex, requested] of input.items.entries()) {
       const product = productById.get(requested.productId)!;
-      if (!product.isAvailable) {
+      const availabilityBlocker = saleAvailabilityBlocker(product, streetSale);
+      if (
+        availabilityBlocker === 'inactive' ||
+        availabilityBlocker === 'unavailable'
+      ) {
         throw new BadRequestException(`Produto indisponível: ${product.name}.`);
       }
-      if (product.category && !product.category.isActive) {
+      if (availabilityBlocker === 'category_inactive') {
         throw new BadRequestException(`Categoria inativa: ${product.name}.`);
       }
-      if (
-        !streetSale &&
-        product.type !== ProductType.SERVICE &&
-        !product.kitchenStationId
-      ) {
+      if (availabilityBlocker === 'station_required') {
         throw new BadRequestException(
           `${product.name} precisa de uma praça de produção.`,
         );
       }
-      if (product.kitchenStation && !product.kitchenStation.isActive) {
+      if (availabilityBlocker === 'station_inactive') {
         throw new BadRequestException(`Praça inativa para ${product.name}.`);
       }
       /**

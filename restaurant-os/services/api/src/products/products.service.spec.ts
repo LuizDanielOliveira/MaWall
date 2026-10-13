@@ -58,7 +58,7 @@ describe('ProductsService menu rules', () => {
           type: ProductType.SIMPLE,
           OR: expect.arrayContaining([
             expect.objectContaining({
-              name: {
+              searchFolded: {
                 contains: 'burger',
                 mode: 'insensitive',
               },

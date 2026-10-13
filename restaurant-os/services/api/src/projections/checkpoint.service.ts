@@ -3,9 +3,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
 /**
- * Lê/avança/zera o ponto (globalSequence) até onde cada projeção já aplicou o
- * event store. É a peça que torna o rebuild idempotente: zerar o checkpoint +
- * a projeção e reler o log do início deve reproduzir o estado final idêntico.
+ * High-water de telemetria. A ausência de lacunas é provada pelos recibos da
+ * geração atual e pelo estado do backfill, nunca por este número isolado.
  */
 @Injectable()
 export class CheckpointService {
@@ -44,7 +43,7 @@ export class CheckpointService {
     await tx.projectionCheckpoint.upsert({
       where: { name },
       create: { name, lastGlobalSeq: 0n },
-      update: { lastGlobalSeq: 0n },
+      update: { lastGlobalSeq: 0n, repairRequired: true },
     });
   }
 }

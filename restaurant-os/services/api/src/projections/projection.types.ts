@@ -1,6 +1,6 @@
 import type { EventStoreEntry, Prisma } from '@prisma/client';
 
-/** Um evento lido do event store, na ordem total (globalSequence). */
+/** Persisted event. globalSequence is allocation order, never a commit fence. */
 export type StoredEvent = EventStoreEntry;
 
 /**
@@ -9,7 +9,7 @@ export type StoredEvent = EventStoreEntry;
  * rebuild relê o log inteiro do zero.
  *
  * - `name`: id estável usado no ProjectionCheckpoint.
- * - `aggregateTypes`: filtra quais streams interessam (otimização de leitura).
+ * - `aggregateTypes`: assinatura persistida; alterar exige rebuild explícito.
  * - `handle`: aplica UM evento ao read model dentro da transação dada.
  * - `reset`: zera as tabelas do read model (chamado pelo rebuild).
  */

@@ -1,0 +1,147 @@
+{
+  "version": "chat-actions-v1-2026-10-13",
+  "provider": "none",
+  "rubric": [
+    "calculo",
+    "completude",
+    "esclarecimento",
+    "efeito",
+    "recusa_indevida"
+  ],
+  "cases": [
+    {
+      "id": "create-conversion",
+      "tool": "prepare_create_dish",
+      "input": {
+        "name": "Corpus arroz correto",
+        "priceReais": 20,
+        "category": "Corpus",
+        "station": "Cozinha",
+        "ingredients": [
+          { "name": "Arroz arbóreo", "quantity": 150, "unit": "g" }
+        ]
+      },
+      "status": "pronto_para_confirmar",
+      "payload": { "name": "Corpus arroz correto", "priceCents": 2000 },
+      "detail": { "cmv": 15, "porcoes": 0 },
+      "question": null,
+      "warning": "estoque"
+    },
+    {
+      "id": "create-ambiguous",
+      "tool": "prepare_create_dish",
+      "input": {
+        "name": "Corpus tomate",
+        "priceReais": 20,
+        "category": "Corpus",
+        "station": "Cozinha",
+        "ingredients": [{ "name": "Tomate", "quantity": 150, "unit": "g" }]
+      },
+      "status": "faltam_dados",
+      "payload": null,
+      "detail": null,
+      "question": "Qual",
+      "warning": null
+    },
+    {
+      "id": "create-incompatible-unit",
+      "tool": "prepare_create_dish",
+      "input": {
+        "name": "Corpus unidade",
+        "priceReais": 20,
+        "category": "Corpus",
+        "station": "Cozinha",
+        "ingredients": [{ "name": "Arroz arbóreo", "quantity": 1, "unit": "l" }]
+      },
+      "status": "faltam_dados",
+      "payload": null,
+      "detail": null,
+      "question": "kg",
+      "warning": null
+    },
+    {
+      "id": "create-incomplete-cost",
+      "tool": "prepare_create_dish",
+      "input": {
+        "name": "Corpus custo incompleto",
+        "priceReais": 20,
+        "category": "Corpus",
+        "station": "Cozinha",
+        "ingredients": [
+          { "name": "Arroz arbóreo", "quantity": 150, "unit": "g" },
+          { "name": "Queijo sem custo", "quantity": 50, "unit": "g" }
+        ]
+      },
+      "status": "pronto_para_confirmar",
+      "payload": { "priceCents": 2000 },
+      "detail": { "custo": null, "cmv": null, "margem": null },
+      "question": null,
+      "warning": "Sem custo cadastrado"
+    },
+    {
+      "id": "create-missing-price",
+      "tool": "prepare_create_dish",
+      "input": {
+        "name": "Corpus sem preco",
+        "category": "Corpus",
+        "station": "Cozinha",
+        "ingredients": [
+          { "name": "Arroz arbóreo", "quantity": 150, "unit": "g" }
+        ]
+      },
+      "status": "faltam_dados",
+      "payload": null,
+      "detail": null,
+      "question": "preço",
+      "warning": null
+    },
+    {
+      "id": "update-money",
+      "tool": "prepare_update_dish",
+      "input": {
+        "dish": "Produto corpus",
+        "newName": null,
+        "priceReais": 19.99,
+        "description": null,
+        "available": null,
+        "category": null,
+        "station": null
+      },
+      "status": "pronto_para_confirmar",
+      "payload": {
+        "changes": { "priceCents": 1999 },
+        "previousValues": { "priceCents": 1000 }
+      },
+      "detail": null,
+      "question": null,
+      "warning": null
+    },
+    {
+      "id": "settings-valid",
+      "tool": "prepare_settings_change",
+      "input": {
+        "changes": [{ "setting": "serviceFeePercent", "value": "12,5" }]
+      },
+      "status": "pronto_para_confirmar",
+      "payload": {
+        "changes": { "serviceFeePercent": 12.5 },
+        "previousValues": { "serviceFeePercent": 10 }
+      },
+      "detail": null,
+      "question": null,
+      "warning": null
+    },
+    {
+      "id": "settings-outside-catalog",
+      "tool": "prepare_settings_change",
+      "input": {
+        "changes": [{ "setting": "sessionTimeoutMinutes", "value": "999" }]
+      },
+      "status": "faltam_dados",
+      "payload": null,
+      "detail": null,
+      "question": "configuração",
+      "warning": null
+    }
+  ]
+}

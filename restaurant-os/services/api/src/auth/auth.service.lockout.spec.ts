@@ -50,6 +50,16 @@ describe('AuthService account lockout', () => {
       create: jest.fn().mockResolvedValue(undefined),
     };
     const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          authVersion: resolvedUser.authVersion,
+          status: resolvedUser.status,
+        },
+      ]),
+      $transaction: jest.fn(
+        (operation: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+          operation(prisma),
+      ),
       refreshToken: {
         create: jest.fn().mockResolvedValue(undefined),
       },

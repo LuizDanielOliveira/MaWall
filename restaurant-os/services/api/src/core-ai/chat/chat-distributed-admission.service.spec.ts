@@ -83,6 +83,7 @@ describe('ChatDistributedAdmissionService', () => {
       tenantId: 'tenant-1',
       slot: 0,
       leaseToken: 'lease-token-1',
+      leaseExpiresAt: new Date(Date.now() + 30_000),
     };
 
     await expect(service.renewTenant(lease)).resolves.toBe(true);

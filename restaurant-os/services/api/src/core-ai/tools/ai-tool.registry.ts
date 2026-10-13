@@ -1,5 +1,6 @@
 import { CLARIFICATION_TOOL } from '../chat/chat-clarification';
 import { CALCULATE_TOOL } from '../chat/chat-calculate';
+import { FINANCIAL_ANALYSIS_TOOL } from '../chat/financial-analysis';
 import type {
   AiJsonSchema,
   AiToolDefinition,
@@ -147,6 +148,13 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: CALCULATE_TOOL,
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: FINANCIAL_ANALYSIS_TOOL,
     permissions: ['report.view'],
     owner: 'core-ai',
     timeoutMs: 5_000,
@@ -619,6 +627,31 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     },
     // So le cardapio e estoque (nomes, custo, saldo): a previa nao grava.
     permissions: ['product.view', 'inventory.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'compare_dishes',
+      description:
+        'Compara 2 a 3 variantes de prato (ingredientes, porção ou preço) usando um único retrato de insumos e estoque. Somente prévia: custo, CMV e contribuição parcial de insumos (nunca lucro líquido). A pessoa escolhe uma variante para preparar um rascunho; cadastrar exige confirmação separada. Não invente custos ausentes.',
+      parameters: {
+        type: 'object',
+        properties: {
+          variantes: {
+            type: 'array',
+            minItems: 2,
+            maxItems: 3,
+            items: CREATE_DISH_PARAMETERS,
+          },
+        },
+        required: ['variantes'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['report.view', 'product.view', 'inventory.view'],
     owner: 'core-ai',
     timeoutMs: 8_000,
     risk: 'read_only',

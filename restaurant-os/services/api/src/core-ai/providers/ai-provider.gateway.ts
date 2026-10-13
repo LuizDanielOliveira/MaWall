@@ -144,14 +144,17 @@ export class AiProviderGateway {
         options.sink && provider.capabilities.streaming
           ? await provider.createResponse(invocation, options.sink)
           : await provider.createResponse(invocation);
-      const actualCostCents = estimateProviderAiCostCents({
-        provider: response.provider,
-        model: response.model,
-        inputTokens: response.usage.inputTokens,
-        cachedInputTokens: response.usage.cachedInputTokens,
-        cacheWriteInputTokens: response.usage.cacheWriteInputTokens,
-        outputTokens: response.usage.outputTokens,
-      });
+      const actualCostCents =
+        response.usage.costUsageComplete === false
+          ? maximumCostCents
+          : estimateProviderAiCostCents({
+              provider: response.provider,
+              model: response.model,
+              inputTokens: response.usage.inputTokens,
+              cachedInputTokens: response.usage.cachedInputTokens,
+              cacheWriteInputTokens: response.usage.cacheWriteInputTokens,
+              outputTokens: response.usage.outputTokens,
+            });
       const quotaReconciled = await this.finalizeSuccess(
         lease,
         actualCostCents,
@@ -162,6 +165,7 @@ export class AiProviderGateway {
         response,
         latencyMs: Date.now() - startedAt,
         costCents: actualCostCents,
+        reservedCostCents: maximumCostCents,
         quotaReconciled,
       });
       return response;
@@ -281,14 +285,16 @@ export class AiProviderGateway {
         onReading: options.onReading,
       });
       const actualCostCents =
-        estimateProviderAiCostCents({
-          provider: response.provider,
-          model: response.model,
-          inputTokens: response.usage.inputTokens,
-          cachedInputTokens: response.usage.cachedInputTokens,
-          cacheWriteInputTokens: response.usage.cacheWriteInputTokens,
-          outputTokens: response.usage.outputTokens,
-        }) + webSearchCostCents(response.usage.webSearchRequests ?? 0);
+        response.usage.costUsageComplete === false
+          ? maximumCostCents
+          : estimateProviderAiCostCents({
+              provider: response.provider,
+              model: response.model,
+              inputTokens: response.usage.inputTokens,
+              cachedInputTokens: response.usage.cachedInputTokens,
+              cacheWriteInputTokens: response.usage.cacheWriteInputTokens,
+              outputTokens: response.usage.outputTokens,
+            }) + webSearchCostCents(response.usage.webSearchRequests ?? 0);
       const quotaReconciled = await this.finalizeSuccess(
         lease,
         actualCostCents,
@@ -308,6 +314,7 @@ export class AiProviderGateway {
         },
         latencyMs: Date.now() - startedAt,
         costCents: actualCostCents,
+        reservedCostCents: maximumCostCents,
         quotaReconciled,
       });
       return response;

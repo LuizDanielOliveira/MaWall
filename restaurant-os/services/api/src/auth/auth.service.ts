@@ -1,3 +1,4 @@
+import { authSecuritySignals } from './auth-security-signals';
 import {
   BadRequestException,
   ForbiddenException,
@@ -7,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { SignOptions } from 'jsonwebtoken';
@@ -115,6 +117,8 @@ export class AuthService {
     ip?: string,
     user?: { id: string; tenantId: string; branchId: string | null } | null,
   ) {
+    authSecuritySignals.record('login_failure');
+    if (reason === 'invalid_password_lockout') authSecuritySignals.record('account_lockout');
     const emailRef = this.identityRef(email);
     const ipRef = ip ? this.identityRef(ip) : null;
     this.logger.warn(
@@ -206,17 +210,57 @@ export class AuthService {
     );
   }
 
-  /** Gera, persiste (hash) e devolve o refresh token cru. */
-  private async issueRefreshToken(userId: string) {
+  /** User is always locked before RefreshToken, including revocation paths. */
+  private async assertSessionGeneration(
+    tx: Prisma.TransactionClient,
+    subject: TokenSubject,
+  ) {
+    const [user] = await tx.$queryRaw<
+      Array<{ authVersion: number; status: string }>
+    >(Prisma.sql`
+      SELECT "authVersion", "status"::text AS "status"
+      FROM "User"
+      WHERE "id" = ${subject.id} AND "tenantId" = ${subject.tenantId}
+      FOR UPDATE
+    `);
+    if (
+      !user ||
+      user.status !== UserStatus.ACTIVE ||
+      user.authVersion !== subject.authVersion
+    ) {
+      throw new UnauthorizedException('Sessão revogada.');
+    }
+  }
+
+  /** Only called after the generation check, on the same locked transaction. */
+  private async issueRefreshToken(
+    tx: Prisma.TransactionClient,
+    subject: TokenSubject,
+  ) {
     const raw = randomBytes(48).toString('hex');
-    await this.prisma.refreshToken.create({
+    await tx.refreshToken.create({
       data: {
-        userId,
+        userId: subject.id,
+        authVersion: subject.authVersion,
         tokenHash: this.hashRefreshToken(raw),
         expiresAt: new Date(Date.now() + this.refreshTtlMs()),
       },
     });
     return raw;
+  }
+
+  private async issueSession(
+    subject: TokenSubject,
+    mfa?: { verifiedAt: number },
+  ) {
+    // Signing can yield. Do not hold a DB lock while it runs, and never adopt
+    // a newer generation than the password/factor that was verified.
+    const accessToken = await this.signAccessToken(subject, mfa);
+    const refreshToken = await this.prisma.$transaction(async (tx) => {
+      await this.assertSessionGeneration(tx, subject);
+      return this.issueRefreshToken(tx, subject);
+    });
+    return { accessToken, refreshToken };
   }
 
   async login(email: string, password: string, remember = false, ip?: string) {
@@ -314,8 +358,7 @@ export class AuthService {
       };
     }
 
-    const accessToken = await this.signAccessToken(user);
-    const refreshToken = await this.issueRefreshToken(user.id);
+    const { accessToken, refreshToken } = await this.issueSession(user);
     const authUser = await this.usersService.findAuthUserById(user.id);
 
     await this.auditLogService
@@ -374,10 +417,10 @@ export class AuthService {
       completed.user.tenantId,
       completed.user.branchId,
     );
-    const accessToken = await this.signAccessToken(completed.user, {
-      verifiedAt: completed.verifiedAt,
-    });
-    const refreshToken = await this.issueRefreshToken(completed.user.id);
+    const { accessToken, refreshToken } = await this.issueSession(
+      completed.user,
+      { verifiedAt: completed.verifiedAt },
+    );
     const authUser = await this.usersService.findAuthUserById(
       completed.user.id,
     );
@@ -833,7 +876,7 @@ export class AuthService {
         }),
     );
 
-    if (!stored) {
+    if (!stored || stored.authVersion < 1) {
       throw new UnauthorizedException('Sessão expirada');
     }
 
@@ -862,7 +905,7 @@ export class AuthService {
 
     // findAuthUserById devolve null se o usuário foi desativado/bloqueado.
     const authUser = await this.usersService.findAuthUserById(stored.userId);
-    if (!authUser) {
+    if (!authUser || stored.authVersion !== authUser.authVersion) {
       await this.prisma.refreshToken.deleteMany({ where: { tokenHash } });
       throw new UnauthorizedException('Sessão expirada');
     }
@@ -874,14 +917,25 @@ export class AuthService {
     // Rotaciona com compare-and-SET: continua atômico (refresh concorrente vira
     // 401, não 500), mas MARCA em vez de apagar — é a marca que permite detectar
     // reuso no futuro. Apagar destruía a evidência.
-    const rotated = await this.prisma.refreshToken.updateMany({
-      where: {
-        id: stored.id,
-        tokenHash,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-      data: { revokedAt: new Date() },
+    const accessToken = await this.signAccessToken(authUser);
+    const refreshToken = await this.prisma.$transaction(async (tx) => {
+      await this.assertSessionGeneration(tx, authUser);
+      const rotated = await tx.refreshToken.updateMany({
+        where: {
+          id: stored.id,
+          tokenHash,
+          authVersion: authUser.authVersion,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: { revokedAt: new Date() },
+      });
+      if (rotated.count !== 1) {
+        throw new UnauthorizedException('Sessão expirada');
+      }
+      // CAS and successor commit together. A failed create leaves the old
+      // token usable; revocation cannot interleave between these two writes.
+      return this.issueRefreshToken(tx, authUser);
     });
 
     // Limpeza oportunista: marcar em vez de apagar faria a tabela crescer sem
@@ -896,13 +950,6 @@ export class AuthService {
       .catch(() => {
         /* melhor-esforço: limpeza nunca derruba um refresh válido */
       });
-
-    if (rotated.count !== 1) {
-      throw new UnauthorizedException('Sessao expirada');
-    }
-
-    const accessToken = await this.signAccessToken(authUser);
-    const refreshToken = await this.issueRefreshToken(authUser.id);
 
     return {
       accessToken,
@@ -943,15 +990,16 @@ export class AuthService {
     userId: string,
     auditAction?: string,
   ) {
-    await this.prisma.$transaction([
-      this.prisma.refreshToken.deleteMany({ where: { userId } }),
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
         where: { id: userId },
         data: { authVersion: { increment: 1 } },
-      }),
-    ]);
+      });
+      await tx.refreshToken.deleteMany({ where: { userId } });
+    });
 
     if (!auditAction) return;
+    if (auditAction === 'auth.refresh_reuse_detected') authSecuritySignals.record('refresh_reuse');
 
     const user = await this.prisma.user
       .findUnique({

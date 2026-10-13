@@ -218,6 +218,72 @@ describe('Restaurant memory PostgreSQL boundary', () => {
     });
   });
 
+  it('inherits source permissions, invalidates changed/deleted sources and excludes expired notes', async () => {
+    const scoped = await fixture();
+    await tenantContext.runWithTenant(scoped.tenantId, async () => {
+      const conversation = await prisma.aiChatConversation.create({
+        data: {
+          tenantId: scoped.tenantId,
+          branchId: scoped.branchId,
+          createdByUserId: scoped.subjectId,
+          title: 'Approved source',
+          initialRequestId: randomUUID(),
+          requiredPermissions: ['report.view', 'settings.manage'],
+        },
+      });
+      const note = await service.create(
+        { ...scoped, idempotencyKey: randomUUID() },
+        {
+          texto: 'Preferir entregas agendadas',
+          sourceConversationId: conversation.id,
+        },
+      );
+      expect(
+        (await service.context(scoped))?.notes.map((row) => row.id),
+      ).toContain(note.id);
+      expect(
+        await service.context({ ...scoped, permissions: ['report.view'] }),
+      ).toBeNull();
+      await prisma.aiChatConversation.updateMany({
+        where: { tenantId: scoped.tenantId, id: conversation.id },
+        data: { updatedAt: new Date(conversation.updatedAt.getTime() + 1_000) },
+      });
+      expect(await service.context(scoped)).toBeNull();
+      expect((await service.list(scoped)).notes[0].validity).toBe(
+        'source_changed',
+      );
+      await prisma.aiChatConversation.deleteMany({
+        where: { tenantId: scoped.tenantId, id: conversation.id },
+      });
+      expect((await service.list(scoped)).notes[0].validity).toBe(
+        'source_missing',
+      );
+      const manual = await service.create(
+        { ...scoped, idempotencyKey: randomUUID() },
+        { texto: 'Priorizar fornecedores locais' },
+      );
+      await prisma.aiRestaurantMemory.updateMany({
+        where: { tenantId: scoped.tenantId, id: manual.id },
+        data: {
+          createdAt: new Date(Date.now() - 10_000),
+          validUntil: new Date(Date.now() - 1_000),
+        },
+      });
+      expect(await service.context(scoped)).toBeNull();
+      expect(
+        (await service.list(scoped)).notes.find((row) => row.id === manual.id)
+          ?.validity,
+      ).toBe('expired');
+      await service.remove(
+        { ...scoped, idempotencyKey: randomUUID() },
+        note.id,
+      );
+      expect(
+        (await service.list(scoped)).notes.map((row) => row.id),
+      ).not.toContain(note.id);
+    });
+  });
+
   async function fixture() {
     return tenantContext.runWithSystemScope(
       {
@@ -251,4 +317,77 @@ describe('Restaurant memory PostgreSQL boundary', () => {
       },
     );
   }
+
+  it('keeps an approved message valid across new turns but invalidates changes to that origin', async () => {
+    const scoped = await fixture();
+    await tenantContext.runWithTenant(scoped.tenantId, async () => {
+      const conversation = await prisma.aiChatConversation.create({
+        data: {
+          tenantId: scoped.tenantId,
+          branchId: scoped.branchId,
+          createdByUserId: scoped.subjectId,
+          title: 'Source',
+          initialRequestId: randomUUID(),
+        },
+      });
+      const base = {
+        tenantId: scoped.tenantId,
+        branchId: scoped.branchId,
+        conversationId: conversation.id,
+        createdByUserId: scoped.subjectId,
+      };
+      const question = await prisma.aiChatMessage.create({
+        data: {
+          ...base,
+          role: 'USER',
+          content: 'Preferências',
+          clientRequestId: randomUUID(),
+          requestStatus: 'COMPLETED',
+        },
+      });
+      const response = await prisma.aiChatMessage.create({
+        data: {
+          ...base,
+          role: 'ASSISTANT',
+          source: 'llm',
+          content: 'Preferir fornecedores locais',
+          replyToMessageId: question.id,
+        },
+      });
+      const note = await service.create(
+        { ...scoped, idempotencyKey: randomUUID() },
+        {
+          texto: 'Preferir fornecedores locais',
+          sourceConversationId: conversation.id,
+        },
+      );
+      const saved = await prisma.aiRestaurantMemory.findFirstOrThrow({
+        where: { tenantId: scoped.tenantId, id: note.id },
+      });
+      expect(saved.sourceMessageId).toBe(response.id);
+      await prisma.aiChatConversation.updateMany({
+        where: { tenantId: scoped.tenantId, id: conversation.id },
+        data: {
+          title: 'Another turn',
+          updatedAt: new Date(conversation.updatedAt.getTime() + 1_000),
+        },
+      });
+      const context = await service.context(scoped);
+      expect(context?.notes.map((item) => item.id)).toContain(note.id);
+      await service.assertCurrent(scoped, context!.notes);
+      await prisma.aiChatMessage.updateMany({
+        where: { tenantId: scoped.tenantId, id: response.id },
+        data: {
+          content: 'Origem corrigida',
+          updatedAt: new Date(response.updatedAt.getTime() + 1_000),
+        },
+      });
+      expect(await service.context(scoped)).toBeNull();
+      await expect(
+        service.assertCurrent(scoped, context!.notes),
+      ).rejects.toMatchObject({
+        response: { code: 'AI_MEMORY_CONTEXT_CHANGED' },
+      });
+    });
+  });
 });

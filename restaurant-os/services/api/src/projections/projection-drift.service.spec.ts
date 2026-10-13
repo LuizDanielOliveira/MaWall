@@ -5,6 +5,12 @@ describe('ProjectionDriftService', () => {
   function fixture() {
     const now = new Date('2026-07-13T12:00:00.000Z');
     const tx = {
+      orderItem: {
+        groupBy: jest.fn().mockResolvedValue([
+          { orderId: 'order-1', status: 'SENT', _count: { _all: 1 } },
+          { orderId: 'order-1', status: 'CANCELLED', _count: { _all: 1 } },
+        ]),
+      },
       order: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -44,10 +50,20 @@ describe('ProjectionDriftService', () => {
       cashRegisterStateView: { findMany: jest.fn().mockResolvedValue([]) },
       projectionCheckpoint: {
         findMany: jest.fn().mockResolvedValue([
-          { name: 'order_state', lastGlobalSeq: 10n },
-          { name: 'bill_state', lastGlobalSeq: 0n },
-          { name: 'table_session_state', lastGlobalSeq: 0n },
-          { name: 'cash_register_state', lastGlobalSeq: 0n },
+          ...[
+            'order_state',
+            'bill_state',
+            'table_session_state',
+            'cash_register_state',
+          ].map((name) => ({
+            name,
+            lastGlobalSeq: name === 'order_state' ? 10n : 0n,
+            generation: 0,
+            subscriptionActive: true,
+            repairRequired: false,
+            backfillCursor: 10n,
+            backfillUntil: 10n,
+          })),
         ]),
       },
       eventStoreEntry: {
@@ -69,6 +85,7 @@ describe('ProjectionDriftService', () => {
           ),
         count: jest.fn().mockResolvedValue(0),
       },
+      projectionEventApplication: { count: jest.fn().mockResolvedValue(0) },
     };
 
     const transaction = jest.fn(
@@ -112,6 +129,7 @@ describe('ProjectionDriftService', () => {
     });
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'RepeatableRead',
+      timeout: 15000,
     });
   });
 
@@ -159,5 +177,62 @@ describe('ProjectionDriftService', () => {
       service.inspect({ tenantId: 'tenant-1', branchId: null }),
     ).rejects.toThrow('Usuário sem filial ativa');
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('counts pending receipts below high-water and keeps tenant scope', async () => {
+    const { service, tx } = fixture();
+    tx.projectionEventApplication.count.mockResolvedValueOnce(1);
+    const result = await service.inspect({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+    });
+    expect(result.status).toBe('LAGGING');
+    expect(tx.projectionEventApplication.count).toHaveBeenCalledWith({
+      where: {
+        projectionName: 'order_state',
+        generation: 0,
+        appliedAt: null,
+        event: {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          aggregateType: 'Order',
+        },
+      },
+    });
+  });
+
+  it('never certifies a migrated unverified checkpoint even with an empty queue', async () => {
+    const { service, tx } = fixture();
+    tx.projectionCheckpoint.findMany.mockResolvedValueOnce([
+      {
+        name: 'order_state',
+        lastGlobalSeq: 10n,
+        generation: 0,
+        subscriptionActive: true,
+        repairRequired: true,
+        backfillCursor: 10n,
+        backfillUntil: 10n,
+      },
+    ]);
+    const result = await service.inspect({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+    });
+    expect(result.status).toBe('REPAIR_REQUIRED');
+    expect(result.projections[0].drift.verifiedWhileCaughtUp).toBe(false);
+  });
+
+  it('rejects excess cardinality without returning a partial consistent report', async () => {
+    const { service, tx } = fixture();
+    tx.bill.findMany.mockResolvedValueOnce(
+      Array.from({ length: 5001 }, () => ({})) as never,
+    );
+    await expect(
+      service.inspect({ tenantId: 'tenant-1', branchId: 'branch-1' }),
+    ).rejects.toThrow('Inspeção excede');
+    expect(tx.bill.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 5001 }),
+    );
+    expect(tx.projectionEventApplication.count).not.toHaveBeenCalled();
   });
 });

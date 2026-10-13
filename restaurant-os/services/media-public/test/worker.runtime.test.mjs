@@ -46,5 +46,12 @@ test('real workerd/R2 binding streams images and video ranges with conditional r
     const image = await mf.dispatchFetch(`http://localhost/${imageKey}`, { headers: { Origin: 'http://127.0.0.1:52440' } });
     assert.equal(image.status, 200); assert.equal(image.headers.get('access-control-allow-origin'), 'http://127.0.0.1:52440');
     assert.equal(image.headers.get('content-type'), 'image/png'); assert.equal((await image.arrayBuffer()).byteLength, 8);
+    await bucket.put(`pending/${imageKey}`, new Uint8Array([137,80,78,71,13,10,26,10]), { httpMetadata: { contentType: 'image/png' } });
+    for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+      const quarantine = await mf.dispatchFetch(`http://localhost/pending/${imageKey}`, { method });
+      assert.equal(quarantine.status, 404);
+      assert.equal(quarantine.headers.get('cache-control'), 'no-store');
+      assert.equal(await quarantine.text(), '');
+    }
   } finally { await mf.dispose(); }
 });

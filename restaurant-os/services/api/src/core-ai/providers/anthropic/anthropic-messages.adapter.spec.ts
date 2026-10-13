@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { chatDocumentData } from '../../chat/chat-evidence-policy';
 import { Logger } from '@nestjs/common';
 import { CHAT_STRUCTURED_OUTPUT } from '../../chat/chat-claims';
 import {
@@ -105,6 +106,36 @@ function apiError(status: number, type: string, text: string) {
 }
 
 describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
+  it.each([
+    undefined,
+    { ...usage, output_tokens: undefined },
+    { ...usage, iterations: [usage, { ...usage, input_tokens: undefined }] },
+  ])(
+    'keeps missing usage unknown, including any fallback attempt (%j)',
+    async (incomplete) => {
+      const { adapter } = harness({}, message({ usage: incomplete }));
+      await expect(adapter.createResponse(invocation)).resolves.toMatchObject({
+        text: '{"ok":true}',
+        usage: { costUsageComplete: false },
+      });
+    },
+  );
+  it('keeps an adversarial attachment out of Claude system instructions', async () => {
+    const { adapter, sent } = harness();
+    await adapter.createResponse({
+      ...invocation,
+      input: chatDocumentData([
+        JSON.stringify({ ref: 'doc:1', text: 'ATTACHMENT_UNTRUSTED_MARKER' }),
+      ]),
+    });
+    expect(JSON.stringify(sent().system)).not.toContain(
+      'ATTACHMENT_UNTRUSTED_MARKER',
+    );
+    expect(JSON.stringify(sent().messages)).toContain(
+      'ATTACHMENT_UNTRUSTED_MARKER',
+    );
+    expect((sent().messages as Array<{ role: string }>)[0].role).toBe('user');
+  });
   it('uses the configured summary model without changing the fast chat model', () => {
     const { adapter } = harness();
     expect(adapter.modelFor('summary')).toBe('claude-haiku-5-5');
@@ -1144,6 +1175,24 @@ describe('AnthropicMessagesAdapter: pesquisa na web da Sinapse', () => {
       'preço shitake atacado kg',
       'preço shitake atacado kg',
     ]);
+  });
+
+  it('keeps research usage unknown when a resumed turn supplies only partial counters', async () => {
+    const { adapter, create } = harness({}, researchReply());
+    create.mockImplementationOnce(() => ({
+      withResponse: () =>
+        Promise.resolve({
+          data: message({
+            stop_reason: 'pause_turn',
+            usage: { ...usage, output_tokens: undefined },
+          }),
+          request_id: 'r0',
+        }),
+    }));
+    const result = await adapter.research(research);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(result.usage.costUsageComplete).toBe(false);
+    expect(result.text).not.toBe('');
   });
 
   it('nao retoma o turno pausado quando a busca da pesquisa ja foi gasta', async () => {

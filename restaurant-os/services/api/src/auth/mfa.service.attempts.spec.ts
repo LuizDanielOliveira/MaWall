@@ -36,6 +36,7 @@ describe('MfaService — contador de tentativas e lockout do segundo fator', () 
   function setup(overrides: Partial<typeof user> = {}) {
     const subject = { ...user, ...overrides };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: subject.id }]),
       mfaLoginChallenge: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },

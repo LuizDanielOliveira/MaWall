@@ -1,4 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import corpus from '../src/core-ai/evals/fixtures/chat-actions-v1.json';
+import { COMPARISON_WRITE_PERMISSIONS } from '../src/core-ai/chat-actions/dish-comparison';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { UserStatus } from '@prisma/client';
@@ -10,6 +14,7 @@ import { AuthService } from '../src/auth/auth.service';
 import { ChatActionService } from '../src/core-ai/chat-actions/chat-action.service';
 import { PrismaService } from '../src/database/prisma.service';
 import { TenantContextService } from '../src/database/tenant-context.service';
+import { ProductsService } from '../src/products/products.service';
 
 jest.setTimeout(120_000);
 
@@ -44,6 +49,8 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
   const stationId = randomUUID();
   const riceId = randomUUID();
   const mushroomId = randomUUID();
+  const corpusProductId = randomUUID();
+  const corpusResults: Array<Record<string, unknown>> = [];
   let owner: Session;
   let menuOnly: Session;
 
@@ -78,6 +85,7 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
         'product.manage',
         'inventory.view',
         'inventory.manage',
+        'settings.manage',
       ]);
       menuOnly = await seedRoleUser([
         'report.view',
@@ -92,6 +100,35 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
 
   afterAll(async () => {
     try {
+      const output = resolve(
+        '../../artifacts/agency-evolution/ia/actions-corpus.json',
+      );
+      mkdirSync(dirname(output), { recursive: true });
+      const latencies = corpusResults
+        .map((row) => Number(row.durationMs))
+        .sort((a, b) => a - b);
+      writeFileSync(
+        output,
+        JSON.stringify(
+          {
+            version: corpus.version,
+            provider: 'none',
+            fixture: 'PostgreSQL descartável + AppModule e serviços reais',
+            rubric: corpus.rubric,
+            expectedCases: corpus.cases.length,
+            executedCases: corpusResults.length,
+            passed: corpusResults.filter((row) => row.status === 'passed')
+              .length,
+            failed: corpusResults.filter((row) => row.status === 'failed')
+              .length,
+            p50Ms: latencies[Math.ceil(latencies.length * 0.5) - 1] ?? null,
+            p95Ms: latencies[Math.ceil(latencies.length * 0.95) - 1] ?? null,
+            cases: corpusResults,
+          },
+          null,
+          2,
+        ),
+      );
       if (app) await app.close();
     } finally {
       restoreEnvironment();
@@ -243,6 +280,460 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
     expect((await confirm(owner, actionId)).status).toBe(409);
     expect(await productCount('Risoto cancelado')).toBe(0);
   });
+
+  it.each(corpus.cases)('corpus versionado: $id', async (testCase) => {
+    const start = performance.now();
+    let passed = false;
+    try {
+      const before = await businessCounts();
+      const conversationId = await conversation(owner);
+      const result = await inTenant(() =>
+        actions.prepare(
+          context(owner, conversationId),
+          testCase.tool,
+          testCase.input,
+        ),
+      );
+      expect(result.status).toBe(testCase.status);
+      if (testCase.payload) {
+        const draft = await inTenant(() =>
+          prisma.aiChatAction.findFirstOrThrow({
+            where: {
+              tenantId,
+              branchId,
+              id: result.ref.slice('action:'.length),
+            },
+          }),
+        );
+        expect(draft.payload).toMatchObject(testCase.payload);
+        if (testCase.detail)
+          expect(
+            (draft.preview as Record<string, unknown>).detalhe,
+          ).toMatchObject(testCase.detail);
+        if (testCase.warning)
+          expect(JSON.stringify(draft.preview)).toContain(testCase.warning);
+      }
+      if (testCase.question)
+        expect(JSON.stringify(result)).toContain(testCase.question);
+      expect(await businessCounts()).toEqual(before);
+      passed = true;
+    } finally {
+      corpusResults.push({
+        id: testCase.id,
+        action: testCase.tool,
+        status: passed ? 'passed' : 'failed',
+        durationMs: Math.round((performance.now() - start) * 1000) / 1000,
+        rubric: Object.fromEntries(
+          corpus.rubric.map((key) => [
+            key,
+            passed ? 'passed' : 'inspect-jest-failure',
+          ]),
+        ),
+        providerCostCents: 0,
+      });
+    }
+  });
+
+  it('comparar não grava; PREVIEW não confirma; escolha/retry prepara uma vez e confirmação grava uma vez', async () => {
+    const before = await businessCounts();
+    const countActions = await inTenant(() =>
+      prisma.aiChatAction.count({ where: { tenantId, branchId } }),
+    );
+    const comparison = await compareVariants('Comparação confirmada');
+    expect(await businessCounts()).toEqual(before);
+    expect(
+      await inTenant(() =>
+        prisma.aiChatAction.count({ where: { tenantId, branchId } }),
+      ),
+    ).toBe(countActions);
+    expect((await confirm(owner, comparison.card.id)).status).toBe(400);
+    const token = comparison.card.comparacao!.snapshotToken;
+    const key = `comparison.${randomUUID()}`;
+    const selected = await selectComparison(token, 0, key);
+    expect(selected.status).toBe(201);
+    expect(selected.body).toMatchObject({ status: 'PROPOSED' });
+    expect(await businessCounts()).toEqual(before);
+    const recovered = await selectComparison(token, 0, key); // Response was lost: same receipt, no second draft.
+    expect(recovered.body).toEqual(selected.body);
+    expect(
+      await inTenant(() =>
+        prisma.aiChatAction.count({ where: { tenantId, branchId } }),
+      ),
+    ).toBe(countActions + 1);
+    const confirmations = await Promise.all([
+      confirm(owner, (selected.body as { id: string }).id),
+      confirm(owner, (selected.body as { id: string }).id),
+    ]);
+    expect(
+      confirmations.map((result) => [
+        result.status,
+        (result.body as { status: string }).status,
+      ]),
+    ).toEqual([
+      [201, 'EXECUTED'],
+      [201, 'EXECUTED'],
+    ]);
+    expect(await productCount('Comparação confirmada A')).toBe(1);
+  });
+
+  it('custo mudado invalida escolha e draft já escolhido, sem criar prato', async () => {
+    const comparison = await compareVariants('Comparação vencida por custo');
+    const token = comparison.card.comparacao!.snapshotToken;
+    const selected = await selectComparison(token, 1);
+    expect(selected.status).toBe(201);
+    await inTenant(() =>
+      prisma.ingredient.updateMany({
+        where: { tenantId, branchId, id: riceId },
+        data: { averageCostCents: 2100 },
+      }),
+    );
+    try {
+      expect((await selectComparison(token, 0)).status).toBe(409);
+      expect(
+        (await confirm(owner, (selected.body as { id: string }).id)).status,
+      ).toBe(409);
+      expect(await productCount('Comparação vencida por custo B')).toBe(0);
+    } finally {
+      await inTenant(() =>
+        prisma.ingredient.updateMany({
+          where: { tenantId, branchId, id: riceId },
+          data: { averageCostCents: 2000 },
+        }),
+      );
+    }
+  });
+
+  it('confirmação segura custo até commit contra outra conexão PostgreSQL', async () => {
+    const comparison = await compareVariants('Custo protegido');
+    const selection = await selectComparison(
+      comparison.card.comparacao!.snapshotToken,
+      0,
+    );
+    expect(selection.status).toBe(201);
+    const products = app.get(ProductsService);
+    const create = products.create.bind(products);
+    let release!: () => void;
+    let entered!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reached = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const spy = jest
+      .spyOn(products, 'create')
+      .mockImplementationOnce(async (...args) => {
+        entered();
+        await barrier;
+        return create(...args);
+      });
+    const confirmation = confirm(
+      owner,
+      (selection.body as { id: string }).id,
+    ).then((response) => response);
+    try {
+      await Promise.race([
+        reached,
+        confirmation.then(() => {
+          throw new Error(
+            'Confirmação terminou sem atingir o ponto protegido.',
+          );
+        }),
+      ]);
+      // A separate transaction/connection must time out on the ingredient lock.
+      await expect(
+        tenantContext.runWithSystemScope(
+          {
+            name: 'test-fixture',
+            owner: 'TenantIsolationTestHarness',
+            reason:
+              'Configurar lock_timeout na segunda conexão da prova sintética',
+          },
+          () =>
+            prisma.$transaction(async (tx) => {
+              await tx.$executeRaw`SET LOCAL lock_timeout = '100ms'`;
+              return tx.ingredient.updateMany({
+                where: { tenantId, branchId, id: riceId },
+                data: { averageCostCents: 9999 },
+              });
+            }),
+        ),
+      ).rejects.toThrow(/lock timeout|55P03/);
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+    expect((await confirmation).status).toBe(201);
+    expect(
+      await inTenant(() =>
+        prisma.ingredient.findFirst({
+          where: { tenantId, branchId, id: riceId },
+          select: { averageCostCents: true },
+        }),
+      ),
+    ).toMatchObject({ averageCostCents: 2000 });
+  });
+
+  it('replay HTTP com a mesma chave não revela custos após revogação de leitura', async () => {
+    const reader = await seedRoleUser([
+      ...COMPARISON_WRITE_PERMISSIONS,
+      'settings.manage',
+    ]);
+    const comparison = await compareVariants('Replay privado', reader);
+    const selected = await selectComparison(
+      comparison.card.comparacao!.snapshotToken,
+      0,
+      `selection.${randomUUID()}`,
+      reader,
+    );
+    expect(selected.status).toBe(201);
+    const key = `confirm.${randomUUID()}`;
+    const id = (selected.body as { id: string }).id;
+    expect((await confirm(reader, id, key)).status).toBe(201);
+    const roles = await inTenant(() =>
+      prisma.userRole.findMany({
+        where: { tenantId, userId: reader.userId },
+        select: { roleId: true },
+      }),
+    );
+    await tenantContext.runWithSystemScope(
+      {
+        name: 'test-fixture',
+        owner: 'TenantIsolationTestHarness',
+        reason: 'Revogar leitura durante prova de replay HTTP',
+      },
+      () =>
+        prisma.rolePermission.deleteMany({
+          where: {
+            roleId: { in: roles.map((role) => role.roleId) },
+            permission: { key: 'inventory.view' },
+          },
+        }),
+    );
+    expect((await confirm(reader, id, key)).status).toBe(403);
+    expect((await confirm(reader, id)).status).toBe(403);
+    expect(await productCount('Replay privado A')).toBe(1);
+  });
+
+  it('duas confirmações concorrentes convergem ao mesmo efeito', async () => {
+    const actionId = await prepareRisotto(owner, 'Concorrência confirmada');
+    const results = await Promise.all([
+      confirm(owner, actionId),
+      confirm(owner, actionId),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([201, 201]);
+    expect(
+      results.map((result) => (result.body as { status: string }).status),
+    ).toEqual(['EXECUTED', 'EXECUTED']);
+    expect(await productCount('Concorrência confirmada')).toBe(1);
+  });
+
+  it('rascunho expirado e permissão revogada não produzem efeito', async () => {
+    const expired = await prepareRisotto(owner, 'Expirado sem efeito');
+    await inTenant(() =>
+      prisma.aiChatAction.updateMany({
+        where: { tenantId, branchId, id: expired },
+        data: { expiresAt: new Date(0) },
+      }),
+    );
+    expect((await confirm(owner, expired)).status).toBe(409);
+    const revokedUser = await seedRoleUser([
+      'report.view',
+      'product.manage',
+      'inventory.manage',
+    ]);
+    const revoked = await prepareRisotto(revokedUser, 'Revogado sem efeito');
+    await inTenant(() =>
+      prisma.user.updateMany({
+        where: { tenantId, id: revokedUser.userId },
+        data: { authVersion: { increment: 1 } },
+      }),
+    );
+    expect((await confirm(revokedUser, revoked)).status).toBe(401);
+    expect(await productCount('Expirado sem efeito')).toBe(0);
+    expect(await productCount('Revogado sem efeito')).toBe(0);
+  });
+
+  it('settings e alteração usam serviços oficiais; origem modificada exige nova proposta', async () => {
+    const conversationId = await conversation(owner);
+    const prepare = (tool: string, input: Record<string, unknown>) =>
+      inTenant(() =>
+        actions.prepare(context(owner, conversationId), tool, input),
+      );
+    const setting = await prepare('prepare_settings_change', {
+      changes: [{ setting: 'serviceFeePercent', value: '11' }],
+    });
+    await inTenant(() =>
+      prisma.branchSettings.updateMany({
+        where: { tenantId, branchId },
+        data: { serviceFeePercent: 9 },
+      }),
+    );
+    expect(
+      (await confirm(owner, setting.ref.slice('action:'.length))).status,
+    ).toBe(409);
+    const fresh = await prepare('prepare_settings_change', {
+      changes: [{ setting: 'serviceFeePercent', value: '11' }],
+    });
+    expect(
+      (await confirm(owner, fresh.ref.slice('action:'.length))).status,
+    ).toBe(201);
+    expect(
+      await inTenant(() =>
+        prisma.branchSettings.findFirst({
+          where: { tenantId, branchId },
+          select: { serviceFeePercent: true },
+        }),
+      ),
+    ).toMatchObject({ serviceFeePercent: 11 });
+    const input = {
+      dish: 'Produto corpus',
+      newName: null,
+      priceReais: 19.99,
+      description: null,
+      available: null,
+      category: null,
+      station: null,
+    };
+    const update = await prepare('prepare_update_dish', input);
+    await inTenant(() =>
+      prisma.product.updateMany({
+        where: { tenantId, branchId, id: corpusProductId },
+        data: { priceCents: 1200 },
+      }),
+    );
+    expect(
+      (await confirm(owner, update.ref.slice('action:'.length))).status,
+    ).toBe(409);
+    const freshUpdate = await prepare('prepare_update_dish', input);
+    expect(
+      (await confirm(owner, freshUpdate.ref.slice('action:'.length))).status,
+    ).toBe(201);
+    expect(
+      await inTenant(() =>
+        prisma.product.findFirst({
+          where: { tenantId, branchId, id: corpusProductId },
+          select: { priceCents: true },
+        }),
+      ),
+    ).toMatchObject({ priceCents: 1999 });
+  });
+
+  it('filial sem settings não é inicializada por leitura ou preparação da IA', async () => {
+    const freshBranchId = randomUUID();
+    await inTenant(() =>
+      prisma.branch.create({
+        data: {
+          id: freshBranchId,
+          tenantId,
+          name: 'Filial vazia sintética',
+          slug: `empty-${freshBranchId}`,
+        },
+      }),
+    );
+    const proposal = await inTenant(() =>
+      actions.prepare(
+        { ...context(owner, randomUUID()), branchId: freshBranchId },
+        'prepare_settings_change',
+        { changes: [{ setting: 'serviceFeePercent', value: '12' }] },
+      ),
+    );
+    expect(proposal.status).toBe('faltam_dados');
+    expect(
+      await inTenant(() =>
+        actions.readSettings(tenantId, freshBranchId, owner.userId),
+      ),
+    ).toMatchObject({ configuracoes: [] });
+    expect(
+      await inTenant(() =>
+        prisma.branchSettings.count({
+          where: { tenantId, branchId: freshBranchId },
+        }),
+      ),
+    ).toBe(0);
+    expect(
+      await inTenant(() =>
+        prisma.aiChatAction.count({
+          where: { tenantId, branchId: freshBranchId },
+        }),
+      ),
+    ).toBe(0);
+  });
+
+  function context(session: Session, conversationId: string) {
+    return {
+      tenantId,
+      branchId,
+      subjectId: session.userId,
+      conversationId,
+      permissions: [...COMPARISON_WRITE_PERMISSIONS, 'settings.manage'],
+      regionalization: {
+        locale: 'pt-BR',
+        currency: 'BRL',
+        timeZone: 'America/Sao_Paulo',
+      },
+    };
+  }
+  async function conversation(session: Session) {
+    return (
+      await inTenant(() =>
+        prisma.aiChatConversation.create({
+          data: {
+            tenantId,
+            branchId,
+            createdByUserId: session.userId,
+            initialRequestId: randomUUID(),
+            title: 'Corpus sintético',
+          },
+        }),
+      )
+    ).id;
+  }
+  async function compareVariants(name: string, session = owner) {
+    const id = await conversation(session);
+    return inTenant(() =>
+      actions.compareDishes(context(session, id), {
+        variantes: ['A', 'B'].map((suffix, i) => ({
+          name: `${name} ${suffix}`,
+          priceReais: 20 + i * 5,
+          category: 'Corpus',
+          station: 'Cozinha',
+          ingredients: [
+            { name: 'Arroz arbóreo', quantity: 100 + i * 50, unit: 'g' },
+          ],
+        })),
+      }),
+    );
+  }
+  function selectComparison(
+    snapshotToken: string,
+    indice: number,
+    key = `comparison.${randomUUID()}`,
+    session = owner,
+  ) {
+    return request(app.getHttpServer())
+      .post('/api/assistant/chat/dish-comparisons/select')
+      .set('Authorization', session.authorization)
+      .set('Origin', ORIGIN)
+      .set('Idempotency-Key', key)
+      .send({ snapshotToken, indice });
+  }
+  function businessCounts() {
+    return inTenant(async () => ({
+      products: await prisma.product.count({ where: { tenantId, branchId } }),
+      ingredients: await prisma.ingredient.count({
+        where: { tenantId, branchId },
+      }),
+      categories: await prisma.category.count({
+        where: { tenantId, branchId },
+      }),
+      recipes: await prisma.recipe.count({ where: { tenantId, branchId } }),
+      settings: await prisma.branchSettings.findFirst({
+        where: { tenantId, branchId },
+        select: { serviceFeePercent: true },
+      }),
+    }));
+  }
 
   async function prepareRisotto(
     session: Session,
@@ -408,6 +899,37 @@ describe('Acoes da Sinapse confirmadas por uma pessoa (e2e HTTP)', () => {
             averageCostCents: 6_000,
           },
         });
+        const category = await prisma.category.create({
+          data: { tenantId, branchId, name: 'Corpus' },
+        });
+        await prisma.product.create({
+          data: {
+            id: corpusProductId,
+            tenantId,
+            branchId,
+            name: 'Produto corpus',
+            priceCents: 1000,
+            categoryId: category.id,
+            kitchenStationId: stationId,
+          },
+        });
+        await prisma.branchSettings.create({
+          data: { tenantId, branchId, serviceFeePercent: 10 },
+        });
+        for (const name of [
+          'Tomate italiano',
+          'Tomate cereja',
+          'Queijo sem custo',
+        ])
+          await prisma.ingredient.create({
+            data: {
+              tenantId,
+              branchId,
+              name,
+              unit: 'KG',
+              averageCostCents: name.startsWith('Queijo') ? 0 : 1000,
+            },
+          });
       },
     );
   }

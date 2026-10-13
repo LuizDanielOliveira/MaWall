@@ -25,6 +25,11 @@ describe('AuthService refresh reuse', () => {
 
   function setup(storedToken: Record<string, unknown> | null) {
     const prisma = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValue([
+          { authVersion: authUser.authVersion, status: 'ACTIVE' },
+        ]),
       refreshToken: {
         findFirst: jest.fn().mockResolvedValue(storedToken),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -38,8 +43,9 @@ describe('AuthService refresh reuse', () => {
           branchId: authUser.branchId,
         }),
       },
-      $transaction: jest.fn((operations: Array<Promise<unknown>>) =>
-        Promise.all(operations),
+      $transaction: jest.fn(
+        (operation: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+          operation(prisma),
       ),
     };
     const auditLogService = { create: jest.fn().mockResolvedValue(undefined) };
@@ -60,6 +66,7 @@ describe('AuthService refresh reuse', () => {
   const validToken = {
     id: 'refresh-1',
     userId: authUser.id,
+    authVersion: authUser.authVersion,
     user: { tenantId: authUser.tenantId, branchId: authUser.branchId },
     revokedAt: null,
     expiresAt: new Date(Date.now() + 60_000),
@@ -71,12 +78,18 @@ describe('AuthService refresh reuse', () => {
     await service.refresh('token-cru');
 
     // Apagar destruiria a evidência que torna o reuso detectável.
-    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ id: 'refresh-1', revokedAt: null }),
-        data: expect.objectContaining({ revokedAt: expect.any(Date) }),
-      }),
-    );
+    const calls = prisma.refreshToken.updateMany.mock.calls as unknown as Array<
+      [
+        {
+          where: { id: string; revokedAt: Date | null };
+          data: { revokedAt: Date };
+        },
+      ]
+    >;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0].where.id).toBe('refresh-1');
+    expect(calls[0][0].where.revokedAt).toBeNull();
+    expect(calls[0][0].data.revokedAt).toBeInstanceOf(Date);
   });
 
   it('derruba TODAS as sessões quando um token já revogado é reapresentado', async () => {
