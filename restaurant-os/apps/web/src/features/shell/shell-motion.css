@@ -36,18 +36,20 @@
     color var(--ros-duration-fast, 140ms) ease,
     background-color var(--ros-duration-fast, 140ms) ease;
 }
-.ros-nav-v3 .ros-rail-link:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-rail-btn:active:not(:disabled):not([aria-disabled="true"]),
+/* Restore the pre-expansion scope weight: the legacy global button press
+   has specificity 0,5,1 and must not replace this local scale feedback. */
+.ros-nav-v3.ros-nav-v3 .ros-rail-link:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-rail-btn:active:not(:disabled):not([aria-disabled="true"]),
 .ros-nav-v3 .ros-rail-avatar:not(.is-static):active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-flyout-link:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-flyout-search:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-modules-chip:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-module-main:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-module-pin:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-modules-close:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-flyout-close:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-bottom-bar > a:active:not(:disabled):not([aria-disabled="true"]),
-.ros-nav-v3 .ros-bottom-bar > button:active:not(:disabled):not([aria-disabled="true"]) {
+.ros-nav-v3.ros-nav-v3 .ros-flyout-link:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-flyout-search:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-modules-chip:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-module-main:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-module-pin:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-modules-close:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-flyout-close:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-bottom-bar > a:active:not(:disabled):not([aria-disabled="true"]),
+.ros-nav-v3.ros-nav-v3 .ros-bottom-bar > button:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.965);
   transition-duration: var(--ros-duration-press, 90ms);
 }

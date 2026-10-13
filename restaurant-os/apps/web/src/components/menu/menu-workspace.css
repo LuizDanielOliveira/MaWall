@@ -1207,7 +1207,9 @@
   }
 }
 
-/* Press communicates the gesture; selection/status still comes from state. */
+/* Press communicates the gesture; selection/status still comes from state.
+   Simple button branches repeat the workspace scope to outrank the legacy
+   global button press (0,5,1), as the original grouped selector did. */
 .mw .mw-tabs button,
 .mw .mw-health__modes button,
 .mw .mw-now__switch button,
@@ -1222,9 +1224,9 @@
 .mw .mw-tabs button:active:not(:disabled):not([aria-disabled="true"]),
 .mw .mw-health__modes button:active:not(:disabled):not([aria-disabled="true"]),
 .mw .mw-now__switch button:active:not(:disabled):not([aria-disabled="true"]),
-.mw .mw-btn:active:not(:disabled):not([aria-disabled="true"]),
-.mw .mw-icon-btn:active:not(:disabled):not([aria-disabled="true"]),
-.mw .mw-health__stat:active:not(:disabled):not([aria-disabled="true"]),
+.mw.mw .mw-btn:active:not(:disabled):not([aria-disabled="true"]),
+.mw.mw .mw-icon-btn:active:not(:disabled):not([aria-disabled="true"]),
+.mw.mw .mw-health__stat:active:not(:disabled):not([aria-disabled="true"]),
 .mw .mw-rail__list li > button:first-child:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.965);
   transition-duration: var(--ros-duration-press, 90ms);
