@@ -6990,6 +6990,7 @@ export type ChatCapabilities = {
   streaming?: boolean;
   memory?: boolean;
   memoryManage?: boolean;
+  attachments?: boolean;
 };
 /** Um passo real da resposta (pensar, ler o cardapio, pesquisar, escrever). */
 export type ChatProgressStep = {

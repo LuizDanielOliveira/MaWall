@@ -145,9 +145,7 @@ export function maximumProviderAiCostCents(input: {
   requestPayload: unknown;
   maximumOutputTokens: number;
 }): number {
-  const serialized = JSON.stringify(input.requestPayload) ?? '';
-  // UTF-8 bytes are a conservative upper bound for provider input tokens.
-  const maximumInputTokens = Buffer.byteLength(serialized, 'utf8');
+  const maximumInputTokens = maximumProviderInputTokens(input.requestPayload);
   // The reservation assumes every input token is written to the cache: the
   // most expensive way the provider can bill this input.
   return estimateProviderAiCostCents({
@@ -203,6 +201,74 @@ export function maximumWebResearchCostCents(input: {
       outputTokens: input.maximumOutputTokens,
     }) + webSearchCostCents(searches)
   );
+}
+
+/** Provider image ceiling, plus a conservative text allowance for each PDF page. */
+export const AI_IMAGE_MAX_INPUT_TOKENS = 4_784;
+export const AI_PDF_TEXT_INPUT_TOKENS_PER_PAGE = 3_000;
+const MAX_ATTACHMENT_PDF_PAGES = 30;
+
+/**
+ * Base64 is transport, not text tokens. Inspect only actual message media slots,
+ * never similarly shaped objects in tool arguments, results, or schemas.
+ */
+export function maximumProviderInputTokens(payload: unknown): number {
+  let mediaTokens = 0;
+  const mediaBlock = (value: unknown): unknown => {
+    if (!isRecord(value)) return value;
+    const source = isRecord(value.source) ? value.source : null;
+    const domainMedia =
+      value.type === 'media' &&
+      (value.kind === 'image' || value.kind === 'pdf') &&
+      typeof value.data === 'string';
+    const sdkMedia =
+      (value.type === 'image' || value.type === 'document') &&
+      source?.type === 'base64' &&
+      typeof source.data === 'string';
+    if (!domainMedia && !sdkMedia) return value;
+    const pdf = domainMedia
+      ? value.kind === 'pdf'
+      : source?.media_type === 'application/pdf';
+    const pageCount =
+      typeof value.pageCount === 'number' &&
+      Number.isInteger(value.pageCount) &&
+      value.pageCount > 0 &&
+      value.pageCount <= MAX_ATTACHMENT_PDF_PAGES
+        ? value.pageCount
+        : MAX_ATTACHMENT_PDF_PAGES;
+    mediaTokens += pdf
+      ? pageCount *
+        (AI_IMAGE_MAX_INPUT_TOKENS + AI_PDF_TEXT_INPUT_TOKENS_PER_PAGE)
+      : AI_IMAGE_MAX_INPUT_TOKENS;
+    return domainMedia
+      ? { ...value, data: '' }
+      : { ...value, source: { ...source, data: '' } };
+  };
+  let textPayload = payload;
+  if (isRecord(payload)) {
+    textPayload = {
+      ...payload,
+      ...(Array.isArray(payload.input)
+        ? { input: payload.input.map(mediaBlock) }
+        : {}),
+      ...(Array.isArray(payload.messages)
+        ? {
+            messages: payload.messages.map((message: unknown) =>
+              isRecord(message) && Array.isArray(message.content)
+                ? { ...message, content: message.content.map(mediaBlock) }
+                : message,
+            ),
+          }
+        : {}),
+    };
+  }
+  return (
+    Buffer.byteLength(JSON.stringify(textPayload) ?? '', 'utf8') + mediaTokens
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function resolvePrice(provider: AiProviderId, model: string): TokenPrice {

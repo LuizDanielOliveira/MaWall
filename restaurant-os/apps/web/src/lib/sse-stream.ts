@@ -59,6 +59,7 @@ export async function streamChat(options: {
   onEvent: (event: ChatStreamEvent) => void;
   onIdle: (signal?: AbortSignal) => Promise<unknown>;
   fallback: () => Promise<ChatReply>;
+  files?: readonly File[];
   idleMs?: number;
   recoveryPollMs?: number;
   recoveryTimeoutMs?: number;
@@ -83,6 +84,14 @@ export async function streamChat(options: {
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     let pendingRequest: boolean;
     try {
+      let payload: string | FormData = JSON.stringify(body);
+      if (options.files?.length) {
+        payload = new FormData();
+        for (const [key, value] of Object.entries(body)) {
+          if (value !== undefined) payload.append(key, String(value));
+        }
+        for (const file of options.files) payload.append("anexos", file);
+      }
       const response = await fetch(buildUrl("/assistant/chat/stream"), {
         method: "POST",
         credentials: "include",
@@ -90,9 +99,11 @@ export async function streamChat(options: {
           Accept: "text/event-stream",
           ...csrfHeader(),
           "Idempotency-Key": body.clientRequestId,
-          "Content-Type": "application/json",
+          ...(typeof payload === "string"
+            ? { "Content-Type": "application/json" }
+            : {}),
         },
-        body: JSON.stringify(body),
+        body: payload,
         signal: controller.signal,
       });
       if (response.status === 401 && !refreshed) {
@@ -101,7 +112,7 @@ export async function streamChat(options: {
           continue;
         }
       }
-      if ([404, 405].includes(response.status))
+      if ([404, 405].includes(response.status) && !options.files?.length)
         return options.fallback();
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));

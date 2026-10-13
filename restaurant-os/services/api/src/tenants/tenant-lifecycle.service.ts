@@ -526,6 +526,7 @@ export const USER_ANONYMIZATION_FIELDS = ['name', 'email'] as const;
 export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   Customer: Object.keys(REDACT_CUSTOMER),
   CustomerNote: ['note', 'createdBy'],
+  AiChatAttachment: ['extraction'],
   AiRestaurantMemory: ['texto', 'createdByUserId'],
   PublicOrderTicket: Object.keys(REDACT_PUBLIC_ORDER_TICKET),
   DeliveryOrder: Object.keys(REDACT_DELIVERY_ORDER),
@@ -982,6 +983,9 @@ export class TenantLifecycleService {
       });
     }
 
+    rows.AiChatAttachment = (
+      await tx.aiChatAttachment.deleteMany({ where: { tenantId } })
+    ).count;
     // Drain in-flight memory saves; their active-tenant check runs under this lock.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-restaurant-memory:${tenantId}`}, 0)) IS NULL AS "locked"`;
     rows.AiRestaurantMemory = (

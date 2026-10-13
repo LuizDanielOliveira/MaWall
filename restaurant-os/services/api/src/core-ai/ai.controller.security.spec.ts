@@ -10,6 +10,11 @@ describe('Sinapse extended API authority', () => {
   it.each([
     ['askChatStream', 'chat/stream', RequestMethod.POST],
     ['chatSummary', 'chat/conversations/:id/summary', RequestMethod.GET],
+    [
+      'chatAttachment',
+      'chat/conversations/:id/attachments/:ref',
+      RequestMethod.GET,
+    ],
   ])('protects %s with report.view', (name, path, method) => {
     const handler = Object.getOwnPropertyDescriptor(
       AiController.prototype,
@@ -18,9 +23,11 @@ describe('Sinapse extended API authority', () => {
     expect(handler).toBeDefined();
     expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
-    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
-      'report.view',
-    ]);
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual(
+      name === 'chatAttachment'
+        ? ['report.view', 'settings.manage']
+        : ['report.view'],
+    );
   });
 
   it('uses the same domain-owned request identity for SSE and JSON', () => {

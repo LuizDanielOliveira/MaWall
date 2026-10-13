@@ -880,6 +880,7 @@ model Branch {
   aiChatConversationShares AiChatConversationShare[]
   aiChatActions            AiChatAction[]
   aiRestaurantMemories     AiRestaurantMemory[]
+  aiChatAttachments        AiChatAttachment[]
 
   operationalMetricSnapshots OperationalMetricSnapshot[]
   operationalMetricCaptureCheckpoint OperationalMetricCaptureCheckpoint?
@@ -2210,6 +2211,7 @@ model User {
   accountActionTokens  AccountActionToken[]
   aiChatConversations  AiChatConversation[]      @relation("AiChatConversationCreator")
   aiChatMessages       AiChatMessage[]           @relation("AiChatMessageCreator")
+  aiChatAttachments    AiChatAttachment[]        @relation("AiChatAttachmentCreator")
   aiChatActions        AiChatAction[]            @relation("AiChatActionCreator")
   aiChatSharesCreated  AiChatConversationShare[] @relation("AiChatShareActor")
   aiChatSharesReceived AiChatConversationShare[] @relation("AiChatShareRecipient")
@@ -5620,6 +5622,7 @@ model AiChatConversation {
   createdByUserId     String
   initialRequestId    String   @db.Uuid
   title               String   @db.VarChar(160)
+  attachmentSequence  Int      @default(0)
   /// Teto cumulativo de leitura. Cada resposta acrescenta as permissoes dos
   /// dados que entrou na conversa; revogar um cargo revoga a leitura futura.
   requiredPermissions String[] @default(["report.view"])
@@ -5635,6 +5638,7 @@ model AiChatConversation {
   messages  AiChatMessage[]
   shares    AiChatConversationShare[]
   actions   AiChatAction[]
+  attachments AiChatAttachment[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, createdByUserId, initialRequestId], map: "AiChatConversation_initial_request_key")
@@ -9181,4 +9185,26 @@ model TableQrToken {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, tableId])
+}
+
+/// Only redacted extraction and operational identifiers; never bytes or filename.
+model AiChatAttachment {
+  id                String   @id @default(uuid())
+  tenantId          String
+  branchId          String
+  conversationId    String
+  createdByUserId   String
+  requestId         String   @db.Uuid
+  ordinal           Int
+  ref               String   @db.VarChar(32)
+  extraction        Json
+  createdAt         DateTime @default(now())
+
+  branch       Branch             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "AiChatAttachment_branch_scope_fkey")
+  conversation AiChatConversation @relation(fields: [tenantId, branchId, conversationId], references: [tenantId, branchId, id], onDelete: Cascade, map: "AiChatAttachment_conversation_scope_fkey")
+  createdBy    User               @relation("AiChatAttachmentCreator", fields: [tenantId, createdByUserId], references: [tenantId, id], onDelete: Cascade, map: "AiChatAttachment_created_by_scope_fkey")
+
+  @@unique([tenantId, branchId, conversationId, ref], map: "AiChatAttachment_conversation_ref_key")
+  @@unique([tenantId, branchId, createdByUserId, requestId, ordinal], map: "AiChatAttachment_request_ordinal_key")
+  @@index([tenantId, createdAt], map: "AiChatAttachment_tenant_daily_idx")
 }

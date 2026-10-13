@@ -451,6 +451,7 @@ export class ChatConversationService {
     clientRequestId: string;
     question: string;
     deadlineAt?: Date;
+    attachmentDigest?: string;
   }): Promise<{
     message: MessageRow;
     replay: ChatReply | null;
@@ -469,6 +470,9 @@ export class ChatConversationService {
           role: 'USER',
           content: redactAiText(input.question).slice(0, 1_000),
           clientRequestId: input.clientRequestId,
+          ...(input.attachmentDigest
+            ? { metadata: { attachmentDigest: input.attachmentDigest } }
+            : {}),
           requestStatus: 'CLAIMED',
           requestLeaseToken,
           requestLeaseExpiresAt: requestLeaseExpiry(
@@ -501,11 +505,15 @@ export class ChatConversationService {
         },
       });
       if (!message) throw error;
-      if (message.content !== redactAiText(input.question).slice(0, 1_000)) {
+      if (
+        message.content !== redactAiText(input.question).slice(0, 1_000) ||
+        (metadataObject(message.metadata).attachmentDigest ?? null) !==
+          (input.attachmentDigest ?? null)
+      ) {
         throw new ConflictException({
           code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH',
           message:
-            'Este identificador já foi usado para outra pergunta ou outras opções.',
+            'Este identificador já foi usado para outra pergunta ou outros anexos.',
         });
       }
       const reply = await db.aiChatMessage.findFirst({

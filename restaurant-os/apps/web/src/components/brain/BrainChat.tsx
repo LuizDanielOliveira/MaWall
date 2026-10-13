@@ -55,6 +55,12 @@ import {
   type ChatSource,
 } from "../../lib/api";
 import type { ChatStreamEvent } from "../../lib/sse-stream";
+import {
+  ChatAttachments,
+  ChatAttachmentButton,
+  ChatAttachmentSource,
+} from "./ChatAttachments";
+import { useChatAttachments } from "./use-chat-attachments";
 import { ChatClarificationCard } from "./ChatClarificationCard";
 import { ChatMemoryProposalCard, SinapseMemoryPanel } from "./SinapseMemory";
 import { Markdown } from "./Markdown";
@@ -110,10 +116,12 @@ type ChatRequestPayload = {
   clientRequestId: string;
   webSearch: boolean;
   deepThinking: boolean;
+  files?: readonly File[];
 };
 
 type Turn = {
   retryPayload?: ChatRequestPayload;
+  attachmentCount?: number;
   streamClaims?: ChatStreamClaim[];
   clarification?: ChatClarification;
   memoryProposal?: ChatMemoryProposal;
@@ -182,6 +190,7 @@ async function askSinapse(
   streaming: boolean,
   onEvent: (event: ChatStreamEvent) => void,
   onFallback: () => void,
+  files?: readonly File[],
 ) {
   const fallback = () => {
     onFallback();
@@ -195,12 +204,13 @@ async function askSinapse(
       signal,
     });
   };
-  if (!streaming) return fallback();
+  if (!streaming && !files?.length) return fallback();
   const { streamChat } = await import("../../lib/sse-stream");
   return streamChat({
     body,
     signal,
     onEvent,
+    files,
     onIdle: (progressSignal) =>
       readProgress(token, body.clientRequestId, progressSignal),
     fallback,
@@ -337,6 +347,8 @@ export function BrainChat({
   });
   const canUseWeb = capabilitiesQuery.data?.webSearch === true;
   const canThinkDeep = capabilitiesQuery.data?.deepThinking === true;
+  const canAttach = capabilitiesQuery.data?.attachments === true;
+  const attachments = useChatAttachments({ enabled: canAttach });
 
   /* ----------------------- os passos, ao vivo ----------------------- */
 
@@ -502,6 +514,7 @@ export function BrainChat({
           );
         },
         () => setStreaming(false),
+        input.files,
       ),
   });
 
@@ -713,7 +726,8 @@ export function BrainChat({
     if (
       !trimmed ||
       activeRequestIdRef.current ||
-      !token
+      !token ||
+      (!retry && attachments.isProcessing)
     )
       return;
     const startedAt = Date.now();
@@ -723,11 +737,15 @@ export function BrainChat({
       clientRequestId: crypto.randomUUID(),
       webSearch: capabilitiesQuery.data?.webSearch !== false && webSearch,
       deepThinking: canThinkDeep && deepThinking,
+      files: canAttach
+        ? attachments.attachments.map((item) => item.file)
+        : undefined,
     };
     const userTurn: Turn = {
       id: `u-${startedAt}`,
       role: "user",
       content: trimmed,
+      attachmentCount: payload.files?.length,
       createdAt: new Date(startedAt).toISOString(),
       live: true,
     };
@@ -781,6 +799,14 @@ export function BrainChat({
       },
       {
         onSuccess: (reply) => {
+          if (
+            !retry ||
+            (attachments.attachments.length === (payload.files?.length ?? 0) &&
+              attachments.attachments.every(
+                (item, index) => item.file === payload.files?.[index],
+              ))
+          )
+            attachments.clearAttachments();
           void queryClient.invalidateQueries({
             queryKey: ["assistant", "chat-history"],
           });
@@ -1134,6 +1160,11 @@ export function BrainChat({
                 >
                   <div className="bchat-bubble">
                     <p className="bchat-text">{turn.content}</p>
+                    {Boolean(turn.attachmentCount) && (
+                      <small className="bchat-attachment-count">
+                        {t("brain.attachments.label")} · {turn.attachmentCount}
+                      </small>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1183,6 +1214,13 @@ export function BrainChat({
 
       <form
         ref={composerRef}
+        onPaste={(event) => {
+          if (!pending) attachments.onPaste(event);
+        }}
+        onDrop={(event) => {
+          if (!pending) attachments.onDrop(event);
+        }}
+        onDragOver={attachments.onDragOver}
         className={`bchat-composer ${isHome ? "is-home" : "is-dock"}${pending ? " is-busy" : ""}${draft ? "" : " is-empty"}`}
         onSubmit={(event) => {
           event.preventDefault();
@@ -1199,6 +1237,19 @@ export function BrainChat({
         <label className="sr-only" htmlFor="sinapse-chat-question">
           {t("brain.chat.questionLabel", { name: SINAPSE_NAME })}
         </label>
+        {canAttach &&
+          (attachments.attachments.length > 0 ||
+            attachments.error ||
+            attachments.isProcessing) && (
+            <ChatAttachments
+              attachments={attachments.attachments}
+              onRemove={(id) => {
+                if (!pending) attachments.removeAttachment(id);
+              }}
+              isProcessing={attachments.isProcessing}
+              error={attachments.error}
+            />
+          )}
         <div className="bchat-composer-row" ref={rowRef}>
           {showHint && <ComposerHint paused={still || pending} />}
           <textarea
@@ -1228,8 +1279,18 @@ export function BrainChat({
             }
             disabled={pending}
           />
-          {(canUseWeb || canThinkDeep) && (
+          {(canUseWeb || canThinkDeep || canAttach) && (
             <div className="bchat-composer-tools">
+              {canAttach && (
+                <ChatAttachmentButton
+                  onFiles={(files) => void attachments.addFiles(files)}
+                  disabled={
+                    pending ||
+                    attachments.isProcessing ||
+                    attachments.attachments.length >= 3
+                  }
+                />
+              )}
               {canUseWeb && (
                 <button
                   type="button"
@@ -1276,7 +1337,7 @@ export function BrainChat({
             <button
               type="submit"
               className="bchat-send"
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || attachments.isProcessing}
               aria-label={t("brain.chat.sendAria")}
             >
               <ArrowUp size={18} aria-hidden="true" />
@@ -1746,6 +1807,8 @@ function AssistantTurn({
         <SourceList
           sources={turn.sources ?? []}
           onOpenTable={onOpenTable}
+          token={token}
+          conversationId={conversationId}
         />
       )}
 
@@ -1897,8 +1960,12 @@ function Citations({
 function SourceList({
   sources,
   onOpenTable,
+  token,
+  conversationId,
 }: {
   sources: readonly ChatSource[];
+  token: string | null;
+  conversationId?: string;
   onOpenTable?: (tableId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -1920,7 +1987,7 @@ function SourceList({
             </span>
             {kind === "web" && <Globe size={13} aria-hidden="true" />}
             {kind === "table" && <Table2 size={13} aria-hidden="true" />}
-            {["memory", "calc"].includes(kind) && (
+            {["memory", "calc", "doc"].includes(kind) && (
               <span>{t(`brain.chat.sourceKind.${kind}`)}</span>
             )}
             <span className="bchat-source-label">{source.label}</span>
@@ -1942,6 +2009,14 @@ function SourceList({
               >
                 {content}
               </a>
+            ) : kind === "doc" && token && conversationId ? (
+              <ChatAttachmentSource
+                token={token}
+                conversationId={conversationId}
+                source={source}
+              >
+                {content}
+              </ChatAttachmentSource>
             ) : tableId && onOpenTable ? (
               <button
                 type="button"

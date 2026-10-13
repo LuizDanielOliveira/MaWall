@@ -1,0 +1,150 @@
+.chat-attachments {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px;
+  min-width: 0;
+}
+.chat-attachments-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chat-attachment-trigger,
+.chat-attachment-remove {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ros-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.chat-attachment-trigger:hover,
+.chat-attachment-remove:hover {
+  color: var(--ros-text);
+  background: var(--ros-surface-raised);
+}
+.chat-attachment-trigger:focus-visible,
+.chat-attachment-remove:focus-visible {
+  outline: 2px solid var(--ros-brand);
+  outline-offset: 2px;
+}
+.chat-attachment-trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chat-attachment-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 160px;
+  border: 1px solid var(--ros-border);
+  border-radius: 16px;
+  padding: 6px 2px 6px 6px;
+  color: var(--ros-text);
+  background: var(--ros-surface-raised);
+  animation: attachment-arrive 280ms var(--bchat-ease-enter) both;
+  animation-play-state: var(--bchat-play, running);
+}
+.chat-attachment-preview img {
+  height: 48px;
+  width: 48px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.chat-attachment-preview > svg {
+  margin: 11px;
+}
+.chat-attachment-preview span {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.chat-attachment-preview small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  margin-top: 3px;
+}
+.chat-attachments p {
+  font-size: 0.6875rem;
+  margin: 0;
+  color: var(--ros-text-muted);
+  line-height: 1.5;
+}
+.chat-attachments .chat-attachments-error {
+  color: var(--ros-danger);
+}
+.chat-attachments-notice {
+  max-width: 72ch;
+}
+@keyframes attachment-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-attachment-preview {
+    animation: none;
+  }
+}
+.chat-attachment-dialog {
+  width: min(820px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 24px;
+  border: 1px solid var(--ros-border);
+  border-radius: 24px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  overflow: auto;
+}
+.chat-attachment-dialog::backdrop {
+  background: color-mix(in srgb, var(--ros-canvas) 75%, transparent);
+}
+.chat-attachment-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.chat-attachment-dialog h2 {
+  margin: 4px 0;
+  font-size: 1.25rem;
+}
+.chat-attachment-dialog small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+.chat-attachment-dialog p,
+.chat-attachment-dialog li {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.chat-attachment-table-scroll {
+  overflow-x: auto;
+}
+.chat-attachment-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 0.75rem;
+}
+.chat-attachment-table-scroll th,
+.chat-attachment-table-scroll td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--ros-border);
+}
+.chat-attachment-table-scroll strong {
+  display: block;
+  padding: 16px 8px;
+  text-align: end;
+}

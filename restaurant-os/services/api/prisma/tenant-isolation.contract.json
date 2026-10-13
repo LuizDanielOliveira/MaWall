@@ -49,6 +49,7 @@
     "branchRequired": [
       "AiActionExecution",
       "AiChatAction",
+      "AiChatAttachment",
       "AiChatConversation",
       "AiChatConversationShare",
       "AiChatMessage",
@@ -1752,6 +1753,50 @@
       "constraint": "PublicOrderTicket_account_scope_fkey"
     },
     {
+      "model": "AiChatAttachment",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "AiChatAttachment_branch_scope_fkey"
+    },
+    {
+      "model": "AiChatAttachment",
+      "field": "conversation",
+      "target": "AiChatConversation",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "conversationId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "AiChatAttachment_conversation_scope_fkey"
+    },
+    {
+      "model": "AiChatAttachment",
+      "field": "createdBy",
+      "target": "User",
+      "fields": [
+        "tenantId",
+        "createdByUserId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "AiChatAttachment_created_by_scope_fkey"
+    },
+    {
       "model": "AiRestaurantMemory",
       "field": "tenant",
       "target": "Tenant",
@@ -1981,6 +2026,10 @@
     "LoyaltyLedgerEntry_account_scope_fkey",
     "TableQrToken_tenantId_branchId_fkey",
     "TableQrToken_table_scope_fkey",
+    "AiChatAttachment_branch_scope_fkey",
+    "AiChatAttachment_conversation_scope_fkey",
+    "AiChatAttachment_created_by_scope_fkey",
+    "AiChatAttachment_shape_check",
     "AiRestaurantMemory_tenantId_fkey",
     "AiRestaurantMemory_branch_scope_fkey",
     "AiRestaurantMemory_created_by_scope_fkey",

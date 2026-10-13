@@ -1,4 +1,9 @@
+import { inflateSync } from 'node:zlib';
 import { maximumWebResearchCostCents } from '../common/ai-cost';
+import {
+  CHAT_ATTACHMENT_OUTPUT,
+  unreadAttachment,
+} from '../chat/chat-attachment-extraction';
 import { CHAT_SUMMARY_OUTPUT } from '../chat/chat-conversation-summary';
 import {
   hasNestedUnion,
@@ -76,6 +81,11 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
               preferencias: [],
             }),
           });
+        if (request.output?.name === CHAT_ATTACHMENT_OUTPUT.name)
+          return Promise.resolve({
+            ...response(),
+            text: JSON.stringify(unreadAttachment()),
+          });
         if (request.tools?.length === 1)
           return Promise.resolve({
             ...response(),
@@ -135,10 +145,10 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     const meter = new LiveCostMeter(upstream as never, 100_000);
     const onCheck = jest.fn();
     const checks = await runExtendedSmoke(meter, onCheck);
-    expect(checks).toHaveLength(5);
+    expect(checks).toHaveLength(6);
     expect(checks.every((check) => check.ok)).toBe(true);
-    expect(onCheck).toHaveBeenCalledTimes(5);
-    expect(meter.calls).toHaveLength(5);
+    expect(onCheck).toHaveBeenCalledTimes(6);
+    expect(meter.calls).toHaveLength(6);
   });
 
   it('requires an explicit key before a live adapter or metadata read', async () => {
@@ -170,6 +180,7 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
       expect.arrayContaining([
         'request_clarification',
         'calculate',
+        'get_attachment',
         'propose_memory',
         'prepare_create_dish',
         'search_web',
@@ -185,10 +196,27 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     expect(extendedSmokeRequest('clarification').tools?.[0].strict).toBe(false);
     expect(extendedSmokeRequest('summary').output).toBe(CHAT_SUMMARY_OUTPUT);
     expect(extendedSmokeRequest('summary').modelClass).toBe('summary');
-    for (const output of [CHAT_SUMMARY_OUTPUT]) {
+    expect(extendedSmokeRequest('attachment-extraction').output).toBe(
+      CHAT_ATTACHMENT_OUTPUT,
+    );
+    for (const output of [CHAT_SUMMARY_OUTPUT, CHAT_ATTACHMENT_OUTPUT]) {
       expect(output.strict).toBe(true);
       expect(hasNestedUnion(toClaudeJsonSchema(output.schema))).toBe(false);
     }
+  });
+
+  it('uses a generated one-pixel PNG without real invoice data or filenames', () => {
+    const media = extendedSmokeRequest('attachment-extraction').input[0];
+    if (media.type !== 'media') throw new Error('Missing media fixture');
+    const bytes = Buffer.from(media.data, 'base64');
+    expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(bytes.readUInt32BE(16)).toBe(1);
+    expect(bytes.readUInt32BE(20)).toBe(1);
+    const compressedLength = bytes.readUInt32BE(33);
+    expect(inflateSync(bytes.subarray(41, 41 + compressedLength))).toEqual(
+      Buffer.from([0, 255, 255, 255]),
+    );
+    expect(media).not.toHaveProperty('filename');
   });
 
   it('limits fetch smoke to one pasted public example URL and no restaurant context', () => {

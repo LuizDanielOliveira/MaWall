@@ -234,6 +234,67 @@ describe('structured chat claim validator', () => {
     expect(result.answer).not.toContain('40 unidades');
   });
 
+  it.each([
+    { legivel: false, naoLidos: [] },
+    { legivel: true, naoLidos: ['/'] },
+    { legivel: true, naoLidos: ['/itens'] },
+    { legivel: true, naoLidos: ['/itens/0'] },
+    { legivel: true, naoLidos: ['/itens/0/descricao'] },
+  ])('rejects document entities from unread content: %j', (availability) => {
+    const result = validateStructuredChatAnswer(
+      answer([
+        claim({
+          text: 'O documento contém Farinha.',
+          refs: ['doc:receipt'],
+          figures: [],
+          entities: [
+            {
+              ref: 'doc:receipt',
+              path: '/itens/0/descricao',
+              label: 'Farinha',
+            },
+          ],
+        }),
+      ]),
+      new Map([
+        ['doc:receipt', { ...availability, itens: [{ descricao: 'Farinha' }] }],
+      ]),
+    );
+    expect(result.claims).toEqual([]);
+    expect(result.refused).toBe(1);
+  });
+
+  it('allows a readable document entity when only a sibling value is unread', () => {
+    const result = validateStructuredChatAnswer(
+      answer([
+        claim({
+          text: 'O documento contém Farinha.',
+          refs: ['doc:receipt'],
+          figures: [],
+          entities: [
+            {
+              ref: 'doc:receipt',
+              path: '/itens/0/descricao',
+              label: 'Farinha',
+            },
+          ],
+        }),
+      ]),
+      new Map([
+        [
+          'doc:receipt',
+          {
+            legivel: true,
+            naoLidos: ['/itens/0/totalCents'],
+            itens: [{ descricao: 'Farinha', totalCents: 0 }],
+          },
+        ],
+      ]),
+    );
+    expect(result.claims).toHaveLength(1);
+    expect(result.refused).toBe(0);
+  });
+
   it('rejects malformed, free-text or injected uncertainty', () => {
     for (const raw of [
       'texto livre',

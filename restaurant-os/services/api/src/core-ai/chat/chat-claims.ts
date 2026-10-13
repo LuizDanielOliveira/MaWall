@@ -8,6 +8,7 @@ export const CHAT_UNCERTAINTY_REASON_CODES = [
   'FORECAST_UNCERTAIN',
   'PROVIDER_LIMITATION',
   'NO_CURRENT_EVIDENCE',
+  'ATTACHMENT_READ',
 ] as const;
 
 export type ChatUncertaintyReasonCode =
@@ -235,6 +236,7 @@ const UNCERTAINTY_TEXT: Readonly<Record<ChatUncertaintyReasonCode, string>> = {
     'O provedor de IA não concluiu toda a análise desta vez.',
   NO_CURRENT_EVIDENCE:
     'Não há dado atual suficiente para afirmar mais que isso.',
+  ATTACHMENT_READ: 'Valores lidos do anexo; confira antes de confirmar.',
 };
 
 /** Codigos que falam de uma FONTE de dados: sem dado citado, nao se aplicam. */
@@ -259,7 +261,7 @@ export type ChatValidationOptions = Readonly<{
 }>;
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source|memory|calc):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source|memory|calc|doc):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -285,8 +287,24 @@ export function validateStructuredChatAnswer(
     supported.push(validated);
   }
 
+  const reasons = [...parsed.uncertaintyReasons];
+  if (
+    supported.some((claim) =>
+      claim.refs.some((ref) => {
+        const payload = evidenceByRef.get(ref);
+        return (
+          ref.startsWith('doc:') ||
+          (ref.startsWith('calc:') &&
+            isRecord(payload) &&
+            payload.anexo === true)
+        );
+      }),
+    ) &&
+    !reasons.includes('ATTACHMENT_READ')
+  )
+    reasons.push('ATTACHMENT_READ');
   const uncertainty = renderUncertainty(
-    applicableUncertainty(parsed.uncertaintyReasons, supported, options),
+    applicableUncertainty(reasons, supported, options),
   );
   const lines = supported.map((claim) => {
     // A sugestao sai sem citacao no texto: o rotulo a separa do fato, e os
@@ -397,6 +415,8 @@ function validateClaim(
   for (const figure of claim.figures) {
     if (!refs.includes(figure.ref)) return false;
     const payload = evidenceByRef.get(figure.ref);
+    if (!documentPathIsAvailable(figure.ref, payload, figure.path))
+      return false;
     const resolved = resolveJsonPointer(payload, figure.path);
     if (
       figure.ref.startsWith('calc:') &&
@@ -418,6 +438,8 @@ function validateClaim(
       return false;
     }
     const payload = evidenceByRef.get(entity.ref);
+    if (!documentPathIsAvailable(entity.ref, payload, entity.path))
+      return false;
     const resolved = resolveJsonPointer(payload, entity.path);
     if (!entityIsGrounded(resolved, entity)) return false;
     const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
@@ -454,6 +476,24 @@ function validateClaim(
     }
   }
   return true;
+}
+
+function documentPathIsAvailable(
+  ref: string,
+  payload: unknown,
+  path: string,
+): boolean {
+  if (!ref.startsWith('doc:')) return true;
+  return (
+    isRecord(payload) &&
+    payload.legivel === true &&
+    (!Array.isArray(payload.naoLidos) ||
+      !payload.naoLidos.some(
+        (unread: unknown) =>
+          typeof unread === 'string' &&
+          (unread === '/' || path === unread || path.startsWith(`${unread}/`)),
+      ))
+  );
 }
 
 /**

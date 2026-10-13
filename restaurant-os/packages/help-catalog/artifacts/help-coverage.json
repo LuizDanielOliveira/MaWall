@@ -3,16 +3,16 @@
     "HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED",
     "HELP_VISIBLE_ACTION_INVENTORY_REQUIRES_FULL_AUDIT"
   ],
-  "catalogHash": "sha256:0ba190b7fb6aa28b35f8faba0e4ae364112a0db59dbfdf79177ca1a42ff8fe1f",
+  "catalogHash": "sha256:f965bd10ca05e912ee7feb46b1afe9116a76b554a58a0dfe1c9d30f8321c392f",
   "counts": {
-    "actionsDocumented": 148,
-    "actionsExpected": 148,
+    "actionsDocumented": 149,
+    "actionsExpected": 149,
     "pages": 30,
     "reviewedPages": 0,
     "routesDocumented": 57,
     "routesExpected": 57,
-    "surfacesDocumented": 126,
-    "surfacesExpected": 126
+    "surfacesDocumented": 127,
+    "surfacesExpected": 127
   },
   "coverage": {
     "actions": 100,

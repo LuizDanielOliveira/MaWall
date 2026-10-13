@@ -175,6 +175,24 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: {
+      name: 'get_attachment',
+      description:
+        'Recupere a extração redigida de um anexo doc:N desta conversa. Arquivos e nomes não ficam guardados.',
+      strict: true,
+      parameters: {
+        type: 'object',
+        properties: { ref: { type: 'string' } },
+        required: ['ref'],
+        additionalProperties: false,
+      },
+    },
+    permissions: ['report.view', 'settings.manage'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
       name: 'get_current_situation',
       description:
         'Situação operacional agora: risco e evidências rastreáveis do salão e da produção.',

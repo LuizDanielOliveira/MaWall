@@ -6,6 +6,33 @@
  */
 const ptBRBrain = {
   brain: {
+    attachments: {
+      extracted: "Leitura do documento",
+      close: "Fechar anexo",
+      loadError: "Não foi possível abrir a extração.",
+      loading: "Abrindo anexo…",
+      verify: "Valores lidos automaticamente; confira com o documento original.",
+      unreadable: "Este anexo não pôde ser lido.",
+      description: "Item",
+      quantity: "Quantidade",
+      unitPrice: "Preço unitário",
+      total: "Total",
+      page: "Página",
+
+      add: "Anexar foto ou PDF",
+      label: "Anexos da pergunta",
+      preview: "Prévia do anexo {{count}}",
+      item: "Anexo {{count}}",
+      remove: "Remover anexo {{count}}",
+      processing: "Preparando imagem…",
+      tooMany: "Envie até 3 anexos por pergunta.",
+      invalidType: "Use JPEG, PNG, WebP ou PDF.",
+      tooLarge:
+        "Cada arquivo deve ter entre 1 byte e 10 MB. PDFs podem ter até 30 páginas.",
+      invalidImage: "Não foi possível preparar esta imagem. Tente outra.",
+      notice:
+        "Os arquivos são enviados à Anthropic para leitura. Não envie dados pessoais desnecessários. Guardamos apenas a extração redigida; confira os valores lidos.",
+    },
     common: {
       openTableInSalon: "Abrir a mesa no salão",
     },
@@ -299,10 +326,12 @@ const ptBRBrain = {
         speaking: "Construindo a resposta",
         readingWeb: "Lendo a página",
         calculating: "Conferindo os cálculos",
+        readingAttachment: "Lendo o anexo",
       },
       sourceKind: {
         memory: "Memória",
         calc: "Cálculo",
+        doc: "Anexo",
       },
       memory: {
         menu: "Opções da conversa",

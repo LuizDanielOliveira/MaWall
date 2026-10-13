@@ -1,9 +1,13 @@
 import type { Response } from 'express';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { ChatSseWriter } from './chat/chat-sse';
+import type { ChatAttachmentUpload } from './chat/chat-attachments.service';
 import {
   BadRequestException,
   NotFoundException,
   Res,
+  UploadedFiles,
+  UseInterceptors,
   Body,
   Controller,
   Delete,
@@ -251,11 +255,17 @@ export class AiController {
     execution: 'domain',
   })
   @Post('chat/stream')
+  @UseInterceptors(
+    FilesInterceptor('anexos', 3, {
+      limits: { fileSize: 10 * 1024 * 1024, fields: 5, fieldSize: 4096 },
+    }),
+  )
   async askChatStream(
     @CurrentUser() user: JwtPayload,
     @Body() dto: AssistantChatDto,
     @Req() request: AuthenticatedRequest,
     @Res() response: Response,
+    @UploadedFiles() files?: ChatAttachmentUpload[],
   ) {
     if (!this.chat.streamingAvailable())
       throw new NotFoundException('Streaming indisponível.');
@@ -281,6 +291,7 @@ export class AiController {
         permissions: request.authUser?.permissions ?? [],
         webSearch: dto.webSearch === true,
         deepThinking: dto.deepThinking === true,
+        ...(files?.length ? { attachments: files } : {}),
         stream: writer.send,
       });
       writer.send('done', reply);
@@ -383,6 +394,24 @@ export class AiController {
       this.requireBranch(user),
       user.sub,
       id,
+    );
+  }
+
+  @RequirePermissions('report.view', 'settings.manage')
+  @Get('chat/conversations/:id/attachments/:ref')
+  chatAttachment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('ref') ref: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.chat.readAttachment(
+      user.tenantId,
+      this.requireBranch(user),
+      user.sub,
+      request.authUser?.permissions ?? [],
+      id,
+      ref,
     );
   }
 

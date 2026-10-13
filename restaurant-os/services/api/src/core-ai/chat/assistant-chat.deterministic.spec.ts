@@ -2201,6 +2201,7 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
       streaming: false,
       memory: true,
       memoryManage: false,
+      attachments: false,
     });
     expect(h.provider.assertEnabled).toHaveBeenCalledWith(who);
   });
@@ -2217,6 +2218,7 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
       streaming: false,
       memory: true,
       memoryManage: false,
+      attachments: false,
     });
   });
 
@@ -2232,8 +2234,38 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
       streaming: false,
       memory: true,
       memoryManage: false,
+      attachments: false,
     });
   });
+});
+
+describe('attachment capability follows the available upload transport', () => {
+  it.each([
+    { transport: true, flag: 'off', attachments: 'on', expected: false },
+    { transport: false, flag: 'on', attachments: 'on', expected: false },
+    { transport: true, flag: 'on', attachments: 'on', expected: true },
+    { transport: true, flag: undefined, attachments: 'on', expected: true },
+    { transport: true, flag: 'on', attachments: 'off', expected: false },
+  ])(
+    'does not offer an upload the stream endpoint cannot serve: %j',
+    async ({ transport, flag, attachments, expected }) => {
+      const h = makeService({
+        providerEnabled: true,
+        streamingAvailable: transport,
+        config: { AI_CHAT_STREAMING: flag, AI_CHAT_ATTACHMENTS: attachments },
+      });
+      const capabilities = await h.service.capabilities({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        subjectId: 'user-1',
+        permissions: ['report.view', 'settings.manage'],
+      });
+      expect(capabilities.attachments).toBe(expected);
+      if (capabilities.attachments)
+        expect(h.service.streamingAvailable()).toBe(true);
+      expect(h.providerRun).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('AssistantChatService: exact calculations and fetch limits', () => {

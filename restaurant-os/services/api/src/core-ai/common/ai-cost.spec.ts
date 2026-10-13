@@ -1,7 +1,10 @@
 import {
   estimateProviderAiCostCents,
   maximumProviderAiCostCents,
+  maximumProviderInputTokens,
   maximumWebResearchCostCents,
+  AI_IMAGE_MAX_INPUT_TOKENS,
+  AI_PDF_TEXT_INPUT_TOKENS_PER_PAGE,
 } from './ai-cost';
 
 describe('AI cost accounting', () => {
@@ -126,7 +129,76 @@ describe('AI cost accounting', () => {
   });
 });
 
-describe('web fetch reservations', () => {
+describe('media and web fetch reservations', () => {
+  it('reserves each image by the token formula, independent of base64 bytes', () => {
+    const small = {
+      input: [
+        { type: 'media', kind: 'image', mediaType: 'image/jpeg', data: 'abc' },
+      ],
+    };
+    const large = {
+      input: [{ ...small.input[0], data: 'a'.repeat(1_400_000) }],
+    };
+    expect(maximumProviderInputTokens(small)).toBe(
+      maximumProviderInputTokens(large),
+    );
+    const withoutTransport = { input: [{ ...small.input[0], data: '' }] };
+    expect(maximumProviderInputTokens(small)).toBe(
+      Buffer.byteLength(JSON.stringify(withoutTransport)) +
+        AI_IMAGE_MAX_INPUT_TOKENS,
+    );
+    expect(
+      maximumProviderAiCostCents({
+        provider: 'anthropic',
+        model: 'claude-opus-5-5',
+        requestPayload: large,
+        maximumOutputTokens: 1000,
+      }),
+    ).toBeLessThan(30);
+  });
+
+  it('reserves PDF text and image tokens per validated page, or all allowed pages if unknown', () => {
+    const request = {
+      input: [
+        {
+          type: 'media',
+          kind: 'pdf',
+          mediaType: 'application/pdf',
+          data: 'a'.repeat(10000),
+          pageCount: 2,
+        },
+      ],
+    };
+    const textBytes = Buffer.byteLength(
+      JSON.stringify({ input: [{ ...request.input[0], data: '' }] }),
+    );
+    expect(maximumProviderInputTokens(request)).toBe(
+      textBytes +
+        2 * (AI_IMAGE_MAX_INPUT_TOKENS + AI_PDF_TEXT_INPUT_TOKENS_PER_PAGE),
+    );
+    expect(
+      maximumProviderInputTokens({
+        input: [{ ...request.input[0], pageCount: 0 }],
+      }),
+    ).toBeGreaterThan(
+      30 * (AI_IMAGE_MAX_INPUT_TOKENS + AI_PDF_TEXT_INPUT_TOKENS_PER_PAGE),
+    );
+  });
+
+  it('does not let a tool argument impersonate a media block to reduce its reservation', () => {
+    const payload = {
+      input: [
+        {
+          type: 'tool_call',
+          arguments: { type: 'media', kind: 'image', data: 'a'.repeat(10000) },
+        },
+      ],
+    };
+    expect(maximumProviderInputTokens(payload)).toBe(
+      Buffer.byteLength(JSON.stringify(payload)),
+    );
+  });
+
   it('adds fetch content tokens without a per-fetch fee and keeps off behavior', () => {
     const request = {
       provider: 'anthropic' as const,

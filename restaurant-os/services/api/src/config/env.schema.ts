@@ -1345,6 +1345,13 @@ export const envSchema = z
       .max(300_000)
       .default(120_000),
     AI_CHAT_MEMORY: z.enum(['on', 'off']).default('on'),
+    AI_CHAT_ATTACHMENTS: z.enum(['on', 'off']).default('off'),
+    AI_CHAT_ATTACHMENTS_DAILY_LIMIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(300)
+      .default(30),
     AI_WEB_FETCH: z.enum(['on', 'off']).default('on'),
     AI_WEB_FETCH_MAX_FETCHES: z.coerce.number().int().min(1).max(5).default(2),
     AI_WEB_FETCH_BLOCKED_DOMAINS: z.string().max(2000).default(''),

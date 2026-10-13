@@ -47,6 +47,7 @@ import {
   extendedWebFetchRequest,
   runExtendedSmoke,
 } from './claude-live-scenarios';
+import { calibrateMedia } from './claude-media-calibration';
 
 /**
  * TESTE AO VIVO DO CLAUDE — os tres usos da Sinapse, com os prompts, esquemas
@@ -60,6 +61,7 @@ import {
  * Uso: ANTHROPIC_API_KEY=... pnpm --filter api ai:claude:smoke
  * --dry-run: valida os novos formatos offline, sem chave ou rede.
  * --extended: inclui streaming/cache, cartao, resumo, imagem sintetica e web_fetch.
+ * --calibrate-media: apenas dois count_tokens, imagem sintetica de 2048 px e PDF.
  * Custo tipico: poucos centavos; teto AI_LIVE_MAX_COST_CENTS (padrao R$ 5,00, que e o PIOR caso
  * reservado; o gasto real fica em centavos).
  * Dados 100% sinteticos — nenhum dado de restaurante real sai daqui.
@@ -437,15 +439,43 @@ function indent(text: string): string {
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
   for (const arg of args) {
-    if (!['--', '--help', '--dry-run', '--extended'].includes(arg))
+    if (
+      ![
+        '--',
+        '--help',
+        '--dry-run',
+        '--extended',
+        '--calibrate-media',
+      ].includes(arg)
+    )
       throw new Error(
         `Opção desconhecida: ${arg}. Use --help; nenhuma chamada foi feita.`,
       );
   }
   if (args.has('--help')) {
     process.stdout.write(
-      'Smoke Claude: sem opção roda os cenários básicos ao vivo; --extended adiciona os novos recursos; --dry-run confere os formatos sem chave/rede; AI_LIVE_MAX_COST_CENTS limita todo o teste.\n',
+      'Smoke Claude: sem opção roda os cenários básicos ao vivo; --extended adiciona os novos recursos; --dry-run confere os formatos sem chave/rede; --calibrate-media faz somente dois count_tokens de mídia sintética (aceita --dry-run); AI_LIVE_MAX_COST_CENTS limita a geração.\n',
     );
+    return;
+  }
+  if (args.has('--calibrate-media')) {
+    if (args.has('--extended'))
+      throw new Error(
+        '--calibrate-media é isolado; remova --extended. Nenhuma chamada foi feita.',
+      );
+    const dryRun = args.has('--dry-run');
+    const results = await calibrateMedia({ dryRun });
+    for (const result of results) {
+      process.stdout.write(
+        `${dryRun ? 'OFFLINE' : result.ok ? 'PASS' : 'FAIL'} ${result.name}: modelo=${result.model}; ${result.dimensions}; reserva=${result.reservedTokens}; count_tokens=${result.countedTokens ?? 'não medido'}; margem=${result.marginTokens ?? 'não medida'}\n`,
+      );
+    }
+    process.stdout.write(
+      dryRun
+        ? 'Nenhuma chamada de rede; fixtures sintéticas validadas. Calibração real pendente.\n'
+        : 'Somente count_tokens, sem geração. Amostras sintéticas; não certificam fotos reais nem todos os PDFs.\n',
+    );
+    if (results.some((result) => !result.ok)) process.exitCode = 1;
     return;
   }
   if (args.has('--dry-run')) {
@@ -512,8 +542,13 @@ async function main(): Promise<void> {
         (model) => model.id === adapter.modelFor('summary'),
       );
       record(
-        'modelos — principal aceita saída estruturada e thinking',
-        Boolean(primary?.structuredOutput && primary.adaptiveThinking),
+        'modelos — principal aceita saída estruturada, thinking e anexos',
+        Boolean(
+          primary?.structuredOutput &&
+          primary.adaptiveThinking &&
+          primary.imageInput &&
+          primary.pdfInput,
+        ),
         primary?.id ?? 'modelo ausente',
       );
       record(
