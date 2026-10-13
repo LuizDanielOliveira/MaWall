@@ -26,6 +26,7 @@ import {
   type MapBusyFlag,
 } from "../../lib/map-busy";
 import { mapDiagnostics } from "../../lib/map-diagnostics";
+import { loadMapFieldProbe } from "../../lib/map-field-probe-loader";
 import {
   applyMapQualityAttribute,
   clearMapQualityAttribute,
@@ -900,6 +901,7 @@ export const LeafletDeliveryMap = memo(
       host.addEventListener("keydown", onMapKeyDown);
       diag.count("listeners");
       diag.count("mapCreated");
+      const disposeFieldProbe = loadMapFieldProbe({ enabled: diag.enabled, host, events: map, engine: "leaflet", quality: () => liteRef.current ? "lite" : "full" });
       zoneLayer.current = L.layerGroup().addTo(map);
       staticLayer.current = L.layerGroup().addTo(map);
       previewLayer.current = L.layerGroup().addTo(map);
@@ -975,6 +977,7 @@ export const LeafletDeliveryMap = memo(
 
       return () => {
         map.off("dragstart dragend", drag);
+        disposeFieldProbe();
         userDragging.current = false;
         window.clearTimeout(invalidateTimer);
         resizeObserver?.disconnect();

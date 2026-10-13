@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "createdAt": "2026-10-13",
+  "declaredAccuracy": "Application metadata ranking and numerical spherical geometry only; field error unknown.",
+  "provenance": "Synthetic regression fixtures. No real addresses, customer data, provider responses or physical GPS measurements.",
+  "precisionCases": [
+    { "id": "condominium-parcel-not-entrance", "mode": "structured", "number": "10", "properties": { "feature_type": "address", "coordinates": { "accuracy": "parcel" }, "match_code": { "confidence": "exact", "street": "matched", "address_number": "matched" } }, "expectedRankMeters": 150 },
+    { "id": "number-and-street-match", "mode": "structured", "number": "31B", "properties": { "feature_type": "address", "coordinates": { "accuracy": "rooftop" }, "match_code": { "confidence": "exact", "street": "matched", "address_number": "matched" } }, "expectedRankMeters": 15 },
+    { "id": "unnumbered-is-not-a-door", "mode": "structured", "number": "S/N", "properties": { "feature_type": "address", "coordinates": { "accuracy": "rooftop" }, "match_code": { "confidence": "exact", "street": "matched", "address_number": "matched" } }, "expectedRankMeters": 150 },
+    { "id": "homonymous-low-confidence", "mode": "free-text", "number": "10", "properties": { "feature_type": "address", "coordinates": { "accuracy": "rooftop" }, "match_code": { "confidence": "low", "street": "matched", "address_number": "matched" } }, "expectedRankMeters": 800 },
+    { "id": "missing-number-match", "mode": "free-text", "number": "10", "properties": { "feature_type": "address", "coordinates": { "accuracy": "point" }, "match_code": { "confidence": "exact", "street": "matched" } }, "expectedRankMeters": 150 },
+    { "id": "interpolated-not-certified", "mode": "structured", "number": "10", "properties": { "feature_type": "address", "coordinates": { "accuracy": "interpolated" }, "match_code": { "confidence": "high", "street": "matched", "address_number": "matched" } }, "expectedRankMeters": 150 },
+    { "id": "street-mismatch", "mode": "free-text", "number": "10", "properties": { "feature_type": "address", "coordinates": { "accuracy": "rooftop" }, "match_code": { "confidence": "exact", "street": "unmatched", "address_number": "matched" } }, "expectedRankMeters": 800 },
+    { "id": "street-only", "mode": "structured", "number": "", "properties": { "feature_type": "street", "coordinates": { "accuracy": "street" }, "match_code": { "confidence": "high" } }, "expectedRankMeters": 150 },
+    { "id": "unknown-provider-metadata", "mode": "structured", "number": "10", "properties": {}, "expectedRankMeters": 800 }
+  ],
+  "coordinateCases": [
+    { "id": "synthetic-southern-point", "point": { "lat": -23.5, "lng": -47.4 }, "valid": true },
+    { "id": "origin-sentinel", "point": { "lat": 0, "lng": 0 }, "valid": false },
+    { "id": "longitude-out-of-range", "point": { "lat": -23.5, "lng": 181 }, "valid": false },
+    { "id": "swapped-out-of-range", "point": { "lat": 120, "lng": 30 }, "valid": false },
+    { "id": "swapped-but-plausible-is-ambiguous", "point": { "lat": -47.4, "lng": -23.5 }, "valid": true }
+  ],
+  "zoneCases": [
+    { "id": "zone-inner-edge", "distanceKm": 3, "feeCents": 500, "zoneIndex": 0, "outOfRange": false },
+    { "id": "zone-immediately-outside-edge", "distanceKm": 3.0001, "feeCents": 800, "zoneIndex": 1, "outOfRange": false },
+    { "id": "service-radius-edge", "distanceKm": 10, "feeCents": 1200, "zoneIndex": 2, "outOfRange": false },
+    { "id": "service-immediately-outside", "distanceKm": 10.0001, "feeCents": 1200, "zoneIndex": -1, "outOfRange": true }
+  ],
+  "stepCases": [
+    { "id": "entrance-side-east", "point": { "lat": -23.5, "lng": -47.4 }, "direction": "east", "meters": 10 },
+    { "id": "single-meter-north", "point": { "lat": -23.5, "lng": -47.4 }, "direction": "north", "meters": 1 },
+    { "id": "dateline-east", "point": { "lat": 0.1, "lng": 179.99999 }, "direction": "east", "meters": 50 },
+    { "id": "dateline-west", "point": { "lat": -0.1, "lng": -179.99999 }, "direction": "west", "meters": 50 },
+    { "id": "near-pole", "point": { "lat": 89.99, "lng": 45 }, "direction": "south", "meters": 10 }
+  ]
+}

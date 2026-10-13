@@ -63,6 +63,8 @@ import {
   type DashboardSection,
 } from "../../lib/dashboard-route";
 import "../../features/shell/operations-shell-v2.css";
+import "../../features/shell/shell-motion.css";
+import { useSurfacePresence } from "../../ui/use-surface-presence";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import { trapTabKey } from "../../lib/focus-trap";
@@ -379,6 +381,10 @@ export function AppShell({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [personalDataOpen, setPersonalDataOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const flyoutPresence = useSurfacePresence(flyoutOpen);
+  const modulesPresence = useSurfacePresence(modulesOpen);
+  const userMenuPresence = useSurfacePresence(userMenuOpen);
+  const themeMenuPresence = useSurfacePresence(themeMenuOpen);
   const [supportStopPending, setSupportStopPending] = useState(false);
   const [supportStopError, setSupportStopError] = useState<string | null>(null);
   const [modulesSearch, setModulesSearch] = useState("");
@@ -1558,11 +1564,12 @@ export function AppShell({
       )}
 
       {/* ===== Nível 2: SIDEBAR CONTEXTUAL (overlay, nunca empurra) ===== */}
-      {flyoutOpen && !isMobile && (
+      {flyoutPresence.present && !isMobile && (
         <>
           <button
             type="button"
             className="ros-flyout-backdrop"
+            {...flyoutPresence.props}
             aria-label={t("shell.closeMenu")}
             tabIndex={-1}
             onClick={closeFlyout}
@@ -1570,6 +1577,7 @@ export function AppShell({
           <aside
             ref={flyoutRef}
             className="ros-flyout"
+            {...flyoutPresence.props}
             role="dialog"
             aria-modal="true"
             aria-label={t("shell.navAria")}
@@ -1668,9 +1676,10 @@ export function AppShell({
       )}
 
       {/* ===== Nível 3: CENTRAL DE MÓDULOS ===== */}
-      {modulesOpen && (
+      {modulesPresence.present && (
         <div
           className="ros-modules-backdrop"
+          {...modulesPresence.props}
           data-leaving={modulesLeaving ? "true" : undefined}
           role="presentation"
           onMouseDown={(event) => {
@@ -1820,10 +1829,11 @@ export function AppShell({
       )}
 
       {/* ===== Menu do usuário (popover com foco gerenciado, Esc/clique-fora) ===== */}
-      {userMenuOpen && (
+      {userMenuPresence.present && (
         <div
           ref={userMenuRef}
           className="ros-usermenu"
+          {...userMenuPresence.props}
           role="dialog"
           aria-label={t("shell.user.menuTitle", "Conta")}
           onKeyDown={trapTabKey}
@@ -2178,10 +2188,11 @@ export function AppShell({
                     <ThemeGlyph mode={resolvedTheme} />
                   </button>
 
-                  {themeMenuOpen && (
+                  {themeMenuPresence.present && (
                     <div
                       ref={themeMenuRef}
                       className="ros-theme-menu"
+                      {...themeMenuPresence.props}
                       role="dialog"
                       aria-label={t("shell.user.theme", "Tema")}
                       onKeyDown={trapTabKey}

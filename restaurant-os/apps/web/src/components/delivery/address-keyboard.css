@@ -1,0 +1,34 @@
+.amm-adjust-button,
+.amm-adjust button,
+.amm-adjust select {
+  min-block-size: 2.75rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.amm-adjust-button { align-self: flex-start; }
+.amm-adjust-button[aria-disabled="false"], .amm-adjust button:not(:disabled) { cursor: pointer; }
+.amm-adjust-button[aria-disabled="true"], .amm-adjust button:disabled { opacity: 0.55; }
+.amm-adjust-button:focus-visible, .amm-adjust :focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+.amm-adjust:not([hidden]) { display: grid; gap: 0.5rem; }
+.amm-adjust p { margin: 0; font-size: 0.8125rem; color: var(--ros-text-muted); }
+.amm-adjust label, .amm-adjust-directions, .amm-adjust-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.amm-adjust output { font-size: 0.75rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.amm-adjust:not([hidden]) {
+  animation: amm-adjust-enter var(--ros-duration-base, 220ms) var(--ros-ease-enter, ease-out) both;
+}
+@keyframes amm-adjust-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .amm-adjust:not([hidden]) { animation: none; }
+}

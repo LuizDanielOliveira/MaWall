@@ -55,6 +55,7 @@ async function shell(t, { palette = "pending" } = {}) {
     navigator: env.navigator,
     Node: env.Node,
     HTMLElement: env.HTMLElement,
+    Element: env.Element,
     HTMLInputElement: env.HTMLInputElement,
     HTMLTextAreaElement: env.HTMLTextAreaElement,
     requestAnimationFrame: env.requestAnimationFrame,
@@ -212,6 +213,24 @@ async function shell(t, { palette = "pending" } = {}) {
     },
   };
 }
+
+test("flyout exit releases the shell immediately and retains no keyboard target", async (t) => {
+  const ui = await shell(t);
+  const trigger = ui.q('[data-nav-flyout="trigger"]');
+  trigger.focus();
+  await click(trigger);
+  assert.equal(ui.q(".ros-rail").hasAttribute("inert"), true);
+  await click(ui.q(".ros-flyout-close"));
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(ui.q(".ros-rail").hasAttribute("inert"), false);
+  const leaving = ui.q(".ros-flyout");
+  assert.equal(leaving.dataset.motionState, "closing");
+  assert.equal(leaving.hasAttribute("inert"), true);
+  assert.equal(leaving.getAttribute("aria-hidden"), "true");
+  await ui.advance(140);
+  assert.equal(ui.q(".ros-flyout"), null);
+  assert.equal(ui.q(".ros-flyout-backdrop"), null);
+});
 
 test("o mouse que so passa pelo menu nao aquece secao; o que para 140 ms aquece", async (t) => {
   const ui = await shell(t);

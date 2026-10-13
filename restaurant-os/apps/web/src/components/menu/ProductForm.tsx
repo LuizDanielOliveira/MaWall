@@ -19,6 +19,7 @@ import { moneyInputErrorKey } from "../../ui/formatters";
 import type { ProductFormValues } from "./menu.types";
 import { menuFormShellRef } from "./menu-form-shell";
 import { ProductGalleryField } from "./ProductGalleryField";
+import { ProductPhotoBrief } from "./ProductPhotoBrief";
 import { ProductMediaUpload } from "./ProductMediaUpload";
 import { formatMenuMoney, moneyInputValue, parseMenuMoney } from "./menu.utils";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
@@ -435,6 +436,7 @@ export function ProductForm({
         </div>
 
         <ImageWeightNote id="menu-product-image-note" url={imageUrl} />
+        <ProductPhotoBrief name={name} imageUrl={imageUrl} scope={product} disabled={saving || mediaBusy} />
 
         <ProductGalleryField
           images={galleryImageUrls}

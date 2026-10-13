@@ -1,0 +1,17 @@
+.shift-handoff { display: grid; gap: 1rem; min-width: 0; }
+.shift-handoff p { margin: .35rem 0; line-height: 1.5; }
+.shift-handoff__notice, .shift-handoff__basis, .shift-handoff__receipt { padding: .8rem; border: 1px solid var(--ros-border); border-radius: 12px; background: var(--ros-surface-soft); }
+.shift-handoff__domain { min-width: 0; border-block-end: 1px solid var(--ros-border); padding-block-end: .8rem; }
+.shift-handoff__domain article { display: grid; gap: .3rem; padding: .7rem 0; }
+.shift-handoff__domain article > .ds-btn { justify-self: start; }
+.shift-handoff__source, .shift-handoff code, .shift-handoff__saved-note { overflow-wrap: anywhere; }
+.shift-handoff__saved-note p { white-space: pre-wrap; }
+.shift-handoff summary { min-height: 44px; align-content: center; cursor: pointer; }
+.shift-handoff summary:focus-visible { outline: 2px solid var(--ros-brand-action); outline-offset: 2px; }
+.shift-handoff__actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.shift-handoff__note { display: grid; gap: .6rem; margin: .7rem 0; padding: .8rem; min-width: 0; border: 1px solid var(--ros-border); border-radius: 12px; }
+.shift-handoff__note label { display: grid; gap: .35rem; }
+.shift-handoff__note :is(select, textarea) { box-sizing: border-box; min-width: 0; width: 100%; font: inherit; color: var(--ros-text); background: var(--ros-surface); border: 1px solid var(--ros-border); border-radius: 8px; padding: .65rem; }
+.shift-handoff__note .shift-handoff__check { display: flex; min-height: 44px; align-items: center; gap: .5rem; }
+.shift-handoff__history { display: grid; gap: .5rem; }
+@media (pointer: coarse) { .shift-handoff__note :is(select, textarea) { font-size: max(1rem, 16px); } }

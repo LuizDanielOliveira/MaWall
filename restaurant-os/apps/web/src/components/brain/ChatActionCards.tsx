@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { api, type ChatActionCard, type ChatActionDetail } from "../../lib/api";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { emberPointerDown } from "../../ui/press-ember";
+import { DishComparison } from "./DishComparison";
 
 /**
  * A ACAO QUE A SINAPSE PREPAROU, ESPERANDO A PESSOA.
@@ -169,7 +170,9 @@ function ChatActionCardView({
         </span>
       </header>
 
-      {detail?.tipo === "prato" ? (
+      {card.status === "PREVIEW" && card.comparacao ? (
+        <DishComparison key={card.comparacao.snapshotToken} token={token} comparison={card.comparacao} onPrepared={onChange} />
+      ) : detail?.tipo === "prato" ? (
         <DishBody detail={detail} />
       ) : detail?.tipo === "mudancas" ? (
         <ChangesBody title={card.titulo} detail={detail} />

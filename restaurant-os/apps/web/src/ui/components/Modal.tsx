@@ -2,6 +2,7 @@ import { useSectionPortalTarget } from "../../lib/section-portals";
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { useDialogLifecycle } from "../dialog-lifecycle";
 import { applyPressOrigin } from "../press-origin";
 
@@ -33,6 +34,7 @@ export function Modal({
   bodyClassName?: string;
   footerClassName?: string;
 }) {
+  const { t } = useTranslation();
   const portalTarget = useSectionPortalTarget();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -77,7 +79,7 @@ export function Modal({
             type="button"
             className="ds-modal-close"
             onClick={onClose}
-            aria-label="Fechar"
+            aria-label={t("common.close")}
           >
             <X size={18} />
           </button>

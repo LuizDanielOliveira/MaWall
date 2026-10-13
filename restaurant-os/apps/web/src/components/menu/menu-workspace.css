@@ -23,6 +23,15 @@
   gap: 0.75rem;
 }
 
+.mw-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  gap: 0.75rem;
+}
+
 /* ── Cabecalho ───────────────────────────────────────────────────────────── */
 
 .mw-head {
@@ -1196,6 +1205,41 @@
   .mw-row.is-skeleton {
     animation: none;
   }
+}
+
+/* Press communicates the gesture; selection/status still comes from state. */
+.mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-btn, .mw-icon-btn, .mw-health__stat, .mw-rail__list li > button:first-child) {
+  transition: transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out),
+    background-color var(--ros-duration-fast, 140ms) ease,
+    color var(--ros-duration-fast, 140ms) ease;
+}
+.mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-btn, .mw-icon-btn, .mw-health__stat, .mw-rail__list li > button:first-child):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.965);
+  transition-duration: var(--ros-duration-press, 90ms);
+}
+.mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-icon-btn):focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+.mw-popover-scrim[data-motion-state="open"] .mw-popover {
+  animation: mw-popover-in var(--ros-duration-base, 220ms) var(--ros-ease-enter, ease-out) both;
+}
+.mw-popover-scrim[data-motion-state="closing"] {
+  pointer-events: none;
+  animation: mw-popover-out 140ms var(--ros-ease-exit, ease-in) both;
+}
+@keyframes mw-popover-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mw-popover-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .mw :is(.mw-tabs button, .mw-health__modes button, .mw-now__switch button, .mw-btn, .mw-icon-btn, .mw-health__stat, .mw-rail__list li > button:first-child) {
+    transition: none !important;
+    transform: none !important;
+  }
+  .mw-popover-scrim[data-motion-state="open"] .mw-popover,
+  .mw-popover-scrim[data-motion-state="closing"] { animation: none; }
 }
 
 /* ── Barra de selecao ────────────────────────────────────────────────────── */

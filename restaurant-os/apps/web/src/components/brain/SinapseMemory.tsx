@@ -42,6 +42,7 @@ export function ChatMemoryProposalCard({
   const { t } = useTranslation();
   const client = useQueryClient();
   const key = useRef<string | null>(null);
+  const [validityDays, setValidityDays] = useState(90);
   const save = useMutation({
     mutationFn: () => {
       if (!memoryScope) throw new Error("Missing session scope");
@@ -55,6 +56,7 @@ export function ChatMemoryProposalCard({
           scope: proposal.scope,
           kind: proposal.kind,
           sourceConversationId: conversationId,
+          validUntil: new Date(Date.now() + validityDays * 86_400_000).toISOString(),
         },
       });
     },
@@ -71,6 +73,24 @@ export function ChatMemoryProposalCard({
         <strong>{t("brain.chat.memory.proposal")}</strong>
       </div>
       <p>{proposal.texto}</p>
+      <p>{t("brain.memoryValidity.declared")}</p>
+      <label>
+        {t("brain.memoryValidity.duration")}
+        <select
+          value={validityDays}
+          disabled={!canManage || save.isPending || save.isSuccess}
+          onChange={(event) => {
+            setValidityDays(Number(event.target.value));
+            key.current = null;
+          }}
+        >
+          {[7, 30, 90, 365].map((days) => (
+            <option key={days} value={days}>
+              {t("brain.memoryValidity.days", { count: days })}
+            </option>
+          ))}
+        </select>
+      </label>
       <footer>
         <small>
           {t(
@@ -120,7 +140,7 @@ export function SinapseMemoryPanel({
   conversationId?: string;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const panel = useRef<HTMLElement>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -265,6 +285,14 @@ export function SinapseMemoryPanel({
                         {t(`brain.chat.memory.scope.${note.scope}`)}
                       </span>
                       <p>{note.texto}</p>
+                      <p className="bchat-memory-validity" data-validity={note.validity ?? "unknown"}>
+                        {t(`brain.memoryValidity.status.${note.validity ?? "unknown"}`)}
+                        {note.validUntil && Number.isFinite(Date.parse(note.validUntil)) && (
+                          <> · {t("brain.memoryValidity.until", {
+                            date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(note.validUntil)),
+                          })}</>
+                        )}
+                      </p>
                       {canManage && (
                         <div className="bchat-memory-remove">
                           {confirmDelete === note.id ? (

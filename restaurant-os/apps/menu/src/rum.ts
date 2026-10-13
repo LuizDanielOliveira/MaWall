@@ -1,27 +1,12 @@
+import { onCLS, onINP, onLCP } from "web-vitals";
 import { routeClassOf } from "./client-error-telemetry.ts";
 
 /**
- * O TEMPO QUE O CLIENTE ESPERA, medido onde ele espera.
- *
- * O DEFEITO. O plano promete "LCP <= 2,5 s e INP <= 200 ms em Android básico em
- * 4G" e a tabela de estado responde, na mesma página: não existe medição em
- * aparelho real. Todo número de desempenho deste repositório vem do servidor —
- * e o servidor não espera nada. Entre um handler de 40 ms e uma vitrine que
- * demora 6 s para pintar no celular não há nenhuma relação que ele consiga
- * observar; a única testemunha é o navegador de quem está com fome.
- *
- * O QUE SAI DAQUI, E SÓ ISSO: a classe da rota (a mesma que o log de erro já
- * usa, com slug e token colapsados), uma das três métricas, um número, a classe
- * da rede e a classe do aparelho. Não há URL, não há identificador de visitante,
- * não há cookie e não há nada gravado — a medida nasce e morre no carregamento
- * da página. É a mesma doutrina de `telemetry.ts` ao lado, e o servidor
- * revalida tudo contra a mesma lista fechada antes de virar rótulo de métrica.
- *
- * NADA AQUI PODE QUEBRAR A LOJA. Toda saída é `void`, todo envio é
- * fire-and-forget com `catch` vazio, e cada observador é montado dentro de um
- * `try` — `PerformanceObserver` lança quando o navegador não conhece o tipo
- * pedido, e um Safari antigo não pode ficar com a tela branca porque a gente
- * quis medir a velocidade dela.
+ * Browser checkpoints from the pinned web-vitals implementation. Both apps
+ * send the same bounded DTO vocabulary; content, URLs and user IDs stay out.
+ * A hidden-page checkpoint is not a unique page view: later changed values
+ * can produce another observation. See docs/agency-evolution/rum.md.
+ * Reporting is best effort and cannot interrupt the operational interface.
  */
 
 /** As três medidas de campo, iguais às do `RumSampleDto` do servidor. */
@@ -31,7 +16,7 @@ export type RumConnection = "slow-2g" | "2g" | "3g" | "4g" | "unknown";
 export type RumDeviceClass = "low" | "mid" | "high" | "unknown";
 
 export type RumSample = {
-  version: 1;
+  version: 2;
   app: "menu";
   route: string;
   metric: RumMetric;
@@ -120,18 +105,9 @@ export type RumReporter = {
   flush: () => void;
 };
 
-/**
- * A POLÍTICA, com transporte e sorteio injetados.
- *
- * UMA amostra por métrica por carregamento, e ela vai embora no fim — não no
- * meio. LCP muda enquanto a página pinta e INP piora a cada toque; enviar cada
- * leitura mandaria a página inteira em pedaços e ainda contaria o mesmo
- * carregamento várias vezes na média. O que interessa é o valor FINAL.
- *
- * O sorteio acontece UMA vez, na criação: um carregamento amostrado mede as
- * três métricas ou nenhuma. Sortear por métrica produziria coortes diferentes
- * para LCP e INP e tornaria impossível dizer "destes carregamentos, tantos por
- * cento ficaram dentro do SLO".
+/** One sampling decision per document/BFCache restoration. Each hidden-page
+ * checkpoint sends only changed canonical values. These are observations,
+ * not unique page views; v2 is separated from legacy approximations server-side.
  */
 export function createRumReporter(options: {
   send: RumSender;
@@ -144,26 +120,24 @@ export function createRumReporter(options: {
   const random = options.random ?? Math.random;
   const sampled = options.sampleRate > 0 && random() < options.sampleRate;
   const readings = new Map<RumMetric, number>();
-  let sent = false;
+  const sent = new Map<RumMetric, number>();
 
   const record = (metric: RumMetric, value: number) => {
-    if (!sampled || sent) return;
+    if (!sampled) return;
     if (!Number.isFinite(value) || value < 0) return;
-    // LCP e INP só pioram (elemento maior pinta depois, toque mais lento
-    // acontece depois) e CLS é acumulado: em todos os três o valor mais alto é
-    // o mais recente e o mais verdadeiro.
-    const previous = readings.get(metric);
-    if (previous !== undefined && previous >= value) return;
+    // Canonical INP can decrease as the interaction population grows.
+    // The library owns percentile/session-window math; keep its latest value.
     readings.set(metric, value);
   };
 
   const flush = () => {
-    if (!sampled || sent) return;
-    sent = true;
+    if (!sampled) return;
     for (const [metric, value] of readings) {
+      if (sent.get(metric) === value) continue;
+      sent.set(metric, value);
       try {
         options.send({
-          version: 1,
+          version: 2,
           app: "menu",
           route: options.route,
           metric,
@@ -180,73 +154,37 @@ export function createRumReporter(options: {
   return { record, flush };
 }
 
-type LayoutShiftEntry = PerformanceEntry & {
-  value?: number;
-  hadRecentInput?: boolean;
-};
-type InteractionEntry = PerformanceEntry & { interactionId?: number };
-
-/**
- * OS TRÊS OBSERVADORES, e o que cada aproximação custa.
- *
- *   LCP  a última entrada de `largest-contentful-paint` antes de a página sair.
- *   INP  o MAIOR `duration` entre eventos com `interactionId` — o padrão manda
- *        usar o p98 das interações, e o máximo é sempre igual ou PIOR que ele.
- *        A aproximação erra para o lado de acusar lentidão que talvez não seja
- *        típica, nunca para o lado de esconder.
- *   CLS  soma de todo deslocamento não causado por toque. O padrão soma apenas
- *        a maior janela de 5 s; a soma inteira é sempre igual ou MAIOR. Mesma
- *        direção de erro, e pelo mesmo motivo: um relatório que exagera o
- *        próprio defeito é seguro, um que o suaviza não é.
- *
- * `buffered: true` em todos: eles são montados depois do primeiro paint e sem
- * isso o LCP mais importante — o da primeira tela — já teria passado.
+/** Canonical web-vitals calculations, pinned in the lockfile. No DOM selectors,
+ * interaction IDs, URLs or device models are transmitted. The return value
+ * disables delivery; the library is installed once for the document lifetime.
  */
-export function attachWebVitals(reporter: RumReporter): () => void {
-  if (typeof PerformanceObserver === "undefined") return () => undefined;
-  const observers: PerformanceObserver[] = [];
-  let layoutShift = 0;
-
-  const observe = (
-    type: string,
-    handler: (entries: PerformanceEntryList) => void,
-  ) => {
+export function attachWebVitals(
+  reporter: RumReporter,
+  vitals: Pick<typeof import("web-vitals"), "onCLS" | "onINP" | "onLCP"> = {
+    onCLS,
+    onINP,
+    onLCP,
+  },
+): () => void {
+  let active = true;
+  for (const [metric, subscribe] of [
+    ["cls", vitals.onCLS],
+    ["inp", vitals.onINP],
+    ["lcp", vitals.onLCP],
+  ] as const) {
     try {
-      const observer = new PerformanceObserver((list) =>
-        handler(list.getEntries()),
+      subscribe(
+        (result) => {
+          if (active) reporter.record(metric, result.value);
+        },
+        { reportAllChanges: true },
       );
-      observer.observe({ type, buffered: true } as PerformanceObserverInit);
-      observers.push(observer);
     } catch {
-      /* Navegador sem este tipo de entrada. Medir é opcional; abrir não é. */
+      /* Unsupported APIs cannot prevent opening the application. */
     }
-  };
-
-  observe("largest-contentful-paint", (entries) => {
-    const last = entries[entries.length - 1];
-    if (last) reporter.record("lcp", last.startTime);
-  });
-  observe("event", (entries) => {
-    for (const entry of entries as InteractionEntry[]) {
-      if (entry.interactionId) reporter.record("inp", entry.duration);
-    }
-  });
-  observe("layout-shift", (entries) => {
-    for (const entry of entries as LayoutShiftEntry[]) {
-      if (entry.hadRecentInput) continue;
-      layoutShift += typeof entry.value === "number" ? entry.value : 0;
-      reporter.record("cls", layoutShift);
-    }
-  });
-
+  }
   return () => {
-    for (const observer of observers) {
-      try {
-        observer.disconnect();
-      } catch {
-        /* idem */
-      }
-    }
+    active = false;
   };
 }
 
@@ -259,7 +197,11 @@ export function attachWebVitals(reporter: RumReporter): () => void {
  * `visibilitychange` cobre o iOS, onde `pagehide` pode não disparar quando o
  * cliente troca de aplicativo com a aba viva.
  */
-export function armRum(send: RumSender, env?: ImportMetaEnv): void {
+export function armRum(
+  send: RumSender,
+  env?: ImportMetaEnv,
+  vitals?: Parameters<typeof attachWebVitals>[1],
+): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   // Leitura EXPLICITA da chave, e nao do objeto inteiro: o contrato do carimbo
   // publico (`public-config-fingerprint.test.mjs`) so reconhece uma chave como
@@ -275,17 +217,30 @@ export function armRum(send: RumSender, env?: ImportMetaEnv): void {
   if (rate <= 0) return;
 
   const nav = navigator as unknown as NavigatorLike;
-  const reporter = createRumReporter({
-    send,
-    sampleRate: rate,
-    route: routeClassOf(window.location.pathname),
-    connection: connectionClass(nav),
-    device: deviceClass(nav),
-  });
-  attachWebVitals(reporter);
+  const createReporter = () =>
+    createRumReporter({
+      send,
+      sampleRate: rate,
+      route: routeClassOf(window.location.pathname),
+      connection: connectionClass(nav),
+      device: deviceClass(nav),
+    });
+  let reporter = createReporter();
+  attachWebVitals(
+    {
+      record: (metric, value) => reporter.record(metric, value),
+      flush: () => reporter.flush(),
+    },
+    vitals,
+  );
 
-  window.addEventListener("pagehide", () => reporter.flush(), { once: true });
+  // Let the library finish processing buffered entries before sending a checkpoint.
+  const flush = () => queueMicrotask(() => reporter.flush());
+  window.addEventListener("pagehide", flush);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) reporter = createReporter();
+  });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") reporter.flush();
+    if (document.visibilityState === "hidden") flush();
   });
 }

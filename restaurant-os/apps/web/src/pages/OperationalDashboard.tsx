@@ -71,12 +71,16 @@ import { useRealtime, useRealtimeConnection } from "../realtime/use-realtime";
 import {
   dashboardIntegrationPath,
   dashboardSectionPath,
+  dashboardSettingsPath,
   dashboardTablePath,
   parseDashboardRoute,
   reconcileDashboardTableSelection,
   resolveDashboardTableNavigationSelection,
   type IntegrationTab,
 } from "../lib/dashboard-route";
+import { ONBOARDING_RETURN_KEY, onboardingDestination, readOnboardingReturn, type OnboardingReturnContext } from "../components/onboarding/onboarding-navigation";
+import { handoffDestinationValid, type HandoffDestination } from "../lib/shift-handoff";
+import { stuckChargeHref } from "../lib/stuck-charge-link";
 import { enabledHelpFlags } from "../components/help/help-feature";
 import { useEffectiveFeatureFlags } from "../app/use-effective-feature-flags";
 import {
@@ -227,6 +231,9 @@ const OnboardingChecklist = retryableLazyComponent(
     ),
   ),
 );
+const OnboardingReturn = retryableLazyComponent(withLocalePart("onboarding", () =>
+  import("../components/onboarding/OnboardingReturn").then(({ OnboardingReturn }) => ({ default: OnboardingReturn })),
+));
 const AlertsCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof AlertsCenterModule>("alerts").then(
     ({ AlertsCenter }) => ({ default: AlertsCenter }),
@@ -500,6 +507,18 @@ export function OperationalDashboard() {
    * Um estado local ou resposta pendente da anterior nao acompanha a troca.
    */
   const keepAliveIdentity = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`;
+  const [onboardingReturn, setOnboardingReturn] = useState<OnboardingReturnContext | null>(() => {
+    try { return readOnboardingReturn(sessionStorage.getItem(ONBOARDING_RETURN_KEY), keepAliveIdentity); } catch { return null; }
+  });
+  useEffect(() => {
+    try { setOnboardingReturn(readOnboardingReturn(sessionStorage.getItem(ONBOARDING_RETURN_KEY), keepAliveIdentity)); }
+    catch { setOnboardingReturn(null); }
+  }, [keepAliveIdentity]);
+  const clearOnboardingReturn = useCallback(() => {
+    setOnboardingReturn(null);
+    try { sessionStorage.removeItem(ONBOARDING_RETURN_KEY); } catch { /* tab memory remains usable */ }
+  }, []);
+  const activeOnboardingReturn = onboardingReturn?.scope === keepAliveIdentity ? onboardingReturn : null;
   // Um token por visita: consultas de janelas relativas renovam ao voltar,
   // antes do render da tela, sem renovar a cada tick ou resposta do servidor.
   const activeSectionVisit = useMemo(() => ({}), [activeSection, keepAliveIdentity]);
@@ -676,6 +695,8 @@ export function OperationalDashboard() {
         tableId?: string;
         focusTableId?: string;
         replace?: boolean;
+        settingsPanel?: "users" | "financial";
+        handoffTarget?: HandoffDestination;
       } = {},
     ) => {
       if (
@@ -684,8 +705,12 @@ export function OperationalDashboard() {
       ) {
         return;
       }
-      const nextPath = options.tableId
+      const nextPath = section === "reports" && options.handoffTarget?.report === "gateway"
+        ? stuckChargeHref(options.handoffTarget.attention ?? null, options.handoffTarget.entityId)
+        : options.tableId
         ? dashboardTablePath(section, options.tableId)
+        : section === "settings" && options.settingsPanel
+          ? dashboardSettingsPath(options.settingsPanel)
         : dashboardSectionPath(section);
       if (window.location.pathname !== nextPath) {
         const method = options.replace ? "replaceState" : "pushState";
@@ -1578,6 +1603,18 @@ export function OperationalDashboard() {
     setActiveSection(target.section);
   }
 
+  function canOpenHandoffSource(target: HandoffDestination) {
+    return handoffDestinationValid(target) && visibleSections.includes(target.section) &&
+      sectionAccessDecision(target.section, sectionAccessContext).allowed &&
+      (target.section !== "reports" || sectionAllowsQuery("reports", "reports", sectionAccessContext));
+  }
+  function openHandoffSource(target: HandoffDestination) {
+    if (!canOpenHandoffSource(target)) return false;
+    if (target.section === "reports") navigateDashboard("reports", { handoffTarget: target });
+    else openOperationalTarget({ section: target.section, entity: target.section === "billing" ? "bill" : target.entity ?? null, entityId: target.entityId ?? null, label: "" });
+    return true;
+  }
+
   function renderActiveSection() {
     const access = sectionAccessDecision(activeSection, sectionAccessContext);
     if (!access.allowed || !visibleSections.includes(activeSection)) {
@@ -1878,6 +1915,7 @@ export function OperationalDashboard() {
       case "billing":
         return (
           <BillingCenter
+            focusBillId={operationTarget?.section === "billing" ? operationTarget.entityId : null}
             token={token}
             tables={tables}
             permissions={sectionPermissionSnapshot(
@@ -2050,6 +2088,8 @@ export function OperationalDashboard() {
       case "ai":
         return (
           <BrainCenter
+            canOpenHandoffSource={canOpenHandoffSource}
+            onOpenHandoffSource={openHandoffSource}
             token={token}
             realtimeActive={connected}
             canManageInitiative={sectionAllowsAction(
@@ -2093,10 +2133,11 @@ export function OperationalDashboard() {
             permissions={deliveryPermissions}
             // A ocorrencia que o alerta abriu (Entregas V3 4.8).
             focusedIncident={
-              operationTarget?.section === "delivery"
+              operationTarget?.section === "delivery" && operationTarget.entity !== "delivery"
                 ? operationTarget.entityId
                 : null
             }
+            focusedDeliveryId={operationTarget?.section === "delivery" && operationTarget.entity === "delivery" ? operationTarget.entityId : null}
           />
         );
 
@@ -2210,6 +2251,21 @@ export function OperationalDashboard() {
         return (
           <OnboardingChecklist
             token={token}
+            scope={keepAliveIdentity}
+            navigationBlocked={hasSettingsDraft}
+            accessContext={sectionAccessContext}
+            visibleSections={visibleSections}
+            returnContext={activeOnboardingReturn}
+            onReturnHandled={clearOnboardingReturn}
+            onConfigure={(runId, stepKey) => {
+              if (!browserOnline || hasSettingsDraft) return;
+              const destination = onboardingDestination(stepKey, sectionAccessContext, visibleSections);
+              if (!destination.target) return;
+              const context = { scope: keepAliveIdentity, runId, stepKey, createdAt: Date.now() };
+              setOnboardingReturn(context);
+              try { sessionStorage.setItem(ONBOARDING_RETURN_KEY, JSON.stringify(context)); } catch { /* only this mounted session retains it */ }
+              navigateDashboard(destination.target.section, { settingsPanel: destination.target.panel });
+            }}
             canManage={sectionAllowsAction(
               "onboarding",
               "onboarding-manage",
@@ -2390,6 +2446,16 @@ export function OperationalDashboard() {
           sections={renderedSections}
           activeSection={activeSection}
         >
+          {activeOnboardingReturn && activeSection !== "onboarding" && <Suspense fallback={null}>
+            <OnboardingReturn dirty={hasSettingsDraft}
+              disabled={!browserOnline || !visibleSections.includes("onboarding") || !sectionAllowsAction("onboarding", "onboarding-manage", sectionAccessContext)}
+              onDismiss={clearOnboardingReturn}
+              onReturn={() => {
+                if (!browserOnline || hasSettingsDraft || !readOnboardingReturn(JSON.stringify(activeOnboardingReturn), keepAliveIdentity)) return;
+                navigateDashboard("onboarding");
+              }}
+            />
+          </Suspense>}
           <Suspense
             fallback={<LoadingPanel label={t("overview.loading.area")} />}
           >

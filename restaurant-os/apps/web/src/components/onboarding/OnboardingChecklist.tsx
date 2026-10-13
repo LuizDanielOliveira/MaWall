@@ -38,16 +38,27 @@ import {
 } from "../remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import "./onboarding.css";
+import { onboardingDestination, returnMatchesRun, type OnboardingReturnContext, type OnboardingDestination } from "./onboarding-navigation";
+import type { SectionAccessContext } from "../../lib/section-access";
 
 type Props = {
   token: string | null;
   canManage: boolean;
+  scope: string;
+  accessContext: SectionAccessContext;
+  visibleSections: readonly string[];
+  returnContext?: OnboardingReturnContext | null;
+  onConfigure: (runId: string, stepKey: string, target: OnboardingDestination) => void;
+  onReturnHandled?: () => void;
+  navigationBlocked?: boolean;
   onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
 };
 
 export function OnboardingChecklist({
   token,
   canManage,
+  scope, accessContext, visibleSections, returnContext, onConfigure, onReturnHandled,
+  navigationBlocked = false,
   onRemoteStateChange,
 }: Props) {
   const { t } = useTranslation();
@@ -59,9 +70,9 @@ export function OnboardingChecklist({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const query = useQuery({
-    queryKey: ["onboarding", "current"],
+    queryKey: ["onboarding", "current", scope],
     queryFn: () => api.onboardingCurrent(token as string),
-    enabled: Boolean(token && canManage),
+    enabled: Boolean(token && canManage && scope),
     staleTime: 30_000,
     // Cadencia garantida < staleAfterMs (5min): sem invalidacao realtime aqui,
     // W/2 impede o stale-refetch permanente na tela parada.
@@ -132,7 +143,10 @@ export function OnboardingChecklist({
         key,
       );
     },
-    onSuccess: applyRun,
+    onSuccess: (run) => {
+      applyRun(run);
+      if (returnMatchesRun(returnContext, scope, run)) onReturnHandled?.();
+    },
     onError: showError,
   });
   const complete = useMutation({
@@ -145,7 +159,7 @@ export function OnboardingChecklist({
   });
 
   function applyRun(run: OnboardingRun) {
-    queryClient.setQueryData(["onboarding", "current"], run);
+    queryClient.setQueryData(["onboarding", "current", scope], run);
     setActionError(null);
   }
 
@@ -229,6 +243,14 @@ export function OnboardingChecklist({
   const percent =
     run.steps.length > 0 ? Math.round((completed / run.steps.length) * 100) : 0;
   const closed = run.status === "COMPLETED" || run.status === "CANCELLED";
+  const returned = returnMatchesRun(returnContext, scope, run);
+  const next = run.steps.find(item => item.status !== "COMPLETED" && item.status !== "SKIPPED" &&
+    onboardingDestination(item.key, accessContext, visibleSections).target);
+  function configure(item: OnboardingRun["steps"][number]) {
+    if (!online || !onboardingAuthorityKnown || closed || !scope || navigationBlocked) return;
+    const destination = onboardingDestination(item.key, accessContext, visibleSections);
+    if (destination.target) onConfigure(run!.id, item.key, destination.target);
+  }
 
   const runContent = (
     <section className="onboarding-page" aria-labelledby="onboarding-title">
@@ -322,6 +344,16 @@ export function OnboardingChecklist({
         </div>
       )}
 
+      {returnContext && <div className="onboarding-next" role="status">
+        <p>{t(returned ? "onboarding.navigation.returned" : "onboarding.navigation.runChanged")}</p>
+        {!returned && <button type="button" className="cust-ghost" onClick={onReturnHandled}>{t("onboarding.navigation.dismiss")}</button>}
+      </div>}
+      {!closed && next && <section className="onboarding-next" aria-label={t("onboarding.navigation.next")}>
+        <div><strong>{t("onboarding.navigation.next")}</strong><p>{next.label}</p></div>
+        {navigationBlocked && <p>{t("onboarding.navigation.unsaved")}</p>}
+        <button type="button" className="cust-primary" disabled={navigationBlocked || !online || !onboardingAuthorityKnown} onClick={() => configure(next)}>{t("onboarding.navigation.configure")}</button>
+      </section>}
+
       <ol className="onboarding-steps">
         {run.steps.map((item, index) => {
           const Icon = stepIcon(item.status);
@@ -329,10 +361,12 @@ export function OnboardingChecklist({
             (step.isPending && step.variables?.key === item.key) ||
             (verify.isPending && verify.variables === item.key);
           const evidence = evidenceSummary(item.evidence);
+          const destination = onboardingDestination(item.key, accessContext, visibleSections);
           return (
             <li
               key={item.id}
               className={`onboarding-step is-${item.status.toLowerCase()}`}
+              data-onboarding-returned={returned && returnContext?.stepKey === item.key || undefined}
             >
               <span className="onboarding-step-index">{index + 1}</span>
               <Icon size={20} aria-hidden="true" />
@@ -346,6 +380,7 @@ export function OnboardingChecklist({
                   </span>
                 </header>
                 <p>{stepDescription(t, item.key)}</p>
+                {item.status !== "COMPLETED" && destination.reason && <small>{t(`onboarding.navigation.${destination.reason}`)}</small>}
                 {item.blockedReason && (
                   <div className="onboarding-blocked">
                     <Ban size={14} /> {item.blockedReason}
@@ -410,6 +445,8 @@ export function OnboardingChecklist({
               </div>
               {!closed && blockingStep !== item.key && (
                 <div className="onboarding-step-actions">
+                  {item.status !== "COMPLETED" && destination.target && <button type="button" className="cust-ghost"
+                    disabled={navigationBlocked || busy || !online || !onboardingAuthorityKnown} onClick={() => configure(item)}>{t("onboarding.navigation.configure")}</button>}
                   {item.status === "PENDING" && (
                     <button
                       className="cust-ghost"

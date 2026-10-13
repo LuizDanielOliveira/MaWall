@@ -2,6 +2,11 @@
   display: grid;
   gap: 14px;
 }
+.onboarding-next { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem; border: 1px solid var(--ros-border); border-radius: 12px; background: var(--ros-surface); }
+.onboarding-next > div { flex: 1; min-width: 12rem; }
+.onboarding-next p { margin: 0.25rem 0 0; }
+.onboarding-next button, .onboarding-step-actions button { min-height: 44px; }
+.onboarding-step[data-onboarding-returned="true"] { outline: 2px solid var(--ros-brand-action); outline-offset: 2px; scroll-margin-block: 2rem; }
 
 .onboarding-start {
   display: grid;

@@ -22,6 +22,7 @@ import {
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import "./brain-legacy.css";
 import { ShiftCommand } from "./ShiftCommand";
+import type { HandoffDestination } from "../../lib/shift-handoff";
 import { listOf, useSource } from "./brain-sources";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { firstName } from "./sinapse-chat-model";
@@ -71,6 +72,8 @@ export function BrainCenter({
   realtimeActive,
   onOpenTable,
   onOpenCash,
+  canOpenHandoffSource,
+  onOpenHandoffSource,
   openChatSignal,
   canManageInitiative,
   canManageAutopilot,
@@ -83,6 +86,8 @@ export function BrainCenter({
   onOpenTable?: (tableId: string) => void;
   /** Navega pelo shell sem recarregar a aplicacao. */
   onOpenCash?: () => void;
+  canOpenHandoffSource?: (target: HandoffDestination) => boolean;
+  onOpenHandoffSource?: (target: HandoffDestination) => boolean;
   /** Nonce do launcher global: muda → abre a conversa da Sinapse. */
   openChatSignal?: number;
   canManageInitiative: boolean;
@@ -625,6 +630,9 @@ export function BrainCenter({
     >
       {!chatOpen && (
         <ShiftCommand
+          handoffScope={`${user?.tenantId}:${user?.branchId}:${user?.id}:${authorizationIdentity}`}
+          canOpenHandoffSource={canOpenHandoffSource}
+          onOpenHandoffSource={onOpenHandoffSource}
           token={token}
           realtimeActive={realtimeActive}
           canViewBranch={canViewBranch}

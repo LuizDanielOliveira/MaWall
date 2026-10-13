@@ -400,12 +400,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   realtimeActive,
   permissions,
   focusedIncident,
+  focusedDeliveryId,
 }: {
   token: string | null;
   realtimeActive?: boolean;
   permissions: readonly string[];
   /** A ocorrencia que o alerta abriu (Entregas V3 4.8, AlertTarget `delivery`). */
   focusedIncident?: string | null;
+  /** Explicit source from a handoff, separate from an incident identifier. */
+  focusedDeliveryId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -1850,6 +1853,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     [allDeliveries, runByStop],
   );
+  const consumedHandoffFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusedDeliveryId) { consumedHandoffFocus.current = null; return; }
+    if (consumedHandoffFocus.current === focusedDeliveryId ||
+      !permissionsRef.current.includes("delivery.view") ||
+      !allDeliveries.some(item => item.id === focusedDeliveryId)) return;
+    consumedHandoffFocus.current = focusedDeliveryId;
+    focusDelivery(focusedDeliveryId);
+  }, [focusedDeliveryId, allDeliveries, focusDelivery]);
 
   useEffect(() => {
     if (!revealRequest || !selectedId || revealPending.current !== selectedId)

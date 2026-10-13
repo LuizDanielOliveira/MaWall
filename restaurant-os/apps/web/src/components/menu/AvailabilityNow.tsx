@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Pause, Play } from "lucide-react";
 import type { Category, KitchenStation, Product } from "../../lib/api";
 import type { ProductState } from "../../lib/menu-product-state";
+import { useTabList } from "../../ui/use-tab-list";
 
 /**
  * Disponibilidade agora — o modo de turno.
@@ -36,6 +37,7 @@ export function AvailabilityNow({
 }) {
   const { t } = useTranslation();
   const [groupBy, setGroupBy] = useState<"category" | "station">("category");
+  const groupsTabs = useTabList({ items: ["category", "station"] as const, active: groupBy, onChange: setGroupBy });
 
   const groups = useMemo(() => {
     const buckets = new Map<string, { label: string; items: Product[] }>();
@@ -68,15 +70,13 @@ export function AvailabilityNow({
 
   return (
     <section className="mw-now" aria-label={t("menu.workspace.now.aria")}>
-      <div className="mw-now__switch" role="tablist">
+      <div className="mw-now__switch" {...groupsTabs.listProps} aria-label={t("menu.workspace.now.aria")}>
         {(["category", "station"] as const).map((value) => (
           <button
             key={value}
             type="button"
-            role="tab"
-            aria-selected={groupBy === value}
+            {...groupsTabs.tabProps(value)}
             className={groupBy === value ? "is-active" : ""}
-            onClick={() => setGroupBy(value)}
           >
             {t(
               value === "category"
@@ -87,7 +87,7 @@ export function AvailabilityNow({
         ))}
       </div>
 
-      <div className="mw-now__scroll">
+      <div className="mw-now__scroll" {...groupsTabs.panelProps}>
         {groups.map((group) => (
           <section key={group.label} className="mw-now__group">
             <h3>

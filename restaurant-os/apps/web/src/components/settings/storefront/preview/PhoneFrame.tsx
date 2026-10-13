@@ -62,9 +62,15 @@ export function PhoneFrame({
     };
     fit();
     if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(fit);
+    // A resize delivery must not synchronously resize its own layout tree.
+    // Coalesce React updates into the next frame (including WebKit).
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
 
   function hotOf(target: EventTarget | null): HTMLElement | null {

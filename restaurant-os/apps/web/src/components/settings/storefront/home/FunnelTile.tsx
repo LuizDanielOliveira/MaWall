@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChartLine, ReceiptText } from "lucide-react";
 import { formatCurrency } from "../../../../ui/formatters";
 import { useStorefrontEngine } from "../engine-context";
+import { FunnelMeasurement } from "./FunnelMeasurement";
 
 /*
  * VENDAS DO LINK (P5, S15) e o TICKET MEDIO (contrato c3).
@@ -23,9 +24,7 @@ export function FunnelTile() {
   const funnel = engine.data.funnel;
   if (!funnel) return null;
   const percent =
-    funnel.conversionPercent === null
-      ? null
-      : Math.max(0, Math.min(100, funnel.conversionPercent));
+    funnel.conversionPercent === null ? null : funnel.conversionPercent;
   const conversion =
     percent === null
       ? t("storefrontV5.home.funnel.noVisits")
@@ -48,9 +47,9 @@ export function FunnelTile() {
         <h3 id={titleId} className="sfx-tile__title">
           {t("storefrontV5.home.funnel.title")}
         </h3>
-        <span className="sfx-pill">
+        <FunnelMeasurement>
           {t("storefrontV5.home.funnel.window", { hours: funnel.windowHours })}
-        </span>
+        </FunnelMeasurement>
       </div>
       <dl className="sfx-kpis">
         <div>
@@ -66,6 +65,7 @@ export function FunnelTile() {
           <dd>{conversion}</dd>
         </div>
       </dl>
+      <small className="sfx-funnel-coverage">{t("storefrontV5.home.funnel.coverageUnknown")}</small>
       <div className="sfx-funnel" aria-hidden="true">
         <div className="sfx-fbar">
           <span>{t("storefrontV5.home.funnel.barVisits")}</span>
@@ -78,7 +78,7 @@ export function FunnelTile() {
           <span className="sfx-fbar__track">
             <span
               className="sfx-fbar__fill"
-              style={{ width: `${Math.max(3, percent ?? 0)}%` }}
+              style={{ width: `${Math.min(100, Math.max(3, percent ?? 0))}%` }}
             />
           </span>
         </div>

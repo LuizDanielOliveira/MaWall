@@ -143,6 +143,7 @@ test("permissao negada para tudo e diz por que", async () => {
   assert.deepEqual(h.statuses, ["locating", "denied"]);
   assert.equal(h.sharer.running(), false);
   assert.deepEqual(h.sent, []);
+  assert.equal(h.intervals.length, 0, "synchronous denial must not leave a useless polling timer");
 });
 
 test("sem geolocalizacao no navegador: 'unsupported', sem agendar nada", () => {

@@ -58,6 +58,7 @@ import { emptyFilters, filterProducts, sortProducts } from "./menu.filters";
 import { getMenuErrorMessage } from "./menu.utils";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
+import { useTabList } from "../../ui/use-tab-list";
 import "./menu-workspace.css";
 
 type Tab = "products" | "modifiers" | "production";
@@ -108,6 +109,8 @@ function MenuWorkspace({
 
   const [tab, setTab] = useState<Tab>("products");
   const [mode, setMode] = useState<Mode>("catalog");
+  const workspaceTabs = useTabList<Tab>({ items: ["products", "modifiers", "production"], active: tab, onChange: setTab });
+  const modeTabs = useTabList<Mode>({ items: ["catalog", "now", "showcase"], active: mode, onChange: setMode });
   const [filters, setFilters] = useState<WorkspaceFilters>(emptyFilters);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -563,7 +566,7 @@ function MenuWorkspace({
           </div>
         </header>
 
-        <div className="mw-tabs" role="tablist">
+        <div className="mw-tabs" {...workspaceTabs.listProps} aria-label={t("menu.center.title")}>
           {(
             [
               ["products", PackageSearch, health.total],
@@ -574,10 +577,8 @@ function MenuWorkspace({
             <button
               key={key}
               type="button"
-              role="tab"
-              aria-selected={tab === key}
+              {...workspaceTabs.tabProps(key)}
               className={tab === key ? "is-active" : ""}
-              onClick={() => setTab(key)}
             >
               <Icon size={15} />
               {t(`menu.workspace.tabs.${key}`)}
@@ -586,6 +587,7 @@ function MenuWorkspace({
           ))}
         </div>
 
+        <div className="mw-panel" {...workspaceTabs.panelProps}>
         {tab === "production" ? (
           token && (
             <StationsCenter
@@ -657,17 +659,15 @@ function MenuWorkspace({
 
               <div
                 className="mw-health__modes"
-                role="tablist"
+                {...modeTabs.listProps}
                 aria-label={t("menu.workspace.modes.aria")}
               >
                 {(["catalog", "now", "showcase"] as const).map((value) => (
                   <button
                     key={value}
                     type="button"
-                    role="tab"
-                    aria-selected={mode === value}
+                    {...modeTabs.tabProps(value)}
                     className={mode === value ? "is-active" : ""}
-                    onClick={() => setMode(value)}
                   >
                     {t(`menu.workspace.modes.${value}`)}
                   </button>
@@ -675,6 +675,7 @@ function MenuWorkspace({
               </div>
             </div>
 
+            <div className="mw-panel" {...modeTabs.panelProps}>
             {mode === "showcase" ? (
               <MenuShowcase
                 token={token}
@@ -909,8 +910,9 @@ function MenuWorkspace({
               </div>
             )}
 
-            {filtersOpen && (
+            </div>
               <MenuFiltersPopover
+                open={filtersOpen}
                 filters={filters}
                 categories={categories}
                 stations={stations}
@@ -922,10 +924,10 @@ function MenuWorkspace({
                   filtersButton.current?.focus();
                 }}
               />
-            )}
           </>
         )}
 
+        </div>
         {message && (
           <div className="mw-message" role="status">
             <span>{message}</span>

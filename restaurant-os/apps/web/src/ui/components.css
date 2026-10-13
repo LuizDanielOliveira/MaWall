@@ -795,12 +795,25 @@ button.ds-metric-clickable {
   font-weight: 700;
   cursor: pointer;
   transition:
+    transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out),
     background 0.16s ease,
     color 0.16s ease;
 }
 
 .ds-tab:hover {
   color: var(--ros-text);
+}
+
+.ds-tab:active:not(:disabled) {
+  transform: scale(0.965);
+  transition-duration: var(--ros-duration-press, 90ms);
+}
+.ds-tab:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-tab:active:not(:disabled) { transform: none; }
 }
 
 .ds-tab.is-active {

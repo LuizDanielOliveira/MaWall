@@ -23,8 +23,6 @@ import {
   Square,
   SquarePen,
   Table2,
-  ThumbsDown,
-  ThumbsUp,
   X,
 } from "lucide-react";
 import {
@@ -75,6 +73,8 @@ import {
   formatTime,
 } from "../../ui/formatters";
 import { SinapseCharts } from "./SinapseChart";
+import { SinapseFeedback, type FeedbackDetails } from "./SinapseFeedback";
+import { VoiceDraftInput } from "./VoiceDraftInput";
 import { SinapseOrb, type OrbState } from "./SinapseOrb";
 import { SinapseHero, SinapseNudges } from "./SinapseHome";
 import { SinapseSteps } from "./SinapseSteps";
@@ -908,13 +908,13 @@ export function BrainChat({
     }
   }
 
-  async function giveFeedback(turn: Turn, verdict: AiVerdict) {
+  async function giveFeedback(turn: Turn, verdict: AiVerdict, details?: FeedbackDetails): Promise<boolean> {
     if (
       !token ||
       !turn.feedbackDecisionId ||
       feedbackInFlight.current.has(turn.id)
     )
-      return;
+      return false;
     feedbackInFlight.current.add(turn.id);
     setFeedbackBusy((current) => ({ ...current, [turn.id]: true }));
     setActionError(null);
@@ -922,12 +922,15 @@ export function BrainChat({
       await api.assistantFeedback(token, {
         decisionLogId: turn.feedbackDecisionId,
         verdict,
+        ...details,
       });
       setFeedbackByTurn((current) => ({ ...current, [turn.id]: verdict }));
+      return true;
     } catch (error) {
       setActionError(
         operatorErrorMessage(error, t, t("brain.chat.feedbackError")),
       );
+      return false;
     } finally {
       feedbackInFlight.current.delete(turn.id);
       setFeedbackBusy((current) => ({ ...current, [turn.id]: false }));
@@ -940,9 +943,9 @@ export function BrainChat({
         candidate.id === turnId
           ? {
               ...candidate,
-              actions: candidate.actions?.map((card) =>
-                card.id === updated.id ? updated : card,
-              ),
+              actions: candidate.actions?.some((card) => card.id === updated.id)
+                ? candidate.actions.map((card) => card.id === updated.id ? updated : card)
+                : [...(candidate.actions ?? []), updated],
             }
           : candidate,
       ),
@@ -1141,7 +1144,7 @@ export function BrainChat({
                   verdict={feedbackByTurn[turn.id]}
                   feedbackBusy={Boolean(feedbackBusy[turn.id])}
                   onCopy={() => void copyTurn(turn)}
-                  onFeedback={(verdict) => void giveFeedback(turn, verdict)}
+                  onFeedback={(verdict, details) => giveFeedback(turn, verdict, details)}
                   onRetry={(question) => send(question, turn)}
                   onAsk={(question) => send(question)}
                   onOpenTable={onOpenTable}
@@ -1301,6 +1304,10 @@ export function BrainChat({
             </button>
           )}
         </div>
+        <VoiceDraftInput key={`${memoryScope}:${conversationId ?? "draft"}`} disabled={pending || attachments.isProcessing} onInsert={(text) => {
+          setDraft(current => current.trim() ? `${current}\n${text}` : text);
+          textareaRef.current?.focus();
+        }} />
       </form>
 
       {isHome && (
@@ -1543,7 +1550,7 @@ function AssistantTurn({
   verdict: AiVerdict | undefined;
   feedbackBusy: boolean;
   onCopy: () => void;
-  onFeedback: (verdict: AiVerdict) => void;
+  onFeedback: (verdict: AiVerdict, details?: FeedbackDetails) => Promise<boolean>;
   onRetry: (question: string) => void;
   onAsk: (question: string) => void;
   onOpenTable?: (tableId: string) => void;
@@ -1828,30 +1835,7 @@ function AssistantTurn({
             </button>
           )}
           {turn.feedbackDecisionId && (
-            <>
-              <button
-                type="button"
-                onClick={() => onFeedback("ACCEPTED")}
-                aria-label={t("brain.chat.feedbackUsefulAria")}
-                aria-pressed={verdict === "ACCEPTED"}
-                disabled={feedbackBusy}
-                aria-busy={feedbackBusy}
-              >
-                <ThumbsUp size={14} aria-hidden="true" />{" "}
-                {t("brain.chat.useful")}
-              </button>
-              <button
-                type="button"
-                onClick={() => onFeedback("REJECTED")}
-                aria-label={t("brain.chat.feedbackNotUsefulAria")}
-                aria-pressed={verdict === "REJECTED"}
-                disabled={feedbackBusy}
-                aria-busy={feedbackBusy}
-              >
-                <ThumbsDown size={14} aria-hidden="true" />{" "}
-                {t("brain.chat.notUseful")}
-              </button>
-            </>
+            <SinapseFeedback verdict={verdict} busy={feedbackBusy} onFeedback={onFeedback} />
           )}
           {retryQuestion && (
             <button

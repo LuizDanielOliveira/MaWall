@@ -556,6 +556,15 @@
 }
 
 /* Vendas do link */
+.sfx-pill.sfx-funnel-method {
+  min-height: 44px;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+.sfx-funnel-method:focus-visible { outline: 2px solid var(--ros-brand-action); outline-offset: 2px; }
+.sfx-mfunnel > .sfx-funnel-method { display: flex; margin-top: 0.25rem; }
+.sfx-funnel-coverage { display: block; flex: none; font-size: 0.75rem; color: var(--ros-text-muted); margin-top: 0.25rem; }
 .sfx-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -32,6 +32,7 @@ import {
   visiblePayments,
 } from "../home/home-model";
 import { Ring } from "../home/Ring";
+import { FunnelMeasurement } from "../home/FunnelMeasurement";
 import { useAirSwitch } from "../home/use-air-switch";
 import { useStorePause } from "../home/use-pause";
 import type { SettingsValueContext } from "../index/settings-index";
@@ -341,7 +342,7 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
                 )}
               </ul>
               {funnel ? (
-                <p className="sfx-mfunnel">
+                <div className="sfx-mfunnel">
                   <b>
                     {t("storefrontV5.shell.mobile.funnelWindow", {
                       hours: funnel.windowHours,
@@ -351,7 +352,9 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
                     visits: funnel.visits,
                     orders: funnel.orders,
                   })}
-                </p>
+                  <FunnelMeasurement />
+                  <small className="sfx-funnel-coverage">{t("storefrontV5.home.funnel.coverageUnknown")}</small>
+                </div>
               ) : null}
             </>
           ) : null}

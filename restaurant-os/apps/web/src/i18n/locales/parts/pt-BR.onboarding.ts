@@ -1,6 +1,16 @@
 // Loaded with the onboarding route.
 const onboarding = {
   onboarding: {
+    navigation: {
+      next: "Próxima configuração disponível", configure: "Abrir configuração", permission: "Sem permissão para alterar esta configuração.",
+      external: "Depende da administração da conta ou de validação externa. A verificação continua obrigatória quando esta etapa é exigida.",
+      verify: "Use Verificar para consultar a evidência atual no servidor.",
+      returned: "Você voltou à mesma implantação. Verifique a etapa após salvar a configuração; o progresso vem do servidor.",
+      runChanged: "O contexto salvo pertence a outra implantação. Nenhuma etapa foi alterada.",
+      returnTitle: "Configuração da implantação", returnHint: "Ao terminar, volte e verifique a mesma etapa. Abrir esta tela não conclui a tarefa.",
+      returnAction: "Voltar para verificar", unsaved: "Salve ou descarte as alterações de Configurações antes de voltar.",
+      unavailable: "Retorno indisponível sem conexão ou permissão atual.", dismiss: "Encerrar orientação",
+    },
     progressAria: "Progresso da implantação",
     actionError: "A ação não pôde ser concluída.",
     restrictedBody: "A implantação exige settings.manage.",

@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import {
   React,
+  act,
   click,
   loadComponent,
   mount,
@@ -14,7 +15,7 @@ let requests = [];
 const { ChatMemoryProposalCard, SinapseMemoryPanel } = loadComponent(
   "components/brain/SinapseMemory.tsx",
   {
-    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "react-i18next": { useTranslation: () => ({ t: (key) => key, i18n: { language: "pt-BR" } }) },
     "../../lib/api": {
       api: {
         request: async (path, options = {}) => {
@@ -30,6 +31,8 @@ const { ChatMemoryProposalCard, SinapseMemoryPanel } = loadComponent(
                     texto: "Meta de CMV 30%",
                     kind: "META",
                     scope: "BRANCH",
+                    validUntil: "2026-10-01T12:00:00Z",
+                    validity: "expired",
                   },
                 ],
               };
@@ -86,6 +89,7 @@ test("memory proposals save only on the explicit authorized click", async () => 
     assert.equal(requests[0].body.texto, proposal.texto);
     assert.equal("type" in requests[0].body, false);
     assert.equal(requests[0].body.sourceConversationId, "c-1");
+    assert.ok(Math.abs(Date.parse(requests[0].body.validUntil) - Date.now() - 90 * 86_400_000) < 5000);
     assert.ok(requests[0].idempotencyKey);
     assert.ok(view.element.querySelector("button").disabled);
   } finally {
@@ -109,6 +113,24 @@ test("read-only people see who can save and cannot post a memory", async () => {
   }
 });
 
+test("memory validity follows the explicit review interval without silently saving", async () => {
+  const view = await render(ChatMemoryProposalCard, {
+    proposal, token: "tok", memoryScope: "tenant:branch:user:1", canManage: true,
+  });
+  try {
+    const select = view.element.querySelector("select");
+    await act(async () => {
+      select.value = "7";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(requests.length, 0);
+    assert.match(view.element.textContent, /brain.memoryValidity.declared/);
+    await click(view.element.querySelector("button"));
+    await waitFor(() => requests.length === 1);
+    assert.ok(Math.abs(Date.parse(requests[0].body.validUntil) - Date.now() - 7 * 86_400_000) < 5000);
+  } finally { await view.close(); }
+});
+
 test("the memory panel lists notes and deletes only after confirmation", async () => {
   const view = await render(SinapseMemoryPanel, {
     mode: "restaurant",
@@ -121,6 +143,7 @@ test("the memory panel lists notes and deletes only after confirmation", async (
     await waitFor(() =>
       view.element.querySelector(".bchat-memory-remove button"),
     );
+    assert.match(view.element.querySelector('[data-validity="expired"]').textContent, /brain.memoryValidity.status.expired/);
     assert.equal(
       view.element.querySelector('[role="dialog"]').getAttribute("aria-modal"),
       "true",

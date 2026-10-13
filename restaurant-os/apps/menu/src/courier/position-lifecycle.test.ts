@@ -62,6 +62,48 @@ const fix = {
 };
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+test("mobile resume requests a fresh fix even if the suspended browser never calls back", async () => {
+  const h = harness();
+  h.sharer.start();
+  const old = h.reads[0]!;
+  h.sharer.stop();
+  h.sharer.start();
+  assert.equal(h.reads.length, 2);
+  old.fail({ code: 1 });
+  old.fix(fix);
+  h.fire();
+  assert.equal(
+    h.reads.length,
+    2,
+    "late old callbacks must not unlock the active read",
+  );
+  assert.deepEqual(h.sent, []);
+  h.reads[1]!.fix(fix);
+  await settle();
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.statuses.at(-1), "sent");
+  h.sharer.stop();
+});
+
+test("a synchronous adapter failure releases its lock without disabling later GPS updates", async () => {
+  let attempts = 0;
+  const h = harness({
+    send: () => {
+      attempts++;
+      throw new Error("adapter unavailable");
+    },
+  });
+  h.sharer.start();
+  h.reads[0]!.fix(fix);
+  await settle();
+  assert.equal(h.statuses.at(-1), "failed");
+  h.fire();
+  h.reads[1]!.fix(fix);
+  await settle();
+  assert.equal(attempts, 2);
+  h.sharer.stop();
+});
+
 test("GPS forwards observed accuracy and capture timestamp without inventing them", async () => {
   const h = harness();
   h.sharer.start();

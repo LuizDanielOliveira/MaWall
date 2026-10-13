@@ -179,6 +179,19 @@ const ptBR = {
     stopError: "Não foi possível encerrar o acesso de suporte.",
   },
   safeError: {
+    diagnosticTitle: "Diagnóstico para suporte",
+    reviewDiagnostic: "Revisar diagnóstico",
+    copyDiagnostic: "Copiar diagnóstico",
+    diagnosticPreview: "Prévia do diagnóstico",
+    diagnosticPrivacy: "Revise este resumo antes de compartilhar com o suporte. Ele não contém mensagem do erro, conversa, carrinho ou credenciais. Nada é enviado automaticamente.",
+    diagnosticCopied: "Diagnóstico copiado. Compartilhe somente se desejar.",
+    diagnosticCopyFailed: "Não foi possível copiar. Você pode selecionar a prévia manualmente; sua operação não foi alterada.",
+    triage: {
+      "payment-review": "Se havia uma cobrança em andamento, consulte a tentativa existente até confirmar o resultado no servidor. Não crie outra cobrança para testar a recuperação.",
+      access: "Confira a sessão e o acesso autorizado. A resolução deve permitir abrir a mesma tela; não compartilhe senha, token ou código MFA.",
+      integration: "Consulte a operação existente na integração e seu resultado. Não repita uma ação externa sem conferir se a anterior foi concluída.",
+      ui: "Revise os rascunhos locais antes de tentar novamente. Confirme que a mesma tela abre e que o estado no servidor está correto.",
+    },
     staleBundleBody:
       "Não foi possível carregar alguns arquivos desta tela. Recarregue a versão mais recente para continuar. Alterações não salvas nesta tela podem precisar ser preenchidas novamente.",
     reloadLatest: "Recarregar tela",
@@ -4506,6 +4519,16 @@ const ptBR = {
         "O mapa achou a rua, não a porta. Confira o número ou arraste o pino.",
       map: {
         dragHint: "Arraste o pino ou clique no mapa para ajustar a porta.",
+        keyboardAdjust: "Ajustar entrada com teclado",
+        keyboardHint: "Use as setas ou os botões para mover aproximadamente {{meters}} m. Confira a entrada no mapa antes de aplicar. Esc cancela.",
+        keyboardStep: "Passo do ajuste",
+        keyboardMeters: "{{meters}} m",
+        keyboardNorth: "Mover para norte",
+        keyboardWest: "Mover para oeste",
+        keyboardEast: "Mover para leste",
+        keyboardSouth: "Mover para sul",
+        keyboardPosition: "Ponto escolhido: latitude {{lat}}, longitude {{lng}}",
+        keyboardApply: "Aplicar entrada escolhida",
         sketchNote:
           "Mapa indisponível. O croqui mostra apenas a distância; não permite identificar a porta.",
         unavailableNote:

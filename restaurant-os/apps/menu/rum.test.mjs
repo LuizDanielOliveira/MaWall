@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  attachWebVitals,
+  armRum,
   connectionClass,
   createRumReporter,
   deviceClass,
@@ -56,9 +58,8 @@ test("um carregamento vira no maximo uma amostra por metrica", () => {
   );
 });
 
-test("guarda o pior valor conhecido, nunca o primeiro", () => {
-  // LCP e INP so pioram e CLS e acumulado: uma leitura menor depois de uma
-  // maior e sempre um evento anterior chegando fora de ordem, nunca melhora.
+test("preserva INP canonico decrescente quando o percentil muda", () => {
+  // The canonical percentile can fall as interactions accumulate.
   const { instance, enviados } = reporter();
 
   instance.record("inp", 320);
@@ -67,7 +68,7 @@ test("guarda o pior valor conhecido, nunca o primeiro", () => {
 
   assert.deepEqual(
     enviados.map((amostra) => amostra.value),
-    [320],
+    [90],
   );
 });
 
@@ -76,7 +77,7 @@ test("envia uma unica vez, mesmo com pagehide e visibilitychange juntos", () => 
 
   instance.record("lcp", 1000);
   instance.flush();
-  instance.record("lcp", 5000);
+  instance.record("lcp", 1000);
   instance.flush();
 
   assert.equal(enviados.length, 1);
@@ -168,4 +169,108 @@ test("classe de rede e de aparelho sao vocabulario fechado", () => {
   // Sem nenhum dos dois sinais a resposta e "nao sei", e nao um palpite no
   // meio: um palpite esconderia a coorte fraca dentro da media.
   assert.equal(deviceClass({}), "unknown");
+});
+
+test("a changed canonical checkpoint after foregrounding is measured", () => {
+  const { instance, enviados } = reporter();
+  instance.record("inp", 320);
+  instance.flush();
+  instance.record("inp", 90);
+  instance.flush();
+  instance.flush();
+  assert.deepEqual(
+    enviados.map((sample) => sample.value),
+    [320, 90],
+  );
+  assert.ok(enviados.every((sample) => sample.version === 2));
+});
+
+test("canonical observers are delegated to the pinned library and cancellation suppresses reports", () => {
+  const callbacks = {};
+  const { instance, enviados } = reporter();
+  const vitals = Object.fromEntries(
+    ["onCLS", "onINP", "onLCP"].map((name) => [
+      name,
+      (cb, options) => {
+        callbacks[name] = cb;
+        assert.equal(options.reportAllChanges, true);
+      },
+    ]),
+  );
+  const cancel = attachWebVitals(instance, vitals);
+  callbacks.onINP({ value: 320 });
+  callbacks.onINP({ value: 90 });
+  callbacks.onCLS({ value: 0.12 });
+  instance.flush();
+  cancel();
+  callbacks.onCLS({ value: 0.9 });
+  instance.flush();
+  assert.deepEqual(
+    enviados.map((sample) => [sample.metric, sample.value]),
+    [
+      ["inp", 90],
+      ["cls", 0.12],
+    ],
+  );
+});
+
+test("visibility and pagehide are deduplicated; BFCache restoration creates a fresh sample", async () => {
+  const originals = ["window", "document", "navigator"].map((key) => [
+    key,
+    Object.getOwnPropertyDescriptor(globalThis, key),
+  ]);
+  const windowMock = new EventTarget();
+  windowMock.location = { pathname: "/" };
+  const doc = new EventTarget();
+  doc.visibilityState = "visible";
+  const callbacks = {};
+  const enviados = [];
+  const vitals = Object.fromEntries(
+    ["onCLS", "onINP", "onLCP"].map((name) => [
+      name,
+      (cb) => {
+        callbacks[name] = cb;
+      },
+    ]),
+  );
+  try {
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: windowMock,
+    });
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: doc,
+    });
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {},
+    });
+    armRum(
+      (sample) => enviados.push(sample),
+      { VITE_RUM_SAMPLE_RATE: "1", MODE: "production" },
+      vitals,
+    );
+    callbacks.onINP({ value: 240 });
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    windowMock.dispatchEvent(new Event("pagehide"));
+    await Promise.resolve();
+    assert.equal(enviados.length, 1);
+    const restored = new Event("pageshow");
+    Object.defineProperty(restored, "persisted", { value: true });
+    windowMock.dispatchEvent(restored);
+    callbacks.onINP({ value: 80 });
+    windowMock.dispatchEvent(new Event("pagehide"));
+    await Promise.resolve();
+    assert.deepEqual(
+      enviados.map((sample) => sample.value),
+      [240, 80],
+    );
+  } finally {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
 });

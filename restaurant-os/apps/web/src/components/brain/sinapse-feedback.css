@@ -1,0 +1,40 @@
+.bchat-feedback-details:not([hidden]) {
+  display: grid;
+  flex: 1 0 100%;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm, 12px);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  animation: bchat-feedback-in var(--ros-duration-base, 220ms) var(--ros-ease-enter, ease-out) both;
+}
+.bchat-feedback-details p { margin: 0; color: var(--ros-text-muted); }
+.bchat-feedback-details :is(select, textarea) {
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0.65rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+}
+.bchat-feedback-details textarea { resize: vertical; }
+.bchat-feedback-details :is(button, select, textarea):focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+.bchat-feedback-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.bchat-feedback-buttons button { min-block-size: 44px; }
+.bchat-feedback-buttons button::after { content: none; }
+.bchat-feedback-saved { align-self: center; color: var(--ros-text-muted); font-size: 0.8125rem; }
+@keyframes bchat-feedback-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bchat-feedback-details:not([hidden]) { animation: none; }
+}

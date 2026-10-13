@@ -28,11 +28,14 @@ test("diagnóstico é allowlist fixa sem message, stack ou payload", () => {
   assert.deepEqual(Object.keys(diagnostic).sort(), [
     "failureType",
     "fingerprint",
+    "occurredAt",
+    "errorCode",
+    "requestReference",
     "releaseSha",
     "routeClass",
     "surface",
     "version",
-  ]);
+  ].sort());
   const serialized = JSON.stringify(diagnostic);
   for (const secret of [
     "123",
@@ -43,7 +46,7 @@ test("diagnóstico é allowlist fixa sem message, stack ou payload", () => {
   ]) {
     assert.equal(serialized.includes(secret), false);
   }
-  assert.equal(diagnostic.surface, "route:orderspii");
+  assert.equal(diagnostic.surface, "unknown");
 });
 
 test("SHA inválido nunca é anunciado como release certificado", () => {

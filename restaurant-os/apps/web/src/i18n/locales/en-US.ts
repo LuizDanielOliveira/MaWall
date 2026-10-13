@@ -173,6 +173,19 @@ const enUS: TranslationResource = {
     stopError: "Could not end support access.",
   },
   safeError: {
+    diagnosticTitle: "Support diagnostic",
+    reviewDiagnostic: "Review diagnostic",
+    copyDiagnostic: "Copy diagnostic",
+    diagnosticPreview: "Diagnostic preview",
+    diagnosticPrivacy: "Review this summary before sharing it with support. It contains no error message, conversation, cart or credentials. Nothing is sent automatically.",
+    diagnosticCopied: "Diagnostic copied. Share it only if you choose.",
+    diagnosticCopyFailed: "Could not copy. You can select the preview manually; your operation has not changed.",
+    triage: {
+      "payment-review": "If a charge was in progress, inspect the existing attempt until the server confirms its outcome. Do not create another charge to test recovery.",
+      access: "Check your session and authorized access. Confirm that the same screen opens; never share a password, token or MFA code.",
+      integration: "Inspect the existing integration operation and its outcome. Do not repeat an external action before checking whether the previous one completed.",
+      ui: "Review local drafts before trying again. Confirm that the same screen loads and that the server state is correct.",
+    },
     staleBundleBody:
       "Some files for this screen could not be loaded. Reload the latest version to continue. Unsaved changes on this screen may need to be entered again.",
     reloadLatest: "Reload screen",
@@ -4286,6 +4299,16 @@ const enUS: TranslationResource = {
         "The map found the street, not the door. Check the number or drag the pin.",
       map: {
         dragHint: "Drag the pin or click the map to adjust the door.",
+        keyboardAdjust: "Adjust entrance with keyboard",
+        keyboardHint: "Use the arrow keys or buttons to move about {{meters}} m. Check the entrance on the map before applying. Esc cancels.",
+        keyboardStep: "Adjustment step",
+        keyboardMeters: "{{meters}} m",
+        keyboardNorth: "Move north",
+        keyboardWest: "Move west",
+        keyboardEast: "Move east",
+        keyboardSouth: "Move south",
+        keyboardPosition: "Chosen point: latitude {{lat}}, longitude {{lng}}",
+        keyboardApply: "Apply chosen entrance",
         sketchNote:
           "Map unavailable. This sketch only shows distance and cannot identify the entrance.",
         unavailableNote:

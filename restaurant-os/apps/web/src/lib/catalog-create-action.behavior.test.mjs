@@ -105,6 +105,28 @@ const tab = (app, index) =>
 const primary = (app) =>
   app.element.querySelector(".mw-head__actions .is-primary");
 
+test("menu workspace and view tabs share keyboard selection and panel associations", async () => {
+  const app = await fixture();
+  const press = async (element, key) => {
+    element.focus();
+    await act(async () => element.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  };
+  try {
+    await press(tab(app, 0), "ArrowRight");
+    assert.equal(document.activeElement, tab(app, 1));
+    assert.equal(tab(app, 1).getAttribute("aria-selected"), "true");
+    assert.equal(document.getElementById(tab(app, 1).getAttribute("aria-controls")).getAttribute("aria-labelledby"), tab(app, 1).id);
+    await press(tab(app, 1), "Home");
+    const modes = app.element.querySelectorAll(".mw-health__modes button");
+    await press(modes[0], "ArrowRight");
+    assert.equal(document.activeElement, modes[1]);
+    assert.equal(modes[1].tabIndex, 0);
+    assert.equal(modes[0].tabIndex, -1);
+    assert.equal(document.getElementById(modes[1].getAttribute("aria-controls")).getAttribute("aria-labelledby"), modes[1].id);
+    assert.ok(app.element.querySelector(".mw-now"));
+  } finally { await app.unmount(); }
+});
+
 test("the real menu primary group action opens exactly one editor and is not replayed on tab remount", async () => {
   const app = await fixture();
   try {

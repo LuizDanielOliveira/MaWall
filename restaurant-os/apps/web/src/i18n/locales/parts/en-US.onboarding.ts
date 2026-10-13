@@ -1,6 +1,16 @@
 // Loaded with the onboarding route.
 const onboarding = {
   onboarding: {
+    navigation: {
+      next: "Next available setup task", configure: "Open settings", permission: "You do not have permission to change this configuration.",
+      external: "Requires account administration or external validation. Verification remains mandatory when this step is required.",
+      verify: "Use Verify to check current server evidence.",
+      returned: "You returned to the same onboarding run. Verify the step after saving; progress comes from the server.",
+      runChanged: "The saved context belongs to another onboarding run. No step was changed.",
+      returnTitle: "Onboarding configuration", returnHint: "When finished, return to verify the same step. Opening this screen does not complete it.",
+      returnAction: "Return to verify", unsaved: "Save or discard Settings changes before returning.",
+      unavailable: "Return unavailable without connectivity or current permission.", dismiss: "End guidance",
+    },
     progressAria: "Go-live progress",
     actionError: "The action could not be completed.",
     restrictedBody: "Go-live requires settings.manage.",

@@ -1,5 +1,15 @@
 export const CLIENT_ERROR_EVENT = "restaurant-os:client-error";
 
+const SAFE_SURFACES = new Set(["application", "i18n-bootstrap", "bootstrap", "lazy-route", "delivery-map"]);
+const SAFE_FAILURES = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "ApiError", "HttpRequestFailure"]);
+const SAFE_SECTIONS = new Set(["orders", "tables", "cash", "billing", "payments", "checkout", "sell", "menu", "inventory", "customers", "reports", "settings", "integrations", "delivery", "reservations", "help", "alerts", "ai", "sinapse", "profile", "accounts", "login", "set-password", "reset-password"]);
+export const SUPPORT_ERROR_CODES = new Set([
+  "MFA_ENROLLMENT_REQUIRED", "MFA_STEP_UP_REQUIRED", "PAYMENT_ATTENTION_UNAVAILABLE",
+  "REFUND_INTENT_SERVICE_UNAVAILABLE", "MERCADOPAGO_POINT_UNKNOWN_STATE", "INTEGRATION_CONNECTION_INACTIVE",
+  "INTEGRATION_HTTP_CIRCUIT_OPEN", "INTEGRATION_HTTP_DEADLINE_EXCEEDED", "network_failure", "request_timeout",
+  "http_401", "http_403", "http_409", "http_429", "http_500", "http_502", "http_503", "http_504",
+]);
+
 export type ClientErrorDiagnostic = Readonly<{
   version: 1;
   surface: string;
@@ -7,24 +17,26 @@ export type ClientErrorDiagnostic = Readonly<{
   routeClass: string;
   releaseSha: string;
   fingerprint: string;
+  occurredAt: string;
+  errorCode: string | null;
+  requestReference: string | null;
 }>;
 
-function safeIdentifier(value: unknown, fallback: string): string {
-  if (typeof value !== "string") return fallback;
-  const normalized = value.replace(/[^a-zA-Z0-9:_-]/g, "").slice(0, 64);
-  return normalized || fallback;
+function ownData(value: unknown, key: string): unknown {
+  if (!value || typeof value !== "object") return undefined;
+  try { return Object.getOwnPropertyDescriptor(value, key)?.value; } catch { return undefined; }
 }
 
 export function routeClassOf(pathname: string): string {
   const safePath = pathname.split(/[?#]/, 1)[0] ?? "/";
   const parts = safePath.split("/").filter(Boolean);
   if (parts.length === 0) return "/";
-  const first = safeIdentifier(parts[0], "route");
+  const first = parts[0] ?? "route";
   if (["app", "waiter", "platform", "kds", "auth"].includes(first)) {
-    const second = safeIdentifier(parts[1], "index");
+    const second = !parts[1] ? "index" : SAFE_SECTIONS.has(parts[1]) ? parts[1] : "other";
     return `/${first}/${second}`;
   }
-  return `/${first}`;
+  return ["login", "signup", "reset-password", "forgot-password"].includes(first) ? `/${first}` : "/public";
 }
 
 function shortHash(value: string): string {
@@ -41,22 +53,35 @@ export function buildClientErrorDiagnostic(input: {
   error: unknown;
   pathname?: string;
   releaseSha?: string;
+  now?: number;
 }): ClientErrorDiagnostic {
-  const failureType = safeIdentifier(
-    input.error instanceof Error ? input.error.name : "UnknownFailure",
-    "UnknownFailure",
-  );
-  const surface = safeIdentifier(input.surface, "unknown");
+  let errorName: unknown;
+  try { errorName = input.error instanceof Error ? input.error.name : null; } catch { errorName = null; }
+  const failureType = typeof errorName === "string" && SAFE_FAILURES.has(errorName) ? errorName : "UnknownFailure";
+  const surface = SAFE_SURFACES.has(input.surface) ? input.surface : "unknown";
   const routeClass = routeClassOf(input.pathname ?? "/");
   const releaseSha = /^[0-9a-f]{40}$/i.test(input.releaseSha ?? "")
     ? (input.releaseSha as string).toLowerCase()
     : "local";
+  const payloadCode = ownData(ownData(input.error, "payload"), "code");
+  const transportCode = ownData(input.error, "code");
+  const candidateCode = typeof payloadCode === "string" && SUPPORT_ERROR_CODES.has(payloadCode) ? payloadCode : transportCode;
+  const errorCode = typeof candidateCode === "string" && SUPPORT_ERROR_CODES.has(candidateCode) ? candidateCode : null;
+  const requestId = ownData(input.error, "requestId");
+  const requestReference = typeof requestId === "string" &&
+    /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-hjkmnp-tv-z]{26}|[0-9a-f]{32,64})$/i.test(requestId)
+    ? `request:…${requestId.slice(-8).toLowerCase()}` : null;
+  const timestamp = Number.isFinite(input.now) ? (input.now as number) : Date.now();
+  const occurredAt = Math.abs(timestamp) <= 8.64e15 ? new Date(timestamp).toISOString() : new Date(0).toISOString();
   return Object.freeze({
     version: 1,
     surface,
     failureType,
     routeClass,
     releaseSha,
+    occurredAt,
+    errorCode,
+    requestReference,
     fingerprint: shortHash(
       [surface, failureType, routeClass, releaseSha].join("|"),
     ),

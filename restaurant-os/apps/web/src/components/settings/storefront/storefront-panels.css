@@ -2650,11 +2650,12 @@
   body:has(.sfx-qrprint) .sfx-qrprint * {
     visibility: visible;
   }
-  .sfx-qrprint {
+  .sfx-qrprint.sfv-qr-print {
     page: sfx-table;
     position: fixed;
     inset: 0;
     border: 0;
+    border-radius: 0;
     padding: 20mm;
     background: Canvas;
     color: CanvasText;

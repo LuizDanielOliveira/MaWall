@@ -72,13 +72,17 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
   const intervalMs = deps.intervalMs ?? POSITION_INTERVAL_MS;
   let active = false;
   let timer: unknown = null;
-  let inFlight = false;
+  let inFlight: { phase: "reading" | "sending" } | null = null;
   let generation = 0;
 
   const stop = () => {
     if (!active) return;
     active = false;
     generation++;
+    // Mobile browsers can discard a pending GPS callback when suspending a
+    // page. A renewed consent must not wait forever for that old reading.
+    // An HTTP request already sent retains its lock until its own deadline.
+    if (inFlight?.phase === "reading") inFlight = null;
     if (timer !== null) deps.clearInterval(timer);
     timer = null;
     deps.onStatus("off");
@@ -96,75 +100,85 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
      * por ultimo. Solto UMA vez, seja qual for o desfecho — leitura boa,
      * leitura tardia depois de `stop()`, ou erro do aparelho.
      */
-    inFlight = true;
+    const request = { phase: "reading" as "reading" | "sending" };
+    inFlight = request;
     const requestGeneration = generation;
     let released = false;
     const release = () => {
       if (released) return;
       released = true;
-      inFlight = false;
+      if (inFlight === request) inFlight = null;
     };
-    deps.geolocation.getCurrentPosition(
-      (position) => {
-        if (!active || requestGeneration !== generation) {
+    try {
+      deps.geolocation.getCurrentPosition(
+        (position) => {
+          if (!active || requestGeneration !== generation) {
+            release();
+            return;
+          }
+          const recorded =
+            typeof position.timestamp === "number"
+              ? new Date(position.timestamp)
+              : null;
+          request.phase = "sending";
+          // A host adapter can fail synchronously as well as reject a promise.
+          const send = async () => {
+            return deps.send({
+              lat: position.coords.latitude,
+              lng: position.coords.longitude,
+              ...(typeof position.coords.accuracy === "number" &&
+              Number.isFinite(position.coords.accuracy) &&
+              position.coords.accuracy >= 0
+                ? { accuracyMeters: position.coords.accuracy }
+                : {}),
+              ...(recorded && Number.isFinite(recorded.getTime())
+                ? { recordedAt: recorded.toISOString() }
+                : {}),
+            });
+          };
+          void send()
+            .then((outcome) => {
+              // Descartada nao vira "enviada": dizer "ultima posicao ha 3 s"
+              // sobre uma coordenada que o servidor jogou fora seria a tela
+              // afirmando o que o mapa do restaurante nao mostra.
+              if (
+                active &&
+                requestGeneration === generation &&
+                outcome !== "discarded"
+              ) {
+                deps.onStatus("sent", deps.now());
+              }
+            })
+            .catch(() => {
+              if (active && requestGeneration === generation)
+                deps.onStatus("failed");
+            })
+            .finally(release);
+        },
+        (error) => {
           release();
-          return;
-        }
-        const recorded =
-          typeof position.timestamp === "number"
-            ? new Date(position.timestamp)
-            : null;
-        deps
-          .send({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            ...(typeof position.coords.accuracy === "number" &&
-            Number.isFinite(position.coords.accuracy) &&
-            position.coords.accuracy >= 0
-              ? { accuracyMeters: position.coords.accuracy }
-              : {}),
-            ...(recorded && Number.isFinite(recorded.getTime())
-              ? { recordedAt: recorded.toISOString() }
-              : {}),
-          })
-          .then((outcome) => {
-            // Descartada nao vira "enviada": dizer "ultima posicao ha 3 s"
-            // sobre uma coordenada que o servidor jogou fora seria a tela
-            // afirmando o que o mapa do restaurante nao mostra.
-            if (
-              active &&
-              requestGeneration === generation &&
-              outcome !== "discarded"
-            ) {
-              deps.onStatus("sent", deps.now());
-            }
-          })
-          .catch(() => {
-            if (active && requestGeneration === generation)
-              deps.onStatus("failed");
-          })
-          .finally(release);
-      },
-      (error) => {
-        release();
-        if (!active || requestGeneration !== generation) return;
-        if (error.code === PERMISSION_DENIED) {
-          // Sem permissao nao ha o que tentar de novo: para, e a tela diz
-          // onde liberar.
-          active = false;
-          if (timer !== null) deps.clearInterval(timer);
-          timer = null;
-          deps.onStatus("denied");
-          return;
-        }
-        deps.onStatus("failed");
-      },
-      {
-        enableHighAccuracy: deps.precise?.() ?? false,
-        maximumAge: deps.precise?.() ? 0 : 15_000,
-        timeout: 20_000,
-      },
-    );
+          if (!active || requestGeneration !== generation) return;
+          if (error.code === PERMISSION_DENIED) {
+            // Sem permissao nao ha o que tentar de novo: para, e a tela diz
+            // onde liberar.
+            active = false;
+            if (timer !== null) deps.clearInterval(timer);
+            timer = null;
+            deps.onStatus("denied");
+            return;
+          }
+          deps.onStatus("failed");
+        },
+        {
+          enableHighAccuracy: deps.precise?.() ?? false,
+          maximumAge: deps.precise?.() ? 0 : 15_000,
+          timeout: 20_000,
+        },
+      );
+    } catch {
+      release();
+      if (active && requestGeneration === generation) deps.onStatus("failed");
+    }
   };
 
   const start = () => {
@@ -177,7 +191,8 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
     generation++;
     deps.onStatus("locating");
     tick();
-    timer = deps.setInterval(tick, intervalMs);
+    // Some embedded browsers invoke permission errors synchronously.
+    if (active) timer = deps.setInterval(tick, intervalMs);
   };
 
   return { start, stop, running: () => active };
