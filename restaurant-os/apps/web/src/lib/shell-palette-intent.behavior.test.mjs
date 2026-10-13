@@ -33,10 +33,12 @@ async function shell(t, { palette = "pending" } = {}) {
     },
   );
   const env = dom.window;
-  env.matchMedia = () => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
+  let mobile = false;
+  const mediaListeners = new Set();
+  env.matchMedia = query => ({
+    get matches() { return query === "(max-width: 760px)" && mobile; },
+    addEventListener(_, listener) { if (query === "(max-width: 760px)") mediaListeners.add(listener); },
+    removeEventListener(_, listener) { mediaListeners.delete(listener); },
   });
   let now = 0;
   let nextTimer = 0;
@@ -87,6 +89,7 @@ async function shell(t, { palette = "pending" } = {}) {
 
   // O chunk da paleta: pendente ate o teste entregar, ou quebrado.
   const opened = [];
+  const panelLocks = loadComponent("lib/menu-panel-shell-lock.ts");
   const waiting = [];
   let delivered = null;
   const paletteModule = {
@@ -97,6 +100,7 @@ async function shell(t, { palette = "pending" } = {}) {
     },
   };
   const stubs = {
+    "../../lib/menu-panel-shell-lock": panelLocks,
     "../../design-system/v2/theme": {
       resolveTheme: () => "light",
       setThemePreferenceAnimated: () => {},
@@ -161,6 +165,15 @@ async function shell(t, { palette = "pending" } = {}) {
     intents,
     opened,
     q,
+    async acquirePanelLock() {
+      let release;
+      await act(async () => { release = panelLocks.acquireMenuPanelShellLock(q(".ros-operations-shell")); });
+      return () => act(async () => { release(); });
+    },
+    async resize(width) {
+      await act(async () => { mobile = width <= 760; for (const listener of mediaListeners) listener({ matches: mobile }); });
+      await flush();
+    },
     async advance(ms) {
       now += ms;
       const due = [...timers.entries()]
@@ -183,27 +196,25 @@ async function shell(t, { palette = "pending" } = {}) {
       });
     },
     async key(key, init = {}) {
+      let keyEvent;
       await act(async () => {
+        keyEvent = new env.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
         (env.document.activeElement ?? env.document.body).dispatchEvent(
-          new env.KeyboardEvent("keydown", {
-            key,
-            bubbles: true,
-            cancelable: true,
-            ...init,
-          }),
+          keyEvent,
         );
       });
       await flush();
+      return !keyEvent.defaultPrevented;
     },
     async deliverPalette() {
       delivered = {
         __esModule: true,
-        CommandPalette: ({ initialTerm }) => {
+        CommandPalette: ({ initialTerm, onClose }) => {
           opened.push(initialTerm);
           return React.createElement("div", {
             role: "dialog",
             "data-palette": initialTerm,
-          });
+          }, React.createElement("button", { "data-close-palette": true, onClick: onClose }, "close"));
         },
       };
       await act(async () => {
@@ -213,6 +224,62 @@ async function shell(t, { palette = "pending" } = {}) {
     },
   };
 }
+
+test("panel lock survives replacement of desktop rail by mobile bar and idempotent partial releases", async t => {
+  const ui = await shell(t);
+  const releaseFirst = await ui.acquirePanelLock(), releaseSecond = await ui.acquirePanelLock();
+  assert.equal(ui.q('.ros-rail').hasAttribute('inert'), true);
+  assert.equal(ui.q('.app-topbar').hasAttribute('inert'), true);
+  assert.equal(ui.q('.app-main').hasAttribute('inert'), false, 'editor ancestor remains usable');
+  await ui.resize(390);
+  assert.equal(ui.q('.ros-rail'), null);
+  assert.equal(ui.q('.ros-bottom-bar').hasAttribute('inert'), true, 'new mobile navigation inherits the declarative reason');
+  await releaseFirst(); await releaseFirst();
+  assert.equal(ui.q('.ros-bottom-bar').hasAttribute('inert'), true, 'duplicate release cannot unlock a second owner');
+  await ui.resize(1280);
+  assert.equal(ui.q('.ros-bottom-bar'), null);
+  assert.equal(ui.q('.ros-rail').hasAttribute('inert'), true);
+  await releaseSecond();
+  assert.equal(ui.q('.ros-rail').hasAttribute('inert'), false);
+  assert.equal(ui.q('.app-topbar').hasAttribute('inert'), false);
+});
+
+test("closing palette preserves a panel reason, releasing panel preserves an existing palette reason", async t => {
+  const ui = await shell(t);
+  await ui.key('k', {ctrlKey:true}); await ui.deliverPalette(); await ui.advance(0);
+  assert.ok(ui.q('[data-palette]'));
+  const release=await ui.acquirePanelLock();
+  await click(ui.q('[data-close-palette]'));
+  assert.equal(ui.q('.ros-rail').hasAttribute('inert'), true);
+  assert.equal(ui.q('.app-main').hasAttribute('inert'), false);
+  await release();
+  await ui.key('k', {ctrlKey:true}); await ui.advance(0);
+  assert.ok(ui.q('[data-palette]'));
+  const releaseAgain=await ui.acquirePanelLock(); await releaseAgain();
+  assert.equal(ui.q('.ros-rail').hasAttribute('inert'), true, 'another modal still owns the shell');
+  await click(ui.q('[data-close-palette]'));
+  assert.equal(ui.q('.ros-rail').hasAttribute('inert'), false);
+});
+
+test("panel modal blocks command shortcuts and late palette load, normal shortcut resumes after release", async t => {
+  const ui = await shell(t);
+  await ui.key('k', {ctrlKey:true});
+  const release=await ui.acquirePanelLock();
+  assert.equal(ui.q('.ros-command-palette-notice'),null,'loading buffer is removed before the chunk arrives');
+  const field=ui.env.document.createElement('input');field.value='Rascunho';ui.q('.app-main').append(field);field.focus();
+  assert.equal(await ui.key('x'),true,'pending palette no longer consumes editor keystrokes');
+  assert.equal(ui.env.document.activeElement===field,true);assert.equal(field.value,'Rascunho');
+  await ui.deliverPalette(); await ui.advance(0);
+  assert.equal(ui.q('[data-palette]'), null, 'pending palette cannot overtake a newly opened panel');
+  for(const modifiers of [{ctrlKey:true},{metaKey:true}]) { await ui.key('k',modifiers); await ui.advance(0); assert.equal(ui.q('[data-palette]'),null); }
+  assert.equal(await ui.key('/'),true,'slash remains ordinary typing inside a field');
+  ui.q('.app-main').focus();
+  assert.equal(await ui.key('/'),false,'slash command outside a field is blocked by the panel');
+  await ui.advance(0); assert.equal(ui.q('[data-palette]'),null);
+  assert.equal(ui.q('.ros-rail').hasAttribute('inert'),true);
+  await release(); await ui.key('k',{ctrlKey:true}); await ui.advance(0);
+  assert.ok(ui.q('[data-palette]'), 'ordinary shortcut remains available after panel closes');
+});
 
 test("flyout exit releases the shell immediately and retains no keyboard target", async (t) => {
   const ui = await shell(t);

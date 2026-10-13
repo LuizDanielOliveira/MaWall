@@ -68,6 +68,7 @@ import { useSurfacePresence } from "../../ui/use-surface-presence";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import { trapTabKey } from "../../lib/focus-trap";
+import { menuPanelShellBlocked, useMenuPanelShellBlocked } from "../../lib/menu-panel-shell-lock";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
 import { HelpButton } from "../help/HelpButton";
 import { ShellSignalStrip } from "./ShellSignalStrip";
@@ -405,6 +406,8 @@ export function AppShell({
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const menuPanelBlocked = useMenuPanelShellBlocked(shellRef);
   const flyoutRef = useRef<HTMLElement | null>(null);
   const flyoutOpenerRef = useRef<HTMLButtonElement | null>(null);
   const modulesRef = useRef<HTMLElement | null>(null);
@@ -447,8 +450,20 @@ export function AppShell({
     }
   }, []);
 
+  useLayoutEffect(() => {
+    // Revoke the loading buffer's capture listeners before they can consume
+    // keystrokes meant for a newly opened editor. Do not move its focus back.
+    if (menuPanelBlocked && !paletteOpen && paletteLoadState !== "idle") {
+      cancelPendingPaletteLoad();
+    }
+  }, [menuPanelBlocked, paletteOpen, paletteLoadState, cancelPendingPaletteLoad]);
+
   const commitPaletteOpen = useCallback((request: number) => {
     if (paletteLoadRequestRef.current !== request) return;
+    if (menuPanelShellBlocked(shellRef.current)) {
+      setPaletteLoadState("idle");
+      return;
+    }
     pendingPaletteQueryRef.current =
       paletteBufferRef.current?.value ?? pendingPaletteQueryRef.current;
     paletteReadyRequestRef.current = null;
@@ -458,6 +473,7 @@ export function AppShell({
   }, []);
 
   const openPalette = useCallback(() => {
+    if (menuPanelShellBlocked(shellRef.current)) return;
     if (paletteOpen || paletteLoadState === "loading") return;
     const activeElement =
       document.activeElement instanceof HTMLElement
@@ -748,6 +764,13 @@ export function AppShell({
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLElement && target.isContentEditable);
 
+      // The editor owns its focus trap; the shell palette uses a separate
+      // lifecycle. Keep the draft in place instead of stacking competing traps.
+      if (menuPanelBlocked && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") || (!isTyping && event.key === "/"))) {
+        event.preventDefault();
+        return;
+      }
+
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         // Fecha as superficies de menor z para a busca nunca abrir por baixo.
@@ -786,7 +809,7 @@ export function AppShell({
     };
     window.addEventListener("keydown", openCommand);
     return () => window.removeEventListener("keydown", openCommand);
-  }, [activeSection, openPalette]);
+  }, [activeSection, openPalette, menuPanelBlocked]);
 
   useLayoutEffect(() => {
     if (paletteLoadState !== "loading") return;
@@ -1391,9 +1414,11 @@ export function AppShell({
   const effectiveHelpOpen = helpEnabled && helpOpen;
   const backgroundBlocked =
     paletteOpen || modulesOpen || flyoutOpen || effectiveHelpOpen;
+  const shellBlocked = backgroundBlocked || menuPanelBlocked;
 
   return (
     <div
+      ref={shellRef}
       className={`app-shell app-shell-refined ros-operations-shell ros-nav-v3${focused ? " is-role-focused" : ""}${user?.supportSession ? " has-support-session" : ""}`}
       data-ui-version="2"
       data-density="comfortable"
@@ -1401,6 +1426,7 @@ export function AppShell({
       {user?.supportSession ? (
         <section
           className="ros-support-session-banner"
+          inert={shellBlocked ? true : undefined}
           role="status"
           aria-label={t("supportSession.bannerLabel")}
         >
@@ -1432,8 +1458,8 @@ export function AppShell({
       <a
         className="skip-link"
         href="#main-content"
-        inert={backgroundBlocked ? true : undefined}
-        aria-hidden={backgroundBlocked ? true : undefined}
+        inert={shellBlocked ? true : undefined}
+        aria-hidden={shellBlocked ? true : undefined}
       >
         {t("shell.skipToContent")}
       </a>
@@ -1455,7 +1481,7 @@ export function AppShell({
             if (target && target !== previous) setRailTipsDismissed(false);
           }}
           aria-label={t("shell.navAria")}
-          inert={backgroundBlocked ? true : undefined}
+          inert={shellBlocked ? true : undefined}
         >
           <div className="ros-rail-top">
             <a
@@ -2085,6 +2111,7 @@ export function AppShell({
       >
         <header
           className="app-topbar"
+          inert={shellBlocked ? true : undefined}
           data-condensed={condensed ? "true" : undefined}
         >
           {/* A chave remonta o bloco a cada tela: o icone estala e o titulo
@@ -2242,8 +2269,8 @@ export function AppShell({
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? " has-nudge" : ""}`}
-          inert={backgroundBlocked ? true : undefined}
-          aria-hidden={backgroundBlocked ? true : undefined}
+          inert={shellBlocked ? true : undefined}
+          aria-hidden={shellBlocked ? true : undefined}
           /*
            * O BOTAO LEVA AO LUGAR QUE ELE NOMEIA.
            *
@@ -2288,8 +2315,8 @@ export function AppShell({
         <nav
           className="ros-bottom-bar"
           aria-label={t("shell.dockAria")}
-          inert={backgroundBlocked ? true : undefined}
-          aria-hidden={backgroundBlocked ? true : undefined}
+          inert={shellBlocked ? true : undefined}
+          aria-hidden={shellBlocked ? true : undefined}
         >
           {mobileBarSections.map((section) => (
             <a

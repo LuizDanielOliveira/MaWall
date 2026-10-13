@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { acquireMenuPanelShellLock } from "../../lib/menu-panel-shell-lock";
 
 const COMPACT_PANEL = "(max-width: 1599px)";
 
@@ -34,6 +35,10 @@ export function useMenuPanelDialog(
   if (active) wasModal.current = true;
   const inlineFocus = !active && enabled && dialogRef.current?.contains(document.activeElement)
     ? document.activeElement as HTMLElement : null;
+  useLayoutEffect(() => {
+    const shell = dialogRef.current?.closest<HTMLElement>(".ros-operations-shell");
+    if (active && shell) return acquireMenuPanelShellLock(shell);
+  }, [active]);
   // Forms have explicit Cancel controls. Escape must not silently discard drafts.
   useDialogLifecycle(dialogRef, () => { if (closeOnEscape) onClose(); }, active);
   useEffect(() => {

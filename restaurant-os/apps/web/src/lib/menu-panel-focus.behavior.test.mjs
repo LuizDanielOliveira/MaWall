@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createPortal } from "react-dom";
 import { React, act, click, input, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 
 // jsdom does not render CSS; browser coverage owns geometry and native Tab order.
@@ -28,6 +29,8 @@ const { ProductForm } = loadComponent("components/menu/ProductForm.tsx", {
 });
 const { CategoryForm } = loadComponent("components/menu/CategoryForm.tsx", { "react-i18next": translation });
 const h = React.createElement;
+const shellLock = loadComponent("lib/menu-panel-shell-lock.ts");
+const { useMenuPanelDialog } = loadComponent("components/menu/use-menu-panel-dialog.ts", { "../../lib/menu-panel-shell-lock": shellLock });
 const product = { id: "dish", name: "Prato real", priceCents: 2500, costCents: 1000, updatedAt: "2026-10-13T12:00:00Z", isActive: true, isAvailable: true, modifierGroups: [] };
 const state = { state: "SELLING", issues: [], checksPassed: 6, marginPercent: 60, explanation: { key: "menu.state.explain.selling" } };
 async function key(key, shiftKey = false) {
@@ -107,4 +110,73 @@ for (const [name, Form, props] of [
     await click(view.element.querySelector(".menu-form-panel > header button"));
     assert.equal(document.activeElement === launcher, true, "autofocus must not replace the original launcher");
   } finally { await view.unmount(); query.matches = true; }
+});
+
+function Layer({ id, children, onClose = () => {} }) {
+  const dialog = useMenuPanelDialog(onClose, true);
+  return h("aside", { ...dialog, "data-layer": id, "aria-label": id }, children ?? h("button", null, id));
+}
+
+function DeclarativeShell({ children, prior = false }) {
+  const ref = React.useRef(null);
+  const blocked = shellLock.useMenuPanelShellBlocked(ref);
+  return h("div", { className: "ros-operations-shell", ref },
+    h("aside", { className: "ros-rail", inert: blocked }, h("button", null, "rail")),
+    h("header", { className: "app-topbar", inert: prior || blocked }, "topbar"),
+    h("main", { className: "app-main" }, children),
+    h("div", { "data-section-portal-host": "menu" }, "portal host"),
+  );
+}
+
+test("shell locks compose and restore preexisting inert without disabling app-main or portal hosts", async () => {
+  query.matches = true;
+  function App({ first = true, second = true }) {
+    return h(React.Fragment, null,
+      h(DeclarativeShell, { prior: true }, first && h(Layer, { id: "first" }), second && h(Layer, { id: "second" })),
+      h(DeclarativeShell, null, "independent shell"),
+    );
+  }
+  const view = await mount(App);
+  try {
+    const rail = view.element.querySelector(".ros-rail"), header = view.element.querySelector(".app-topbar");
+    assert.equal(rail.hasAttribute("inert"), true);
+    assert.equal(header.hasAttribute("inert"), true);
+    assert.equal(view.element.querySelectorAll(".ros-rail")[1].hasAttribute("inert"), false, "an independent shell does not inherit the lock");
+    assert.equal(view.element.querySelector(".app-main").hasAttribute("inert"), false);
+    assert.equal(view.element.querySelector("[data-section-portal-host]").hasAttribute("inert"), false);
+    await view.render({ first: true, second: false });
+    assert.equal(rail.hasAttribute("inert"), true, "one release does not unlock another panel's shell");
+    await view.render({ first: false, second: false });
+    assert.equal(rail.hasAttribute("inert"), false);
+    assert.equal(header.hasAttribute("inert"), true, "previous inert state survives the final release");
+  } finally { await view.unmount(); }
+});
+
+test("a nested portal keeps focus and the outer shell lock until its owning panel closes", async () => {
+  query.matches = true;
+  const host = document.createElement("div");host.dataset.sectionPortalHost = "menu";document.body.append(host);
+  function App() {
+    const [outer,setOuter]=React.useState(false),[inner,setInner]=React.useState(false);
+    return h(DeclarativeShell, null,
+      h("button", {id:"layer-launcher",onClick:()=>setOuter(true)}, "open"),
+      outer && h(Layer, {id:"outer",onClose:()=>setOuter(false)},
+        h("button", {id:"portal-launcher",onClick:()=>setInner(true)}, "nested"),
+        inner && createPortal(h(Layer,{id:"inner",onClose:()=>setInner(false)}),host)),
+    );
+  }
+  const view=await mount(App);
+  try {
+    const launcher=view.element.querySelector("#layer-launcher");launcher.focus();await click(launcher);
+    await waitFor(()=>document.activeElement?.id==="portal-launcher");
+    await click(document.activeElement);
+    await waitFor(()=>host.contains(document.activeElement));
+    assert.equal(host.hasAttribute("inert"),false);
+    await key("Escape");
+    assert.equal(host.querySelector('[role="dialog"]'),null);
+    assert.equal(document.activeElement?.id,"portal-launcher");
+    assert.equal(view.element.querySelector(".ros-rail").hasAttribute("inert"),true);
+    await key("Escape");
+    assert.equal(view.element.querySelector(".ros-rail").hasAttribute("inert"),false);
+    assert.equal(document.activeElement===launcher,true);
+  } finally {await view.unmount();host.remove();}
 });
