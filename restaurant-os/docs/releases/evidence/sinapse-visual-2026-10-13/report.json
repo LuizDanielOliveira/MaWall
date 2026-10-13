@@ -1,0 +1,2671 @@
+{
+  "fixture": "synthetic local API; real source components and real Chromium",
+  "startedAt": "2026-10-13T11:43:09.490Z",
+  "runs": [
+    {
+      "name": "desktop-dark",
+      "theme": "dark",
+      "width": 1600,
+      "height": 900,
+      "route": "/app/ai",
+      "send": true,
+      "errors": [],
+      "homeOverflow": {
+        "viewport": 1600,
+        "document": 1600,
+        "chat": 1569
+      },
+      "gazeLeft": {
+        "gaze": "pointer",
+        "x": "-1.000",
+        "y": "0.335",
+        "translate": "-4.5px 1.072px"
+      },
+      "gazeRight": {
+        "gaze": "pointer",
+        "x": "1.000",
+        "y": "0.335",
+        "translate": "4.5px 1.072px"
+      },
+      "gazeAfterLeave": {
+        "gaze": null,
+        "x": "",
+        "y": "",
+        "translate": "0px"
+      },
+      "gazeReduced": {
+        "gaze": null,
+        "x": "",
+        "y": "",
+        "translate": "0px"
+      },
+      "reducedAnimations": [],
+      "gazeLite": {
+        "gaze": null,
+        "x": "",
+        "y": "",
+        "translate": "0px"
+      },
+      "suggestionCount": 1,
+      "replyOverflow": {
+        "viewport": 1600,
+        "document": 1600,
+        "body": 941,
+        "bodyWidth": 940.796875
+      },
+      "followups": [
+        {
+          "text": "Como foi o faturamento de ontem?",
+          "disabled": false
+        },
+        {
+          "text": "Tem algum insumo perto de acabar?",
+          "disabled": false
+        },
+        {
+          "text": "Como fecho o caixa aberto desde setembro?",
+          "disabled": false
+        }
+      ],
+      "followupClicked": {
+        "expected": "Como foi o faturamento de ontem?",
+        "actual": "Como foi o faturamento de ontem?"
+      }
+    },
+    {
+      "name": "desktop-light",
+      "theme": "light",
+      "width": 1600,
+      "height": 900,
+      "route": "/app/ai",
+      "send": true,
+      "errors": [],
+      "homeOverflow": {
+        "viewport": 1600,
+        "document": 1600,
+        "chat": 1569
+      },
+      "gazeLeft": {
+        "gaze": "pointer",
+        "x": "-1.000",
+        "y": "0.335",
+        "translate": "-4.45721px 1.06181px"
+      },
+      "gazeRight": {
+        "gaze": "pointer",
+        "x": "1.000",
+        "y": "0.335",
+        "translate": "4.5px 1.072px"
+      },
+      "gazeAfterLeave": {
+        "gaze": null,
+        "x": "",
+        "y": "",
+        "translate": "0px"
+      },
+      "gazeReduced": {
+        "gaze": null,
+        "x": "",
+        "y": "",
+        "translate": "0px"
+      },
+      "reducedAnimations": [],
+      "gazeLite": {
+        "gaze": null,
+        "x": "",
+        "y": "",
+        "translate": "0px"
+      },
+      "suggestionCount": 1,
+      "replyOverflow": {
+        "viewport": 1600,
+        "document": 1600,
+        "body": 941,
+        "bodyWidth": 940.796875
+      },
+      "followups": [
+        {
+          "text": "Como foi o faturamento de ontem?",
+          "disabled": false
+        },
+        {
+          "text": "Tem algum insumo perto de acabar?",
+          "disabled": false
+        },
+        {
+          "text": "Como fecho o caixa aberto desde setembro?",
+          "disabled": false
+        }
+      ],
+      "followupClicked": {
+        "expected": "Como foi o faturamento de ontem?",
+        "actual": "Como foi o faturamento de ontem?"
+      }
+    },
+    {
+      "name": "mobile-dark",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "route": "/__sinapse-preview?theme=dark",
+      "send": true,
+      "mobile": true,
+      "errors": [],
+      "homeOverflow": {
+        "viewport": 390,
+        "document": 390,
+        "chat": 439
+      },
+      "suggestionCount": 1,
+      "replyOverflow": {
+        "viewport": 390,
+        "document": 390,
+        "body": 402,
+        "bodyWidth": 366
+      },
+      "followups": [
+        {
+          "text": "Como foi o faturamento de ontem?",
+          "disabled": false
+        },
+        {
+          "text": "Tem algum insumo perto de acabar?",
+          "disabled": false
+        },
+        {
+          "text": "Como fecho o caixa aberto desde setembro?",
+          "disabled": false
+        }
+      ],
+      "followupClicked": {
+        "expected": "Como foi o faturamento de ontem?",
+        "actual": "Como foi o faturamento de ontem?"
+      }
+    },
+    {
+      "name": "mobile-light",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "route": "/__sinapse-preview?theme=light",
+      "send": true,
+      "mobile": true,
+      "errors": [],
+      "homeOverflow": {
+        "viewport": 390,
+        "document": 390,
+        "chat": 439
+      },
+      "suggestionCount": 1,
+      "replyOverflow": {
+        "viewport": 390,
+        "document": 390,
+        "body": 402,
+        "bodyWidth": 366
+      },
+      "followups": [
+        {
+          "text": "Como foi o faturamento de ontem?",
+          "disabled": false
+        },
+        {
+          "text": "Tem algum insumo perto de acabar?",
+          "disabled": false
+        },
+        {
+          "text": "Como fecho o caixa aberto desde setembro?",
+          "disabled": false
+        }
+      ],
+      "followupClicked": {
+        "expected": "Como foi o faturamento de ontem?",
+        "actual": "Como foi o faturamento de ontem?"
+      }
+    },
+    {
+      "name": "mascot-states-dark",
+      "theme": "dark",
+      "width": 1200,
+      "height": 800,
+      "route": "/__sinapse-preview?theme=dark&gallery",
+      "errors": [],
+      "homeOverflow": {
+        "viewport": 1200,
+        "document": 1190,
+        "chat": 1190
+      },
+      "paused": {
+        "still": [
+          {
+            "state": "idle",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "listening",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-nod",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-perk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "thinking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-ponder",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-ratchet",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-bud",
+                "animation": "bchat-char-bud-glow",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-oh",
+                "animation": "bchat-char-hmm",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-2",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-3",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "searching",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-seek",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sonar",
+                "animation": "bchat-char-sonar",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-spin",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-scan",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-scan-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "speaking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-chatter",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-bob",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-smile",
+                "animation": "bchat-char-talk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave is-2",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "done",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-whip",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-burst",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-1",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-2",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-3",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-4",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-5",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-6",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-badge",
+                "animation": "bchat-char-badge",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "still",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              }
+            ]
+          }
+        ],
+        "lite": [
+          {
+            "state": "idle",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "listening",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-nod",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-perk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "thinking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-ponder",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-ratchet",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-bud",
+                "animation": "bchat-char-bud-glow",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-oh",
+                "animation": "bchat-char-hmm",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-2",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-3",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "searching",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-seek",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sonar",
+                "animation": "bchat-char-sonar",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-spin",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-scan",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-scan-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "speaking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-chatter",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-bob",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-smile",
+                "animation": "bchat-char-talk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave is-2",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "done",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-whip",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-burst",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-1",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-2",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-3",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-4",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-5",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-6",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-badge",
+                "animation": "bchat-char-badge",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "still",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "mascot-states-light",
+      "theme": "light",
+      "width": 1200,
+      "height": 800,
+      "route": "/__sinapse-preview?theme=light&gallery",
+      "errors": [],
+      "homeOverflow": {
+        "viewport": 1200,
+        "document": 1190,
+        "chat": 1190
+      },
+      "paused": {
+        "still": [
+          {
+            "state": "idle",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "listening",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-nod",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-perk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "thinking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-ponder",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-ratchet",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-bud",
+                "animation": "bchat-char-bud-glow",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-oh",
+                "animation": "bchat-char-hmm",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-2",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-3",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "searching",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-seek",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sonar",
+                "animation": "bchat-char-sonar",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-spin",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-scan",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-scan-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "speaking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-chatter",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-bob",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-smile",
+                "animation": "bchat-char-talk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave is-2",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "done",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-whip",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-burst",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-1",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-2",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-3",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-4",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-5",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-6",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-badge",
+                "animation": "bchat-char-badge",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "still",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              }
+            ]
+          }
+        ],
+        "lite": [
+          {
+            "state": "idle",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "listening",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-nod",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-perk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "thinking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-ponder",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-ratchet",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal-skin",
+                "animation": "bchat-char-station",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-bud",
+                "animation": "bchat-char-bud-glow",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-oh",
+                "animation": "bchat-char-hmm",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-2",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-think-dot is-3",
+                "animation": "bchat-char-thought",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "searching",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-seek",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-sprout-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sonar",
+                "animation": "bchat-char-sonar",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-spin",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-scan",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-scan-near",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "speaking",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-chatter",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-bob",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-petals-idle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-eyes",
+                "animation": "bchat-char-glance",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-lids",
+                "animation": "bchat-char-blink",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-smile",
+                "animation": "bchat-char-talk",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-wave is-2",
+                "animation": "bchat-char-voice",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "done",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-ground",
+                "animation": "bchat-char-ground-breathe, bchat-char-ground-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-rig",
+                "animation": "bchat-char-jump",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-breath",
+                "animation": "bchat-char-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-sprout",
+                "animation": "bchat-char-whip",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-stalk",
+                "animation": "bchat-char-sway",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petals",
+                "animation": "bchat-char-burst",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-tr",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-br",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-petal is-bl",
+                "animation": "bchat-char-petal-breathe",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-blush",
+                "animation": "bchat-char-glance-far",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-mouth",
+                "animation": "bchat-char-glance-near",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-1",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-2",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-3",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-4",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-5",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-spark is-6",
+                "animation": "bchat-char-twinkle",
+                "play": "paused"
+              },
+              {
+                "part": "bchat-char-badge",
+                "animation": "bchat-char-badge",
+                "play": "paused"
+              }
+            ]
+          },
+          {
+            "state": "still",
+            "animated": [
+              {
+                "part": "bchat-orb-halo",
+                "animation": "bchat-breathe",
+                "play": "paused"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "reducedAllStates": [
+    {
+      "theme": "dark",
+      "states": [
+        {
+          "state": "idle",
+          "animated": []
+        },
+        {
+          "state": "listening",
+          "animated": []
+        },
+        {
+          "state": "thinking",
+          "animated": []
+        },
+        {
+          "state": "searching",
+          "animated": []
+        },
+        {
+          "state": "speaking",
+          "animated": []
+        },
+        {
+          "state": "done",
+          "animated": []
+        },
+        {
+          "state": "still",
+          "animated": []
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "states": [
+        {
+          "state": "idle",
+          "animated": []
+        },
+        {
+          "state": "listening",
+          "animated": []
+        },
+        {
+          "state": "thinking",
+          "animated": []
+        },
+        {
+          "state": "searching",
+          "animated": []
+        },
+        {
+          "state": "speaking",
+          "animated": []
+        },
+        {
+          "state": "done",
+          "animated": []
+        },
+        {
+          "state": "still",
+          "animated": []
+        }
+      ]
+    }
+  ],
+  "revalidationReason": "The CSS style-cost gate rejected two new universal selectors. They were replaced with explicit animation-play-state declarations after state animation shorthands, retaining pause behavior without increasing the selector budget. This complete browser matrix was rerun on the revised source.",
+  "result": "PASS",
+  "completedAt": "2026-10-13T11:44:35.654432+00:00",
+  "scope": {
+    "desktop": "Real /app/ai route, official deterministic authentication/API fixture plus synthetic chat reply; Vite source, Chromium headless.",
+    "mobile": "Real BrainChat component in a separate external preview. The operational app route retains its mobile viewport gate.",
+    "mascot": "Real SinapseOrb, all seven states, both themes. Gallery layout is a test-only surround; overflow assertions cover the four chat cases.",
+    "excluded": [
+      "Production data or credentials",
+      "Claude/API calls",
+      "Deployment proof",
+      "Production performance measurements"
+    ],
+    "presentationCrop": "Browser screenshot clip at 2x; mascot animations paused at 500ms only for this image, then resumed. No image editing."
+  },
+  "settledPointerLeave": {
+    "gaze": null,
+    "x": "",
+    "y": "",
+    "translate": "0px"
+  },
+  "sourceSha256": {
+    "apps/web/src/components/brain/BrainChat.tsx": "8b02d1bcf00efb9c557161bffeefd3c8c5cc9772bf692f1332c619336482cc50",
+    "apps/web/src/components/brain/SinapseOrb.tsx": "f811addb5b191e3acae16b024ce6cc000376878d425460fef031c2f25d8a255a",
+    "apps/web/src/components/brain/brain-chat.css": "271eff1bbd473a39663df9e36ee7c83d647a2d3889efaa9c4a9cefb5712451c9",
+    "apps/web/src/components/brain/use-sinapse-gaze.ts": "d0bedfa57122abf3f6671e39e77a4dc45be333c43834b4aafbaeef61b7c36fcb",
+    "apps/web/src/components/brain/SinapseHome.tsx": "1d9c69bcc6817bbd60189b1ae46b578e4bc1348d1413d702ea5b953546836a14"
+  },
+  "harnessSha256": {
+    "capture.mjs": "e9a226728cacf440c263d34b49567e48b367018f3c06fb23b4d9558db9dfcda5",
+    "capture-reduced.mjs": "6e8c6ec5d6dd4164a4e4a0b75352537f6b98a99220d0e4b34d546a2e9ae94d59",
+    "preview.tsx": "3d4288660a8f236feba9e91a9e5f1cab536c1617cdbeaec5740e9e214207404a",
+    "preview.html": "bba74462e08a12ed42dd193b56a12f1a88919c62dc3864f6a66c079330ed0ff9",
+    "server.mjs": "8d919e57b5063a0b7816dea1faab399dc4a4a343505237ca9c84e64b1c517302"
+  },
+  "artifacts": [
+    "desktop-dark-response.png",
+    "mascot-close-up.png"
+  ]
+}

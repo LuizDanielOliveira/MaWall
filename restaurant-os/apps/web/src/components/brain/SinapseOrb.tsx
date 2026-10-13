@@ -1,8 +1,7 @@
 import { forwardRef, useId } from "react";
 
 /*
- * A SINAPSE TEM CARA (11/10/2026). A esfera virou a personagem de IA da
- * MaWall, na referencia que o dono escolheu: uma gotinha de pelucia laranja,
+ * A SINAPSE TEM CARA. A personagem e uma bolinha de pelucia laranja,
  * macia, com olhos pretos brilhantes, bochechas coradas, um sorriso aberto e
  * um brotinho de QUATRO petalas na cabeca. As quatro petalas sao a marca: as
  * quatro estacoes em volta da mesa (RestaurantOsMark), com o botao no meio no
@@ -44,6 +43,8 @@ import { forwardRef, useId } from "react";
  * em brain-chat.css (nenhuma cor literal aqui). O movimento continuo obedece
  * `--bchat-play` e some com movimento reduzido.
  *
+ * Pelinhos vetoriais seguem o volume, com tufos no contorno e fios curtos
+ * iluminados. A textura e deterministica, sem ruido animado nem bitmap.
  * Tres tamanhos: `hero` (o inicio) tem tudo; `row` (ao lado da resposta) tem
  * corpo, brotinho e rosto; `mini` (botao da aba, marca) e parada: corpo,
  * brotinho, olhos, bochechas e o sorriso. O menu do sistema usa o MESMO
@@ -81,29 +82,62 @@ const VIEW_BOX: Record<OrbSize, string> = {
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /*
- * O corpo: uma gota de massa, um triangulo de cantos bem redondos (estreita
- * em cima, larga embaixo, a base levemente cheia). Sete curvas com as
- * tangentes casadas nas emendas, para o contorno nunca quebrar.
+ * Corpo redondo, com as bochechas cheias e o queixo macio. O brotinho de
+ * quatro petalas continua sendo a assinatura, sem afunilar a cabeca.
  */
-function gumdrop(): string {
+function puff(): string {
   return [
-    "M70 44",
-    "C86 44 98 52 105 64",
-    "C112 76 117 90 120 104",
-    "C123 117 117 127 104 128",
-    "C92 129 48 129 36 128",
-    "C23 127 17 117 20 104",
-    "C23 90 28 76 35 64",
-    "C42 52 54 44 70 44",
+    "M70 39",
+    "C96 38 117 54 119 78",
+    "C122 101 107 123 85 127",
+    "C76 130 64 130 55 127",
+    "C33 123 18 101 21 78",
+    "C23 54 44 38 70 39",
     "Z",
   ].join(" ");
 }
 
-const BODY = gumdrop();
+const BODY = puff();
 
 /* A borda de cima do corpo, onde o veludo pega luz. */
-const CROWN =
-  "M20 104 C23 90 28 76 35 64 C42 52 54 44 70 44 C86 44 98 52 105 64 C112 76 117 90 120 104";
+const CROWN = "M24 80 C24 57 45 40 70 41 C94 40 113 56 116 76";
+
+/* Cada camada e UM caminho, nao centenas de elementos no DOM. */
+function furOutline(count: number, light: boolean): string {
+  return Array.from({ length: count }, (_, index) => {
+    const angle = (index / count) * Math.PI * 2;
+    if (Math.sin(angle) < 0.2 !== light) return "";
+    const x = 70 + Math.cos(angle) * 48;
+    const y = 84 + Math.sin(angle) * 44;
+    const length = 1.4 + ((index * 7) % 9) * 0.27;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    return `M${round(x - dx * 2)} ${round(y - dy * 2)} Q${round(x - dy * 0.8)} ${round(y + dx * 0.8)} ${round(x + dx * length - dy * 0.7)} ${round(y + dy * length + dx * 0.7)}`;
+  }).join(" ");
+}
+
+function furTexture(light: boolean): string {
+  return Array.from({ length: 420 }, (_, index) => {
+    const angle = index * 2.399963;
+    const radius = Math.sqrt((index + 0.5) / 420);
+    const x = 70 + Math.cos(angle) * 47 * radius;
+    const y = 84 + Math.sin(angle) * 43 * radius;
+    // O rosto tem veludo curto: os olhos e a boca continuam legiveis.
+    if (((x - 70) / 31) ** 2 + ((y - 85) / 22) ** 2 < 1) return "";
+    if ((index % 3 !== 0) !== light) return "";
+    const dx = (x - 70) / 48;
+    const dy = (y - 67) / 56;
+    const length = 1.1 + ((index * 11) % 8) * 0.22;
+    return `M${round(x)} ${round(y)} q${round(dx * length * 0.25 - 0.4)} ${round(dy * length * 0.5)} ${round(dx * length)} ${round(dy * length + 0.5)}`;
+  }).join(" ");
+}
+
+const FUR_LIGHT = furTexture(true);
+const FUR_SHADE = furTexture(false);
+const FUR_RIM_LIGHT = furOutline(176, true);
+const FUR_RIM_SHADE = furOutline(176, false);
+const FUR_MINI_LIGHT = furOutline(48, true);
+const FUR_MINI_SHADE = furOutline(48, false);
 
 /* O botao do brotinho: onde as quatro petalas se encontram. */
 const BUD = { x: 71, y: 28.5 };
@@ -269,24 +303,34 @@ export const SinapseOrb = forwardRef<
                 </g>
               </g>
 
-              {/* o corpo: borda mais escura, miolo laranja, luz em cima, veludo
-                  na borda de cima e o contato com o chao embaixo */}
+              <g className="bchat-char-fur-rim">
+                <path
+                  className="bchat-char-fur-shade"
+                  d={hero ? FUR_RIM_SHADE : FUR_MINI_SHADE}
+                />
+                <path
+                  className="bchat-char-fur-light"
+                  d={hero ? FUR_RIM_LIGHT : FUR_MINI_LIGHT}
+                />
+              </g>
+
+              {/* volume macio e pelinhos que acompanham a luz */}
               <g clipPath={`url(#${bodyClip})`}>
                 <path className="bchat-char-edge" d={BODY} />
                 <ellipse
                   className="bchat-char-core"
                   cx="70"
-                  cy="92"
-                  rx="45"
-                  ry="35"
+                  cy="82"
+                  rx="43"
+                  ry="39"
                   filter={`url(#${soft})`}
                 />
                 <ellipse
                   className="bchat-char-light"
-                  cx="63"
-                  cy="63"
-                  rx="27"
-                  ry="17"
+                  cx="58"
+                  cy="60"
+                  rx="32"
+                  ry="25"
                   filter={`url(#${soft})`}
                 />
                 {full && (
@@ -294,9 +338,9 @@ export const SinapseOrb = forwardRef<
                     <ellipse
                       className="bchat-char-contact"
                       cx="70"
-                      cy="132"
-                      rx="46"
-                      ry="7"
+                      cy="130"
+                      rx="34"
+                      ry="10"
                       filter={`url(#${softer})`}
                     />
                     <path
@@ -306,22 +350,28 @@ export const SinapseOrb = forwardRef<
                     />
                     <ellipse
                       className="bchat-char-spec"
-                      cx="52"
-                      cy="55"
-                      rx="7.5"
-                      ry="3.8"
+                      cx="47"
+                      cy="54"
+                      rx="12"
+                      ry="6"
                       transform="rotate(-32 52 55)"
                       filter={`url(#${softer})`}
                     />
                   </>
+                )}
+                {hero && (
+                  <g className="bchat-char-fur">
+                    <path className="bchat-char-fur-shade" d={FUR_SHADE} />
+                    <path className="bchat-char-fur-light" d={FUR_LIGHT} />
+                  </g>
                 )}
               </g>
 
               {/* o rosto: cada parte anda um tanto com o olhar (profundidade) */}
               <g>
                 <g className="bchat-char-blush" filter={`url(#${softer})`}>
-                  <circle cx="39" cy="91" r="7.4" />
-                  <circle cx="101" cy="91" r="7.4" />
+                  <circle cx="39" cy="92" r="8" />
+                  <circle cx="101" cy="92" r="8" />
                 </g>
                 <g className="bchat-char-gaze">
                   <g className="bchat-char-eyes">
@@ -331,8 +381,8 @@ export const SinapseOrb = forwardRef<
                           className="bchat-char-ball"
                           cx="53"
                           cy="79"
-                          rx="6"
-                          ry="9.3"
+                          rx="7.3"
+                          ry="10.1"
                         />
                         {full && (
                           <path
@@ -344,16 +394,24 @@ export const SinapseOrb = forwardRef<
                           className="bchat-char-glint"
                           cx="55.2"
                           cy="75.2"
-                          r="2.3"
+                          r="2.7"
                         />
+                        {hero && (
+                          <circle
+                            className="bchat-char-glint-small"
+                            cx="50.4"
+                            cy="82.2"
+                            r="1.15"
+                          />
+                        )}
                       </g>
                       <g>
                         <ellipse
                           className="bchat-char-ball"
                           cx="87"
                           cy="79"
-                          rx="6"
-                          ry="9.3"
+                          rx="7.3"
+                          ry="10.1"
                         />
                         {full && (
                           <path
@@ -365,8 +423,16 @@ export const SinapseOrb = forwardRef<
                           className="bchat-char-glint"
                           cx="89.2"
                           cy="75.2"
-                          r="2.3"
+                          r="2.7"
                         />
+                        {hero && (
+                          <circle
+                            className="bchat-char-glint-small"
+                            cx="84.4"
+                            cy="82.2"
+                            r="1.15"
+                          />
+                        )}
                       </g>
                     </g>
                     {full && (

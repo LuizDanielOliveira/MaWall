@@ -303,7 +303,7 @@ html[data-sinapse-chat] {
    ========================================================================== */
 
 /*
- * Uma gotinha de pelucia laranja com um brotinho de quatro petalas (as quatro
+ * Uma bolinha de pelucia laranja com um brotinho de quatro petalas (as quatro
  * estacoes da marca). Volume sem degrade: luz e sombra sao formas chapadas
  * desfocadas dentro do corpo. As cores sao identidade (iguais nos dois temas)
  * e moram aqui, no proprio personagem, para valer tambem fora da conversa (o
@@ -344,7 +344,7 @@ html[data-sinapse-chat] {
 }
 
 .bchat-orb.is-hero {
-  --bchat-orb-size: var(--bchat-hero-orb, 8.25rem);
+  --bchat-orb-size: var(--bchat-hero-orb, 9.5rem);
   --bchat-feature-px: 3.2px;
 }
 
@@ -432,7 +432,54 @@ html[data-sinapse-chat] {
 
 .bchat-char-spec {
   fill: var(--bchat-char-paper);
-  opacity: 0.45;
+  opacity: 0.25;
+}
+
+/* Fios curtos agrupados em caminhos: textura sem filtro de ruido animado. */
+.bchat-char-fur,
+.bchat-char-fur-rim {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bchat-char-fur-light {
+  stroke: var(--bchat-char-sheen);
+}
+
+.bchat-char-fur-shade {
+  stroke: var(--bchat-char-deep);
+}
+
+.bchat-char-fur {
+  stroke-width: 0.65;
+}
+
+.bchat-char-fur .bchat-char-fur-light {
+  opacity: 0.48;
+}
+
+.bchat-char-fur .bchat-char-fur-shade {
+  opacity: 0.17;
+}
+
+.bchat-char-fur-rim {
+  stroke-width: 0.95;
+}
+
+.bchat-char-fur-rim .bchat-char-fur-light {
+  stroke: var(--bchat-char-light);
+  opacity: 0.85;
+}
+
+.bchat-char-fur-rim .bchat-char-fur-shade {
+  stroke: var(--bchat-char-edge);
+  opacity: 0.8;
+}
+
+.bchat-char-glint-small {
+  fill: var(--bchat-char-paper);
+  opacity: 0.65;
 }
 
 .bchat-char-stem {
@@ -526,7 +573,10 @@ html[data-sinapse-chat] {
 /* ------------------------- em repouso (o padrao) ------------------------- */
 
 .bchat-char-pose {
-  transition: transform 0.6s var(--bchat-char-dot);
+  rotate: calc(var(--bchat-look-x, 0) * 2deg);
+  transition:
+    transform 0.6s var(--bchat-char-dot),
+    rotate 0.35s var(--bchat-char-enter);
 }
 
 .bchat-char-rig {
@@ -596,7 +646,7 @@ html[data-sinapse-chat] {
     calc(var(--bchat-look-y, 0) * 3.2px);
   transition:
     transform 0.5s var(--bchat-char-dot),
-    translate 0.6s var(--bchat-char-enter);
+    translate 0.18s ease-out;
 }
 
 .bchat-char-eyes {
@@ -662,10 +712,12 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="listening"] .bchat-char-rig {
   animation: bchat-char-nod 0.64s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="listening"] .bchat-char-sprout {
   animation: bchat-char-perk 0.64s ease-in-out 0.08s infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="listening"] .bchat-char-gaze {
@@ -696,6 +748,7 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="thinking"] .bchat-char-rig {
   animation: bchat-char-ponder 3.2s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 /* olha para cima, para o brotinho, e aperta um pouco os olhos */
@@ -706,6 +759,7 @@ html[data-sinapse-chat] {
 .bchat-orb[data-state="thinking"] .bchat-char-eyes,
 .bchat-orb[data-state="done"] .bchat-char-eyes {
   animation: none;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="thinking"] .bchat-char-smile,
@@ -721,16 +775,19 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="thinking"] .bchat-char-oh {
   animation: bchat-char-hmm 1.6s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 /* as petalas giram de quarto em quarto e acendem uma a uma: ela consulta
    as quatro estacoes */
 .bchat-orb[data-state="thinking"] .bchat-char-petals {
   animation: bchat-char-ratchet 2.4s infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="thinking"] .bchat-char-petal-skin {
   animation: bchat-char-station 2.4s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="thinking"]
@@ -753,6 +810,7 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="thinking"] .bchat-char-bud {
   animation: bchat-char-bud-glow 1.2s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 /* bolinhas de pensamento sobem do brotinho */
@@ -768,6 +826,7 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="thinking"] .bchat-char-think-dot {
   animation: bchat-char-thought 2.4s ease-out infinite both;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-char-think-dot.is-2 {
@@ -783,14 +842,17 @@ html[data-sinapse-chat] {
 /* procura com o corpo inteiro; os olhos chegam antes */
 .bchat-orb[data-state="searching"] .bchat-char-rig {
   animation: bchat-char-seek 2.4s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="searching"] .bchat-char-eyes {
   animation: bchat-char-scan 2.4s ease-in-out -0.15s infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="searching"] .bchat-char-mouth {
   animation: bchat-char-scan-near 2.4s ease-in-out -0.1s infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="searching"] .bchat-char-gaze {
@@ -800,6 +862,7 @@ html[data-sinapse-chat] {
 /* as petalas viram helice e o botao, azul, solta ondas de radar */
 .bchat-orb[data-state="searching"] .bchat-char-petals {
   animation: bchat-char-spin 0.8s linear infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="searching"] .bchat-char-bud {
@@ -808,20 +871,24 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="searching"] .bchat-char-sonar {
   animation: bchat-char-sonar 1.4s ease-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 /* ------------------------------ falando ------------------------------ */
 
 .bchat-orb[data-state="speaking"] .bchat-char-rig {
   animation: bchat-char-chatter 1.1s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="speaking"] .bchat-char-smile {
   animation: bchat-char-talk 1.1s ease-in-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="speaking"] .bchat-char-sprout {
   animation: bchat-char-bob 0.55s ease-in-out 0.06s infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="speaking"] .bchat-char-voice {
@@ -840,6 +907,7 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="speaking"] .bchat-char-wave {
   animation: bchat-char-voice 1.1s ease-out infinite;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-char-wave.is-2 {
@@ -851,26 +919,31 @@ html[data-sinapse-chat] {
 /* agacha, pula esticada, cai amassada e balanca como gelatina */
 .bchat-orb[data-state="done"] .bchat-char-rig {
   animation: bchat-char-jump 1.3s both;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="done"] .bchat-char-ground {
   animation:
     bchat-char-ground-breathe 3.6s ease-in-out infinite,
     bchat-char-ground-jump 1.3s both;
+  animation-play-state: var(--bchat-play, running);
 }
 
 /* o brotinho chega atrasado e chicoteia; as petalas estouram e dao a volta */
 .bchat-orb[data-state="done"] .bchat-char-sprout {
   animation: bchat-char-whip 1.3s both;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="done"] .bchat-char-petals {
   animation: bchat-char-burst 1.3s both;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="done"] .bchat-char-lids {
   opacity: 0;
   animation: none;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-orb[data-state="done"] .bchat-char-happy,
@@ -895,6 +968,7 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="done"] .bchat-char-spark {
   animation: bchat-char-twinkle 1s var(--bchat-char-dot) 0.62s both;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-char-spark.is-2 {
@@ -924,6 +998,7 @@ html[data-sinapse-chat] {
 
 .bchat-orb[data-state="done"] .bchat-char-badge {
   animation: bchat-char-badge 0.55s var(--bchat-char-dot) 0.7s both;
+  animation-play-state: var(--bchat-play, running);
 }
 
 .bchat-char-badge-disc {
@@ -962,6 +1037,15 @@ html[data-sinapse-chat] {
 .bchat-orb.is-mini .bchat-char-mouth,
 .bchat-orb.is-mini .bchat-char-blush {
   animation: none;
+  animation-play-state: var(--bchat-play, running);
+}
+
+/* O olhar espontaneo cede ao cursor; piscadas e expressoes continuam. */
+.bchat-orb[data-gaze="pointer"] .bchat-char-eyes,
+.bchat-orb[data-gaze="pointer"] .bchat-char-mouth,
+.bchat-orb[data-gaze="pointer"] .bchat-char-blush {
+  animation: none;
+  animation-play-state: var(--bchat-play, running);
 }
 
 /* --------------------------------- quadros --------------------------------- */
@@ -1610,7 +1694,7 @@ html[data-sinapse-chat] {
  * esfera) para a folga acompanhar cada altura de tela.
  */
 .bchat-hero {
-  --bchat-hero-orb: 8.25rem;
+  --bchat-hero-orb: 9.5rem;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2594,15 +2678,25 @@ html[data-sinapse-chat] {
 
 .bchat-block.is-suggestion {
   flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.125rem 0 0.125rem 0.875rem;
+  border-inline-start: 2px solid
+    color-mix(in srgb, var(--ros-brand) 36%, var(--ros-border));
+}
+
+/* Uma nota junto da resposta, com o mesmo texto e as mesmas fontes. */
+.bchat-block.is-suggestion .bchat-block-tag {
   gap: 0.375rem;
-  padding: 0.875rem 1rem 0.9375rem;
-  border: 1px solid color-mix(in srgb, var(--ros-brand) 24%, var(--ros-border));
-  border-radius: 1rem;
-  background: color-mix(
-    in srgb,
-    var(--ros-brand) 6%,
-    var(--ros-surface-raised)
-  );
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.bchat-block.is-suggestion .md {
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .bchat-block.is-uncertainty {
@@ -2890,19 +2984,21 @@ button.bchat-source:hover {
 
 .bchat-followups {
   margin-inline-start: var(--bchat-gutter);
-  padding-block-start: 0.875rem;
-  border-top: 1px solid var(--ros-border);
+  padding-block-start: 0.5rem;
 }
 
 .bchat-followups-label {
   display: block;
-  margin-block-end: 0.25rem;
+  margin-block-end: 0.625rem;
   color: var(--ros-text-muted);
   font-size: 0.8125rem;
   font-weight: 650;
 }
 
 .bchat-followups ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2921,25 +3017,44 @@ button.bchat-source:hover {
   );
 }
 
-.bchat-followups li + li {
-  border-top: 1px solid var(--ros-border);
+.bchat-followups li {
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .bchat-followups button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.625rem;
   inline-size: 100%;
   min-block-size: 2.75rem;
-  /* Sem recuo lateral: a linha comeca onde comecam o rotulo e a resposta. */
-  padding: 0.625rem 0;
-  border: 0;
+  padding: 0.5625rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 1rem;
   background: transparent;
   color: var(--ros-text);
-  font: 500 0.9375rem/1.35 var(--ros-font-ui);
+  font: 500 0.875rem/1.45 var(--ros-font-ui);
   text-align: start;
   cursor: pointer;
+  transition:
+    background-color var(--ros-duration-base, 220ms) var(--bchat-ease-enter),
+    border-color var(--ros-duration-base, 220ms) var(--bchat-ease-enter);
+}
+
+.bchat-followups button span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.bchat-followups button:hover:not(:disabled) {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-soft);
+}
+
+.bchat-followups button:focus-visible {
+  outline: 2px solid var(--ros-brand-strong);
+  outline-offset: 3px;
 }
 
 .bchat-followups button svg {
@@ -4099,7 +4214,7 @@ button.bchat-source:hover {
 
 @media (max-height: 920px) {
   .bchat-hero {
-    --bchat-hero-orb: 6.25rem;
+    --bchat-hero-orb: 8rem;
   }
 
   .bchat-hero .bchat-orb {
@@ -4117,7 +4232,7 @@ button.bchat-source:hover {
 
 @media (max-height: 800px) {
   .bchat-hero {
-    --bchat-hero-orb: 4.5rem;
+    --bchat-hero-orb: 5.75rem;
   }
 
   .bchat-hero .bchat-orb {
