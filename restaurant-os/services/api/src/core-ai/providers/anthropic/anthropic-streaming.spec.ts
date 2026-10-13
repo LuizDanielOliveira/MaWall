@@ -1,4 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { CHAT_STRUCTURED_OUTPUT } from '../../chat/chat-claims';
+import {
+  AI_CHAT_TOOL_CATALOG,
+  aiChatToolsForQuestion,
+} from '../../tools/ai-tool.registry';
 import type { AiProviderInvocation, AiStreamSink } from '../ai-provider.port';
 import { AnthropicMessagesAdapter } from './anthropic-messages.adapter';
 
@@ -65,6 +70,47 @@ function harness(response = reply([{ type: 'text', text: '{"claims":[]}' }])) {
 }
 
 describe('Anthropic streaming and append-only request foundation', () => {
+  it('rejects the entire streamed tool batch before execution if a locally enforced argument is invalid', async () => {
+    const permissions = [
+      ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((tool) => tool.permissions)),
+    ];
+    const tools = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled: true,
+      webSearchOn: true,
+      stableTools: true,
+    });
+    const { adapter, sink } = harness(
+      reply(
+        [
+          {
+            type: 'tool_use',
+            id: 'valid_first',
+            name: 'get_current_situation',
+            input: {},
+          },
+          {
+            type: 'tool_use',
+            id: 'invalid_second',
+            name: 'prepare_settings_change',
+            input: { changes: [{ setting: 'unknownSetting', value: 'sim' }] },
+          },
+        ],
+        { stop_reason: 'tool_use' },
+      ),
+    );
+    const execute = jest.fn();
+    await expect(
+      adapter
+        .createResponse(
+          { ...invocation, tools, output: CHAT_STRUCTURED_OUTPUT },
+          sink,
+        )
+        .then(execute),
+    ).rejects.toMatchObject({ code: 'invalid_tool' });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('stream returns the same AiProviderResponse as create', async () => {
     const { adapter, sink } = harness();
     const ordinary = await adapter.createResponse(invocation);
