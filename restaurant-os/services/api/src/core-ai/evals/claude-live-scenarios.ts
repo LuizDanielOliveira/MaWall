@@ -13,10 +13,17 @@ import {
 } from '../chat/chat-conversation-summary';
 import { CHAT_PROMPT_VERSION, CHAT_SYSTEM_PROMPT } from '../chat/chat-prompt';
 import {
+  WEB_RESEARCH_INSTRUCTIONS,
+  WEB_RESEARCH_PROMPT_VERSION,
+} from '../chat/chat-web-research';
+import {
   AI_CHAT_TOOL_CATALOG,
   aiChatToolsForQuestion,
 } from '../tools/ai-tool.registry';
-import type { AiProviderInvocation } from '../providers/ai-provider.port';
+import type {
+  AiProviderInvocation,
+  AiWebResearchInvocation,
+} from '../providers/ai-provider.port';
 import type { LiveCostMeter } from './claude-live';
 import { describeFailure } from './claude-live';
 
@@ -24,6 +31,7 @@ export const EXTENDED_SMOKE_SCENARIOS = [
   'streaming-cache-effort',
   'clarification',
   'summary',
+  'web-fetch',
 ] as const;
 export type ExtendedSmokeScenario = (typeof EXTENDED_SMOKE_SCENARIOS)[number];
 export type SmokeCheck = { name: string; ok: boolean; detail: string };
@@ -33,7 +41,7 @@ const permissions = [
 
 /** Pure builders make every paid probe reviewable and testable without credentials. */
 export function extendedSmokeRequest(
-  scenario: ExtendedSmokeScenario,
+  scenario: Exclude<ExtendedSmokeScenario, 'web-fetch'>,
 ): AiProviderInvocation {
   const base: AiProviderInvocation = {
     workload: 'chat',
@@ -104,7 +112,25 @@ export function extendedSmokeRequest(
         },
       ],
     };
-  throw new Error('Unknown smoke scenario');
+  throw new Error('Unsupported smoke scenario');
+}
+
+export function extendedWebFetchRequest(): AiWebResearchInvocation {
+  return {
+    workload: 'chat',
+    promptVersion: WEB_RESEARCH_PROMPT_VERSION,
+    modelClass: 'default',
+    instructions: WEB_RESEARCH_INSTRUCTIONS,
+    query:
+      'Leia a página pública fornecida e cite a frase que explica que seu domínio é usado como exemplo. Use web_fetch, sem pesquisar outros sites.',
+    userUrls: ['https://example.com/'],
+    maxSearches: 1,
+    maxFetches: 1,
+    maxOutputTokens: 2_000,
+    reasoningEffort: 'low',
+    safetyIdentifier: '',
+    signal: AbortSignal.timeout(35_000),
+  };
 }
 
 /** Runs only when the CLI explicitly opts into --extended. */
@@ -202,6 +228,24 @@ export async function runExtendedSmoke(
     summary.error
       ? describeFailure(summary)
       : (summary.response?.model ?? 'sem resposta'),
+  );
+  const fetch = await meter.research(
+    'web — página inteira com citação',
+    extendedWebFetchRequest(),
+  );
+  const researched = fetch.researchResponse;
+  add(
+    'web — leitura ocorreu e a citação aponta para a página',
+    Boolean(
+      researched &&
+      (researched.usage.webFetchRequests ?? 0) > 0 &&
+      researched.citations.some(
+        (citation) => new URL(citation.url).hostname === 'example.com',
+      ),
+    ),
+    fetch.error
+      ? describeFailure(fetch)
+      : `${researched?.usage.webFetchRequests ?? 0} leituras; ${(researched?.fetchErrors ?? []).join(', ') || 'sem erro de leitura'}`,
   );
   return checks;
 }

@@ -61,6 +61,7 @@ export class AiProviderTelemetry {
         cacheMissedInputTokens:
           input.response.diagnostics?.cacheMissedInputTokens ?? 0,
         webSearchRequests: input.response.usage.webSearchRequests ?? 0,
+        webFetchRequests: input.response.usage.webFetchRequests ?? 0,
         toolCalls: input.response.toolCalls.map((call) => call.name),
         quotaReconciled: input.quotaReconciled,
       },

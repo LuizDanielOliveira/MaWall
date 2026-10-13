@@ -168,6 +168,7 @@ export function maximumProviderAiCostCents(input: {
  */
 const WEB_SEARCH_USD_PER_REQUEST = 0.01;
 export const WEB_SEARCH_INPUT_TOKENS_ALLOWANCE = 40_000;
+export const WEB_FETCH_INPUT_TOKENS_ALLOWANCE = 20_000;
 
 export function webSearchCostCents(requests: number): number {
   const searches = nonNegativeInteger(requests);
@@ -183,12 +184,15 @@ export function maximumWebResearchCostCents(input: {
   requestPayload: unknown;
   maximumOutputTokens: number;
   maxSearches: number;
+  maxFetches?: number;
 }): number {
   const serialized = JSON.stringify(input.requestPayload) ?? '';
   const searches = nonNegativeInteger(input.maxSearches);
   const maximumInputTokens =
     Buffer.byteLength(serialized, 'utf8') +
-    searches * WEB_SEARCH_INPUT_TOKENS_ALLOWANCE;
+    searches * WEB_SEARCH_INPUT_TOKENS_ALLOWANCE +
+    nonNegativeInteger(input.maxFetches ?? 0) *
+      WEB_FETCH_INPUT_TOKENS_ALLOWANCE;
   return (
     estimateProviderAiCostCents({
       provider: input.provider,

@@ -198,7 +198,7 @@ export class AiProviderGateway {
   async research(
     context: AiProviderContext,
     request: AiWebResearchRequest,
-    options: { signal?: AbortSignal } = {},
+    options: { signal?: AbortSignal; onReading?: (url: string) => void } = {},
   ): Promise<AiWebResearchResponse> {
     options.signal?.throwIfAborted();
     const provider = this.router.active();
@@ -214,6 +214,10 @@ export class AiProviderGateway {
       !Number.isInteger(request.maxSearches) ||
       request.maxSearches < 1 ||
       request.maxSearches > 5 ||
+      (request.maxFetches !== undefined &&
+        (!Number.isInteger(request.maxFetches) ||
+          request.maxFetches < 0 ||
+          request.maxFetches > 5)) ||
       !Number.isInteger(request.maxOutputTokens) ||
       request.maxOutputTokens < 1 ||
       request.maxOutputTokens > 32_000 ||
@@ -247,6 +251,7 @@ export class AiProviderGateway {
         requestPayload: safeRequest,
         maximumOutputTokens: safeRequest.maxOutputTokens,
         maxSearches: safeRequest.maxSearches,
+        maxFetches: safeRequest.maxFetches,
       }) *
       attempts *
       AI_WEB_RESEARCH_MAX_CALLS;
@@ -273,6 +278,7 @@ export class AiProviderGateway {
         ...safeRequest,
         safetyIdentifier,
         signal: options.signal,
+        onReading: options.onReading,
       });
       const actualCostCents =
         estimateProviderAiCostCents({

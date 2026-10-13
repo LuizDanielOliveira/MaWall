@@ -1,6 +1,7 @@
 import {
   estimateProviderAiCostCents,
   maximumProviderAiCostCents,
+  maximumWebResearchCostCents,
 } from './ai-cost';
 
 describe('AI cost accounting', () => {
@@ -122,5 +123,24 @@ describe('AI cost accounting', () => {
       }),
     );
     expect(reserved).toBeGreaterThan(0);
+  });
+});
+
+describe('web fetch reservations', () => {
+  it('adds fetch content tokens without a per-fetch fee and keeps off behavior', () => {
+    const request = {
+      provider: 'anthropic' as const,
+      model: 'claude-opus-5-5',
+      requestPayload: {},
+      maximumOutputTokens: 1000,
+      maxSearches: 1,
+    };
+    const baseline = maximumWebResearchCostCents(request);
+    expect(maximumWebResearchCostCents({ ...request, maxFetches: 0 })).toBe(
+      baseline,
+    );
+    expect(
+      maximumWebResearchCostCents({ ...request, maxFetches: 2 }) - baseline,
+    ).toBe(100);
   });
 });

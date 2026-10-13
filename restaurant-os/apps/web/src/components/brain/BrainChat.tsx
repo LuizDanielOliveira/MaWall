@@ -274,7 +274,9 @@ export function BrainChat({
   }, [webSearch]);
   const [streaming, setStreaming] = useState(false);
   const [conversationMenu, setConversationMenu] = useState(false);
-  const [memoryPanel, setMemoryPanel] = useState<"conversation" | null>(null);
+  const [memoryPanel, setMemoryPanel] = useState<
+    "conversation" | null
+  >(null);
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const closeMemory = useCallback(() => {
     setMemoryPanel(null);
@@ -706,7 +708,12 @@ export function BrainChat({
   function send(question: string, retryTurn?: Turn) {
     const retry = retryTurn?.retryPayload;
     const trimmed = (retry?.question ?? question).trim();
-    if (!trimmed || activeRequestIdRef.current || !token) return;
+    if (
+      !trimmed ||
+      activeRequestIdRef.current ||
+      !token
+    )
+      return;
     const startedAt = Date.now();
     const payload: ChatRequestPayload = retry ?? {
       question: trimmed,
@@ -1699,7 +1706,10 @@ function AssistantTurn({
       )}
 
       {answered && (turn.sources?.length ?? 0) > 0 && (
-        <SourceList sources={turn.sources ?? []} onOpenTable={onOpenTable} />
+        <SourceList
+          sources={turn.sources ?? []}
+          onOpenTable={onOpenTable}
+        />
       )}
 
       {answered && turn.actions && turn.actions.length > 0 && token && (
@@ -1873,6 +1883,7 @@ function SourceList({
             </span>
             {kind === "web" && <Globe size={13} aria-hidden="true" />}
             {kind === "table" && <Table2 size={13} aria-hidden="true" />}
+            {kind === "calc" && <span>{t("brain.chat.sourceKind.calc")}</span>}
             <span className="bchat-source-label">{source.label}</span>
             {url && <ArrowUpRight size={13} aria-hidden="true" />}
           </>

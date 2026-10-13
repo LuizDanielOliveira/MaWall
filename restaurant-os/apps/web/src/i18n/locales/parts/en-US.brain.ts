@@ -293,7 +293,10 @@ const enUSBrain: BrainResource = {
         sent: "Answers sent. Sinapse is preparing the next step.",
         sentShort: "Sent",
       },
+      sourceKind: { calc: "Calculation" },
       stream: {
+        readingWeb: "Reading the page",
+        calculating: "Checking the calculations",
         speaking: "Building the answer",
       },
       memory: {

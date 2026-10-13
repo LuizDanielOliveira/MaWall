@@ -727,6 +727,22 @@ describe('structured chat claim validator', () => {
       expect(result.answer).not.toContain('Incerteza');
     });
 
+    it('keeps the server provider limitation when an interrupted answer only cites help', () => {
+      const result = validateStructuredChatAnswer(
+        answer([guideClaim], ['PROVIDER_LIMITATION', 'DATA_INCOMPLETE']),
+        guide,
+        { dataIncomplete: true },
+      );
+      expect(result.claims).toHaveLength(1);
+      expect(result.uncertainty).toBe(
+        'O provedor de IA não concluiu toda a análise desta vez.',
+      );
+      expect(result.answer).toContain(
+        'Incerteza: O provedor de IA não concluiu toda a análise desta vez.',
+      );
+      expect(result.uncertainty).not.toContain('dados consultados');
+    });
+
     it('"dados incompletos" exige que uma fonte desta pergunta tenha avisado', () => {
       const palpite = validateStructuredChatAnswer(
         answer([claim()], ['DATA_INCOMPLETE']),
@@ -962,5 +978,92 @@ describe('graficos pedidos na resposta (charts)', () => {
       new Map(),
     );
     expect(validated.claims).toHaveLength(0);
+  });
+});
+
+describe('calculation evidence truth boundary', () => {
+  const claim = (kind: 'fact' | 'suggestion') => ({
+    kind,
+    text: 'O resultado é R$ 3,05.',
+    refs: ['calc:1'],
+    figures: [
+      {
+        ref: 'calc:1',
+        path: '/resultado',
+        value: 305,
+        display: 'R$ 3,05',
+        kind: 'currency_minor',
+        unit: 'BRL',
+      },
+    ],
+    entities: [],
+    proposedFigures: [],
+  });
+  const verify = (kind: 'fact' | 'suggestion', simulacao: boolean) =>
+    validateStructuredChatAnswer(
+      JSON.stringify({ claims: [claim(kind)], uncertaintyReasons: [] }),
+      new Map([['calc:1', { ref: 'calc:1', resultado: 305, simulacao }]]),
+    );
+  it('accepts a calculated fact only when all operands are current evidence', () => {
+    expect(verify('fact', false).claims).toHaveLength(1);
+    expect(verify('fact', true).claims).toHaveLength(0);
+    expect(verify('fact', true).refused).toBe(1);
+  });
+  it('labels a calculation using hypothetical literals as suggestion', () => {
+    const result = verify('suggestion', true);
+    expect(result.refused).toBe(0);
+    expect(result.answer).toBe('Sugestão: O resultado é R$ 3,05.');
+  });
+  it('does not admit literal reference syntax as ordinary prose', () => {
+    const result = validateStructuredChatAnswer(
+      JSON.stringify({
+        claims: [
+          {
+            kind: 'suggestion',
+            text: 'Considere calc:1 para decidir.',
+            refs: [],
+            figures: [],
+            entities: [],
+            proposedFigures: [],
+          },
+        ],
+        uncertaintyReasons: [],
+      }),
+      new Map(),
+    );
+    expect(result.claims).toHaveLength(0);
+  });
+});
+
+describe('exact fractions are not integer facts', () => {
+  it('cannot quote the numerator of a rational result as the entire result', () => {
+    const result = validateStructuredChatAnswer(
+      JSON.stringify({
+        claims: [
+          {
+            kind: 'fact',
+            text: 'O resultado é 100.',
+            refs: ['calc:1'],
+            figures: [
+              {
+                ref: 'calc:1',
+                path: '/resultado',
+                value: 100,
+                display: '100',
+                kind: 'number',
+                unit: null,
+              },
+            ],
+            entities: [],
+            proposedFigures: [],
+          },
+        ],
+        uncertaintyReasons: [],
+      }),
+      new Map([
+        ['calc:1', { ref: 'calc:1', resultado: '100/3', simulacao: false }],
+      ]),
+    );
+    expect(result.claims).toHaveLength(0);
   });
 });

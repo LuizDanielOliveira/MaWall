@@ -259,7 +259,7 @@ export type ChatValidationOptions = Readonly<{
 }>;
 
 const INLINE_REF_PATTERN =
-  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
+  /\b(?:load|deadline|rank|table|salon|forecast|pattern|episode|hypothesis|customer|stock|menu|delivery|profile|ai-performance|sales|inventory|ai-impact|learning|help|finance|movement|action|settings|account|web|live|chart|plan|reservations|source|calc):[A-Za-z0-9][A-Za-z0-9._:-]*/i;
 
 /**
  * Fails closed unless every factual token is bound to an exact scalar at an
@@ -331,6 +331,19 @@ function validateClaim(
   evidenceByRef: ReadonlyMap<string, unknown>,
 ): boolean {
   if (INLINE_REF_PATTERN.test(claim.text)) return false;
+  // Calculated scenarios never become observed facts, including chained calculations.
+  if (
+    claim.kind === 'fact' &&
+    claim.refs.some((ref) => {
+      const evidence = evidenceByRef.get(ref);
+      return (
+        ref.startsWith('calc:') &&
+        isRecord(evidence) &&
+        evidence.simulacao === true
+      );
+    })
+  )
+    return false;
   if (claim.kind !== 'suggestion' && claim.proposedFigures.length > 0) {
     return false;
   }
@@ -383,10 +396,14 @@ function validateClaim(
 
   for (const figure of claim.figures) {
     if (!refs.includes(figure.ref)) return false;
-    const resolved = resolveJsonPointer(
-      evidenceByRef.get(figure.ref),
-      figure.path,
-    );
+    const payload = evidenceByRef.get(figure.ref);
+    const resolved = resolveJsonPointer(payload, figure.path);
+    if (
+      figure.ref.startsWith('calc:') &&
+      figure.path === '/resultado' &&
+      typeof resolved !== 'number'
+    )
+      return false;
     if (!figureIsGrounded(resolved, figure) || !displayMatchesFigure(figure)) {
       return false;
     }
@@ -400,10 +417,8 @@ function validateClaim(
     ) {
       return false;
     }
-    const resolved = resolveJsonPointer(
-      evidenceByRef.get(entity.ref),
-      entity.path,
-    );
+    const payload = evidenceByRef.get(entity.ref);
+    const resolved = resolveJsonPointer(payload, entity.path);
     if (!entityIsGrounded(resolved, entity)) return false;
     const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
     if (declaredEntities.has(identity)) return false;

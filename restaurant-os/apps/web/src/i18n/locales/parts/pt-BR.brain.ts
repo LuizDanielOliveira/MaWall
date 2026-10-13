@@ -295,7 +295,10 @@ const ptBRBrain = {
         sent: "Respostas enviadas. A Sinapse está preparando o próximo passo.",
         sentShort: "Enviado",
       },
+      sourceKind: { calc: "Cálculo" },
       stream: {
+        readingWeb: "Lendo a página",
+        calculating: "Conferindo os cálculos",
         speaking: "Construindo a resposta",
       },
       memory: {

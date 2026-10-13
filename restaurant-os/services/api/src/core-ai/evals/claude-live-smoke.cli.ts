@@ -44,6 +44,7 @@ import {
 import {
   EXTENDED_SMOKE_SCENARIOS,
   extendedSmokeRequest,
+  extendedWebFetchRequest,
   runExtendedSmoke,
 } from './claude-live-scenarios';
 
@@ -58,7 +59,7 @@ import {
  *
  * Uso: ANTHROPIC_API_KEY=... pnpm --filter api ai:claude:smoke
  * --dry-run: valida os novos formatos offline, sem chave ou rede.
- * --extended: inclui streaming/cache, cartao e resumo da conversa.
+ * --extended: inclui streaming/cache, cartão, resumo e web_fetch.
  * Custo tipico: poucos centavos; teto AI_LIVE_MAX_COST_CENTS (padrao R$ 5,00, que e o PIOR caso
  * reservado; o gasto real fica em centavos).
  * Dados 100% sinteticos — nenhum dado de restaurante real sai daqui.
@@ -449,6 +450,13 @@ async function main(): Promise<void> {
   }
   if (args.has('--dry-run')) {
     for (const scenario of EXTENDED_SMOKE_SCENARIOS) {
+      if (scenario === 'web-fetch') {
+        const request = extendedWebFetchRequest();
+        process.stdout.write(
+          `OFFLINE ${scenario}: ${request.maxSearches} busca, ${request.maxFetches} leitura; somente example.com\n`,
+        );
+        continue;
+      }
       const request = extendedSmokeRequest(scenario);
       if (
         scenario !== 'streaming-cache-effort' &&

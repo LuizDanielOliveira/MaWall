@@ -496,7 +496,7 @@ export class ChatConversationService {
         throw new ConflictException({
           code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH',
           message:
-            'Este identificador já foi usado para outra pergunta ou outros anexos.',
+            'Este identificador já foi usado para outra pergunta ou outro contexto.',
         });
       }
       const reply = await db.aiChatMessage.findFirst({
