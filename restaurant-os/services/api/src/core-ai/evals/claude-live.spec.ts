@@ -102,6 +102,28 @@ describe('Claude live smoke offline contracts (never make network calls)', () =>
     expect(list).not.toHaveBeenCalled();
   });
 
+  it.each(['claude-opus-4-8', 'claude-opus-5'])(
+    'admits the reviewed fallback %s to the production-layout probe',
+    (model) => {
+      const fallback = liveClaudeAdapter({
+        ANTHROPIC_API_KEY: syntheticKey,
+        ANTHROPIC_DEFAULT_MODEL: model,
+        ANTHROPIC_REFUSAL_FALLBACK: 'off',
+      });
+      expect(fallback.modelFor('default')).toBe(model);
+      expect(fallback.billableAttempts('default')).toBe(1);
+    },
+  );
+
+  it('still refuses unreviewed fallback models before a paid call', () => {
+    expect(() =>
+      liveClaudeAdapter({
+        ANTHROPIC_API_KEY: syntheticKey,
+        ANTHROPIC_DEFAULT_MODEL: 'claude-future-9',
+      }),
+    ).toThrow('ANTHROPIC_DEFAULT_MODEL=claude-future-9');
+  });
+
   it('uses production schemas and the entire confirm-mode tool catalog', () => {
     const streaming = extendedSmokeRequest('streaming-cache-effort');
     expect(streaming.tools?.map((tool) => tool.name)).toEqual(

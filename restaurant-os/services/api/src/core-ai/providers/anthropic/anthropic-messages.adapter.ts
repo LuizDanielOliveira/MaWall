@@ -37,6 +37,9 @@ export const CLAUDE_MODELS = [
   'claude-opus-5-5',
   'claude-sonnet-5-5',
   'claude-haiku-5-5',
+  // Destinos publicados do fallback de recusa; o smoke valida o layout real.
+  'claude-opus-5',
+  'claude-opus-4-8',
 ] as const;
 
 export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
