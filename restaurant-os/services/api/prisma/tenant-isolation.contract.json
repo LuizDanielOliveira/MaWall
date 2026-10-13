@@ -85,7 +85,6 @@
       "CourierPortalRevision",
       "CourierRunToken",
       "Customer",
-      "StoreCustomerBranchContact",
       "CustomerNote",
       "DeliveryDoorDeclaration",
       "DeliveryIncident",
@@ -107,8 +106,8 @@
       "IntegrationConnection",
       "IntegrationExternalRecord",
       "IntegrationMapping",
-      "IntegrationReconciliationAssessment",
       "IntegrationProductionGrant",
+      "IntegrationReconciliationAssessment",
       "IntegrationReconciliationIssue",
       "IntegrationSyncCursor",
       "IntegrationSyncRun",
@@ -128,10 +127,10 @@
       "OrderItemModifier",
       "PaymentCharge",
       "PaymentProviderAccount",
-      "PaymentTerminal",
       "PaymentReversal",
       "PaymentSettlementEntry",
       "PaymentSettlementImport",
+      "PaymentTerminal",
       "Product",
       "ProductChannelPrice",
       "ProductModifierGroup",
@@ -150,20 +149,22 @@
       "SinapsePackagingProfile",
       "SinapseQualityRule",
       "StockMovement",
+      "StoreCustomerBranchContact",
+      "StoreCustomerOtp",
+      "StoreOrderReview",
+      "StorefrontBanner",
       "StorefrontHourlyVisit",
+      "StorefrontStory",
       "Supplier",
+      "TableQrToken",
       "TableSession",
       "TableSessionEvent",
       "TableStatusHistory",
       "WaitlistEntry",
-      "WasteRecord",
-      "StorefrontBanner",
-      "StorefrontStory",
-      "StoreCustomerOtp",
-      "StoreOrderReview",
-      "TableQrToken"
+      "WasteRecord"
     ],
     "branchOptional": [
+      "AiRestaurantMemory",
       "User",
       "AuditLog",
       "EventStoreEntry",
@@ -1531,51 +1532,121 @@
       "constraint": "StoreCustomerSession_account_scope_fkey"
     },
     {
-      "model": "StoreCustomerDeviceSession", "field": "account", "target": "StoreCustomerAccount",
-      "fields": ["tenantId", "accountId"], "references": ["tenantId", "id"], "constraint": "StoreCustomerDeviceSession_account_scope_fkey"
+      "model": "StoreCustomerDeviceSession",
+      "field": "account",
+      "target": "StoreCustomerAccount",
+      "fields": [
+        "tenantId",
+        "accountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "StoreCustomerDeviceSession_account_scope_fkey"
     },
     {
-      "model": "StoreCustomerSession", "field": "deviceSession", "target": "StoreCustomerDeviceSession",
-      "fields": ["tenantId", "accountId", "deviceSessionId"], "references": ["tenantId", "accountId", "id"], "constraint": "StoreCustomerSession_device_scope_fkey"
+      "model": "StoreCustomerSession",
+      "field": "deviceSession",
+      "target": "StoreCustomerDeviceSession",
+      "fields": [
+        "tenantId",
+        "accountId",
+        "deviceSessionId"
+      ],
+      "references": [
+        "tenantId",
+        "accountId",
+        "id"
+      ],
+      "constraint": "StoreCustomerSession_device_scope_fkey"
     },
     {
-      "model": "StoreCustomerBranchContact", "field": "account", "target": "StoreCustomerAccount",
-      "fields": ["tenantId", "accountId"], "references": ["tenantId", "id"], "constraint": "StoreCustomerBranchContact_account_scope_fkey"
+      "model": "StoreCustomerBranchContact",
+      "field": "account",
+      "target": "StoreCustomerAccount",
+      "fields": [
+        "tenantId",
+        "accountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "StoreCustomerBranchContact_account_scope_fkey"
     },
     {
-      "model": "StoreCustomerBranchContact", "field": "customer", "target": "Customer",
-      "fields": ["tenantId", "branchId", "customerId"], "references": ["tenantId", "branchId", "id"], "constraint": "StoreCustomerBranchContact_customer_scope_fkey"
+      "model": "StoreCustomerBranchContact",
+      "field": "customer",
+      "target": "Customer",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "customerId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "StoreCustomerBranchContact_customer_scope_fkey"
     },
     {
       "model": "StoreCustomerPaymentProfile",
       "field": "account",
       "target": "StoreCustomerAccount",
-      "fields": ["tenantId", "accountId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "accountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "StoreCustomerPaymentProfile_account_scope_fkey"
     },
     {
       "model": "StoreCustomerAuthToken",
       "field": "account",
       "target": "StoreCustomerAccount",
-      "fields": ["tenantId", "accountId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "accountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "StoreCustomerAuthToken_account_scope_fkey"
     },
     {
       "model": "StoreCustomerAccount",
       "field": "crmCustomer",
       "target": "Customer",
-      "fields": ["tenantId", "crmCustomerId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "crmCustomerId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "StoreCustomerAccount_crm_scope_fkey"
     },
     {
       "model": "Coupon",
       "field": "rewardProduct",
       "target": "Product",
-      "fields": ["tenantId", "branchId", "rewardProductId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "rewardProductId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "Coupon_reward_product_scope_fkey"
     },
     {
@@ -1679,6 +1750,46 @@
         "id"
       ],
       "constraint": "PublicOrderTicket_account_scope_fkey"
+    },
+    {
+      "model": "AiRestaurantMemory",
+      "field": "tenant",
+      "target": "Tenant",
+      "fields": [
+        "tenantId"
+      ],
+      "references": [
+        "id"
+      ],
+      "constraint": "AiRestaurantMemory_tenantId_fkey"
+    },
+    {
+      "model": "AiRestaurantMemory",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "AiRestaurantMemory_branch_scope_fkey"
+    },
+    {
+      "model": "AiRestaurantMemory",
+      "field": "createdBy",
+      "target": "User",
+      "fields": [
+        "tenantId",
+        "createdByUserId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "AiRestaurantMemory_created_by_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -1869,7 +1980,12 @@
     "LoyaltyReward_product_scope_fkey",
     "LoyaltyLedgerEntry_account_scope_fkey",
     "TableQrToken_tenantId_branchId_fkey",
-    "TableQrToken_table_scope_fkey"
+    "TableQrToken_table_scope_fkey",
+    "AiRestaurantMemory_tenantId_fkey",
+    "AiRestaurantMemory_branch_scope_fkey",
+    "AiRestaurantMemory_created_by_scope_fkey",
+    "AiRestaurantMemory_scope_branch_check",
+    "AiRestaurantMemory_text_check"
   ],
   "acceptedDebt": [
     {

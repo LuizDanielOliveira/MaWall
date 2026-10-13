@@ -26,8 +26,11 @@ describe('chat reasoning effort', () => {
     }
   });
 
-  it('deep toggle selects high, with an absolute high ceiling', () => {
+  it('toggle and attachments select high, with an absolute high ceiling', () => {
     expect(chooseChatEffort({ question: 'Oi', deepThinking: true })).toBe(
+      'high',
+    );
+    expect(chooseChatEffort({ question: 'Leia', hasAttachments: true })).toBe(
       'high',
     );
     expect(escalateEffort('high', { round: 3, truncated: true })).toBe('high');

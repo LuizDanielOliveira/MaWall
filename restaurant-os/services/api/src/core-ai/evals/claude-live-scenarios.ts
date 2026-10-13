@@ -112,7 +112,7 @@ export function extendedSmokeRequest(
         },
       ],
     };
-  throw new Error('Unsupported smoke scenario');
+  throw new Error('Unknown smoke scenario');
 }
 
 export function extendedWebFetchRequest(): AiWebResearchInvocation {

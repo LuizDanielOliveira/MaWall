@@ -45,6 +45,7 @@ const TOOL_STEP_KEYS: Readonly<Record<string, string>> = {
   web_fetch: "brain.chat.stream.readingWeb",
   calculate: "brain.chat.stream.calculating",
   request_clarification: "brain.chat.clarify.kicker",
+  propose_memory: "brain.chat.memory.proposal",
   get_settings: "brain.sinapse.step.settings",
   get_reservations: "brain.sinapse.step.reservations",
   get_chart_data: "brain.sinapse.step.chart",
@@ -110,11 +111,12 @@ export function settleSteps(
   );
 }
 
-export type SourceKind = "web" | "table" | "data" | "calc";
+export type SourceKind = "web" | "table" | "data" | "memory" | "calc" | "doc";
 
 export function sourceKind(ref: string): SourceKind {
   if (ref.startsWith("web:")) return "web";
   if (ref.startsWith("table:")) return "table";
+  if (ref.startsWith("memory:")) return "memory";
   if (ref.startsWith("calc:")) return "calc";
   return "data";
 }

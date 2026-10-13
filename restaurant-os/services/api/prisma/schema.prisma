@@ -791,6 +791,7 @@ model Tenant {
   aiInterventionExposures AiInterventionExposure[]
   aiChatTenantSlots       AiChatTenantSlot[]
   aiChatUserRateLimits    AiChatUserRateLimit[]
+  aiRestaurantMemories    AiRestaurantMemory[]
   partnerApplications     PartnerApplication[]
   apiCredentials          ApiCredential[]
   paymentProviderAccounts PaymentProviderAccount[]
@@ -878,6 +879,7 @@ model Branch {
   aiChatMessages           AiChatMessage[]
   aiChatConversationShares AiChatConversationShare[]
   aiChatActions            AiChatAction[]
+  aiRestaurantMemories     AiRestaurantMemory[]
 
   operationalMetricSnapshots OperationalMetricSnapshot[]
   operationalMetricCaptureCheckpoint OperationalMetricCaptureCheckpoint?
@@ -2212,6 +2214,7 @@ model User {
   aiChatSharesCreated  AiChatConversationShare[] @relation("AiChatShareActor")
   aiChatSharesReceived AiChatConversationShare[] @relation("AiChatShareRecipient")
   aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
+  aiRestaurantMemories AiRestaurantMemory[]    @relation("AiRestaurantMemoryCreator")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -5572,6 +5575,40 @@ model AiFeedback {
   @@index([tenantId, branchId, createdAt])
   @@index([tenantId, branchId, createdAt, id])
   @@index([decisionLogId])
+}
+
+enum AiRestaurantMemoryScope {
+  BRANCH
+  TENANT
+}
+
+enum AiRestaurantMemoryKind {
+  META
+  REGRA
+  PREFERENCIA
+  FATO
+}
+
+/// Notas operacionais aprovadas por uma pessoa, nunca escritas pelo modelo.
+model AiRestaurantMemory {
+  id                   String                  @id @default(uuid())
+  tenantId             String
+  branchId             String?
+  scope                AiRestaurantMemoryScope @default(BRANCH)
+  kind                 AiRestaurantMemoryKind
+  texto                String                  @db.VarChar(280)
+  createdByUserId      String
+  /// Referencia informativa validada no servico; apagar a conversa nao apaga a nota.
+  sourceConversationId String?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch    Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "AiRestaurantMemory_branch_scope_fkey")
+  createdBy User    @relation("AiRestaurantMemoryCreator", fields: [tenantId, createdByUserId], references: [tenantId, id], onDelete: Cascade, map: "AiRestaurantMemory_created_by_scope_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, createdAt, id])
 }
 
 /// Conversa privada por tenant, filial e usuario. O request inicial e uma

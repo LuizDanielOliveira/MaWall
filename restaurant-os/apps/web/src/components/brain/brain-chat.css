@@ -5422,6 +5422,39 @@ button.bchat-source:hover {
   font-size: 0.875rem;
   line-height: 1.6;
 }
+.bchat-memory-list {
+  display: grid;
+  gap: 0.875rem;
+  padding: 0;
+  list-style: none;
+}
+.bchat-memory-list > li {
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 1rem;
+  background: var(--ros-surface-soft);
+}
+.bchat-memory-list p {
+  margin-block: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.bchat-memory-kind {
+  color: var(--ros-brand-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.bchat-memory-remove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+.bchat-memory-remove button,
 .bchat-memory-content > [role="alert"] button {
   display: inline-flex;
   align-items: center;
@@ -5450,6 +5483,49 @@ button.bchat-source:hover {
   padding-block: 0.25rem;
   font-size: 0.875rem;
   line-height: 1.5;
+}
+.bchat-memory-proposal {
+  margin: 1rem 0 0 var(--bchat-gutter);
+  padding: 1.25rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 1.25rem;
+  background: var(--ros-surface-soft);
+}
+.bchat-memory-proposal > div {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--ros-brand-strong);
+}
+.bchat-memory-proposal > p {
+  margin: 0.875rem 0;
+  font-size: 1rem;
+}
+.bchat-memory-proposal footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+.bchat-memory-proposal small {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+}
+.bchat-memory-proposal button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+.bchat-memory-proposal button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .bchat-tool-btn svg {
   transition: transform 320ms var(--bchat-ease-dot);
@@ -5514,6 +5590,13 @@ html[data-sinapse-chat] .app-topbar-actions > .alr-bell {
   }
   .bchat-clarify-footer button {
     justify-content: center;
+  }
+  .bchat-memory-proposal {
+    margin-inline-start: 0;
+  }
+  .bchat-memory-proposal footer {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 html[data-ros-power="lite"] .bchat-clarify-field,

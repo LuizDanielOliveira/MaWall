@@ -30,6 +30,7 @@
     "<rootDir>/core-ai/arrival/arrival.integration.spec.ts",
     "<rootDir>/core-ai/arrival/arrival-matrix.integration.spec.ts",
     "<rootDir>/core-ai/chat/chat-conversation.integration.spec.ts",
+    "<rootDir>/core-ai/memory/restaurant-memory.integration.spec.ts",
     "<rootDir>/core-ai/outcomes/outcome-feedback.integration.spec.ts",
     "<rootDir>/coupons/coupon-redemption.integration.spec.ts",
     "<rootDir>/customers/data-subject.integration.spec.ts",

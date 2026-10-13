@@ -154,6 +154,27 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   },
   {
     definition: {
+      name: 'propose_memory',
+      description:
+        'Proponha lembrar uma meta, regra ou preferência do restaurante. Só mostra cartão; salvar exige clique humano. Nunca inclua dados pessoais.',
+      strict: true,
+      parameters: {
+        type: 'object',
+        properties: {
+          texto: { type: 'string' },
+          escopo: { type: 'string', enum: ['BRANCH', 'TENANT'] },
+        },
+        required: ['texto', 'escopo'],
+        additionalProperties: false,
+      },
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
       name: 'get_current_situation',
       description:
         'Situação operacional agora: risco e evidências rastreáveis do salão e da produção.',

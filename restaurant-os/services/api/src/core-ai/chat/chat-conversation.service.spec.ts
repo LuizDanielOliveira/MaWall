@@ -1174,13 +1174,13 @@ describe('long conversation context', () => {
     h.prisma.aiChatMessage.findFirst.mockResolvedValue({
       id: 'saved-user',
       content: 'Pergunta',
-      metadata: null,
+      metadata: {},
     });
     await expect(
       h.service.appendUserMessage({
         ...scope,
         clientRequestId: 'request-1',
-        question: 'Pergunta diferente',
+        question: 'Outra pergunta',
       }),
     ).rejects.toMatchObject({
       response: { code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH' },
@@ -1211,10 +1211,10 @@ describe('long conversation context', () => {
     });
   });
 
-  it('retains existing request metadata while publishing progress', async () => {
+  it('retains existing metadata while publishing progress', async () => {
     const h = harness();
     h.prisma.aiChatMessage.findFirst.mockResolvedValue({
-      metadata: { requestContext: 'original' },
+      metadata: { providerResponseId: 'msg-original' },
     });
     await h.service.recordProgress({
       tenantId: scope.tenantId,
@@ -1230,7 +1230,7 @@ describe('long conversation context', () => {
     expect(update).toMatchObject({
       data: {
         metadata: {
-          requestContext: 'original',
+          providerResponseId: 'msg-original',
           progress: { version: 1, steps: [] },
         },
       },

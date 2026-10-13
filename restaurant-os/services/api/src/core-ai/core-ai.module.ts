@@ -1,4 +1,6 @@
 import { ChatSummaryService } from './chat/chat-summary.service';
+import { RestaurantMemoryService } from './memory/restaurant-memory.service';
+import { RestaurantMemoryController } from './memory/restaurant-memory.controller';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '../auth/auth.module';
@@ -118,7 +120,7 @@ import { ArrivalService } from './arrival/arrival.service';
    * remover as tres linhas `Arrival*` deste modulo (ou deixar
    * `SINAPSE_ARRIVAL_MODE` em OBSERVE, que so registra).
    */
-  controllers: [AiController, ArrivalController],
+  controllers: [AiController, ArrivalController, RestaurantMemoryController],
   providers: [
     ReleaseCapabilityGuard,
     ArrivalDataService,
@@ -164,6 +166,7 @@ import { ArrivalService } from './arrival/arrival.service';
     AutopilotService,
     ChatConversationService,
     ChatSummaryService,
+    RestaurantMemoryService,
     ChatDistributedAdmissionService,
     ChatExecutionGovernorService,
     AssistantChatService,

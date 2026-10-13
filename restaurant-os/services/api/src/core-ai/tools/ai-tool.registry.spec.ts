@@ -182,6 +182,7 @@ describe('stable per-conversation tool definitions', () => {
         'search_web',
         'calculate',
         'request_clarification',
+        'propose_memory',
       ]),
     );
   });

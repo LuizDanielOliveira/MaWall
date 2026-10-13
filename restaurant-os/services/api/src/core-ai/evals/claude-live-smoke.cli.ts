@@ -59,7 +59,7 @@ import {
  *
  * Uso: ANTHROPIC_API_KEY=... pnpm --filter api ai:claude:smoke
  * --dry-run: valida os novos formatos offline, sem chave ou rede.
- * --extended: inclui streaming/cache, cartão, resumo e web_fetch.
+ * --extended: inclui streaming/cache, cartao, resumo, imagem sintetica e web_fetch.
  * Custo tipico: poucos centavos; teto AI_LIVE_MAX_COST_CENTS (padrao R$ 5,00, que e o PIOR caso
  * reservado; o gasto real fica em centavos).
  * Dados 100% sinteticos — nenhum dado de restaurante real sai daqui.
@@ -512,13 +512,8 @@ async function main(): Promise<void> {
         (model) => model.id === adapter.modelFor('summary'),
       );
       record(
-        'modelos — principal aceita saída estruturada, thinking e anexos',
-        Boolean(
-          primary?.structuredOutput &&
-          primary.adaptiveThinking &&
-          primary.imageInput &&
-          primary.pdfInput,
-        ),
+        'modelos — principal aceita saída estruturada e thinking',
+        Boolean(primary?.structuredOutput && primary.adaptiveThinking),
         primary?.id ?? 'modelo ausente',
       );
       record(

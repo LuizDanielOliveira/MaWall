@@ -185,6 +185,11 @@ describe('retention policy', () => {
         disposition: 'ARCHIVE_ONLY',
       }),
       expect.objectContaining({
+        model: 'AiRestaurantMemory',
+        retentionDays: null,
+        disposition: 'ARCHIVE_ONLY',
+      }),
+      expect.objectContaining({
         model: 'AiChatMessage',
         retentionDays: 180,
         disposition: 'ARCHIVE_ONLY',

@@ -295,21 +295,49 @@ const ptBRBrain = {
         sent: "Respostas enviadas. A Sinapse está preparando o próximo passo.",
         sentShort: "Enviado",
       },
-      sourceKind: { calc: "Cálculo" },
       stream: {
+        speaking: "Construindo a resposta",
         readingWeb: "Lendo a página",
         calculating: "Conferindo os cálculos",
-        speaking: "Construindo a resposta",
+      },
+      sourceKind: {
+        memory: "Memória",
+        calc: "Cálculo",
       },
       memory: {
         menu: "Opções da conversa",
+        title: "Memória da Sinapse",
         conversation: "O que a Sinapse lembra desta conversa",
+        proposal: "Lembrar isto?",
+        saveNote: "Só será lembrado nas próximas conversas se você salvar.",
+        permission:
+          "Quem gerencia as configurações pode salvar e apagar memórias.",
+        saved: "Salvo",
+        save: "Salvar memória",
         error:
           "Não foi possível carregar ou alterar a memória. Tente novamente.",
+        description:
+          "Preferências, regras e metas que você escolheu guardar para as próximas conversas.",
         summaryDescription:
           "Resumo de contexto da conversa. Os números atuais continuam sendo conferidos nos dados do restaurante.",
+        empty:
+          "Nenhuma memória salva ainda. Você pode pedir à Sinapse para lembrar uma preferência.",
         noSummary:
           "Esta conversa ainda cabe no histórico completo. A Sinapse usa as mensagens originais, sem precisar de um resumo.",
+        deleteConfirm: "Apagar esta memória?",
+        delete: "Apagar",
+        cancel: "Cancelar",
+        deleteNote: "Apagar memória: {{text}}",
+        kind: {
+          META: "Meta",
+          REGRA: "Regra",
+          PREFERENCIA: "Preferência",
+          FATO: "Fato",
+        },
+        scope: {
+          BRANCH: "Esta filial",
+          TENANT: "Todas as filiais",
+        },
         summary: {
           decisoes: "Decisões",
           metas: "Metas",

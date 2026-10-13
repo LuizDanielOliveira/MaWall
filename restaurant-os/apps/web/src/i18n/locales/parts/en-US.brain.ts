@@ -293,20 +293,47 @@ const enUSBrain: BrainResource = {
         sent: "Answers sent. Sinapse is preparing the next step.",
         sentShort: "Sent",
       },
-      sourceKind: { calc: "Calculation" },
       stream: {
+        speaking: "Building the answer",
         readingWeb: "Reading the page",
         calculating: "Checking the calculations",
-        speaking: "Building the answer",
+      },
+      sourceKind: {
+        memory: "Memory",
+        calc: "Calculation",
       },
       memory: {
         menu: "Conversation options",
+        title: "Sinapse memory",
         conversation: "What Sinapse remembers from this conversation",
+        proposal: "Remember this?",
+        saveNote:
+          "This is used in future conversations only after you save it.",
+        permission: "People who manage settings can save and delete memories.",
+        saved: "Saved",
+        save: "Save memory",
         error: "Could not load or change memory. Please try again.",
+        description:
+          "Preferences, rules and goals you chose to keep for future conversations.",
         summaryDescription:
           "A summary of the conversation context. Current figures are still checked against restaurant data.",
+        empty: "No saved memories yet. Ask Sinapse to remember a preference.",
         noSummary:
           "This conversation still fits in the full history. Sinapse uses the original messages without needing a summary.",
+        deleteConfirm: "Delete this memory?",
+        delete: "Delete",
+        cancel: "Cancel",
+        deleteNote: "Delete memory: {{text}}",
+        kind: {
+          META: "Goal",
+          REGRA: "Rule",
+          PREFERENCIA: "Preference",
+          FATO: "Fact",
+        },
+        scope: {
+          BRANCH: "This branch",
+          TENANT: "All branches",
+        },
         summary: {
           decisoes: "Decisions",
           metas: "Goals",
