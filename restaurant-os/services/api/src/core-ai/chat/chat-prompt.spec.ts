@@ -7,12 +7,37 @@ import {
   CHAT_CONTINUE_INSTRUCTION,
   CHAT_SYSTEM_PROMPT,
 } from './chat-prompt';
+import {
+  CHAT_CLAIM_ENTITIES_RULE,
+  CHAT_CLAIM_NUMBERS_RULE,
+  CHAT_CLAIM_REFS_RULE,
+} from './chat-claim-contract';
+import { CHAT_STRUCTURED_OUTPUT } from './chat-claims';
 
 /**
  * O CONTRATO DO PROMPT. O texto e livre para melhorar, mas algumas frases
  * sao promessas de produto que um teste precisa segurar.
  */
 describe('prompt da Sinapse', () => {
+  it('teaches the exact evidence contract in the schema and every answer path', () => {
+    for (const prompt of [
+      CHAT_SYSTEM_PROMPT,
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONCLUDE_INSTRUCTION,
+    ]) {
+      expect(prompt).toContain(CHAT_CLAIM_REFS_RULE);
+      expect(prompt).toContain(CHAT_CLAIM_ENTITIES_RULE);
+      expect(prompt).toContain(CHAT_CLAIM_NUMBERS_RULE);
+    }
+    const claim = CHAT_STRUCTURED_OUTPUT.schema.properties!.claims.items!;
+    expect(claim.properties!.refs.description).toContain(CHAT_CLAIM_REFS_RULE);
+    expect(claim.properties!.entities.description).toContain(
+      CHAT_CLAIM_ENTITIES_RULE,
+    );
+    expect(claim.properties!.proposedFigures.description).toContain(
+      CHAT_CLAIM_NUMBERS_RULE,
+    );
+  });
   describe('o que ela consegue fazer, com honestidade', () => {
     it('em so leitura, nao culpa permissao nem manda procurar administrador', () => {
       expect(CHAT_SYSTEM_PROMPT).toContain('a) SÓ LEITURA');
