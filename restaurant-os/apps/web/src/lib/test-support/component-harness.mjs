@@ -57,55 +57,71 @@ export function loadComponent(file, stubs = {}) {
       `${base}/index.tsx`,
       `${base}/index.ts`,
     ].find(
-      (candidate) =>
-        existsSync(candidate) && /\.[cm]?[jt]sx?$/.test(candidate),
+      (candidate) => existsSync(candidate) && /\.[cm]?[jt]sx?$/.test(candidate),
     );
   }
   // A boundary explicitly replaced at the entry remains the same boundary
   // when a nested module imports it through another relative path.
   const resolvedStubs = new Map();
-  for (const [id, replacement] of Object.entries(stubs)) {
+  for (const id of Object.keys(stubs)) {
     if (!id.startsWith(".")) continue;
     const target = resolveLocalModule(entry, id);
-    if (target) resolvedStubs.set(target, replacement);
+    if (target) resolvedStubs.set(target, id);
+  }
+  const loadedStubs = new Map();
+  function loadStub(id) {
+    // Getters model lazy chunks: registration cannot evaluate them. Cache
+    // only a successful load so aliases share identity and failed chunks can
+    // be retried after the test restores their availability.
+    if (!loadedStubs.has(id)) loadedStubs.set(id, stubs[id]);
+    return loadedStubs.get(id);
   }
   function load(filename) {
     if (cache.has(filename)) return cache.get(filename).exports;
     const module = { exports: {} };
     cache.set(filename, module);
-    const source = ts.transpileModule(readFileSync(filename, "utf8"), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        jsx: ts.JsxEmit.ReactJSX,
-        target: ts.ScriptTarget.ES2022,
-        esModuleInterop: true,
-      },
-      fileName: filename,
-    })
-      // The CommonJS wrapper below cannot hold `import.meta`; the module's own
-      // file URL is what it means (e.g. Vite's `new Worker(new URL(...,
-      // import.meta.url))`, which only runs where a Worker exists).
-      .outputText.replace(
-        /\bimport\.meta\.url\b/g,
-        JSON.stringify(pathToFileURL(filename).href),
+    try {
+      const source = ts
+        .transpileModule(readFileSync(filename, "utf8"), {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            jsx: ts.JsxEmit.ReactJSX,
+            target: ts.ScriptTarget.ES2022,
+            esModuleInterop: true,
+          },
+          fileName: filename,
+        })
+        // The CommonJS wrapper below cannot hold `import.meta`; the module's own
+        // file URL is what it means (e.g. Vite's `new Worker(new URL(...,
+        // import.meta.url))`, which only runs where a Worker exists).
+        .outputText.replace(
+          /\bimport\.meta\.url\b/g,
+          JSON.stringify(pathToFileURL(filename).href),
+        );
+      function localRequire(id) {
+        if (Object.hasOwn(stubs, id)) return loadStub(id);
+        if (id.endsWith(".css")) return {};
+        if (!id.startsWith(".")) return require(id);
+        const base = resolve(dirname(filename), id);
+        if (id.endsWith(".json")) return JSON.parse(readFileSync(base, "utf8"));
+        const target = resolveLocalModule(filename, id);
+        if (!target) throw new Error(`Cannot resolve ${id} from ${filename}`);
+        if (resolvedStubs.has(target))
+          return loadStub(resolvedStubs.get(target));
+        return load(target);
+      }
+      const run = vm.runInThisContext(
+        `(function(require,module,exports){\n${source}\n})`,
+        { filename },
       );
-    function localRequire(id) {
-      if (Object.hasOwn(stubs, id)) return stubs[id];
-      if (id.endsWith(".css")) return {};
-      if (!id.startsWith(".")) return require(id);
-      const base = resolve(dirname(filename), id);
-      if (id.endsWith(".json")) return JSON.parse(readFileSync(base, "utf8"));
-      const target = resolveLocalModule(filename, id);
-      if (!target) throw new Error(`Cannot resolve ${id} from ${filename}`);
-      if (resolvedStubs.has(target)) return resolvedStubs.get(target);
-      return load(target);
+      run(localRequire, module, module.exports);
+      return module.exports;
+    } catch (error) {
+      // Match CommonJS: a failed module evaluation must not leave partially
+      // initialized exports in the cache and make the next import look valid.
+      cache.delete(filename);
+      throw error;
     }
-    const run = vm.runInThisContext(
-      `(function(require,module,exports){\n${source}\n})`,
-      { filename },
-    );
-    run(localRequire, module, module.exports);
-    return module.exports;
   }
   return load(entry);
 }
