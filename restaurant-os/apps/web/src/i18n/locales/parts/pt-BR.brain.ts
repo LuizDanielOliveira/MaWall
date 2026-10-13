@@ -298,6 +298,23 @@ const ptBRBrain = {
       stream: {
         speaking: "Construindo a resposta",
       },
+      memory: {
+        menu: "Opções da conversa",
+        conversation: "O que a Sinapse lembra desta conversa",
+        error:
+          "Não foi possível carregar ou alterar a memória. Tente novamente.",
+        summaryDescription:
+          "Resumo de contexto da conversa. Os números atuais continuam sendo conferidos nos dados do restaurante.",
+        noSummary:
+          "Esta conversa ainda cabe no histórico completo. A Sinapse usa as mensagens originais, sem precisar de um resumo.",
+        summary: {
+          decisoes: "Decisões",
+          metas: "Metas",
+          perguntasAbertas: "Pontos em aberto",
+          preferencias: "Preferências",
+          numerosCitados: "Números mencionados",
+        },
+      },
       toolAgent: {
         sentinela: "Sentinela",
         oraculo: "Oráculo",

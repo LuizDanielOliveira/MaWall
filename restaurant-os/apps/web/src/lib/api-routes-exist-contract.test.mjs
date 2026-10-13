@@ -262,7 +262,7 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
   assert.deepEqual([...orfas].sort(), []);
 });
 
-test("Sinapse streaming targets its declared route", async () => {
+test("Sinapse streaming, memory and document readers target declared routes", async () => {
   const routes = new Set(
     (await rotasDoServidor(raizServidor)).map(
       (route) => `${route.verbo} ${esqueleto(route.caminho)}`,
@@ -270,6 +270,7 @@ test("Sinapse streaming targets its declared route", async () => {
   );
   for (const route of [
     "POST assistant/chat/stream",
+    "GET assistant/chat/conversations/*/summary",
   ])
     assert.ok(routes.has(route), `missing Sinapse route: ${route}`);
 });

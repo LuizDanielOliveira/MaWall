@@ -296,6 +296,22 @@ const enUSBrain: BrainResource = {
       stream: {
         speaking: "Building the answer",
       },
+      memory: {
+        menu: "Conversation options",
+        conversation: "What Sinapse remembers from this conversation",
+        error: "Could not load or change memory. Please try again.",
+        summaryDescription:
+          "A summary of the conversation context. Current figures are still checked against restaurant data.",
+        noSummary:
+          "This conversation still fits in the full history. Sinapse uses the original messages without needing a summary.",
+        summary: {
+          decisoes: "Decisions",
+          metas: "Goals",
+          perguntasAbertas: "Open questions",
+          preferencias: "Preferences",
+          numerosCitados: "Mentioned figures",
+        },
+      },
       toolAgent: {
         sentinela: "Sentinel",
         oraculo: "Oracle",

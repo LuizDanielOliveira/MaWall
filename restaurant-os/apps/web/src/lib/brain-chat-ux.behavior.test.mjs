@@ -59,12 +59,13 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
       // A pergunta continua indo para POST /assistant/chat, com a identidade.
       request: (path, options = {}) => {
         if (path === "/assistant/chat" && options.method === "POST") {
+          server.timeouts.push(options.timeoutMs);
           return ask(options.token, options.body, options.signal);
         }
         if (path === "/assistant/chat/capabilities") {
           return Promise.resolve({
             webSearch: false,
-            deepThinking: false,
+            deepThinking: server.deepThinking,
             streaming: server.streaming,
           });
         }
@@ -125,8 +126,10 @@ Object.defineProperty(navigator, "clipboard", {
 async function open(options = {}) {
   server = {
     streaming: options.streaming ?? false,
+    deepThinking: options.deepThinking ?? false,
     streamOptions: null,
     asked: [],
+    timeouts: [],
     replies: [],
     cancelled: [],
     feedback: [],
@@ -613,6 +616,35 @@ test("a stopped first stream keeps its conversation for follow-ups without chang
       server.asked[2].clientRequestId,
       originalPayload.clientRequestId,
     );
+  } finally {
+    await env.close();
+  }
+});
+
+test("JSON deep thinking allows the configurable five-minute deadline while ordinary chat stays short", async () => {
+  const env = await open({ streaming: false, deepThinking: true });
+  try {
+    await waitFor(() => env.button("brain.sinapse.toggle.deep"));
+    await env.ask("Como está o turno?");
+    assert.equal(server.asked[0].deepThinking, false);
+    assert.equal(server.timeouts[0], 45_000);
+    await act(async () =>
+      server.replies[0].resolve({
+        conversationId: "deadline-conv",
+        answer: "Turno conferido.",
+        source: "llm",
+        sources: [],
+        claims: [],
+        toolsUsed: [],
+        actions: [],
+      }),
+    );
+    await waitFor(() => env.button("brain.chat.copyResponse"));
+    await click(env.button("brain.sinapse.toggle.deep"));
+    await env.ask("Analise em profundidade as margens de todo o cardápio");
+    assert.equal(server.asked[1].deepThinking, true);
+    assert.equal(server.timeouts[1], 300_000 + 5_000);
+    assert.equal(server.streamOptions, null);
   } finally {
     await env.close();
   }

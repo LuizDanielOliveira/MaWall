@@ -72,6 +72,8 @@ describe('computeConfigFingerprint', () => {
     for (const key of CONFIG_FINGERPRINT_KEYS) {
       // A capacidade e um booleano publico, nunca uma senha ou referencia de cofre.
       if (key === 'PUBLIC_CUSTOMER_PASSWORD_LOGIN') continue;
+      // Token count budget, a public bounded integer; never an access token.
+      if (key === 'AI_CHAT_HISTORY_TOKENS') continue;
       expect(key).not.toMatch(/SECRET|TOKEN|KEY|PASSWORD|URL|PEPPER/);
     }
   });

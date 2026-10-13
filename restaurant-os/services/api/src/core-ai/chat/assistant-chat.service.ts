@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   checkedAddCents,
@@ -83,6 +88,15 @@ import {
   type ChatClarification,
 } from './chat-clarification';
 import type { ChatStreamListener } from './chat-sse';
+import {
+  chooseChatEffort,
+  escalateEffort,
+  chatEffortPolicy,
+  canRunChatToolRound,
+  type ChatEffort,
+} from './chat-effort';
+import { chatDeepDeadlineMs } from './chat-execution.policy';
+import { ChatSummaryService } from './chat-summary.service';
 import { ReportsService } from '../../reports/reports.service';
 import {
   CHAT_ACTIONS_OFF_MESSAGE,
@@ -574,6 +588,7 @@ export class AssistantChatService {
     private readonly chatActions: ChatActionService,
     private readonly entitlements?: EntitlementsService,
     private readonly config?: ConfigService,
+    @Optional() private readonly summaries?: ChatSummaryService,
   ) {}
 
   /**
@@ -672,8 +687,11 @@ export class AssistantChatService {
             }),
           )
           .digest('hex'),
-        deadlineMs:
-          input.deepThinking || input.webSearch
+        deadlineMs: input.deepThinking
+          ? chatDeepDeadlineMs(
+              this.config?.get<number>('AI_CHAT_DEEP_DEADLINE_MS'),
+            )
+          : input.webSearch
             ? AI_CHAT_EXTENDED_DEADLINE_MS
             : AI_CHAT_DEADLINE_MS,
       },
@@ -1546,6 +1564,7 @@ export class AssistantChatService {
           progress,
           deepThinking: Boolean(input.deepThinking),
           contextInstructions: ambient?.text,
+          webSearch: webSearchOn,
           previousResponseId:
             (await this.conversations.previousProviderResponseId?.({
               tenantId,
@@ -1737,6 +1756,14 @@ export class AssistantChatService {
       },
     });
 
+    if (persisted.created)
+      this.summaries?.schedule({
+        tenantId,
+        branchId,
+        subjectId,
+        conversationId: conversation.id,
+        committedMessageId: persisted.message.id,
+      });
     return {
       ...persisted.reply,
       conversationId: conversation.id,
@@ -1751,6 +1778,20 @@ export class AssistantChatService {
    */
   history(tenantId: string, branchId: string, subjectId: string) {
     return this.conversations.list({ tenantId, branchId, subjectId });
+  }
+
+  conversationSummary(
+    tenantId: string,
+    branchId: string,
+    subjectId: string,
+    conversationId: string,
+  ) {
+    return this.conversations.readSummary({
+      tenantId,
+      branchId,
+      subjectId,
+      conversationId,
+    });
   }
 
   messages(
@@ -1840,7 +1881,11 @@ export class AssistantChatService {
       deadlineAt,
       onTruncated,
     } = params;
-    const effort = params.deepThinking ? 'medium' : 'low';
+    let effort: ChatEffort = chooseChatEffort({
+      question,
+      deepThinking: params.deepThinking,
+      webSearch: params.webSearch,
+    });
     const input: AiProviderInputItem[] = [
       ...history.map((message, index): AiProviderInputItem => ({
         type: 'message',
@@ -1903,7 +1948,7 @@ export class AssistantChatService {
             input,
             tools: availableTools,
             toolChoice: toolsAllowed ? 'auto' : 'none',
-            maxOutputTokens: params.deepThinking ? 12_000 : 8_000,
+            maxOutputTokens: chatEffortPolicy(effort).maxOutputTokens,
             reasoningEffort: 'low',
             previousResponseId: responseId ?? null,
             output: CHAT_STRUCTURED_OUTPUT,
@@ -1975,6 +2020,16 @@ export class AssistantChatService {
         progress?.finish(`tool-early:${call.name}`);
         return bounded;
       });
+      const nextEffort = escalateEffort(effort, {
+        round: round + 1,
+        toolCount: response.toolCalls.length,
+        truncated: boundedOutputs.some(wasTruncated),
+        toolError: outputs.some(reportsIncompleteData),
+      });
+      if (nextEffort !== effort) {
+        effort = nextEffort;
+        input.push({ type: 'system_note', content: '', effort });
+      }
       for (const [index, call] of response.toolCalls.entries()) {
         const scope = chatToolPrivacyScope(call.name);
         input.push({
@@ -1995,8 +2050,11 @@ export class AssistantChatService {
         ? deadlineAt.getTime() - Date.now()
         : Number.POSITIVE_INFINITY;
       toolsAllowed =
-        round + 1 < MAX_TOOL_ROUNDS &&
-        remainingMs >= MIN_MS_FOR_TOOL_ROUND &&
+        canRunChatToolRound({
+          effort,
+          completedRounds: round + 1,
+          remainingMs,
+        }) &&
         !response.toolCalls.some(
           (call) => call.name === 'request_clarification',
         );

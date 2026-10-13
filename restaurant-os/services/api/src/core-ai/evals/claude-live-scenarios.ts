@@ -7,6 +7,10 @@ import {
   validateStructuredChatAnswer,
 } from '../chat/chat-claims';
 import { ChatClaimStream } from '../chat/chat-claim-stream';
+import {
+  CHAT_SUMMARY_OUTPUT,
+  parseConversationMemory,
+} from '../chat/chat-conversation-summary';
 import { CHAT_PROMPT_VERSION, CHAT_SYSTEM_PROMPT } from '../chat/chat-prompt';
 import {
   AI_CHAT_TOOL_CATALOG,
@@ -19,6 +23,7 @@ import { describeFailure } from './claude-live';
 export const EXTENDED_SMOKE_SCENARIOS = [
   'streaming-cache-effort',
   'clarification',
+  'summary',
 ] as const;
 export type ExtendedSmokeScenario = (typeof EXTENDED_SMOKE_SCENARIOS)[number];
 export type SmokeCheck = { name: string; ok: boolean; detail: string };
@@ -68,19 +73,38 @@ export function extendedSmokeRequest(
         },
       ],
     };
-  return {
-    ...base,
-    tools: [CLARIFICATION_TOOL],
-    toolChoice: 'auto',
-    input: [
-      {
-        type: 'message',
-        role: 'user',
-        content:
-          'Use request_clarification para reunir em um único cartão o custo por kg e o saldo atual da farinha e do frango. Ambos estão desconhecidos. Inclua uma escolha Cozinha/Bar e outras respostas. Não invente custos nem saldos.',
-      },
-    ],
-  };
+  if (scenario === 'clarification')
+    return {
+      ...base,
+      tools: [CLARIFICATION_TOOL],
+      toolChoice: 'auto',
+      input: [
+        {
+          type: 'message',
+          role: 'user',
+          content:
+            'Use request_clarification para reunir em um único cartão o custo por kg e o saldo atual da farinha e do frango. Ambos estão desconhecidos. Inclua uma escolha Cozinha/Bar e outras respostas. Não invente custos nem saldos.',
+        },
+      ],
+    };
+  if (scenario === 'summary')
+    return {
+      ...base,
+      modelClass: 'summary',
+      promptVersion: 'chat-summary-v1',
+      output: CHAT_SUMMARY_OUTPUT,
+      instructions:
+        'Resuma os dados sintéticos em decisões, metas, perguntas abertas, números com período e preferências. Não invente nem inclua pessoas.',
+      input: [
+        {
+          type: 'message',
+          role: 'user',
+          content:
+            'Decidimos revisar o cardápio semanalmente. Meta de CMV 30% no próximo mês. Falta confirmar preço da farinha. Preferimos respostas curtas.',
+        },
+      ],
+    };
+  throw new Error('Unknown smoke scenario');
 }
 
 /** Runs only when the CLI explicitly opts into --extended. */
@@ -158,6 +182,26 @@ export async function runExtendedSmoke(
       : card
         ? 'cartão válido'
         : 'nenhum cartão',
+  );
+  const summary = await meter.call(
+    'memória — resumo estruturado no Haiku',
+    extendedSmokeRequest('summary'),
+  );
+  let summaryValid = false;
+  try {
+    summaryValid = Boolean(
+      summary.response &&
+      parseConversationMemory(JSON.parse(summary.response.text)),
+    );
+  } catch {
+    /* Report schema failure below. */
+  }
+  add(
+    'memória — esquema do resumo compila e passa o portão',
+    summaryValid,
+    summary.error
+      ? describeFailure(summary)
+      : (summary.response?.model ?? 'sem resposta'),
   );
   return checks;
 }

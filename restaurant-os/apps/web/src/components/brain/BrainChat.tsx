@@ -7,6 +7,8 @@ import {
 } from "../../lib/chat-interactions";
 import {
   ArrowRight,
+  BookOpen,
+  Ellipsis,
   ArrowUp,
   ArrowUpRight,
   Check,
@@ -53,6 +55,7 @@ import {
 } from "../../lib/api";
 import type { ChatStreamEvent } from "../../lib/sse-stream";
 import { ChatClarificationCard } from "./ChatClarificationCard";
+import { SinapseMemoryPanel } from "./SinapseMemory";
 import { Markdown } from "./Markdown";
 import { ChatActionCards } from "./ChatActionCards";
 import { SINAPSE_NAME, type Translator } from "./agents";
@@ -185,8 +188,8 @@ async function askSinapse(
       token,
       body,
       idempotencyKey: body.clientRequestId,
-      // Preserva a margem de 5 s sobre os prazos de raciocinio, web e chat.
-      timeoutMs: body.deepThinking || body.webSearch ? 80_000 : 45_000,
+      // O prazo profundo configuravel chega a 300 s; preserve 5 s de margem.
+      timeoutMs: body.deepThinking ? 305_000 : body.webSearch ? 80_000 : 45_000,
       signal,
     });
   };
@@ -217,6 +220,7 @@ function readCapabilities(token: string) {
 
 export function BrainChat({
   token,
+  memoryScope,
   onOpenTable,
   initialQuestion,
   askNonce = 0,
@@ -225,6 +229,7 @@ export function BrainChat({
   headerStart,
 }: {
   token: string | null;
+  memoryScope: string;
   onOpenTable?: (tableId: string) => void;
   /**
    * Pergunta digitada na barra do Comando do turno. A barra e o chat sao a
@@ -268,6 +273,13 @@ export function BrainChat({
     }
   }, [webSearch]);
   const [streaming, setStreaming] = useState(false);
+  const [conversationMenu, setConversationMenu] = useState(false);
+  const [memoryPanel, setMemoryPanel] = useState<"conversation" | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeMemory = useCallback(() => {
+    setMemoryPanel(null);
+    menuTriggerRef.current?.focus({ preventScroll: true });
+  }, []);
   const [deepThinking, setDeepThinking] = useState(false);
   const [focused, setFocused] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -694,12 +706,7 @@ export function BrainChat({
   function send(question: string, retryTurn?: Turn) {
     const retry = retryTurn?.retryPayload;
     const trimmed = (retry?.question ?? question).trim();
-    if (
-      !trimmed ||
-      activeRequestIdRef.current ||
-      !token
-    )
-      return;
+    if (!trimmed || activeRequestIdRef.current || !token) return;
     const startedAt = Date.now();
     const payload: ChatRequestPayload = retry ?? {
       question: trimmed,
@@ -1005,6 +1012,47 @@ export function BrainChat({
           </div>
         )}
         <div className="bchat-head-tools">
+          {conversationId && (
+            <div className="bchat-menu">
+              <button
+                type="button"
+                className="bchat-tool-btn"
+                ref={menuTriggerRef}
+                aria-label={t("brain.chat.memory.menu")}
+                aria-expanded={conversationMenu}
+                onClick={() => setConversationMenu((value) => !value)}
+              >
+                <Ellipsis size={19} aria-hidden="true" />
+              </button>
+              {conversationMenu && (
+                <div
+                  className="bchat-menu-options"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setConversationMenu(false);
+                      (
+                        event.currentTarget
+                          .previousElementSibling as HTMLElement
+                      )?.focus();
+                    }
+                  }}
+                >
+                  {conversationId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConversationMenu(false);
+                        setMemoryPanel("conversation");
+                      }}
+                    >
+                      <BookOpen size={16} aria-hidden="true" />
+                      {t("brain.chat.memory.conversation")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button
             ref={historyTriggerRef}
             type="button"
@@ -1219,6 +1267,14 @@ export function BrainChat({
         />
       )}
 
+      {memoryPanel && token && (
+        <SinapseMemoryPanel
+          token={token}
+          memoryScope={memoryScope}
+          conversationId={conversationId}
+          onClose={closeMemory}
+        />
+      )}
       {historyOpen && (
         <div
           className="bchat-history"
@@ -1643,10 +1699,7 @@ function AssistantTurn({
       )}
 
       {answered && (turn.sources?.length ?? 0) > 0 && (
-        <SourceList
-          sources={turn.sources ?? []}
-          onOpenTable={onOpenTable}
-        />
+        <SourceList sources={turn.sources ?? []} onOpenTable={onOpenTable} />
       )}
 
       {answered && turn.actions && turn.actions.length > 0 && token && (

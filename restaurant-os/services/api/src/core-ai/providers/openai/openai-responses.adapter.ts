@@ -43,6 +43,7 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
       default: config.get<string>('OPENAI_DEFAULT_MODEL', 'gpt-5.6-terra'),
       complex: config.get<string>('OPENAI_COMPLEX_MODEL', 'gpt-5.6-sol'),
       fast: config.get<string>('OPENAI_FAST_MODEL', 'gpt-5.6-luna'),
+      summary: config.get<string>('OPENAI_FAST_MODEL', 'gpt-5.6-luna'),
     };
     this.defaultReasoningEffort = config.get(
       'OPENAI_DEFAULT_REASONING_EFFORT',

@@ -2,6 +2,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import {
   estimateProviderAiCostCents,
   maximumProviderAiCostCents,
+  maximumWebResearchCostCents,
+  webSearchCostCents,
 } from '../common/ai-cost';
 import {
   AnthropicMessagesAdapter,
@@ -12,7 +14,10 @@ import type {
   AiProviderInvocation,
   AiProviderResponse,
   AiStreamSink,
+  AiWebResearchInvocation,
+  AiWebResearchResponse,
 } from '../providers/ai-provider.port';
+import { AI_WEB_RESEARCH_MAX_CALLS } from '../providers/ai-provider.port';
 
 /**
  * Infra dos testes AO VIVO do Claude (`ai:claude:smoke`, `ai:claude:eval`).
@@ -37,6 +42,7 @@ export function liveClaudeAdapter(env: Env = process.env) {
     'ANTHROPIC_DEFAULT_MODEL',
     'ANTHROPIC_COMPLEX_MODEL',
     'ANTHROPIC_FAST_MODEL',
+    'AI_CHAT_SUMMARY_MODEL',
   ]) {
     const value = env[name];
     if (value && !(CLAUDE_MODELS as readonly string[]).includes(value)) {
@@ -65,6 +71,10 @@ export interface LiveCall {
   error: AiProviderError | null;
   latencyMs: number;
   costCents: number;
+}
+
+export interface LiveResearchCall extends LiveCall {
+  researchResponse: AiWebResearchResponse | null;
 }
 
 export class LiveCostMeter {
@@ -126,6 +136,60 @@ export class LiveCostMeter {
       : worstCase;
     this.spent += costCents;
     const call = { label, response, error, latencyMs, costCents };
+    this.calls.push(call);
+    return call;
+  }
+
+  async research(
+    label: string,
+    invocation: AiWebResearchInvocation,
+  ): Promise<LiveResearchCall> {
+    const model = this.adapter.modelFor(invocation.modelClass);
+    const worstCase =
+      maximumWebResearchCostCents({
+        provider: 'anthropic',
+        model,
+        requestPayload: invocation,
+        maximumOutputTokens: invocation.maxOutputTokens,
+        maxSearches: invocation.maxSearches,
+      }) *
+      this.adapter.billableAttempts(invocation.modelClass) *
+      AI_WEB_RESEARCH_MAX_CALLS;
+    if (this.spent + worstCase > this.capCents) {
+      throw new Error(
+        `Teto do teste ao vivo: ${label} poderia custar ate ${worstCase} centavos e ja foram ${this.spent} de ${this.capCents}. Aumente AI_LIVE_MAX_COST_CENTS.`,
+      );
+    }
+    const startedAt = Date.now();
+    let researchResponse: AiWebResearchResponse | null = null;
+    let error: AiProviderError | null = null;
+    try {
+      researchResponse = await this.adapter.research(invocation);
+    } catch (caught) {
+      error =
+        caught instanceof AiProviderError
+          ? caught
+          : new AiProviderError('upstream_failure', 'anthropic', true);
+    }
+    const costCents = researchResponse
+      ? estimateProviderAiCostCents({
+          provider: 'anthropic',
+          model: researchResponse.model,
+          ...researchResponse.usage,
+        }) + webSearchCostCents(researchResponse.usage.webSearchRequests ?? 0)
+      : worstCase;
+    this.spent += costCents;
+    const response = researchResponse
+      ? { ...researchResponse, items: [], toolCalls: [] }
+      : null;
+    const call = {
+      label,
+      response,
+      researchResponse,
+      error,
+      latencyMs: Date.now() - startedAt,
+      costCents,
+    };
     this.calls.push(call);
     return call;
   }

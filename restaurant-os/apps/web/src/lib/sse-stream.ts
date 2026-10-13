@@ -101,8 +101,7 @@ export async function streamChat(options: {
           continue;
         }
       }
-      if ([404, 405].includes(response.status))
-        return options.fallback();
+      if ([404, 405].includes(response.status)) return options.fallback();
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         throw new ApiError(
@@ -165,7 +164,7 @@ export async function streamChat(options: {
     // Wait for its persisted progress instead of repeatedly launching requests.
     // A transport failure does not invalidate claims already checked by the
     // server. Keep them through recovery or stop; only a server reset clears them.
-    recoveryDeadline ??= Date.now() + (options.recoveryTimeoutMs ?? 85_000);
+    recoveryDeadline ??= Date.now() + (options.recoveryTimeoutMs ?? 330_000);
     await waitForReplay({
       ...options,
       deadline: recoveryDeadline,

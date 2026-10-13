@@ -1,32 +1,84 @@
-# Sinapse — entrega A: streaming, contexto estável e conversa guiada
+# Sinapse — entrega B: conversas longas e esforço — 12/10/2026
 
-Esta entrega implementa a fundação de requisições e a resposta ao vivo do documento `codex-sinapse-api-completa.md`, junto das melhorias de interface solicitadas pelo dono. A Sinapse reúne os dados indispensáveis em um cartão interativo, com escolhas, campos e outra resposta, e mantém a confirmação das ações no cartão de execução.
+Esta árvore reúne a fundação e a interface da entrega A com a entrega B de
+`codex-sinapse-api-completa.md`. A base original conferida é `ce452ad0`
+(#436); a branch de entrega é `codex/sinapse-memoria-de-conversa`.
+O PR B depende da entrada de A e deve receber a `main` atualizada antes da
+atestação final. Este relatório não substitui o atestado do gate.
 
-## Escopo
+## Resultado
 
-- `AI_CHAT_STREAMING=on` habilita SSE. Com `off` ou um provedor sem streaming, a conversa usa o endpoint JSON.
-- O sistema fixo, as ferramentas e as mensagens persistidas compõem o prefixo de cache. O contexto variável entra depois da pergunta, em `system_note`; diagnósticos registram somente tipos e contagens.
-- O adaptador preserva os blocos assinados de thinking e descarta os blocos que antecedem uma fronteira de fallback quando não podem ser reproduzidos. O suporte ao esforço por mensagem inclui uma reserva testada para modelos que recusam esse formato; a política desta entrega continua baixa ou média, conforme o botão existente.
-- O servidor emite somente claims completas, validadas e sustentadas pelas fontes disponíveis. Respostas interrompidas preservam até 12 claims válidas e informam a limitação; recusa e texto seguido de ferramenta reiniciam a apresentação.
-- A reconexão mantém a mesma pergunta, o mesmo corpo e a mesma chave idempotente. Ela acompanha a execução persistida antes de recuperar sua resposta. O cancelamento continua explícito.
-- O histórico mantém a resposta gravada inteira. O contexto recente usa até dez mensagens em pares completos, dentro de 12 mil caracteres; o par mais recente permanece inteiro mesmo quando supera esse orçamento.
-- A interface reúne campos pendentes, conserva a preferência de pesquisa, melhora o histórico e anima os estados reais da conversa e da topbar. A mascote fica na sidebar e na área central. Movimento reduzido e o modo leve desativam os efeitos correspondentes.
-- Os contratos de imagem/PDF e o repasse sem alterar base64 ficam disponíveis na camada de provedores; esta entrega não oferece upload ou extração de anexos.
+Conversas longas mantêm o contexto inicial através de um resumo redigido,
+criado depois do commit da resposta. Os últimos oito turnos continuam
+literais. Até atingir o orçamento de contexto, as mensagens originais
+seguem completas. A resposta gravada também preserva integralmente os
+claims validados, inclusive quando o texto excede oito mil caracteres.
 
-Resumo automático, escolha adaptativa de esforço, leitura integral de páginas, calculadora, memória entre conversas e anexos pertencem às próximas entregas. Não há migração nem nova dependência nesta entrega.
+A pessoa pode consultar o resumo no menu da conversa. Esse painel é
+somente leitura e seu cache inclui a identidade de autorização da sessão.
+O resumo mantém decisões, metas, perguntas abertas, preferências e números
+com período; ele não constitui evidência de fatos atuais.
 
-## Verificação
+O esforço varia entre low, medium e high, com limites de 16/24/32 mil
+tokens de saída e 3/4/5 rodadas de ferramentas. A escalada é acrescentada
+ao contexto; não altera o prefixo já enviado. O modo profundo tem prazo
+separado, aplicado ao governador e ao lease persistido.
 
-TypeScript da API e da web, lint dos arquivos alterados, `git diff --check` e contratos do catálogo de ajuda passaram. A bateria direcionada passou em 38 suítes de backend (455 testes distintos, incluindo as reexecuções dos arquivos ajustados) e nove arquivos de testes da web. Ela cobre provedores, streaming, esclarecimento, histórico, limites, autoridades de rota, idempotência e recuperação da conexão. O resultado do gate completo deve constar na descrição da PR e no atestado correspondente.
+A fundação A permanece: streaming de claims validados, retorno idempotente
+ao JSON, recuperação de conexão com a mesma chave, diagnóstico de cache,
+cartões de esclarecimento, histórico melhorado, movimentos e personagem
+apenas na sidebar e no centro. As entregas C, D e E são posteriores.
 
-A revisão final corrigiu dois casos de interrupção, cobertos por regressões: a primeira resposta já conserva o identificador da conversa recebido pelo streaming, permitindo continuar após parar; uma queda de conexão preserva as frases e fontes validadas durante a recuperação. Repetir mantém a chave e o payload originais, e uma invalidação enviada pelo servidor continua removendo os trechos descartados.
+## Persistência e isolamento
 
-O Core AI foi validado com os relógios em 20/11/2026 e 01/06/2027: 119 suítes e 1.148 testes em cada data. A suíte do guia do sistema precisou de reexecução com a permissão do ambiente para abrir um processo Node; os 15 casos passaram, sem alteração de código.
+A migration `20261012130100_ai_chat_conversation_summary` acrescenta
+`summary`, `summaryThroughMessageId` e `summaryUpdatedAt` a
+`AiChatConversation`. Não há novo modelo com tenant nesta entrega.
 
-O smoke aceita `--dry-run` sem chave, rede ou consumo de tokens. `--extended` adiciona probes ao vivo de streaming, cache, esclarecimento e modelos de fallback usando o mesmo adaptador de produção e o teto `AI_LIVE_MAX_COST_CENTS`.
+O resumo usa somente mensagens anteriores ao corte que preserva os oito
+turnos. A atualização verifica cursor anterior e permissões; trabalhos
+concorrentes ou atrasados não podem fazer o cursor regredir. Falhas de
+resumo não bloqueiam a resposta e não avançam o cursor. O consumo passa
+pelo gateway de custo existente. Contexto, consulta ao resumo e replay
+revalidam o escopo e as permissões atuais.
 
-Não foi executado teste pago contra a API do Claude: a chave está configurada no ambiente publicado do Codex, mas esta instância ainda não recebeu esse binding. A compatibilidade real dos betas, os formatos estritos e a lista de fallbacks precisam passar no smoke antes do merge. O atestado do gate local e o merge ainda não foram realizados.
+A nova rota é `GET /assistant/chat/conversations/:id/summary`, protegida
+por `report.view` e pelas permissões cumulativas da conversa.
 
-## Operação
+## Configuração
 
-Para desabilitar apenas a apresentação por streaming, configure `AI_CHAT_STREAMING=off`. Os endpoints existentes e as conversas persistidas permanecem disponíveis. As chamadas continuam passando pelas quotas, autorização, orçamento de custo e telemetria da aplicação; conteúdo de prompts, assinaturas e mídia não é registrado nos diagnósticos.
+| Variável                   | Padrão             |
+| -------------------------- | ------------------ |
+| `AI_CHAT_STREAMING`        | `on`               |
+| `AI_CHAT_HISTORY_TOKENS`   | `40000`            |
+| `AI_CHAT_SUMMARY_MODEL`    | `claude-haiku-5-5` |
+| `AI_CHAT_DEEP_DEADLINE_MS` | `120000`           |
+
+Os prazos comum e estendido continuam em 40 e 75 segundos. O prazo profundo
+é independente. O limite diário de custo, o modo confirm e a busca na web
+já aprovada permanecem sob os controles existentes.
+
+## Verificação desta árvore
+
+- Comportamento web: 31 testes passaram, incluindo leitura do resumo,
+  isolamento do cache entre filiais, cartões e recuperação SSE.
+- Pacotes internos e geração do Prisma: concluídos com a migration B.
+- API: 125 suítes exercitadas; as duas falhas de projeção foram corrigidas
+  e os casos afetados passaram na reexecução focada (4 suítes, 28 testes).
+- Recuperação com o governador real: 9 testes; repetição do payload na
+  interface: 8 testes. Ambos passaram.
+- Typechecks API/web, ESLint dos arquivos alterados, inventários HTTP,
+  geração de ajuda e verificação dos artefatos passaram.
+- PostgreSQL local descartável: 9 testes de integração de conversa
+  passaram, com aplicação real das migrations e descarte da base.
+- Relógio futuro: core-ai passou com 122 suítes e 1173 testes em cada
+  data, `2026-11-20` e `2027-06-01`, usando Node 22.23.3 e pnpm 11.26.0.
+- Smoke real da Anthropic, comparação de esforço, cache e resumo Haiku:
+  pendentes nesta instância, que ainda não recebeu o vínculo das
+  credenciais já publicadas pelo dono.
+- `gate:attest`, `gate:verify-attestation` e publicação: não certificados
+  por este relatório. O merge exige o gate PASS da árvore exata e o OK
+  explícito do dono, conforme o documento e o CONTRIBUTING.
+
+Não há medição real de p95, taxa de cache ou economia de tokens nesta
+árvore. Os testes locais não substituem essas medições de aceite.

@@ -738,6 +738,11 @@ export function BrainCenter({
         >
           <SinapsePane
             key={`${user?.tenantId}:${user?.branchId}:${user?.id}:${authorizationIdentity}`}
+            memoryScope={
+              user
+                ? `${user.tenantId}:${user.branchId ?? ""}:${user.id}:${authorizationIdentity}`
+                : ""
+            }
             homeInputs={homeInputs}
             token={token}
             onOpenTable={onOpenTable}

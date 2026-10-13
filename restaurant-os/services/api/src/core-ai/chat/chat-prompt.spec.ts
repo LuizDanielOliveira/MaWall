@@ -121,8 +121,8 @@ describe('prompt da Sinapse', () => {
     });
   });
 
-  it('ate 3 rodadas de ferramentas; a resposta pede ate 12 claims, calorosa, especifica e decidida', () => {
-    expect(CHAT_SYSTEM_PROMPT).toContain('até 3 rodadas de ferramentas');
+  it('de 3 a 5 rodadas conforme o esforço; a resposta pede ate 12 claims, calorosa, especifica e decidida', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain('de 3 a 5 rodadas de ferramentas');
     expect(CHAT_SYSTEM_PROMPT).not.toContain('UMA rodada');
     for (const instruction of [
       CHAT_CONCLUDE_INSTRUCTION,

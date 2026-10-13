@@ -10,6 +10,16 @@ export const AI_CHAT_DEADLINE_MS = 40_000;
  * cliente espera 5 s a mais que isto.
  */
 export const AI_CHAT_EXTENDED_DEADLINE_MS = 75_000;
+/** Separate deep-question deadline; the ordinary 40 s canary contract stays fixed. */
+export const AI_CHAT_DEEP_DEADLINE_MS = 120_000;
+
+export function chatDeepDeadlineMs(configured?: number): number {
+  return Number.isFinite(configured) &&
+    configured! >= AI_CHAT_EXTENDED_DEADLINE_MS
+    ? Math.min(300_000, Math.floor(configured!))
+    : AI_CHAT_DEEP_DEADLINE_MS;
+}
+
 export const AI_CHAT_TOOL_TIMEOUT_MS = 5_000;
 export const AI_CHAT_USER_RATE_LIMIT = 8;
 export const AI_CHAT_USER_RATE_WINDOW_MS = 60_000;
