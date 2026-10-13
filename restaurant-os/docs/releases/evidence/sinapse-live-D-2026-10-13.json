@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "kind": "sinapse.live-validation.prefix",
+  "prefix": "D",
+  "validationDate": "2026-10-13",
+  "sourceCommit": "a34e5266f6d6ca5b01a2c1e9f3c3b8818d81a3e3",
+  "scope": "Synthetic live Claude validation before renewed full gate; not production deployment proof.",
+  "toolchain": {
+    "node": "22.23.3",
+    "pnpm": "11.26.0"
+  },
+  "promptContract": {
+    "version": "chat-v7-interactive-stream-claim-contract",
+    "sourceCorrectionCommit": "b47a1c3841eba277372a7cc37e80eabc3c8b3628",
+    "truthGuardWeakened": false
+  },
+  "extendedSmoke": {
+    "command": "pnpm --filter api ai:claude:smoke -- --extended",
+    "sourceCommit": "a34e5266f6d6ca5b01a2c1e9f3c3b8818d81a3e3",
+    "status": "PASS",
+    "exitCode": 0,
+    "passed": 21,
+    "total": 21,
+    "models": [
+      "claude-opus-5-5",
+      "claude-haiku-5-5",
+      "claude-opus-4-8",
+      "claude-opus-5"
+    ],
+    "ownerCatalog": {
+      "tools": 27,
+      "providerStrictTools": 7,
+      "providerGrammarProperties": 40,
+      "locallyValidatedTools": 27,
+      "localValidationOnlyToolNames": [
+        "request_clarification",
+        "get_current_situation",
+        "get_forecast",
+        "get_operating_profile",
+        "get_ai_performance",
+        "get_pending_actions",
+        "get_inventory",
+        "get_learned_patterns",
+        "get_ai_impact",
+        "get_what_works",
+        "get_delivery_ops",
+        "get_finance",
+        "get_chart_data",
+        "get_system_guide",
+        "get_account",
+        "search_web",
+        "get_settings",
+        "prepare_create_dish",
+        "prepare_update_dish",
+        "prepare_settings_change"
+      ],
+      "schemaComplexityFallbacks": 0
+    },
+    "chatClaims": {
+      "accepted": 10,
+      "rejected": 0
+    },
+    "estimatedCost": {
+      "currency": "BRL",
+      "cents": 266
+    },
+    "latency": {
+      "chatTwoProviderRoundsMs": 23830,
+      "chatToolExecutionIncluded": false,
+      "ownerCatalogProviderRequestMs": 3556,
+      "briefingMs": 2699,
+      "isChatP95Measurement": false
+    },
+    "checks": [
+      "resumo do dia — texto devolvido — Na quinta-feira, 08/10/2026, o faturamento foi de R$ 18.430,00 em 212 pedidos, com ticket médio de R$ 86,93. Foram registrados 3 itens atrasados.",
+      "briefing — JSON no esquema — 3 recomendações",
+      "briefing — tudo fundamentado (truth-guard) — 3 aceitas, 0 recusadas",
+      "briefing — cabe na espera da tela (8000 ms) — 2699 ms (acima disso a tela mostra o determinístico e o Claude entra no cache)",
+      "chat — pede as ferramentas numa rodada só — get_menu, get_sales, get_inventory",
+      "chat — thinking reenviado aceito pela API — ok",
+      "chat — claims verificadas contra os dados — 10 aceitas, 0 recusadas",
+      "chat — dentro do prazo (40000 ms) — 23830 ms nas duas rodadas (sem contar as ferramentas)",
+      "chat — a API aceita a lista inteira de ferramentas do dono — ok",
+      "chat — o esquema estrito compila sem a reserva sem strict — ok",
+      "modelos — principal aceita saída estruturada e thinking — claude-opus-5-5",
+      "modelos — resumo aceita saída estruturada — claude-haiku-5-5",
+      "modelos — candidatos de fallback publicados — claude-opus-4-8, claude-opus-5",
+      "fallback — sistema e esforço por mensagem em claude-opus-4-8 — aceito pelo caminho de produção, incluindo reserva de esforço",
+      "fallback — sistema e esforço por mensagem em claude-opus-5 — aceito pelo caminho de produção, incluindo reserva de esforço",
+      "streaming — claims emitidas iguais às finais — 1 claims",
+      "cache — segunda pergunta lê o prefixo — 16891 tokens lidos; diagnóstico messages_changed",
+      "cartão — ferramenta aceita e campos validados — cartão válido",
+      "memória — esquema do resumo compila e passa o portão — claude-haiku-5-5",
+      "web — leitura ocorreu e a citação aponta para a página — 1 leituras; sem erro de leitura",
+      "esquemas estendidos — sem reserva por complexidade — ok"
+    ]
+  },
+  "costScope": "This final prefix smoke only; excludes earlier smoke attempts, other prefixes and diagnostic/evaluation runs.",
+  "constraints": {
+    "aiMode": "confirm",
+    "chatP95TargetMs": 24000,
+    "attachmentsEnabled": false
+  },
+  "fullGate": {
+    "statusAtThisCheckpoint": "NOT_RUN_FOR_REVISED_SOURCE",
+    "requiredBase": "ce452ad089dcde5d63f9d69bf42a153ef8e641e0",
+    "proofLocation": "restaurant-os/docs/releases/evidence/gate/",
+    "note": "The renewed gate must attest the later commit containing this report. Historical full-gate proof does not attest the revised source."
+  },
+  "logs": [
+    {
+      "fileName": "D-smoke-final.log",
+      "sha256": "cccbd1f70bb5f9fec6699a1e6c50be9219c1e6c3865302bce44a3c4f1f2d970f",
+      "bytes": 6532,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "D-smoke-final-source-sha.txt",
+      "sha256": "42c78925e4efa28512b9acac7ad9eba2b97567d6b8a965885219e87ed624df56",
+      "bytes": 41,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "D-smoke-final-source-sha-after.txt",
+      "sha256": "42c78925e4efa28512b9acac7ad9eba2b97567d6b8a965885219e87ed624df56",
+      "bytes": 41,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "D-smoke-final-exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    }
+  ]
+}
