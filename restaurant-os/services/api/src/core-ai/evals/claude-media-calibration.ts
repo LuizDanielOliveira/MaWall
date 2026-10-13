@@ -8,10 +8,14 @@ import {
   maximumProviderInputTokens,
 } from '../common/ai-cost';
 import type { AiMediaItem } from '../providers/ai-provider.port';
-import { CLAUDE_MODELS } from '../providers/anthropic/anthropic-messages.adapter';
+import {
+  CLAUDE_IMAGE_TRANSFORMATIONS,
+  CLAUDE_MODELS,
+} from '../providers/anthropic/anthropic-messages.adapter';
 
 const WIDTH = 2048;
-const HEIGHT = 1824;
+// Largest integer height under the browser's 3.75 MP cap at 2048 px wide.
+const HEIGHT = 1831;
 const PROMPT = 'Leia este documento sintetico de teste.';
 const TIMEOUT_MS = 10_000;
 
@@ -161,7 +165,7 @@ export function calibrationRequest(
                   media_type: 'image/png',
                   data: media.data,
                 },
-                transformations: { oversized_image: 'error' },
+                transformations: CLAUDE_IMAGE_TRANSFORMATIONS,
               },
         ],
       },

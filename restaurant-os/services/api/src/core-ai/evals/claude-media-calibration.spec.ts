@@ -13,17 +13,18 @@ describe('bounded media count_tokens calibration', () => {
     fixtures = await mediaCalibrationFixtures();
   });
 
-  it('builds one legal 2048 px image and one real PDF page, all synthetic', async () => {
+  it('builds the browser maximum-area 2048 px image and one real PDF page', async () => {
     expect(fixtures).toHaveLength(2);
     const image = Buffer.from(fixtures[0].media.data, 'base64');
     expect(image.subarray(0, 8)).toEqual(
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     );
     expect(image.readUInt32BE(16)).toBe(2048);
-    expect(image.readUInt32BE(20)).toBe(1824);
+    expect(image.readUInt32BE(20)).toBe(1831);
     expect(image.readUInt32BE(16) * image.readUInt32BE(20)).toBeLessThanOrEqual(
       3_750_000,
     );
+    expect(2048 * (image.readUInt32BE(20) + 1)).toBeGreaterThan(3_750_000);
     const pdf = await PDFDocument.load(
       Buffer.from(fixtures[1].media.data, 'base64'),
     );
@@ -36,7 +37,7 @@ describe('bounded media count_tokens calibration', () => {
     }
   });
 
-  it('sends the production oversized-image error policy and no generation options', () => {
+  it('sends the production image downsizing policy and no generation options', () => {
     const request = calibrationRequest(fixtures[0], 'claude-opus-5-5');
     expect(request).not.toHaveProperty('max_tokens');
     expect(request).not.toHaveProperty('tools');
@@ -49,7 +50,7 @@ describe('bounded media count_tokens calibration', () => {
           media_type: 'image/png',
           data: fixtures[0].media.data,
         },
-        transformations: { oversized_image: 'error' },
+        transformations: { oversized_image: 'downsize' },
       },
     ]);
   });

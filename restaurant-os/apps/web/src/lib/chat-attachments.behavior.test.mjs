@@ -39,6 +39,16 @@ test("image dimensions retain aspect ratio within 2048 pixels", () => {
   assert.ok(square.width * square.height <= 3_750_000);
   assert.throws(() => attachmentDimensions(0, 2));
 });
+test("the calibration image covers the prepared 2048 px area boundary", () => {
+  assert.deepEqual(attachmentDimensions(2048, 1831), {
+    width: 2048,
+    height: 1831,
+  });
+  assert.ok(2048 * 1831 <= 3_750_000);
+  assert.ok(2048 * 1832 > 3_750_000);
+  const overLimit = attachmentDimensions(2048, 1832);
+  assert.ok(overLimit.width * overLimit.height <= 3_750_000);
+});
 test("multipart never includes original filenames", () => {
   const form = new FormData();
   appendChatAttachments(form, [
