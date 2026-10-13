@@ -34,7 +34,7 @@
 }
 
 .remote-data-state span {
-  color: var(--ros-text-muted, #64748b);
+  color: var(--ros-text-soft, var(--ros-text, currentColor));
   font-size: 0.82rem;
 }
 
