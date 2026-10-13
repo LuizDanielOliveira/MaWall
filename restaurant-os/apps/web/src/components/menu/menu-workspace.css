@@ -232,6 +232,10 @@
   align-items: center;
 }
 
+.mw-rail.is-collapsed .mw-rail__title {
+  display: none;
+}
+
 .mw-rail__head {
   display: flex;
   align-items: center;
@@ -1139,14 +1143,50 @@
   }
 }
 
-/* Abaixo de 1024 a lista ocupa a largura toda. As categorias continuam
-   acessiveis pelo filtro, e o detalhe permanece no painel temporario. */
+/* Em uma coluna, a mesma navegacao vira uma faixa acima dos produtos.
+   Criar/editar continua acessivel sem depender de hover ou de outro painel. */
 @media (max-width: 1023px) {
   .mw-workspace {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .mw-rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-self: start;
+  }
+  .mw-rail__head {
+    grid-area: 1 / 1;
+    padding-block: 0.25rem;
+  }
+  .mw-rail__head .mw-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .mw-rail__head .mw-icon-btn::after {
+    inset: 0;
+  }
+  .mw-rail__head svg {
+    rotate: 90deg;
+  }
+  .mw-rail.is-collapsed .mw-rail__title {
+    display: inline;
+  }
+  .mw-rail__list {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+    max-height: 8.25rem;
+    padding-bottom: 0.375rem;
+    overscroll-behavior: contain;
+  }
+  .mw-rail.is-collapsed .mw-rail__list {
     display: none;
+  }
+  .mw-rail__new {
+    grid-area: 1 / 2;
+    min-height: 44px;
   }
   .mw-head {
     flex-wrap: wrap;
@@ -1167,6 +1207,32 @@
   }
   .mw-health__modes {
     margin-left: 0;
+  }
+}
+
+/* Reserve the pencil's own touch target; never cover the category count. */
+@media (max-width: 1023px), (hover: none) {
+  .mw-rail__list li > button:first-child {
+    min-width: 0;
+    min-height: 44px;
+  }
+  .mw-rail__list li > button:first-child > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .mw-rail__list em {
+    flex-shrink: 0;
+  }
+  .mw-rail__list .mw-rail__edit {
+    position: static;
+    translate: none;
+    opacity: 1;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .mw-rail__edit::after {
+    content: none;
   }
 }
 

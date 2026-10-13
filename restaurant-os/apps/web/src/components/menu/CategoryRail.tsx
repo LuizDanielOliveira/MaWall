@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useId } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
 import type { Category, Product } from "../../lib/api";
 
@@ -38,6 +39,7 @@ export function CategoryRail({
   onToggleCollapsed: () => void;
 }) {
   const { t } = useTranslation();
+  const listId = useId();
 
   const countFor = (categoryId: string) =>
     products.filter((product) => product.categoryId === categoryId).length;
@@ -49,7 +51,7 @@ export function CategoryRail({
       aria-label={t("menu.workspace.categories.aria")}
     >
       <div className="mw-rail__head">
-        {!collapsed && <span>{t("menu.workspace.categories.aria")}</span>}
+        <span className="mw-rail__title">{t("menu.workspace.categories.aria")}</span>
         <button
           type="button"
           className="mw-icon-btn"
@@ -60,12 +62,13 @@ export function CategoryRail({
               : t("menu.workspace.categories.collapse")
           }
           aria-expanded={!collapsed}
+          aria-controls={listId}
         >
           {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
       </div>
 
-      <ul className="mw-rail__list">
+      <ul id={listId} className="mw-rail__list">
         <li>
           <button
             type="button"
@@ -111,7 +114,10 @@ export function CategoryRail({
               <button
                 type="button"
                 className="mw-rail__edit mw-icon-btn"
-                onClick={() => onEdit(category)}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  onEdit(category);
+                }}
                 aria-label={`${t("menu.workspace.categories.rename")}: ${category.name}`}
               >
                 <Pencil size={13} />
@@ -122,7 +128,16 @@ export function CategoryRail({
       </ul>
 
       {canManage && (
-        <button type="button" className="mw-rail__new" onClick={onCreate}>
+        <button
+          type="button"
+          className="mw-rail__new"
+          aria-label={t("menu.workspace.create.category")}
+          onClick={(event) => {
+            // Safari does not always focus buttons activated by touch/pointer.
+            event.currentTarget.focus({ preventScroll: true });
+            onCreate();
+          }}
+        >
           <Plus size={15} />
           {!collapsed && t("menu.workspace.create.category")}
         </button>
