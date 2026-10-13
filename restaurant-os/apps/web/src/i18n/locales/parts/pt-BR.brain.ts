@@ -274,6 +274,30 @@ const ptBRBrain = {
       },
     },
     chat: {
+      historyIntro:
+        "Retome uma ideia, uma decisão ou um cadastro de onde parou.",
+      clarify: {
+        tooLong:
+          "As respostas somam {{count}} caracteres. Resuma para até {{limit}} antes de continuar.",
+        kicker: "Vamos preparar juntos",
+        description:
+          "Escolha e complete o que falta em um só lugar. Eu cuido do próximo passo.",
+        progress: "{{completed}} de {{total}} prontos",
+        optional: "opcional",
+        other: "Outra resposta",
+        otherHint: "Conte do seu jeito",
+        otherPlaceholder: "Escreva sua resposta…",
+        required: "Escolha uma opção ou escreva uma resposta.",
+        invalidNumber:
+          "Informe um número válido. Você pode usar vírgula nos decimais.",
+        note: "Suas escolhas preparam a próxima etapa. Alterações ainda passam pela sua confirmação.",
+        submit: "Continuar com essas respostas",
+        sent: "Respostas enviadas. A Sinapse está preparando o próximo passo.",
+        sentShort: "Enviado",
+      },
+      stream: {
+        speaking: "Construindo a resposta",
+      },
       toolAgent: {
         sentinela: "Sentinela",
         oraculo: "Oráculo",
@@ -283,7 +307,8 @@ const ptBRBrain = {
       },
       suggestions: {
         overallToday: "Como está meu restaurante hoje?",
-        moneyWeek: "Quanto faturei nos últimos 7 dias, comparado com a semana anterior?",
+        moneyWeek:
+          "Quanto faturei nos últimos 7 dias, comparado com a semana anterior?",
         busiestTimes: "Quais são meus dias e horários mais fortes?",
         dayClose: "Como deve fechar o dia de hoje?",
         menuProfit: "O que mudar no cardápio para ganhar mais?",

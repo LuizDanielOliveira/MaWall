@@ -70,6 +70,7 @@ function toolResponse(name: string): AiProviderResponse {
 
 function makeService(options: {
   providerEnabled: boolean;
+  streamingAvailable?: boolean;
   responses?: AiProviderResponse[];
   pendingActions?: ToolRecommendation[];
   situation?: {
@@ -126,6 +127,7 @@ function makeService(options: {
   };
   const provider = {
     enabled: options.providerEnabled,
+    streamingAvailable: options.streamingAvailable ?? false,
     run: providerRun,
     webResearchAvailable: Boolean(options.research),
     research: options.research ?? jest.fn(),
@@ -319,7 +321,7 @@ describe('AssistantChatService no modo deterministico (sem provider de rede)', (
     await h.service.ask(askInput('E agora?'));
 
     const rounds = h.providerRun.mock.calls.map((call) => call[1]);
-    // A primeira rodada sempre pode ler; com menos de 12 s nao ha outra.
+    // A primeira rodada pode ler; sem tempo reservado para escrever não há outra.
     expect(rounds.map((round) => round.toolChoice)).toEqual(['auto', 'none']);
     expect(userMessages(rounds[1])).toEqual([
       'E agora?',
@@ -532,11 +534,34 @@ describe('AssistantChatService: contexto da pergunta', () => {
     await h.service.ask(askInput('E agora?'));
 
     const [first, second] = h.providerRun.mock.calls.map((call) => call[1]);
-    expect(first.contextInstructions).toContain('CONTEXTO DESTA PERGUNTA');
-    expect(first.contextInstructions).toMatch(/Hoje: \S+, \d{2}\/\d{2}\/\d{4}/);
+    const firstContext = first.input.find(
+      (item) =>
+        item.type === 'system_note' &&
+        item.content.includes('CONTEXTO DESTA PERGUNTA'),
+    );
+    const secondContext = second.input.find(
+      (item) =>
+        item.type === 'system_note' &&
+        item.content.includes('CONTEXTO DESTA PERGUNTA'),
+    );
+    expect(firstContext?.type).toBe('system_note');
+    expect(
+      firstContext && 'content' in firstContext ? firstContext.content : '',
+    ).toMatch(/Hoje: \S+, \d{2}\/\d{2}\/\d{4}/);
     // Producao roda AI_MODE=read-only: o modelo sabe disso antes de responder.
-    expect(first.contextInstructions).toContain('SÓ LEITURA');
-    expect(second.contextInstructions).toBe(first.contextInstructions);
+    expect(
+      firstContext && 'content' in firstContext ? firstContext.content : '',
+    ).toContain('SÓ LEITURA');
+    expect(secondContext).toEqual(firstContext);
+    expect(first.contextInstructions).toBeUndefined();
+    expect(second.contextInstructions).toBeUndefined();
+    expect(
+      first.input.findIndex((item) => item === firstContext),
+    ).toBeGreaterThan(
+      first.input.findIndex(
+        (item) => item.type === 'message' && item.role === 'user',
+      ),
+    );
     // As instrucoes fixas seguem identicas para todo mundo (o cache delas).
     expect(first.instructions).toBe(CHAT_SYSTEM_PROMPT);
     expect(second.instructions).toBe(CHAT_SYSTEM_PROMPT);
@@ -582,7 +607,12 @@ describe('AssistantChatService: contexto da pergunta', () => {
       requiredPermissions?: unknown;
     };
 
-    expect(h.providerRun.mock.calls[0][1].contextInstructions).toContain(
+    const context = h.providerRun.mock.calls[0][1].input.find(
+      (item) =>
+        item.type === 'system_note' &&
+        item.content.includes('CONTEXTO DESTA PERGUNTA'),
+    );
+    expect(context && 'content' in context ? context.content : '').toContain(
       '"mesasAtivas":12',
     );
     expect(reply.claims).toHaveLength(1);
@@ -1939,27 +1969,34 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
     expect(reply.answer).not.toContain('R$ 50');
   });
 
-  it('sem a pessoa ligar a pesquisa, a ferramenta nem e oferecida', async () => {
+  it('sem a pessoa ligar a pesquisa, mantém ferramentas estáveis e recusa execução externa', async () => {
     const webResearch = research();
     const h = makeService({
       providerEnabled: true,
       research: webResearch,
-      responses: [answer([])],
+      responses: [searchCall, answer([])],
     });
 
     await h.service.ask(askInput('Quanto custa o shitake no atacado?'));
 
     const tools = h.providerRun.mock.calls[0][1].tools ?? [];
-    expect(tools.map((tool) => tool.name)).not.toContain('search_web');
+    expect(tools.map((tool) => tool.name)).toContain('search_web');
     expect(webResearch).not.toHaveBeenCalled();
+    expect(
+      JSON.stringify(
+        h.providerRun.mock.calls[1][1].input.filter(
+          (item) => item.type === 'tool_result',
+        ),
+      ),
+    ).toContain('pesquisa na web desligada nesta pergunta');
   });
 
-  it('AI_WEB_SEARCH=off tira a ferramenta mesmo com o botao ligado', async () => {
+  it('AI_WEB_SEARCH=off mantém cache estável e bloqueia a pesquisa mesmo com o botão ligado', async () => {
     const h = makeService({
       providerEnabled: true,
       research: research(),
       config: { AI_WEB_SEARCH: 'off' },
-      responses: [answer([])],
+      responses: [searchCall, answer([])],
     });
 
     await h.service.ask({
@@ -1968,7 +2005,15 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
     });
 
     const tools = h.providerRun.mock.calls[0][1].tools ?? [];
-    expect(tools.map((tool) => tool.name)).not.toContain('search_web');
+    expect(tools.map((tool) => tool.name)).toContain('search_web');
+    expect(h.provider.research).not.toHaveBeenCalled();
+    expect(
+      JSON.stringify(
+        h.providerRun.mock.calls[1][1].input.filter(
+          (item) => item.type === 'tool_result',
+        ),
+      ),
+    ).toContain('pesquisa na web desligada nesta pergunta');
   });
 
   it('o teto de buscas vale para a pergunta inteira, ate com chamadas paralelas', async () => {
@@ -2111,11 +2156,31 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
     subjectId: 'user-1',
   };
 
+  it('AI_CHAT_STREAMING=off preserves the JSON reply and does not ask the provider for a stream', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      streamingAvailable: true,
+      config: { AI_CHAT_STREAMING: 'off' },
+      responses: [textResponse()],
+    });
+    const reply = await h.service.ask({
+      ...askInput('Olá'),
+      stream: jest.fn(),
+    });
+    expect(reply.source).toBe('llm');
+    expect(h.service.streamingAvailable()).toBe(false);
+    expect(h.providerRun.mock.calls[0][2]).not.toHaveProperty(
+      'sink',
+      expect.anything(),
+    );
+  });
+
   it('com o modelo ligado para a conta, oferece web e pensar mais a fundo', async () => {
     const h = makeService({ providerEnabled: true, research: jest.fn() });
     await expect(h.service.capabilities(who)).resolves.toEqual({
       webSearch: true,
       deepThinking: true,
+      streaming: false,
     });
     expect(h.provider.assertEnabled).toHaveBeenCalledWith(who);
   });
@@ -2129,6 +2194,7 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
     await expect(h.service.capabilities(who)).resolves.toEqual({
       webSearch: false,
       deepThinking: false,
+      streaming: false,
     });
   });
 
@@ -2141,6 +2207,47 @@ describe('AssistantChatService: o que a conversa oferece a conta', () => {
     await expect(h.service.capabilities(who)).resolves.toEqual({
       webSearch: false,
       deepThinking: true,
+      streaming: false,
     });
+  });
+});
+
+describe('AssistantChatService: literal request prefix', () => {
+  it('sends exactly the saved question and literal history, without embedding ambient instructions in their text', async () => {
+    const h = makeService({
+      providerEnabled: true,
+      responses: [textResponse()],
+    });
+    const history = Array.from({ length: 12 }, (_, i) => ({
+      role: i % 2 === 0 ? 'user' : 'assistant',
+      content: `Turno literal ${i}.`,
+    }));
+    h.conversations.context.mockResolvedValue(history);
+    const question = 'Analise meu caixa e considere as decisões anteriores.';
+    await h.service.ask(askInput(question));
+    const sent = h.providerRun.mock.calls[0][1];
+    const saved = (
+      h.conversations.appendUserMessage.mock.calls[0] as unknown[]
+    )[0] as { question: string };
+    expect(saved.question).toBe(question);
+    const messages = sent.input.filter((item) => item.type === 'message');
+    expect(messages.slice(0, 12)).toEqual(
+      history.map((item, index) => ({
+        type: 'message',
+        ...item,
+        ...(index === 11 ? { cacheControl: 'ephemeral' } : {}),
+      })),
+    );
+    expect(messages.at(-1)).toMatchObject({
+      role: 'user',
+      content: saved.question,
+    });
+    expect(
+      sent.input.some(
+        (item) =>
+          item.type === 'system_note' &&
+          item.content.includes('CONTEXTO DESTA PERGUNTA'),
+      ),
+    ).toBe(true);
   });
 });

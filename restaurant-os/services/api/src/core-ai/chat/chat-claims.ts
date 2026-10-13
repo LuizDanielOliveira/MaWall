@@ -1,4 +1,9 @@
 import type { AiStructuredOutput } from '../providers/ai-provider.port';
+import {
+  CHAT_CLAIM_ENTITIES_RULE,
+  CHAT_CLAIM_NUMBERS_RULE,
+  CHAT_CLAIM_REFS_RULE,
+} from './chat-claim-contract';
 import { CHAT_CHART_LIMIT, type ChatChartRequest } from './chat-charts';
 
 export const CHAT_UNCERTAINTY_REASON_CODES = [
@@ -121,11 +126,13 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
               type: 'array',
               items: { type: 'string' },
               description:
-                'Refs que sustentam o texto. Vazio (com figures e entities vazios) so para frase de conversa sem numero e sem nome vindo dos dados.',
+                CHAT_CLAIM_REFS_RULE +
+                'Vazio (com figures e entities vazios) so para frase de conversa sem numero e sem nome vindo dos dados.',
             },
             figures: { type: 'array', items: figureSchema },
             entities: {
               type: 'array',
+              description: CHAT_CLAIM_ENTITIES_RULE,
               items: {
                 type: 'object',
                 properties: {
@@ -145,7 +152,8 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
               type: 'array',
               items: { type: 'string' },
               description:
-                'So em suggestion: o display literal de cada numero que voce PROPOE e que nao vem dos dados (ex.: "R$ 42,90", "15%"). Em fact, sempre vazio.',
+                CHAT_CLAIM_NUMBERS_RULE +
+                'Declare o display literal do valor proposto (ex.: "R$ 42,90", "15%").',
             },
           },
           required: [
@@ -248,6 +256,8 @@ const DATA_UNCERTAINTY_CODES: ReadonlySet<ChatUncertaintyReasonCode> = new Set([
 export const CHAT_NO_EVIDENCE_ANSWER =
   'Não há evidência suficiente para sustentar a resposta.';
 
+export const CHAT_CLAIM_LIMIT = 12;
+
 export type ChatValidationOptions = Readonly<{
   /**
    * Alguma fonte desta pergunta avisou que veio cortada, com erro ou com dado
@@ -275,15 +285,12 @@ export function validateStructuredChatAnswer(
   const supported: StructuredChatClaim[] = [];
   let refused = 0;
   for (const claim of parsed.claims) {
-    if (!validateClaim(claim, evidenceByRef)) {
+    const validated = validateClaimForStream(claim, evidenceByRef);
+    if (!validated) {
       refused += 1;
       continue;
     }
-    supported.push(
-      claim.kind === 'suggestion'
-        ? { ...claim, text: withoutSuggestionLabel(claim.text) }
-        : claim,
-    );
+    supported.push(validated);
   }
 
   const uncertainty = renderUncertainty(
@@ -314,6 +321,17 @@ export function validateStructuredChatAnswer(
     followUps: parsed.followUps,
     charts: parsed.charts,
   };
+}
+
+export function validateClaimForStream(
+  value: unknown,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+): StructuredChatClaim | null {
+  const claim = parseClaim(value);
+  if (!claim || !validateClaim(claim, evidenceByRef)) return null;
+  return claim.kind === 'suggestion'
+    ? { ...claim, text: withoutSuggestionLabel(claim.text) }
+    : claim;
 }
 
 function validateClaim(
@@ -784,7 +802,7 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
   if (
     !hasExactKeys(value, keys) ||
     !Array.isArray(value.claims) ||
-    value.claims.length > 12 ||
+    value.claims.length > CHAT_CLAIM_LIMIT ||
     !Array.isArray(value.uncertaintyReasons) ||
     value.uncertaintyReasons.length > CHAT_UNCERTAINTY_REASON_CODES.length
   ) {
@@ -980,7 +998,8 @@ function applicableUncertainty(
 ): ChatUncertaintyReasonCode[] {
   const refs = supported.flatMap((claim) => claim.refs);
   const dataRefs = refs.filter((ref) => !ref.startsWith('help:'));
-  if (refs.length > 0 && dataRefs.length === 0) return [];
+  if (refs.length > 0 && dataRefs.length === 0)
+    return reasons.filter((reason) => reason === 'PROVIDER_LIMITATION');
   return reasons.filter((reason) => {
     if (DATA_UNCERTAINTY_CODES.has(reason) && dataRefs.length === 0) {
       return false;

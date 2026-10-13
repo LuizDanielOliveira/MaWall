@@ -272,6 +272,30 @@ const enUSBrain: BrainResource = {
       },
     },
     chat: {
+      historyIntro:
+        "Pick up an idea, a decision or a draft right where you left off.",
+      clarify: {
+        tooLong:
+          "Your answers contain {{count}} characters. Shorten them to {{limit}} before continuing.",
+        kicker: "Let's prepare it together",
+        description:
+          "Choose and fill in the missing details in one place. I will handle the next step.",
+        progress: "{{completed}} of {{total}} ready",
+        optional: "optional",
+        other: "Another answer",
+        otherHint: "Tell me in your own words",
+        otherPlaceholder: "Write your answer…",
+        required: "Choose an option or write an answer.",
+        invalidNumber:
+          "Enter a valid number. You can use a comma for decimals.",
+        note: "Your choices prepare the next step. Changes still require your confirmation.",
+        submit: "Continue with these answers",
+        sent: "Answers sent. Sinapse is preparing the next step.",
+        sentShort: "Sent",
+      },
+      stream: {
+        speaking: "Building the answer",
+      },
       toolAgent: {
         sentinela: "Sentinel",
         oraculo: "Oracle",
@@ -281,7 +305,8 @@ const enUSBrain: BrainResource = {
       },
       suggestions: {
         overallToday: "How is my restaurant doing today?",
-        moneyWeek: "How much did I make in the last 7 days, compared with the week before?",
+        moneyWeek:
+          "How much did I make in the last 7 days, compared with the week before?",
         busiestTimes: "What are my strongest days and hours?",
         dayClose: "How is today likely to close?",
         menuProfit: "What should I change on the menu to earn more?",

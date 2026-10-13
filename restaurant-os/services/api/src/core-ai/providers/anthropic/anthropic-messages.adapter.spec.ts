@@ -14,6 +14,7 @@ import {
 import {
   AnthropicMessagesAdapter,
   claudeStrictCost,
+  claudeSchemaPropertyCount,
   claudeTools,
   hasNestedUnion,
   toClaudeJsonSchema,
@@ -104,6 +105,12 @@ function apiError(status: number, type: string, text: string) {
 }
 
 describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
+  it('honors a server-owned nonstrict tool even when its schema could compile strictly', () => {
+    expect(
+      claudeTools([{ ...getStatusTool, strict: false }], null)[0],
+    ).not.toHaveProperty('strict');
+  });
+
   it('declares the full capability set the gateway requires', () => {
     const { adapter } = harness();
     expect(adapter.enabled).toBe(true);
@@ -112,6 +119,7 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
       structuredOutput: true,
       cancellation: true,
       webResearch: true,
+      streaming: true,
     });
   });
 
@@ -119,7 +127,8 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     const { adapter, sent, options } = harness({
       ANTHROPIC_FAST_MODEL: 'claude-haiku-5-5',
     });
-    const signal = new AbortController().signal;
+    const controller = new AbortController();
+    const signal = controller.signal;
     expect(adapter.modelFor('default')).toBe('claude-opus-5-5');
     expect(adapter.modelFor('complex')).toBe('claude-opus-5-5');
     expect(adapter.modelFor('fast')).toBe('claude-haiku-5-5');
@@ -168,7 +177,10 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
       ],
       messages: [{ role: 'user', content: [{ type: 'text', text: 'status' }] }],
     });
-    expect(options()).toEqual({ signal });
+    const combined = options().signal as AbortSignal;
+    expect(combined.aborted).toBe(false);
+    controller.abort();
+    expect(combined.aborted).toBe(true);
   });
 
   it('sends the per-question context as a second system block, after the cached one', async () => {
@@ -208,6 +220,7 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     expect(haiku.sent()).not.toHaveProperty('fallbacks');
     expect(haiku.sent().betas).toEqual([
       'thinking-binding-controls-2026-08-01',
+      'cache-diagnosis-2026-04-07',
     ]);
     expect(haiku.adapter.billableAttempts('default')).toBe(1);
 
@@ -238,7 +251,7 @@ describe('AnthropicMessagesAdapter (Claude as the primary provider)', () => {
     const body = sent();
     expect(body).not.toHaveProperty('tools');
     expect(body).not.toHaveProperty('tool_choice');
-    expect(body).not.toHaveProperty('cache_control');
+    expect(body.cache_control).toEqual({ type: 'ephemeral' });
     expect(body.metadata).toBeUndefined();
     expect(body.output_config).toEqual({
       effort: 'high',
@@ -645,6 +658,102 @@ describe('claudeTools: teto do modo estrito por pedido', () => {
     );
     expect(sent.filter((item) => item.strict === true)).toHaveLength(20);
     expect(sent.slice(20).some((item) => 'strict' in item)).toBe(false);
+  });
+
+  it('reserves recursive grammar properties for the answer before allocating strict tools', () => {
+    const output = toClaudeJsonSchema(CHAT_STRUCTURED_OUTPUT.schema);
+    const permissions = [
+      ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((item) => item.permissions)),
+    ];
+    const catalog = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled: true,
+      webSearchOn: true,
+      stableTools: true,
+    });
+    const sent = claudeTools(catalog, output);
+    expect(sent.map((item) => item.name)).toEqual(
+      catalog.map((item) => item.name),
+    );
+    const properties = sent
+      .filter((item) => item.strict)
+      .reduce(
+        (total, item) => total + claudeSchemaPropertyCount(item.input_schema),
+        claudeSchemaPropertyCount(output),
+      );
+    expect(properties).toBeLessThanOrEqual(40);
+    expect(
+      sent.find((item) => item.name === 'prepare_update_dish'),
+    ).not.toHaveProperty('strict');
+    expect(
+      sent.find((item) => item.name === 'prepare_update_dish')?.input_schema,
+    ).toEqual(
+      toClaudeJsonSchema(
+        catalog.find((item) => item.name === 'prepare_update_dish')!.parameters,
+      ),
+    );
+  });
+
+  describe('full owner catalog: local enforcement before tool execution', () => {
+    const permissions = [
+      ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((item) => item.permissions)),
+    ];
+    const tools = aiChatToolsForQuestion({
+      permissions,
+      actionsEnabled: true,
+      webSearchOn: true,
+      stableTools: true,
+    });
+    const valid = {
+      dish: 'Picanha',
+      newName: null,
+      priceReais: 94.9,
+      description: null,
+      available: false,
+      category: null,
+      station: null,
+    };
+    const request = { ...invocation, tools, output: CHAT_STRUCTURED_OUTPUT };
+    const reply = (input: unknown) =>
+      message({
+        stop_reason: 'tool_use',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'update_1',
+            name: 'prepare_update_dish',
+            input,
+          },
+        ],
+      });
+
+    it.each([
+      { ...valid, priceReais: '94.9' },
+      { ...valid, unexpected: true },
+      { dish: 'Picanha', priceReais: 94.9 },
+    ])(
+      'rejects invalid arguments even when the provider did not enforce strict',
+      async (arguments_) => {
+        const { adapter, sent } = harness({}, reply(arguments_));
+        await expect(adapter.createResponse(request)).rejects.toMatchObject({
+          code: 'invalid_tool',
+          retryable: false,
+        });
+        expect(
+          (sent().tools as Array<{ name: string; strict?: boolean }>).find(
+            (tool) => tool.name === 'prepare_update_dish',
+          ),
+        ).not.toHaveProperty('strict');
+      },
+    );
+
+    it('preserves valid nulls, false and numeric values unchanged for execution and replay', async () => {
+      const { adapter } = harness({}, reply(valid));
+      const response = await adapter.createResponse(request);
+      expect(response.toolCalls).toHaveLength(1);
+      expect(response.toolCalls[0].arguments).toEqual(valid);
+      expect(response.items).toEqual(response.toolCalls);
+    });
   });
 
   it('o pedido enviado leva a decisao', async () => {

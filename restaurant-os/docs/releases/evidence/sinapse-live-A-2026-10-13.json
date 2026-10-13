@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "kind": "sinapse.live-validation.prefix",
+  "prefix": "A",
+  "pullRequest": 437,
+  "validationDate": "2026-10-13",
+  "sourceCommit": "5fb0d608cbb9602dcb2b062290b5ff8921f857b4",
+  "scope": "Synthetic live Claude validation and focused Core AI regression coverage before renewed full gate; not production deployment proof.",
+  "toolchain": {
+    "node": "22.23.3",
+    "pnpm": "11.26.0"
+  },
+  "corrections": [
+    "Bound provider strict grammar proactively while preserving the complete owner tool catalog and original local tool schemas.",
+    "Validate every returned tool argument locally without coercion or input mutation, including tools without provider strict.",
+    "Validate published fallback candidates claude-opus-4-8 and claude-opus-5 through the production adapter."
+  ],
+  "extendedSmoke": {
+    "command": "pnpm --filter api ai:claude:smoke -- --extended",
+    "sourceCommit": "5fb0d608cbb9602dcb2b062290b5ff8921f857b4",
+    "passed": 18,
+    "total": 18,
+    "status": "PASS",
+    "models": [
+      "claude-opus-5-5",
+      "claude-opus-4-8",
+      "claude-opus-5"
+    ],
+    "ownerCatalog": {
+      "tools": 25,
+      "providerStrictTools": 9,
+      "providerGrammarProperties": 40,
+      "locallyValidatedTools": 25,
+      "schemaComplexityFallbacks": 0
+    },
+    "estimatedCost": {
+      "currency": "BRL",
+      "cents": 237
+    },
+    "latency": {
+      "chatTwoProviderRoundsMs": 18264,
+      "chatToolExecutionIncluded": false,
+      "ownerCatalogProviderRequestMs": 15823,
+      "briefingMs": 2640,
+      "isChatP95Measurement": false
+    },
+    "checks": [
+      "resumo do dia — texto devolvido — Na quinta-feira, 08/10/2026, o faturamento foi de R$ 18.430,00 em 212 pedidos. O ticket médio ficou em R$ 86,93, e houve 3 itens atrasados.",
+      "briefing — JSON no esquema — 3 recomendações",
+      "briefing — tudo fundamentado (truth-guard) — 3 aceitas, 0 recusadas",
+      "briefing — cabe na espera da tela (8000 ms) — 2640 ms (acima disso a tela mostra o determinístico e o Claude entra no cache)",
+      "chat — pede as ferramentas numa rodada só — get_menu, get_sales, get_inventory",
+      "chat — thinking reenviado aceito pela API — ok",
+      "chat — claims verificadas contra os dados — 5 aceitas, 4 recusadas",
+      "chat — dentro do prazo (40000 ms) — 18264 ms nas duas rodadas (sem contar as ferramentas)",
+      "chat — a API aceita a lista inteira de ferramentas do dono — ok",
+      "chat — o esquema estrito compila sem a reserva sem strict — ok",
+      "modelos — principal aceita saída estruturada e thinking — claude-opus-5-5",
+      "modelos — candidatos de fallback publicados — claude-opus-4-8, claude-opus-5",
+      "fallback — sistema e esforço por mensagem em claude-opus-4-8 — aceito pelo caminho de produção, incluindo reserva de esforço",
+      "fallback — sistema e esforço por mensagem em claude-opus-5 — aceito pelo caminho de produção, incluindo reserva de esforço",
+      "streaming — claims emitidas iguais às finais — 1 claims",
+      "cache — segunda pergunta lê o prefixo — 15405 tokens lidos; diagnóstico messages_changed",
+      "cartão — ferramenta aceita e campos validados — cartão válido",
+      "esquemas estendidos — sem reserva por complexidade — ok"
+    ]
+  },
+  "coreAiRegression": {
+    "sourceCommit": "5fb0d608cbb9602dcb2b062290b5ff8921f857b4",
+    "distinctSuitesPassed": 120,
+    "distinctTestsPassed": 1171,
+    "initialRun": {
+      "suitesPassed": 119,
+      "suitesFailed": 1,
+      "testsPassed": 1156,
+      "testsFailed": 15,
+      "failure": "system-guide child Node spawnSync EPERM in restricted execution environment"
+    },
+    "retry": {
+      "suite": "src/core-ai/help/system-guide.spec.ts",
+      "suitesPassed": 1,
+      "testsPassed": 15,
+      "sourceChanged": false,
+      "environmentChange": "Execution permission allowed the required child process."
+    }
+  },
+  "paidPreparationProbes": {
+    "sourceCommit": "5fb0d608cbb9602dcb2b062290b5ff8921f857b4",
+    "passed": 2,
+    "total": 2,
+    "actionsExecuted": 0,
+    "estimatedCost": {
+      "currency": "BRL",
+      "cents": 9
+    },
+    "results": [
+      {
+        "id": "prepare-update-dish",
+        "expectedTool": "prepare_update_dish",
+        "providerStrict": false,
+        "requestSha256": "d128f861ba3b924f7e8ef6c591811f8326d5f73ba7858990dbac6d1ae4891e32",
+        "ok": true,
+        "model": "claude-opus-5-5",
+        "usage": {
+          "inputTokens": 15783,
+          "cachedInputTokens": 15313,
+          "cacheWriteInputTokens": 468,
+          "outputTokens": 194,
+          "thinkingTokens": 0
+        },
+        "accountedCents": 5,
+        "latencyMs": 4154,
+        "schemaComplexityFallbacks": [],
+        "actionsExecuted": 0
+      },
+      {
+        "id": "prepare-settings-change",
+        "expectedTool": "prepare_settings_change",
+        "providerStrict": false,
+        "requestSha256": "592d65e6d555bf3c21e6668e7a051d71a60e5f9daa875150d01eba8f532afeb8",
+        "ok": true,
+        "model": "claude-opus-5-5",
+        "usage": {
+          "inputTokens": 15726,
+          "cachedInputTokens": 15313,
+          "cacheWriteInputTokens": 411,
+          "outputTokens": 95,
+          "thinkingTokens": 0
+        },
+        "accountedCents": 4,
+        "latencyMs": 4495,
+        "schemaComplexityFallbacks": [],
+        "actionsExecuted": 0
+      }
+    ]
+  },
+  "costScope": "R$2.53 final b47 smoke; original checkpoint R$2.37 smoke plus R$0.09 preparation probes. These distinct measured runs exclude earlier failed smoke and other session diagnostics.",
+  "constraints": {
+    "aiMode": "confirm",
+    "chatP95TargetMs": 24000,
+    "attachmentsEnabled": false
+  },
+  "fullGate": {
+    "statusAtThisCheckpoint": "NOT_RUN_FOR_REVISED_SOURCE",
+    "requiredBase": "ce452ad089dcde5d63f9d69bf42a153ef8e641e0",
+    "proofLocation": "restaurant-os/docs/releases/evidence/gate/",
+    "note": "The renewed gate must attest the later commit containing this report. Historical full-gate proof does not attest these source changes."
+  },
+  "logs": [
+    {
+      "fileName": "A-smoke.log",
+      "sha256": "e9e47eb935db707214f350bae260e97853d7e884b2a7c193b76f6bdca712375b",
+      "bytes": 6392,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "A-smoke-corrected.log",
+      "sha256": "32a71003c23e986ecb768629741f4e7cdd9ff489d95c3a49705a35ba5f74acfa",
+      "bytes": 5224,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "A-core-ai.log",
+      "sha256": "9b93e659ae11dd0377cd0ffd48552576511bafc3cf9c48214b0fa00134195705",
+      "bytes": 22757,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "A-core-ai-system-guide-retry.log",
+      "sha256": "57efe3f16d49487d0b02a342c85ba7f552b2253d752d6027cff6ce0ed769d0a6",
+      "bytes": 551,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "operational-probes-ledger.jsonl",
+      "sha256": "bdc9ab5c9f2803b9858e708a07bcafd31bb72bf969e675ab044e5fa68dce3aa5",
+      "bytes": 1532,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "A-smoke-final.log",
+      "sha256": "2dda7099f9562fa4db7394c8bc74b0fa953452e483d36dcf94815601564c0946",
+      "bytes": 5835,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "A-smoke-final.source-sha.txt",
+      "sha256": "3ea7d43c7b2b91e5ab5630be039fd954902f3c56924a1498f7c1a56223ce36c2",
+      "bytes": 41,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    },
+    {
+      "fileName": "A-smoke-final.exit.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2,
+      "storage": "Local session artifact; raw log intentionally not copied into release evidence."
+    }
+  ],
+  "latestSourceCommit": "b47a1c3841eba277372a7cc37e80eabc3c8b3628",
+  "originalCheckpointNote": "Fields sourceCommit, extendedSmoke, coreAiRegression and paidPreparationProbes retain the original measured 5fb0d608 checkpoint; finalPromptContractCheckpoint records the later source and fresh results.",
+  "finalPromptContractCheckpoint": {
+    "sourceCommit": "b47a1c3841eba277372a7cc37e80eabc3c8b3628",
+    "correction": "Prompt and output schema descriptions require claim refs to equal the union of bound entity/figure refs, literal catalog entity labels, and proposedFigures only for actual proposals. Production truth guard unchanged.",
+    "focusedRegression": {
+      "testsPassed": 140,
+      "apiTypecheck": "PASS",
+      "changedFileStyle": "PASS",
+      "scope": "Focused claim contract, prompt, streaming and clarification coverage; separate from prior 1171-test checkpoint.",
+      "suitesPassed": 6,
+      "testCommand": "node node_modules/jest/bin/jest.js --config ./test/jest-unit.json --runInBand --runTestsByPath src/core-ai/chat/chat-prompt.spec.ts src/core-ai/chat/chat-claims.spec.ts src/core-ai/chat/chat-claim-stream.spec.ts src/core-ai/chat/assistant-chat.streaming.spec.ts src/core-ai/providers/anthropic/anthropic-messages.adapter.spec.ts src/core-ai/tools/ai-tool.registry.spec.ts",
+      "typecheckCommand": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.build.json",
+      "workingDirectory": "restaurant-os/services/api",
+      "styleChecks": [
+        "ESLint on the five changed chat files",
+        "Prettier check on the same five files",
+        "git diff --check"
+      ],
+      "logRetention": "Recorded in execution session 65747 (exit zero); no standalone focused-test/typecheck/style logs retained. Earlier 5fb logs are not evidence for this later run."
+    },
+    "extendedSmoke": {
+      "command": "pnpm --filter api ai:claude:smoke -- --extended",
+      "sourceCommit": "b47a1c3841eba277372a7cc37e80eabc3c8b3628",
+      "exitCode": 0,
+      "status": "PASS",
+      "passed": 18,
+      "total": 18,
+      "ownerCatalog": {
+        "tools": 25,
+        "providerStrictTools": 9,
+        "providerGrammarProperties": 40,
+        "locallyValidatedTools": 25,
+        "schemaComplexityFallbacks": 0
+      },
+      "chatClaims": {
+        "accepted": 9,
+        "rejected": 0,
+        "priorSmokeAccepted": 5,
+        "priorSmokeRejected": 4,
+        "note": "Separate synthetic responses; no statistical quality claim."
+      },
+      "estimatedCost": {
+        "currency": "BRL",
+        "cents": 253
+      },
+      "latency": {
+        "chatTwoProviderRoundsMs": 23259,
+        "chatToolExecutionIncluded": false,
+        "ownerCatalogProviderRequestMs": 4586,
+        "briefingMs": 2728,
+        "isChatP95Measurement": false
+      },
+      "checks": [
+        "resumo do dia — texto devolvido — Na quinta-feira, 08/10/2026, o faturamento foi de R$ 18.430,00 em 212 pedidos, com ticket médio de R$ 86,93. A operação registrou 3 itens atrasados.",
+        "briefing — JSON no esquema — 3 recomendações",
+        "briefing — tudo fundamentado (truth-guard) — 3 aceitas, 0 recusadas",
+        "briefing — cabe na espera da tela (8000 ms) — 2728 ms (acima disso a tela mostra o determinístico e o Claude entra no cache)",
+        "chat — pede as ferramentas numa rodada só — get_menu, get_sales, get_inventory",
+        "chat — thinking reenviado aceito pela API — ok",
+        "chat — claims verificadas contra os dados — 9 aceitas, 0 recusadas",
+        "chat — dentro do prazo (40000 ms) — 23259 ms nas duas rodadas (sem contar as ferramentas)",
+        "chat — a API aceita a lista inteira de ferramentas do dono — ok",
+        "chat — o esquema estrito compila sem a reserva sem strict — ok",
+        "modelos — principal aceita saída estruturada e thinking — claude-opus-5-5",
+        "modelos — candidatos de fallback publicados — claude-opus-4-8, claude-opus-5",
+        "fallback — sistema e esforço por mensagem em claude-opus-4-8 — aceito pelo caminho de produção, incluindo reserva de esforço",
+        "fallback — sistema e esforço por mensagem em claude-opus-5 — aceito pelo caminho de produção, incluindo reserva de esforço",
+        "streaming — claims emitidas iguais às finais — 1 claims",
+        "cache — segunda pergunta lê o prefixo — 16129 tokens lidos; diagnóstico messages_changed",
+        "cartão — ferramenta aceita e campos validados — cartão válido",
+        "esquemas estendidos — sem reserva por complexidade — ok"
+      ]
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { CHAT_STRUCTURED_OUTPUT } from '../chat/chat-claims';
 import {
   CLAUDE_STRICT_LIMITS,
   claudeStrictCost,
+  claudeSchemaPropertyCount,
   claudeTools,
   hasNestedUnion,
   toClaudeJsonSchema,
@@ -20,9 +21,16 @@ const names = (tools: ReadonlyArray<{ name: string }>) =>
   tools.map((tool) => tool.name);
 
 describe('AI tool registry', () => {
-  it('publishes only strict, closed JSON schemas', () => {
+  it('publishes closed schemas with one explicit locally validated UI exception', () => {
+    expect(
+      AI_CHAT_TOOL_CATALOG.filter(
+        (tool) => tool.definition.strict !== true,
+      ).map((tool) => tool.definition.name),
+    ).toEqual(['request_clarification']);
     for (const tool of AI_CHAT_TOOL_CATALOG) {
-      expect(tool.definition.strict).toBe(true);
+      expect(tool.definition.strict).toBe(
+        tool.definition.name !== 'request_clarification',
+      );
       expect(tool.definition.parameters.additionalProperties).toBe(false);
       expect(new Set(tool.definition.parameters.required ?? [])).toEqual(
         new Set(Object.keys(tool.definition.parameters.properties ?? {})),
@@ -109,13 +117,20 @@ describe('o pedido do chat cabe no teto do modo estrito da Anthropic', () => {
       webSearchOn: false,
     },
     { mode: 'confirmar, web ligada', actionsEnabled: true, webSearchOn: true },
+    {
+      mode: 'confirmar, lista estavel com web removida',
+      actionsEnabled: true,
+      webSearchOn: false,
+      stableTools: true,
+    },
   ];
 
-  it.each(scenarios)('$mode', ({ actionsEnabled, webSearchOn }) => {
+  it.each(scenarios)('$mode', ({ actionsEnabled, webSearchOn, ...options }) => {
     const tools = aiChatToolsForQuestion({
       permissions: ALL_PERMISSIONS,
       actionsEnabled,
       webSearchOn,
+      ...options,
     });
     const output = toClaudeJsonSchema(CHAT_STRUCTURED_OUTPUT.schema);
     const sent = claudeTools(tools, output);
@@ -134,6 +149,19 @@ describe('o pedido do chat cabe no teto do modo estrito da Anthropic', () => {
     expect(total.optional).toBeLessThanOrEqual(
       CLAUDE_STRICT_LIMITS.optionalParameters,
     );
+    expect(
+      [output, ...strict.map((tool) => tool.input_schema)].reduce(
+        (sum, schema) => sum + claudeSchemaPropertyCount(schema),
+        0,
+      ),
+    ).toBeLessThanOrEqual(CLAUDE_STRICT_LIMITS.properties);
+    // Provider allocation must never remove a tool or weaken its input schema.
+    expect(names(sent)).toEqual(names(tools));
+    sent.forEach((tool, index) => {
+      expect(tool.input_schema).toEqual(
+        toClaudeJsonSchema(tools[index].parameters),
+      );
+    });
     // O que tem parametro e ficou de fora do estrito. Os limites publicados
     // nao bastam: a ficha tecnica do prato (uniao dentro de objeto anulavel
     // dentro de lista) cabia neles e mesmo assim a API recusava TODA pergunta
@@ -144,10 +172,29 @@ describe('o pedido do chat cabe no teto do modo estrito da Anthropic', () => {
     );
     const left = names(withParameters.filter((tool) => tool.strict !== true));
     expect(left).toEqual(
-      actionsEnabled ? ['prepare_create_dish'] : ['plan_dish'],
+      expect.arrayContaining([
+        'request_clarification',
+        actionsEnabled ? 'prepare_create_dish' : 'plan_dish',
+      ]),
     );
     expect(strict.some((tool) => hasNestedUnion(tool.input_schema))).toBe(
       false,
+    );
+  });
+});
+
+describe('stable per-conversation tool definitions', () => {
+  it('keeps the same definitions when web is toggled so removal is represented in input', () => {
+    const common = {
+      permissions: ALL_PERMISSIONS,
+      actionsEnabled: true,
+      stableTools: true,
+    };
+    const on = aiChatToolsForQuestion({ ...common, webSearchOn: true });
+    const off = aiChatToolsForQuestion({ ...common, webSearchOn: false });
+    expect(off).toEqual(on);
+    expect(names(on)).toEqual(
+      expect.arrayContaining(['search_web', 'request_clarification']),
     );
   });
 });

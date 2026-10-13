@@ -88,6 +88,7 @@ export const SETTINGS_SURFACES = [
     "subscription",
 ];
 export const BRAIN_SURFACES = [
+    "clarification",
     "now",
     "forecast",
     "memory",
@@ -236,6 +237,7 @@ export const HELP_ACTION_INVENTORY = Object.freeze([
     "onboarding.complete-run",
     "delivery.refresh",
     "ai.open-chat",
+    "ai.answer-choices",
     "ai.apply-recommendation",
     "ai.dismiss-recommendation",
     "ai.record-feedback",

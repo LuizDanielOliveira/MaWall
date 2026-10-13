@@ -1,4 +1,10 @@
-import type { ChatClaim, ChatProgressStep, ChatSource } from "../../lib/api";
+import type {
+  ChatClaim,
+  ChatClarification,
+  ChatProgressStep,
+  ChatSource,
+  ChatStreamClaim,
+} from "../../lib/api";
 
 /*
  * A CONVERSA DA SINAPSE, SEM REACT.
@@ -36,6 +42,7 @@ const TOOL_STEP_KEYS: Readonly<Record<string, string>> = {
   get_system_guide: "brain.sinapse.step.guide",
   get_account: "brain.sinapse.step.account",
   search_web: "brain.sinapse.step.web",
+  request_clarification: "brain.chat.clarify.kicker",
   get_settings: "brain.sinapse.step.settings",
   get_reservations: "brain.sinapse.step.reservations",
   get_chart_data: "brain.sinapse.step.chart",
@@ -345,4 +352,35 @@ function foldText(text: string): string {
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
+}
+
+/** Uses validated claims only; final and live answers share citation numbering. */
+export function streamedClaimText(claims: readonly ChatStreamClaim[]): string {
+  return claims
+    .map(
+      (claim) =>
+        `${claim.kind === "suggestion" ? SUGGESTION_PREFIX : ""}${claim.text}`,
+    )
+    .join("\n\n");
+}
+
+export function blocksFromStreamedClaims(
+  claims: readonly ChatStreamClaim[],
+  sources: readonly ChatSource[],
+): AnswerBlock[] {
+  return answerBlocks(streamedClaimText(claims), claims, sources);
+}
+
+export function clarificationAnswer(
+  card: ChatClarification,
+  values: Record<string, string>,
+): string {
+  const rows = card.fields.flatMap((field) => {
+    const value = values[field.id]?.trim();
+    if (!value) return [];
+    const label =
+      field.options?.find((option) => option.value === value)?.label ?? value;
+    return [`${field.label}: ${label}${field.unit ? ` ${field.unit}` : ""}`];
+  });
+  return [card.context ?? card.title, ...rows].join("\n");
 }

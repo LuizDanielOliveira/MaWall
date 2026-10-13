@@ -1,3 +1,4 @@
+import { CLARIFICATION_TOOL } from '../chat/chat-clarification';
 import type {
   AiJsonSchema,
   AiToolDefinition,
@@ -136,6 +137,13 @@ const CREATE_DISH_PARAMETERS: AiJsonSchema = {
 };
 
 export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
+  {
+    definition: CLARIFICATION_TOOL,
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
   {
     definition: {
       name: 'get_current_situation',
@@ -681,6 +689,7 @@ export function aiChatToolsForQuestion(input: {
   permissions: readonly string[];
   actionsEnabled: boolean;
   webSearchOn: boolean;
+  stableTools?: boolean;
 }): AiToolDefinition[] {
   const preparesDishes =
     input.actionsEnabled &&
@@ -688,7 +697,7 @@ export function aiChatToolsForQuestion(input: {
   return aiChatToolsForPermissions(input.permissions).filter(
     (tool) =>
       (input.actionsEnabled || !isPreparingTool(tool.name)) &&
-      (input.webSearchOn || tool.name !== 'search_web') &&
+      (input.stableTools || input.webSearchOn || tool.name !== 'search_web') &&
       !(preparesDishes && tool.name === 'plan_dish'),
   );
 }

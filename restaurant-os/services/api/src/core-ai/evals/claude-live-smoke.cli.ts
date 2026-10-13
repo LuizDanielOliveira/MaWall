@@ -24,6 +24,12 @@ import {
 
 import type { AnthropicMessagesAdapter } from '../providers/anthropic/anthropic-messages.adapter';
 import {
+  CLAUDE_MODELS,
+  claudeSchemaPropertyCount,
+  claudeTools,
+  toClaudeJsonSchema,
+} from '../providers/anthropic/anthropic-messages.adapter';
+import {
   AI_CHAT_TOOL_CATALOG,
   aiChatToolsForQuestion,
 } from '../tools/ai-tool.registry';
@@ -32,9 +38,15 @@ import {
   describeFailure,
   liveClaudeAdapter,
   liveCostCap,
+  liveModelCatalog,
   LiveCostMeter,
   type LiveCall,
 } from './claude-live';
+import {
+  EXTENDED_SMOKE_SCENARIOS,
+  extendedSmokeRequest,
+  runExtendedSmoke,
+} from './claude-live-scenarios';
 
 /**
  * TESTE AO VIVO DO CLAUDE — os tres usos da Sinapse, com os prompts, esquemas
@@ -46,6 +58,8 @@ import {
  *      verificadas contra os dados).
  *
  * Uso: ANTHROPIC_API_KEY=... pnpm --filter api ai:claude:smoke
+ * --dry-run: valida os novos formatos offline, sem chave ou rede.
+ * --extended: inclui streaming/cache, cartao, resumo, imagem sintetica e web_fetch.
  * Custo tipico: poucos centavos; teto AI_LIVE_MAX_COST_CENTS (padrao R$ 5,00, que e o PIOR caso
  * reservado; o gasto real fica em centavos).
  * Dados 100% sinteticos — nenhum dado de restaurante real sai daqui.
@@ -361,7 +375,7 @@ async function chatWithTools(meter: LiveCostMeter): Promise<void> {
 
 /**
  * O pedido do dono como a producao monta: TODAS as ferramentas que as
- * permissoes liberam, no modo so leitura e com a web ligada. O modo estrito
+ * permissoes liberam, no modo confirm e com a web ligada. O modo estrito
  * tem um teto interno que so a API conhece ("Schema is too complex for
  * compilation"); foi por ele que a previa de prato derrubou toda pergunta do
  * dono sem que nenhum teste local notasse.
@@ -373,6 +387,27 @@ async function chatFullToolList(
   const permissions = [
     ...new Set(AI_CHAT_TOOL_CATALOG.flatMap((policy) => policy.permissions)),
   ];
+  const tools = aiChatToolsForQuestion({
+    permissions,
+    actionsEnabled: true,
+    webSearchOn: true,
+    stableTools: true,
+  });
+  const output = toClaudeJsonSchema(CHAT_STRUCTURED_OUTPUT.schema);
+  const offered = claudeTools(tools, output);
+  const strict = offered.filter((tool) => tool.strict);
+  const properties = strict.reduce(
+    (total, tool) => total + claudeSchemaPropertyCount(tool.input_schema),
+    claudeSchemaPropertyCount(output),
+  );
+  process.stdout.write(
+    `\n  Catálogo do dono: ${offered.length} ferramentas; ${strict.length} com strict no provedor; ` +
+      `${properties} propriedades na gramática; todas validadas localmente antes de executar.\n` +
+      `  Validação local sem strict do provedor: ${offered
+        .filter((tool) => !tool.strict)
+        .map((tool) => tool.name)
+        .join(', ')}\n`,
+  );
   const call = await meter.call('chat — lista inteira de ferramentas do dono', {
     workload: 'chat',
     promptVersion: CHAT_PROMPT_VERSION,
@@ -386,11 +421,7 @@ async function chatFullToolList(
           'Em uma frase: o que você consegue fazer por este restaurante?',
       },
     ],
-    tools: aiChatToolsForQuestion({
-      permissions,
-      actionsEnabled: false,
-      webSearchOn: true,
-    }),
+    tools,
     toolChoice: 'auto',
     maxOutputTokens: 4_000,
     reasoningEffort: 'low',
@@ -420,6 +451,31 @@ function indent(text: string): string {
 }
 
 async function main(): Promise<void> {
+  const args = new Set(process.argv.slice(2));
+  for (const arg of args) {
+    if (!['--', '--help', '--dry-run', '--extended'].includes(arg))
+      throw new Error(
+        `Opção desconhecida: ${arg}. Use --help; nenhuma chamada foi feita.`,
+      );
+  }
+  if (args.has('--help')) {
+    process.stdout.write(
+      'Smoke Claude: sem opção roda os cenários básicos ao vivo; --extended adiciona os novos recursos; --dry-run confere os formatos sem chave/rede; AI_LIVE_MAX_COST_CENTS limita todo o teste.\n',
+    );
+    return;
+  }
+  if (args.has('--dry-run')) {
+    for (const scenario of EXTENDED_SMOKE_SCENARIOS) {
+      const request = extendedSmokeRequest(scenario);
+      process.stdout.write(
+        `OFFLINE ${scenario}: modelo=${request.modelClass}, formato=${request.output?.name ?? 'texto'}, ferramentas=${request.tools?.length ?? 0}\n`,
+      );
+    }
+    process.stdout.write(
+      'Nenhuma chamada de rede; nenhum token consumido. Use --extended com a chave para certificar estes formatos na API.\n',
+    );
+    return;
+  }
   const adapter = liveClaudeAdapter();
   const meter = new LiveCostMeter(adapter, liveCostCap());
   process.stdout.write(
@@ -446,6 +502,75 @@ async function main(): Promise<void> {
       );
       if (error instanceof Error && error.message.startsWith('Teto')) break;
     }
+  }
+
+  if (args.has('--extended')) {
+    try {
+      const catalog = await liveModelCatalog();
+      const primary = catalog.find(
+        (model) => model.id === adapter.modelFor('default'),
+      );
+      record(
+        'modelos — principal aceita saída estruturada e thinking',
+        Boolean(primary?.structuredOutput && primary.adaptiveThinking),
+        primary?.id ?? 'modelo ausente',
+      );
+      record(
+        'modelos — candidatos de fallback publicados',
+        Array.isArray(primary?.allowedFallbackModels),
+        primary?.allowedFallbackModels?.join(', ') ||
+          'lista não publicada ou vazia',
+      );
+      // Models metadata does not expose mid-conversation capabilities. Exercise
+      // every advertised supported candidate with the actual request layout.
+      for (const candidate of primary?.allowedFallbackModels ?? []) {
+        if (!(CLAUDE_MODELS as readonly string[]).includes(candidate)) {
+          record(
+            `fallback — ${candidate}`,
+            false,
+            'Modelo fora da tabela configurada; probe e preço precisam de revisão.',
+          );
+          continue;
+        }
+        const fallbackAdapter = liveClaudeAdapter({
+          ...process.env,
+          ANTHROPIC_DEFAULT_MODEL: candidate,
+          ANTHROPIC_REFUSAL_FALLBACK: 'off',
+        });
+        const call = await meter.call(
+          `fallback — layout em ${candidate}`,
+          extendedSmokeRequest('streaming-cache-effort'),
+          { adapter: fallbackAdapter },
+        );
+        record(
+          `fallback — sistema e esforço por mensagem em ${candidate}`,
+          call.response !== null,
+          call.error
+            ? describeFailure(call)
+            : 'aceito pelo caminho de produção, incluindo reserva de esforço',
+        );
+      }
+    } catch (error) {
+      record(
+        'modelos — capacidades e fallbacks',
+        false,
+        error instanceof Error ? error.message : 'consulta falhou',
+      );
+    }
+    try {
+      await runExtendedSmoke(meter, (check) => checks.push(check));
+    } catch (error) {
+      record(
+        'cenários estendidos',
+        false,
+        error instanceof Error ? error.message : 'execução interrompida',
+      );
+    }
+    record(
+      'esquemas estendidos — sem reserva por complexidade',
+      adapter.toolSetsTooComplex.length === 0,
+      adapter.toolSetsTooComplex.join(', ') || 'ok',
+    );
   }
 
   process.stdout.write('\nChamadas:\n');

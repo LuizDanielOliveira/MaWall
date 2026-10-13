@@ -12,6 +12,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { redactAiText } from '../common/ai-privacy';
 import type { ChatMessage, ChatReply } from './assistant-chat.service';
 import type { AiChatAction } from '@prisma/client';
+import { parseChatClarification } from './chat-clarification';
 import type { StructuredChatClaim } from './chat-claims';
 import {
   PREVIEW_CARD_PREFIX,
@@ -39,13 +40,11 @@ export type ChatHistoryMessage = ChatMessage &
     /** Os graficos que a resposta mostrou (gravados com ela). */
     charts?: readonly ChatChart[];
     feedbackDecisionId?: string | null;
+    clarification?: ChatReply['clarification'];
   }>;
 
 const MAX_CONTEXT_MESSAGES = 10;
 const MAX_CONTEXT_CHARS = 12_000;
-// O lease acompanha o prazo da pergunta (que pode ser o estendido); o teto e
-// o maior prazo possivel, para uma pergunta longa nao perder o lease no meio.
-const REQUEST_LEASE_MS = AI_CHAT_EXTENDED_DEADLINE_MS;
 
 type ChatRow = {
   id: string;
@@ -69,6 +68,7 @@ type MessageRow = {
   requestStatus?: string | null;
   requestLeaseToken?: string | null;
   requestLeaseExpiresAt?: Date | null;
+  replyToMessageId?: string | null;
   createdAt: Date;
 };
 
@@ -327,6 +327,9 @@ export class ChatConversationService {
                   ? { charts: reply.charts }
                   : {}),
                 feedbackDecisionId: reply.feedbackDecisionId,
+                ...(reply.clarification
+                  ? { clarification: reply.clarification }
+                  : {}),
               }
             : {}),
           ...(cards.length > 0 ? { actions: cards } : {}),
@@ -351,22 +354,85 @@ export class ChatConversationService {
         conversationId: conversation.id,
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: MAX_CONTEXT_MESSAGES,
+      // One extra turn lets us discard an orphaned oldest assistant row.
+      take: MAX_CONTEXT_MESSAGES + 2,
     });
-    let remaining = MAX_CONTEXT_CHARS;
-    const bounded: ChatMessage[] = [];
-    for (const row of rows) {
-      if (row.role !== 'USER' && row.role !== 'ASSISTANT') continue;
-      if (remaining <= 0) break;
-      const content = redactAiText(row.content).slice(0, remaining);
-      remaining -= content.length;
-      bounded.push({
+    const ordered = [...rows]
+      .filter((row) => row.role === 'USER' || row.role === 'ASSISTANT')
+      .sort(
+        (left, right) =>
+          left.createdAt.getTime() - right.createdAt.getTime() ||
+          (left.role === right.role
+            ? left.id.localeCompare(right.id)
+            : left.role === 'USER'
+              ? -1
+              : 1),
+      );
+    const turns: ChatMessage[][] = [];
+    const turnsByQuestion = new Map<string, ChatMessage[]>();
+    for (const row of ordered) {
+      const message: ChatMessage = {
         role: row.role === 'USER' ? 'user' : 'assistant',
-        content,
-      });
+        content: redactAiText(row.content),
+      };
+      if (row.role === 'USER') {
+        const turn = [message];
+        turns.push(turn);
+        turnsByQuestion.set(row.id, turn);
+      } else {
+        const turn = row.replyToMessageId
+          ? turnsByQuestion.get(row.replyToMessageId)
+          : turns.at(-1);
+        turn?.push(message);
+      }
+    }
+    let characters = 0;
+    let count = 0;
+    const selected: ChatMessage[][] = [];
+    for (const turn of turns.reverse()) {
+      const size = turn.reduce(
+        (total, message) => total + message.content.length,
+        0,
+      );
+      // Never split persisted bytes or separate a question from its answer.
+      // The newest complete turn remains available even if it exceeds 12K.
+      if (
+        selected.length &&
+        (characters + size > MAX_CONTEXT_CHARS ||
+          count + turn.length > MAX_CONTEXT_MESSAGES)
+      )
+        break;
+      selected.unshift(turn);
+      characters += size;
+      count += turn.length;
     }
     await this.assertCurrentPermissions(input, conversation);
-    return bounded.reverse();
+    return selected.flat();
+  }
+
+  async previousProviderResponseId(input: {
+    tenantId: string;
+    branchId: string;
+    subjectId: string;
+    conversationId: string;
+  }): Promise<string | null> {
+    await this.resolveOwnedConversation({ ...input, question: '' });
+    const row = await this.db().aiChatMessage.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        conversationId: input.conversationId,
+        role: 'ASSISTANT',
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    await this.resolveOwnedConversation({ ...input, question: '' });
+    const value = metadataObject(row?.metadata).providerResponseId;
+    return typeof value === 'string' &&
+      value.length <= 200 &&
+      /^[A-Za-z0-9_-]+$/.test(value)
+      ? value
+      : null;
   }
 
   async appendUserMessage(input: {
@@ -423,6 +489,12 @@ export class ChatConversationService {
         },
       });
       if (!message) throw error;
+      if (message.content !== redactAiText(input.question).slice(0, 1_000)) {
+        throw new ConflictException({
+          code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH',
+          message: 'Este identificador já foi usado para outra pergunta .',
+        });
+      }
       const reply = await db.aiChatMessage.findFirst({
         where: {
           tenantId: input.tenantId,
@@ -433,6 +505,9 @@ export class ChatConversationService {
         },
       });
       if (reply) {
+        // A concurrent response can widen the footprint after context was
+        // read; reconnects must authorize the persisted result again.
+        await this.resolveOwnedConversation({ ...input, question: '' });
         return {
           message,
           replay: replyFromRow(reply),
@@ -479,6 +554,8 @@ export class ChatConversationService {
     replyToMessageId: string;
     requestLeaseToken: string;
     reply: ChatReply;
+    promptTokens?: number;
+    providerResponseId?: string;
     requiredPermissions: readonly string[];
     decisionLog: {
       questionChars: number;
@@ -500,6 +577,7 @@ export class ChatConversationService {
       },
     });
     if (existing) {
+      await this.resolveOwnedConversation({ ...input, question: '' });
       return {
         message: existing,
         reply: replyFromRow(existing),
@@ -577,10 +655,20 @@ export class ChatConversationService {
             conversationId: input.conversationId,
             createdByUserId: input.subjectId,
             role: 'ASSISTANT',
-            content: reply.answer.slice(0, 8_000),
+            // Claims are already bounded by the server before persistence.
+            // Keep the rendered answer intact so replay, history and the next
+            // provider turn receive exactly the answer that was displayed.
+            content: reply.answer,
             source: reply.source,
             replyToMessageId: input.replyToMessageId,
             metadata: {
+              ...(Number.isSafeInteger(input.promptTokens) &&
+              input.promptTokens! > 0
+                ? { promptTokens: input.promptTokens }
+                : {}),
+              ...(input.providerResponseId
+                ? { providerResponseId: input.providerResponseId }
+                : {}),
               toolsUsed: reply.toolsUsed,
               sources: reply.sources,
               claims: reply.claims,
@@ -589,6 +677,9 @@ export class ChatConversationService {
               actions: reply.actions ?? [],
               followUps: reply.followUps ?? [],
               charts: reply.charts ?? [],
+              ...(reply.clarification
+                ? { clarification: reply.clarification }
+                : {}),
             } as unknown as Prisma.InputJsonValue,
           },
         });
@@ -651,6 +742,7 @@ export class ChatConversationService {
         },
       });
       if (!message) throw error;
+      await this.resolveOwnedConversation({ ...input, question: '' });
       return { message, reply: replyFromRow(message), created: false };
     }
   }
@@ -660,7 +752,7 @@ export class ChatConversationService {
    * ESTE processamento segura o lease: uma replica que perdeu a pergunta nao
    * sobrescreve o andamento de quem a retomou.
    */
-  recordProgress(input: {
+  async recordProgress(input: {
     tenantId: string;
     branchId: string;
     subjectId: string;
@@ -668,6 +760,18 @@ export class ChatConversationService {
     requestLeaseToken: string;
     progress: ChatProgressSnapshot;
   }) {
+    const previous = await this.db().aiChatMessage.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        createdByUserId: input.subjectId,
+        clientRequestId: input.clientRequestId,
+        role: 'USER',
+        requestStatus: 'CLAIMED',
+        requestLeaseToken: input.requestLeaseToken,
+      },
+      select: { metadata: true },
+    });
     return this.db().aiChatMessage.updateMany({
       where: {
         tenantId: input.tenantId,
@@ -680,6 +784,7 @@ export class ChatConversationService {
       },
       data: {
         metadata: {
+          ...metadataObject(previous?.metadata),
           progress: input.progress,
         } as unknown as Prisma.InputJsonValue,
       },
@@ -1032,7 +1137,7 @@ function titleFromQuestion(question: string) {
 function requestLeaseExpiry(now: Date, absoluteDeadline?: Date) {
   return new Date(
     Math.min(
-      now.getTime() + REQUEST_LEASE_MS,
+      now.getTime() + AI_CHAT_EXTENDED_DEADLINE_MS,
       absoluteDeadline?.getTime() ?? Number.POSITIVE_INFINITY,
     ),
   );
@@ -1055,6 +1160,7 @@ function replyFromRow(row: MessageRow): ChatReply {
       ? (row.metadata as Record<string, unknown>)
       : {};
   const charts = parseStoredCharts(metadata.charts);
+  const clarification = parseChatClarification(metadata.clarification);
   // A previa nao muda depois de gravada: a resposta repetida a traz como era.
   // Acao preparada continua fora daqui (o estado dela e lido do banco).
   const previews = metadataPreviewCards(row.metadata);
@@ -1078,6 +1184,7 @@ function replyFromRow(row: MessageRow): ChatReply {
     // Resposta gravada antes dos graficos nao tem o campo: fica sem grafico.
     ...(charts.length > 0 ? { charts } : {}),
     ...(previews.length > 0 ? { actions: previews } : {}),
+    ...(clarification ? { clarification } : {}),
   };
 }
 
@@ -1204,4 +1311,10 @@ function isChatSource(
       value.url === undefined ||
       (typeof value.url === 'string' && /^https?:\/\//i.test(value.url))),
   );
+}
+
+function metadataObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }

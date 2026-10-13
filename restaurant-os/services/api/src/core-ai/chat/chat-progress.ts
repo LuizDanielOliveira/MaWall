@@ -12,6 +12,8 @@
  * fotografia sempre ganha).
  */
 
+import { redactAiText } from '../common/ai-privacy';
+
 export type ChatProgressState = 'running' | 'done' | 'failed';
 
 export type ChatProgressStep = Readonly<{
@@ -36,12 +38,20 @@ export class ChatProgressTracker {
   private writing: Promise<void> | null = null;
   private dirty = false;
   private closed = false;
+  private readonly listeners = new Set<
+    (snapshot: ChatProgressSnapshot) => void
+  >();
 
   constructor(
     private readonly persist: (
       snapshot: ChatProgressSnapshot,
     ) => Promise<unknown>,
   ) {}
+
+  onSnapshot(listener: (snapshot: ChatProgressSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 
   start(key: string, tool: string | null = null, detail: string | null = null) {
     this.upsert({ key, tool, state: 'running', detail: clip(detail) });
@@ -70,6 +80,7 @@ export class ChatProgressTracker {
   /** Para de gravar; devolve a gravacao em voo para quem quiser esperar. */
   close(): Promise<void> {
     this.closed = true;
+    this.listeners.clear();
     return this.writing ?? Promise.resolve();
   }
 
@@ -82,6 +93,13 @@ export class ChatProgressTracker {
       this.steps.push(step);
     } else {
       return;
+    }
+    for (const listener of this.listeners) {
+      try {
+        listener(this.snapshot());
+      } catch {
+        /* A disconnected view cannot cancel work. */
+      }
     }
     this.flush();
   }
@@ -108,7 +126,7 @@ export class ChatProgressTracker {
 
 function clip(value: string | null | undefined): string | null {
   if (!value) return null;
-  const compact = value.replace(/\s+/g, ' ').trim();
+  const compact = redactAiText(value).replace(/\s+/g, ' ').trim();
   return compact ? compact.slice(0, DETAIL_CHARS) : null;
 }
 

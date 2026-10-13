@@ -661,6 +661,98 @@ describe('private AI conversations', () => {
     );
   });
 
+  it('preserves a bounded answer longer than eight thousand characters in storage, replay, history and context', async () => {
+    const h = harness();
+    const scope = {
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      subjectId: 'user-a',
+      conversationId: 'conversation-1',
+    };
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: scope.conversationId,
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      createdByUserId: scope.subjectId,
+      title: 'Long answer',
+      requiredPermissions: ['report.view'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const claims = Array.from({ length: 12 }, (_, index) => ({
+      kind: 'fact' as const,
+      text: `${'A operação segue estável. '.repeat(150)}Fim ${String.fromCharCode(65 + index)}.`,
+      refs: [],
+      figures: [],
+      entities: [],
+      proposedFigures: [],
+    }));
+    const answer = claims.map((claim) => claim.text).join('\n\n');
+    expect(answer.length).toBeGreaterThan(8_000);
+    expect(claims.every((claim) => claim.text.length <= 4_000)).toBe(true);
+    const input: Parameters<
+      ChatConversationService['appendAssistantMessage']
+    >[0] = {
+      ...scope,
+      replyToMessageId: 'question-1',
+      requestLeaseToken: 'lease-1',
+      reply: {
+        answer,
+        source: 'llm',
+        toolsUsed: [],
+        sources: [],
+        claims,
+        uncertainty: '',
+        feedbackDecisionId: null,
+      },
+      requiredPermissions: ['report.view'],
+      decisionLog: {
+        questionChars: 8,
+        answerChars: answer.length,
+        source: 'llm',
+        toolsUsed: [],
+        refs: [],
+        latencyMs: 1,
+      },
+    };
+    h.tx.aiChatMessage.create.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) => ({
+        id: 'answer-long',
+        createdAt: new Date(),
+        ...data,
+      }),
+    );
+
+    const saved = await h.service.appendAssistantMessage(input);
+    expect(saved.message.content).toBe(answer);
+    expect(saved.reply.answer).toBe(answer);
+
+    h.prisma.aiChatMessage.findFirst.mockResolvedValue(saved.message);
+    const replay = await h.service.appendAssistantMessage(input);
+    expect(replay.created).toBe(false);
+    expect(replay.reply.answer).toBe(answer);
+    expect(replay.reply.claims).toEqual(claims);
+    expect(h.tx.aiChatMessage.create).toHaveBeenCalledTimes(1);
+
+    h.prisma.aiChatMessage.findMany.mockResolvedValue([saved.message]);
+    const history = await h.service.messages(scope);
+    expect(history).toHaveLength(1);
+    expect(history[0]?.content).toBe(answer);
+    h.prisma.aiChatMessage.findMany.mockResolvedValue([
+      {
+        id: 'question-1',
+        role: 'USER',
+        content: 'Analise a operação.',
+        createdAt: new Date(saved.message.createdAt.getTime() - 1),
+      },
+      saved.message,
+    ]);
+    expect(await h.service.context(scope)).toEqual([
+      { role: 'user', content: 'Analise a operação.' },
+      { role: 'assistant', content: answer },
+    ]);
+  });
+
   it('shares only with an active user in the same tenant and branch and audits it', async () => {
     const h = harness();
     h.prisma.aiChatConversation.findFirst.mockResolvedValue({
@@ -752,6 +844,13 @@ describe('private AI conversations', () => {
 
   it('replays the persisted assistant result after a cross-process unique race', async () => {
     const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      requiredPermissions: ['report.view'],
+    });
     h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
     h.prisma.aiChatMessage.findFirst.mockResolvedValue({
       id: 'message-existing',
@@ -802,6 +901,46 @@ describe('private AI conversations', () => {
       message: { id: 'message-existing' },
       reply: { answer: 'Resposta persistida', source: 'deterministic' },
     });
+  });
+
+  it('rechecks the current permission footprint before replaying a completed user request', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue({
+      id: 'conversation-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      createdByUserId: 'user-a',
+      requiredPermissions: ['report.view', 'inventory.view'],
+    });
+    h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
+    h.prisma.aiChatMessage.findFirst
+      .mockResolvedValueOnce({
+        id: 'question-1',
+        content: 'Pergunta',
+        metadata: null,
+      })
+      .mockResolvedValueOnce({
+        id: 'answer-1',
+        role: 'ASSISTANT',
+        content: 'Estoque reservado',
+        source: 'llm',
+        metadata: null,
+      });
+
+    await expect(
+      h.service.appendUserMessage({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        subjectId: 'user-a',
+        conversationId: 'conversation-1',
+        clientRequestId: 'request-1',
+        question: 'Pergunta',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_PERMISSION_FOOTPRINT_MISMATCH' },
+    });
+    expect(h.prisma.aiChatMessage.findFirst).toHaveBeenCalledTimes(2);
+    expect(h.prisma.aiChatMessage.updateMany).not.toHaveBeenCalled();
   });
 
   it('does not repeat provider work while another process owns a live request lease', async () => {
@@ -932,5 +1071,174 @@ describe('private AI conversations', () => {
         requestLeaseExpiresAt: null,
       },
     });
+  });
+});
+
+describe('bounded literal conversation context', () => {
+  const scope = {
+    tenantId: 'tenant-a',
+    branchId: 'branch-a',
+    subjectId: 'user-a',
+    conversationId: 'conversation-1',
+  };
+  const conversation = {
+    id: scope.conversationId,
+    tenantId: scope.tenantId,
+    branchId: scope.branchId,
+    createdByUserId: scope.subjectId,
+    title: 'Cardápio',
+    requiredPermissions: ['report.view'],
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: new Date('2026-01-01T00:00:00Z'),
+  };
+  const rows = Array.from({ length: 30 }, (_, index) => [
+    {
+      id: `${index + 1}-user`,
+      role: 'USER',
+      content: `Pergunta ${index + 1}\n  texto literal  `,
+      metadata: null,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, index, 0)),
+    },
+    {
+      id: `${index + 1}-assistant`,
+      role: 'ASSISTANT',
+      content: `Resposta ${index + 1}`,
+      metadata: { promptTokens: 18_000 },
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, index, 1)),
+    },
+  ]).flat();
+
+  it('same rows render identical bytes regardless of returned row order', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
+    h.prisma.aiChatMessage.findMany
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce([...rows].reverse());
+    const first = await h.service.context(scope);
+    expect(JSON.stringify(await h.service.context(scope))).toBe(
+      JSON.stringify(first),
+    );
+    expect(first[0].content).toBe(rows[50].content);
+  });
+
+  it('keeps the five newest complete turns byte-identical', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
+    h.prisma.aiChatMessage.findMany.mockResolvedValue(rows);
+    const context = await h.service.context(scope);
+    expect(context).toHaveLength(10);
+    expect(context[0]).toEqual({ role: 'user', content: rows[50].content });
+    expect(context.at(-1)).toEqual({
+      role: 'assistant',
+      content: 'Resposta 30',
+    });
+  });
+
+  it('keeps the newest complete turn when its answer exceeds the character budget', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
+    const literal = 'Resposta grande. '.repeat(1000);
+    h.prisma.aiChatMessage.findMany.mockResolvedValue([
+      ...rows.slice(0, -1),
+      { ...rows.at(-1), content: literal },
+    ]);
+    expect(await h.service.context(scope)).toEqual([
+      { role: 'user', content: rows.at(-2)!.content },
+      { role: 'assistant', content: literal },
+    ]);
+  });
+
+  it('uses the persisted reply relationship when multiple turns share a timestamp', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
+    const createdAt = new Date('2026-01-01T00:00:00Z');
+    h.prisma.aiChatMessage.findMany.mockResolvedValue([
+      {
+        id: 'answer-b',
+        role: 'ASSISTANT',
+        content: 'Resposta B',
+        replyToMessageId: 'question-b',
+        createdAt,
+      },
+      { id: 'question-a', role: 'USER', content: 'Pergunta A', createdAt },
+      {
+        id: 'answer-a',
+        role: 'ASSISTANT',
+        content: 'Resposta A',
+        replyToMessageId: 'question-a',
+        createdAt,
+      },
+      { id: 'question-b', role: 'USER', content: 'Pergunta B', createdAt },
+    ]);
+    expect(await h.service.context(scope)).toEqual([
+      { role: 'user', content: 'Pergunta A' },
+      { role: 'assistant', content: 'Resposta A' },
+      { role: 'user', content: 'Pergunta B' },
+      { role: 'assistant', content: 'Resposta B' },
+    ]);
+  });
+
+  it('rejects reused request IDs for a different question before replay', async () => {
+    const h = harness();
+    h.prisma.aiChatMessage.create.mockRejectedValue({ code: 'P2002' });
+    h.prisma.aiChatMessage.findFirst.mockResolvedValue({
+      id: 'saved-user',
+      content: 'Pergunta',
+    });
+    await expect(
+      h.service.appendUserMessage({
+        ...scope,
+        clientRequestId: 'request-1',
+        question: 'Outra pergunta',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'AI_CHAT_REQUEST_PAYLOAD_MISMATCH' },
+    });
+    expect(h.prisma.aiChatMessage.findFirst).toHaveBeenCalledTimes(1);
+    expect(h.prisma.aiChatMessage.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('preserves the extended request lease and exact saved question bytes', async () => {
+    const h = harness();
+    const createdAt = new Date();
+    const deadlineAt = new Date(createdAt.getTime() + 70_000);
+    h.prisma.aiChatMessage.create.mockResolvedValue({ id: 'message-new' });
+    await h.service.appendUserMessage({
+      ...scope,
+      clientRequestId: 'request-2',
+      question: '  Minha pergunta\ncontinua  ',
+      deadlineAt,
+    });
+    const creationCall = h.prisma.aiChatMessage.create.mock.calls[0] as
+      unknown[] | undefined;
+    const creation: unknown = creationCall?.[0];
+    expect(creation).toMatchObject({
+      data: {
+        content: '  Minha pergunta\ncontinua  ',
+        requestLeaseExpiresAt: deadlineAt,
+      },
+    });
+  });
+
+  it('returns the prior provider ID only after scoped permission checks', async () => {
+    const h = harness();
+    h.prisma.aiChatConversation.findFirst.mockResolvedValue(conversation);
+    h.prisma.aiChatMessage.findFirst.mockResolvedValue({
+      metadata: { providerResponseId: 'msg_123' },
+    });
+    await expect(h.service.previousProviderResponseId(scope)).resolves.toBe(
+      'msg_123',
+    );
+    expect(h.prisma.aiChatConversation.findFirst).toHaveBeenCalledTimes(2);
+    expect(h.prisma.aiChatMessage.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          conversationId: scope.conversationId,
+          role: 'ASSISTANT',
+        },
+      }),
+    );
   });
 });

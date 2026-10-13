@@ -1,0 +1,206 @@
+import type {
+  AiProviderInvocation,
+  AiProviderResponse,
+  AiStreamSink,
+} from '../providers/ai-provider.port';
+import {
+  liveClaudeAdapter,
+  LiveCostMeter,
+  liveModelCatalog,
+} from './claude-live';
+import {
+  extendedSmokeRequest,
+  runExtendedSmoke,
+} from './claude-live-scenarios';
+
+const syntheticKey = `sk-ant-${'x'.repeat(32)}`;
+function response(): AiProviderResponse {
+  return {
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    responseId: 'msg_1',
+    requestId: null,
+    text: 'ok',
+    items: [],
+    toolCalls: [],
+    usage: {
+      inputTokens: 10,
+      cachedInputTokens: 5,
+      cacheWriteInputTokens: 0,
+      outputTokens: 4,
+    },
+  };
+}
+function adapter() {
+  return {
+    modelFor: () => 'claude-opus-5-5',
+    billableAttempts: () => 2,
+    createResponse: jest.fn().mockResolvedValue(response()),
+  };
+}
+
+describe('Claude live smoke offline contracts (never make network calls)', () => {
+  it('executes every extended verification with synthetic mocked responses', async () => {
+    const upstream = adapter();
+    upstream.createResponse.mockImplementation(
+      (request: AiProviderInvocation, sink?: AiStreamSink) => {
+        if (request.tools?.length === 1)
+          return Promise.resolve({
+            ...response(),
+            toolCalls: [
+              {
+                type: 'tool_call',
+                callId: 'card',
+                name: 'request_clarification',
+                arguments: {
+                  title: 'Dados pendentes',
+                  fields: [
+                    {
+                      id: 'custo',
+                      label: 'Custo da farinha',
+                      type: 'number',
+                      required: true,
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        const text = JSON.stringify({
+          claims: [
+            {
+              kind: 'fact',
+              text: 'Olá! Posso ajudar.',
+              refs: [],
+              figures: [],
+              entities: [],
+              proposedFigures: [],
+            },
+          ],
+          uncertaintyReasons: [],
+        });
+        sink?.text(text.slice(0, 17));
+        sink?.text(text.slice(17));
+        return Promise.resolve({ ...response(), text });
+      },
+    );
+    const meter = new LiveCostMeter(upstream as never, 100_000);
+    const onCheck = jest.fn();
+    const checks = await runExtendedSmoke(meter, onCheck);
+    expect(checks).toHaveLength(3);
+    expect(checks.every((check) => check.ok)).toBe(true);
+    expect(onCheck).toHaveBeenCalledTimes(3);
+    expect(meter.calls).toHaveLength(3);
+  });
+
+  it('requires an explicit key before a live adapter or metadata read', async () => {
+    expect(() => liveClaudeAdapter({})).toThrow('ANTHROPIC_API_KEY');
+    const list = jest.fn();
+    await expect(
+      liveModelCatalog({}, { beta: { models: { list } } } as never),
+    ).rejects.toThrow('ANTHROPIC_API_KEY');
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it.each(['claude-opus-4-8', 'claude-opus-5'])(
+    'admits the reviewed fallback %s to the production-layout probe',
+    (model) => {
+      const fallback = liveClaudeAdapter({
+        ANTHROPIC_API_KEY: syntheticKey,
+        ANTHROPIC_DEFAULT_MODEL: model,
+        ANTHROPIC_REFUSAL_FALLBACK: 'off',
+      });
+      expect(fallback.modelFor('default')).toBe(model);
+      expect(fallback.billableAttempts('default')).toBe(1);
+    },
+  );
+
+  it('still refuses unreviewed fallback models before a paid call', () => {
+    expect(() =>
+      liveClaudeAdapter({
+        ANTHROPIC_API_KEY: syntheticKey,
+        ANTHROPIC_DEFAULT_MODEL: 'claude-future-9',
+      }),
+    ).toThrow('ANTHROPIC_DEFAULT_MODEL=claude-future-9');
+  });
+
+  it('uses production schemas and the entire confirm-mode tool catalog', () => {
+    const streaming = extendedSmokeRequest('streaming-cache-effort');
+    expect(streaming.tools?.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining([
+        'request_clarification',
+        'prepare_create_dish',
+        'search_web',
+      ]),
+    );
+    expect(streaming.input[0]).toEqual({
+      type: 'system_note',
+      content: '',
+      effort: 'medium',
+    });
+    expect(streaming.input.at(-1)).toMatchObject({ type: 'system_note' });
+    expect(streaming.reasoningEffort).toBe('low');
+    expect(extendedSmokeRequest('clarification').tools?.[0].strict).toBe(false);
+  });
+
+  it('passes stream callbacks through the live meter only after budget admission', async () => {
+    const upstream = adapter();
+    const request = extendedSmokeRequest('streaming-cache-effort');
+    const sink = { text: jest.fn() };
+    const denied = new LiveCostMeter(upstream as never, 1);
+    await expect(denied.call('stream', request, { sink })).rejects.toThrow(
+      'Teto',
+    );
+    expect(upstream.createResponse).not.toHaveBeenCalled();
+    const meter = new LiveCostMeter(upstream as never, 100_000);
+    await meter.call('stream', request, { sink });
+    expect(upstream.createResponse).toHaveBeenCalledWith(request, sink);
+    expect(meter.calls).toHaveLength(1);
+    expect(meter.spentCents).toBeGreaterThan(0);
+  });
+
+  it('reads published fallback IDs with the models beta without inventing unsupported capability fields', async () => {
+    const list = jest.fn(() => [
+      {
+        id: 'claude-opus-5-5',
+        allowed_fallback_models: ['claude-sonnet-5-5'],
+        capabilities: null,
+      },
+    ]);
+    const models = await liveModelCatalog({ ANTHROPIC_API_KEY: syntheticKey }, {
+      beta: { models: { list } },
+    } as never);
+    expect(list).toHaveBeenCalledWith(
+      { betas: ['server-side-fallback-2026-06-01'] },
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as unknown,
+      }) as unknown,
+    );
+    expect(models).toEqual([
+      {
+        id: 'claude-opus-5-5',
+        allowedFallbackModels: ['claude-sonnet-5-5'],
+        structuredOutput: null,
+        adaptiveThinking: null,
+        imageInput: null,
+        pdfInput: null,
+      },
+    ]);
+    expect(models[0]).not.toHaveProperty('midConversationEffort');
+  });
+
+  it('counts a failed live stream conservatively against the cap', async () => {
+    const upstream = adapter();
+    upstream.createResponse.mockRejectedValueOnce(new Error('connection lost'));
+    const meter = new LiveCostMeter(upstream as never, 100_000);
+    const request: AiProviderInvocation = {
+      ...extendedSmokeRequest('streaming-cache-effort'),
+      maxOutputTokens: 100,
+    };
+    const result = await meter.call('failed', request);
+    expect(result.error?.code).toBe('upstream_failure');
+    expect(result.response).toBeNull();
+    expect(meter.spentCents).toBe(result.costCents);
+    expect(result.costCents).toBeGreaterThan(0);
+  });
+});

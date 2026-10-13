@@ -58,7 +58,11 @@
   --cmd-bad: var(--ros-danger);
   --cmd-info: var(--ros-info);
 
-  --cmd-brand-soft: color-mix(in srgb, var(--ros-brand) 13%, var(--cmd-surface));
+  --cmd-brand-soft: color-mix(
+    in srgb,
+    var(--ros-brand) 13%,
+    var(--cmd-surface)
+  );
   --cmd-ok-soft: color-mix(in srgb, var(--cmd-ok) 12%, var(--cmd-surface));
   --cmd-watch-soft: color-mix(
     in srgb,
@@ -662,9 +666,7 @@ html[data-ros-power="lite"] .cmd {
     opacity 0.35s ease;
   /* Cada arco se desenha quando a varredura passa por ele. */
   animation: cmd-seg-in 0.5s var(--cmd-entrar) backwards;
-  animation-delay: calc(
-    0.3s + var(--cmd-seg, 0) / var(--cmd-segs, 1) * 1.05s
-  );
+  animation-delay: calc(0.3s + var(--cmd-seg, 0) / var(--cmd-segs, 1) * 1.05s);
 }
 .cmd-ring-seg[data-state="watch"] {
   --cmd-seg-color: var(--cmd-watch);
@@ -1163,7 +1165,9 @@ html[data-ros-power="lite"] .cmd {
   transform: translateY(calc(var(--cmd-d, 0) * -1.05em));
   transition: transform 0.8s var(--cmd-entrar);
   animation: cmd-roll-up 1s var(--cmd-entrar) backwards;
-  animation-delay: calc(var(--cmd-tile-delay, 0.3s) + 0.1s + var(--cmd-k, 0) * 0.05s);
+  animation-delay: calc(
+    var(--cmd-tile-delay, 0.3s) + 0.1s + var(--cmd-k, 0) * 0.05s
+  );
 }
 .cmd-roll-strip > span {
   block-size: 1.05em;
@@ -1183,7 +1187,9 @@ html[data-ros-power="lite"] .cmd {
   border-radius: 0.1875rem;
   background: var(--cmd-brand);
   animation: cmd-pop 0.35s var(--cmd-ponto) backwards;
-  animation-delay: calc(var(--cmd-tile-delay, 0.3s) + 0.35s + var(--cmd-c, 0) * 0.025s);
+  animation-delay: calc(
+    var(--cmd-tile-delay, 0.3s) + 0.35s + var(--cmd-c, 0) * 0.025s
+  );
 }
 .cmd-floor i[data-kind="service"] {
   background: var(--cmd-watch);
@@ -2680,7 +2686,10 @@ html[data-ros-power="lite"] .cmd {
  * superficie elevada.
  */
 .cmd-views {
-  display: inline-flex;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 0.25rem;
   padding: 0.25rem;
@@ -2712,9 +2721,9 @@ html[data-ros-power="lite"] .cmd {
 }
 
 .cmd-view[aria-pressed="true"] {
-  background: var(--ros-surface-raised);
+  background: transparent;
   color: var(--ros-text);
-  box-shadow: var(--ros-shadow-xs);
+  box-shadow: none;
   /* A vista escolhida assenta com um estalo (curva "ponto" da marca). */
   animation: cmd-view-on 0.45s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -3016,5 +3025,29 @@ html[data-ros-power="lite"] .cmd {
   .cmd *::before,
   .cmd *::after {
     animation: none !important;
+  }
+}
+
+.cmd-views::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 0.25rem;
+  inset-inline-start: 0.25rem;
+  inline-size: calc(50% - 0.375rem);
+  border-radius: 999px;
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  transition: transform 400ms var(--ros-ease-enter);
+}
+.cmd-views[data-view="turno"]::before {
+  transform: translateX(calc(100% + 0.25rem));
+}
+.cmd-view {
+  justify-content: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cmd-views::before {
+    transition: none;
   }
 }
