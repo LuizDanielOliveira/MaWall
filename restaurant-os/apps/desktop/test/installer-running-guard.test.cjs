@@ -34,6 +34,7 @@ function parseBlock(lines, start = 0) {
     let match = line.match(/^StrCpy (\$\w+) "([^"]*)"$/);
     if (match) { nodes.push({ type: 'assign', register: match[1], value: match[2] }); continue; }
     if (line === 'Call mawallSetText') { nodes.push({ type: 'ui' }); continue; }
+    if (line === 'Call mawallCheckDeviceState') { nodes.push({ type: 'device-gate' }); continue; }
     match = line.match(/^SetErrorLevel (\d+)$/);
     if (match) { nodes.push({ type: 'exit-code', value: Number(match[1]) }); continue; }
     if (line === 'Quit') { nodes.push({ type: 'quit' }); continue; }
@@ -59,7 +60,7 @@ const display = script.match(/Function mawallSetText\r?\n([\s\S]*?)FunctionEnd/)
 assert.match(display, /SendMessage \$mawallHeadline \$\{WM_SETTEXT\} 0 "STR:\$R0"/);
 assert.doesNotMatch(display, /(?:StrCpy|Pop) \$mawallProcessResult\b/);
 
-function simulate(nodes, { processResult = '0', mode = 'update', silent = false, answer = 'cancel' } = {}) {
+function simulate(nodes, { processResult = '0', mode = 'update', silent = false, answer = 'cancel', deviceClear = true } = {}) {
   const state = { registers: { $mawallProcessResult: String(processResult), $R0: 'Fechando o MaWall', $R1: '', $R2: '', $mawallMode: mode, $mawallPrevious: '0.1.0-beta.4' },
     silent, answer, ui: [], dialogs: [], exitCode: null, outcome: 'continue-installation' };
   const value = text => text.replace(/\$\w+/g, key => state.registers[key] ?? key);
@@ -75,6 +76,7 @@ function simulate(nodes, { processResult = '0', mode = 'update', silent = false,
       if (node.type === 'if') { const flow = execute(condition(node.condition) ? node.yes : node.no); if (flow) return flow; }
       else if (node.type === 'assign') state.registers[node.register] = value(node.value);
       else if (node.type === 'ui') state.ui.push({ headline: state.registers.$R0, detail: state.registers.$R1 });
+      else if (node.type === 'device-gate') { if (!deviceClear) { state.outcome = 'quit'; return { stop: true }; } }
       else if (node.type === 'exit-code') state.exitCode = node.value;
       else if (node.type === 'quit') { state.outcome = 'quit'; return { stop: true }; }
       else if (node.type === 'goto') return { goto: node.label };
@@ -135,6 +137,10 @@ test('initial lookup failure reaches the same final refusal and only 1 passes', 
   for (const result of ['2', '603', 'error', 'timeout', '']) {
     assertBlocked(simulate(tail.nodes, { processResult: result, silent: true }), { silent: true, lookupError: true });
   }
+});
+
+test('even a certified process absence still requires the durable device gate', () => {
+  assert.equal(simulate(tail.nodes, { processResult: '1', deviceClear: false }).outcome, 'quit');
 });
 
 test('moving the real running guard after UI text is still rejected even with the dedicated result', () => {

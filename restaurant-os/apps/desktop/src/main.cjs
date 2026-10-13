@@ -83,6 +83,7 @@ let exitPrintConfirmed = false;
 let panelReleased = false;
 let panelRelease = null;
 let quitPromptOpen = false;
+let installerUpdate = false;
 let externalPromptOpen = false;
 let uncertainCount = -1;
 // Mac: o Dock pode pedir a janela ("activate") antes de ela aparecer pela primeira vez.
@@ -1075,10 +1076,22 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else if (installerQuit(process.argv)) app.quit();
 else {
   app.on('second-instance', (_event, argv) => {
-    // The installer asks MaWall to leave before replacing its files. Same path as "Sair do
-    // MaWall": prints in progress and unsaved changes are still asked about, and the window
-    // comes back only when there is something to ask.
+    // No installer handoff while a device outcome is pending. Freeze new submissions before
+    // releasing the panel, closing the check/quit race; cancellation restores normal printing.
     if (installerQuit(argv)) {
+      if (quitPromptOpen || panelRelease) return;
+      if (!printing?.prepareUpdate().ready) {
+        if (!quitPromptOpen) {
+          quitPromptOpen = true;
+          void showMessage({ type: 'warning', title: 'Atualização aguardando conferência',
+            message: 'Aguarde os envios e confira as tentativas incertas em Dispositivos.',
+            detail: 'Depois, clique em Repetir no instalador. Nenhuma impressão será reenviada.',
+            buttons: ['Continuar no MaWall'], defaultId: 0, cancelId: 0 })
+            .finally(() => { quitPromptOpen = false; }).catch(() => {});
+        }
+        return;
+      }
+      installerUpdate = true;
       app.quit();
       return;
     }
@@ -1115,7 +1128,10 @@ else {
       event.preventDefault();
       void releasePanel().then((released) => {
         if (released) { panelReleased = true; app.quit(); }
-        else exitPrintConfirmed = false; // Staying: a later exit asks about prints again.
+        else {
+          exitPrintConfirmed = false; // Staying: a later exit asks about prints again.
+          if (installerUpdate) { installerUpdate = false; printing?.cancelUpdate(); }
+        }
       });
       return;
     }

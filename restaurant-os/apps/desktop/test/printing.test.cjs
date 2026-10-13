@@ -23,6 +23,38 @@ function fixture(t, options = {}) {
   return { directory, store, service, printers, submissions: () => submissions, advance: (ms) => { now += ms; } };
 }
 
+test('update handoff freezes new printer work until cancellation, preserving journal and duplicate window', async (t) => {
+  const f = fixture(t);
+  await f.service.setRoute('cashier', 'Cashier B');
+  const result = await f.service.printEscPos(slip, 'cashier');
+  const before = fs.readFileSync(f.store.file, 'utf8');
+  assert.deepEqual(f.service.prepareUpdate(), { ready: true, reason: null });
+  assert.throws(() => f.service.printEscPos(slip, 'cashier'), /atualização/);
+  assert.throws(() => f.service.openDrawer('Cashier B'), /atualização/);
+  assert.equal(fs.readFileSync(f.store.file, 'utf8'), before);
+  f.service.cancelUpdate();
+  const duplicate = await f.service.printEscPos(slip, 'cashier');
+  assert.equal(duplicate.attemptId, result.attemptId); assert.equal(duplicate.duplicate, true);
+  assert.equal(f.submissions(), 1);
+});
+
+test('update handoff blocks inflight, crash-recovered and uncertain work without acknowledging it', async (t) => {
+  let release;
+  const f = fixture(t, { submitRaw: () => new Promise(resolve => { release = resolve; }) });
+  await f.service.setRoute('cashier', 'Cashier B');
+  const pending = f.service.printEscPos(slip, 'cashier');
+  assert.equal(f.service.prepareUpdate().ready, false, 'also blocks while printer enumeration is awaiting');
+  await new Promise(resolve => setImmediate(resolve));
+  const recovered = new DesktopStore(f.directory);
+  const recoveredPrint = new PrintService({ store: recovered, listPrinters: async () => [], submitRaw: async () => assert.fail('no replay') });
+  assert.equal(recoveredPrint.prepareUpdate().reason, 'print-uncertain');
+  release({ status: 'uncertain' }); await pending;
+  assert.equal(f.service.prepareUpdate().reason, 'print-uncertain');
+  assert.equal(f.store.getJournal()[0].status, 'uncertain');
+  f.service.acknowledge(f.store.getJournal()[0].attemptId);
+  assert.equal(f.service.prepareUpdate().ready, true);
+});
+
 test('explicit installed printer routes persist without choosing the default', async (t) => {
   const f = fixture(t);
   assert.throws(() => f.service.printEscPos(slip, 'cashier'), /Selecione/);

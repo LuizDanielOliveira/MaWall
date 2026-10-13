@@ -2,6 +2,7 @@
 
 const { createHash, randomUUID } = require('node:crypto');
 const { decodeEscPos, validateRole, validatePrinterName } = require('./security.cjs');
+const { updateReadiness } = require('./update-readiness.cjs');
 const DUPLICATE_WINDOW_MS = 30_000;
 
 class PrintService {
@@ -14,7 +15,16 @@ class PrintService {
     this.now = now;
     this.duplicateWindowMs = duplicateWindowMs;
     this.inflight = new Map();
+    this.updatePending = false;
   }
+
+  prepareUpdate() {
+    const readiness = updateReadiness({ journal: this.store.getJournal(), inflight: this.inflight.size });
+    if (readiness.ready) this.updatePending = true;
+    return readiness;
+  }
+
+  cancelUpdate() { this.updatePending = false; }
 
   async listPrinters() {
     const printers = await this.readPrinters();
@@ -57,6 +67,7 @@ class PrintService {
   }
 
   enqueue(bytes, role, kind) {
+    if (this.updatePending) throw new Error('Aguarde ou cancele a atualização antes de imprimir.');
     const printerName = this.getRoutes()[role];
     if (!printerName) throw new Error('Selecione a impressora desta função em Dispositivos.');
     const fingerprint = createHash('sha256').update(kind).update('\0').update(role).update('\0').update(printerName).update('\0').update(bytes).digest('hex');

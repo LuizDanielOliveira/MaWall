@@ -411,6 +411,39 @@ AutoCloseWindow true
     Pop $R0
   FunctionEnd
 
+  ; Runs only after certified process absence. A closed app may still have an uncertain
+  ; durable attempt. The helper never changes the journal or sends anything to a device.
+  Function mawallCheckDeviceState
+    Push $R0
+    Push $R4
+    mawall_device_check:
+    nsExec::ExecToStack /TIMEOUT=10000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\mawall-device-check.ps1" -DeviceFile "$APPDATA\MaWall\devices\devices-v1.json"'
+    Pop $R0
+    Pop $R4
+    ${If} $R0 == 0
+      ${If} $R4 == "MAWALL_DEVICE_LOOKUP_V1:CLEAR"
+        Goto mawall_device_clear
+      ${EndIf}
+    ${EndIf}
+    ${If} ${Silent}
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "Abra o MaWall e confira as tentativas em Dispositivos.$\r$\nDepois feche o aplicativo e clique em Repetir. Nada foi alterado." IDRETRY mawall_device_retry
+    Quit
+    mawall_device_retry:
+    Goto mawall_device_check
+    mawall_device_clear:
+    ; A process could have started during the device check; fail closed and retry externally.
+    Call mawallFindRunningProcess
+    ${If} $mawallProcessResult != 1
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    Pop $R4
+    Pop $R0
+  FunctionEnd
+
   !macro customCheckAppRunning
     !ifdef APP_64_UNPACKED_SIZE
       ; Package in the temp folder, extracted copy and final copy: twice the app plus 150 MB.
@@ -430,6 +463,7 @@ AutoCloseWindow true
     !endif
 
     File "/oname=$PLUGINSDIR\mawall-process-check.ps1" "${BUILD_RESOURCES_DIR}\installer-process-check.ps1"
+    File "/oname=$PLUGINSDIR\mawall-device-check.ps1" "${BUILD_RESOURCES_DIR}\installer-device-check.ps1"
     mawall_running_check:
     Call mawallFindRunningProcess
     ${If} $mawallProcessResult == 0
@@ -498,6 +532,7 @@ AutoCloseWindow true
     MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "Não foi possível verificar se o MaWall está fechado.$\r$\nTente novamente. Nada foi alterado." IDRETRY mawall_running_check
     Quit
     mawall_lookup_done:
+    Call mawallCheckDeviceState
   !macroend
 
   ; End of the install section: the bar goes full ("done" is only true once the MaWall
