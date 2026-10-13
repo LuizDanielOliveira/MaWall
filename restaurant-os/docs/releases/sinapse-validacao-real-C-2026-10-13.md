@@ -8,4 +8,6 @@ O chat preservou **8 claims e recusou 1**. As duas rodadas do provedor somaram *
 
 Contadores, verificações e hashes dos logs estão em [sinapse-live-C-2026-10-13.json](evidence/sinapse-live-C-2026-10-13.json). O gate integral renovado deverá atestar o commit posterior que contém este relatório, com base fixa `ce452ad089dcde5d63f9d69bf42a153ef8e641e0`; a prova válida será o atestado em `evidence/gate/`. Este registro não declara publicação em produção.
 
+Após o smoke, o teste de uniões rasas e aninhadas passou a isolar as quatro ferramentas que compara, mantendo suas quatro asserções. O catálogo maior consumia o orçamento de propriedades antes desse teste chegar à ferramenta esperada; o teste separado do catálogo completo e o smoke continuam cobrindo todas as ferramentas. A suíte do adaptador passou com 55 testes. Essa correção altera somente a fixture do teste, sem mudar o código executado no smoke; o gate renovado cobre a nova árvore integralmente.
+
 `AI_MODE=confirm` permanece obrigatório. Anexos continuam desligados até a aprovação dos textos LGPD.
