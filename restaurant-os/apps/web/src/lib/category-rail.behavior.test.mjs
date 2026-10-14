@@ -203,12 +203,26 @@ for (const [width, touch] of [[768, false], [1023, false], [1599, false], [1920,
     workspace.className = "mw-workspace";
     // CSS contract fixtures mirror both existing form structures. Native hit-testing
     // remains a browser check; jsdom only proves the applicable sizing cascade.
-    workspace.innerHTML = ["product", "category"].map(kind => `
-      <aside class="menu-form-panel"><header><button>Fechar</button></header>
-        <form class="menu-${kind}-form"><footer>
-          <button type="button">Cancelar</button><button type="submit">Salvar</button>
-        </footer></form>
-      </aside>`).join("");
+    for (const kind of ["product", "category"]) {
+      const panel = document.createElement("aside");
+      panel.className = "menu-form-panel";
+      const header = document.createElement("header");
+      const close = document.createElement("button");
+      close.textContent = "Fechar";
+      header.append(close);
+      const form = document.createElement("form");
+      form.className = `menu-${kind}-form`;
+      const footer = document.createElement("footer");
+      for (const [type, label] of [["button", "Cancelar"], ["submit", "Salvar"]]) {
+        const button = document.createElement("button");
+        button.type = type;
+        button.textContent = label;
+        footer.append(button);
+      }
+      form.append(footer);
+      panel.append(header, form);
+      workspace.append(panel);
+    }
     document.body.append(workspace);
     try {
       const compactOrTouch = width <= 1599 || touch;

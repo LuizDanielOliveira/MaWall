@@ -60,8 +60,23 @@ test("floor search is an on-demand keyboard locator, not a permanent overlay", (
 });
 
 test("floor locator owns its shortcuts without opening the global palette", () => {
-  assert.match(appShell, /if \(activeSection === "floor"\) return;/);
-  assert.match(appShell, /\[activeSection, openPalette\]/);
+  const shortcutEffect = appShell.match(
+    /const openCommand = \(event: KeyboardEvent\) => \{([\s\S]*?)\n\s*\};\s*window\.addEventListener\("keydown", openCommand\);\s*return \(\) => window\.removeEventListener\("keydown", openCommand\);\s*\},\s*\[([^\]]*)\]\);/,
+  );
+  assert.ok(shortcutEffect, "missing global shortcut effect and cleanup");
+  const [, handler, dependencies] = shortcutEffect;
+  const floorGuard = handler.search(/if \(activeSection === "floor"\) return;/);
+  assert.ok(
+    floorGuard >= 0 && floorGuard < handler.indexOf("openPalette()"),
+    "floor must yield the shortcuts before any global palette opening",
+  );
+  const dependencyNames = dependencies.split(",").map((name) => name.trim());
+  for (const dependency of ["activeSection", "openPalette", "menuPanelBlocked"]) {
+    assert.ok(
+      dependencyNames.includes(dependency),
+      "global shortcut effect must observe " + dependency,
+    );
+  }
   assert.match(view, /stopImmediatePropagation\(\)/);
 });
 
