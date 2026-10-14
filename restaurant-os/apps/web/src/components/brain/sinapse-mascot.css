@@ -1,0 +1,77 @@
+/*
+ * O MASCOTE DA SINAPSE: so geometria.
+ *
+ * A caixa tem o tamanho do corpo do personagem em repouso. As duas camadas (a
+ * imagem parada e o canvas do Rive) mostram a prancheta inteira, 960 x 960,
+ * onde o corpo ocupa 573 de largura, fica centrado em 480 e pisa em 905; por
+ * isso elas sao maiores que a caixa e deslocadas. A sobra e o espaco do
+ * salto, das inclinacoes e dos aderecos em volta dele (balao, lupa, confete):
+ * nao ocupa lugar no layout.
+ *
+ * Nada aqui anima o personagem (nenhum keyframe): o movimento mora no .riv.
+ */
+
+.bchat-mascot {
+  --mascot-size: 1.625rem;
+  /* Quanto da caixa o corpo ocupa, e onde ele pisa (fracao da altura). */
+  --mascot-fill: 1;
+  --mascot-ground: 1;
+  --mascot-stage: calc(100% * var(--mascot-fill) * 960 / 573);
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: var(--mascot-size);
+  block-size: var(--mascot-size);
+  line-height: 0;
+  vertical-align: middle;
+  -webkit-tap-highlight-color: transparent;
+  forced-color-adjust: none;
+}
+
+.bchat-mascot-still,
+.bchat-mascot-stage {
+  position: absolute;
+  inset-inline-start: calc(50% - var(--mascot-stage) / 2);
+  inset-block-start: calc(
+    100% * var(--mascot-ground) - var(--mascot-stage) * 905 / 960
+  );
+  inline-size: var(--mascot-stage);
+  block-size: var(--mascot-stage);
+  max-inline-size: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* O canvas entra por cima da imagem quando o arquivo carregou. */
+.bchat-mascot-stage {
+  opacity: 0;
+}
+
+.bchat-mascot[data-ready] .bchat-mascot-stage {
+  opacity: 1;
+}
+
+.bchat-mascot[data-ready] .bchat-mascot-still {
+  opacity: 0;
+}
+
+/* Centro da tela: o mesmo lugar e a mesma medida da esfera. */
+.bchat-mascot.is-hero {
+  --mascot-size: var(--bchat-hero-orb, 8.25rem);
+}
+
+.bchat-hero .bchat-mascot {
+  margin-block-end: 2.25rem;
+}
+
+/*
+ * Menu: a caixa corta a sobra, entao nada passa do botao nem empurra os
+ * vizinhos. O corpo fica um pouco menor que a caixa para o aperto e o
+ * pulinho caberem dentro dela.
+ */
+.bchat-mascot.is-sidebar {
+  --mascot-size: var(--sinapse-nav-icon, 1.625rem);
+  --mascot-fill: 0.8;
+  --mascot-ground: 0.92;
+  overflow: hidden;
+}

@@ -132,6 +132,9 @@ importers:
       '@restaurant-os/offline-sync':
         specifier: workspace:*
         version: link:../../packages/offline-sync
+      '@rive-app/canvas-lite':
+        specifier: 2.44.2
+        version: 2.44.2
       '@tanstack/react-query':
         specifier: 5.102.8
         version: 5.102.8(react@19.2.7)
@@ -2936,6 +2939,9 @@ packages:
         optional: true
       react-native:
         optional: true
+
+  '@rive-app/canvas-lite@2.44.2':
+    resolution: {integrity: sha512-E5isW6ARdDV642nd+25hYTAO9dpe0xNIEbEsufPYCaRt1tcWZGd+pQnivjYAN2V8VUVp97f56s0jMMsUPHL0nQ==}
 
   '@rolldown/binding-android-arm-eabi@1.2.7':
     resolution: {integrity: sha512-EypzgnYCwyVY4NDHKzGmNJT5b+XaQEBniHxsMdeIQLB/tcCzZnhqrzHpZFbX9iaxx+5RiB8caATBtfvZP7zVxQ==}
@@ -11074,6 +11080,8 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
       - immer
+
+  '@rive-app/canvas-lite@2.44.2': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.7':
     optional: true

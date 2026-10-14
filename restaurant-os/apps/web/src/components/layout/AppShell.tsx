@@ -72,6 +72,7 @@ import { menuPanelShellBlocked, useMenuPanelShellBlocked } from "../../lib/menu-
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
 import { HelpButton } from "../help/HelpButton";
 import { ShellSignalStrip } from "./ShellSignalStrip";
+import { SinapseNavIcon } from "../brain/SinapseNavIcon";
 import {
   aggregateRemoteDataSources,
   type RemoteDataSourceState,
@@ -230,7 +231,7 @@ const sections: Array<{
   {
     id: "ai",
     group: "system",
-    icon: <span className="ros-sinapse-mark" aria-hidden="true" />,
+    icon: <SinapseNavIcon />,
   },
   { id: "settings", group: "system", icon: <Settings size={18} /> },
   { id: "help", group: "system", icon: <CircleHelp size={18} /> },

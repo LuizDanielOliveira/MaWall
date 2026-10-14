@@ -76,6 +76,7 @@ import { SinapseCharts } from "./SinapseChart";
 import { SinapseFeedback, type FeedbackDetails } from "./SinapseFeedback";
 import { VoiceDraftInput } from "./VoiceDraftInput";
 import { SinapseOrb, type OrbState } from "./SinapseOrb";
+import { useSinapseMascotBroadcast } from "./sinapse-mascot-status";
 import { SinapseHero, SinapseNudges } from "./SinapseHome";
 import { SinapseSteps } from "./SinapseSteps";
 import {
@@ -333,6 +334,18 @@ export function BrainChat({
   const pending = activeRequestId !== null;
   const still = useStillness(rootRef, pending);
   useSinapseGaze(rootRef, still, turns.at(-1)?.id);
+  // O menu acompanha os fatos do chat, inclusive as frases ja recebidas por SSE.
+  const mascot = useSinapseMascotBroadcast(
+    pending
+      ? turns.at(-1)?.streamClaims?.length
+        ? "responding"
+        : searchingWeb(turns.at(-1)?.steps ?? [])
+          ? "searching"
+          : "thinking"
+      : focused || draft.trim().length > 0
+        ? "focused"
+        : "idle",
+  );
 
   /* ---------------------------- capacidades ---------------------------- */
 
@@ -409,6 +422,7 @@ export function BrainChat({
       return;
     }
     setTurns(result.value.map(historyMessageToTurn));
+    mascot.reset();
     setConversationId(item.id);
     setConversationMeta({ title: item.title, createdAt: item.createdAt });
     closeHistory();
@@ -687,6 +701,7 @@ export function BrainChat({
       (!retry && attachments.isProcessing)
     )
       return;
+    mascot.reset();
     const startedAt = Date.now();
     const payload: ChatRequestPayload = retry ?? {
       question: trimmed,
@@ -756,6 +771,7 @@ export function BrainChat({
       },
       {
         onSuccess: (reply) => {
+          if (!controller.signal.aborted) mascot.mark("responding", 2_600);
           if (
             !retry ||
             (attachments.attachments.length === (payload.files?.length ?? 0) &&
@@ -814,6 +830,9 @@ export function BrainChat({
             .catch(() => undefined);
         },
         onError: (error) => {
+          // Cancelar nao e falha e nunca dispara a reacao de erro.
+          if (!controller.signal.aborted) mascot.mark("error", 4_200);
+          else mascot.reset();
           setTurns((prev) =>
             prev.map((turn) =>
               turn.id === pendingId
@@ -881,6 +900,7 @@ export function BrainChat({
 
   async function stop() {
     if (!activeRequestId || !token) return;
+    mascot.reset();
     requestControllerRef.current?.abort();
     await api
       .cancelAssistantChat(token, activeRequestId)
@@ -889,6 +909,7 @@ export function BrainChat({
 
   function startNewConversation() {
     if (pending) return;
+    mascot.reset();
     measureFlight(null, null);
     setTurns([]);
     setConversationId(undefined);
@@ -1150,15 +1171,17 @@ export function BrainChat({
                   onOpenTable={onOpenTable}
                   onCardChange={(card) => updateCard(turn.id, card)}
                   onAdjust={adjustCard}
-                  onDone={() =>
+                  onDone={() => {
+                    // O cartao so chama aqui depois do EXECUTED do servidor.
+                    mascot.mark("success", 2_400);
                     setTurns((prev) =>
                       prev.map((candidate) =>
                         candidate.id === turn.id
                           ? { ...candidate, doneAt: Date.now() }
                           : candidate,
                       ),
-                    )
-                  }
+                    );
+                  }}
                 />
               ),
             )}
