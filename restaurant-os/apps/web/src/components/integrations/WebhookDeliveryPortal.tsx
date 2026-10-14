@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -411,7 +412,7 @@ export function WebhookDeliveryPortal({ token, experience = "legacy" }: Props) {
         <div className="webhook-state" role="status">
           {t("integrations.webhooks.loading")}
         </div>
-        {oneTimeSecret && (
+        <DialogPresence>{oneTimeSecret && (
           <OneTimeSecretDialog
             oneTimeSecret={oneTimeSecret}
             copied={secretCopied}
@@ -421,7 +422,7 @@ export function WebhookDeliveryPortal({ token, experience = "legacy" }: Props) {
             onAcknowledge={setSecretAcknowledged}
             onDone={discardSecret}
           />
-        )}
+        )}</DialogPresence>
       </>
     );
   }
@@ -442,7 +443,7 @@ export function WebhookDeliveryPortal({ token, experience = "legacy" }: Props) {
             {t("integrations.webhooks.retry")}
           </button>
         </div>
-        {oneTimeSecret && (
+        <DialogPresence>{oneTimeSecret && (
           <OneTimeSecretDialog
             oneTimeSecret={oneTimeSecret}
             copied={secretCopied}
@@ -452,7 +453,7 @@ export function WebhookDeliveryPortal({ token, experience = "legacy" }: Props) {
             onAcknowledge={setSecretAcknowledged}
             onDone={discardSecret}
           />
-        )}
+        )}</DialogPresence>
       </>
     );
   }
@@ -952,7 +953,7 @@ export function WebhookDeliveryPortal({ token, experience = "legacy" }: Props) {
           </div>
         )}
 
-        {oneTimeSecret && (
+        <DialogPresence>{oneTimeSecret && (
           <OneTimeSecretDialog
             oneTimeSecret={oneTimeSecret}
             copied={secretCopied}
@@ -962,7 +963,7 @@ export function WebhookDeliveryPortal({ token, experience = "legacy" }: Props) {
             onAcknowledge={setSecretAcknowledged}
             onDone={discardSecret}
           />
-        )}
+        )}</DialogPresence>
       </section>
     </>
   );
@@ -1012,7 +1013,7 @@ function OneTimeSecretDialog({
   }
   return (
     <div className="webhook-secret-backdrop">
-      <div
+      <DialogSurface as="div"
         ref={dialogRef}
         className="webhook-secret-dialog"
         role="dialog"
@@ -1100,7 +1101,7 @@ function OneTimeSecretDialog({
         >
           {t("integrations.webhooks.secret.finish")}
         </button>
-      </div>
+      </DialogSurface>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../ui/dialog-presence";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
@@ -1363,12 +1364,12 @@ export function KdsBoard({
                     <i aria-hidden="true" />
                     {t(`kds.press.${snapshot.pressure.level}`)}
                   </button>
-                  {pressureOpen && (
+                  <DialogPresence>{pressureOpen && (
                     <PressurePopover
                       snapshot={snapshot}
                       onClose={() => setPressureOpen(false)}
                     />
-                  )}
+                  )}</DialogPresence>
                 </div>
                 <span
                   className={`kds-conn tone-${connection.tone}`}
@@ -1393,12 +1394,12 @@ export function KdsBoard({
                   >
                     {silenced ? <BellOff size={16} /> : <Bell size={16} />}
                   </button>
-                  {soundOpen && (
+                  <DialogPresence>{soundOpen && (
                     <SoundPopover
                       onClose={() => setSoundOpen(false)}
                       silencedBySettings={!soundEnabled}
                     />
-                  )}
+                  )}</DialogPresence>
                 </div>
                 <button
                   type="button"
@@ -1483,13 +1484,13 @@ export function KdsBoard({
                       ? t("kds.filterbar.filtersCount", { count: extraCount })
                       : t("kds.filterbar.filters")}
                   </button>
-                  {filtersOpen && (
+                  <DialogPresence>{filtersOpen && (
                     <ExtraFiltersPopover
                       extra={extra}
                       onChange={setExtra}
                       onClose={() => setFiltersOpen(false)}
                     />
-                  )}
+                  )}</DialogPresence>
                 </div>
                 {demoToggleVisible && (
                   <button
@@ -1767,7 +1768,7 @@ export function KdsBoard({
             )}
           </div>
 
-          {detailTicket && (
+          <DialogPresence>{detailTicket && (
             <KdsTicketDetails
               vm={detailTicket}
               mode={mode}
@@ -1777,7 +1778,7 @@ export function KdsBoard({
               onClose={closeDetails}
               onItemReady={handleItemReady}
             />
-          )}
+          )}</DialogPresence>
 
           <KdsHistoryDrawer
             token={token}
@@ -1786,7 +1787,7 @@ export function KdsBoard({
             onClose={() => setHistoryOpen(false)}
           />
 
-          {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
+          <DialogPresence>{helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}</DialogPresence>
         </section>
         </KdsDepartureHintsContext.Provider>
         </ExitPresence>
@@ -2041,7 +2042,7 @@ function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
   ];
 
   return (
-    <div
+    <DialogSurface as="div"
       className="kds-help-overlay"
       role="dialog"
       aria-modal="true"
@@ -2072,6 +2073,6 @@ function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       </div>
-    </div>
+    </DialogSurface>
   );
 }

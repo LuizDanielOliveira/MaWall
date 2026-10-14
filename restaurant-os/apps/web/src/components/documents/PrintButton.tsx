@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { Printer } from "lucide-react";
 import "../../documents.print.css";
@@ -349,7 +350,7 @@ export function PrintButton({
         <span>{loading ? t("documents.print.opening") : resolvedLabel}</span>
       </button>
 
-      {open && (
+      <DialogPresence>{open && (
         <DocumentPreviewModal
           envelope={envelope}
           error={error}
@@ -388,7 +389,7 @@ export function PrintButton({
             onClosed?.({ impresso: printedOnce });
           }}
         />
-      )}
+      )}</DialogPresence>
     </>
   );
 }

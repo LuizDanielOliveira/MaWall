@@ -1,11 +1,12 @@
 import { useSectionPortalTarget } from "../lib/section-portals";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { getTableLabel } from "../components/production/production.utils";
 import { useDialogLifecycle } from "../ui/dialog-lifecycle";
+import { useSurfacePresence } from "../ui/use-surface-presence";
 import { formatTime } from "../ui/formatters";
 import { kdsQueueApi, kdsQueueKey } from "./kds-api";
 import {
@@ -156,29 +157,6 @@ export function KdsHistory({
 // aba oculta: desmonta na hora.
 const CLOSE_MS = 220;
 
-function useDeferredClose(open: boolean) {
-  const [closing, setClosing] = useState(false);
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      setClosing(false);
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    const reduce =
-      document.hidden ||
-      (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-        false);
-    if (reduce) return;
-    setClosing(true);
-    const timer = window.setTimeout(() => setClosing(false), CLOSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [open]);
-  return closing;
-}
-
 /**
  * A gaveta do historico. Mesmo ciclo acessivel dos dialogos do sistema
  * (Escape, foco devolvido ao gatilho), com geometria e folha proprias do KDS
@@ -201,10 +179,11 @@ export function KdsHistoryDrawer({
   const titleId = useId();
   const descriptionId = useId();
   const canRender = open && typeof document !== "undefined";
-  const closing = useDeferredClose(open);
-  useDialogLifecycle(dialogRef, onClose, canRender);
+  const presence = useSurfacePresence(canRender, CLOSE_MS);
+  const closing = !canRender && presence.present;
+  useDialogLifecycle(dialogRef, onClose, canRender, closing);
 
-  if (!canRender && !closing) return null;
+  if (!presence.present) return null;
 
   if (!portalTarget) return null;
   return createPortal(
@@ -214,9 +193,9 @@ export function KdsHistoryDrawer({
       // [data-ui-version="2"], entao a raiz da gaveta reentra nesse escopo
       // (mesmo padrao dos dialogos do caixa e da entrega).
       data-ui-version="2"
-      aria-hidden={closing || undefined}
+      {...presence.props}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (canRender && event.target === event.currentTarget) onClose();
       }}
     >
       <aside
@@ -243,7 +222,7 @@ export function KdsHistoryDrawer({
           </button>
         </header>
         <div className="kds-drawer-body">
-          {canRender && <KdsHistory token={token} kind={kind} />}
+          <KdsHistory token={token} kind={kind} />
         </div>
       </aside>
     </div>,

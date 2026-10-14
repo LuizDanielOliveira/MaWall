@@ -197,10 +197,10 @@ test("gaveta: mola na entrada, saida animada so quando ha movimento", () => {
   assert.match(helpCss, /\.help-drawer \{[\s\S]*?animation: help-slide-in var\(--ros-duration-drawer, 520ms\)\s*var\(--ros-ease-drawer, ease-out\) both;/);
   assert.match(helpCss, /@keyframes help-slide-out \{\s*to \{ transform: translateX\(100%\); \}/);
   assert.match(drawer, /const CLOSE_MS = 220;/);
-  assert.match(drawer, /prefers-reduced-motion: reduce/);
-  assert.match(drawer, /if \(reduce\) return;/);
+  assert.match(drawer, /useSurfacePresence\(canRender, CLOSE_MS\)/);
+  assert.match(read("ui/use-surface-presence.ts"), /prefers-reduced-motion: reduce/);
   assert.match(drawer, /className=\{`help-drawer-backdrop\$\{closing \? " is-closing" : ""\}`\}/);
-  assert.match(drawer, /aria-hidden=\{closing \|\| undefined\}/);
+  assert.match(drawer, /\{\.\.\.presence\.props\}/);
 });
 
 test("numeros vivos: acessivel pelo valor inteiro, colunas decorativas, fora do barril", () => {

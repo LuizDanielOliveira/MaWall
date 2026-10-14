@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   useEffect,
@@ -1200,14 +1201,14 @@ export function SellCenter({
           </p>
         )}
 
-        {choosing && token && !sale.isPending && (
+        <DialogPresence>{choosing && token && !sale.isPending && (
           <ProductChoiceDialog
             token={token}
             product={choosing}
             onClose={() => setChoosing(null)}
             onConfirm={addChosen}
           />
-        )}
+        )}</DialogPresence>
       </div>
     </RemoteDataBoundary>
   );

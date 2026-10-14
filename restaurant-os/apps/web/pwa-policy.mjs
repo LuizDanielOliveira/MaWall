@@ -41,7 +41,7 @@ export function withoutLoginMotion(manifest) {
  * mascot may move, after the still image painted. It stays out of the precache;
  * offline, the chunk fails to load and the mascot keeps the still image.
  */
-export const SINAPSE_MASCOT_ASSET = /^assets\/sinapse-mascot-runtime-/;
+export const SINAPSE_MASCOT_ASSET = /^assets\/(?:sinapse-mascot-runtime-|rive(?:_fallback)?-[^/]+\.wasm$|sinapse\/sinapse-mascot\.riv(?:\?|$))/;
 
 export function withoutSinapseMascot(manifest) {
   return { manifest: manifest.filter((entry) => !SINAPSE_MASCOT_ASSET.test(entry.url)), warnings: [] };

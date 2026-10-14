@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -589,8 +590,8 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
           </p>
         ) : null}
 
-        {confirmandoTroca && situacao === "VINCULADA" ? (
-          <div
+        <DialogPresence>{confirmandoTroca && situacao === "VINCULADA" ? (
+          <DialogSurface as="div"
             className="pac__confirm"
             id="pac-relink-confirm"
             ref={trocaRef}
@@ -630,8 +631,8 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
                 {t("settings.paymentAccount.relink.cancel")}
               </button>
             </div>
-          </div>
-        ) : null}
+          </DialogSurface>
+        ) : null}</DialogPresence>
 
         {confirmandoDesvinculo ? (
           /*

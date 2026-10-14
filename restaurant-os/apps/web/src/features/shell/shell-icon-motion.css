@@ -1,0 +1,263 @@
+/* Shell glyphs keep their readable Lucide silhouette at rest. Only named
+   parts move: one short scene on intent/selection, never on data polling.
+   The enclosing control owns press feedback; this layer owns the drawing. */
+.ros-motion-icon {
+  flex: none;
+  overflow: visible;
+}
+.ros-motion-icon [data-part] {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation-duration: 360ms;
+  animation-timing-function: var(--ros-ease-enter, ease-out);
+  animation-delay: var(--ros-icon-delay, 0ms);
+  animation-iteration-count: 1;
+  /* No fill: expanded/pinned states must remain reversible after a scene. */
+}
+.ros-motion-icon [data-step="1"] { --ros-icon-delay: 36ms; }
+.ros-motion-icon [data-step="2"] { --ros-icon-delay: 72ms; }
+.ros-motion-icon [data-step="3"] { --ros-icon-delay: 108ms; }
+
+/* Four pieces settle into a dashboard/grid, instead of rotating one block. */
+.ros-motion-icon:is([data-icon="overview"], [data-icon="modules"]) [data-part="tile"] {
+  --ros-icon-scene: ros-icon-tile;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ros-motion-icon[data-icon="floor"] [data-part="fold"] {
+  --ros-icon-scene: ros-icon-fold;
+  --ros-icon-turn: -7deg;
+}
+.ros-motion-icon[data-icon="floor"] [data-step="1"] { --ros-icon-turn: 7deg; }
+.ros-motion-icon[data-icon="kitchen"] [data-part="crown"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -2px;
+}
+.ros-motion-icon[data-icon="kitchen"] [data-part="brim"] {
+  --ros-icon-scene: ros-icon-reveal;
+  --ros-icon-delay: 72ms;
+}
+.ros-motion-icon[data-icon="bar"] [data-part="bowl"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: -9deg;
+  transform-origin: 12px 16px;
+}
+.ros-motion-icon[data-icon="bar"] [data-part="stem"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: 1px;
+  --ros-icon-delay: 36ms;
+}
+/* Siren is a navigation drawing. No flashing rays or invented alarm. */
+.ros-motion-icon[data-icon="alerts"] [data-part="beacon"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -1.5px;
+}
+.ros-motion-icon[data-icon="delivery"] [data-part="frame"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: -5deg;
+  transform-origin: 5.5px 17.5px;
+}
+.ros-motion-icon[data-icon="delivery"] [data-part^="spokes-"] {
+  --ros-icon-scene: ros-icon-wheel;
+}
+.ros-motion-icon[data-icon="delivery"] [data-part="spokes-front"] { transform-origin: 18.5px 17.5px; }
+.ros-motion-icon[data-icon="delivery"] [data-part="spokes-back"] { transform-origin: 5.5px 17.5px; }
+.ros-motion-icon[data-icon="tables"] [data-part="top"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -1.5px;
+}
+.ros-motion-icon[data-icon="tables"] [data-part="legs"] {
+  --ros-icon-scene: ros-icon-reveal;
+  --ros-icon-delay: 36ms;
+}
+.ros-motion-icon[data-icon="sell"] [data-part="bag"] {
+  --ros-icon-scene: ros-icon-tile;
+  transform-origin: 12px 21px;
+}
+.ros-motion-icon[data-icon="sell"] [data-part="handle"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -2px;
+  --ros-icon-delay: 36ms;
+}
+.ros-motion-icon[data-icon="orders"] [data-part="line"],
+.ros-motion-icon[data-icon="onboarding"] [data-part="list"],
+.ros-motion-icon[data-icon="billing"] [data-part="stripe"] {
+  --ros-icon-scene: ros-icon-reveal;
+  transform-origin: 5px 12px;
+}
+.ros-motion-icon[data-icon="billing"] [data-part="card"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: -4deg;
+}
+.ros-motion-icon[data-icon="customers"] [data-part="person-primary"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -1.5px;
+}
+.ros-motion-icon[data-icon="customers"] [data-part="person-secondary"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -1px;
+  --ros-icon-delay: 72ms;
+}
+.ros-motion-icon[data-icon="reservations"] [data-part="date"],
+.ros-motion-icon[data-icon="onboarding"] [data-part="check"] {
+  --ros-icon-scene: ros-icon-tile;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ros-motion-icon[data-icon="cash"] [data-part="column"],
+.ros-motion-icon[data-icon="reports"] [data-part="bar"] {
+  --ros-icon-scene: ros-icon-column;
+  transform-origin: 12px 18px;
+}
+.ros-motion-icon[data-icon="reports"] [data-part="bar"] { transform-origin: 12px 17px; }
+.ros-motion-icon[data-icon="cash"] [data-part="roof"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -1px;
+  --ros-icon-delay: 72ms;
+}
+.ros-motion-icon[data-icon="menu"] [data-part="page"] {
+  --ros-icon-scene: ros-icon-fold;
+  --ros-icon-turn: -6deg;
+  transform-origin: 4px 12px;
+}
+.ros-motion-icon[data-icon="inventory"] [data-part="flap-left"],
+.ros-motion-icon[data-icon="inventory"] [data-part="flap-right"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: -12deg;
+}
+.ros-motion-icon[data-icon="inventory"] [data-part="flap-left"] { transform-origin: 4px 10px; }
+.ros-motion-icon[data-icon="inventory"] [data-part="flap-right"] {
+  --ros-icon-turn: 12deg;
+  --ros-icon-delay: 36ms;
+  transform-origin: 20px 10px;
+}
+.ros-motion-icon[data-icon="integrations"] [data-part="plug"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -1.5px;
+}
+.ros-motion-icon[data-icon="integrations"] [data-part="spark"] {
+  --ros-icon-scene: ros-icon-tile;
+  --ros-icon-delay: 72ms;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ros-motion-icon[data-icon="settings"] [data-part="gear"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: 24deg;
+}
+.ros-motion-icon[data-icon="help"] [data-part="question"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: -9deg;
+  transform-origin: 12px 14px;
+}
+.ros-motion-icon[data-icon="help"] [data-part="dot"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: -1.5px;
+  --ros-icon-delay: 72ms;
+}
+.ros-motion-icon[data-icon="search"] [data-part="lens"] {
+  --ros-icon-scene: ros-icon-tile;
+  transform-origin: 11px 11px;
+}
+.ros-motion-icon[data-icon="search"] [data-part="handle"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: -12deg;
+  --ros-icon-delay: 36ms;
+  transform-origin: 16px 16px;
+}
+.ros-motion-icon[data-icon="panel"] [data-part="panel"] {
+  --ros-icon-scene: ros-icon-reveal;
+  transform-origin: 4px 12px;
+}
+.ros-motion-icon[data-icon="pin"] [data-part="head"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: -12deg;
+  transform-origin: 12px 15px;
+}
+.ros-motion-icon[data-icon="pin"] [data-part="stem"] {
+  --ros-icon-scene: ros-icon-lift;
+  --ros-icon-rise: 1px;
+  --ros-icon-delay: 36ms;
+}
+.ros-motion-icon[data-icon="close"] [data-part="cross"] {
+  --ros-icon-scene: ros-icon-turn;
+  --ros-icon-turn: 18deg;
+}
+
+/* One CSS animation name means pointer + keyboard focus cannot double-play.
+   A selected item remains at its finished pose on further hover; its native
+   press still responds. Selection and the keyed topbar use the same scene. */
+:is(.ros-rail-link, .ros-rail-btn, .ros-flyout-link, .ros-module-main, .ros-modules-chip, .ros-module-pin, .ros-modules-close, .ros-flyout-close, .ros-flyout-search, .ros-bottom-bar > a, .ros-bottom-bar > button, .help-trigger):is(:focus-visible, [aria-current="page"]):not(:disabled):not([aria-disabled="true"]) .ros-motion-icon [data-part],
+.ros-modules-search:focus-within .ros-motion-icon [data-part],
+.app-page-icon .ros-motion-icon [data-part] {
+  animation-name: var(--ros-icon-scene, none);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.ros-rail-link, .ros-rail-btn, .ros-flyout-link, .ros-module-main, .ros-modules-chip, .ros-module-pin, .ros-modules-close, .ros-flyout-close, .ros-flyout-search, .ros-bottom-bar > a, .ros-bottom-bar > button, .help-trigger):hover:not(:disabled):not([aria-disabled="true"]) .ros-motion-icon [data-part] {
+    animation-name: var(--ros-icon-scene, none);
+  }
+}
+
+/* Open states are actual states, not a keyframe left covering a transition. */
+.ros-motion-icon[data-icon="panel"] [data-part="panel"],
+.ros-motion-icon[data-icon="modules"] [data-part="tile"],
+.ros-module-pin .ros-motion-icon {
+  transition: transform 220ms var(--ros-ease-enter, ease-out);
+}
+[aria-expanded="true"] .ros-motion-icon[data-icon="panel"] [data-part="panel"] {
+  animation-name: none !important;
+  transform: translateX(2px);
+}
+[aria-expanded="true"] .ros-motion-icon[data-icon="modules"] [data-part="tile"] {
+  animation-name: none !important;
+  transform: scale(0.84);
+}
+.ros-module-pin[aria-pressed="true"] .ros-motion-icon { transform: rotate(-12deg); }
+
+@keyframes ros-icon-tile {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(0.78); }
+  68% { transform: scale(1.08); }
+}
+@keyframes ros-icon-lift {
+  0%, 100% { transform: translateY(0); }
+  38% { transform: translateY(var(--ros-icon-rise, -2px)); }
+  72% { transform: translateY(0.5px); }
+}
+@keyframes ros-icon-turn {
+  0%, 100% { transform: rotate(0); }
+  40% { transform: rotate(var(--ros-icon-turn, 8deg)); }
+  75% { transform: rotate(-2deg); }
+}
+@keyframes ros-icon-fold {
+  0%, 100% { transform: scaleX(1) rotate(0); }
+  40% { transform: scaleX(0.82) rotate(var(--ros-icon-turn, -6deg)); }
+}
+@keyframes ros-icon-reveal {
+  0%, 100% { transform: scaleX(1); opacity: 1; }
+  32% { transform: scaleX(0.55); opacity: 0.55; }
+}
+@keyframes ros-icon-column {
+  0%, 100% { transform: scaleY(1); }
+  35% { transform: scaleY(0.58); }
+  70% { transform: scaleY(1.06); }
+}
+@keyframes ros-icon-wheel {
+  from { transform: rotate(0); }
+  to { transform: rotate(360deg); }
+}
+
+/* Lite mode retains immediate color/pressed feedback without multipart work.
+   Reduced motion preserves open/pinned geometry, but performs no animation. */
+html[data-ros-power="lite"] .ros-motion-icon [data-part],
+html[data-ros-power="lite"] .ros-module-pin .ros-motion-icon {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ros-motion-icon [data-part],
+  .ros-module-pin .ros-motion-icon {
+    animation: none !important;
+    transition: none !important;
+  }
+}

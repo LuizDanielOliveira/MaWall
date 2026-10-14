@@ -1,3 +1,5 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
+import { useSurfacePresence } from "../../ui/use-surface-presence";
 /* -------------------------------------------------------------------------- */
 /* Salao vivo — planta espacial operacional do restaurante.                    */
 /* Usa coordenadas persistidas do FloorMap e projeta somente posicoes ausentes, */
@@ -382,6 +384,15 @@ export function SalonView({
   // "Ver última conta" da mesa suja: busca a conta mais recente da mesa.
   const [lastBillTableId, setLastBillTableId] = useState<string | null>(null);
   const [fsOpen, setFsOpen] = useState(false);
+  const fullscreenPresence = useSurfacePresence(fsOpen);
+  const fullscreenRef = useRef<HTMLDivElement>(null);
+  const closeFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+    setFsOpen(false);
+  }, []);
+  useDialogLifecycle(fullscreenRef, closeFullscreen, fsOpen, !fsOpen && fullscreenPresence.present);
   const [listSort, setListSort] = useState<
     "default" | "wait" | "open" | "bill" | "payment"
   >("default");
@@ -2276,7 +2287,7 @@ export function SalonView({
           </span>
         )}
 
-        {locatorOpen && (
+        <DialogPresence>{locatorOpen && (
           <div
             className="salon-locator-backdrop"
             role="presentation"
@@ -2284,7 +2295,7 @@ export function SalonView({
               if (event.target === event.currentTarget) closeLocator();
             }}
           >
-            <section
+            <DialogSurface as="section"
               ref={locatorRef}
               className="salon-locator"
               role="dialog"
@@ -2420,9 +2431,9 @@ export function SalonView({
                   {t("floor.locator.select", "selecionar")}
                 </span>
               </footer>
-            </section>
+            </DialogSurface>
           </div>
-        )}
+        )}</DialogPresence>
 
         <div className="salon-body">
           {/* Piso do salao */}
@@ -2486,11 +2497,11 @@ export function SalonView({
             </div>
 
             {/* Escolher o destino no mapa exige VER o mapa: o painel recolhe. */}
-            {selectedTable &&
+            <DialogPresence>{selectedTable &&
               selectedRow &&
               !isMovementQueueOpen &&
               !pickMode && (
-                <aside
+                <DialogSurface as="aside"
                   className="salon-table-drawer"
                   // Origem (Movimento Brasa): a gaveta escala a partir da mesa
                   // tocada; o ref roda no commit, antes do primeiro quadro.
@@ -2960,8 +2971,8 @@ export function SalonView({
                           : operationMessage}
                     </p>
                   )}
-                </aside>
-              )}
+                </DialogSurface>
+              )}</DialogPresence>
 
             {/*
               O MAPA EM MODO DE SELECAO PRECISA DIZER TRES COISAS.
@@ -3078,7 +3089,7 @@ export function SalonView({
                   </div>
                 )}
 
-                {!fsOpen && renderSpatialScene(false)}
+                {!fullscreenPresence.present && renderSpatialScene(false)}
               </div>
             )}
 
@@ -3107,8 +3118,8 @@ export function SalonView({
             />
           )}
 
-          {isMovementQueueOpen && (
-            <aside
+          <DialogPresence>{isMovementQueueOpen && (
+            <DialogSurface as="aside"
               ref={movementDrawerRef}
               className="salon-rail is-drawer-open"
               data-floor-movement-drawer
@@ -3612,11 +3623,11 @@ export function SalonView({
                   )}
                 </div>
               </div>
-            </aside>
-          )}
+            </DialogSurface>
+          )}</DialogPresence>
         </div>
 
-        {lastBillTableId && (
+        <DialogPresence>{lastBillTableId && (
           <FloorModal
             title={t("floor.lastBill.title", "Última conta da mesa")}
             body={
@@ -3664,9 +3675,9 @@ export function SalonView({
               },
             ]}
           />
-        )}
+        )}</DialogPresence>
 
-        {moveConfirm && (
+        <DialogPresence>{moveConfirm && (
           <FloorModal
             title={t("floor.moveConfirm.title", {
               from: moveConfirm.fromCode,
@@ -3716,9 +3727,9 @@ export function SalonView({
               },
             ]}
           />
-        )}
+        )}</DialogPresence>
 
-        {mergeConfirm && (
+        <DialogPresence>{mergeConfirm && (
           <FloorModal
             title={t("floor.mergeConfirm.title", {
               from: mergeConfirm.fromCode,
@@ -3758,9 +3769,9 @@ export function SalonView({
               },
             ]}
           />
-        )}
+        )}</DialogPresence>
 
-        {cancelConfirm && (
+        <DialogPresence>{cancelConfirm && (
           <FloorModal
             title={t("floor.cancelConfirm.title", {
               table: cancelConfirm.tableLabel,
@@ -3787,11 +3798,13 @@ export function SalonView({
               },
             ]}
           />
-        )}
+        )}</DialogPresence>
 
         {/* Modo fullscreen do salão: monitor de operação, leitura à distância. */}
-        {fsOpen && (
+        {fullscreenPresence.present && (
           <div
+            ref={fullscreenRef}
+            {...fullscreenPresence.props}
             className="salon-fs-overlay"
             role="dialog"
             aria-modal="true"
@@ -3835,12 +3848,7 @@ export function SalonView({
               <button
                 type="button"
                 className="salon-fs-exit"
-                onClick={() => {
-                  if (document.fullscreenElement) {
-                    void document.exitFullscreen().catch(() => undefined);
-                  }
-                  setFsOpen(false);
-                }}
+                onClick={closeFullscreen}
               >
                 <Minimize2 size={16} aria-hidden="true" />
                 {t("floor.fs.exit")}

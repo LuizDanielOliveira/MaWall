@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../ui/dialog-presence";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -335,14 +336,14 @@ export function WaiterShell() {
         </div>
       </header>
 
-      {personalDataOpen && token && (
+      <DialogPresence>{personalDataOpen && token && (
         <Suspense fallback={null}>
           <MyPersonalDataModal
             token={token}
             onClose={() => setPersonalDataOpen(false)}
           />
         </Suspense>
-      )}
+      )}</DialogPresence>
 
       {demoMode && (
         <div className="wt-demo-banner" role="status">
@@ -398,9 +399,9 @@ export function WaiterShell() {
         <Outlet />
       </main>
 
-      {logoutGuard === "confirm" && (
+      <DialogPresence>{logoutGuard === "confirm" && (
         <div className="wt-sheet-backdrop">
-          <div
+          <DialogSurface as="div"
             className="wt-sheet wt-sheet-dialog"
             role="alertdialog"
             aria-modal="true"
@@ -447,9 +448,9 @@ export function WaiterShell() {
                 {t("waiter.shell.logoutStay")}
               </button>
             </div>
-          </div>
+          </DialogSurface>
         </div>
-      )}
+      )}</DialogPresence>
 
       <nav className="wt-bottomnav" aria-label={t("waiter.shell.mainNavAria")}>
         <NavLink

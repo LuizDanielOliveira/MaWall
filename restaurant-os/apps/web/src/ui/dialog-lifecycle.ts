@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { useDialogExitSurface } from "./dialog-presence-context";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -120,7 +121,10 @@ export function useDialogLifecycle<T extends HTMLElement>(
   dialogRef: RefObject<T | null>,
   onClose: () => void,
   active = true,
+  exiting = false,
 ) {
+  const closing = useDialogExitSurface(dialogRef, exiting);
+  active = active && !closing;
   const onCloseRef = useRef(onClose);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const restoreFallbackRef = useRef<HTMLElement | null>(null);

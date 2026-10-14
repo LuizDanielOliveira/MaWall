@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -440,7 +441,7 @@ export function CustomersCenter({
         </section>
       </div>
 
-      {form && (
+      <DialogPresence>{form && (
         <CustomerFormDialog
           form={form}
           error={formError}
@@ -454,7 +455,7 @@ export function CustomersCenter({
           }}
           onSubmit={() => saveMutation.mutate(form)}
         />
-      )}
+      )}</DialogPresence>
       </div>
     </RemoteDataBoundary>
   );

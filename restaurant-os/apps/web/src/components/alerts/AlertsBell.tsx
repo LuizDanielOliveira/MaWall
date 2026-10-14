@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -358,8 +359,8 @@ export function AlertsBell({
         {liveMessage}
       </span>
 
-      {open && (
-        <div
+      <DialogPresence>{open && (
+        <DialogSurface as="div"
           id={dropdownId}
           className="alr-dropdown"
           role="dialog"
@@ -416,8 +417,8 @@ export function AlertsBell({
             {t("alerts.bell.openCenter")}
             <ChevronRight size={15} />
           </button>
-        </div>
-      )}
+        </DialogSurface>
+      )}</DialogPresence>
     </div>
   );
 }

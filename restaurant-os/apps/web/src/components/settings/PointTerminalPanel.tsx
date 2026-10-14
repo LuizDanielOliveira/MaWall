@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   useEffect,
@@ -421,7 +422,7 @@ export function PointTerminalPanel({ token, canManage }: Props) {
         ) : null}
       </section>
 
-      {confirmandoTroca ? (
+      <DialogPresence>{confirmandoTroca ? (
         <ConfirmacaoDeTroca
           t={t}
           atual={ativa?.label ?? "—"}
@@ -430,7 +431,7 @@ export function PointTerminalPanel({ token, canManage }: Props) {
           onConfirmar={confirmarTroca}
           onCancelar={() => setConfirmandoTroca(null)}
         />
-      ) : null}
+      ) : null}</DialogPresence>
 
       {devices !== null ? (
         <section className="ptp__card ptp__discover">
@@ -635,8 +636,8 @@ function Aparelho({
         </div>
       ) : null}
 
-      {confirmandoRemocao ? (
-        <div
+      <DialogPresence>{confirmandoRemocao ? (
+        <DialogSurface as="div"
           className="ptp__confirm"
           id={confirmId}
           ref={confirmRef}
@@ -668,8 +669,8 @@ function Aparelho({
               {t("settings.pointTerminal.actions.keepPaired")}
             </button>
           </div>
-        </div>
-      ) : null}
+        </DialogSurface>
+      ) : null}</DialogPresence>
     </li>
   );
 }
@@ -695,7 +696,7 @@ function ConfirmacaoDeTroca({
     ref.current?.focus();
   }, []);
   return (
-    <div
+    <DialogSurface as="div"
       className="ptp__card ptp__confirm"
       ref={ref}
       role="alertdialog"
@@ -730,7 +731,7 @@ function ConfirmacaoDeTroca({
           {t("settings.pointTerminal.actions.keepCurrent")}
         </button>
       </div>
-    </div>
+    </DialogSurface>
   );
 }
 

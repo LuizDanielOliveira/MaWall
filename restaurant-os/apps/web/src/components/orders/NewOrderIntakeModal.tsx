@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useId, useMemo, useRef, useState } from "react";
@@ -442,14 +443,14 @@ export function NewOrderIntakeModal({
         )}
       </div>
 
-      {choosing && (
+      <DialogPresence>{choosing && (
         <ProductChoiceDialog
           token={token}
           product={choosing}
           onClose={() => setChoosing(null)}
           onConfirm={addChosen}
         />
-      )}
+      )}</DialogPresence>
     </div>,
     portalTarget,
   );

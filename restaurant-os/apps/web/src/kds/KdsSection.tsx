@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../ui/dialog-presence";
 import { useSectionPortalTarget } from "../lib/section-portals";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -158,9 +159,9 @@ export function KdsSection({
         Sair para o body devolve a viewport como referencia sem custar a animacao
         de troca de secao, que continua valendo para o resto do app.
       */}
-      {kioskOpen && portalTarget &&
+      <DialogPresence>{kioskOpen && portalTarget &&
         createPortal(
-          <div
+          <DialogSurface as="div"
             className="kds-kiosk-takeover"
             data-ui-version="2"
             data-ui-scope="portal"
@@ -171,9 +172,9 @@ export function KdsSection({
             onKeyDown={trapTabKey}
           >
             {board("kiosk")}
-          </div>,
+          </DialogSurface>,
           portalTarget,
-        )}
+        )}</DialogPresence>
     </div>
   );
 }

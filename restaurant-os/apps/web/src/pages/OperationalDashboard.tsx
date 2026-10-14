@@ -1,3 +1,4 @@
+import { DialogPresence } from "../ui/dialog-presence";
 import type * as OverviewSectionModule from "../features/overview/OverviewSection";
 import type * as SellCenterModule from "../components/sell/SellCenter";
 import type * as FloorSectionModule from "../features/floor/FloorSection";
@@ -2474,7 +2475,7 @@ export function OperationalDashboard() {
         </SectionResourceOwner>
       </RealtimeAppShell>
 
-      {canUseHelp && helpDrawerOpen ? (
+      <DialogPresence>{canUseHelp && helpDrawerOpen ? (
         <Suspense fallback={null}>
           <HelpDrawer
             open
@@ -2499,7 +2500,7 @@ export function OperationalDashboard() {
             flags={enabledHelpFlags(helpEnabled)}
           />
         </Suspense>
-      ) : null}
+      ) : null}</DialogPresence>
     </>
   );
 }

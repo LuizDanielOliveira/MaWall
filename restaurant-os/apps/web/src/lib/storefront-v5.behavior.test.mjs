@@ -215,6 +215,9 @@ test("the rail, the board and the drawer reach every panel without writing confi
       for (const tab of tabs) assert.ok(def.tabs.includes(tab), `${panelId}:${tab}`);
       for (const tab of tabs) { await click(drawer.querySelector(`#sfx-tab-${panelId}-${tab}`)); assert.equal(drawer.dataset.tab, tab); assert.equal(drawer.querySelector(`#sfx-tabpanel-${panelId}-${tab}`)?.hidden ?? false, false); }
       await click(drawer.querySelector('.sfx-drawer__close'));
+      assert.equal(drawer.hasAttribute('inert'), true);
+      assert.equal(drawer.getAttribute('aria-hidden'), 'true');
+      await act(() => new Promise(resolve => setTimeout(resolve, 175)));
       assert.equal(app.element.querySelector('.sfx-drawer').hidden, true);
     }
     assert.equal(app.calls.length, 0, 'navigating never writes');
@@ -228,6 +231,9 @@ test("Escape closes the drawer and the index opens with the slash key and lands 
     await openPanel(app, 'pronta');
     await act(async () => app.element.querySelector('.sfx-drawer').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     await flush();
+    assert.equal(app.element.querySelector('.sfx-drawer').hasAttribute('inert'), true);
+    assert.equal(app.element.querySelector('.sfx-drawer').getAttribute('aria-hidden'), 'true');
+    await act(() => new Promise(resolve => setTimeout(resolve, 175)));
     assert.equal(app.element.querySelector('.sfx-drawer').hidden, true);
     await act(async () => document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '/', bubbles: true })));
     await flush();

@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../ui/dialog-presence";
 import {
   useMutation,
   useQueries,
@@ -2574,7 +2575,7 @@ export function PlatformAccountsPage() {
                 </div>
               )}
 
-              {rollbackConfirming && foundRun && (
+              <DialogPresence>{rollbackConfirming && foundRun && (
                 <ConfirmDialog
                   tone="danger"
                   icon={<Undo2 size={20} />}
@@ -2600,7 +2601,7 @@ export function PlatformAccountsPage() {
                   onClose={() => setRollbackConfirming(false)}
                   onConfirm={() => rollbackRun.mutate()}
                 />
-              )}
+              )}</DialogPresence>
               {created && (
                 <div className="pc-success pc-action-link" role="status">
                   <strong>
@@ -2724,7 +2725,7 @@ export function PlatformAccountsPage() {
       )}
 
       {/* DRILL-DOWN + poderes de admin por cliente */}
-      {openTenantId &&
+      <DialogPresence>{openTenantId &&
         createPortal(
           <div
             className="pc-drawer-backdrop"
@@ -2734,7 +2735,7 @@ export function PlatformAccountsPage() {
               if (event.target === event.currentTarget) closeTenant();
             }}
           >
-            <div
+            <DialogSurface as="div"
               ref={tenantDrawerRef}
               className="pc-drawer"
               role="dialog"
@@ -3083,10 +3084,10 @@ export function PlatformAccountsPage() {
                   </div>
                 )}
               </div>
-            </div>
+            </DialogSurface>
           </div>,
           document.body,
-        )}
+        )}</DialogPresence>
 
       {/*
         ACESSO DE SUPORTE — os quatro campos de uma vez, e a consequencia junto.
@@ -3097,7 +3098,7 @@ export function PlatformAccountsPage() {
         vai acontecer com a SESSAO de quem clica — ela e trocada, e voltar exige
         encerrar o acesso. A caixa do navegador nunca teve onde escrever isso.
       */}
-      {supportTarget && (
+      <DialogPresence>{supportTarget && (
         <Modal
           size="sm"
           icon={<LogIn size={18} />}
@@ -3203,10 +3204,10 @@ export function PlatformAccountsPage() {
             description={t("platformPage.accounts.support.consentDescription")}
           />
         </Modal>
-      )}
+      )}</DialogPresence>
 
       {/* TROCA DIRETA DE SENHA — folha pronta, escrita esperando a rota. */}
-      {passwordTarget && (
+      <DialogPresence>{passwordTarget && (
         <Modal
           size="sm"
           icon={<Lock size={18} />}
@@ -3402,13 +3403,13 @@ export function PlatformAccountsPage() {
             </>
           )}
         </Modal>
-      )}
+      )}</DialogPresence>
 
       {/*
         O LINK DE RECUPERACAO MATA O ANTERIOR — e isso precisa estar escrito
         antes do clique, nao depois. `window.confirm` so cabia "Tem certeza?".
       */}
-      {resetTarget && (
+      <DialogPresence>{resetTarget && (
         <ConfirmDialog
           tone="danger"
           icon={<KeyRound size={20} />}
@@ -3431,7 +3432,7 @@ export function PlatformAccountsPage() {
             if (target) void issuePasswordResetLink(target.id);
           }}
         />
-      )}
+      )}</DialogPresence>
     </div>
   );
 }

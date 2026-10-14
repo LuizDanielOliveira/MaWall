@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -1150,7 +1151,7 @@ export function TableActionDrawer({
         </div>
       )}
 
-      {noCashRegister && (
+      <DialogPresence>{noCashRegister && (
         <NoCashRegisterDialog
           amountCents={noCashRegister.amountCents}
           busy={submitting}
@@ -1165,7 +1166,7 @@ export function TableActionDrawer({
           onSendToWallet={(reason) => void registerPayment(reason)}
           onClose={() => setNoCashRegister(null)}
         />
-      )}
+      )}</DialogPresence>
     </section>
   );
 }

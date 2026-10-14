@@ -31,25 +31,45 @@ test("a silent hung tool is unavailable within a finite deadline", async () => {
 });
 
 test("timeout also terminates a descendant holding inherited output open", async () => {
+  // The deadline starts before Node boots. Model a slow fixture startup that
+  // exceeded the former one-second budget under the concurrent Windows gate.
+  // Keep the real deadline and tree-kill assertions; the silent-tool test above
+  // independently checks the short 250 ms timeout.
+  const timeoutMs = 5_000;
   const source =
-    "const c=require('node:child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'inherit'}); console.log(c.pid);setInterval(()=>{},1000)";
+    "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1250);const c=require('node:child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'inherit'}); console.log(c.pid);setInterval(()=>{},1000)";
   const result = await runBounded(process.execPath, ["-e", source], {
-    timeoutMs: 1_000,
+    timeoutMs,
   });
   const descendant = Number(result.stdout.trim());
-  assert.ok(Number.isInteger(descendant) && descendant > 0);
-  assert.equal(result.timedOut, true);
-  // Allow the OS to reap the terminated child; this does not extend the tool deadline.
-  for (let attempt = 0; attempt < 20; attempt++) {
+  assert.ok(
+    Number.isInteger(descendant) && descendant > 0,
+    `fixture did not publish its descendant PID before ${timeoutMs} ms`,
+  );
+  try {
+    assert.equal(result.timedOut, true);
+    assert.equal(result.error.code, "ETIMEDOUT");
+    assert.notEqual(result.status, 0);
+    assert.ok(result.durationMs < timeoutMs + 7_000);
+    // Allow the OS to reap the terminated child; this does not extend the tool deadline.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        process.kill(descendant, 0);
+      } catch (error) {
+        assert.equal(error.code, "ESRCH");
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail("owned descendant survived timeout");
+  } finally {
+    // A failing tree-kill assertion must not leave the owned fixture running.
     try {
-      process.kill(descendant, 0);
+      process.kill(descendant, "SIGKILL");
     } catch (error) {
       assert.equal(error.code, "ESRCH");
-      return;
     }
-    await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  assert.fail("owned descendant survived timeout");
 });
 
 test("missing tool and excessive output never become PASS", async () => {

@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../features/commerce/commerce-v2.css";
 /*
@@ -1636,7 +1637,7 @@ export function OrdersCenter({
         </div>
       )}
 
-      {newOrderStep === "intake" && token && canCreate && (
+      <DialogPresence>{newOrderStep === "intake" && token && canCreate && (
         <NewOrderIntakeModal
           token={token}
           /*
@@ -1655,9 +1656,9 @@ export function OrdersCenter({
           canOpenDelivery={canCreateDelivery}
           onOpenDelivery={() => setNewOrderStep("delivery")}
         />
-      )}
+      )}</DialogPresence>
 
-      {newOrderStep === "delivery" && token && canCreateDelivery && (
+      <DialogPresence>{newOrderStep === "delivery" && token && canCreateDelivery && (
         <NewDeliveryModal
           token={token}
           onClose={(created) => {
@@ -1665,7 +1666,7 @@ export function OrdersCenter({
             if (created) void refresh();
           }}
         />
-      )}
+      )}</DialogPresence>
 
       <RemoteDataBoundary
         state={ordersState}

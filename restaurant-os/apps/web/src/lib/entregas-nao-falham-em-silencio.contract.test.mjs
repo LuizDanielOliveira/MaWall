@@ -672,7 +672,7 @@ const linhaPendente = tela.slice(
 );
 const listas = tela.slice(
   tela.indexOf("const DeliveryLists = memo("),
-  tela.indexOf("function RoutePlannerPanel("),
+  tela.indexOf("const CourierChooser = memo("),
 );
 
 test("a linha pendente recebe o relogio, e a espera vem de placedAt", () => {
@@ -823,7 +823,10 @@ test("o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px", () => {
   assert.doesNotMatch(fileira, /tone="delivered"/);
   const cabecalho = tela.slice(
     tela.indexOf('<header className="rd-dock-header">'),
-    tela.indexOf("</header>", tela.indexOf('<header className="rd-dock-header">')),
+    tela.indexOf(
+      "</header>",
+      tela.indexOf('<header className="rd-dock-header">'),
+    ),
   );
   assert.match(cabecalho, /<QueueTab\s+tone="delivered"/);
   assert.doesNotMatch(tela, /rd-dock-count|rd-dock-kicker/);
@@ -951,7 +954,10 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
     /<span className="ros-sr-only">\s*\{t\("delivery\.routes\.tabDelivered"\)\}\s*<\/span>/,
   );
   /* "37" solto nao diz o que conta: o fio do historico leva a unidade. */
-  assert.match(listas, /t\("delivery\.dock\.countDelivered", \{ count: total \}\)/);
+  assert.match(
+    listas,
+    /t\("delivery\.dock\.countDelivered", \{ count: total \}\)/,
+  );
   assert.match(
     listas,
     /t\("delivery\.dock\.runsCount", \{ count: allCounts\.runs \}\)/,
@@ -1357,7 +1363,13 @@ test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero cont
     /delivery\.settledAt !== null/,
     "a tela nao deduz mais 'voltando' de settledAt: a vista da corrida e do servidor",
   );
-  const vistas = ler(lib, "..", "components", "delivery", "delivery-dock-views.ts");
+  const vistas = ler(
+    lib,
+    "..",
+    "components",
+    "delivery",
+    "delivery-dock-views.ts",
+  );
   assert.match(vistas, /if \(run\.phase === "CLOSED"\) return "closed";/);
   assert.match(vistas, /if \(run\.settlementPendingReason\) return "collect";/);
   assert.match(vistas, /if \(run\.phase === "AT_STORE"\) return "collect";/);
@@ -1391,7 +1403,10 @@ test("o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionad
     tela,
     /const showMoney =\s*statusFilter === "PENDING" && Boolean\(stats\?\.pendingValueCents\);/,
   );
-  assert.match(tela, /\{showMoney && stats && \(\s*<div className="rd-dock-money">/);
+  assert.match(
+    tela,
+    /\{showMoney && stats && \(\s*<div className="rd-dock-money">/,
+  );
   assert.match(
     bloco(folha, '[data-ui-version="2"] .rd-dock-money {'),
     /cursor: default;/,
@@ -1713,8 +1728,15 @@ test("'atrasado' no painel tem o desenho da espera longa, e os entregadores cheg
 });
 
 test("o planejador gira na marca e avisa em perigo, por token", () => {
-  assert.match(tela, /className="rd-route-loading">\s*<i \/>/);
-  assert.match(tela, /className="rd-route-error"/);
+  const planejador = ler(
+    lib,
+    "..",
+    "components",
+    "delivery",
+    "RoutePlannerPanel.tsx",
+  );
+  assert.match(planejador, /className="rd-route-loading">\s*<i \/>/);
+  assert.match(planejador, /className="rd-route-error"/);
   /* Na coluna zero: a copia indentada dentro do bloco de movimento reduzido
      vem antes na folha e so desliga o giro. */
   assert.match(
@@ -2299,7 +2321,11 @@ test("no estreito a folha fechada usa a largura inteira (sem canto da Sinapse), 
     estreito,
     /\.rd-page\[data-dock="closed"\] \.rd-panel \{\s*padding-inline-end:/,
   );
-  assert.doesNotMatch(folha, /3\.875rem|3\.125rem \+ 0\.5rem/, "nenhum recuo do botao da Sinapse");
+  assert.doesNotMatch(
+    folha,
+    /3\.875rem|3\.125rem \+ 0\.5rem/,
+    "nenhum recuo do botao da Sinapse",
+  );
   /* Tablet e estreito: a legenda e UMA linha rolavel, como a pilula do mockup. */
   const tablet = folha.slice(
     folha.indexOf("@media (max-width: 1024px) {"),

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import i18next from 'i18next';
 import { initReactI18next, useTranslation } from 'react-i18next';
+import { loadCompiledFixture } from './compiled-fixture.mjs';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
@@ -37,11 +38,16 @@ const translatorUrl = 'data:text/javascript;base64,' + Buffer.from(ts.transpileM
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText).toString('base64');
 const fixtureKey = '__mawallStudioLocaleFixture';
-globalThis[fixtureKey] = { ...await import(translatorUrl), useTranslation };
+globalThis[fixtureKey] = {
+  ...await import(translatorUrl), useTranslation,
+  dialogPresence: await loadCompiledFixture(new URL('../../ui/dialog-presence.tsx', import.meta.url)),
+};
 
 /** Mirror Vite's JSON imports while retaining the existing instrumented source. */
 export function prepareStudioFixtureSource(source) {
   return source
+    .replace(/import\s*\{\s*(DialogPresence(?:\s*,\s*DialogSurface)?)\s*\}\s*from\s*['"](?:\.\.\/)+ui\/dialog-presence['"];?/g,
+      (_, bindings) => `const { ${bindings} } = globalThis[${JSON.stringify(fixtureKey)}].dialogPresence;`)
     .replace(/import\s*\{\s*useTranslation\s*\}\s*from\s*['"]react-i18next['"];?/g,
       () => `const { useTranslation } = globalThis[${JSON.stringify(fixtureKey)}];`)
     .replace(/import\s+([\w$]+)\s+from\s+['"]\.\/studio-materials\/([^'"]+\.json)['"];?/g,

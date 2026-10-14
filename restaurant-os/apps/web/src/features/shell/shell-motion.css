@@ -71,6 +71,115 @@
     transform: translateY(-1px);
   }
 }
+/* Touch has no hover preview: pinning must be discoverable before the tap. */
+@media (hover: none), (pointer: coarse) {
+  .ros-nav-v3 .ros-module-pin:not(:disabled) {
+    opacity: 1;
+  }
+}
+
+/* Navigation uses two layers: the target keeps its 90ms press and the inset
+   drawing responds independently. A short outline marks selection without
+   leaving a glow, moving the hit target, or animating operational badges. */
+.ros-nav-v3 .ros-rail-link::after,
+.ros-nav-v3 .ros-rail-avatar::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border: 1px solid currentColor;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+.ros-nav-v3 .ros-rail-link[aria-current="page"]::after {
+  animation: ros-shell-selection 360ms var(--ros-ease-enter, ease-out);
+}
+.ros-nav-v3 .ros-rail-avatar {
+  position: relative;
+}
+.ros-nav-v3 .ros-rail-avatar::after {
+  inset: -4px;
+  transition: opacity 140ms ease, transform 220ms var(--ros-ease-enter, ease-out);
+  transform: scale(0.9);
+}
+.ros-nav-v3 .ros-rail-avatar[aria-expanded="true"]::after {
+  opacity: 0.4;
+  transform: scale(1);
+}
+
+/* Open panels have one entrance, followed by their reading order. Text is
+   present and every action is usable from the first frame. Four groups at
+   most are staggered; live results and filtering do not restart the shell. */
+.ros-nav-v3 .ros-flyout {
+  animation: ros-shell-side-in 360ms var(--ros-ease-enter, ease-out);
+}
+.ros-nav-v3 .ros-flyout-head,
+.ros-nav-v3 .ros-flyout-search,
+.ros-nav-v3 .ros-flyout-group,
+.ros-nav-v3 .ros-modules-group {
+  animation: ros-shell-row-in 220ms var(--ros-ease-enter, ease-out) var(--ros-shell-order, 0ms) backwards;
+}
+.ros-nav-v3 .ros-flyout-search { --ros-shell-order: 36ms; }
+.ros-nav-v3 .ros-flyout-group:nth-child(2),
+.ros-nav-v3 .ros-modules-group:nth-child(2) { --ros-shell-order: 36ms; }
+.ros-nav-v3 .ros-flyout-group:nth-child(3),
+.ros-nav-v3 .ros-modules-group:nth-child(3) { --ros-shell-order: 72ms; }
+.ros-nav-v3 .ros-flyout-group:nth-child(n + 4),
+.ros-nav-v3 .ros-modules-group:nth-child(n + 4) { --ros-shell-order: 108ms; }
+.ros-nav-v3 .ros-modules {
+  transform-origin: center 20%;
+  animation: ros-shell-module-in 360ms var(--ros-ease-enter, ease-out);
+}
+.ros-nav-v3 .ros-modules.is-sheet {
+  transform-origin: center bottom;
+}
+.ros-nav-v3 .ros-usermenu {
+  transform-origin: left bottom;
+  animation: ros-shell-menu-in 220ms var(--ros-ease-enter, ease-out);
+}
+.ros-nav-v3 .ros-theme-menu {
+  transform-origin: right top;
+  animation: ros-shell-menu-in 220ms var(--ros-ease-enter, ease-out);
+}
+/* A closing parent must not compete with unfinished child entrances. */
+.ros-nav-v3 .ros-flyout[data-motion-state="closing"] .ros-flyout-head,
+.ros-nav-v3 .ros-flyout[data-motion-state="closing"] .ros-flyout-search,
+.ros-nav-v3 .ros-flyout[data-motion-state="closing"] .ros-flyout-group,
+.ros-nav-v3 .ros-modules-backdrop[data-motion-state="closing"] .ros-modules-group {
+  animation: none;
+}
+
+@keyframes ros-shell-selection {
+  from { opacity: 0.5; transform: scale(0.84); }
+  to { opacity: 0; transform: scale(1.08); }
+}
+@keyframes ros-shell-side-in {
+  from { opacity: 0.85; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes ros-shell-row-in {
+  from { transform: translateY(4px); }
+  to { transform: translateY(0); }
+}
+@keyframes ros-shell-module-in {
+  from { opacity: 0.85; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ros-shell-menu-in {
+  from { opacity: 0.8; transform: translateY(4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+html[data-ros-power="lite"] .ros-nav-v3 :is(.ros-flyout-head, .ros-flyout-search, .ros-flyout-group, .ros-modules-group, .app-page-icon, .app-page-title, .app-page-title > span),
+html[data-ros-power="lite"] .ros-nav-v3 .ros-rail-link::after {
+  animation: none;
+}
+html[data-ros-power="lite"] .ros-nav-v3 .ros-flyout,
+html[data-ros-power="lite"] .ros-nav-v3 .ros-modules,
+html[data-ros-power="lite"] .ros-nav-v3 .ros-usermenu,
+html[data-ros-power="lite"] .ros-nav-v3 .ros-theme-menu {
+  animation-duration: 140ms;
+}
 @media (prefers-reduced-motion: reduce) {
   .ros-nav-v3 .ros-flyout[data-motion-state="closing"],
   .ros-nav-v3 .ros-usermenu[data-motion-state="closing"],
@@ -79,6 +188,13 @@
   .ros-nav-v3 .ros-modules-backdrop[data-motion-state="closing"],
   .ros-nav-v3 .ros-modules-backdrop[data-motion-state="closing"] > .ros-modules {
     animation: none;
+  }
+  .ros-nav-v3 :is(.ros-flyout, .ros-modules, .ros-usermenu, .ros-theme-menu, .ros-flyout-head, .ros-flyout-search, .ros-flyout-group, .ros-modules-group, .app-page-title > span),
+  .ros-nav-v3 .ros-rail-link::after {
+    animation: none;
+  }
+  .ros-nav-v3 .ros-rail-avatar::after {
+    transition: none;
   }
   .ros-nav-v3 .ros-rail-link,
   .ros-nav-v3 .ros-rail-btn,

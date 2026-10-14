@@ -463,6 +463,21 @@ button.ds-metric-clickable {
 
 /* ----- Modal ------------------------------------------------------------- */
 
+/* The owner has already closed; only an inert surface remains for 140ms. */
+[data-dialog-exit] {
+  pointer-events: none !important;
+  animation: ds-dialog-out var(--ros-duration-fast, 140ms)
+    var(--ros-ease-exit, ease-in) both !important;
+}
+
+@keyframes ds-dialog-out {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-dialog-exit] { animation: none !important; }
+}
+
 .ds-modal-backdrop {
   position: fixed;
   inset: 0;

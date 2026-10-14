@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "./shift-close.css";
 import "../../features/commerce/commerce-v2.css";
@@ -834,7 +835,7 @@ export function CashCenter({
         )}
       </nav>
 
-      {reviewOpen && (
+      <DialogPresence>{reviewOpen && (
         <UnlinkedPaymentsDialog
           records={unlinkedPaymentsQuery.data?.records ?? []}
           registers={registerOptions}
@@ -849,7 +850,7 @@ export function CashCenter({
           onIgnore={(paymentIds, note) => void ignorePayments(paymentIds, note)}
           onClose={() => setReviewOpen(false)}
         />
-      )}
+      )}</DialogPresence>
 
       {/* Painel principal: abrir/fechar caixa e historico. Depende SO de
         currentQuery+historyQuery — nenhum acessorio pode apagar o botao de
@@ -932,29 +933,29 @@ export function CashCenter({
               </Suspense>
             )}
 
-          {dialog?.type === "open" && (
+          <DialogPresence>{dialog?.type === "open" && (
             <OpenCashDialog
               saving={saving}
               onSave={openCash}
               onClose={() => setDialog(null)}
             />
-          )}
-          {dialog?.type === "movement" && (
+          )}</DialogPresence>
+          <DialogPresence>{dialog?.type === "movement" && (
             <CashMovementDialog
               initialType={dialog.movementType}
               saving={saving}
               onSave={createMovement}
               onClose={() => setDialog(null)}
             />
-          )}
-          {dialog?.type === "close" && current && (
+          )}</DialogPresence>
+          <DialogPresence>{dialog?.type === "close" && current && (
             <CloseCashDialog
               summary={current}
               saving={saving}
               onSave={closeCash}
               onClose={() => setDialog(null)}
             />
-          )}
+          )}</DialogPresence>
         </RemoteDataBoundary>
       )}
 

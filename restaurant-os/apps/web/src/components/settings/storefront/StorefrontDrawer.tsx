@@ -1,3 +1,5 @@
+import { useSurfacePresence } from "../../../ui/use-surface-presence";
+import { useDialogExitSurface } from "../../../ui/dialog-presence-context";
 import {
   Suspense,
   useEffect,
@@ -74,14 +76,16 @@ function PanelLoading() {
 function HostView({
   panel,
   host,
+  visible,
 }: {
   panel: StorefrontPanelId;
   host: PanelHost;
+  visible: boolean;
 }) {
   const Panel = STOREFRONT_PANEL_COMPONENTS[panel];
   return (
     <PanelHostContext.Provider value={host}>
-      <div className="sfx-host" data-panel-host={panel} hidden={!host.active}>
+      <div className="sfx-host" data-panel-host={panel} hidden={!visible}>
         <Suspense fallback={<PanelLoading />}>
           <Panel />
         </Suspense>
@@ -108,7 +112,11 @@ export function StorefrontDrawer({
   const { t } = useTranslation();
   const engine = useStorefrontEngine();
   const shell = useStorefrontShell();
-  const open = shell.route.panel;
+  const activePanel = shell.route.panel;
+  const presence = useSurfacePresence(Boolean(activePanel));
+  const lastPanel = useRef(activePanel);
+  if (activePanel) lastPanel.current = activePanel;
+  const open = activePanel ?? (presence.present ? lastPanel.current : null);
   const def = open ? STOREFRONT_PANELS[open] : null;
   const chrome = open ? chromes[open]?.ref.current : undefined;
   const tabs = def ? (chrome?.tabs ?? def.tabs) : [];
@@ -125,13 +133,14 @@ export function StorefrontDrawer({
 
   const dialog = useRef<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  useDialogExitSurface(dialog, !activePanel && presence.present);
 
   // O foco vai para a pergunta do dono quando o painel abre ou troca — a
   // menos que algo DENTRO da gaveta ja o tenha recebido nesse meio quadro
   // (a confirmacao de desligar, um campo clicado): roubar o foco dali faria o
   // teclado e o leitor de tela pularem para o titulo no meio do gesto.
   useEffect(() => {
-    if (!open) return;
+    if (!activePanel) return;
     const frame = window.requestAnimationFrame(() => {
       const active = document.activeElement;
       if (
@@ -143,10 +152,10 @@ export function StorefrontDrawer({
       title.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [open]);
+  }, [activePanel]);
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (!open) return;
+    if (!activePanel) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -172,7 +181,7 @@ export function StorefrontDrawer({
   const hosts = useMemo(
     () =>
       mounted.map((panel) => {
-        const active = panel === open;
+        const active = panel === activePanel;
         const host: PanelHost = {
           panel,
           active,
@@ -182,15 +191,16 @@ export function StorefrontDrawer({
         };
         return host;
       }),
-    [mounted, open, tab, setTab, publish],
+    [mounted, activePanel, tab, setTab, publish],
   );
 
   const heading = chrome?.heading ?? null;
   return (
     <>
-      {open ? (
+      {presence.present ? (
         <div
           className="sfx-scrim"
+          data-dialog-exit={!activePanel ? "" : undefined}
           aria-hidden="true"
           onClick={() => shell.closePanel()}
         />
@@ -201,7 +211,9 @@ export function StorefrontDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="sfx-panel-title"
-        hidden={!open}
+        {...presence.props}
+        data-dialog-exit={!activePanel && presence.present ? "" : undefined}
+        hidden={!presence.present}
         data-panel={open ?? undefined}
         data-tab={tab ?? undefined}
         onKeyDown={onKeyDown}
@@ -286,6 +298,7 @@ export function StorefrontDrawer({
                   key={`${engine.saveIdentity}:${host.panel}`}
                   panel={host.panel}
                   host={host}
+                  visible={host.panel === open}
                 />
               ))}
         </div>

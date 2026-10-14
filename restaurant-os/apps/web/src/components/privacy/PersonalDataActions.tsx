@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Download, UserX } from "lucide-react";
 import { useId, useState } from "react";
@@ -84,7 +85,7 @@ export function UserPrivacyActions({
         <UserX size={14} aria-hidden="true" />
         {t("privacy.user.anonymize")}
       </Button>
-      {open && (
+      <DialogPresence>{open && (
         <AnonymizeDialog
           title={t("privacy.user.anonymizeTitle")}
           subtitle={t("privacy.user.anonymizeSubtitle", { name: userName })}
@@ -107,7 +108,7 @@ export function UserPrivacyActions({
             onAnonymized();
           }}
         />
-      )}
+      )}</DialogPresence>
     </>
   );
 }
@@ -137,7 +138,7 @@ export function CourierPrivacyActions({
         <UserX size={14} aria-hidden="true" />
         {t("privacy.courier.anonymize")}
       </Button>
-      {open && (
+      <DialogPresence>{open && (
         <AnonymizeDialog
           title={t("privacy.courier.anonymizeTitle")}
           subtitle={t("privacy.courier.anonymizeSubtitle", {
@@ -168,7 +169,7 @@ export function CourierPrivacyActions({
             onAnonymized();
           }}
         />
-      )}
+      )}</DialogPresence>
     </>
   );
 }

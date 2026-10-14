@@ -1,3 +1,5 @@
+import { DialogSurface } from "../../ui/dialog-presence";
+import { useDialogClosing } from "../../ui/dialog-presence-context";
 import {
   useEffect,
   useMemo,
@@ -104,6 +106,8 @@ export function CommandPalette({
   onOpenTable: (tableId: string) => void;
   permissions: string[];
 }) {
+  const closing = useDialogClosing();
+  const interactive = open && !closing;
   const { t } = useTranslation();
   const listboxId = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -129,7 +133,7 @@ export function CommandPalette({
 
   // Scroll lock composável + devolução de foco ao gatilho quando fechar.
   useEffect(() => {
-    if (!open) return;
+    if (!interactive) return;
     const previouslyFocused =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -141,7 +145,7 @@ export function CommandPalette({
         previouslyFocused.focus({ preventScroll: true });
       }
     };
-  }, [open]);
+  }, [interactive]);
 
   // Estado limpo na próxima abertura.
   useEffect(() => {
@@ -153,16 +157,17 @@ export function CommandPalette({
 
   // Debounce de 250ms para as buscas no servidor (pedidos/clientes).
   useEffect(() => {
+    if (!interactive) return;
     const timer = window.setTimeout(() => {
       setDebouncedTerm(term.trim());
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [term]);
+  }, [term, interactive]);
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token ?? ""),
-    enabled: open && Boolean(token) && canViewTables,
+    enabled: interactive && Boolean(token) && canViewTables,
     staleTime: 15_000,
   });
 
@@ -174,13 +179,13 @@ export function CommandPalette({
         limit: 5,
         sort: "recent",
       }),
-    enabled: open && Boolean(token) && canViewOrders && searchReady,
+    enabled: interactive && Boolean(token) && canViewOrders && searchReady,
   });
 
   const customersQuery = useQuery({
     queryKey: ["customers", "palette", debouncedTerm],
     queryFn: () => api.customers(token ?? "", { search: debouncedTerm }),
-    enabled: open && Boolean(token) && canViewCustomers && searchReady,
+    enabled: interactive && Boolean(token) && canViewCustomers && searchReady,
   });
 
   const tables = tablesQuery.data;
@@ -476,7 +481,7 @@ export function CommandPalette({
   });
 
   return createPortal(
-    <div className="cmdp-root" data-ui-version="2" data-ui-scope="portal">
+    <DialogSurface as="div" className="cmdp-root" data-ui-version="2" data-ui-scope="portal">
       <div
         className="cmdp-backdrop"
         onMouseDown={(event) => {
@@ -599,7 +604,7 @@ export function CommandPalette({
           {announcement}
         </div>
       </div>
-    </div>,
+    </DialogSurface>,
     document.body,
   );
 }

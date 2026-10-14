@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baseline": "d257526894e2c066858a0f19badd354ea94e02d3",
-  "branch": "codex/agency-evolution-20261013",
+  "branch": "codex/finalize-mascot-motion-20261014",
   "statusLegend": {
     "pendente": "Ainda nao implementado",
     "implementando": "Mudancas em andamento, nao certificadas",
@@ -16,10 +16,12 @@
       "title": "Resposta extraída de anexo perde a permissão settings.manage na conversa",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/ia/implementation.json"
+        "artifacts/agency-evolution/ia/implementation.json",
+        "artifacts/agency-evolution/sinapse-release/release-closure-20261014.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Provas locais com provider simulado; rollout/migrações de produção não executados."
+        "Código e migrações publicados na PR #443. Provas de IA usam provider simulado; jornadas autenticadas/provider real não foram certificadas."
       ]
     },
     {
@@ -28,10 +30,12 @@
       "title": "Texto de documento é enviado como mensagem de instrução system/developer",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/ia/implementation.json"
+        "artifacts/agency-evolution/ia/implementation.json",
+        "artifacts/agency-evolution/sinapse-release/release-closure-20261014.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Provas locais com provider simulado; rollout/migrações de produção não executados."
+        "Código e migrações publicados na PR #443. Provas de IA usam provider simulado; jornadas autenticadas/provider real não foram certificadas."
       ]
     },
     {
@@ -40,10 +44,12 @@
       "title": "Execução continua após perder o lease distribuído de concorrência",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/ia/implementation.json"
+        "artifacts/agency-evolution/ia/implementation.json",
+        "artifacts/agency-evolution/sinapse-release/release-closure-20261014.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Provas locais com provider simulado; rollout/migrações de produção não executados."
+        "Código e migrações publicados na PR #443. Provas de IA usam provider simulado; jornadas autenticadas/provider real não foram certificadas."
       ]
     },
     {
@@ -64,10 +70,11 @@
       "title": "Refresh em voo pode recriar sessão depois da revogação global",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/auth/receipt.json"
+        "artifacts/agency-evolution/auth/receipt.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Migração e rollout em produção não executados; não misturar binários auth antigos/novos."
+        "Migração de geração de sessão e rollout publicados na PR #443; refresh legado exige nova autenticação. Não fazer downgrade para binário antigo."
       ]
     },
     {
@@ -76,10 +83,12 @@
       "title": "Limite de tamanho de mídia não acompanha a credencial de upload",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/media/receipt.json"
+        "artifacts/agency-evolution/media/receipt.json",
+        "artifacts/agency-evolution/sinapse-release/r2-upload-probe-2026-10-14T16-41-15-582Z.json",
+        "artifacts/agency-evolution/sinapse-release/cloudflare-media-published-20261014.json"
       ],
       "limits": [
-        "Enforcement Content-Length, ACL e lifecycle reais do R2 aguardam homologação externa."
+        "R2 real 10/10 e Worker de mídia publicado. Expiração efetiva após 24 horas, jornada autenticada completa e homologação independente de infraestrutura permanecem separadas."
       ]
     },
     {
@@ -89,10 +98,11 @@
       "status": "validado_local",
       "evidence": [
         "artifacts/agency-evolution/backend/implementation.json",
-        "artifacts/agency-evolution/backend/postgres.json"
+        "artifacts/agency-evolution/backend/postgres.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Migração/rebuild em produção não executados; rollout exige pausa coordenada dos runners antigos."
+        "Ledger/migrações publicados; 12 catch-ups sem backlog. Seis repairRequired históricos preservados; não houve reconstrução nem certificação do reparo histórico."
       ]
     },
     {
@@ -102,10 +112,11 @@
       "status": "validado_local",
       "evidence": [
         "artifacts/agency-evolution/backend/implementation.json",
-        "artifacts/agency-evolution/backend/postgres.json"
+        "artifacts/agency-evolution/backend/postgres.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Migração/rebuild em produção não executados; rollout exige pausa coordenada dos runners antigos."
+        "Ledger/migrações publicados; 12 catch-ups sem backlog. Seis repairRequired históricos preservados; não houve reconstrução nem certificação do reparo histórico."
       ]
     },
     {
@@ -162,10 +173,11 @@
       "title": "Gatilhos de publicação não cobrem helpers compartilhados executados no build",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/tooling-tests.log"
+        "artifacts/agency-evolution/tooling-tests.log",
+        "artifacts/agency-evolution/sinapse-release/release-closure-20261014.json"
       ],
       "limits": [
-        "Provas locais; sem deploy, rotação de segredo ou GitHub Actions."
+        "Código publicado na PR #443; nenhuma rotação de segredo ou execução de GitHub Actions foi feita nessa entrega."
       ]
     },
     {
@@ -174,10 +186,11 @@
       "title": "Runbook manual do vigia pede uma linha que o emissor não imprime",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/tooling-tests.log"
+        "artifacts/agency-evolution/tooling-tests.log",
+        "artifacts/agency-evolution/sinapse-release/release-closure-20261014.json"
       ],
       "limits": [
-        "Provas locais; sem deploy, rotação de segredo ou GitHub Actions."
+        "Código publicado na PR #443; nenhuma rotação de segredo ou execução de GitHub Actions foi feita nessa entrega."
       ]
     },
     {
@@ -186,10 +199,11 @@
       "title": "Inventário do runbook de rotação pode declarar drenagem sem contar ciphertexts atuais",
       "status": "validado_local",
       "evidence": [
-        "artifacts/agency-evolution/tooling-tests.log"
+        "artifacts/agency-evolution/tooling-tests.log",
+        "artifacts/agency-evolution/sinapse-release/release-closure-20261014.json"
       ],
       "limits": [
-        "Provas locais; sem deploy, rotação de segredo ou GitHub Actions."
+        "Código publicado na PR #443; nenhuma rotação de segredo ou execução de GitHub Actions foi feita nessa entrega."
       ]
     },
     {
@@ -404,10 +418,12 @@
       "front": "seguranca",
       "status": "dependencia_externa",
       "evidence": [
-        "artifacts/agency-evolution/security-homologation/receipt.json"
+        "artifacts/agency-evolution/security-homologation/receipt.json",
+        "artifacts/agency-evolution/sinapse-release/r2-upload-probe-2026-10-14T16-41-15-582Z.json",
+        "artifacts/agency-evolution/sinapse-release/cloudflare-media-published-20261014.json"
       ],
       "limits": [
-        "Harness read-only implementado. KMS cloud, ACL, rede e lifecycle reais não homologados; independentHomologation continua false."
+        "R2 real 10/10 e Worker de mídia publicado. Expiração efetiva após 24 horas e homologação independente de KMS/ACL/rede seguem pendentes; independentHomologation continua false."
       ],
       "proposal": "Revalidar KMS/ACL/redes e lifecycle real do bucket em homologação com evidência, sem inferi-los da configuração fonte."
     },
@@ -421,9 +437,12 @@
       "basis": "BE-01 e BE-02 mostram divergência incremental/replay e lacuna na cobertura do evento de estorno.",
       "proposal": "Criar corpus de eventos financeiros e operacionais que compare fonte canônica, processamento incremental e reconstrução; incluir commits invertidos, rollback, duplicatas, estornos e deadlines. O gate deve distinguir drift real de backlog.",
       "evidence": [
-        "artifacts/agency-evolution/backend/postgres.json"
+        "artifacts/agency-evolution/backend/postgres.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
-      "limits": []
+      "limits": [
+        "Ledger publicado; 12 catch-ups em produção sem backlog. Seis repairRequired históricos preservados; sem reconstrução ou certificação de reparo histórico."
+      ]
     },
     {
       "number": 13,
@@ -451,10 +470,11 @@
       "basis": "Produtos/clientes usam contains insensitive e trim, com catálogo ordenado comercialmente.",
       "proposal": "Montar casos julgados de acentos, termos parciais, telefone formatado, SKU exato e campos de categoria; medir relevância e latência em volume representativo antes de normalização, pg_trgm ou mecanismo externo. Preservar a ordem comercial quando aplicável.",
       "evidence": [
-        "artifacts/agency-evolution/backend/scale-implementation.json"
+        "artifacts/agency-evolution/backend/scale-implementation.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Corpus comercial português15casos; qualidade geral de busca requer feedback real. Nova migração local, sem rollout de produção."
+        "Corpus comercial português de 15 casos; migração publicada na PR #443. Qualidade geral de busca requer feedback real."
       ]
     },
     {
@@ -485,10 +505,12 @@
       "evidence": [
         "artifacts/agency-evolution/backup-full-docker.json",
         "artifacts/agency-evolution/backup-postgres.json",
-        "artifacts/agency-evolution/payment-concurrency/receipt.json"
+        "artifacts/agency-evolution/payment-concurrency/receipt.json",
+        "artifacts/agency-evolution/sinapse-release/local-restore-rehearsal-20261014.json",
+        "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json"
       ],
       "limits": [
-        "Backup completo PostgreSQL18+MinIO+age em Docker e snapshotPG16;45 testes concorrênciaPG. Nenhum backup real restaurado; RPO da fixture usa relógio fixo, não é RPO/RTO de produção."
+        "Dump real restaurado em PostgreSQL isolado. Backup final posterior: descriptografia/hash e catálogo de 1758 entradas aprovados; não foi repetido o restore completo desse último dump. Backups cloud antigos incompatíveis com a chave disponível; sem RPO/RTO de produção certificado."
       ]
     },
     {
@@ -691,10 +713,12 @@
         "artifacts/agency-evolution/journey-slo-promtool.log",
         "artifacts/agency-evolution/security-review/review-root.json",
         "artifacts/agency-evolution/backup-full-docker.json",
-        "docs/agency-evolution/journey-slo.md"
+        "docs/agency-evolution/journey-slo.md",
+        "docs/releases/evidence/synthetic-recovery-natural-2026-10-14T18-57-10-933Z.json",
+        "artifacts/agency-evolution/sinapse-release/cloudflare-watchdog-published-20261014.json"
       ],
       "limits": [
-        "SLI de tentativasHTTP2xx+5xx e alertas em séries sintéticas; não disponibilidade fim a fim. Objetivo engenharia inicial, sem SLA/cobertura28dias/alerta entregue a pessoa/RPO real."
+        "SLI de tentativas HTTP e séries sintéticas; duas jornadas recentes naturais do monitor HEALTHY observadas. Sem SLA, cobertura de 28 dias, recebimento humano de alerta ou RPO real certificado; agregado anterior FAILED e equivalência de imagem não comprovada preservados."
       ]
     },
     {
@@ -1530,7 +1554,7 @@
         "docs/agency-evolution/ui-motion.md"
       ],
       "limits": [
-        "Motion central preserva lógica/foco, reduced-motion e cancelamento; prova local nas superfícies listadas. Modal desmontado diretamente pelo pai não garante saída visual; nenhum atraso de mutação para animar."
+        "São 103 pontos com DialogPresence e um fullscreen do salão com presença controlada própria, totalizando 104, além de quatro superfícies do shell com presença. O fullscreen mantém uma única cena/GPU e controla foco/scroll; DialogPresence mantém a mesma árvore na saída e cria nova geração ao reabrir. Fechamento lógico/foco e polling são imediatos; reduced-motion e aba oculta encerram a saída. 53 testes focados de motions passaram, com contagens sobrepostas à revisão independente de nove casos. Gate e navegador do novo candidato têm recibos separados; nenhuma mutação espera a animação."
       ]
     },
     {
@@ -1547,5 +1571,70 @@
         "OtimizaçõesWindows/MacIntel/iOS e fallback compatível implementados, três motores testados emWindows. Usuário pediu não depender de modelos; aparelho físico/AppleSilicon/Android/periféricos não homologados."
       ]
     }
-  ]
+  ],
+  "initialImplementationBranch": "codex/agency-evolution-20261013",
+  "publishedRelease": {
+    "pullRequest": "https://github.com/LuizDanielOliveira/MaWall/pull/443",
+    "commit": "46fb56f71c52afd8fd184da235a8046898cd780c",
+    "mergedAt": "2026-10-14T17:43:50Z",
+    "applicationsVerified": 7,
+    "scope": "Identidade e disponibilidade dos sete serviços, smoke e cabeçalhos; não certifica jornadas autenticadas ou hardware.",
+    "evidence": [
+      "artifacts/agency-evolution/sinapse-release/release-closure-20261014.json",
+      "artifacts/agency-evolution/sinapse-release/seven-applications-readonly-verified-1792003196303.json"
+    ],
+    "priorCandidateLocalGate": "53/53 PASS",
+    "priorCandidateBrowser": "370/370 PASS",
+    "gateSubject": "ad3ac377ea81c0958120aa741b3323442f33657b",
+    "gateAttestation": "docs/releases/evidence/gate/20261014T150902Z-ad3ac377ea81c0958120aa741b3323442f33657b.json",
+    "aggregateStrictStatus": "FAILED",
+    "aggregateLimit": "Agregado anterior preservado por deriva da imagem do monitor independente; não sobrescrever com prova posterior de saúde.",
+    "githubActionsDispatched": false,
+    "codeQL": "SEM_EQUIVALENTE_LOCAL"
+  },
+  "productionMaintenance": {
+    "receipt": "artifacts/agency-evolution/sinapse-release/production-maintenance-auto-20261014T164736Z.json",
+    "migrationsBefore": 301,
+    "migrationsAfter": 309,
+    "unresolvedMigrations": 0,
+    "catchUpRuns": 12,
+    "catchUpApplied": 0,
+    "catchUpPending": 0,
+    "activeSubscriptions": 6,
+    "historicalRepairRequiredRetained": 6,
+    "generation": 0,
+    "destructiveRebuild": false,
+    "localFullRestore": "artifacts/agency-evolution/sinapse-release/local-restore-rehearsal-20261014.json",
+    "finalBackup": {
+      "decryptHashVerified": true,
+      "restoreListEntries": 1758,
+      "fullRestoreScope": "Dump consistente anterior do mesmo dia restaurado isoladamente; restore completo não repetido no backup final posterior."
+    },
+    "oldCloudBackups": "NOT_PROVEN_KEY_MISMATCH"
+  },
+  "independentSyntheticObservation": {
+    "evidence": "docs/releases/evidence/synthetic-recovery-natural-2026-10-14T18-57-10-933Z.json",
+    "status": "VERIFIED_TWO_RECENT_NATURAL_JOURNEYS",
+    "twoLatestConsecutiveHealthy": true,
+    "manualRuns": 0,
+    "tenantWritesByObserver": 0,
+    "alertsSentByObserver": 0,
+    "imageEquivalence": "NOT_PROVEN",
+    "actor": "UNKNOWN",
+    "humanAcknowledgementProven": false
+  },
+  "currentCandidate": {
+    "branch": "codex/finalize-mascot-motion-20261014",
+    "baseCommit": "46fb56f71c52afd8fd184da235a8046898cd780c",
+    "scope": "Mascote com abertura oficial do Rive, motions restantes e atualização factual das provas.",
+    "mascotGlobalEnabled": true,
+    "mascotOfficialOpeningAccepted": true,
+    "mascotRuntime": "@rive-app/canvas@2.44.2 (abertura oficial visível na comparação de navegador; canvas-lite recusado por renderizar apenas preto)",
+    "approvedMascotSha256": "d5acf7a1700831fcc417681be09ba6c1dd14810422c5e2695d39e2f15c478260",
+    "newDatabaseMigrations": 0,
+    "deploymentMode": "Autodeploy normal, com serviços ligados; sem repetir drenagem ou migrações da PR #443.",
+    "aggregateGate": "PENDING_NEW_CANDIDATE_RECEIPT",
+    "browser": "PENDING_NEW_CANDIDATE_RECEIPT",
+    "deployment": "PENDING_NEW_CANDIDATE_RECEIPT"
+  }
 }

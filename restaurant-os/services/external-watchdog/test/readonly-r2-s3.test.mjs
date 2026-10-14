@@ -14,7 +14,7 @@ const ENDPOINT = `https://${"a".repeat(32)}.r2.cloudflarestorage.com`;
 const ACCESS_KEY_ID = "r".repeat(32);
 const SECRET_ACCESS_KEY = "s".repeat(64);
 
-function client(fetcher, configuration = {}) {
+function client(fetcher, configuration = {}, dependencies = {}) {
   return createReadOnlyR2Client(
     {
       endpoint: ENDPOINT,
@@ -24,7 +24,7 @@ function client(fetcher, configuration = {}) {
       allowedPrefix: PREFIX,
       ...configuration,
     },
-    { fetcher },
+    { fetcher, ...dependencies },
   );
 }
 
@@ -267,33 +267,61 @@ test("temporary prefix-scoped credentials larger than 512 bytes are signed as a 
   await backups.list({ prefix: PREFIX, limit: 1 });
 });
 
-test("fetch and response-body stalls share one bounded deadline", async () => {
-  // Node deliberately unrefs the timer behind AbortSignal.timeout. Keep one
-  // ordinary test timer alive so the hermetic mock can observe both deadlines;
-  // a real Workers fetch/body is itself an active runtime operation.
-  const keepAlive = setTimeout(() => undefined, 250);
-  try {
-    const stalledFetch = client(() => new Promise(() => undefined), {
-      timeoutMs: 25,
-    });
-    await assert.rejects(
-      () => stalledFetch.list({ prefix: PREFIX, limit: 1 }),
-      { code: "R2_S3_READ_TIMEOUT" },
-    );
+test(
+  "fetch and response-body stalls share one bounded deadline",
+  { timeout: 5_000 },
+  async () => {
+    // Signing has separate coverage. Avoid racing real WebCrypto against the
+    // 25 ms deadline before these fetch/body fixtures have even been reached.
+    const dependencies = {
+      AwsClientClass: class {
+        sign(url, options) {
+          return new Request(url, options);
+        }
+      },
+    };
+    // AbortSignal.timeout is unrefed in Node; keep the hermetic fixtures alive
+    // until both real deadlines fire, even if the event loop is delayed.
+    const keepAlive = setInterval(() => undefined, 250);
+    try {
+      let fetchSignal;
+      const stalledFetch = client(
+        (request) => {
+          fetchSignal = request.signal;
+          return new Promise(() => undefined);
+        },
+        { timeoutMs: 25 },
+        dependencies,
+      );
+      await assert.rejects(
+        () => stalledFetch.list({ prefix: PREFIX, limit: 1 }),
+        { code: "R2_S3_READ_TIMEOUT" },
+      );
+      assert.equal(fetchSignal?.aborted, true);
 
-    let cancelled = false;
-    const stalledBody = client(
-      async () => hangingResponse({}, () => (cancelled = true)),
-      { timeoutMs: 25 },
-    );
-    await assert.rejects(() => stalledBody.list({ prefix: PREFIX, limit: 1 }), {
-      code: "R2_S3_READ_TIMEOUT",
-    });
-    assert.equal(cancelled, true);
-  } finally {
-    clearTimeout(keepAlive);
-  }
-});
+      let cancelled = false;
+      let bodySignal;
+      const stalledBody = client(
+        async (request) => {
+          bodySignal = request.signal;
+          return hangingResponse({}, () => (cancelled = true));
+        },
+        { timeoutMs: 25 },
+        dependencies,
+      );
+      await assert.rejects(
+        () => stalledBody.list({ prefix: PREFIX, limit: 1 }),
+        {
+          code: "R2_S3_READ_TIMEOUT",
+        },
+      );
+      assert.equal(bodySignal?.aborted, true);
+      assert.equal(cancelled, true);
+    } finally {
+      clearInterval(keepAlive);
+    }
+  },
+);
 
 test("all header and HEAD-body refusals cancel the unread response stream", async () => {
   for (const { headers, operation, code } of [

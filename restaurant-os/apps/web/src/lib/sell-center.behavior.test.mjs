@@ -15,6 +15,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const presence = loadComponent("ui/dialog-presence.tsx");
 const translate = (key, values) =>
   values ? `${key} ${Object.values(values).join(" ")}` : key;
 const available = {
@@ -80,6 +81,7 @@ async function setup(t, products = [available, unavailable], options = {}) {
     },
   });
   const { SellCenter } = loadComponent("components/sell/SellCenter.tsx", {
+    "../../ui/dialog-presence": presence,
     "../../lib/api": {
       api: {
         // `options.gate` segura o catalogo: e assim que o teste do esqueleto
@@ -197,8 +199,8 @@ async function setup(t, products = [available, unavailable], options = {}) {
     "../../ui/components": {
       Modal: ({ children, footer, title }) =>
         React.createElement(
-          "div",
-          { role: "dialog", "aria-label": title },
+          presence.DialogSurface,
+          { as: "div", role: "dialog", "aria-label": title },
           children,
           footer,
         ),
@@ -447,19 +449,32 @@ for (const required of [false, true]) {
     }
     await click(ui.element.querySelector('[role="dialog"] input'));
     await click(ui.element.querySelector('[role="dialog"] .is-primary'));
-    assert.equal(ui.element.querySelector('[role="dialog"]'), null);
+    const exiting = ui.element.querySelector('[role="dialog"]');
+    assert.ok(exiting?.hasAttribute("inert"));
+    assert.equal(exiting.getAttribute("aria-hidden"), "true");
+    await click(exiting.querySelector(".is-primary"));
+    assert.equal(
+      ui.requests.length,
+      0,
+      "stale confirmation cannot submit during its exit",
+    );
     assert.equal(ui.register().disabled, false);
     await click(ui.register());
     await waitFor(
       () => ui.requests.length === 1 && ui.product(configured.id).disabled,
     );
     await click(ui.product(configured.id));
-    assert.equal(ui.element.querySelector('[role="dialog"]'), null);
+    assert.ok(!ui.element.querySelector('[role="dialog"]:not([inert])'));
     assert.deepEqual(ui.requests[0].body.items[1], {
       productId: configured.id,
       quantity: 1,
       modifiers: [{ modifierId: `${configured.id}-extra`, quantity: 1 }],
     });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 180)));
+    assert.ok(
+      !ui.element.querySelector('[role="dialog"]'),
+      "exit finally removes the retained surface",
+    );
     await act(async () => {
       ui.requests[0].resolve({ order: { id: "configured" } });
     });

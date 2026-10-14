@@ -304,10 +304,18 @@ test("trocar a conta que recebe pede confirmacao com a conta atual; o botao nao 
       /settings\.paymentAccount\.relink\.body 1234567890/,
     );
     await click(view.button("settings.paymentAccount.relink.cancel", confirm));
-    assert.equal(view.q("#pac-relink-confirm") == null, true);
+    assert.equal(confirm.hasAttribute("inert"), true);
+    assert.equal(confirm.getAttribute("aria-hidden"), "true");
+    assert.equal(relink.getAttribute("aria-expanded"), "false");
+    await click(view.button("settings.paymentAccount.relink.confirm", confirm));
     assert.deepEqual(view.names(), ["status"]);
 
     await click(relink);
+    assert.notEqual(
+      view.q("#pac-relink-confirm"),
+      confirm,
+      "reopening starts a fresh confirmation",
+    );
     await click(
       view.button(
         "settings.paymentAccount.relink.confirm",

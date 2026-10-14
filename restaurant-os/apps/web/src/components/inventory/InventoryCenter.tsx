@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "../../ui/formatters";
 import {
@@ -928,15 +929,15 @@ export function InventoryCenter({
         />
       )}
 
-      {dialog?.type === "ingredient" && (
+      <DialogPresence>{dialog?.type === "ingredient" && (
         <IngredientDialog
           ingredient={dialog.ingredient}
           saving={saving}
           onSave={saveIngredient}
           onClose={() => setDialog(null)}
         />
-      )}
-      {dialog?.type === "stock" && (
+      )}</DialogPresence>
+      <DialogPresence>{dialog?.type === "stock" && (
         <StockActionDialog
           mode={dialog.mode}
           ingredients={ingredients}
@@ -945,16 +946,16 @@ export function InventoryCenter({
           onSave={saveStockAction}
           onClose={() => setDialog(null)}
         />
-      )}
-      {dialog?.type === "supplier" && (
+      )}</DialogPresence>
+      <DialogPresence>{dialog?.type === "supplier" && (
         <SupplierDialog
           supplier={dialog.supplier}
           saving={saving}
           onSave={saveSupplier}
           onClose={() => setDialog(null)}
         />
-      )}
-      {dialog?.type === "purchase" && (
+      )}</DialogPresence>
+      <DialogPresence>{dialog?.type === "purchase" && (
         <PurchaseOrderDialog
           ingredients={ingredients}
           suppliers={suppliers}
@@ -963,7 +964,7 @@ export function InventoryCenter({
           onSave={savePurchase}
           onClose={() => setDialog(null)}
         />
-      )}
+      )}</DialogPresence>
 
       {message && (
         <div className="inventory-message" role="status">

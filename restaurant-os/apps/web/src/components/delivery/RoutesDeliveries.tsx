@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
 import { publishGutterCompensation } from "../../lib/scrollbar-gutter";
 import { useSectionPortalTarget } from "../../lib/section-portals";
@@ -56,7 +57,6 @@ import {
   LockKeyhole,
   MessageCircle,
   MoreHorizontal,
-  Navigation,
   PackageCheck,
   RefreshCw,
   RotateCcw,
@@ -66,7 +66,6 @@ import {
   SlidersHorizontal,
   Timer,
   TriangleAlert,
-  Truck,
   UserMinus,
   UserPlus,
   X,
@@ -80,8 +79,6 @@ import {
   type DeliveryCourier,
   type DeliveryDto,
   type DeliveryOverview,
-  type DeliveryDispatchComposition,
-  type DeliveryRouteOption,
   type DeliveryRunCollectBody,
   type DeliveryRunDto,
   type PaymentMethod,
@@ -94,7 +91,10 @@ import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { afterPaint, emberPointerDown } from "../../ui/press-ember";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import { formatTime } from "../../ui/formatters";
-import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import {
+  retryableLazyComponent,
+  retryRejectedLazy,
+} from "../../lib/retryable-lazy";
 import { withLocalePart } from "../../i18n";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
@@ -186,7 +186,7 @@ const loadMapboxMap = () =>
     default: module.MapboxDeliveryMap,
   }));
 // `let` DE PROPOSITO (27/09/2026): um `lazy` cujo import falhou fica rejeitado
-// para sempre. "Tentar carregar o mapa" (`MapEngineBoundary`) precisa de um
+// para sempre. "Tentar carregar o mapa" (`DeliveryChunkBoundary`) precisa de um
 // `lazy` novo para buscar o chunk outra vez — remontar sozinho relancaria a
 // mesma rejeicao.
 let LeafletDeliveryMap = lazy(loadLeafletMap);
@@ -211,23 +211,27 @@ function reloadMapEngines() {
  * lugar do mapa diz que ele esta indisponivel, a doca segue pela lista, e a
  * falha vai para a mesma telemetria da fronteira global.
  */
-class MapEngineBoundary extends Component<
+class DeliveryChunkBoundary extends Component<
   {
     children: ReactNode;
     renderFailure: (retry: () => void, failures: number) => ReactNode;
     /** Sem motor nenhum na tela (V3-PER08): o selo "simplificado" cala. */
-    onDown: (down: boolean) => void;
+    onDown?: (down: boolean) => void;
+    surface: string;
+    reload: (error: unknown) => void;
   },
   { failed: boolean; attempt: number; failures: number }
 > {
   state = { failed: false, attempt: 0, failures: 0 };
+  private failure: unknown;
   static getDerivedStateFromError() {
     return { failed: true };
   }
   componentDidCatch(error: unknown, _info: ErrorInfo) {
-    reportClientError(error, "delivery-map");
+    this.failure = error;
+    reportClientError(error, this.props.surface);
     this.setState((state) => ({ failures: state.failures + 1 }));
-    this.props.onDown(true);
+    this.props.onDown?.(true);
   }
   /*
    * A nova tentativa recria o `lazy`, e isso basta onde o navegador nao guarda
@@ -237,8 +241,8 @@ class MapEngineBoundary extends Component<
    * confiavel —, sem recarregar por conta propria: o operador decide.
    */
   private retry = () => {
-    reloadMapEngines();
-    this.props.onDown(false);
+    this.props.reload(this.failure);
+    this.props.onDown?.(false);
     this.setState((state) => ({ failed: false, attempt: state.attempt + 1 }));
   };
   render() {
@@ -247,6 +251,14 @@ class MapEngineBoundary extends Component<
     return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
   }
 }
+// The planner is requested with the route options, only after a dispatch gesture.
+// Queue, map and queries stay in the route; a loading panel remains cancellable.
+const RoutePlannerPanel = retryableLazyComponent(() =>
+  import("./RoutePlannerPanel").then((module) => ({
+    default: module.RoutePlannerPanel,
+  })),
+);
+
 // Keep team management and partner logistics out of the map's initial transfer.
 const CourierOperationsModal = retryableLazyComponent(
   withLocalePart("deliveryOnDemand", () =>
@@ -1855,10 +1867,16 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   );
   const consumedHandoffFocus = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusedDeliveryId) { consumedHandoffFocus.current = null; return; }
-    if (consumedHandoffFocus.current === focusedDeliveryId ||
+    if (!focusedDeliveryId) {
+      consumedHandoffFocus.current = null;
+      return;
+    }
+    if (
+      consumedHandoffFocus.current === focusedDeliveryId ||
       !permissionsRef.current.includes("delivery.view") ||
-      !allDeliveries.some(item => item.id === focusedDeliveryId)) return;
+      !allDeliveries.some((item) => item.id === focusedDeliveryId)
+    )
+      return;
     consumedHandoffFocus.current = focusedDeliveryId;
     focusDelivery(focusedDeliveryId);
   }, [focusedDeliveryId, allDeliveries, focusDelivery]);
@@ -2342,306 +2360,342 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
   return (
     <>
-    <div
-      ref={pageRef}
-      className="rd-page"
-      data-dock={dockOpen ? "open" : "closed"}
-      data-perspective={usingMapbox ? perspective : "flat"}
-      data-planning={routePlanningId ? "true" : undefined}
-      data-inspector={inspector ? "true" : undefined}
-    >
-      {/* O MAPA E A TELA: ocupa a pagina inteira sob a barra do app. Tudo o
+      <div
+        ref={pageRef}
+        className="rd-page"
+        data-dock={dockOpen ? "open" : "closed"}
+        data-perspective={usingMapbox ? perspective : "flat"}
+        data-planning={routePlanningId ? "true" : undefined}
+        data-inspector={inspector ? "true" : undefined}
+      >
+        {/* O MAPA E A TELA: ocupa a pagina inteira sob a barra do app. Tudo o
           mais flutua sobre ele em vidro. */}
-      <div className="rd-map-wrap">
-        {!data?.origin && !overviewQuery.isLoading && (
-          <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
-        )}
-        <MapEngineBoundary
-          onDown={setMapDown}
-          renderFailure={(retry, failures) => (
-            <div className="rd-map" data-map-unavailable="true">
-              <div className="rd-map-empty" role="alert">
-                <strong>{t("delivery.map.unavailable")}</strong>
-                <p>{t("delivery.map.unavailableHint")}</p>
-                {failures > 1 && <p>{t("delivery.map.unavailableStill")}</p>}
-                <button
-                  type="button"
-                  className="rd-map-retry"
-                  onPointerDown={emberPointerDown}
-                  onClick={
-                    failures > 1 ? () => window.location.reload() : retry
-                  }
-                >
-                  {failures > 1
-                    ? t("delivery.map.unavailableReload")
-                    : t("delivery.map.unavailableRetry")}
-                </button>
+        <div className="rd-map-wrap">
+          {!data?.origin && !overviewQuery.isLoading && (
+            <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
+          )}
+          <DeliveryChunkBoundary
+            surface="delivery-map"
+            reload={reloadMapEngines}
+            onDown={setMapDown}
+            renderFailure={(retry, failures) => (
+              <div className="rd-map" data-map-unavailable="true">
+                <div className="rd-map-empty" role="alert">
+                  <strong>{t("delivery.map.unavailable")}</strong>
+                  <p>{t("delivery.map.unavailableHint")}</p>
+                  {failures > 1 && <p>{t("delivery.map.unavailableStill")}</p>}
+                  <button
+                    type="button"
+                    className="rd-map-retry"
+                    onPointerDown={emberPointerDown}
+                    onClick={
+                      failures > 1 ? () => window.location.reload() : retry
+                    }
+                  >
+                    {failures > 1
+                      ? t("delivery.map.unavailableReload")
+                      : t("delivery.map.unavailableRetry")}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        >
-          {usingMapbox && mapboxToken && data?.origin ? (
-            <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
-              <MapboxDeliveryMap
-                ref={mapboxMapRef}
-                token={mapboxToken}
-                origin={data.origin}
-                zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
-                maxKm={data.deliveryConfig?.maxKm ?? null}
-                deliveries={data.deliveries}
-                runs={serverRuns}
-                couriers={data.couriers}
-                courierColor={courierColor}
-                selectedId={selectedId}
-                onSelect={focusDelivery}
-                onClearSelection={clearMapSelection}
-                showDelivered={showDelivered}
-                showZones={showZones}
-                previewGeometry={previewGeometry}
-                simRoute={simRoute}
-                planningActive={Boolean(routePlanningId)}
-                mapKind={mapKind}
-                perspective={perspective}
-                clockOffsetMs={clockOffsetMs}
-                simSpeed={simSpeed}
-                reduceMotion={reduceMotion}
-                frame={mapFrame}
-                onFail={onMapboxFail}
-                reachability={reachabilityFeatures}
-                {...mapQualityProps}
-              />
-            </Suspense>
-          ) : leafletData?.origin ? (
-            <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
-              <LeafletDeliveryMap
-                ref={leafletMapRef}
-                data={leafletData}
-                courierColor={courierColor}
-                selectedId={selectedId}
-                onSelect={focusDelivery}
-                onClearSelection={clearMapSelection}
-                showDelivered={showDelivered}
-                showZones={showZones}
-                routeOptions={routeOptionsQuery.data?.options}
-                simRoute={simRoute}
-                routePlanningId={routePlanningId}
-                selectedRouteIndex={selectedRouteIndex}
-                clockOffsetMs={clockOffsetMs}
-                simSpeed={simSpeed}
-                frame={mapFrame}
-                {...mapQualityProps}
-              />
-            </Suspense>
-          ) : (
-            <div className="rd-map" />
-          )}
-        </MapEngineBoundary>
-        {/* O DEGRAU DE CIMA DO MAPA (18/09/2026).
+            )}
+          >
+            {usingMapbox && mapboxToken && data?.origin ? (
+              <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
+                <MapboxDeliveryMap
+                  ref={mapboxMapRef}
+                  token={mapboxToken}
+                  origin={data.origin}
+                  zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
+                  maxKm={data.deliveryConfig?.maxKm ?? null}
+                  deliveries={data.deliveries}
+                  runs={serverRuns}
+                  couriers={data.couriers}
+                  courierColor={courierColor}
+                  selectedId={selectedId}
+                  onSelect={focusDelivery}
+                  onClearSelection={clearMapSelection}
+                  showDelivered={showDelivered}
+                  showZones={showZones}
+                  previewGeometry={previewGeometry}
+                  simRoute={simRoute}
+                  planningActive={Boolean(routePlanningId)}
+                  mapKind={mapKind}
+                  perspective={perspective}
+                  clockOffsetMs={clockOffsetMs}
+                  simSpeed={simSpeed}
+                  reduceMotion={reduceMotion}
+                  frame={mapFrame}
+                  onFail={onMapboxFail}
+                  reachability={reachabilityFeatures}
+                  {...mapQualityProps}
+                />
+              </Suspense>
+            ) : leafletData?.origin ? (
+              <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
+                <LeafletDeliveryMap
+                  ref={leafletMapRef}
+                  data={leafletData}
+                  courierColor={courierColor}
+                  selectedId={selectedId}
+                  onSelect={focusDelivery}
+                  onClearSelection={clearMapSelection}
+                  showDelivered={showDelivered}
+                  showZones={showZones}
+                  routeOptions={routeOptionsQuery.data?.options}
+                  simRoute={simRoute}
+                  routePlanningId={routePlanningId}
+                  selectedRouteIndex={selectedRouteIndex}
+                  clockOffsetMs={clockOffsetMs}
+                  simSpeed={simSpeed}
+                  frame={mapFrame}
+                  {...mapQualityProps}
+                />
+              </Suspense>
+            ) : (
+              <div className="rd-map" />
+            )}
+          </DeliveryChunkBoundary>
+          {/* O DEGRAU DE CIMA DO MAPA (18/09/2026).
             No largo estes dois avisos moram em cantos opostos e este involucro
             some (`display: contents`). No estreito nao ha cantos: os dois
             disputam a MESMA faixa debaixo dos contadores, e aqui eles viram
             uma pilha de verdade — um embaixo do outro, sem numero magico de
             altura, porque quem empilha e o fluxo, nao um `calc`. */}
-        <div className="rd-map-top">
-          {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
+          <div className="rd-map-top">
+            {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
               saber que esta vendo o mapa simples antes de decidir por ele — e a
               volta ao motor completo e este botao, nunca um refetch por baixo. */}
-          {mapboxFailed && !mapDown && (
-            <p className="rd-map-degraded" role="status">
-              <TriangleAlert size={13} aria-hidden="true" />{" "}
-              {t("delivery.routes.mapDegraded")}{" "}
-              <button
-                type="button"
-                className="rd-map-retry"
-                onPointerDown={emberPointerDown}
-                onClick={() => setMapboxFailed(false)}
-              >
-                {t("delivery.routes.mapRetry")}
-              </button>
-            </p>
-          )}
-          {/* F13(b): a camada foi pedida e nao esta desenhando — a tela DIZ o
+            {mapboxFailed && !mapDown && (
+              <p className="rd-map-degraded" role="status">
+                <TriangleAlert size={13} aria-hidden="true" />{" "}
+                {t("delivery.routes.mapDegraded")}{" "}
+                <button
+                  type="button"
+                  className="rd-map-retry"
+                  onPointerDown={emberPointerDown}
+                  onClick={() => setMapboxFailed(false)}
+                >
+                  {t("delivery.routes.mapRetry")}
+                </button>
+              </p>
+            )}
+            {/* F13(b): a camada foi pedida e nao esta desenhando — a tela DIZ o
               motivo. Selo silencioso vira "a cobertura mudou" na cabeca de quem
               recusa o pedido de borda. */}
-          {reachNotice && (
-            <p className="rd-map-notice" role="status">
-              {reachNotice}
-            </p>
-          )}
-          {/* SAIU: o link do portal dele, agora.
+            {reachNotice && (
+              <p className="rd-map-notice" role="status">
+                {reachNotice}
+              </p>
+            )}
+            {/* SAIU: o link do portal dele, agora.
 
               AS QUATRO SAIDAS, e ate 19/09/2026 duas delas eram so promessa
               deste comentario: o X, o atalho para o cadastro, o link MANDADO
               (efeito sobre `courierLink.issued`) e os 30 segundos do dono —
               estes ultimos so para quem tem o botao noutro lugar. O relogio
               para debaixo do mouse e sob foco. */}
-          {courierLinkOn && canDispatch && dispatchedCourier && (
-            <div
-              className="rd-link-prompt rd-glass"
-              role="status"
-              /* O relogio dos 30s para enquanto alguem esta lendo: ponteiro
+            {courierLinkOn && canDispatch && dispatchedCourier && (
+              <div
+                className="rd-link-prompt rd-glass"
+                role="status"
+                /* O relogio dos 30s para enquanto alguem esta lendo: ponteiro
                  em cima, ou foco de teclado dentro. `onFocus`/`onBlur` em
                  React ja sao delegados (capturam o foco dos filhos), entao o
                  X e o botao do WhatsApp seguram a faixa enquanto tabulados. */
-              onPointerEnter={() => setLinkPromptPaused(true)}
-              onPointerLeave={() => setLinkPromptPaused(false)}
-              onFocus={() => setLinkPromptPaused(true)}
-              onBlur={() => setLinkPromptPaused(false)}
-            >
-              <span className="rd-link-prompt-who">
-                {t("delivery.courierLink.dispatchedTo", {
-                  name: dispatchedCourier.name,
-                })}
-              </span>
-              <Suspense
-                fallback={
-                  <CourierLinkSendPlaceholder phone={dispatchedCourier.phone} />
-                }
+                onPointerEnter={() => setLinkPromptPaused(true)}
+                onPointerLeave={() => setLinkPromptPaused(false)}
+                onFocus={() => setLinkPromptPaused(true)}
+                onBlur={() => setLinkPromptPaused(false)}
               >
-                <CourierLinkSendButton
-                  courier={dispatchedCourier}
-                  sender={courierLink}
-                  onRegister={() => {
-                    setCourierModalFocusId(dispatchedCourier.id);
-                    setCourierModal("team");
-                    setDispatchedCourierId(null);
-                  }}
-                  canRegister={canManageCouriers}
-                />
-              </Suspense>
-              <button
-                type="button"
-                className="rd-link-prompt-close"
-                aria-label={t("common.dismiss")}
-                onPointerDown={emberPointerDown}
-                onClick={() => setDispatchedCourierId(null)}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-        </div>
-        {/* O PAINEL DO ENSAIO SO ABRE COM UM ENDERECO ESCOLHIDO.
+                <span className="rd-link-prompt-who">
+                  {t("delivery.courierLink.dispatchedTo", {
+                    name: dispatchedCourier.name,
+                  })}
+                </span>
+                <Suspense
+                  fallback={
+                    <CourierLinkSendPlaceholder
+                      phone={dispatchedCourier.phone}
+                    />
+                  }
+                >
+                  <CourierLinkSendButton
+                    courier={dispatchedCourier}
+                    sender={courierLink}
+                    onRegister={() => {
+                      setCourierModalFocusId(dispatchedCourier.id);
+                      setCourierModal("team");
+                      setDispatchedCourierId(null);
+                    }}
+                    canRegister={canManageCouriers}
+                  />
+                </Suspense>
+                <button
+                  type="button"
+                  className="rd-link-prompt-close"
+                  aria-label={t("common.dismiss")}
+                  onPointerDown={emberPointerDown}
+                  onClick={() => setDispatchedCourierId(null)}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+          {/* O PAINEL DO ENSAIO SO ABRE COM UM ENDERECO ESCOLHIDO.
 
             Ate 19/09/2026 ele abria com o TEXTO e listava os candidatos
             dentro de si — era o segundo passo do clique em "Simular". Agora a
             lista vive na Ilha, ao vivo, e o painel cuida so do que sempre foi
             o trabalho dele: a rota ate o endereco escolhido, com o selo de
             medicao e o repasse do entregador. */}
-        {simPick && canQuote && (
-          <Suspense
-            fallback={
-              <DeliveryPanelLoading
-                panelClass="rd-sim-panel"
-                intent={simPick}
-                onClose={() => setSimPick(null)}
-              />
-            }
-          >
-            <RouteSimulationPanel
-              query={simPick.label}
-              originConfigured={simSearchQuery.data?.originConfigured ?? null}
-              picked={simPick}
-              quote={simQuote}
-              quoting={simQuoteQuery.isLoading}
-              quoteFailed={simQuoteQuery.isError}
-              onRetry={() => void simQuoteQuery.refetch()}
-              payLine={
-                <RouteSimulationPay
-                  pay={simQuote?.courierPay ?? null}
-                  courier={filteredCourier}
+          {simPick && canQuote && (
+            <Suspense
+              fallback={
+                <DeliveryPanelLoading
+                  panelClass="rd-sim-panel"
+                  intent={simPick}
+                  onClose={() => setSimPick(null)}
                 />
               }
-              onClose={() => setSimPick(null)}
-            />
-          </Suspense>
-        )}
-        {routePlanningId && canDispatch && (
-          <RoutePlannerPanel
-            returnFocusRef={plannerTriggerRef}
-            delivery={planningDelivery}
-            options={routeOptionsQuery.data?.options ?? []}
-            loading={routeOptionsQuery.isLoading}
-            error={routeOptionsQuery.isError}
-            selectedIndex={selectedRouteIndex}
-            busy={dispatchMut.isPending}
-            composition={routeOptionsQuery.data?.composition ?? null}
-            refreshing={routeOptionsQuery.isFetching}
-            notice={
-              compositionNotice?.id === routePlanningId
-                ? compositionNotice.text
-                : null
-            }
-            onSelect={setSelectedRouteIndex}
-            onConfirm={(settled) =>
-              dispatchMut.mutate(
-                {
-                  id: routePlanningId,
-                  routeIndex: selectedRouteIndex,
-                  expectedStopIds:
-                    routeOptionsQuery.data?.composition?.stops.map(
-                      (stop) => stop.id,
-                    ),
-                },
-                { onSettled: settled },
-              )
-            }
-            onClose={() => {
-              if (!dispatchMut.isPending) setRoutePlanningId(null);
-            }}
-            refusal={
-              dispatchRefusal?.value.id === routePlanningId &&
-              dispatchRefusal.value.routeIndex === selectedRouteIndex && (
-                <dispatchRefusal.View
-                  {...dispatchRefusal}
-                  courierName={planningDelivery?.courierName}
-                  busy={dispatchMut.isPending}
-                  dispatch={dispatchMut.mutate}
-                  onDismiss={setDispatchRefusal}
-                />
-              )
-            }
-          />
-        )}
-        {/* O INSPETOR DA CORRIDA: um painel so, no contexto do cartao, nunca
-            sobre o planejador (os dois disputariam o mesmo canto). */}
-        {inspector && !routePlanningId && (
-          <Suspense
-            fallback={
-              <DeliveryPanelLoading
-                panelClass="rd-inspector"
-                intent={inspector}
-                returnFocusRef={inspectorTriggerRef}
-                onClose={closeInspector}
+            >
+              <RouteSimulationPanel
+                query={simPick.label}
+                originConfigured={simSearchQuery.data?.originConfigured ?? null}
+                picked={simPick}
+                quote={simQuote}
+                quoting={simQuoteQuery.isLoading}
+                quoteFailed={simQuoteQuery.isError}
+                onRetry={() => void simQuoteQuery.refetch()}
+                payLine={
+                  <RouteSimulationPay
+                    pay={simQuote?.courierPay ?? null}
+                    courier={filteredCourier}
+                  />
+                }
+                onClose={() => setSimPick(null)}
               />
-            }
-          >
-            <RunInspector
-              view={inspector}
-              dock={inspectorDock}
-              courier={inspectorCourier}
-              couriers={couriers}
-              token={token}
-              selectedStopId={selectedId}
-              reportTextFor={reportTextFor}
-              renderStop={renderInspectorStop}
-              canReplan={canDispatch}
-              incidents={incidents}
-              canView={permissions.includes("delivery.view")}
-              canSearchAddress={canQuote}
-              deliveries={allDeliveries}
-              runInDock={runInDock}
-              onReplanned={replanned}
-              onRunChanged={invalidate}
-              onClose={closeInspector}
-              onNavigate={setInspector}
-              returnFocusRef={inspectorTriggerRef}
-            />
-          </Suspense>
-        )}
-      </div>
+            </Suspense>
+          )}
+          {routePlanningId && canDispatch && (
+            <DeliveryChunkBoundary
+              surface="delivery-planner"
+              reload={retryRejectedLazy}
+              key={routePlanningId}
+              renderFailure={(retry, failures) => (
+                <DeliveryPanelLoading
+                  panelClass="rd-route-planner"
+                  intent={routePlanningId}
+                  returnFocusRef={plannerTriggerRef}
+                  onClose={() => {
+                    if (!dispatchMut.isPending) setRoutePlanningId(null);
+                  }}
+                  failed
+                  retry={failures > 1 ? () => window.location.reload() : retry}
+                  reload={failures > 1}
+                />
+              )}
+            >
+              <Suspense
+                fallback={
+                  <DeliveryPanelLoading
+                    panelClass="rd-route-planner"
+                    intent={routePlanningId}
+                    returnFocusRef={plannerTriggerRef}
+                    onClose={() => {
+                      if (!dispatchMut.isPending) setRoutePlanningId(null);
+                    }}
+                  />
+                }
+              >
+                <RoutePlannerPanel
+                  returnFocusRef={plannerTriggerRef}
+                  delivery={planningDelivery}
+                  options={routeOptionsQuery.data?.options ?? []}
+                  loading={routeOptionsQuery.isLoading}
+                  error={routeOptionsQuery.isError}
+                  selectedIndex={selectedRouteIndex}
+                  busy={dispatchMut.isPending}
+                  composition={routeOptionsQuery.data?.composition ?? null}
+                  refreshing={routeOptionsQuery.isFetching}
+                  notice={
+                    compositionNotice?.id === routePlanningId
+                      ? compositionNotice.text
+                      : null
+                  }
+                  onSelect={setSelectedRouteIndex}
+                  onConfirm={(settled) =>
+                    dispatchMut.mutate(
+                      {
+                        id: routePlanningId,
+                        routeIndex: selectedRouteIndex,
+                        expectedStopIds:
+                          routeOptionsQuery.data?.composition?.stops.map(
+                            (stop) => stop.id,
+                          ),
+                      },
+                      { onSettled: settled },
+                    )
+                  }
+                  onClose={() => {
+                    if (!dispatchMut.isPending) setRoutePlanningId(null);
+                  }}
+                  refusal={
+                    dispatchRefusal?.value.id === routePlanningId &&
+                    dispatchRefusal.value.routeIndex === selectedRouteIndex && (
+                      <dispatchRefusal.View
+                        {...dispatchRefusal}
+                        courierName={planningDelivery?.courierName}
+                        busy={dispatchMut.isPending}
+                        dispatch={dispatchMut.mutate}
+                        onDismiss={setDispatchRefusal}
+                      />
+                    )
+                  }
+                />
+              </Suspense>
+            </DeliveryChunkBoundary>
+          )}
+          {/* O INSPETOR DA CORRIDA: um painel so, no contexto do cartao, nunca
+            sobre o planejador (os dois disputariam o mesmo canto). */}
+          {inspector && !routePlanningId && (
+            <Suspense
+              fallback={
+                <DeliveryPanelLoading
+                  panelClass="rd-inspector"
+                  intent={inspector}
+                  returnFocusRef={inspectorTriggerRef}
+                  onClose={closeInspector}
+                />
+              }
+            >
+              <RunInspector
+                view={inspector}
+                dock={inspectorDock}
+                courier={inspectorCourier}
+                couriers={couriers}
+                token={token}
+                selectedStopId={selectedId}
+                reportTextFor={reportTextFor}
+                renderStop={renderInspectorStop}
+                canReplan={canDispatch}
+                incidents={incidents}
+                canView={permissions.includes("delivery.view")}
+                canSearchAddress={canQuote}
+                deliveries={allDeliveries}
+                runInDock={runInDock}
+                onReplanned={replanned}
+                onRunChanged={invalidate}
+                onClose={closeInspector}
+                onNavigate={setInspector}
+                returnFocusRef={inspectorTriggerRef}
+              />
+            </Suspense>
+          )}
+        </div>
 
-      {/*
+        {/*
         OS CONTADORES DO TOPO SAIRAM — 20/09/2026, a pedido do dono.
 
         Eles nao eram um resumo ao lado de um filtro: eram O MESMO FILTRO, duas
@@ -2661,7 +2715,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         pendentes e exatamente o que a primeira aba abre: ele passou a morar
         encostado nela, onde a pergunta "quanto esta parado?" nasce.
       */}
-      {/*
+        {/*
         A ILHA — a lupa saiu da doca e subiu para o meio do mapa (19/09/2026).
 
         O DONO, com as palavras dele: "eu gostaria de tirar a lupa desse
@@ -2685,98 +2739,98 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         valendo. A terceira (`is-open`, quando ha texto) e a que mantem os
         resultados legiveis depois que o ponteiro sai.
       */}
-      <div
-        className={`rd-island${query.trim() || ilhaComFoco ? " is-open" : ""}`}
-        onFocus={() => setIlhaComFoco(true)}
-        onBlur={() => setIlhaComFoco(false)}
-      >
-        <label className="rd-triage-search">
-          <Search size={16} aria-hidden="true" />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("delivery.routes.searchPlaceholder")}
-            aria-label={t("delivery.routes.searchAria")}
-          />
-          <kbd aria-hidden="true">/</kbd>
-        </label>
-        {/*
+        <div
+          className={`rd-island${query.trim() || ilhaComFoco ? " is-open" : ""}`}
+          onFocus={() => setIlhaComFoco(true)}
+          onBlur={() => setIlhaComFoco(false)}
+        >
+          <label className="rd-triage-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("delivery.routes.searchPlaceholder")}
+              aria-label={t("delivery.routes.searchAria")}
+            />
+            <kbd aria-hidden="true">/</kbd>
+          </label>
+          {/*
           OS RESULTADOS FICAM FORA DA PILULA, e isso e deliberado: dentro
           dela, focar um resultado acenderia o anel do `:focus-within` da
           pilula E o anel do proprio botao. Sao as "duas bordas! uma fora e
           outra dentro. muito ruim!!!" que o dono ja fotografou uma vez.
         */}
-        {canQuote && pareceEndereco(queryAtrasada) && (
-          <div className="rd-island-found">
-            {simSearchQuery.isLoading && (
-              <p className="rd-island-hint" role="status">
-                {t("delivery.simulation.measuring")}
-              </p>
-            )}
-            {!simSearchQuery.isLoading && simSearchQuery.isError && (
-              <p className="rd-island-hint" role="status">
-                {t("delivery.simulation.error")}
-              </p>
-            )}
-            {!simSearchQuery.isLoading &&
-              !simSearchQuery.isError &&
-              (simSearchQuery.data?.candidates.length ?? 0) === 0 && (
+          {canQuote && pareceEndereco(queryAtrasada) && (
+            <div className="rd-island-found">
+              {simSearchQuery.isLoading && (
                 <p className="rd-island-hint" role="status">
-                  {t("delivery.address.noResults")}
+                  {t("delivery.simulation.measuring")}
                 </p>
               )}
-            {(simSearchQuery.data?.candidates.length ?? 0) > 0 && (
-              <ul>
-                {(simSearchQuery.data?.candidates ?? EMPTY_CANDIDATES).map(
-                  (candidate) => (
-                    <li key={candidate.id}>
-                      <button
-                        type="button"
-                        className="rd-island-opt"
-                        onPointerDown={emberPointerDown}
-                        onClick={() => {
-                          // Um painel por vez: o planejador de saida fecha,
-                          // senao os dois disputam o mesmo canto do mapa.
-                          setRoutePlanningId(null);
-                          setSimPick(candidate);
-                        }}
-                      >
-                        <strong>{candidate.label}</strong>
-                        <small>{candidate.fullLabel}</small>
-                      </button>
-                    </li>
-                  ),
+              {!simSearchQuery.isLoading && simSearchQuery.isError && (
+                <p className="rd-island-hint" role="status">
+                  {t("delivery.simulation.error")}
+                </p>
+              )}
+              {!simSearchQuery.isLoading &&
+                !simSearchQuery.isError &&
+                (simSearchQuery.data?.candidates.length ?? 0) === 0 && (
+                  <p className="rd-island-hint" role="status">
+                    {t("delivery.address.noResults")}
+                  </p>
                 )}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
+              {(simSearchQuery.data?.candidates.length ?? 0) > 0 && (
+                <ul>
+                  {(simSearchQuery.data?.candidates ?? EMPTY_CANDIDATES).map(
+                    (candidate) => (
+                      <li key={candidate.id}>
+                        <button
+                          type="button"
+                          className="rd-island-opt"
+                          onPointerDown={emberPointerDown}
+                          onClick={() => {
+                            // Um painel por vez: o planejador de saida fecha,
+                            // senao os dois disputam o mesmo canto do mapa.
+                            setRoutePlanningId(null);
+                            setSimPick(candidate);
+                          }}
+                        >
+                          <strong>{candidate.label}</strong>
+                          <small>{candidate.fullLabel}</small>
+                        </button>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
 
-      {/* O DOCK DE DESPACHO: vidro a esquerda, com busca, abas, a fila em
+        {/* O DOCK DE DESPACHO: vidro a esquerda, com busca, abas, a fila em
           cartoes e as fichas dos entregadores na base. No celular vira folha
           inferior com alca. */}
-      <section
-        className="rd-panel rd-glass"
-        ref={panelRef}
-        aria-label={t("delivery.routes.dockAria")}
-      >
-        <button
-          type="button"
-          className="rd-dock-handle"
-          aria-expanded={dockOpen}
-          aria-label={
-            dockOpen
-              ? t("delivery.routes.dockCollapse")
-              : t("delivery.routes.dockExpand")
-          }
-          onClick={() => setDockOpen((value) => !value)}
+        <section
+          className="rd-panel rd-glass"
+          ref={panelRef}
+          aria-label={t("delivery.routes.dockAria")}
         >
-          <i aria-hidden="true" />
-        </button>
-        {/*
+          <button
+            type="button"
+            className="rd-dock-handle"
+            aria-expanded={dockOpen}
+            aria-label={
+              dockOpen
+                ? t("delivery.routes.dockCollapse")
+                : t("delivery.routes.dockExpand")
+            }
+            onClick={() => setDockOpen((value) => !value)}
+          >
+            <i aria-hidden="true" />
+          </button>
+          {/*
           A DOCA EM TRES ANDARES FIXOS (27/09/2026, pedido do dono: "muita
           coisa junta, Entregues embaixo"): o titulo com o HISTORICO a direita,
           as TRES ETAPAS DE TRABALHO numa fileira so, e uma linha de contexto
@@ -2786,106 +2840,112 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           para Saidas). O subtitulo e a pilula de contagem sairam: repetiam a
           aba pressionada.
         */}
-        <header className="rd-dock-header">
-          <h2>{t("delivery.routes.dockTitle")}</h2>
-          {/*
+          <header className="rd-dock-header">
+            <h2>{t("delivery.routes.dockTitle")}</h2>
+            {/*
             A PILULA DAS OCORRENCIAS (Entregas V3 4.8): o numero e do servidor
             (`stats.openIncidents`), e ela so existe com ocorrencia ativa. O
             toque abre a lista no inspetor — o painel chega nessa hora, nunca
             na montagem.
           */}
-          {!!stats?.openIncidents && (
-            <button
-              type="button"
-              className="rd-btn rd-dock-incidents"
-              data-unseen={
-                incidents?.some((incident) => !incident.seenAt) ? "" : undefined
-              }
-              aria-label={t("delivery.incidents.pill", {
-                count: stats.openIncidents,
-              })}
-              aria-expanded={inspector?.mode === "incidents"}
-              aria-controls="rd-inspector"
-              onPointerDown={emberPointerDown}
-              onClick={() => openIncidents()}
-            >
-              <TriangleAlert size={14} aria-hidden="true" />
-              {/* Um item so (numero + palavra): o `gap` do botao nao entra
+            {!!stats?.openIncidents && (
+              <button
+                type="button"
+                className="rd-btn rd-dock-incidents"
+                data-unseen={
+                  incidents?.some((incident) => !incident.seenAt)
+                    ? ""
+                    : undefined
+                }
+                aria-label={t("delivery.incidents.pill", {
+                  count: stats.openIncidents,
+                })}
+                aria-expanded={inspector?.mode === "incidents"}
+                aria-controls="rd-inspector"
+                onPointerDown={emberPointerDown}
+                onClick={() => openIncidents()}
+              >
+                <TriangleAlert size={14} aria-hidden="true" />
+                {/* Um item so (numero + palavra): o `gap` do botao nao entra
                   entre os dois. Na doca estreita a palavra some. */}
-              <span>
-                {stats.openIncidents}
-                <span className="rd-dock-incidents-word">
-                  {" "}
-                  {t("delivery.incidents.word", { count: stats.openIncidents })}
+                <span>
+                  {stats.openIncidents}
+                  <span className="rd-dock-incidents-word">
+                    {" "}
+                    {t("delivery.incidents.word", {
+                      count: stats.openIncidents,
+                    })}
+                  </span>
                 </span>
-              </span>
-            </button>
-          )}
-          <QueueTab
-            tone="delivered"
-            icon={<CheckCircle2 size={14} aria-hidden="true" />}
-            label={t("delivery.routes.tabDelivered")}
-            count={stats?.deliveredToday}
-            unit={
-              stats
-                ? t("delivery.dock.countDelivered", {
-                    count: stats.deliveredToday,
-                  })
-                : undefined
-            }
-            active={statusFilter === "DELIVERED"}
-            onClick={() => toggleStatusFilter("DELIVERED")}
-          />
-        </header>
-        {/*
+              </button>
+            )}
+            <QueueTab
+              tone="delivered"
+              icon={<CheckCircle2 size={14} aria-hidden="true" />}
+              label={t("delivery.routes.tabDelivered")}
+              count={stats?.deliveredToday}
+              unit={
+                stats
+                  ? t("delivery.dock.countDelivered", {
+                      count: stats.deliveredToday,
+                    })
+                  : undefined
+              }
+              active={statusFilter === "DELIVERED"}
+              onClick={() => toggleStatusFilter("DELIVERED")}
+            />
+          </header>
+          {/*
           AS TRES ETAPAS, na ordem da rua: Saidas -> Na rua -> Recolher. A
           contagem de cada aba e da MESMA projecao que a lista abaixo desenha;
           as duas de corrida dizem a unidade no nome acessivel ("3 corridas ·
           7 paradas") e o numero visivel e o de corridas — a unidade que o
           operador conta quando olha para a porta.
         */}
-        <div
-          className="rd-tabs"
-          role="group"
-          aria-label={t("delivery.routes.tabsAria")}
-        >
-          <QueueTab
-            tone="pending"
-            buttonRef={pendingTabRef}
-            label={t("delivery.routes.pendingSection")}
-            count={stats ? stats.pending + stats.assigned : undefined}
-            unit={
-              stats
-                ? t("delivery.dock.countDepartures", { count: departures })
-                : undefined
-            }
-            active={statusFilter === "PENDING"}
-            onClick={() => toggleStatusFilter("PENDING")}
-          />
-          <QueueTab
-            tone="dispatched"
-            label={t("delivery.routes.tabDispatched")}
-            count={data ? onRoadCounts.runs : undefined}
-            unit={
-              data ? runsUnit(onRoadCounts) + lateUnit(lateOnRoad) : undefined
-            }
-            late={lateOnRoad > 0}
-            active={statusFilter === "DISPATCHED"}
-            onClick={() => toggleStatusFilter("DISPATCHED")}
-          />
-          <QueueTab
-            tone="collect"
-            label={t("delivery.routes.tabCollect")}
-            count={data ? collectCounts.runs : undefined}
-            unit={
-              data ? runsUnit(collectCounts) + lateUnit(lateReturn) : undefined
-            }
-            late={lateReturn > 0}
-            active={statusFilter === "COLLECT"}
-            onClick={() => toggleStatusFilter("COLLECT")}
-          />
-        </div>
-        {/*
+          <div
+            className="rd-tabs"
+            role="group"
+            aria-label={t("delivery.routes.tabsAria")}
+          >
+            <QueueTab
+              tone="pending"
+              buttonRef={pendingTabRef}
+              label={t("delivery.routes.pendingSection")}
+              count={stats ? stats.pending + stats.assigned : undefined}
+              unit={
+                stats
+                  ? t("delivery.dock.countDepartures", { count: departures })
+                  : undefined
+              }
+              active={statusFilter === "PENDING"}
+              onClick={() => toggleStatusFilter("PENDING")}
+            />
+            <QueueTab
+              tone="dispatched"
+              label={t("delivery.routes.tabDispatched")}
+              count={data ? onRoadCounts.runs : undefined}
+              unit={
+                data ? runsUnit(onRoadCounts) + lateUnit(lateOnRoad) : undefined
+              }
+              late={lateOnRoad > 0}
+              active={statusFilter === "DISPATCHED"}
+              onClick={() => toggleStatusFilter("DISPATCHED")}
+            />
+            <QueueTab
+              tone="collect"
+              label={t("delivery.routes.tabCollect")}
+              count={data ? collectCounts.runs : undefined}
+              unit={
+                data
+                  ? runsUnit(collectCounts) + lateUnit(lateReturn)
+                  : undefined
+              }
+              late={lateReturn > 0}
+              active={statusFilter === "COLLECT"}
+              onClick={() => toggleStatusFilter("COLLECT")}
+            />
+          </div>
+          {/*
           O DINHEIRO PARADO, encostado na fila que ele conta — e so nela.
 
           `pendingValueCents` e somado pelo servidor SO sobre PENDING — sem
@@ -2898,86 +2958,86 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           soma ("aguardando atribuicao") — "Saidas" na aba conta tambem as
           atribuidas, e um "aguardando saida" aqui afirmaria a soma das duas.
         */}
-        {(showMoney || showSort) && (
-          <div className="rd-dock-overview">
-            {showMoney && stats && (
-              <div className="rd-dock-money">
-                <strong>
-                  <RollingNumber value={brl(stats.pendingValueCents)} />
-                </strong>
-                <span>{t("delivery.routes.statOnTheWay")}</span>
-              </div>
-            )}
-            {showSort && (
-              <label className="rd-dock-sort">
-                {/* "Ordenar" fica no nome acessivel; a vista le a escolha
+          {(showMoney || showSort) && (
+            <div className="rd-dock-overview">
+              {showMoney && stats && (
+                <div className="rd-dock-money">
+                  <strong>
+                    <RollingNumber value={brl(stats.pendingValueCents)} />
+                  </strong>
+                  <span>{t("delivery.routes.statOnTheWay")}</span>
+                </div>
+              )}
+              {showSort && (
+                <label className="rd-dock-sort">
+                  {/* "Ordenar" fica no nome acessivel; a vista le a escolha
                     ("Ordem da operacao", "Maior urgencia") e cabe ao lado do
                     dinheiro numa linha so. */}
-                <span className="ros-sr-only">
-                  {t("delivery.routes.sortLabel")}
-                </span>
-                <select
-                  value={sort}
-                  onChange={(event) =>
-                    setSort(event.target.value as DeliverySort)
-                  }
-                >
-                  <option value="backend">
-                    {t("delivery.routes.sortBackend")}
-                  </option>
-                  <option value="urgency">
-                    {t("delivery.routes.sortUrgencyOption")}
-                  </option>
-                </select>
-              </label>
-            )}
-          </div>
-        )}
-        {filteredCourier && (
-          <button
-            type="button"
-            className="rd-active-filter"
-            aria-label={`${t("delivery.routes.clearCourierFilter")}: ${filteredCourier.name}`}
-            onClick={() => setCourierFilter("")}
-          >
-            <span>{filteredCourier.name}</span>
-            <X size={14} aria-hidden="true" />
-          </button>
-        )}
+                  <span className="ros-sr-only">
+                    {t("delivery.routes.sortLabel")}
+                  </span>
+                  <select
+                    value={sort}
+                    onChange={(event) =>
+                      setSort(event.target.value as DeliverySort)
+                    }
+                  >
+                    <option value="backend">
+                      {t("delivery.routes.sortBackend")}
+                    </option>
+                    <option value="urgency">
+                      {t("delivery.routes.sortUrgencyOption")}
+                    </option>
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+          {filteredCourier && (
+            <button
+              type="button"
+              className="rd-active-filter"
+              aria-label={`${t("delivery.routes.clearCourierFilter")}: ${filteredCourier.name}`}
+              onClick={() => setCourierFilter("")}
+            >
+              <span>{filteredCourier.name}</span>
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
 
-        <div
-          className="rd-dock-scroll"
-          /* A ancoragem comeca no primeiro toque na lista: enquanto o dedo
+          <div
+            className="rd-dock-scroll"
+            /* A ancoragem comeca no primeiro toque na lista: enquanto o dedo
              estiver apertado, nada reordena debaixo dele. */
-          onPointerDown={() => setPointerActive(true)}
-        >
-          {/*
+            onPointerDown={() => setPointerActive(true)}
+          >
+            {/*
             OS ESTADOS HONESTOS DA DOCA (26/09/2026). Sem instantaneo e
             carregando: esqueleto localizado, sem zero em lugar nenhum. Sem
             instantaneo e com falha: o erro e a saida (tentar de novo). Com
             instantaneo, a lista — e, quando os dados envelhecem ou a conexao
             cai, a idade e a recuperacao, por cima e sem esconder o conteudo.
           */}
-          {!data && overviewQuery.isLoading && <DockSkeleton />}
-          {!data && overviewQuery.isError && (
-            <DockLoadError
-              fetching={overviewQuery.isFetching}
-              onRetry={() => void overviewQuery.refetch()}
-            />
-          )}
-          {data && (
-            <DockFreshness
-              clock={clock}
-              updatedAt={overviewQuery.dataUpdatedAt}
-              serverNow={data.serverNow}
-              failed={overviewQuery.isError}
-              fetching={overviewQuery.isFetching}
-              realtimeStatus={realtime?.status ?? null}
-              onRefresh={() => void overviewQuery.refetch()}
-              onReconnect={realtime?.reconnect ?? null}
-            />
-          )}
-          {/*
+            {!data && overviewQuery.isLoading && <DockSkeleton />}
+            {!data && overviewQuery.isError && (
+              <DockLoadError
+                fetching={overviewQuery.isFetching}
+                onRetry={() => void overviewQuery.refetch()}
+              />
+            )}
+            {data && (
+              <DockFreshness
+                clock={clock}
+                updatedAt={overviewQuery.dataUpdatedAt}
+                serverNow={data.serverNow}
+                failed={overviewQuery.isError}
+                fetching={overviewQuery.isFetching}
+                realtimeStatus={realtime?.status ?? null}
+                onRefresh={() => void overviewQuery.refetch()}
+                onReconnect={realtime?.reconnect ?? null}
+              />
+            )}
+            {/*
             CADA AVISO NA ETAPA DELE (27/09/2026). O atraso e de entrega NA RUA
             (o servidor so o calcula sobre DISPATCHED) e mora em "Na rua" — de
             qualquer outra vista, o selo vermelho da aba avisa. O lote e uma
@@ -2985,613 +3045,623 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             agrupa. Antes os dois apareciam em todas as vistas, e "Agrupar 2
             entregas" empurrava para baixo as corridas de Recolher.
           */}
-          {data && statusFilter === "DISPATCHED" && lateOnRoad > 0 && (
-            <section className="rd-intel">
-              {/* F6 — o card mais urgente da tela era o unico sem acao:
+            {data && statusFilter === "DISPATCHED" && lateOnRoad > 0 && (
+              <section className="rd-intel">
+                {/* F6 — o card mais urgente da tela era o unico sem acao:
                   texto puro, enquanto o card de lote (menos urgente) tinha
                   botao. Agora ele leva ao pedido em vez de so anunciar o
                   problema. */}
-              {data.intel.late.map((l) => {
-                const lateDelivery = allDeliveries.find((d) => d.id === l.id);
-                const lateNotice = lateDelivery
-                  ? noticeHrefFor(lateDelivery)
-                  : null;
-                return (
-                  <div key={l.id} className="rd-intel-card is-late">
-                    <TriangleAlert size={15} aria-hidden="true" />
-                    <div className="rd-intel-body">
-                      <span>
-                        {t("delivery.routes.lateEntry")} <b>{l.code}</b>{" "}
-                        {t("delivery.routes.lateOverdue")}{" "}
-                        <b>{l.overdueMin} min</b>{" "}
-                        {t("delivery.routes.latePrioritize")}
-                      </span>
-                    </div>
-                    <div className="rd-intel-actions">
-                      <button
-                        className="rd-btn"
-                        onPointerDown={emberPointerDown}
-                        type="button"
-                        onClick={() => focusDelivery(l.id)}
-                        title={t("delivery.routes.focusTitle", {
-                          code: l.code,
-                        })}
-                      >
-                        <Crosshair size={13} aria-hidden="true" />{" "}
-                        {t("delivery.routes.focus")}
-                      </button>
-                      {lateNotice && (
-                        <a
-                          className="rd-btn rd-btn-notice"
+                {data.intel.late.map((l) => {
+                  const lateDelivery = allDeliveries.find((d) => d.id === l.id);
+                  const lateNotice = lateDelivery
+                    ? noticeHrefFor(lateDelivery)
+                    : null;
+                  return (
+                    <div key={l.id} className="rd-intel-card is-late">
+                      <TriangleAlert size={15} aria-hidden="true" />
+                      <div className="rd-intel-body">
+                        <span>
+                          {t("delivery.routes.lateEntry")} <b>{l.code}</b>{" "}
+                          {t("delivery.routes.lateOverdue")}{" "}
+                          <b>{l.overdueMin} min</b>{" "}
+                          {t("delivery.routes.latePrioritize")}
+                        </span>
+                      </div>
+                      <div className="rd-intel-actions">
+                        <button
+                          className="rd-btn"
                           onPointerDown={emberPointerDown}
-                          href={lateNotice}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <MessageCircle size={13} aria-hidden="true" />{" "}
-                          {t("delivery.routes.notice")}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </section>
-          )}
-
-          {data &&
-            statusFilter === "PENDING" &&
-            (data.intel.batches.length > 0 || batchSummary) && (
-              <section className="rd-intel">
-                <span className="rd-intel-title">
-                  <Sparkles size={13} aria-hidden="true" />{" "}
-                  {t("delivery.routes.intelTitle")}
-                </span>
-                {data.intel.batches.map((b, i) => (
-                  <div key={i} className="rd-intel-card">
-                    <div className="rd-intel-body">
-                      <strong>
-                        {t("delivery.routes.batchTitle", { count: b.count })}
-                      </strong>
-                      <span>
-                        {b.label} · {km(b.totalMeters, i18n.language)} km / ~
-                        {b.totalMinutes} min
-                      </span>
-                      {b.suggestedCourierName && (
-                        <em>
-                          {t("delivery.routes.suggested", {
-                            name: b.suggestedCourierName,
+                          type="button"
+                          onClick={() => focusDelivery(l.id)}
+                          title={t("delivery.routes.focusTitle", {
+                            code: l.code,
                           })}
-                        </em>
-                      )}
+                        >
+                          <Crosshair size={13} aria-hidden="true" />{" "}
+                          {t("delivery.routes.focus")}
+                        </button>
+                        {lateNotice && (
+                          <a
+                            className="rd-btn rd-btn-notice"
+                            onPointerDown={emberPointerDown}
+                            href={lateNotice}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <MessageCircle size={13} aria-hidden="true" />{" "}
+                            {t("delivery.routes.notice")}
+                          </a>
+                        )}
+                      </div>
                     </div>
-                    {canAssign && (
-                      <button
-                        className="rd-btn rd-btn-primary"
-                        onPointerDown={emberPointerDown}
-                        disabled={busy || !b.suggestedCourierId}
-                        onClick={() =>
-                          void assignBatch(b.stopIds, b.suggestedCourierId)
-                        }
-                      >
-                        {t("delivery.routes.assignBatch")}
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {/* F6 — o resultado do lote, item a item. `role="status"`
-                    porque o operador dispara e ja olha para a lista; se o
-                    resumo nao for anunciado, o lote parcial passa
-                    despercebido. */}
-                {batchSummary && (
-                  <p className="rd-batch-summary" role="status">
-                    {batchSummary}
-                  </p>
-                )}
+                  );
+                })}
               </section>
             )}
 
-          {/* A SUGESTAO DE SAIDA DA SINAPSE, so na vista "Saidas" e so com
+            {data &&
+              statusFilter === "PENDING" &&
+              (data.intel.batches.length > 0 || batchSummary) && (
+                <section className="rd-intel">
+                  <span className="rd-intel-title">
+                    <Sparkles size={13} aria-hidden="true" />{" "}
+                    {t("delivery.routes.intelTitle")}
+                  </span>
+                  {data.intel.batches.map((b, i) => (
+                    <div key={i} className="rd-intel-card">
+                      <div className="rd-intel-body">
+                        <strong>
+                          {t("delivery.routes.batchTitle", { count: b.count })}
+                        </strong>
+                        <span>
+                          {b.label} · {km(b.totalMeters, i18n.language)} km / ~
+                          {b.totalMinutes} min
+                        </span>
+                        {b.suggestedCourierName && (
+                          <em>
+                            {t("delivery.routes.suggested", {
+                              name: b.suggestedCourierName,
+                            })}
+                          </em>
+                        )}
+                      </div>
+                      {canAssign && (
+                        <button
+                          className="rd-btn rd-btn-primary"
+                          onPointerDown={emberPointerDown}
+                          disabled={busy || !b.suggestedCourierId}
+                          onClick={() =>
+                            void assignBatch(b.stopIds, b.suggestedCourierId)
+                          }
+                        >
+                          {t("delivery.routes.assignBatch")}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {/* F6 — o resultado do lote, item a item. `role="status"`
+                    porque o operador dispara e ja olha para a lista; se o
+                    resumo nao for anunciado, o lote parcial passa
+                    despercebido. */}
+                  {batchSummary && (
+                    <p className="rd-batch-summary" role="status">
+                      {batchSummary}
+                    </p>
+                  )}
+                </section>
+              )}
+
+            {/* A SUGESTAO DE SAIDA DA SINAPSE, so na vista "Saidas" e so com
               instantaneo: nomes e codigos do cartao vem dele. "Ver na fila"
               NAO grava nada — leva o foco ao primeiro cartao sugerido
               (`focusDelivery`). Despachar a corrida sugerida e so o gesto
               "Despachar esta corrida" do proprio cartao (8.7). */}
-          {data &&
-            statusFilter === "PENDING" &&
-            data.sinapse?.mode === "ASSIST" && (
-              <Suspense fallback={null}>
-                <SinapseDepartureCard
-                  token={token as string}
-                  snapshot={data}
-                  snapshotUpdatedAt={overviewQuery.dataUpdatedAt}
-                  returnFocusTo={pendingTabRef}
-                  onPrepare={(_courierId, stopIds) => {
-                    if (stopIds[0]) focusDelivery(stopIds[0]);
-                  }}
-                />
-              </Suspense>
+            {data &&
+              statusFilter === "PENDING" &&
+              data.sinapse?.mode === "ASSIST" && (
+                <Suspense fallback={null}>
+                  <SinapseDepartureCard
+                    token={token as string}
+                    snapshot={data}
+                    snapshotUpdatedAt={overviewQuery.dataUpdatedAt}
+                    returnFocusTo={pendingTabRef}
+                    onPrepare={(_courierId, stopIds) => {
+                      if (stopIds[0]) focusDelivery(stopIds[0]);
+                    }}
+                  />
+                </Suspense>
+              )}
+            {data && (
+              <DeliveryLists
+                draftScope={token}
+                deliveries={allDeliveries}
+                counts={stats}
+                dockRuns={dockRuns}
+                runStopSlots={runStopSlots}
+                couriersById={couriersById}
+                collectStates={collectStates}
+                inspectorRunId={inspector?.runId ?? null}
+                anchorFrozen={anchorFrozen}
+                apiUnavailable={apiUnavailable}
+                assignableCouriers={assignableCouriers}
+                query={query}
+                courierFilter={courierFilter}
+                statusFilter={statusFilter}
+                sort={sort}
+                selectedId={selectedId}
+                revealRequest={revealRequest}
+                busy={busy}
+                clock={clock}
+                simSpeed={simSpeed}
+                canAssign={canAssign}
+                canCancel={canCancel}
+                canCallIfoodDriver={canCallIfoodDriver}
+                canCollect={canCollect}
+                canDispatch={canDispatch}
+                canDeliver={canDeliver}
+                canConfirmReturn={canConfirmReturn}
+                canWaiveCode={canWaiveCode}
+                ifoodDriverStatus={ifoodDriverStatus}
+                noticeHrefFor={noticeHrefFor}
+                onSelect={setSelectedId}
+                onSelectStop={selectStop}
+                onToggleInspector={toggleInspector}
+                onCloseInspector={closeInspector}
+                onCollect={collectRun}
+                onConfirmAgain={confirmAgain}
+                onOpenReceipt={openReceipt}
+                onOpenHistory={openHistory}
+                onReplan={openReplan}
+                incidents={incidents}
+                onOpenIncident={openIncidents}
+                onAssign={assign}
+                onCancel={giveUp}
+                onWaiveCode={waiveCode}
+                onReassign={reassign}
+                onUnassign={unassign}
+                onCallIfoodDriver={openIfoodDriver}
+                onDispatch={planDispatch}
+                onDeliver={openSettlement}
+                onReturn={confirmReturn}
+              />
             )}
-          {data && (
-            <DeliveryLists
-              draftScope={token}
-              deliveries={allDeliveries}
-              counts={stats}
-              dockRuns={dockRuns}
-              runStopSlots={runStopSlots}
-              couriersById={couriersById}
-              collectStates={collectStates}
-              inspectorRunId={inspector?.runId ?? null}
-              anchorFrozen={anchorFrozen}
-              apiUnavailable={apiUnavailable}
-              assignableCouriers={assignableCouriers}
-              query={query}
-              courierFilter={courierFilter}
-              statusFilter={statusFilter}
-              sort={sort}
-              selectedId={selectedId}
-              revealRequest={revealRequest}
-              busy={busy}
-              clock={clock}
-              simSpeed={simSpeed}
-              canAssign={canAssign}
-              canCancel={canCancel}
-              canCallIfoodDriver={canCallIfoodDriver}
-              canCollect={canCollect}
-              canDispatch={canDispatch}
-              canDeliver={canDeliver}
-              canConfirmReturn={canConfirmReturn}
-              canWaiveCode={canWaiveCode}
-              ifoodDriverStatus={ifoodDriverStatus}
-              noticeHrefFor={noticeHrefFor}
-              onSelect={setSelectedId}
-              onSelectStop={selectStop}
-              onToggleInspector={toggleInspector}
-              onCloseInspector={closeInspector}
-              onCollect={collectRun}
-              onConfirmAgain={confirmAgain}
-              onOpenReceipt={openReceipt}
-              onOpenHistory={openHistory}
-              onReplan={openReplan}
-              incidents={incidents}
-              onOpenIncident={openIncidents}
-              onAssign={assign}
-              onCancel={giveUp}
-              onWaiveCode={waiveCode}
-              onReassign={reassign}
-              onUnassign={unassign}
-              onCallIfoodDriver={openIfoodDriver}
-              onDispatch={planDispatch}
-              onDeliver={openSettlement}
-              onReturn={confirmReturn}
-            />
-          )}
-        </div>
+          </div>
 
-        {/* ENTREGADORES como fichas de 44px na base do dock: anel no tom do
+          {/* ENTREGADORES como fichas de 44px na base do dock: anel no tom do
             estado, ponto no canto, iniciais dentro. Cada ficha e um FILTRO
             (aria-pressed) — pressionada, a fila mostra so as entregas daquele
             entregador; "Otimizar" so aparece para quem esta na rua. As
             contagens do resumo sao do proprio snapshot (lista inteira da
             filial, sem pagina). */}
-        <details
-          className="rd-couriers rd-team ros-cascade"
-          onKeyDown={closeDisclosureOnEscape}
-        >
-          <summary className="rd-team-toggle">
-            <span className="rd-team-summary">
-              <strong>{t("delivery.routes.couriersTitle")}</strong>
-              <span>
-                {t("delivery.routes.couriersAvailable", {
-                  count: couriersAvailable,
-                })}
-                {" · "}
-                {t("delivery.routes.couriersOnStreet", {
-                  count: couriersOnStreet,
-                })}
+          <details
+            className="rd-couriers rd-team ros-cascade"
+            onKeyDown={closeDisclosureOnEscape}
+          >
+            <summary className="rd-team-toggle">
+              <span className="rd-team-summary">
+                <strong>{t("delivery.routes.couriersTitle")}</strong>
+                <span>
+                  {t("delivery.routes.couriersAvailable", {
+                    count: couriersAvailable,
+                  })}
+                  {" · "}
+                  {t("delivery.routes.couriersOnStreet", {
+                    count: couriersOnStreet,
+                  })}
+                </span>
               </span>
-            </span>
-            <ChevronDown size={18} aria-hidden="true" />
-          </summary>
-          <div className="rd-team-content">
-            {/* A BARRA DA EQUIPE (27/09/2026): "Resumo" e "Cadastrar" eram
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
+            <div className="rd-team-content">
+              {/* A BARRA DA EQUIPE (27/09/2026): "Resumo" e "Cadastrar" eram
                 fichas tracejadas no fim da lista, do tamanho de uma pessoa —
                 pareciam mais dois entregadores. Agora sao acoes, no topo, e
                 a grade abaixo e so gente. O eyebrow que repetia o resumo do
                 `summary` saiu. */}
-            <div className="rd-couriers-head">
-              {canDispatch &&
-                filteredCourier &&
-                filteredCourier.activeCount > 0 && (
+              <div className="rd-couriers-head">
+                {canDispatch &&
+                  filteredCourier &&
+                  filteredCourier.activeCount > 0 && (
+                    <button
+                      type="button"
+                      className="rd-btn"
+                      onPointerDown={emberPointerDown}
+                      disabled={busy}
+                      onClick={() => optimizeMut.mutate(filteredCourier.id)}
+                      title={t("delivery.routes.optimizeTitle")}
+                    >
+                      <RouteIcon size={13} aria-hidden="true" />{" "}
+                      {t("delivery.routes.optimize")}
+                    </button>
+                  )}
+                {/* O resumo dos entregadores mora no mesmo dialogo, na aba
+                  "Resumo". */}
+                <button
+                  type="button"
+                  className="rd-btn rd-team-action"
+                  onPointerDown={emberPointerDown}
+                  onClick={() => setCourierModal("summary")}
+                >
+                  <BarChart3 size={14} aria-hidden="true" />{" "}
+                  {t("delivery.routes.summary")}
+                </button>
+                {canManageCouriers && (
                   <button
                     type="button"
-                    className="rd-btn"
+                    className="rd-btn rd-team-action rd-team-register"
                     onPointerDown={emberPointerDown}
-                    disabled={busy}
-                    onClick={() => optimizeMut.mutate(filteredCourier.id)}
-                    title={t("delivery.routes.optimizeTitle")}
+                    onClick={() => setCourierModal("team")}
                   >
-                    <RouteIcon size={13} aria-hidden="true" />{" "}
-                    {t("delivery.routes.optimize")}
+                    <UserPlus size={14} aria-hidden="true" />{" "}
+                    {t("delivery.routes.register")}
                   </button>
                 )}
-              {/* O resumo dos entregadores mora no mesmo dialogo, na aba
-                  "Resumo". */}
-              <button
-                type="button"
-                className="rd-btn rd-team-action"
-                onPointerDown={emberPointerDown}
-                onClick={() => setCourierModal("summary")}
-              >
-                <BarChart3 size={14} aria-hidden="true" />{" "}
-                {t("delivery.routes.summary")}
-              </button>
-              {canManageCouriers && (
-                <button
-                  type="button"
-                  className="rd-btn rd-team-action rd-team-register"
-                  onPointerDown={emberPointerDown}
-                  onClick={() => setCourierModal("team")}
-                >
-                  <UserPlus size={14} aria-hidden="true" />{" "}
-                  {t("delivery.routes.register")}
-                </button>
-              )}
+              </div>
+              <div className="rd-fiches">
+                {couriers.map((c) => (
+                  <CourierFiche
+                    key={c.id}
+                    courier={c}
+                    deliveries={allDeliveries}
+                    clock={clock}
+                    pressed={courierFilter === c.id}
+                    optimizable={
+                      canDispatch &&
+                      c.status === "ON_ROUTE" &&
+                      c.activeCount > 0
+                    }
+                    onToggle={toggleCourierFilter}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="rd-fiches">
-              {couriers.map((c) => (
-                <CourierFiche
-                  key={c.id}
-                  courier={c}
-                  deliveries={allDeliveries}
-                  clock={clock}
-                  pressed={courierFilter === c.id}
-                  optimizable={
-                    canDispatch && c.status === "ON_ROUTE" && c.activeCount > 0
-                  }
-                  onToggle={toggleCourierFilter}
-                />
-              ))}
-            </div>
-          </div>
-        </details>
-      </section>
+          </details>
+        </section>
 
-      <nav
-        className="rd-map-controls"
-        aria-label={t("delivery.routes.mapLayersAria")}
-      >
-        <button
-          type="button"
-          className="rd-map-control rd-btn"
-          onPointerDown={emberPointerDown}
-          onClick={recenterMap}
-          title={t("delivery.routes.recenterTitle")}
+        <nav
+          className="rd-map-controls"
+          aria-label={t("delivery.routes.mapLayersAria")}
         >
-          <LocateFixed size={16} aria-hidden="true" />
-          <span>{t("delivery.routes.recenter")}</span>
-        </button>
-        <details
-          ref={mapOptionsRef}
-          className="rd-map-options"
-          onKeyDown={closeDisclosureOnEscape}
-        >
-          <summary className="rd-map-control">
-            <SlidersHorizontal size={18} aria-hidden="true" />
-            <span>{t("delivery.routes.mapOptions")}</span>
-          </summary>
-          <div className="rd-options-panel rd-glass">
-            <header className="rd-options-head">
-              <h3>{t("delivery.routes.mapOptions")}</h3>
-              <button
-                type="button"
-                aria-label={t("delivery.routes.closeMapOptions")}
-                onClick={() => closeDisclosure(mapOptionsRef.current)}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </header>
-            <section className="rd-options-section">
-              <h4 className="rd-options-label">
-                {t("delivery.routes.mapLayers")}
-              </h4>
-              <div
-                className="rd-map-tools rd-glass"
-                role="group"
-                aria-label={t("delivery.routes.mapLayersAria")}
-              >
+          <button
+            type="button"
+            className="rd-map-control rd-btn"
+            onPointerDown={emberPointerDown}
+            onClick={recenterMap}
+            title={t("delivery.routes.recenterTitle")}
+          >
+            <LocateFixed size={16} aria-hidden="true" />
+            <span>{t("delivery.routes.recenter")}</span>
+          </button>
+          <details
+            ref={mapOptionsRef}
+            className="rd-map-options"
+            onKeyDown={closeDisclosureOnEscape}
+          >
+            <summary className="rd-map-control">
+              <SlidersHorizontal size={18} aria-hidden="true" />
+              <span>{t("delivery.routes.mapOptions")}</span>
+            </summary>
+            <div className="rd-options-panel rd-glass">
+              <header className="rd-options-head">
+                <h3>{t("delivery.routes.mapOptions")}</h3>
                 <button
                   type="button"
-                  className="rd-tool"
-                  aria-pressed={showDelivered}
-                  onPointerDown={emberPointerDown}
-                  onClick={() => setShowDelivered((value) => !value)}
-                  title={t("delivery.routes.toggleDeliveredTitle")}
+                  aria-label={t("delivery.routes.closeMapOptions")}
+                  onClick={() => closeDisclosure(mapOptionsRef.current)}
                 >
-                  {showDelivered ? (
-                    <Eye size={16} aria-hidden="true" />
-                  ) : (
-                    <EyeOff size={16} aria-hidden="true" />
-                  )}
-                  <span>{t("delivery.routes.deliveredToggle")}</span>
+                  <X size={18} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="rd-tool"
-                  aria-pressed={showZones}
-                  onPointerDown={emberPointerDown}
-                  onClick={() => setShowZones((value) => !value)}
-                  title={t("delivery.routes.toggleZonesTitle")}
+              </header>
+              <section className="rd-options-section">
+                <h4 className="rd-options-label">
+                  {t("delivery.routes.mapLayers")}
+                </h4>
+                <div
+                  className="rd-map-tools rd-glass"
+                  role="group"
+                  aria-label={t("delivery.routes.mapLayersAria")}
                 >
-                  <Layers3 size={16} aria-hidden="true" />
-                  <span>{t("delivery.routes.zonesToggle")}</span>
-                </button>
-                {/* F13(b): alcance REAL pela rua, nao circulo de raio fixo. So
-            aparece sob o motor que sabe desenhar poligono vetorial. */}
-                {usingMapbox && (
                   <button
                     type="button"
                     className="rd-tool"
-                    aria-pressed={showReach}
+                    aria-pressed={showDelivered}
                     onPointerDown={emberPointerDown}
-                    onClick={() => setShowReach((value) => !value)}
-                    title={t("delivery.routes.reachToggleTitle")}
+                    onClick={() => setShowDelivered((value) => !value)}
+                    title={t("delivery.routes.toggleDeliveredTitle")}
                   >
-                    <Timer size={16} aria-hidden="true" />
-                    <span>{t("delivery.routes.reachToggle")}</span>
+                    {showDelivered ? (
+                      <Eye size={16} aria-hidden="true" />
+                    ) : (
+                      <EyeOff size={16} aria-hidden="true" />
+                    )}
+                    <span>{t("delivery.routes.deliveredToggle")}</span>
                   </button>
-                )}
-              </div>
-            </section>
-            {usingMapbox && (
-              <section className="rd-options-section">
-                <h4 className="rd-options-label">
-                  {t("delivery.routes.mapAppearance")}
-                </h4>
-                <div
-                  className="rd-map-kind rd-glass"
-                  role="group"
-                  aria-label={t("delivery.map.kindAria")}
-                >
-                  {(["operational", "focus", "satellite"] as const).map(
-                    (kind) => (
-                      <button
-                        key={kind}
-                        type="button"
-                        aria-pressed={mapKind === kind}
-                        onClick={() => changeMapKind(kind)}
-                        title={t(`delivery.map.kind.${kind}Title`)}
-                      >
-                        {t(`delivery.map.kind.${kind}`)}
-                      </button>
-                    ),
+                  <button
+                    type="button"
+                    className="rd-tool"
+                    aria-pressed={showZones}
+                    onPointerDown={emberPointerDown}
+                    onClick={() => setShowZones((value) => !value)}
+                    title={t("delivery.routes.toggleZonesTitle")}
+                  >
+                    <Layers3 size={16} aria-hidden="true" />
+                    <span>{t("delivery.routes.zonesToggle")}</span>
+                  </button>
+                  {/* F13(b): alcance REAL pela rua, nao circulo de raio fixo. So
+            aparece sob o motor que sabe desenhar poligono vetorial. */}
+                  {usingMapbox && (
+                    <button
+                      type="button"
+                      className="rd-tool"
+                      aria-pressed={showReach}
+                      onPointerDown={emberPointerDown}
+                      onClick={() => setShowReach((value) => !value)}
+                      title={t("delivery.routes.reachToggleTitle")}
+                    >
+                      <Timer size={16} aria-hidden="true" />
+                      <span>{t("delivery.routes.reachToggle")}</span>
+                    </button>
                   )}
                 </div>
-                <div
-                  className="rd-map-perspective"
-                  role="group"
-                  aria-label={t("delivery.routes.mapPerspective")}
-                >
-                  {(["flat", "tilted"] as const).map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={perspective === value}
-                      onClick={() => changePerspective(value)}
-                    >
-                      {t(
-                        `delivery.routes.mapPerspective${value === "flat" ? "Flat" : "Tilted"}`,
-                      )}
-                    </button>
-                  ))}
-                </div>
-                <p className="rd-options-hint">
-                  {t("delivery.routes.mapPerspectiveHint")}
-                </p>
               </section>
-            )}
-            {/* QUALIDADE POR APARELHO (26/09/2026): preferencia local, ao
+              {usingMapbox && (
+                <section className="rd-options-section">
+                  <h4 className="rd-options-label">
+                    {t("delivery.routes.mapAppearance")}
+                  </h4>
+                  <div
+                    className="rd-map-kind rd-glass"
+                    role="group"
+                    aria-label={t("delivery.map.kindAria")}
+                  >
+                    {(["operational", "focus", "satellite"] as const).map(
+                      (kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          aria-pressed={mapKind === kind}
+                          onClick={() => changeMapKind(kind)}
+                          title={t(`delivery.map.kind.${kind}Title`)}
+                        >
+                          {t(`delivery.map.kind.${kind}`)}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                  <div
+                    className="rd-map-perspective"
+                    role="group"
+                    aria-label={t("delivery.routes.mapPerspective")}
+                  >
+                    {(["flat", "tilted"] as const).map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={perspective === value}
+                        onClick={() => changePerspective(value)}
+                      >
+                        {t(
+                          `delivery.routes.mapPerspective${value === "flat" ? "Flat" : "Tilted"}`,
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="rd-options-hint">
+                    {t("delivery.routes.mapPerspectiveHint")}
+                  </p>
+                </section>
+              )}
+              {/* QUALIDADE POR APARELHO (26/09/2026): preferencia local, ao
                 lado do estilo e da velocidade. O modo efetivo so e dito
                 quando o automatico caiu para "leve" — o operador precisa
                 saber por que o mapa esta mais simples. */}
-            <section className="rd-options-section">
-              <h4 className="rd-options-label">
-                {t("delivery.routes.mapQuality")}
-              </h4>
-              <div
-                className="rd-map-quality rd-glass"
-                role="group"
-                aria-label={t("delivery.routes.mapQuality")}
-              >
-                {MAP_QUALITY_MODES.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={mapQuality === mode}
-                    onClick={() => changeMapQuality(mode)}
-                  >
-                    {t(MAP_QUALITY_LABEL_KEY[mode])}
-                  </button>
-                ))}
-              </div>
-              <p className="rd-options-hint">
-                {t("delivery.routes.mapQualityHint")}
-              </p>
-              {mapQuality === "auto" && effectiveQuality?.mode === "lite" && (
-                <p
-                  className="rd-options-hint rd-map-quality-effective"
-                  role="status"
-                  title={effectiveQuality.reason}
-                >
-                  {t("delivery.routes.mapQualityLiteActive")}
-                </p>
-              )}
-            </section>
-            {stats && stats.dispatched > 0 && (
               <section className="rd-options-section">
                 <h4 className="rd-options-label">
-                  {t("delivery.routes.mapMotion")}
+                  {t("delivery.routes.mapQuality")}
                 </h4>
                 <div
-                  className="rd-sim rd-glass"
+                  className="rd-map-quality rd-glass"
                   role="group"
-                  aria-label={t("delivery.routes.simulation")}
+                  aria-label={t("delivery.routes.mapQuality")}
                 >
-                  {[1, 10, 60].map((s) => (
+                  {MAP_QUALITY_MODES.map((mode) => (
                     <button
-                      key={s}
+                      key={mode}
                       type="button"
-                      aria-pressed={simSpeed === s}
-                      onClick={() => setSimSpeed(s)}
-                      title={t("delivery.routes.simulation")}
+                      aria-pressed={mapQuality === mode}
+                      onClick={() => changeMapQuality(mode)}
                     >
-                      {s}×
+                      {t(MAP_QUALITY_LABEL_KEY[mode])}
                     </button>
                   ))}
                 </div>
-
                 <p className="rd-options-hint">
-                  {t("delivery.routes.mapMotionHint")}
+                  {t("delivery.routes.mapQualityHint")}
                 </p>
+                {mapQuality === "auto" && effectiveQuality?.mode === "lite" && (
+                  <p
+                    className="rd-options-hint rd-map-quality-effective"
+                    role="status"
+                    title={effectiveQuality.reason}
+                  >
+                    {t("delivery.routes.mapQualityLiteActive")}
+                  </p>
+                )}
               </section>
-            )}
-            <section className="rd-options-section">
-              <h4 className="rd-options-label">
-                {t("delivery.routes.mapLegend")}
-              </h4>
-              <div className="rd-legend rd-glass">
-                {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const)
-                  .filter((s) => {
-                    if (!stats) return true;
-                    if (s === "PENDING") return stats.pending > 0;
-                    if (s === "ASSIGNED") return stats.assigned > 0;
-                    if (s === "DISPATCHED") return stats.dispatched > 0;
-                    return showDelivered && stats.deliveredToday > 0;
-                  })
-                  .map((s) => (
-                    <span key={s}>
-                      <i
-                        style={{ background: STATUS_META[s].color }}
-                        aria-hidden="true"
-                      />
-                      {t(STATUS_META[s].labelKey)}
-                    </span>
-                  ))}
-                <span>
-                  <i className="rd-legend-wait" aria-hidden="true" />
-                  {t("delivery.routes.legendLongWait")}
-                </span>
-                <span className="rd-legend-live">
-                  <svg
-                    className="rd-legend-line"
-                    viewBox="0 0 18 4"
-                    aria-hidden="true"
+              {stats && stats.dispatched > 0 && (
+                <section className="rd-options-section">
+                  <h4 className="rd-options-label">
+                    {t("delivery.routes.mapMotion")}
+                  </h4>
+                  <div
+                    className="rd-sim rd-glass"
+                    role="group"
+                    aria-label={t("delivery.routes.simulation")}
                   >
-                    <line x1="1" y1="2" x2="17" y2="2" />
-                  </svg>
-                  {t("delivery.routes.liveRoute")}
-                </span>
-                {reachabilityFeatures && (
+                    {[1, 10, 60].map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        aria-pressed={simSpeed === s}
+                        onClick={() => setSimSpeed(s)}
+                        title={t("delivery.routes.simulation")}
+                      >
+                        {s}×
+                      </button>
+                    ))}
+                  </div>
+
+                  <p className="rd-options-hint">
+                    {t("delivery.routes.mapMotionHint")}
+                  </p>
+                </section>
+              )}
+              <section className="rd-options-section">
+                <h4 className="rd-options-label">
+                  {t("delivery.routes.mapLegend")}
+                </h4>
+                <div className="rd-legend rd-glass">
+                  {(["PENDING", "ASSIGNED", "DISPATCHED", "DELIVERED"] as const)
+                    .filter((s) => {
+                      if (!stats) return true;
+                      if (s === "PENDING") return stats.pending > 0;
+                      if (s === "ASSIGNED") return stats.assigned > 0;
+                      if (s === "DISPATCHED") return stats.dispatched > 0;
+                      return showDelivered && stats.deliveredToday > 0;
+                    })
+                    .map((s) => (
+                      <span key={s}>
+                        <i
+                          style={{ background: STATUS_META[s].color }}
+                          aria-hidden="true"
+                        />
+                        {t(STATUS_META[s].labelKey)}
+                      </span>
+                    ))}
                   <span>
-                    <i className="rd-legend-reach" aria-hidden="true" />
-                    {t("delivery.routes.reachLegend")}
+                    <i className="rd-legend-wait" aria-hidden="true" />
+                    {t("delivery.routes.legendLongWait")}
                   </span>
-                )}
-                {data && (
-                  <span
-                    className={`rd-traffic${data.liveTraffic ? " is-live" : ""}`}
-                  >
-                    {data.liveTraffic
-                      ? t("delivery.routes.liveTraffic")
-                      : t("delivery.routes.etaEstimated")}
+                  <span className="rd-legend-live">
+                    <svg
+                      className="rd-legend-line"
+                      viewBox="0 0 18 4"
+                      aria-hidden="true"
+                    >
+                      <line x1="1" y1="2" x2="17" y2="2" />
+                    </svg>
+                    {t("delivery.routes.liveRoute")}
                   </span>
-                )}
-              </div>
-            </section>
-            <button
-              type="button"
-              className="rd-options-refresh rd-btn"
-              onPointerDown={emberPointerDown}
-              onClick={() => overviewQuery.refetch()}
-              disabled={overviewQuery.isFetching}
-              title={t("delivery.routes.refresh")}
+                  {reachabilityFeatures && (
+                    <span>
+                      <i className="rd-legend-reach" aria-hidden="true" />
+                      {t("delivery.routes.reachLegend")}
+                    </span>
+                  )}
+                  {data && (
+                    <span
+                      className={`rd-traffic${data.liveTraffic ? " is-live" : ""}`}
+                    >
+                      {data.liveTraffic
+                        ? t("delivery.routes.liveTraffic")
+                        : t("delivery.routes.etaEstimated")}
+                    </span>
+                  )}
+                </div>
+              </section>
+              <button
+                type="button"
+                className="rd-options-refresh rd-btn"
+                onPointerDown={emberPointerDown}
+                onClick={() => overviewQuery.refetch()}
+                disabled={overviewQuery.isFetching}
+                title={t("delivery.routes.refresh")}
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+                <span>{t("delivery.routes.mapRefresh")}</span>
+              </button>
+            </div>
+          </details>
+        </nav>
+
+        <DialogPresence>
+          {courierModal &&
+            (courierModal === "summary" || canManageCouriers) && (
+              <Suspense
+                fallback={
+                  <DeliveryDialogLoading
+                    onClose={() => {
+                      setCourierModal(null);
+                      setCourierModalFocusId(null);
+                    }}
+                  />
+                }
+              >
+                <CourierOperationsModal
+                  token={token as string}
+                  initialTab={courierModal}
+                  initialCourierId={courierModalFocusId}
+                  canManage={canManageCouriers}
+                  canIssueCourierLink={canDispatch && courierLinkOn}
+                  canViewCashRegisters={permissions.includes(
+                    "cash_register.view",
+                  )}
+                  onClose={() => {
+                    setCourierModal(null);
+                    setCourierModalFocusId(null);
+                  }}
+                />
+              </Suspense>
+            )}
+        </DialogPresence>
+        <DialogPresence>
+          {canCallIfoodDriver && ifoodDriverDelivery && (
+            <Suspense
+              fallback={
+                <DeliveryDialogLoading onClose={() => setIfoodDriverId(null)} />
+              }
             >
-              <RefreshCw size={16} aria-hidden="true" />
-              <span>{t("delivery.routes.mapRefresh")}</span>
-            </button>
-          </div>
-        </details>
-      </nav>
-
-      {courierModal && (courierModal === "summary" || canManageCouriers) && (
-        <Suspense
-          fallback={
-            <DeliveryDialogLoading
-              onClose={() => {
-                setCourierModal(null);
-                setCourierModalFocusId(null);
-              }}
-            />
-          }
-        >
-          <CourierOperationsModal
-            token={token as string}
-            initialTab={courierModal}
-            initialCourierId={courierModalFocusId}
-            canManage={canManageCouriers}
-            canIssueCourierLink={canDispatch && courierLinkOn}
-            canViewCashRegisters={permissions.includes("cash_register.view")}
-            onClose={() => {
-              setCourierModal(null);
-              setCourierModalFocusId(null);
-            }}
-          />
-        </Suspense>
-      )}
-      {canCallIfoodDriver && ifoodDriverDelivery && (
-        <Suspense
-          fallback={
-            <DeliveryDialogLoading onClose={() => setIfoodDriverId(null)} />
-          }
-        >
-          <IfoodDriverModal
-            token={token as string}
-            delivery={ifoodDriverDelivery}
-            onClose={() => setIfoodDriverId(null)}
-            onState={(status) =>
-              setIfoodDriverStatus((current) =>
-                current[ifoodDriverDelivery.id] === status
-                  ? current
-                  : { ...current, [ifoodDriverDelivery.id]: status },
-              )
-            }
-          />
-        </Suspense>
-      )}
-
-    </div>
-      {canDeliver && settlementDelivery && (
-        <Suspense
-          fallback={<DeliveryDialogLoading onClose={closeSettlement} />}
-        >
-          <DeliverySettlementModal
-            delivery={settlementDelivery}
-            busy={deliverMut.isPending}
-            error={
-              deliverMut.error
-                ? operatorErrorMessage(
-                    deliverMut.error,
-                    t,
-                    t("delivery.settlement.error"),
+              <IfoodDriverModal
+                token={token as string}
+                delivery={ifoodDriverDelivery}
+                onClose={() => setIfoodDriverId(null)}
+                onState={(status) =>
+                  setIfoodDriverStatus((current) =>
+                    current[ifoodDriverDelivery.id] === status
+                      ? current
+                      : { ...current, [ifoodDriverDelivery.id]: status },
                   )
-                : null
-            }
-            onClose={closeSettlement}
-            onConfirm={(body) =>
-              deliverMut.mutate({ id: settlementDelivery.id, body })
-            }
-          />
-        </Suspense>
-      )}
+                }
+              />
+            </Suspense>
+          )}
+        </DialogPresence>
+      </div>
+      <DialogPresence>
+        {canDeliver && settlementDelivery && (
+          <Suspense
+            fallback={<DeliveryDialogLoading onClose={closeSettlement} />}
+          >
+            <DeliverySettlementModal
+              delivery={settlementDelivery}
+              busy={deliverMut.isPending}
+              error={
+                deliverMut.error
+                  ? operatorErrorMessage(
+                      deliverMut.error,
+                      t,
+                      t("delivery.settlement.error"),
+                    )
+                  : null
+              }
+              onClose={closeSettlement}
+              onConfirm={(body) =>
+                deliverMut.mutate({ id: settlementDelivery.id, body })
+              }
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
     </>
   );
 });
@@ -3651,11 +3721,17 @@ function DeliveryPanelLoading({
   intent,
   returnFocusRef,
   onClose,
+  failed = false,
+  retry,
+  reload = false,
 }: {
   panelClass: string;
   intent: unknown;
   returnFocusRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
+  failed?: boolean;
+  retry?: () => void;
+  reload?: boolean;
 }) {
   const { t } = useTranslation();
   const panelRef = useRef<HTMLElement>(null);
@@ -3682,8 +3758,8 @@ function DeliveryPanelLoading({
       id={panelClass}
       ref={panelRef}
       className={`${panelClass} rd-glass`}
-      data-loading="true"
-      aria-label={t("common.loading")}
+      data-loading={failed ? undefined : "true"}
+      aria-label={t(failed ? "delivery.dock.loadError" : "common.loading")}
       tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -3693,7 +3769,26 @@ function DeliveryPanelLoading({
         }
       }}
     >
-      <DeliveryLoadingHeader panel onClose={onClose} />
+      {failed ? (
+        <header className="rd-inspector-head">
+          <p role="alert">{t("delivery.dock.loadError")}</p>
+          <button type="button" className="rd-btn" onClick={retry}>
+            {t(
+              reload ? "delivery.map.unavailableReload" : "delivery.dock.retry",
+            )}
+          </button>
+          <button
+            type="button"
+            className="rd-btn rd-inspector-close"
+            onClick={onClose}
+            aria-label={t("common.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+      ) : (
+        <DeliveryLoadingHeader panel onClose={onClose} />
+      )}
     </aside>
   );
 }
@@ -5293,256 +5388,6 @@ const DeliveryLists = memo(function DeliveryLists({
     </>
   );
 });
-
-function RoutePlannerPanel({
-  returnFocusRef,
-  delivery,
-  options,
-  loading,
-  error,
-  selectedIndex,
-  busy,
-  composition,
-  refreshing,
-  notice,
-  onSelect,
-  onConfirm,
-  onClose,
-  refusal,
-}: {
-  returnFocusRef: RefObject<HTMLElement | null>;
-  delivery: DeliveryDto | null;
-  options: DeliveryRouteOption[];
-  loading: boolean;
-  error: boolean;
-  selectedIndex: number;
-  busy: boolean;
-  /** Quem sai junto e quem fica (5.6, V2-U05), pela conta do despacho. */
-  composition: DeliveryDispatchComposition | null;
-  /** A composicao esta sendo relida: o "Despachar" espera a lista nova. */
-  refreshing: boolean;
-  /** A frase do servidor quando a composicao mudou ate o clique. */
-  notice: string | null;
-  onSelect: (index: number) => void;
-  /** Dispara o despacho; `settled` roda quando a mutacao termina ou falha. */
-  onConfirm: (settled: () => void) => void;
-  onClose: () => void;
-  /** A recusa do despacho (5.6) toma o lugar do rodape: o mesmo controle. */
-  refusal: ReactNode;
-}) {
-  const { t, i18n } = useTranslation();
-  const plannerRef = useRef<HTMLElement>(null);
-  /*
-   * O "DESPACHANDO" E DO PROPRIO PAINEL, NO RENDER DO TOQUE (V3-PER01).
-   * `busy` e o `isPending` da mutacao, e ele so chega com um re-render da
-   * Central inteira — era esse render que segurava o quadro do toque (p95
-   * 135 ms no pico). O toque marca `sending` aqui (so o painel renderiza) e
-   * o `mutate` sai depois do quadro (`afterPaint`), com o corpo que a tela
-   * mostrava. `sending` volta a falso quando a mutacao termina ou falha; o
-   * sucesso fecha o painel e a recusa segue o caminho de sempre.
-   */
-  const [sending, setSending] = useState(false);
-  const working = busy || sending;
-  useLayoutEffect(() => {
-    const trigger = returnFocusRef.current;
-    plannerRef.current?.focus({ preventScroll: true });
-    return () => {
-      window.requestAnimationFrame(() => {
-        if (
-          document.querySelector(".rd-route-planner") ||
-          returnFocusRef.current !== trigger
-        )
-          return;
-        returnFocusRef.current = null;
-        if (trigger instanceof HTMLElement && trigger.isConnected)
-          trigger.focus({ preventScroll: true });
-      });
-    };
-  }, [returnFocusRef]);
-  const close = () => {
-    if (!working) onClose();
-  };
-  const selected =
-    options.find((option) => option.index === selectedIndex) ?? options[0];
-  const congestionKey: Record<DeliveryRouteOption["congestion"], string> = {
-    LOW: "delivery.planner.congestionLow",
-    MODERATE: "delivery.planner.congestionModerate",
-    HEAVY: "delivery.planner.congestionHeavy",
-    UNKNOWN: "delivery.planner.congestionUnknown",
-  };
-
-  return (
-    <aside
-      ref={plannerRef}
-      className="rd-route-planner"
-      aria-label={t("delivery.planner.aria")}
-      tabIndex={-1}
-      aria-busy={working}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }}
-    >
-      <header>
-        <div>
-          <span>
-            <RouteIcon size={13} /> {t("delivery.planner.kicker")}
-          </span>
-          <strong>
-            {delivery?.code ?? t("delivery.planner.deliveryFallback")} ·{" "}
-            {delivery?.customerName ?? t("delivery.planner.customerFallback")}
-          </strong>
-          <small>{delivery?.neighborhood ?? delivery?.addressLine}</small>
-        </div>
-        <button
-          aria-label={t("delivery.planner.closeAria")}
-          onClick={close}
-          disabled={working}
-        >
-          <X size={16} />
-        </button>
-      </header>
-
-      <div className="rd-route-planner-body">
-        {loading && (
-          <div className="rd-route-loading">
-            <i />
-            <span>{t("delivery.planner.calculating")}</span>
-          </div>
-        )}
-        {error && (
-          <div className="rd-route-error">
-            <TriangleAlert size={16} /> {t("delivery.planner.error")}
-          </div>
-        )}
-
-        {options.length > 0 && (
-          <div
-            className="rd-route-options"
-            role="radiogroup"
-            aria-label={t("delivery.planner.optionsAria")}
-          >
-            {options.map((option) => (
-              <button
-                key={option.index}
-                role="radio"
-                aria-checked={option.index === selectedIndex}
-                className={option.index === selectedIndex ? "is-selected" : ""}
-                disabled={working}
-                onClick={() => onSelect(option.index)}
-              >
-                <span className="rd-route-swatch" />
-                <div>
-                  <strong>{option.label}</strong>
-                  <small>{t(congestionKey[option.congestion])}</small>
-                </div>
-                <b>{Math.max(1, Math.round(option.durationSec / 60))} min</b>
-                <em>
-                  {km(option.distanceMeters, i18n.language)} km
-                  {option.deltaMinutes ? ` · +${option.deltaMinutes} min` : ""}
-                </em>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {notice && (
-          <p className="rd-route-error" role="alert">
-            <TriangleAlert size={16} /> {notice}
-          </p>
-        )}
-        {composition && (
-          <div className="rd-route-composition">
-            <strong>
-              {t("delivery.planner.leaves", {
-                count: composition.stops.length,
-              })}
-            </strong>
-            <ol>
-              {composition.stops.map((stop) => (
-                <li key={stop.id}>
-                  <b>{stop.code}</b> {stop.customerName}
-                </li>
-              ))}
-            </ol>
-            {composition.skipped.length > 0 && (
-              <>
-                <strong>{t("delivery.planner.stays")}</strong>
-                <ul>
-                  {composition.skipped.map((stop) => (
-                    <li key={stop.id}>
-                      <b>{stop.code}</b>{" "}
-                      {t(`delivery.planner.stayReason.${stop.reason}`)}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        )}
-        {selected && (
-          <div className="rd-route-decision">
-            <div>
-              <Clock3 size={14} />
-              <span>{t("delivery.planner.eta")}</span>
-              <strong>
-                {Math.max(1, Math.round(selected.durationSec / 60))} min
-              </strong>
-            </div>
-            <div>
-              <Navigation size={14} />
-              <span>{t("delivery.planner.distance")}</span>
-              <strong>{km(selected.distanceMeters, i18n.language)} km</strong>
-            </div>
-            <small>
-              {selected.liveTraffic
-                ? t("delivery.planner.liveTrafficNote")
-                : selected.source === "osrm"
-                  ? t("delivery.planner.osrmNote")
-                  : t("delivery.planner.fallbackNote")}
-            </small>
-          </div>
-        )}
-      </div>
-      {refusal || (
-        <footer>
-          <button onClick={close} disabled={working}>
-            {t("delivery.planner.cancel")}
-          </button>
-          <button
-            className="is-primary"
-            disabled={!selected || working || refreshing}
-            /* O toque de mouse nao leva o foco para o botao: ele fica
-               desabilitado no proprio render do toque, e desabilitar o botao
-               COM foco faz o Chromium tirar o foco e recalcular o estilo da
-               pagina dentro do toque (trace: 14 a 166 ms sob carga). O foco
-               fica onde estava (o painel); o teclado segue igual. */
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              setSending(true);
-              afterPaint(() => {
-                try {
-                  onConfirm(() => setSending(false));
-                } catch (error) {
-                  // O ocupado nao pode prender o painel: o fechar le `working`.
-                  setSending(false);
-                  throw error;
-                }
-              });
-            }}
-          >
-            <Truck size={15} />{" "}
-            {working
-              ? t("delivery.planner.dispatching")
-              : t("delivery.planner.confirm")}
-          </button>
-        </footer>
-      )}
-    </aside>
-  );
-}
 
 /**
  * F6 — o seletor de entregador das duas linhas, agora em AVATARES por cima

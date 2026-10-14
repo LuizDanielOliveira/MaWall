@@ -3,12 +3,13 @@
 Projeto-fonte do mascote animado da Sinapse: as camadas recortadas da imagem original, os scripts que
 montaram o arquivo no Rive, o roteiro das animações, a demonstração interativa e o contrato com o app.
 
-> **Estado em 13/10/2026.** O personagem está montado, animado e com a máquina de estados funcionando no
-> runtime oficial. Falta uma ação externa para ele ir ao MaWall: o `.riv` desta pasta foi exportado de um
-> workspace no **plano gratuito do Rive**, e essa exportação abre com a marca do Rive em tela cheia por
-> alguns segundos, a cada carga, antes de mostrar o mascote. Para o app é preciso exportar de um workspace
-> em plano pago ([preços do Rive](https://rive.app/pricing)) e seguir [Ligar no MaWall](#ligar-no-mawall).
-> Nada foi contratado, e a marca d'água não foi contornada.
+> **Decisão em 14/10/2026.** O usuário autorizou **ativar com a abertura oficial do Rive**.
+> O `.riv` gratuito abre com a marca do Rive antes do mascote; essa abertura é preservada pelo
+> runtime oficial, com a prancheta inteira visível no centro e no menu. A autorização está vinculada
+> ao SHA-256 `d5acf7a1700831fcc417681be09ba6c1dd14810422c5e2695d39e2f15c478260`, em
+> `sinapse-mascot-asset-policy.ts`. Outro arquivo marcado é recusado até revisão explícita.
+> Nada foi contratado, e a marca não foi removida, ocultada ou contornada. Para retirar a abertura,
+> é necessária uma exportação legítima de um workspace com essa opção ([planos do Rive](https://rive.app/pricing)).
 
 ## O que tem aqui
 
@@ -179,7 +180,7 @@ O que foi verificado e como:
 | Adereços de cada estado, no runtime | ✅ revistos quadro a quadro | `qa/film/p-*.png` |
 | Olhar seguindo o ponteiro, no runtime | ✅ corpo, olhos e saliências com atraso | `qa/film/look-binds.png` |
 | Lógica da máquina de estados | ✅ 21/21 no `canvas-lite` 2.44.2 | `demo/logic-test.html` |
-| Componente sem `.riv` / com `.riv` de marca d'água | ✅ fica na imagem parada | harness temporário no app |
+| Componente sem `.riv` / exportação marcada não aprovada | ✅ fica na imagem parada | testes de contrato e comportamento |
 | Tela real da Sinapse com o mascote ligado | ⛔ não aberta | fica atrás do login |
 
 Ressalvas:
@@ -199,7 +200,7 @@ O app já tem o componente (`restaurant-os/apps/web/src/components/brain/`):
 | Arquivo | Papel |
 | --- | --- |
 | `SinapseMascot.tsx` + `sinapse-mascot.css` | O componente (`variant`, `status`, `intensity`, `interactive`, `greet`, `paused`). |
-| `sinapse-mascot-runtime.ts` | Único módulo que importa `@rive-app/canvas-lite`; pedaço sob demanda. |
+| `sinapse-mascot-runtime.ts` | Único módulo que importa `@rive-app/canvas` 2.44.2; pedaço sob demanda. |
 | `sinapse-mascot-contract.ts` | Tipos, URLs e reexportação da chave `SINAPSE_MASCOT_ENABLED`. |
 | `sinapse-mascot-enabled.ts` | A única flag global; módulo sem efeitos para não carregar o contrato pelo menu. |
 | `sinapse-mascot-status.ts` | Estado funcional publicado pelo chat e lido pelo ícone do menu. |
@@ -209,19 +210,26 @@ O chat publica o estado real: `focused` ao digitar, `thinking` e `searching` dur
 quando os passos reais indicam busca na web), `responding` ao chegar a resposta, `success` só quando o
 servidor confirma uma ação, `error` em falha (cancelar não é erro).
 
-A chave está **desligada**: a tela continua com a esfera e o ícone de sempre. Para ligar:
+A chave global está **ligada** em `sinapse-mascot-enabled.ts`. A exportação gratuita aprovada foi copiada
+sem alteração para o app, e sua abertura oficial é parte da experiência. Para trocar o arquivo:
 
-1. No Rive, com o workspace em plano pago e o arquivo aberto: `node scripts/export.mjs`.
-2. Conferir que a abertura sumiu: `node serve.mjs` e abrir a demonstração (o aviso amarelo some).
-3. Copiar `rive/sinapse-mascot.riv` para `restaurant-os/apps/web/public/assets/sinapse/`.
-4. `SINAPSE_MASCOT_ENABLED = true` em `sinapse-mascot-enabled.ts` (ou, para ver antes sem mexer no código,
-   `localStorage.setItem("ros:sinapse-mascot", "1")` e recarregar).
+1. Exportar pelo editor oficial (`node scripts/export.mjs` com o arquivo aberto). Se o objetivo
+   for retirar a abertura, o workspace precisa permitir exportação sem splash.
+2. Inspecionar sem alterar arquivos: `node scripts/import-runtime-export.mjs rive/sinapse-mascot.riv`.
+   O comando rejeita arquivos incorretos e marcas sem aprovação para os mesmos bytes. Isso é uma
+   checagem estática; a resposta indica `runtimeValidation: NOT_RUN`.
+3. Com a chave global desligada, acrescentar `--install` ao comando para copiar os bytes intactos e
+   versionar a URL pelo conteúdo. Ele não compra, assina, publica ou ativa nada.
+4. Conferir no app com `localStorage.setItem("ros:sinapse-mascot", "1")` e recarregar: abertura
+   completa, centro/menu, estados reais, pausa, movimento reduzido e fallback.
+5. Depois da prévia e das verificações da entrega, definir `SINAPSE_MASCOT_ENABLED = true`.
 
-`src/lib/sinapse-mascot-contract.test.mjs` falha se a chave for ligada sem o arquivo, ou se o arquivo ainda
-tiver marca d'água; o próprio componente recusa um arquivo com marca e fica na imagem parada. Ao trocar o
-`.riv` ou a imagem parada depois de publicados, suba o `?v=` das URLs.
+`src/lib/sinapse-mascot-contract.test.mjs` falha se a chave for ligada sem o arquivo, ou se a exportação
+marcada não corresponder ao hash aprovado; o runtime também confere esse SHA antes de criar o canvas
+animado. O enquadramento de uma exportação com splash permanece inteiro antes e depois da abertura.
+Ao trocar a imagem parada depois de publicada, suba também o `?v=` da URL dela.
 
-Custo medido no build (Vite, 13/10/2026):
+Histórico de custo medido com `canvas-lite` no build (Vite, 13/10/2026):
 
 | Item | Tamanho | Quando baixa |
 | --- | --- | --- |
@@ -234,7 +242,7 @@ Custo medido no build (Vite, 13/10/2026):
 
 O orçamento do JS de entrada já estava em 164,49 de 165 KiB antes desta mudança; sobram 0,29 KiB.
 
-### Integração com a main e a entrega Agency em 14/10/2026
+### Histórico: integração com a main na entrega Agency #443 em 14/10/2026
 
 Os números acima pertencem ao checkout de autoria de 13/10. O build combinado,
 com Node 22.23.3 e pnpm 11.26.0, mediu entrada de **163,09/165 KiB gzip**,
@@ -243,11 +251,27 @@ maior rota lazy de **57,06/70 KiB gzip** e rota de entregas de
 O runtime Rive tem 195.006 bytes, permanece sob demanda e fora do precache.
 Nenhum orçamento ou baseline foi aumentado.
 
-Sem override, a esfera, seu olhar e o ícone do #442 permanecem. Com
+Na entrega #443, sem override, a esfera, seu olhar e o ícone do #442 permaneceram. Com
 `ros:sinapse-mascot=1`, a ausência do `.riv` público mantém a imagem parada;
 um arquivo marcado também é recusado. A animação atual pode ser conferida na
 demo, onde a marca d'água é esperada. A integração também acompanha frases
 recebidas por streaming e limpa reações ao cancelar ou trocar de conversa.
+
+Na continuação de 14/10, o usuário aprovou a abertura oficial e a flag foi ligada para
+o candidato seguinte. O arquivo público tem exatamente o SHA aprovado, sem transformação.
+Uma comparação visual no navegador mostrou que `canvas-lite` 2.44.2 desenhava um quadrado
+preto durante a abertura, inclusive dimensionando o canvas antes da criação. O runtime
+completo `@rive-app/canvas` 2.44.2 exibiu a marca branca RIVE e depois o mascote. Por isso,
+o app e a demonstração interativa usam o runtime completo, pela API oficial de alto nível.
+Os WASMs desse pacote medem 2.057.365 bytes (principal) e 2.081.621 bytes (fallback),
+antes da compressão HTTP; são alternativas de compatibilidade, servidas pelo próprio app.
+O JS, os WASMs e o `.riv` continuam fora do precache. Os números de build acima são
+históricos e não representam o tamanho final deste candidato.
+Os 32 testes focados de mascote e PWA passaram com a flag ligada e o runtime completo,
+incluindo rejeição de outro arquivo marcado,
+cancelamento de carga, pausa, modo leve, movimento reduzido e saudação única por montagem.
+A validação visual e a publicação desse candidato têm seus próprios recibos de entrega;
+esses testes não afirmam prova em aparelhos físicos ou sessão autenticada de produção.
 
 ## Refazer ou alterar
 

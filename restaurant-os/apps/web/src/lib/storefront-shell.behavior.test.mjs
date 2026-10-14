@@ -380,6 +380,9 @@ test("closing, switching panel or area with a composite draft asks in the footer
     await click(button("storefrontV5.shell.footer.discardConfirm"));
     await flush();
     assert.deepEqual(discarded, ["BEMVINDO10"]);
+    assert.equal(drawer().hasAttribute("inert"), true);
+    assert.equal(drawer().getAttribute("aria-hidden"), "true");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 175)));
     assert.equal(drawer().hidden, true);
     assert.ok(app.element.querySelector(".sfx-navi.is-on").textContent.includes("storefrontV5.areas.pedidos.label"));
     // Esc com rascunho: pergunta de novo (nunca fecha calado).

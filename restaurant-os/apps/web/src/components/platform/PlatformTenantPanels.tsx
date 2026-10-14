@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -976,7 +977,7 @@ export function PlatformTenantPlanPanel({
         </section>
       )}
 
-      {pending && (
+      <DialogPresence>{pending && (
         <ConfirmDialog
           tone={pending.tone}
           icon={
@@ -1005,7 +1006,7 @@ export function PlatformTenantPlanPanel({
             action.run();
           }}
         />
-      )}
+      )}</DialogPresence>
 
       <footer className="pt-foot">
         <Gauge size={13} /> {t("platformPage.tenant.plan.footer")}

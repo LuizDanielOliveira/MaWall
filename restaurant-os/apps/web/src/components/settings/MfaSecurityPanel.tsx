@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -606,7 +607,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         </div>
       )}
 
-      {showRegenerate && (
+      <DialogPresence>{showRegenerate && (
         <ConfirmDialog
           title={t("settings.mfa.regenerateConfirmTitle")}
           description={t("settings.mfa.regenerateConfirmDescription")}
@@ -623,9 +624,9 @@ export function MfaSecurityPanel({ token }: { token: string }) {
           onClose={() => setShowRegenerate(false)}
           onConfirm={() => void regenerateRecoveryCodes()}
         />
-      )}
+      )}</DialogPresence>
 
-      {showDisable && (
+      <DialogPresence>{showDisable && (
         <ConfirmDialog
           title={t("settings.mfa.disableConfirmTitle")}
           description={t("settings.mfa.disableConfirmDescription")}
@@ -643,7 +644,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
           onClose={() => setShowDisable(false)}
           onConfirm={() => void disableMfa()}
         />
-      )}
+      )}</DialogPresence>
     </section>
   );
 }

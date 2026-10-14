@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import ts from "typescript";
 
 /**
  * O DEGRAU DE CIMA DO MAPA NAO TAPA QUEM OCUPA A BANDA DE CIMA.
@@ -127,16 +128,47 @@ test("--rd-dock-w e mentira no estreito e ninguem la pode usar", () => {
 });
 
 test("todo filho direto de .rd-map-top volta ao fluxo no estreito", () => {
-  const abre = tsx.indexOf('<div className="rd-map-top">');
-  assert.notEqual(abre, -1, "o involucro sumiu do TSX");
-  const fecha = tsx.indexOf("\n        </div>", abre);
-  assert.notEqual(fecha, -1, "fim do involucro nao encontrado");
-  const dentro = tsx.slice(abre, fecha);
-  // Filho direto = elemento indentado com exatamente 12 espacos (o involucro
-  // esta em 8; o que e neto cai em 14 ou mais).
-  const filhos = [
-    ...dentro.matchAll(/^ {12}<[A-Za-z][\w.]*\s+className="(rd-[a-z-]+)/gm),
-  ].map((m) => m[1]);
+  const source = ts.createSourceFile(
+    "RoutesDeliveries.tsx",
+    tsx,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const className = (element) => {
+    const opening = ts.isJsxElement(element) ? element.openingElement : element;
+    const attribute = opening.attributes.properties.find(
+      (value) =>
+        ts.isJsxAttribute(value) && value.name.getText(source) === "className",
+    );
+    return attribute?.initializer && ts.isStringLiteral(attribute.initializer)
+      ? attribute.initializer.text
+      : "";
+  };
+  let wrapper;
+  const find = (node) => {
+    if (ts.isJsxElement(node) && className(node) === "rd-map-top")
+      wrapper = node;
+    ts.forEachChild(node, find);
+  };
+  find(source);
+  assert.ok(wrapper, "o involucro sumiu do TSX");
+  // Conditional expressions do not create DOM parents; a JSX element does.
+  // Inspect the first JSX roots in each branch, independently of formatting.
+  const directElements = (node) => {
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node))
+      return [node];
+    const result = [];
+    ts.forEachChild(node, (child) => {
+      result.push(...directElements(child));
+    });
+    return result;
+  };
+  const filhos = wrapper.children
+    .flatMap(directElements)
+    .map(className)
+    .map((value) => value.split(/\s+/)[0])
+    .filter((value) => value.startsWith("rd-"));
   assert.ok(
     filhos.length >= 3,
     `esperava ao menos 3 avisos na pilha, achei ${filhos.length}: ${filhos.join(", ")}`,

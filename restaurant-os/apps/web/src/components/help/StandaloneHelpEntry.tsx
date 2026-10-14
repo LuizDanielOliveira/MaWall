@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { Suspense, useEffect, useState } from "react";
 import {
   useEffectiveFeatureFlags,
@@ -54,7 +55,7 @@ export function StandaloneHelpEntry({
   return (
     <>
       <HelpButton compact={compact} className={className} onClick={() => setOpen(true)} />
-      {open ? (
+      <DialogPresence>{open ? (
         // `fallback={null}` porque o painel abre por cima da tela: um esqueleto
         // aqui piscaria no lugar onde o conteudo aparece um quadro depois.
         <Suspense fallback={null}>
@@ -68,7 +69,7 @@ export function StandaloneHelpEntry({
             flags={enabledHelpFlags(enabled)}
           />
         </Suspense>
-      ) : null}
+      ) : null}</DialogPresence>
     </>
   );
 }

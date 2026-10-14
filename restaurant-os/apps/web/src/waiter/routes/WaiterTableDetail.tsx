@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   formatDateTime as fmtDateTime,
@@ -1153,7 +1154,7 @@ export function WaiterTableDetail() {
         </>
       )}
 
-      {transferOpen && session && (
+      <DialogPresence>{transferOpen && session && (
         <TransferTableSheet
           tables={(tables ?? []).filter(
             (candidate) =>
@@ -1175,7 +1176,7 @@ export function WaiterTableDetail() {
           }}
           onConfirm={() => transferSession.mutate()}
         />
-      )}
+      )}</DialogPresence>
     </div>
   );
 }

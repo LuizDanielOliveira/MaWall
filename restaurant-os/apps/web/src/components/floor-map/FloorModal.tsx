@@ -1,3 +1,4 @@
+import { DialogSurface } from "../../ui/dialog-presence";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { trapTabKey } from "../../lib/focus-trap";
@@ -53,7 +54,7 @@ export function FloorModal({
         trapTabKey(event);
       }}
     >
-      <div
+      <DialogSurface as="div"
         ref={cardRef}
         className="floor-modal-card"
         role="dialog"
@@ -89,7 +90,7 @@ export function FloorModal({
             </button>
           ))}
         </footer>
-      </div>
+      </DialogSurface>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -243,8 +244,8 @@ export function LiveShiftChip(props: {
         </span>
       </button>
 
-      {open && (
-        <div
+      <DialogPresence>{open && (
+        <DialogSurface as="div"
           id={popoverId}
           ref={dialogRef}
           className="lsc-popover"
@@ -462,8 +463,8 @@ export function LiveShiftChip(props: {
               </button>
             </footer>
           )}
-        </div>
-      )}
+        </DialogSurface>
+      )}</DialogPresence>
     </div>
   );
 }

@@ -46,6 +46,10 @@ async function domHarness(t) {
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement,
     HTMLTextAreaElement: dom.window.HTMLTextAreaElement, Node: dom.window.Node,
+    MutationObserver: dom.window.MutationObserver,
+    getComputedStyle: element => new Proxy(dom.window.getComputedStyle(element), {
+      get: (target, key) => key === 'scrollbarGutter' ? 'stable' : Reflect.get(target, key),
+    }),
     localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
     IS_REACT_ACT_ENVIRONMENT: true,
     __salonOperationRequests: async () => { throw new Error('unexpected request'); },
@@ -162,6 +166,11 @@ test('fullscreen owns the only scene and returns to the same renderer', async t 
   assert.equal(h.context().fullscreen, true);
   await h.click(h.document.querySelector('.salon-fs-exit'));
   assert.equal(h.document.querySelectorAll('[data-studio-scene]').length, 1);
+  assert.equal(h.document.querySelector('.salon-fs-overlay').hasAttribute('inert'), true);
+  assert.equal(h.document.body.style.overflow, '', 'logical close releases the scroll lock');
+  await React.act(() => new Promise(resolve => setTimeout(resolve, 175)));
+  assert.equal(h.document.querySelector('.salon-fs-overlay') == null, true);
+  assert.equal(h.document.querySelectorAll('[data-studio-scene]').length, 1);
   assert.equal(h.context().fullscreen, false);
 });
 
@@ -233,7 +242,8 @@ test('3D transfer uses the shared eligibility guard and waits for the existing c
   assert.ok(!h.context().eligibleTableIds.has(invalid.id));
   await h.click(h.button('Studio ' + invalid.id));
   assert.ok(h.context().eligibleTableIds.has(target.id), 'an invalid destination does not cancel the move');
-  assert.equal(h.document.querySelector('[role="dialog"]'), null);
+  assert.equal([...h.document.querySelectorAll('[role="dialog"]')].some(node =>
+    !node.closest('[inert], [aria-hidden="true"]')), false);
   await h.click(h.button('Studio ' + target.id));
   assert.ok(h.document.querySelector('[role="dialog"]'));
   assert.equal(requests.length, 0, 'choosing a destination does not bypass confirmation');

@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 /*
  * O CONTRATO DO MASCOTE DA SINAPSE, pelo codigo (o jsdom nao desenha canvas
  * nem roda WebAssembly): o que o app escreve no arquivo Rive, quem pode
- * importar o runtime, e a trava que impede ligar o mascote com um .riv que
- * abre com a marca d'agua do Rive (exportacao do plano gratuito).
+ * importar o runtime e a aprovacao do hash da exportacao gratuita. A abertura
+ * oficial do Rive deve aparecer inteira, sem supressao ou recorte.
  */
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const contract = read("../components/brain/sinapse-mascot-contract.ts");
 const feature = read("../components/brain/sinapse-mascot-enabled.ts");
+const assetPolicy = read("../components/brain/sinapse-mascot-asset-policy.ts");
 const runtime = read("../components/brain/sinapse-mascot-runtime.ts");
 const mascot = read("../components/brain/SinapseMascot.tsx");
 const navIcon = read("../components/brain/SinapseNavIcon.tsx");
@@ -56,7 +58,10 @@ test("the Rive runtime is one lazy chunk, served by the app itself", () => {
     assert.doesNotMatch(source, /from "@rive-app\//, `${name} must not import the runtime statically`);
   }
   assert.match(mascot, /import\("\.\/sinapse-mascot-runtime"\)/);
-  assert.match(runtime, /from "@rive-app\/canvas-lite"/);
+  // The lite runtime renders this approved opening as a black square; the
+  // full official canvas runtime is required to display the Rive wordmark.
+  assert.match(runtime, /from "@rive-app\/canvas"/);
+  assert.doesNotMatch(runtime, /canvas-lite/);
   assert.match(runtime, /rive\.wasm\?url/);
   assert.match(runtime, /RuntimeLoader\.setWasmUrl\(/);
   assert.match(runtime, /RuntimeLoader\.setWasmFallbackUrl\(/);
@@ -126,10 +131,18 @@ test("the mascot cannot be switched on with a file the runtime will not play", (
   }
   const bytes = readFileSync(rivFile);
   assert.equal(bytes.subarray(0, 4).toString("latin1"), "RIVE", "not a Rive file");
-  // A free-plan export carries Rive's watermark artboards: on every load the
-  // runtime covers the artboard with Rive's mark for a few seconds first.
-  for (const mark of ["Watermark", "NuRiveBrandmark", "NuRiveWordmark"]) {
-    assert.equal(bytes.includes(Buffer.from(mark)), false, `the .riv is a watermarked export (${mark})`);
+  // The user accepted the official opening for one exact free-plan export.
+  // A new marked file is not implicitly approved and the opening cannot be cropped.
+  const marked = ["Watermark", "NuRiveBrandmark", "NuRiveWordmark"]
+    .some((mark) => bytes.includes(Buffer.from(mark)));
+  if (marked) {
+    const approved = /SINAPSE_MASCOT_APPROVED_SPLASH_SHA256: string \| null =\s*"([a-f0-9]{64})"/.exec(assetPolicy)?.[1];
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), approved);
+    assert.match(runtime, /hash === SINAPSE_MASCOT_APPROVED_SPLASH_SHA256/);
+    assert.match(runtime, /if \(!approvedSplash\) throw new Error/);
+    assert.match(mascot, /" is-rive-splash"/);
+    assert.match(css, /\.bchat-mascot\.is-rive-splash \.bchat-mascot-stage \{\s*inset: 0;\s*inline-size: 100%;\s*block-size: 100%;/);
+    assert.match(css, /\.bchat-mascot\.is-rive-splash \.bchat-mascot-stage \{\s*opacity: 1;/);
   }
   for (const name of ["SinapseMascot", "status", "searching", "variant", "lookX", "lookY", "hovered", "pressed", "motionIntensity", "reducedMotion", "greet", "blink", "tap", "celebrate"]) {
     assert.ok(bytes.includes(Buffer.from(name)), `view model name missing in the .riv: ${name}`);
