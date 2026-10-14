@@ -372,7 +372,7 @@ test("delivery: a rota de entregas carrega a parte junto com o chunk, e so ela m
     .map(relSrc)
     .sort();
   assert.deepEqual(mounts, [
-    "src/lib/section-access.js",
+    "src/lib/section-loaders.js",
     "src/pages/OperationalDashboard.tsx",
   ]);
 });
