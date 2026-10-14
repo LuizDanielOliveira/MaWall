@@ -2,9 +2,18 @@
 
 Esta implementação está na branch `codex/agency-evolution-20261013`, em
 worktree separado, baseada em `d257526894e2c066858a0f19badd354ea94e02d3`.
-O checkout original e sua branch foram preservados. Não houve push para main,
-GitHub Actions ou implantação por esta execução. Main dispara Railway: testes
-locais não autorizam tratar esse efeito como já realizado.
+O checkout original e sua branch foram preservados. O usuário autorizou o
+fast-forward do commit final validado para a referência **local** `main`, após
+os gates sobre o commit exato e a árvore limpa. Neste worktree, o procedimento
+é alternar para `main`, executar `git merge --ff-only codex/agency-evolution-20261013`
+e retornar à branch `codex/agency-evolution-20261013`. O checkout
+`C:/Users/Luiz/Documents/GitHub/MaWall` permanece em `go/w1-provas`.
+
+A movimentação local de `main` não executa push, GitHub Actions ou implantação.
+O envio de `main` ao GitHub pode acionar o Railway e permanece separado deste
+merge. O resultado efetivo deve constar em recibo local com os SHAs de `main`
+antes/depois, o candidato validado e os estados dos dois worktrees. Este
+procedimento documentado não declara que o merge já foi concluído.
 
 ## Provas e inventário
 
