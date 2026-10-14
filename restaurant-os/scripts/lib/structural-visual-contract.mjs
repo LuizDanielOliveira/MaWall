@@ -1,4 +1,5 @@
 import { kdsVisualAnchorIdentities } from "./kds-visual-identity.mjs";
+import { menuVisualAnchorIdentities } from "./menu-visual-identity.mjs";
 
 export const crossPlatformGeometryTolerance = Object.freeze({
   x: 8,
@@ -100,6 +101,8 @@ function visualAnchorDifferences(expected, actual, context) {
     context?.expectedPath === context?.actualPath ? context.expectedPath : null;
   const expectedKdsIds = kdsVisualAnchorIdentities(expected, kdsPath);
   const actualKdsIds = kdsVisualAnchorIdentities(actual, kdsPath);
+  const expectedMenuIds = menuVisualAnchorIdentities(expected, kdsPath);
+  const actualMenuIds = menuVisualAnchorIdentities(actual, kdsPath);
   for (let index = 0; index < expected.length; index += 1) {
     const expectedAnchor = expected[index] ?? {};
     const actualAnchor = actual[index] ?? {};
@@ -113,6 +116,15 @@ function visualAnchorDifferences(expected, actual, context) {
         expectedIdentity.id = expectedKdsIds.get(expectedAnchor);
       if (actualKdsIds.has(actualAnchor))
         actualIdentity.id = actualKdsIds.get(actualAnchor);
+    }
+
+    // Menu has two nested three-tab relationships. Normalize only when both
+    // complete, distinct namespaces are present on each side of the comparison.
+    if (expectedMenuIds.size === 8 && actualMenuIds.size === 8) {
+      if (expectedMenuIds.has(expectedAnchor))
+        expectedIdentity.id = expectedMenuIds.get(expectedAnchor);
+      if (actualMenuIds.has(actualAnchor))
+        actualIdentity.id = actualMenuIds.get(actualAnchor);
     }
 
     if (!sameJson(expectedIdentity, actualIdentity)) {

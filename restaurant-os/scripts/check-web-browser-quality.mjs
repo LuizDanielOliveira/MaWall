@@ -61,6 +61,7 @@ import {
 import { createLayoutShiftRecorder } from "./lib/layout-shift-diagnostics.mjs";
 import { createBrowserColorTools } from "./lib/browser-color-tools.mjs";
 import { browserKdsTabIdentityAudit } from "./lib/kds-visual-identity.mjs";
+import { browserMenuTabIdentityAudit } from "./lib/menu-visual-identity.mjs";
 import {
   buildBrowserQualityCaseMatrix,
   createBrowserQualityThemeReport,
@@ -2015,6 +2016,8 @@ async function auditPage({
     const accessibility = await evaluate(cdp, browserAccessibilityAudit);
     const kdsTabIdentity = await evaluate(cdp, browserKdsTabIdentityAudit);
     accessibility.failures.push(...kdsTabIdentity.failures);
+    const menuTabIdentity = await evaluateWithArgument(cdp, browserMenuTabIdentityAudit, path);
+    accessibility.failures.push(...menuTabIdentity.failures);
     const structure = await evaluateWithArgument(
       cdp,
       browserVisualStructureAudit,
