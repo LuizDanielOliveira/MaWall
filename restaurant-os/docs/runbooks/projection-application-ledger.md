@@ -14,6 +14,44 @@ Uma nova geração permite retomar um rebuild interrompido por `catch-up`, sem a
 
 ## Atualização controlada
 
+### Atualização aditiva sem reconstrução histórica
+
+A atualização do código pode preservar as visões atuais e manter
+`repairRequired=true`. Esse caminho não certifica consistência histórica nem
+resolve eventos criadores ausentes. O registro da assinatura usa o
+`lastGlobalSeq` legado como início do backfill; não chama `reset()` nem reproduz
+eventos anteriores ou iguais a esse cursor. Após o corte, o trigger registra
+as aplicações novas. O indicador de reparo continua visível no diagnóstico e
+nos logs, sem impedir o consumo normal.
+
+Antes desse caminho, ensaiar em restauração isolada do backup e comprovar:
+
+- Os seis checkpoints existem e correspondem às visões; nenhum cursor foi
+  zerado, recuado ou avançado manualmente. Visão populada sem checkpoint é
+  bloqueador, pois o backfill começaria do zero.
+- Todos os consumidores e escritores antigos estão parados durante o corte.
+  Não reiniciar binários antigos depois de ativar a assinatura.
+- Executar somente migrações e `catch-up` para cada projeção, em processo
+  dedicado sem HTTP, schedulers ou monitor de deadlines. Não executar
+  `rebuild`, `reset` ou `prune`, nem limpar `repairRequired`.
+- Registrar eventos relevantes acima de cada cursor. Com backlog zero,
+  comparar fingerprints completos das seis visões antes/depois; havendo
+  backlog, explicar cada alteração pelos eventos efetivamente consumidos.
+  Preservar IDs e fatos históricos de deadlines, incluindo `breachedAt` de
+  registros resolvidos. Domínio, eventos e alertas não devem mudar quando não
+  há eventos pendentes que justifiquem o efeito.
+- Uma segunda chamada de `catch-up` deve aplicar zero eventos; confirmar
+  assinatura ativa, backfill concluído e ausência de pendências do novo ledger.
+  `pending=0` não permite declarar `CONSISTENT` enquanto o reparo histórico
+  continua exigido.
+
+Esse procedimento adia a reconstrução para uma manutenção própria. O replay
+histórico descrito abaixo só é apropriado quando a restauração demonstra que
+os eventos reconstituem todos os fatos necessários. Em particular, não usar
+o reset de `order_deadlines` quando perderia histórico de atraso já resolvido.
+
+### Reconstrução histórica em manutenção
+
 1. Registrar backup, contagens e diagnóstico canônico por filial. Drenar/parar **todos** os consumidores antigos de projeções, inclusive jobs BullMQ e timers. Não misturar runner antigo baseado apenas no cursor e runner novo: o antigo não grava recibos e poderia causar reaplicação de incrementos pelo novo.
 2. Aplicar migração e atualizar todos os consumidores. A fila cobre novas escritas após ativação da assinatura; backfill retoma o trecho posterior ao cursor antigo. `REPAIR_REQUIRED` continua explícito para a parte histórica não comprovada. A migração sozinha não cura as lacunas antigas nem o estorno já ignorado.
 3. Em janela aprovada, suspender consumidores de leitura da projeção escolhida e concorrentes administrativos. No diretório `restaurant-os/services/api`, com `DATABASE_URL` do ambiente correto já fornecida pelo operador, executar:

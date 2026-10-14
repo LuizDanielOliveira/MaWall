@@ -200,7 +200,8 @@ O app já tem o componente (`restaurant-os/apps/web/src/components/brain/`):
 | --- | --- |
 | `SinapseMascot.tsx` + `sinapse-mascot.css` | O componente (`variant`, `status`, `intensity`, `interactive`, `greet`, `paused`). |
 | `sinapse-mascot-runtime.ts` | Único módulo que importa `@rive-app/canvas-lite`; pedaço sob demanda. |
-| `sinapse-mascot-contract.ts` | Tipos, URLs e a chave `SINAPSE_MASCOT_ENABLED`. |
+| `sinapse-mascot-contract.ts` | Tipos, URLs e reexportação da chave `SINAPSE_MASCOT_ENABLED`. |
+| `sinapse-mascot-enabled.ts` | A única flag global; módulo sem efeitos para não carregar o contrato pelo menu. |
 | `sinapse-mascot-status.ts` | Estado funcional publicado pelo chat e lido pelo ícone do menu. |
 | `SinapseNavIcon.tsx` / `SinapseNavMascot.tsx` | Ícone do item `ai` do menu. |
 
@@ -213,7 +214,7 @@ A chave está **desligada**: a tela continua com a esfera e o ícone de sempre. 
 1. No Rive, com o workspace em plano pago e o arquivo aberto: `node scripts/export.mjs`.
 2. Conferir que a abertura sumiu: `node serve.mjs` e abrir a demonstração (o aviso amarelo some).
 3. Copiar `rive/sinapse-mascot.riv` para `restaurant-os/apps/web/public/assets/sinapse/`.
-4. `SINAPSE_MASCOT_ENABLED = true` em `sinapse-mascot-contract.ts` (ou, para ver antes sem mexer no código,
+4. `SINAPSE_MASCOT_ENABLED = true` em `sinapse-mascot-enabled.ts` (ou, para ver antes sem mexer no código,
    `localStorage.setItem("ros:sinapse-mascot", "1")` e recarregar).
 
 `src/lib/sinapse-mascot-contract.test.mjs` falha se a chave for ligada sem o arquivo, ou se o arquivo ainda
@@ -232,6 +233,21 @@ Custo medido no build (Vite, 13/10/2026):
 | JS de entrada do app | +0,22 KiB (164,71 de 165 KiB) | — |
 
 O orçamento do JS de entrada já estava em 164,49 de 165 KiB antes desta mudança; sobram 0,29 KiB.
+
+### Integração com a main e a entrega Agency em 14/10/2026
+
+Os números acima pertencem ao checkout de autoria de 13/10. O build combinado,
+com Node 22.23.3 e pnpm 11.26.0, mediu entrada de **163,09/165 KiB gzip**,
+maior rota lazy de **57,06/70 KiB gzip** e rota de entregas de
+**399,55/400 KiB** no orçamento de transferência (brotli e cabeçalhos, 119 respostas).
+O runtime Rive tem 195.006 bytes, permanece sob demanda e fora do precache.
+Nenhum orçamento ou baseline foi aumentado.
+
+Sem override, a esfera, seu olhar e o ícone do #442 permanecem. Com
+`ros:sinapse-mascot=1`, a ausência do `.riv` público mantém a imagem parada;
+um arquivo marcado também é recusado. A animação atual pode ser conferida na
+demo, onde a marca d'água é esperada. A integração também acompanha frases
+recebidas por streaming e limpa reações ao cancelar ou trocar de conversa.
 
 ## Refazer ou alterar
 
