@@ -142,7 +142,9 @@
   animation: ros-shell-menu-in 220ms var(--ros-ease-enter, ease-out);
 }
 /* A closing parent must not compete with unfinished child entrances. */
-.ros-nav-v3 .ros-flyout[data-motion-state="closing"] :is(.ros-flyout-head, .ros-flyout-search, .ros-flyout-group),
+.ros-nav-v3 .ros-flyout[data-motion-state="closing"] .ros-flyout-head,
+.ros-nav-v3 .ros-flyout[data-motion-state="closing"] .ros-flyout-search,
+.ros-nav-v3 .ros-flyout[data-motion-state="closing"] .ros-flyout-group,
 .ros-nav-v3 .ros-modules-backdrop[data-motion-state="closing"] .ros-modules-group {
   animation: none;
 }
@@ -172,7 +174,10 @@ html[data-ros-power="lite"] .ros-nav-v3 :is(.ros-flyout-head, .ros-flyout-search
 html[data-ros-power="lite"] .ros-nav-v3 .ros-rail-link::after {
   animation: none;
 }
-html[data-ros-power="lite"] .ros-nav-v3 :is(.ros-flyout, .ros-modules, .ros-usermenu, .ros-theme-menu) {
+html[data-ros-power="lite"] .ros-nav-v3 .ros-flyout,
+html[data-ros-power="lite"] .ros-nav-v3 .ros-modules,
+html[data-ros-power="lite"] .ros-nav-v3 .ros-usermenu,
+html[data-ros-power="lite"] .ros-nav-v3 .ros-theme-menu {
   animation-duration: 140ms;
 }
 @media (prefers-reduced-motion: reduce) {

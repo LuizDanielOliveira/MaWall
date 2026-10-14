@@ -20,6 +20,10 @@ const appShellSource = readFileSync(
   new URL("../components/layout/AppShell.tsx", import.meta.url),
   "utf8",
 );
+const shellIconSource = readFileSync(
+  new URL("../components/layout/ShellMotionIcon.tsx", import.meta.url),
+  "utf8",
+);
 const loginStyles = readFileSync(
   new URL("../login.css", import.meta.url),
   "utf8",
@@ -81,10 +85,50 @@ test("the 80px rail is bounded, tooltipped and never shows a scrollbar beside ic
   assert.match(appShellSource, /className="ros-rail-tip"/);
 
   // O gatilho da central é uma grade reconhecível, nunca reticências.
-  assert.match(appShellSource, /data-modules="trigger"/);
   assert.match(appShellSource, /data-modules="panel"/);
-  assert.match(appShellSource, /LayoutGrid/);
   assert.doesNotMatch(appShellSource, /Ellipsis/);
+  const moduleTriggers = [
+    ...appShellSource.matchAll(/<button\b[\s\S]*?<\/button>/g),
+  ]
+    .map(([button]) => button)
+    .filter((button) => button.includes('data-modules="trigger"'));
+  assert.equal(
+    moduleTriggers.length,
+    2,
+    "desktop and mobile own a native modules trigger",
+  );
+  for (const trigger of moduleTriggers) {
+    assert.match(trigger, /<ShellMotionIcon\s+name="modules"/);
+    assert.match(trigger, /aria-haspopup="dialog"/);
+    assert.match(trigger, /aria-expanded=\{modulesOpen\}/);
+    assert.match(trigger, /aria-controls="ros-modules-center"/);
+  }
+  const modulesShape =
+    shellIconSource.match(/modules:\s*\(([\s\S]*?)\n\s*\),/)?.[1] ?? "";
+  const tiles = [...modulesShape.matchAll(/<rect\b([^>]+)\/>/g)].map(
+    ([, attributes]) => {
+      const attrs = Object.fromEntries(
+        [...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map(
+          ([, name, value]) => [name, value],
+        ),
+      );
+      return [attrs.x, attrs.y, attrs.width, attrs.height];
+    },
+  );
+  assert.deepEqual(
+    tiles,
+    [
+      ["3", "3", "7", "7"],
+      ["14", "3", "7", "7"],
+      ["14", "14", "7", "7"],
+      ["3", "14", "7", "7"],
+    ],
+    "the modules drawing must retain its four distinct grid quadrants",
+  );
+  const iconRoot = shellIconSource.match(/<svg\b[\s\S]*?>/)?.[0] ?? "";
+  assert.match(iconRoot, /viewBox="0 0 24 24"/);
+  assert.match(iconRoot, /aria-hidden="true"/);
+  assert.match(iconRoot, /focusable="false"/);
 
   // Estado ativo: fundo brand-soft + ícone brand, sem barra lateral extra.
   const activeLink = cssBlock(
