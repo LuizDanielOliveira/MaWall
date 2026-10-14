@@ -74,7 +74,7 @@ test('the login live illustration worker is fetched on use, never precached', ()
 
 test('the Sinapse mascot runtime is fetched on use, never precached', () => {
   const kept = ['index.html', 'assets/index-c1.js', 'assets/BrainChat-c2.js', 'assets/SinapseMascot-c3.js', 'assets/SinapseMascot-c4.css', 'assets/sinapse-mascot-contract-c5.js', 'assets/sinapse-mascot-status-c6.js'];
-  const runtime = ['assets/sinapse-mascot-runtime-d1.js', 'assets/rive-d2.wasm', 'assets/rive_fallback-d3.wasm', 'assets/sinapse/sinapse-mascot.riv', 'assets/sinapse/sinapse-mascot.riv?v=approved'];
+  const runtime = ['assets/sinapse-mascot-runtime-d1.js', 'assets/sinapse-mascot-native-model-d2.js', 'assets/sinapse/native/body.webp?v=version', 'assets/sinapse/native/eye-left.webp'];
   for (const url of runtime) assert.ok(SINAPSE_MASCOT_ASSET.test(url), url);
   for (const url of kept) assert.ok(!SINAPSE_MASCOT_ASSET.test(url), url);
   const entries = [...kept, ...runtime].map(url => ({ url, revision: null, size: 100 }));

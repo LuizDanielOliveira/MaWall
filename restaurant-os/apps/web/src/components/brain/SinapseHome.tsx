@@ -4,7 +4,7 @@ import { ArrowRight, CircleHelp, Flame, ShieldCheck, Zap } from "lucide-react";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import { SinapseMascot } from "./SinapseMascot";
 import { SINAPSE_MASCOT_ACTIVE } from "./sinapse-mascot-contract";
-import { SinapseOrb, type OrbState } from "./SinapseOrb";
+import type { OrbState } from "./SinapseOrb";
 import type { HomeNudge, SinapseHome as HomeModel } from "./sinapse-home-model";
 
 /*
@@ -37,18 +37,13 @@ export const SinapseHero = forwardRef<
       aria-labelledby="sinapse-greeting"
       data-sinapse-mascot-zone=""
     >
-      {SINAPSE_MASCOT_ACTIVE ? (
-        // O mascote ocupa o lugar e o `ref` da esfera: mesma caixa, mesma viagem.
-        <SinapseMascot
-          ref={orbRef}
-          variant="hero"
-          status={orbState === "listening" ? "focused" : "idle"}
-          paused={orbState === "still"}
-          greet
-        />
-      ) : (
-        <SinapseOrb ref={orbRef} state={orbState} size="hero" />
-      )}
+      <SinapseMascot
+        ref={orbRef}
+        variant="hero"
+        status={orbState === "listening" ? "focused" : "idle"}
+        paused={!SINAPSE_MASCOT_ACTIVE || orbState === "still"}
+        greet
+      />
       <h2 id="sinapse-greeting" className="bchat-greeting">
         {t(`brain.sinapse.greeting.${part}`)}
         {name ? (

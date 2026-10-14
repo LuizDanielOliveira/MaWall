@@ -1,3 +1,3 @@
-// Flag unica e sem efeitos: o menu nao precisa carregar o contrato do Rive.
-// O contrato reexporta este literal para o hero e a validacao do arquivo.
+// Flag de movimento: desliga o runtime, preservando a identidade azul.
+// O menu nao precisa carregar o renderizador para exibir a imagem parada.
 export const SINAPSE_MASCOT_ENABLED = true;

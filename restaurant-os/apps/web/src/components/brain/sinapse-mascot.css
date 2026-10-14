@@ -2,13 +2,13 @@
  * O MASCOTE DA SINAPSE: so geometria.
  *
  * A caixa tem o tamanho do corpo do personagem em repouso. As duas camadas (a
- * imagem parada e o canvas do Rive) mostram a prancheta inteira, 960 x 960,
+ * imagem parada e o canvas nativo) mostram a prancheta inteira, 960 x 960,
  * onde o corpo ocupa 573 de largura, fica centrado em 480 e pisa em 905; por
  * isso elas sao maiores que a caixa e deslocadas. A sobra e o espaco do
  * salto, das inclinacoes e dos aderecos em volta dele (balao, lupa, confete):
  * nao ocupa lugar no layout.
  *
- * Nada aqui anima o personagem (nenhum keyframe): o movimento mora no .riv.
+ * Nada aqui anima o personagem: o renderizador nativo controla os quadros.
  */
 
 .bchat-mascot {
@@ -76,16 +76,7 @@
   overflow: hidden;
 }
 
-/* A abertura oficial usa a prancheta inteira, inclusive no menu. Mantemos o
- * mesmo enquadramento depois dela: nenhum recorte ou troca para esconder marca. */
-.bchat-mascot.is-rive-splash .bchat-mascot-still,
-.bchat-mascot.is-rive-splash .bchat-mascot-stage {
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-/* Exibe o primeiro quadro que o runtime desenhar, inclusive durante a carga. */
-.bchat-mascot.is-rive-splash .bchat-mascot-stage {
-  opacity: 1;
+/* A identidade continua na resposta, com margem para o gesto compacto. */
+.bchat-mascot.bchat-response-mascot {
+  --mascot-size: 1.75rem;
 }

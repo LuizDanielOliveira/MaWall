@@ -130,6 +130,7 @@ import { KdsPopover } from "./KdsPopover";
 import { KdsStationSelect } from "./KdsStationSelect";
 import "../ui/operation-workspace.css";
 import "./kds.css";
+import "../components/brain/sinapse-mark.css";
 import "./kds-workspace.css";
 
 /**
@@ -1605,7 +1606,7 @@ export function KdsBoard({
               role="status"
               aria-label={t("kds.sinapse.aria")}
             >
-              <Sparkles size={14} aria-hidden="true" />
+              <span className="ros-sinapse-mark" aria-hidden="true" />
               <div className="kds-sinapse-items">
                 {suggestions.map((suggestion) => (
                   <span key={suggestion.id} className="kds-sinapse-item">

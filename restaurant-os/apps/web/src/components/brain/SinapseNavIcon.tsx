@@ -1,13 +1,14 @@
 import { lazy, Suspense } from "react";
 import { SINAPSE_MASCOT_ENABLED } from "./sinapse-mascot-enabled";
+import "./sinapse-mark.css";
 
 /*
  * O ICONE DA SINAPSE NO MENU.
  *
- * Com o mascote desligado (sinapse-mascot-contract.ts) e o icone de sempre.
- * Ligado, e o mascote compacto (SinapseNavMascot), que chega sob demanda:
- * enquanto ele nao chega, e se nao chegar, fica o icone. Este arquivo mora no
- * pedaco de entrada do app, entao so carrega o minimo.
+ * O mesmo personagem azul aparece com ou sem animacao. O mascote compacto
+ * (SinapseNavMascot) chega sob demanda; enquanto ele carrega, ou se falhar,
+ * fica seu quadro de repouso. Este arquivo mora no pedaco de entrada do app,
+ * entao so carrega o minimo.
  *
  * Comentario sem acento de proposito (catraca de i18n).
  */

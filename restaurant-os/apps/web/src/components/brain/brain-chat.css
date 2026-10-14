@@ -2413,7 +2413,7 @@ html[data-sinapse-chat] {
  * entra. Vinda do inicio, a esfera grande ainda esta viajando ate aqui, e o
  * resto espera ela pousar.
  */
-.bchat-turn.is-live.is-pending .bchat-who .bchat-orb {
+.bchat-turn.is-live.is-pending .bchat-who .bchat-mascot {
   animation: bchat-pop 0.5s var(--bchat-ease-spring) 0.26s both;
 }
 
@@ -5453,7 +5453,7 @@ button.bchat-source:hover {
 .bchat-turn.is-streaming .bchat-block {
   animation-delay: 0ms;
 }
-.bchat-who:not(:has(.bchat-orb)) {
+.bchat-who:not(:has(.bchat-mascot)) {
   padding-inline-start: var(--bchat-gutter);
 }
 .bchat-menu {

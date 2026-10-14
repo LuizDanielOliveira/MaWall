@@ -113,6 +113,7 @@ import {
   type Source,
 } from "./brain-sources";
 import "./shift-command.css";
+import "./sinapse-mark.css";
 import { ShiftHandoff } from "./ShiftHandoff";
 import { HANDOFF_PERMISSIONS, type HandoffDestination } from "../../lib/shift-handoff";
 
@@ -612,7 +613,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
       <div className="cmd-ask-bar">
         <form className="cmd-ask" onSubmit={submitAsk}>
           <label className="cmd-ask-field">
-            <Sparkles className="cmd-ask-spark" size={18} aria-hidden="true" />
+            <span className="cmd-ask-spark ros-sinapse-mark" aria-hidden="true" />
             <span className="cmd-sr">{t("shift.ask.label")}</span>
             <input
               type="text"

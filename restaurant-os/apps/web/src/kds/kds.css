@@ -542,9 +542,8 @@
   font-size: 0.75rem;
 }
 
-.kds-sinapse > svg {
-  flex: 0 0 auto;
-  color: var(--ros-brand-action);
+.kds-sinapse > .ros-sinapse-mark {
+  --ros-sinapse-mark: 20px;
 }
 
 .kds-sinapse-items {

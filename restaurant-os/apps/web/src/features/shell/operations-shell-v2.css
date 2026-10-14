@@ -2874,109 +2874,9 @@
   right: -9px;
 }
 
-/*
- * A SINAPSE NO MENU (11/10/2026): a personagem no lugar do cerebro, em todo
- * lugar onde a secao aparece (trilho, lista, opcoes, busca e barra do
- * celular). O desenho e o MESMO do SinapseOrb.tsx (corpo, luz desfocada,
- * olhos, bochechas e o brotinho de quatro petalas), so que pronto em imagem:
- * o menu carrega antes da conversa, e a folha dela (brain-chat.css) pesaria
- * no inicio de toda tela. Aqui sao duas imagens: o brotinho atras, o corpo na
- * frente, para o brotinho poder chicotear sozinho quando ela pula.
- *
- * Parada, sem ciclo nenhum no canto do olho durante o servico; so reage ao
- * ponteiro e ao foco (um pulinho com o brotinho atrasado), e nem isso com
- * movimento reduzido. As cores sao a identidade dela, iguais nos dois temas.
- */
-.ros-sinapse-mark {
-  --ros-sinapse-mark: 22px;
-  position: relative;
-  display: inline-block;
-  flex: none;
-  inline-size: var(--ros-sinapse-mark);
-  block-size: var(--ros-sinapse-mark);
-  isolation: isolate;
-  transform-origin: 50% 99%;
-}
-
-.ros-sinapse-mark::before,
-.ros-sinapse-mark::after {
-  position: absolute;
-  inset: 0;
-  background: no-repeat center / 100% 100%;
-  content: "";
-}
-
-.ros-sinapse-mark::before {
-  z-index: -1;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='11 11 118 118'%3E%3Cpath d='M70 50 C69.7 43 70.4 36 71 29.5' fill='none' stroke='%23ea6612' stroke-width='3.6' stroke-linecap='round'/%3E%3Cpath d='M71 28.5 C59.93 34.44 46.6 25.12 57.8 14.83 C68.48 3.99 77.32 17.64 71 28.5 Z' fill='%23ff8a24'/%3E%3Cpath d='M71 28.5 C65.4 15.8 77.02 1.56 87.47 14.68 C98.58 27.25 82.53 36.22 71 28.5 Z' fill='%23ff9b3d'/%3E%3Cpath d='M71 28.5 C79.04 22.59 90.5 28.39 82.82 37.73 C75.61 47.45 67.21 37.74 71 28.5 Z' fill='%23ff8a24'/%3E%3Cpath d='M71 28.5 C74.67 37.44 66.55 46.83 59.57 37.43 C52.14 28.39 63.22 22.78 71 28.5 Z' fill='%23ff9b3d'/%3E%3Ccircle cx='71' cy='28.5' r='2.3' fill='%23ea6612'/%3E%3C/svg%3E");
-  transform-origin: 50% 30.5%;
-}
-
-.ros-sinapse-mark::after {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='11 11 118 118'%3E%3Cdefs%3E%3CclipPath id='b'%3E%3Cpath d='M70 39 C96 38 117 54 119 78 C122 101 107 123 85 127 C76 130 64 130 55 127 C33 123 18 101 21 78 C23 54 44 38 70 39 Z'/%3E%3C/clipPath%3E%3Cfilter id='s' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='9'/%3E%3C/filter%3E%3Cfilter id='t' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='3.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg fill='none' stroke-linecap='round' stroke-width='.95'%3E%3Cpath d='M114.43 94.87 Q116.16 96.16 118.84 96.78 M112.50 100.07 Q114.04 101.58 116.12 102.33 M109.84 105.00 Q111.17 106.69 112.67 107.44 M106.49 109.57 Q107.59 111.42 110.48 113.51 M102.53 113.70 Q103.38 115.68 105.58 117.74 M98.00 117.32 Q98.59 119.39 100.17 121.30 M93.00 120.37 Q93.31 122.51 94.36 124.14 M87.60 122.80 Q87.63 124.96 88.26 126.21 M81.91 124.57 Q81.65 126.71 82.60 129.86 M76.00 125.64 Q75.47 127.73 75.93 130.44 M70.00 126.00 Q69.20 128.00 69.30 130.21 M64.00 125.64 Q62.94 127.52 62.82 129.19 M58.09 124.57 Q56.80 126.29 55.98 129.76 M52.40 122.80 Q50.89 124.34 49.83 127.17 M47.00 120.37 Q45.31 121.71 44.15 123.90 M42.00 117.32 Q40.14 118.42 39.04 120.02 M37.47 113.70 Q35.49 114.55 34.57 115.61 M33.51 109.57 Q31.43 110.15 28.88 112.23 M30.16 105.00 Q28.03 105.31 25.70 106.77 M27.50 100.07 Q25.35 100.10 23.34 101.04 M25.57 94.87 Q23.43 94.62 21.84 95.14' stroke='%23ea6612' opacity='.8'/%3E%3Cpath d='M116.00 84.00 Q118.00 84.80 119.40 84.70 M115.61 89.48 Q117.48 90.54 120.76 90.87 M24.39 89.48 Q22.31 88.95 18.79 89.51 M24.00 84.00 Q22.00 83.20 18.98 83.30 M24.39 78.52 Q22.52 77.46 20.04 77.24 M25.57 73.13 Q23.84 71.84 21.94 71.43 M27.50 67.93 Q25.96 66.42 24.63 65.98 M30.16 63.00 Q28.83 61.31 25.93 59.75 M33.51 58.43 Q32.41 56.58 30.16 54.99 M37.47 54.30 Q36.62 52.32 34.99 50.83 M42.00 50.68 Q41.41 48.61 40.32 47.34 M47.00 47.63 Q46.69 45.49 44.83 42.46 M52.40 45.20 Q52.37 43.04 51.12 40.29 M58.09 43.43 Q58.35 41.29 57.61 38.92 M64.00 42.36 Q64.53 40.27 64.18 38.36 M70.00 42.00 Q70.80 40.00 70.70 38.60 M76.00 42.36 Q77.06 40.48 77.39 37.21 M81.91 43.43 Q83.20 41.71 83.81 39.02 M87.60 45.20 Q89.11 43.66 89.86 41.58 M93.00 47.63 Q94.69 46.29 95.44 44.80 M98.00 50.68 Q99.86 49.58 101.94 46.69 M102.53 54.30 Q104.51 53.45 106.57 51.25 M106.49 58.43 Q108.57 57.85 110.47 56.26 M109.84 63.00 Q111.97 62.69 113.60 61.64 M112.50 67.93 Q114.65 67.90 115.91 67.27 M114.43 73.13 Q116.57 73.38 119.72 72.44 M115.61 78.52 Q117.69 79.05 120.41 78.59' stroke='%23ffb24f' opacity='.85'/%3E%3C/g%3E%3Cg clip-path='url%28%23b%29'%3E%3Cpath d='M70 39 C96 38 117 54 119 78 C122 101 107 123 85 127 C76 130 64 130 55 127 C33 123 18 101 21 78 C23 54 44 38 70 39 Z' fill='%23ea6612'/%3E%3Cellipse cx='70' cy='82' rx='43' ry='39' fill='%23ff8a24' filter='url%28%23s%29'/%3E%3Cellipse cx='58' cy='60' rx='32' ry='25' fill='%23ffb24f' opacity='.9' filter='url%28%23s%29'/%3E%3Cellipse cx='70' cy='130' rx='34' ry='10' fill='%23c4500c' opacity='.55' filter='url%28%23t%29'/%3E%3C/g%3E%3Cg fill='%23ff4630' opacity='.62' filter='url%28%23t%29'%3E%3Ccircle cx='39' cy='92' r='8'/%3E%3Ccircle cx='101' cy='92' r='8'/%3E%3C/g%3E%3Cg fill='%231f1410'%3E%3Cellipse cx='53' cy='79' rx='7.3' ry='10.1'/%3E%3Cellipse cx='87' cy='79' rx='7.3' ry='10.1'/%3E%3C/g%3E%3Cg fill='%23fffaf3'%3E%3Ccircle cx='55.2' cy='75.2' r='2.7'/%3E%3Ccircle cx='89.2' cy='75.2' r='2.7'/%3E%3C/g%3E%3Cpath d='M64 87.6 Q70 89.3 76 87.6 C75.6 93.6 72.6 95.8 70 95.8 C67.4 95.8 64.4 93.6 64 87.6 Z' fill='%237a1e12'/%3E%3C/svg%3E");
-}
-
 .ros-nav-v3 .ros-modules-chip .ros-sinapse-mark {
   --ros-sinapse-mark: 18px;
 }
-
-:is(a, button):is(:hover, :focus-visible) .ros-sinapse-mark {
-  animation: ros-sinapse-hop 0.72s both;
-}
-
-:is(a, button):is(:hover, :focus-visible) .ros-sinapse-mark::before {
-  animation: ros-sinapse-whip 0.8s ease-in-out 0.04s both;
-}
-
-/* agacha, pula esticada, cai amassada (as curvas do filme do login) */
-@keyframes ros-sinapse-hop {
-  0% {
-    transform: none;
-    animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1);
-  }
-  18% {
-    transform: scale(1.12, 0.86);
-    animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
-  }
-  42% {
-    transform: translateY(-22%) scale(0.92, 1.1);
-    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
-  }
-  64% {
-    transform: translateY(0) scale(1.1, 0.9);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  82% {
-    transform: scale(0.97, 1.03);
-  }
-  100% {
-    transform: none;
-  }
-}
-
-/* o brotinho chega atrasado: encolhe na subida e chicoteia na queda */
-@keyframes ros-sinapse-whip {
-  0%,
-  100% {
-    transform: none;
-  }
-  18% {
-    transform: rotate(4deg) scaleY(0.88);
-  }
-  42% {
-    transform: rotate(-8deg) scaleY(0.9);
-  }
-  64% {
-    transform: rotate(10deg) scaleY(0.84);
-  }
-  78% {
-    transform: rotate(-6deg) scaleY(1.06);
-  }
-  90% {
-    transform: rotate(3deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ros-nav-v3 .ros-flyout,
   .ros-nav-v3 .ros-modules,
@@ -3002,10 +2902,6 @@
     transition: none;
   }
 
-  :is(a, button):is(:hover, :focus-visible) .ros-sinapse-mark,
-  :is(a, button):is(:hover, :focus-visible) .ros-sinapse-mark::before {
-    animation: none;
-  }
 }
 
 .ros-nav-v3 .ros-modules-account {

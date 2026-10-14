@@ -387,6 +387,7 @@ test("DEPART_NOW: titulo com plural do catalogo, verdade sobre a conta, 'Ver pla
   const view = await mount(t);
   const card = view.$(".rd-sinapse");
   assert.ok(card, "o cartao existe em ASSIST");
+  assert.ok(view.$(".rd-sinapse-eyebrow .ros-sinapse-mark[aria-hidden='true']"), "o cartao mantem a identidade da Sinapse sem animacao continua");
   assert.equal(card.dataset.kind, "DEPART_NOW");
   assert.equal(
     text(view.$(".rd-sinapse-title")),

@@ -4,7 +4,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Bike, ChevronDown, Sparkles, Timer } from "lucide-react";
+import { Bike, ChevronDown, Timer } from "lucide-react";
+import "../brain/sinapse-mark.css";
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -441,7 +442,7 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     >
       <header className="rd-sinapse-head">
         <span className="rd-sinapse-eyebrow">
-          <Sparkles size={12} aria-hidden="true" />
+          <span className="ros-sinapse-mark" aria-hidden="true" />
           {t("delivery.sinapse.eyebrow")}
         </span>
         <h3 className="rd-sinapse-title">

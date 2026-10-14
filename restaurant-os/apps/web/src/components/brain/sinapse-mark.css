@@ -1,0 +1,34 @@
+/* Shared resting artwork: shell loading, search, Shift, KDS and delivery.
+ * It uses the compact mascot framing without loading any animation runtime. */
+.ros-sinapse-mark {
+  --ros-sinapse-mark: 22px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: var(--ros-sinapse-mark);
+  block-size: var(--ros-sinapse-mark);
+  overflow: hidden;
+  transition: transform 180ms var(--ros-ease-out, ease-out);
+}
+
+.ros-sinapse-mark::before {
+  position: absolute;
+  inset-inline-start: calc(50% - 100% * 0.8 * 480 / 573);
+  inset-block-start: calc(92% - 100% * 0.8 * 905 / 573);
+  inline-size: calc(100% * 0.8 * 960 / 573);
+  block-size: calc(100% * 0.8 * 960 / 573);
+  background: url("/assets/sinapse/sinapse-mascot-still.webp?v=3") no-repeat center / 100% 100%;
+  content: "";
+}
+
+:is(a, button):is(:hover, :focus-visible) .ros-sinapse-mark {
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-sinapse-mark,
+  :is(a, button):is(:hover, :focus-visible) .ros-sinapse-mark {
+    transition: none;
+    transform: none;
+  }
+}

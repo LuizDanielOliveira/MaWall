@@ -76,7 +76,12 @@ import {
 import { SinapseCharts } from "./SinapseChart";
 import { SinapseFeedback, type FeedbackDetails } from "./SinapseFeedback";
 import { VoiceDraftInput } from "./VoiceDraftInput";
-import { SinapseOrb, type OrbState } from "./SinapseOrb";
+import type { OrbState } from "./SinapseOrb";
+import { SinapseMascot } from "./SinapseMascot";
+import {
+  SINAPSE_MASCOT_ACTIVE,
+  type SinapseMascotStatus,
+} from "./sinapse-mascot-contract";
 import { useSinapseMascotBroadcast } from "./sinapse-mascot-status";
 import { SinapseHero, SinapseNudges } from "./SinapseHome";
 import { SinapseSteps } from "./SinapseSteps";
@@ -95,7 +100,6 @@ import {
 } from "./sinapse-chat-model";
 import type { SinapseHome } from "./sinapse-home-model";
 import { travelFrom, useStillness } from "./use-sinapse-motion";
-import { useSinapseGaze } from "./use-sinapse-gaze";
 import "./brain-chat.css";
 
 /**
@@ -306,6 +310,7 @@ export function BrainChat({
     createdAt: string;
   } | null>(null);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  const [mascotTurnId, setMascotTurnId] = useState<string | null>(null);
   const [historySelection, setHistorySelection] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyFilter, setHistoryFilter] = useState("");
@@ -334,7 +339,6 @@ export function BrainChat({
   const isHome = turns.length === 0;
   const pending = activeRequestId !== null;
   const still = useStillness(rootRef, pending);
-  useSinapseGaze(rootRef, still, turns.at(-1)?.id);
   const activeTurn = pending
     ? turns.find((turn) => turn.requestId === activeRequestId && turn.pending)
     : undefined;
@@ -427,6 +431,7 @@ export function BrainChat({
     }
     setTurns(result.value.map(historyMessageToTurn));
     mascot.reset();
+    setMascotTurnId(null);
     setConversationId(item.id);
     setConversationMeta({ title: item.title, createdAt: item.createdAt });
     closeHistory();
@@ -626,7 +631,7 @@ export function BrainChat({
     }
     if (flight.pendingTurnId && flight.orb && scroller) {
       const orb = scroller.querySelector<HTMLElement>(
-        `[data-turn="${flight.pendingTurnId}"] .bchat-orb`,
+        `[data-turn="${flight.pendingTurnId}"] .bchat-mascot`,
       );
       // A esfera que viaja nao "nasce" de novo (ver `replaceEntrance`).
       travelFrom(orb, flight.orb, {
@@ -738,6 +743,7 @@ export function BrainChat({
     if (!retry) measureFlight(userTurn.id, isHome ? pendingId : null);
     forceScrollRef.current = true;
     setActiveRequestId(clientRequestId);
+    setMascotTurnId(pendingId);
     setStreaming(capabilitiesQuery.data?.streaming === true);
     setActionError(null);
     if (!conversationMeta) {
@@ -775,7 +781,10 @@ export function BrainChat({
       },
       {
         onSuccess: (reply) => {
-          if (!controller.signal.aborted) mascot.mark("responding", 2_600);
+          if (!controller.signal.aborted) {
+            setMascotTurnId(pendingId);
+            mascot.mark("responding", 2_600);
+          }
           if (
             !retry ||
             (attachments.attachments.length === (payload.files?.length ?? 0) &&
@@ -835,8 +844,10 @@ export function BrainChat({
         },
         onError: (error) => {
           // Cancelar nao e falha e nunca dispara a reacao de erro.
-          if (!controller.signal.aborted) mascot.mark("error", 4_200);
-          else mascot.reset();
+          if (!controller.signal.aborted) {
+            setMascotTurnId(pendingId);
+            mascot.mark("error", 4_200);
+          } else mascot.reset();
           setTurns((prev) =>
             prev.map((turn) =>
               turn.id === pendingId
@@ -915,6 +926,7 @@ export function BrainChat({
     if (pending) return;
     mascot.reset();
     measureFlight(null, null);
+    setMascotTurnId(null);
     setTurns([]);
     setConversationId(undefined);
     setConversationMeta(null);
@@ -1163,6 +1175,15 @@ export function BrainChat({
                     capabilitiesQuery.data?.memoryManage === true
                   }
                   isLast={index === turns.length - 1}
+                  mascotStatus={
+                    turn.id === mascotTurnId
+                      ? mascot.status
+                      : !pending &&
+                          index === turns.length - 1 &&
+                          mascot.status === "focused"
+                        ? "focused"
+                        : "idle"
+                  }
                   still={still}
                   busy={pending}
                   copied={copiedTurnId === turn.id}
@@ -1177,7 +1198,10 @@ export function BrainChat({
                   onAdjust={adjustCard}
                   onDone={() => {
                     // O cartao so chama aqui depois do EXECUTED do servidor.
-                    mascot.mark("success", 2_400);
+                    if (!activeRequestIdRef.current) {
+                      setMascotTurnId(turn.id);
+                      mascot.mark("success", 2_400);
+                    }
                     setTurns((prev) =>
                       prev.map((candidate) =>
                         candidate.id === turn.id
@@ -1551,6 +1575,7 @@ function AssistantTurn({
   conversationId,
   canManageMemory,
   isLast,
+  mascotStatus,
   still,
   busy,
   copied,
@@ -1571,6 +1596,7 @@ function AssistantTurn({
   conversationId?: string;
   canManageMemory: boolean;
   isLast: boolean;
+  mascotStatus: SinapseMascotStatus;
   still: boolean;
   busy: boolean;
   copied: boolean;
@@ -1590,8 +1616,8 @@ function AssistantTurn({
   const shownSteps = turn.pending && steps.length === 0 ? [FIRST_STEP] : steps;
   const [expanded, setExpanded] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
   const [doneFlash, setDoneFlash] = useState(false);
+  const lastConfirmedAt = useRef(turn.doneAt);
   const wasPending = useRef(Boolean(turn.pending));
 
   const blocks = useMemo(
@@ -1622,36 +1648,43 @@ function AssistantTurn({
     wasPending.current = false;
     if (!turn.live) return;
     setLeaving(true);
-    setSpeaking(!turn.error);
     const leave = window.setTimeout(() => setLeaving(false), 420);
-    const quiet = window.setTimeout(() => setSpeaking(false), revealMs + 900);
     return () => {
       window.clearTimeout(leave);
-      window.clearTimeout(quiet);
     };
   }, [turn.pending, turn.live, turn.error, revealMs]);
 
-  // Acao confirmada aqui: o anel verde da esfera, duas vezes, e para.
+  // So a confirmacao do servidor permite um gesto de sucesso nesta resposta.
   useEffect(() => {
-    if (!turn.doneAt) return;
+    if (!turn.doneAt || turn.doneAt === lastConfirmedAt.current) return;
+    lastConfirmedAt.current = turn.doneAt;
     setDoneFlash(true);
     const timer = window.setTimeout(() => setDoneFlash(false), 2_400);
     return () => window.clearTimeout(timer);
   }, [turn.doneAt]);
 
-  const orbState: OrbState = turn.pending
+  const responseStatus: SinapseMascotStatus = turn.pending
     ? turn.streamClaims?.length
-      ? "speaking"
+      ? "responding"
       : searchingWeb(steps)
         ? "searching"
         : "thinking"
     : doneFlash
-      ? "done"
-      : speaking && !still
-        ? "speaking"
-        : turn.clarification && isLast && !still
-          ? "listening"
-          : "still";
+      ? "success"
+      : turn.clarification && isLast && mascotStatus === "idle"
+        ? "focused"
+        : mascotStatus;
+  const mascotPaused =
+    !SINAPSE_MASCOT_ACTIVE ||
+    still ||
+    (!turn.pending &&
+      !doneFlash &&
+      (responseStatus === "idle" || (!isLast && responseStatus === "focused")));
+  const mascotAnimated =
+    turn.pending ||
+    doneFlash ||
+    isLast ||
+    (responseStatus !== "idle" && responseStatus !== "focused");
 
   const runningStep = [...shownSteps]
     .reverse()
@@ -1674,7 +1707,15 @@ function AssistantTurn({
       style={{ "--bchat-reveal": `${revealMs}ms` } as React.CSSProperties}
     >
       <div className="bchat-who">
-        {isLast && <SinapseOrb state={orbState} size="row" />}
+        <SinapseMascot
+          variant="sidebar"
+          className="bchat-response-mascot"
+          status={responseStatus}
+          paused={mascotPaused}
+          animated={Boolean(mascotAnimated)}
+          interactive={false}
+          intensity={0.65}
+        />
         <strong>{SINAPSE_NAME}</strong>
         <span className="bchat-who-status">
           {turn.pending && turn.streamClaims?.length ? (
