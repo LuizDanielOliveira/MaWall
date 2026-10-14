@@ -1,0 +1,8 @@
+name: sinapse-mascot
+logs:
+  file: build/rive.log
+  problems: build/problems.log
+main: "Mascot"
+push:
+  projectId: 2021528
+  fileId: 2651850

@@ -1,0 +1,1360 @@
+{
+  "assets": {
+    "lobe-small": "0-16",
+    "body": "0-17",
+    "lobe-big": "0-18",
+    "eye-right": "0-20",
+    "eye-left": "0-22"
+  },
+  "nodes": {
+    "root": "0-24",
+    "react": "0-25",
+    "lean": "0-26",
+    "lobeBig_mount": "0-32",
+    "lobeBig_react": "0-33",
+    "lobeSmall_mount": "0-36",
+    "lobeSmall_react": "0-37",
+    "face_mount": "0-43",
+    "face_look": "0-44",
+    "face_state": "0-45",
+    "face_react": "0-46",
+    "eyeL_look": "0-47",
+    "eyeL_state": "0-48",
+    "eyeL_blink": "0-49",
+    "eyeR_look": "0-51",
+    "eyeR_state": "0-52",
+    "eyeR_blink": "0-53",
+    "lobeBig_look": "0-209620",
+    "lobeBig_attn": "0-209621",
+    "lobeBig_tip": "0-209622",
+    "lobeSmall_look": "0-209623",
+    "lobeSmall_attn": "0-209624",
+    "lobeSmall_tip": "0-209625",
+    "face_attn": "0-209626",
+    "pose": "0-209684"
+  },
+  "bones": {
+    "spine_base": "0-14",
+    "spine_mid": "0-27",
+    "spine_top": "0-31",
+    "lobeBig_a": "0-34",
+    "lobeBig_b": "0-35",
+    "lobeSmall_a": "0-38",
+    "lobeSmall_b": "0-39"
+  },
+  "images": {
+    "lobe-small": "0-40",
+    "body": "0-41",
+    "lobe-big": "0-42",
+    "eye-left": "0-50",
+    "eye-right": "0-54"
+  },
+  "points": {
+    "GROUND": [
+      400,
+      745
+    ],
+    "P1": [
+      400,
+      610
+    ],
+    "P2": [
+      406,
+      480
+    ],
+    "P3": [
+      428,
+      362
+    ],
+    "BIG0": [
+      428,
+      358
+    ],
+    "BIG1": [
+      398,
+      298
+    ],
+    "BIG2": [
+      300,
+      268
+    ],
+    "SM0": [
+      472,
+      368
+    ],
+    "SM1": [
+      515,
+      345
+    ],
+    "SM2": [
+      590,
+      322
+    ],
+    "EL": [
+      342.5,
+      526
+    ],
+    "ER": [
+      479,
+      549.5
+    ],
+    "FACE": [
+      410.75,
+      537.75
+    ]
+  },
+  "rest": {
+    "tb1": {
+      "id": "0-266140",
+      "kind": "node",
+      "x": 670,
+      "y": 430,
+      "r": 0
+    },
+    "tb2": {
+      "id": "0-266146",
+      "kind": "node",
+      "x": 700,
+      "y": 398,
+      "r": 0
+    },
+    "thought": {
+      "id": "0-266152",
+      "kind": "node",
+      "x": 770,
+      "y": 318,
+      "r": 0
+    },
+    "dot1": {
+      "id": "0-266159",
+      "kind": "node",
+      "x": -36,
+      "y": 0,
+      "r": 0
+    },
+    "dot2": {
+      "id": "0-266163",
+      "kind": "node",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "dot3": {
+      "id": "0-266167",
+      "kind": "node",
+      "x": 36,
+      "y": 0,
+      "r": 0
+    },
+    "speech": {
+      "id": "0-266171",
+      "kind": "node",
+      "x": 780,
+      "y": 350,
+      "r": 0
+    },
+    "ln1": {
+      "id": "0-266189",
+      "kind": "node",
+      "x": -50,
+      "y": -24,
+      "r": 0
+    },
+    "ln2": {
+      "id": "0-266194",
+      "kind": "node",
+      "x": -50,
+      "y": 0,
+      "r": 0
+    },
+    "ln3": {
+      "id": "0-266199",
+      "kind": "node",
+      "x": -50,
+      "y": 24,
+      "r": 0
+    },
+    "glass": {
+      "id": "0-266204",
+      "kind": "node",
+      "x": 480,
+      "y": 300,
+      "r": 0
+    },
+    "z1": {
+      "id": "0-266219",
+      "kind": "node",
+      "x": 628,
+      "y": 468,
+      "r": 0
+    },
+    "z2": {
+      "id": "0-266227",
+      "kind": "node",
+      "x": 668,
+      "y": 420,
+      "r": 0
+    },
+    "z3": {
+      "id": "0-266235",
+      "kind": "node",
+      "x": 712,
+      "y": 366,
+      "r": 0
+    },
+    "S1": {
+      "id": "0-266243",
+      "kind": "node",
+      "x": 226,
+      "y": 470,
+      "r": 0
+    },
+    "S2": {
+      "id": "0-266249",
+      "kind": "node",
+      "x": 748,
+      "y": 430,
+      "r": 0
+    },
+    "S3": {
+      "id": "0-266255",
+      "kind": "node",
+      "x": 300,
+      "y": 300,
+      "r": 0
+    },
+    "S4": {
+      "id": "0-266261",
+      "kind": "node",
+      "x": 706,
+      "y": 648,
+      "r": 0
+    },
+    "R1": {
+      "id": "0-266267",
+      "kind": "node",
+      "x": 232,
+      "y": 372,
+      "r": 0
+    },
+    "R2": {
+      "id": "0-266273",
+      "kind": "node",
+      "x": 744,
+      "y": 344,
+      "r": 0
+    },
+    "R3": {
+      "id": "0-266279",
+      "kind": "node",
+      "x": 806,
+      "y": 566,
+      "r": 0
+    },
+    "sweat": {
+      "id": "0-266285",
+      "kind": "node",
+      "x": 690,
+      "y": 560,
+      "r": 0
+    },
+    "ticks": {
+      "id": "0-266294",
+      "kind": "node",
+      "x": 668,
+      "y": 392,
+      "r": 0
+    },
+    "bang": {
+      "id": "0-266313",
+      "kind": "node",
+      "x": 600,
+      "y": 300,
+      "r": 0
+    },
+    "puffL": {
+      "id": "0-266326",
+      "kind": "node",
+      "x": 196,
+      "y": 896,
+      "r": 0
+    },
+    "puffR": {
+      "id": "0-266345",
+      "kind": "node",
+      "x": 764,
+      "y": 896,
+      "r": 0
+    },
+    "arc1": {
+      "id": "0-266364",
+      "kind": "node",
+      "x": 104,
+      "y": 0,
+      "r": 0
+    },
+    "arc2": {
+      "id": "0-266370",
+      "kind": "node",
+      "x": 134,
+      "y": 0,
+      "r": 0
+    },
+    "arc3": {
+      "id": "0-266376",
+      "kind": "node",
+      "x": 164,
+      "y": 0,
+      "r": 0
+    },
+    "hi": {
+      "id": "0-266382",
+      "kind": "node",
+      "x": 178,
+      "y": 0,
+      "r": 0
+    },
+    "C1": {
+      "id": "0-266395",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C2": {
+      "id": "0-266399",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C3": {
+      "id": "0-266403",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C4": {
+      "id": "0-266407",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C5": {
+      "id": "0-266411",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C6": {
+      "id": "0-266415",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C7": {
+      "id": "0-266419",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C8": {
+      "id": "0-266423",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C9": {
+      "id": "0-266427",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C10": {
+      "id": "0-266431",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C11": {
+      "id": "0-266435",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "C12": {
+      "id": "0-266439",
+      "kind": "node",
+      "x": 480,
+      "y": 640,
+      "r": 0
+    },
+    "root": {
+      "id": "0-24",
+      "kind": "node",
+      "parent": null,
+      "x": 400,
+      "y": 745,
+      "r": 0
+    },
+    "react": {
+      "id": "0-25",
+      "kind": "node",
+      "parent": "root",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "pose": {
+      "id": "0-209684",
+      "kind": "node",
+      "parent": "react",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lean": {
+      "id": "0-26",
+      "kind": "node",
+      "parent": "pose",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "spine_base": {
+      "id": "0-14",
+      "kind": "bone",
+      "parent": "lean",
+      "x": 0,
+      "y": 0,
+      "r": -90,
+      "length": 135
+    },
+    "spine_mid": {
+      "id": "0-27",
+      "kind": "bone",
+      "parent": "spine_base",
+      "x": 135,
+      "y": 0,
+      "r": 2.6425,
+      "length": 130.1384
+    },
+    "spine_top": {
+      "id": "0-31",
+      "kind": "bone",
+      "parent": "spine_mid",
+      "x": 130.1384,
+      "y": 0,
+      "r": 7.9185,
+      "length": 120.0333
+    },
+    "lobeBig_mount": {
+      "id": "0-32",
+      "kind": "node",
+      "parent": "spine_top",
+      "x": 123.9656,
+      "y": -0.7331,
+      "r": 79.439
+    },
+    "lobeBig_look": {
+      "id": "0-209620",
+      "kind": "node",
+      "parent": "lobeBig_mount",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lobeBig_attn": {
+      "id": "0-209621",
+      "kind": "node",
+      "parent": "lobeBig_look",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lobeBig_react": {
+      "id": "0-33",
+      "kind": "node",
+      "parent": "lobeBig_attn",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lobeBig_a": {
+      "id": "0-34",
+      "kind": "bone",
+      "parent": "lobeBig_react",
+      "x": 0,
+      "y": 0,
+      "r": -116.5651,
+      "length": 67.082
+    },
+    "lobeBig_tip": {
+      "id": "0-209622",
+      "kind": "node",
+      "parent": "lobeBig_a",
+      "x": 67.082,
+      "y": 0,
+      "r": 0
+    },
+    "lobeBig_b": {
+      "id": "0-35",
+      "kind": "bone",
+      "parent": "lobeBig_tip",
+      "x": 0,
+      "y": 0,
+      "r": -46.4144,
+      "length": 102.489
+    },
+    "lobeSmall_mount": {
+      "id": "0-36",
+      "kind": "node",
+      "parent": "spine_top",
+      "x": 122.1994,
+      "y": 44.3543,
+      "r": 79.439
+    },
+    "lobeSmall_look": {
+      "id": "0-209623",
+      "kind": "node",
+      "parent": "lobeSmall_mount",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lobeSmall_attn": {
+      "id": "0-209624",
+      "kind": "node",
+      "parent": "lobeSmall_look",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lobeSmall_react": {
+      "id": "0-37",
+      "kind": "node",
+      "parent": "lobeSmall_attn",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lobeSmall_a": {
+      "id": "0-38",
+      "kind": "bone",
+      "parent": "lobeSmall_react",
+      "x": 0,
+      "y": 0,
+      "r": -28.1416,
+      "length": 48.7647
+    },
+    "lobeSmall_tip": {
+      "id": "0-209625",
+      "kind": "node",
+      "parent": "lobeSmall_a",
+      "x": 48.7647,
+      "y": 0,
+      "r": 0
+    },
+    "lobeSmall_b": {
+      "id": "0-39",
+      "kind": "bone",
+      "parent": "lobeSmall_tip",
+      "x": 0,
+      "y": 0,
+      "r": 11.0926,
+      "length": 78.4474
+    },
+    "face_mount": {
+      "id": "0-43",
+      "kind": "node",
+      "parent": "spine_mid",
+      "x": 72.6688,
+      "y": 7.4075,
+      "r": 87.3575
+    },
+    "face_look": {
+      "id": "0-44",
+      "kind": "node",
+      "parent": "face_mount",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "face_attn": {
+      "id": "0-209626",
+      "kind": "node",
+      "parent": "face_look",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "face_state": {
+      "id": "0-45",
+      "kind": "node",
+      "parent": "face_attn",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "face_react": {
+      "id": "0-46",
+      "kind": "node",
+      "parent": "face_state",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "eyeL_look": {
+      "id": "0-47",
+      "kind": "node",
+      "parent": "face_react",
+      "x": -68.25,
+      "y": -11.75,
+      "r": 0
+    },
+    "eyeL_state": {
+      "id": "0-48",
+      "kind": "node",
+      "parent": "eyeL_look",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "eyeL_blink": {
+      "id": "0-49",
+      "kind": "node",
+      "parent": "eyeL_state",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "eyeR_look": {
+      "id": "0-51",
+      "kind": "node",
+      "parent": "face_react",
+      "x": 68.25,
+      "y": 11.75,
+      "r": 0
+    },
+    "eyeR_state": {
+      "id": "0-52",
+      "kind": "node",
+      "parent": "eyeR_look",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "eyeR_blink": {
+      "id": "0-53",
+      "kind": "node",
+      "parent": "eyeR_state",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "lobe-small": {
+      "id": "0-40",
+      "kind": "image",
+      "parent": "lean",
+      "x": 128.5,
+      "y": -408.5,
+      "r": 0
+    },
+    "body": {
+      "id": "0-41",
+      "kind": "image",
+      "parent": "lean",
+      "x": 0,
+      "y": -213,
+      "r": 0
+    },
+    "lobe-big": {
+      "id": "0-42",
+      "kind": "image",
+      "parent": "lean",
+      "x": -52,
+      "y": -472,
+      "r": 0
+    },
+    "eye-left": {
+      "id": "0-50",
+      "kind": "image",
+      "parent": "eyeL_blink",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    },
+    "eye-right": {
+      "id": "0-54",
+      "kind": "image",
+      "parent": "eyeR_blink",
+      "x": 0,
+      "y": 0,
+      "r": 0
+    }
+  },
+  "meshes": {
+    "body": "0-203853",
+    "lobe-big": "0-204436",
+    "lobe-small": "0-204603"
+  },
+  "vm": {
+    "id": "0-204780",
+    "props": {
+      "blink": "0-204800",
+      "celebrate": "0-204804",
+      "greet": "0-204798",
+      "hovered": "0-204790",
+      "lookX": "0-204786",
+      "lookY": "0-204788",
+      "motionIntensity": "0-204794",
+      "pressed": "0-204792",
+      "reducedMotion": "0-204796",
+      "status": "0-204782",
+      "tap": "0-204802",
+      "variant": "0-204784"
+    },
+    "enums": {
+      "SinapseStatus": "0-204770",
+      "SinapseVariant": "0-204777"
+    },
+    "instanceId": "0-204781"
+  },
+  "assetsPng": {
+    "lobe-small": "0-204878",
+    "body": "0-204879",
+    "lobe-big": "0-204880",
+    "eye-left": "0-204881",
+    "eye-right": "0-204882"
+  },
+  "animations": {
+    "idle": {
+      "id": "0-204953",
+      "layer": "status",
+      "frames": 1800,
+      "loop": "loop"
+    },
+    "focused": {
+      "id": "0-205539",
+      "layer": "status",
+      "frames": 420,
+      "loop": "loop"
+    },
+    "thinking": {
+      "id": "0-205672",
+      "layer": "status",
+      "frames": 900,
+      "loop": "loop"
+    },
+    "responding": {
+      "id": "0-206275",
+      "layer": "status",
+      "frames": 480,
+      "loop": "loop"
+    },
+    "success": {
+      "id": "0-206822",
+      "layer": "status",
+      "frames": 480,
+      "loop": "loop"
+    },
+    "error": {
+      "id": "0-206948",
+      "layer": "status",
+      "frames": 600,
+      "loop": "loop"
+    },
+    "still": {
+      "id": "0-207061",
+      "layer": "status",
+      "frames": 2,
+      "loop": "loop"
+    },
+    "sb_idle": {
+      "id": "0-207126",
+      "layer": "status",
+      "frames": 720,
+      "loop": "loop"
+    },
+    "sb_thinking": {
+      "id": "0-207308",
+      "layer": "status",
+      "frames": 360,
+      "loop": "loop"
+    },
+    "sb_responding": {
+      "id": "0-207466",
+      "layer": "status",
+      "frames": 240,
+      "loop": "loop"
+    },
+    "attn_rest": {
+      "id": "0-207650",
+      "layer": "attention",
+      "frames": 2,
+      "loop": "loop"
+    },
+    "attn_hover": {
+      "id": "0-207658",
+      "layer": "attention",
+      "frames": 30,
+      "loop": "oneShot"
+    },
+    "react_rest": {
+      "id": "0-207676",
+      "layer": "reactions",
+      "frames": 2,
+      "loop": "loop"
+    },
+    "greet": {
+      "id": "0-207719",
+      "layer": "reactions",
+      "frames": 168,
+      "loop": "oneShot"
+    },
+    "tap": {
+      "id": "0-207921",
+      "layer": "reactions",
+      "frames": 54,
+      "loop": "oneShot"
+    },
+    "press_in": {
+      "id": "0-208027",
+      "layer": "reactions",
+      "frames": 14,
+      "loop": "oneShot"
+    },
+    "press_out": {
+      "id": "0-208086",
+      "layer": "reactions",
+      "frames": 46,
+      "loop": "oneShot"
+    },
+    "celebrate": {
+      "id": "0-208166",
+      "layer": "reactions",
+      "frames": 190,
+      "loop": "oneShot"
+    },
+    "err_gesture": {
+      "id": "0-208417",
+      "layer": "reactions",
+      "frames": 150,
+      "loop": "oneShot"
+    },
+    "sb_celebrate": {
+      "id": "0-208562",
+      "layer": "reactions",
+      "frames": 84,
+      "loop": "oneShot"
+    },
+    "blink_auto": {
+      "id": "0-208720",
+      "layer": "blink",
+      "frames": 1140,
+      "loop": "loop"
+    },
+    "sb_blink_auto": {
+      "id": "0-208855",
+      "layer": "blink",
+      "frames": 1500,
+      "loop": "loop"
+    },
+    "blink_once": {
+      "id": "0-6",
+      "layer": "blink",
+      "frames": 16,
+      "loop": "oneShot"
+    },
+    "blink_slow": {
+      "id": "0-208978",
+      "layer": "blink",
+      "frames": 130,
+      "loop": "oneShot"
+    },
+    "blink_rest": {
+      "id": "0-209015",
+      "layer": "blink",
+      "frames": 2,
+      "loop": "loop"
+    },
+    "searching": {
+      "id": "0-214478",
+      "layer": "status",
+      "frames": 720,
+      "loop": "loop"
+    },
+    "sb_searching": {
+      "id": "0-221389",
+      "layer": "status",
+      "frames": 360,
+      "loop": "loop"
+    }
+  },
+  "stateMachine": {
+    "id": "0-7",
+    "name": "Mascot",
+    "layers": {
+      "status": {
+        "id": "0-8",
+        "states": {
+          "idle": "0-12",
+          "focused": "0-209045",
+          "thinking": "0-209046",
+          "responding": "0-209047",
+          "success": "0-209048",
+          "error": "0-209049",
+          "still": "0-209050",
+          "sb_idle": "0-209051",
+          "sb_thinking": "0-209052",
+          "sb_responding": "0-209053",
+          "searching": "0-228509",
+          "sb_searching": "0-228510"
+        },
+        "transitions": [
+          {
+            "id": "0-209054",
+            "from": "*",
+            "to": "still"
+          },
+          {
+            "id": "0-209060",
+            "from": "*",
+            "to": "thinking"
+          },
+          {
+            "id": "0-209076",
+            "from": "*",
+            "to": "responding"
+          },
+          {
+            "id": "0-209092",
+            "from": "*",
+            "to": "focused"
+          },
+          {
+            "id": "0-209108",
+            "from": "*",
+            "to": "success"
+          },
+          {
+            "id": "0-209124",
+            "from": "*",
+            "to": "error"
+          },
+          {
+            "id": "0-209140",
+            "from": "*",
+            "to": "idle"
+          },
+          {
+            "id": "0-209156",
+            "from": "*",
+            "to": "sb_thinking"
+          },
+          {
+            "id": "0-209172",
+            "from": "*",
+            "to": "sb_responding"
+          },
+          {
+            "id": "0-209188",
+            "from": "*",
+            "to": "sb_idle"
+          },
+          {
+            "id": "0-228511",
+            "from": "*",
+            "to": "searching"
+          },
+          {
+            "id": "0-228527",
+            "from": "*",
+            "to": "sb_searching"
+          }
+        ]
+      },
+      "attention": {
+        "id": "0-209209",
+        "states": {
+          "attn_rest": "0-209213",
+          "attn_hover": "0-209214"
+        },
+        "transitions": [
+          {
+            "id": "0-209216",
+            "from": "attn_rest",
+            "to": "attn_hover"
+          },
+          {
+            "id": "0-209237",
+            "from": "attn_hover",
+            "to": "attn_rest"
+          },
+          {
+            "id": "0-209243",
+            "from": "attn_hover",
+            "to": "attn_rest"
+          },
+          {
+            "id": "0-209249",
+            "from": "attn_hover",
+            "to": "attn_rest"
+          },
+          {
+            "id": "0-209255",
+            "from": "attn_hover",
+            "to": "attn_rest"
+          },
+          {
+            "id": "0-228553",
+            "from": "attn_hover",
+            "to": "attn_rest"
+          }
+        ]
+      },
+      "reactions": {
+        "id": "0-209261",
+        "states": {
+          "react_rest": "0-209265",
+          "greet": "0-209266",
+          "tap": "0-209267",
+          "press_in": "0-209268",
+          "press_out": "0-209269",
+          "celebrate": "0-209270",
+          "sb_celebrate": "0-209271",
+          "err_gesture": "0-209272",
+          "ok_wait": "0-209273",
+          "err_wait": "0-209274"
+        },
+        "transitions": [
+          {
+            "id": "0-209276",
+            "from": "react_rest",
+            "to": "err_gesture"
+          },
+          {
+            "id": "0-209287",
+            "from": "react_rest",
+            "to": "celebrate"
+          },
+          {
+            "id": "0-209303",
+            "from": "react_rest",
+            "to": "sb_celebrate"
+          },
+          {
+            "id": "0-209319",
+            "from": "react_rest",
+            "to": "greet"
+          },
+          {
+            "id": "0-209335",
+            "from": "react_rest",
+            "to": "celebrate"
+          },
+          {
+            "id": "0-209356",
+            "from": "react_rest",
+            "to": "sb_celebrate"
+          },
+          {
+            "id": "0-209377",
+            "from": "react_rest",
+            "to": "press_in"
+          },
+          {
+            "id": "0-209388",
+            "from": "react_rest",
+            "to": "tap"
+          },
+          {
+            "id": "0-209399",
+            "from": "greet",
+            "to": "react_rest"
+          },
+          {
+            "id": "0-209400",
+            "from": "tap",
+            "to": "react_rest"
+          },
+          {
+            "id": "0-209401",
+            "from": "press_in",
+            "to": "press_out"
+          },
+          {
+            "id": "0-209407",
+            "from": "press_out",
+            "to": "react_rest"
+          },
+          {
+            "id": "0-209408",
+            "from": "celebrate",
+            "to": "ok_wait"
+          },
+          {
+            "id": "0-209409",
+            "from": "sb_celebrate",
+            "to": "ok_wait"
+          },
+          {
+            "id": "0-209410",
+            "from": "err_gesture",
+            "to": "err_wait"
+          },
+          {
+            "id": "0-209411",
+            "from": "greet",
+            "to": "err_gesture"
+          },
+          {
+            "id": "0-209417",
+            "from": "tap",
+            "to": "err_gesture"
+          },
+          {
+            "id": "0-209423",
+            "from": "press_out",
+            "to": "err_gesture"
+          },
+          {
+            "id": "0-209429",
+            "from": "greet",
+            "to": "celebrate"
+          },
+          {
+            "id": "0-209440",
+            "from": "tap",
+            "to": "celebrate"
+          },
+          {
+            "id": "0-209451",
+            "from": "press_out",
+            "to": "celebrate"
+          },
+          {
+            "id": "0-209462",
+            "from": "tap",
+            "to": "sb_celebrate"
+          },
+          {
+            "id": "0-209473",
+            "from": "press_out",
+            "to": "sb_celebrate"
+          },
+          {
+            "id": "0-209484",
+            "from": "celebrate",
+            "to": "err_gesture"
+          },
+          {
+            "id": "0-209490",
+            "from": "sb_celebrate",
+            "to": "err_gesture"
+          },
+          {
+            "id": "0-209496",
+            "from": "ok_wait",
+            "to": "react_rest"
+          },
+          {
+            "id": "0-209502",
+            "from": "ok_wait",
+            "to": "err_gesture"
+          },
+          {
+            "id": "0-209513",
+            "from": "err_wait",
+            "to": "react_rest"
+          },
+          {
+            "id": "0-209519",
+            "from": "*",
+            "to": "react_rest"
+          }
+        ]
+      },
+      "blink": {
+        "id": "0-209525",
+        "states": {
+          "blink_auto": "0-209529",
+          "sb_blink_auto": "0-209530",
+          "blink_once": "0-209531",
+          "blink_slow": "0-209532",
+          "blink_err": "0-209533",
+          "blink_rest": "0-209534"
+        },
+        "transitions": [
+          {
+            "id": "0-209536",
+            "from": "*",
+            "to": "blink_rest"
+          },
+          {
+            "id": "0-209542",
+            "from": "blink_rest",
+            "to": "blink_auto"
+          },
+          {
+            "id": "0-209548",
+            "from": "blink_auto",
+            "to": "sb_blink_auto"
+          },
+          {
+            "id": "0-209554",
+            "from": "sb_blink_auto",
+            "to": "blink_auto"
+          },
+          {
+            "id": "0-209560",
+            "from": "blink_auto",
+            "to": "blink_slow"
+          },
+          {
+            "id": "0-209566",
+            "from": "sb_blink_auto",
+            "to": "blink_slow"
+          },
+          {
+            "id": "0-209572",
+            "from": "blink_slow",
+            "to": "blink_err"
+          },
+          {
+            "id": "0-209573",
+            "from": "blink_err",
+            "to": "blink_auto"
+          },
+          {
+            "id": "0-209579",
+            "from": "blink_auto",
+            "to": "blink_once"
+          },
+          {
+            "id": "0-209585",
+            "from": "blink_auto",
+            "to": "blink_once"
+          },
+          {
+            "id": "0-209591",
+            "from": "sb_blink_auto",
+            "to": "blink_once"
+          },
+          {
+            "id": "0-209597",
+            "from": "sb_blink_auto",
+            "to": "blink_once"
+          },
+          {
+            "id": "0-209603",
+            "from": "blink_err",
+            "to": "blink_once"
+          },
+          {
+            "id": "0-209609",
+            "from": "blink_once",
+            "to": "blink_auto"
+          }
+        ]
+      }
+    },
+    "built": true
+  },
+  "binds": {
+    "lean.rotation": {
+      "source": "lookX",
+      "formula": "{Input} * 0.06981 * {{SinapseMascot/motionIntensity}}",
+      "lagSeconds": 0.36,
+      "converterId": "0-209627"
+    },
+    "face_look.x": {
+      "source": "lookX",
+      "formula": "{Input} * 9 * {{SinapseMascot/motionIntensity}}",
+      "lagSeconds": 0.16,
+      "converterId": "0-209638"
+    },
+    "face_look.y": {
+      "source": "lookY",
+      "formula": "{Input} * 6 * {{SinapseMascot/motionIntensity}}",
+      "lagSeconds": 0.16,
+      "converterId": "0-209649"
+    },
+    "lobeBig_look.rotation": {
+      "source": "lookX",
+      "formula": "{Input} * 0.10472 * {{SinapseMascot/motionIntensity}}",
+      "lagSeconds": 0.7,
+      "converterId": "0-209660"
+    },
+    "lobeSmall_look.rotation": {
+      "source": "lookX",
+      "formula": "{Input} * 0.13963 * {{SinapseMascot/motionIntensity}}",
+      "lagSeconds": 0.45,
+      "converterId": "0-209672"
+    }
+  },
+  "artboard": {
+    "width": 960,
+    "height": 960,
+    "shiftX": 80,
+    "shiftY": 160,
+    "ground": 905,
+    "bodyWidth": 573,
+    "bodyCenterX": 480
+  },
+  "props": {
+    "__front": "0-266138",
+    "__back": "0-266139",
+    "tb1": "0-266140",
+    "tb2": "0-266146",
+    "thought": "0-266152",
+    "dot1": "0-266159",
+    "dot2": "0-266163",
+    "dot3": "0-266167",
+    "speech": "0-266171",
+    "ln1": "0-266189",
+    "ln2": "0-266194",
+    "ln3": "0-266199",
+    "glass": "0-266204",
+    "z1": "0-266219",
+    "z2": "0-266227",
+    "z3": "0-266235",
+    "S1": "0-266243",
+    "S2": "0-266249",
+    "S3": "0-266255",
+    "S4": "0-266261",
+    "R1": "0-266267",
+    "R2": "0-266273",
+    "R3": "0-266279",
+    "sweat": "0-266285",
+    "ticks": "0-266294",
+    "bang": "0-266313",
+    "puffL": "0-266326",
+    "puffR": "0-266345",
+    "arc1": "0-266364",
+    "arc2": "0-266370",
+    "arc3": "0-266376",
+    "hi": "0-266382",
+    "C1": "0-266395",
+    "C2": "0-266399",
+    "C3": "0-266403",
+    "C4": "0-266407",
+    "C5": "0-266411",
+    "C6": "0-266415",
+    "C7": "0-266419",
+    "C8": "0-266423",
+    "C9": "0-266427",
+    "C10": "0-266431",
+    "C11": "0-266435",
+    "C12": "0-266439"
+  }
+}

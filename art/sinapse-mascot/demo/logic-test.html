@@ -1,0 +1,113 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sinapse mascot - runtime logic test</title>
+<body style="font:13px/1.5 system-ui;margin:16px;background:#14171c;color:#dfe5ee">
+<h3 style="margin:0 0 8px">State machine scenarios in the official runtime</h3>
+<pre id="out" style="white-space:pre-wrap">running...</pre>
+<script>
+// ?rt=canvas-lite (default, what the app ships) | canvas
+const RT = new URLSearchParams(location.search).get('rt') || 'canvas-lite';
+document.write('<script src="/node_modules/@rive-app/' + RT + '/rive.js"><\/script>');
+</script>
+<script>
+// Drives the real .riv through the official runtime (low-level API, simulated 60 fps clock) and records
+// every state each layer enters. Logic only: no pixels are read, so it does not depend on the tab being visible.
+//
+// Clock: StateMachineInstance.advance() + Artboard.advance(), NOT advanceAndApply(). A free-plan export carries
+// Rive's watermark, and advanceAndApply() (what the high-level runtime and the app use) holds the host animation
+// at time zero while that watermark is up. This page only checks the logic of the machine; it does not make a
+// watermarked file usable, and the product component never drives the clock this way.
+rive.RuntimeLoader.setWasmUrl('/node_modules/@rive-app/' + RT + '/rive.wasm');
+const out = document.getElementById('out');
+const set = (name, kind, value) => (v) => { v[kind](name).value = value; };
+const fire = (name) => (v) => v.trigger(name).trigger();
+const status = (s) => set('status', 'enum', s);
+
+// [label, [[ms, action]...], duration ms, expectation]
+const SCENARIOS = [
+  ['rest', [], 2500,
+    ({ seen, last }) => last.status === 'idle' && last.reactions === 'react_rest' && last.blink === 'blink_auto' && !seen.includes('celebrate')],
+  ['thinking -> responding -> idle (cancelled answer)', [[600, status('thinking')], [2200, status('responding')], [3600, status('idle')]], 5200,
+    ({ seen, last }) => seen.includes('thinking') && seen.includes('responding') && last.status === 'idle' && !seen.includes('celebrate') && !seen.includes('err_gesture')],
+  ['thinking ignores hover', [[600, status('thinking')], [1600, set('hovered', 'boolean', true)]], 3200,
+    ({ seen, last }) => last.status === 'thinking' && !seen.includes('attn_hover')],
+  ['hover perk is dropped when thinking starts', [[400, set('hovered', 'boolean', true)], [1500, status('thinking')]], 3200,
+    ({ seen, last }) => seen.includes('attn_hover') && last.attention === 'attn_rest' && last.status === 'thinking'],
+  ['hover in idle, relaxes on leave', [[400, set('hovered', 'boolean', true)], [1600, set('hovered', 'boolean', false)]], 3000,
+    ({ count, last }) => count('attn_hover') === 1 && last.attention === 'attn_rest'],
+  ['searching is its own loop and yields to the answer', [[400, status('thinking')], [1400, status('searching')], [3200, status('responding')], [4400, status('idle')]], 5600,
+    ({ seen, last, count }) => count('searching') === 1 && seen.indexOf('thinking') < seen.indexOf('searching') && last.status === 'idle' && !seen.includes('celebrate')],
+  ['searching ignores hover', [[400, status('searching')], [1400, set('hovered', 'boolean', true)]], 3000,
+    ({ seen, last }) => last.status === 'searching' && !seen.includes('attn_hover')],
+  ['sidebar searching does not fight the resting loop', [[100, set('variant', 'enum', 'sidebar')], [900, status('searching')]], 4000,
+    ({ count, last }) => count('sb_searching') === 1 && last.status === 'sb_searching'],
+  ['focused while typing', [[500, status('focused')], [2200, status('idle')]], 3600,
+    ({ seen, last }) => seen.includes('focused') && last.status === 'idle'],
+  ['success celebrates once and holds', [[600, status('success')]], 6000,
+    ({ count, last }) => count('celebrate') === 1 && last.reactions === 'react_rest' && last.status === 'success'],
+  ['success then idle returns to rest', [[600, status('success')], [3600, status('idle')]], 5200,
+    ({ count, last }) => count('celebrate') === 1 && last.reactions === 'react_rest' && last.status === 'idle'],
+  ['failure never celebrates', [[500, status('thinking')], [1500, status('error')], [1700, fire('celebrate')], [2600, fire('celebrate')]], 5200,
+    ({ count, last }) => count('celebrate') === 0 && count('err_gesture') === 1 && count('blink_slow') === 1 && last.status === 'error' && last.reactions === 'react_rest'],
+  ['success overturned by error', [[600, status('success')], [1100, status('error')]], 4500,
+    ({ seen, last, count }) => seen.includes('err_gesture') && count('celebrate') === 1 && last.reactions === 'react_rest' && last.status === 'error'],
+  ['a click never celebrates; rapid taps do not pile up', [[600, fire('tap')], [680, fire('tap')], [760, fire('tap')], [840, fire('tap')], [920, fire('tap')]], 3200,
+    ({ count, last }) => count('tap') === 1 && count('celebrate') === 0 && last.reactions === 'react_rest'],
+  ['tap during greet is ignored; status still follows', [[200, fire('greet')], [500, fire('tap')], [700, status('thinking')]], 4000,
+    ({ count, last }) => count('greet') === 1 && count('tap') === 0 && last.status === 'thinking' && last.reactions === 'react_rest'],
+  ['press and release', [[500, set('pressed', 'boolean', true)], [1300, set('pressed', 'boolean', false)]], 3200,
+    ({ count, last }) => count('press_in') === 1 && count('press_out') === 1 && last.reactions === 'react_rest'],
+  ['sidebar variant uses the compact set', [[100, set('variant', 'enum', 'sidebar')], [1200, status('thinking')], [2600, status('success')]], 6000,
+    ({ seen, count }) => seen.includes('sb_idle') && seen.includes('sb_thinking') && count('sb_celebrate') === 1 && count('celebrate') === 0 && seen.includes('sb_blink_auto')],
+  ['reduced motion stays still', [[100, set('reducedMotion', 'boolean', true)], [900, fire('tap')], [1300, status('success')], [1700, set('hovered', 'boolean', true)], [2100, fire('greet')]], 3600,
+    ({ seen, last }) => last.status === 'still' && last.blink === 'blink_rest' && last.reactions === 'react_rest' && !['tap', 'celebrate', 'greet', 'attn_hover', 'blink_once'].some((s) => seen.includes(s))],
+  ['leaving reduced motion resumes', [[100, set('reducedMotion', 'boolean', true)], [1500, set('reducedMotion', 'boolean', false)]], 3600,
+    ({ last }) => last.status === 'idle' && last.blink === 'blink_auto'],
+  ['blink trigger plays once', [[500, fire('blink')], [560, fire('blink')], [620, fire('blink')]], 2600,
+    ({ count, last }) => count('blink_once') === 1 && last.blink === 'blink_auto'],
+  ['greet again after the first ends', [[200, fire('greet')], [3600, fire('greet')]], 7200,
+    ({ count }) => count('greet') === 2],
+];
+// The runtime reports a state by the name of its animation, so the two holds (ok_wait / err_wait, both playing
+// react_rest) and blink_err (playing blink_auto) show up under those animation names.
+const LAYER_OF = {
+  status: ['idle', 'focused', 'thinking', 'searching', 'responding', 'success', 'error', 'still', 'sb_idle', 'sb_thinking', 'sb_searching', 'sb_responding'],
+  attention: ['attn_rest', 'attn_hover'],
+  reactions: ['react_rest', 'greet', 'tap', 'press_in', 'press_out', 'celebrate', 'sb_celebrate', 'err_gesture', 'ok_wait', 'err_wait'],
+  blink: ['blink_auto', 'sb_blink_auto', 'blink_once', 'blink_slow', 'blink_err', 'blink_rest'],
+};
+(async () => {
+  const results = [];
+  let watermarked = false;
+  try {
+    const rt = await rive.RuntimeLoader.awaitInstance();
+    const bytes = new Uint8Array(await (await fetch('/rive/sinapse-mascot.riv?' + Date.now())).arrayBuffer());
+    const file = await rt.load(bytes);
+    try { const w = file.artboardByName('Watermark'); watermarked = !!w; if (w) w.delete(); } catch { watermarked = false; }
+    for (const [label, steps, duration, expect] of SCENARIOS) {
+      const artboard = file.artboardByName('Mascot');
+      const sm = new rt.StateMachineInstance(artboard.stateMachineByName('Mascot'), artboard);
+      const vmi = file.defaultArtboardViewModel(artboard).defaultInstance();
+      sm.bindViewModelInstance(vmi); artboard.bindViewModelInstance(vmi);
+      const log = []; const last = {}; const pending = [...steps].sort((a, b) => a[0] - b[0]);
+      const dt = 1 / 60; let error;
+      for (let ms = 0; ms <= duration; ms += 1000 / 60) {
+        while (pending.length && pending[0][0] <= ms) { try { pending.shift()[1](vmi); } catch (err) { error = err.message; } }
+        sm.advance(dt); artboard.advance(dt);
+        for (let i = 0; i < sm.stateChangedCount(); i++) {
+          const name = sm.stateChangedNameByIndex(i); log.push(name);
+          for (const [layer, names] of Object.entries(LAYER_OF)) if (names.includes(name)) last[layer] = name;
+        }
+      }
+      let ok = false;
+      try { ok = !error && !!expect({ log, last, seen: log, count: (n) => log.filter((x) => x === n).length }); } catch (err) { error = err.message; }
+      results.push({ label, ok, error, last, log });
+      sm.delete(); artboard.delete();
+    }
+  } catch (err) { results.push({ label: 'runtime', ok: false, error: String((err && err.stack) || err) }); }
+  window.results = results;
+  window.summary = results.filter((r) => r.ok).length + '/' + results.length + ' passed (runtime @rive-app/' + RT + ', watermarked export: ' + watermarked + ')';
+  out.textContent = results.map((r) => (r.ok ? 'PASS' : 'FAIL') + '  ' + r.label + '\n      last ' + JSON.stringify(r.last) + (r.error ? '\n      error ' + r.error : '') + '\n      log  ' + (r.log || []).join(' > ')).join('\n') + '\n\n' + window.summary;
+  window.done = true;
+})();
+</script>
