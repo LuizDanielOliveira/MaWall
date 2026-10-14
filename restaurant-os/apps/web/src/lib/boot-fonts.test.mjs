@@ -108,7 +108,7 @@ test("o primeiro render espera o idioma E as fontes do boot", () => {
   assert.match(main, /import \{ awaitBootFonts \} from "\.\/lib\/boot-fonts";/);
   assert.match(
     main,
-    /void Promise\.all\(\[initI18n\(\), awaitBootFonts\(\)\]\)\s*\.then\(\(\) => \{\s*root\.render\(/,
+    /void Promise\.all\(\[initI18n\(\), awaitBootFonts\(\), rumReady\]\)\s*\.then\(\(\) => \{\s*root\.render\(/,
   );
   /*
    * O preload continua so da Hanken: preload de fonte conta no orcamento de
