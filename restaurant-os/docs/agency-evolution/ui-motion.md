@@ -15,8 +15,8 @@ Esta entrega implementa UX-01–04 e DM-01–02, amplia a infraestrutura de inte
 | Superfície | Comportamento | Limite |
 | --- | --- | --- |
 | Botão DS | Peso/brasa, loading/success e bloqueio de clique repetido já existentes | Sucesso depende do chamador e resposta autoritativa |
-| Topbar | Entrada/troca de título, ícone e controle de tema existentes | Mantidos sem animação duplicada |
-| Rail, módulos e barra móvel | Press em 90 ms, retorno pela mola existente, foco visível | Hover com deslocamento somente em ponteiro fino |
+| Topbar | Placa em 220 ms, título em 220 ms com defasagem de 36 ms, descrição com 72 ms; ícone articulado por partes | Substitui a entrada anterior; tema conserva o morph sol/lua, sem somar duas coreografias |
+| Rail, módulos e barra móvel | Press em 90 ms, retorno pela mola existente, partes dos ícones em sequência e indicação transitória de seleção | Hover somente em ponteiro fino; foco visível e ações nativas preservados |
 | Flyout, central, conta, tema e filtros | Saída de 140 ms, transform/opacity | Estado lógico fecha imediatamente; resto visual fica inert/aria-hidden |
 | Abas | Press e mudança do painel por evento, sem replay em render comum | O helper cancela fora da tela, em aba oculta ou movimento reduzido |
 | Ajuste do mapa e valores do gráfico | Entrada curta na abertura explícita | Fechamento funcional imediato; nenhuma captura de teclado oculta |
@@ -27,6 +27,40 @@ Esta entrega implementa UX-01–04 e DM-01–02, amplia a infraestrutura de inte
 | Electron | Recebe o mesmo frontend web | Não prova GPU, impressora, gaveta, instalador ou comportamento nativo |
 
 `useSurfacePresence` cancela prazos antigos ao reabrir e termina ao ocultar a aba ou ativar movimento reduzido. Não usa clones de formulários, timers infinitos ou transição global em todos os descendentes. Estado de loading, erro e confirmação deve continuar expresso por texto/semântica, independentemente do movimento.
+
+## Ícones e coreografia do shell
+
+A ampliação solicitada em 14/10/2026 articula partes identificadas dos SVGs, preservando a leitura do ícone em repouso. O controle continua responsável pelo clique; o desenho interno tem sua própria sequência finita de 360 ms, com defasagem de até 108 ms entre partes. Não há novo runtime de animação, listener por ícone ou espera antes de navegar. A Sinapse conserva o mascote Rive.
+
+| Ícone | Movimento de suas partes |
+| --- | --- |
+| Início | Os quadrantes assentam em sequência |
+| Salão | As dobras do mapa se articulam em sentidos opostos |
+| Cozinha | A copa do chapéu sobe e a base acompanha |
+| Bar | A taça inclina sobre a haste |
+| Alertas | A base da sirene assenta; não simula chegada de alerta |
+| Entregas | Quadro e raios das rodas têm movimentos distintos |
+| Mesas | Tampo e apoio se organizam em sequência |
+| Venda | Sacola e alça respondem separadamente |
+| Pedidos | As linhas da comanda se revelam em sequência |
+| Cobranças | Cartão inclina e faixa acompanha; não representa pagamento aprovado |
+| Clientes | As figuras respondem com pequena defasagem |
+| Reservas | As marcações de data assentam |
+| Caixa | Colunas se elevam e o teto acompanha |
+| Cardápio | A página se articula sobre a lombada |
+| Estoque | As abas da caixa se abrem em sentidos opostos |
+| Relatórios | As barras se elevam a partir da base |
+| Integrações | Plugue e detalhe de conexão se articulam, sem simular conexão bem-sucedida |
+| Implantação | Linhas e marcações se organizam; progresso permanece autoritativo |
+| Ajustes | A engrenagem faz um giro curto e retorna |
+| Ajuda | Interrogação e ponto respondem separadamente |
+| Busca, painel, módulos, fixação e fechar | Lente/haste, divisória, quadrantes, cabeça/haste do pino e cruz têm sequências próprias |
+
+A sidebar contextual entra lateralmente; cabeçalho, busca e até quatro grupos entram em sequência. A central de módulos também limita a cascata a quatro grupos. Os elementos continuam visíveis e interativos desde o início. O menu da conta nasce do canto do gatilho. Expansão e fixação refletem `aria-expanded` e `aria-pressed`, com estados reversíveis. O sino e a conectividade continuam vinculados aos eventos reais existentes.
+
+Com movimento reduzido, a coreografia para e o estado permanece legível. No modo leve, inclusive o aplicado automaticamente ao Mac Intel, o feedback direto de pressão e estado continua; as partes decorativas ficam paradas. A matriz canônica de 370 casos usa movimento reduzido e não certifica a coreografia ativa. A validação desta ampliação deve incluir uma prévia com movimento normal e registrar separadamente foco, abertura/fechamento, repouso, tema e ausência de alteração de layout.
+
+A prévia local da ampliação passou por 70 testes focados, typecheck, 19 contratos de design e 71 de acessibilidade. O build preliminar mediu entrada de 164,30/165 KiB e Entregas de 392,21/400 KiB, sem elevar limites. No navegador integrado, com movimento normal e API sintética, foram observadas transformações independentes nas partes do mapa e chapéu, retorno ao repouso, retângulos dos controles inalterados, sequência da topbar, temas claro/escuro, fixação reversível e fechamento com `inert`/devolução de foco. O pino fica visível em ponteiro coarse/sem hover por regra CSS; essa emulação específica ainda não integra a prova manual. Os recibos completos do candidato congelado, da matriz canônica e da publicação permanecem separados desse build preliminar.
 
 ## Fechamento dos diálogos em 14/10/2026
 

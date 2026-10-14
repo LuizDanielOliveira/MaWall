@@ -1,39 +1,13 @@
 import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
-  BarChart3,
-  Bike,
-  BookOpenText,
-  CalendarDays,
-  ChefHat,
-  CircleHelp,
-  ClipboardList,
-  CreditCard,
   Keyboard,
-  Landmark,
-  LayoutDashboard,
-  LayoutGrid,
-  ListChecks,
   LogOut,
-  Map,
   Monitor,
   Moon,
-  PackageOpen,
-  PanelLeft,
-  Pin,
-  PinOff,
-  PlugZap,
-  Search as MagnifyingGlass,
-  Settings,
-  ShoppingBag,
   ShieldCheck,
-  Siren,
   Sparkles,
   Sun,
-  Table2,
-  Users,
-  Wine,
-  X,
 } from "lucide-react";
 import {
   startTransition,
@@ -69,10 +43,14 @@ import { useSurfacePresence } from "../../ui/use-surface-presence";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import { trapTabKey } from "../../lib/focus-trap";
-import { menuPanelShellBlocked, useMenuPanelShellBlocked } from "../../lib/menu-panel-shell-lock";
+import {
+  menuPanelShellBlocked,
+  useMenuPanelShellBlocked,
+} from "../../lib/menu-panel-shell-lock";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
 import { HelpButton } from "../help/HelpButton";
 import { ShellSignalStrip } from "./ShellSignalStrip";
+import { ShellMotionIcon } from "./ShellMotionIcon";
 import { SinapseNavIcon } from "../brain/SinapseNavIcon";
 import {
   aggregateRemoteDataSources,
@@ -208,34 +186,62 @@ const sections: Array<{
   group: "now" | "service" | "management" | "system";
   icon: ReactNode;
 }> = [
-  { id: "overview", group: "now", icon: <LayoutDashboard size={18} /> },
-  { id: "floor", group: "now", icon: <Map size={18} /> },
-  { id: "kitchen", group: "now", icon: <ChefHat size={18} /> },
-  { id: "bar", group: "now", icon: <Wine size={18} /> },
-  { id: "alerts", group: "now", icon: <Siren size={18} /> },
-  { id: "delivery", group: "now", icon: <Bike size={18} /> },
-  { id: "tables", group: "service", icon: <Table2 size={18} /> },
+  { id: "overview", group: "now", icon: <ShellMotionIcon name="overview" /> },
+  { id: "floor", group: "now", icon: <ShellMotionIcon name="floor" /> },
+  { id: "kitchen", group: "now", icon: <ShellMotionIcon name="kitchen" /> },
+  { id: "bar", group: "now", icon: <ShellMotionIcon name="bar" /> },
+  { id: "alerts", group: "now", icon: <ShellMotionIcon name="alerts" /> },
+  { id: "delivery", group: "now", icon: <ShellMotionIcon name="delivery" /> },
+  { id: "tables", group: "service", icon: <ShellMotionIcon name="tables" /> },
   // Venda rapida encabeca o grupo de atendimento: na visao de rua ela e a
   // tela inicial, e na visao completa ela so aparece para quem cria pedido.
-  { id: "sell", group: "service", icon: <ShoppingBag size={18} /> },
-  { id: "orders", group: "service", icon: <ClipboardList size={18} /> },
-  { id: "billing", group: "service", icon: <CreditCard size={18} /> },
-  { id: "customers", group: "service", icon: <Users size={18} /> },
-  { id: "reservations", group: "service", icon: <CalendarDays size={18} /> },
-  { id: "cash", group: "management", icon: <Landmark size={18} /> },
-  { id: "menu", group: "management", icon: <BookOpenText size={18} /> },
-  { id: "inventory", group: "management", icon: <PackageOpen size={18} /> },
-  { id: "reports", group: "management", icon: <BarChart3 size={18} /> },
-  { id: "integrations", group: "system", icon: <PlugZap size={18} /> },
-  { id: "onboarding", group: "system", icon: <ListChecks size={18} /> },
+  { id: "sell", group: "service", icon: <ShellMotionIcon name="sell" /> },
+  { id: "orders", group: "service", icon: <ShellMotionIcon name="orders" /> },
+  { id: "billing", group: "service", icon: <ShellMotionIcon name="billing" /> },
+  {
+    id: "customers",
+    group: "service",
+    icon: <ShellMotionIcon name="customers" />,
+  },
+  {
+    id: "reservations",
+    group: "service",
+    icon: <ShellMotionIcon name="reservations" />,
+  },
+  { id: "cash", group: "management", icon: <ShellMotionIcon name="cash" /> },
+  { id: "menu", group: "management", icon: <ShellMotionIcon name="menu" /> },
+  {
+    id: "inventory",
+    group: "management",
+    icon: <ShellMotionIcon name="inventory" />,
+  },
+  {
+    id: "reports",
+    group: "management",
+    icon: <ShellMotionIcon name="reports" />,
+  },
+  {
+    id: "integrations",
+    group: "system",
+    icon: <ShellMotionIcon name="integrations" />,
+  },
+  {
+    id: "onboarding",
+    group: "system",
+    icon: <ShellMotionIcon name="onboarding" />,
+  },
   // A Sinapse e a personagem (operations-shell-v2.css), nao um icone de linha.
   {
     id: "ai",
     group: "system",
     icon: <SinapseNavIcon />,
   },
-  { id: "settings", group: "system", icon: <Settings size={18} /> },
-  { id: "help", group: "system", icon: <CircleHelp size={18} /> },
+  {
+    id: "settings",
+    group: "system",
+    icon: <ShellMotionIcon name="settings" />,
+  },
+  { id: "help", group: "system", icon: <ShellMotionIcon name="help" /> },
 ];
 
 function sectionOf(id: AppSection) {
@@ -458,7 +464,12 @@ export function AppShell({
     if (menuPanelBlocked && !paletteOpen && paletteLoadState !== "idle") {
       cancelPendingPaletteLoad();
     }
-  }, [menuPanelBlocked, paletteOpen, paletteLoadState, cancelPendingPaletteLoad]);
+  }, [
+    menuPanelBlocked,
+    paletteOpen,
+    paletteLoadState,
+    cancelPendingPaletteLoad,
+  ]);
 
   const commitPaletteOpen = useCallback((request: number) => {
     if (paletteLoadRequestRef.current !== request) return;
@@ -768,7 +779,12 @@ export function AppShell({
 
       // The editor owns its focus trap; the shell palette uses a separate
       // lifecycle. Keep the draft in place instead of stacking competing traps.
-      if (menuPanelBlocked && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") || (!isTyping && event.key === "/"))) {
+      if (
+        menuPanelBlocked &&
+        (((event.ctrlKey || event.metaKey) &&
+          event.key.toLowerCase() === "k") ||
+          (!isTyping && event.key === "/"))
+      ) {
         event.preventDefault();
         return;
       }
@@ -1405,7 +1421,7 @@ export function AppShell({
               : undefined
           }
         >
-          {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+          <ShellMotionIcon name={pinned ? "pin-off" : "pin"} size={14} />
         </button>
       </div>
     );
@@ -1508,7 +1524,7 @@ export function AppShell({
               aria-haspopup="dialog"
               aria-expanded={flyoutOpen}
             >
-              <PanelLeft size={17} />
+              <ShellMotionIcon name="panel" size={17} />
               <span className="ros-rail-tip" role="presentation">
                 <b>{t("shell.expandNav")}</b>
               </span>
@@ -1527,7 +1543,7 @@ export function AppShell({
               aria-haspopup="dialog"
               aria-expanded={paletteOpen}
             >
-              <MagnifyingGlass size={17} />
+              <ShellMotionIcon name="search" size={17} />
               <span className="ros-rail-tip" role="presentation">
                 <b>{t("shell.search.trigger")}</b>
                 <small>Ctrl K</small>
@@ -1562,7 +1578,7 @@ export function AppShell({
               aria-expanded={modulesOpen}
               aria-controls="ros-modules-center"
             >
-              <LayoutGrid size={17} />
+              <ShellMotionIcon name="modules" size={17} />
               <span className="ros-rail-tip" role="presentation">
                 <b>{t("shell.modules.open", "Todos os módulos")}</b>
               </span>
@@ -1622,7 +1638,7 @@ export function AppShell({
                 onClick={closeFlyout}
                 aria-label={t("shell.closeMenu")}
               >
-                <X size={16} />
+                <ShellMotionIcon name="close" size={16} />
               </button>
             </header>
 
@@ -1636,7 +1652,7 @@ export function AppShell({
               onFocus={warmCommandPalette}
               onPointerEnter={warmCommandPalette}
             >
-              <MagnifyingGlass size={15} />
+              <ShellMotionIcon name="search" size={15} />
               <span>{t("shell.search.trigger")}</span>
               <kbd>Ctrl K</kbd>
             </button>
@@ -1729,7 +1745,7 @@ export function AppShell({
                 {t("shell.modules.title", "Central de módulos")}
               </h2>
               <label className="ros-modules-search">
-                <MagnifyingGlass size={15} aria-hidden="true" />
+                <ShellMotionIcon name="search" size={15} />
                 <input
                   value={modulesSearch}
                   onChange={(event) => setModulesSearch(event.target.value)}
@@ -1750,7 +1766,7 @@ export function AppShell({
                 onClick={closeModules}
                 aria-label={t("shell.modules.closeAria", "Fechar central")}
               >
-                <X size={17} />
+                <ShellMotionIcon name="close" size={17} />
               </button>
             </header>
 
@@ -1874,7 +1890,7 @@ export function AppShell({
 
           {visibleIds.has("settings") && (
             <button type="button" onClick={() => selectSection("settings")}>
-              <Settings size={15} />
+              <ShellMotionIcon name="settings" size={15} />
               {t("shell.user.preferences", "Preferências")}
             </button>
           )}
@@ -1953,7 +1969,7 @@ export function AppShell({
 
           {canCloseShift && visibleIds.has("cash") && (
             <button type="button" onClick={() => selectSection("cash")}>
-              <Landmark size={15} />
+              <ShellMotionIcon name="cash" size={15} />
               {t("shell.user.closeShift", "Encerrar turno")}
             </button>
           )}
@@ -1986,7 +2002,7 @@ export function AppShell({
         >
           {paletteLoadState === "loading" ? (
             <>
-              <MagnifyingGlass size={17} aria-hidden="true" />
+              <ShellMotionIcon name="search" size={17} />
               <span>
                 {t("shell.search.loading", {
                   defaultValue: "Abrindo busca global…",
@@ -2023,7 +2039,7 @@ export function AppShell({
             </>
           ) : (
             <>
-              <Siren size={17} aria-hidden="true" />
+              <ShellMotionIcon name="alerts" size={17} />
               <span>
                 {t("shell.search.loadError", {
                   defaultValue: "Não foi possível carregar a busca.",
@@ -2038,67 +2054,71 @@ export function AppShell({
       )}
 
       {/* ===== Busca global (command palette real) ===== */}
-      <DialogPresence>{paletteOpen && (
-        <Suspense
-          fallback={
-            <div
-              className="ros-command-palette-loading"
-              role="status"
-              aria-live="polite"
-            >
-              <div>
-                <MagnifyingGlass size={18} aria-hidden="true" />
-                <span>
-                  {t("shell.search.loading", {
-                    defaultValue: "Abrindo busca global…",
-                  })}
-                </span>
+      <DialogPresence>
+        {paletteOpen && (
+          <Suspense
+            fallback={
+              <div
+                className="ros-command-palette-loading"
+                role="status"
+                aria-live="polite"
+              >
+                <div>
+                  <ShellMotionIcon name="search" />
+                  <span>
+                    {t("shell.search.loading", {
+                      defaultValue: "Abrindo busca global…",
+                    })}
+                  </span>
+                </div>
               </div>
-            </div>
-          }
-        >
-          <CommandPalette
-            token={token}
-            open
-            initialTerm={pendingPaletteQueryRef.current}
-            onClose={closePalette}
-            sections={paletteSections}
-            onNavigate={(sectionId) => {
-              suppressPaletteFocusRestoreRef.current = true;
-              selectSection(sectionId as AppSection);
-            }}
-            onOpenTable={(tableId) => {
-              suppressPaletteFocusRestoreRef.current = true;
-              if (onOpenTable) onOpenTable(tableId);
-              else selectSection("floor");
-            }}
-            permissions={user?.permissions ?? []}
-          />
-        </Suspense>
-      )}</DialogPresence>
+            }
+          >
+            <CommandPalette
+              token={token}
+              open
+              initialTerm={pendingPaletteQueryRef.current}
+              onClose={closePalette}
+              sections={paletteSections}
+              onNavigate={(sectionId) => {
+                suppressPaletteFocusRestoreRef.current = true;
+                selectSection(sectionId as AppSection);
+              }}
+              onOpenTable={(tableId) => {
+                suppressPaletteFocusRestoreRef.current = true;
+                if (onOpenTable) onOpenTable(tableId);
+                else selectSection("floor");
+              }}
+              permissions={user?.permissions ?? []}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
 
       {/* ===== Meus dados (LGPD art. 18 — o titular sobre si mesmo) ===== */}
-      <DialogPresence>{personalDataOpen && token && (
-        <Suspense
-          fallback={
-            <div
-              className="ros-command-palette-loading"
-              role="status"
-              aria-live="polite"
-            >
-              <div>
-                <ShieldCheck size={18} aria-hidden="true" />
-                <span>{t("shell.user.personalDataLoading")}</span>
+      <DialogPresence>
+        {personalDataOpen && token && (
+          <Suspense
+            fallback={
+              <div
+                className="ros-command-palette-loading"
+                role="status"
+                aria-live="polite"
+              >
+                <div>
+                  <ShieldCheck size={18} aria-hidden="true" />
+                  <span>{t("shell.user.personalDataLoading")}</span>
+                </div>
               </div>
-            </div>
-          }
-        >
-          <MyPersonalDataModal
-            token={token}
-            onClose={() => setPersonalDataOpen(false)}
-          />
-        </Suspense>
-      )}</DialogPresence>
+            }
+          >
+            <MyPersonalDataModal
+              token={token}
+              onClose={() => setPersonalDataOpen(false)}
+            />
+          </Suspense>
+        )}
+      </DialogPresence>
 
       {/* ===== Conteúdo + topbar ===== */}
       <main
@@ -2353,7 +2373,7 @@ export function AppShell({
             aria-controls="ros-modules-center"
           >
             <span className="ros-bottom-icon">
-              <LayoutGrid size={18} />
+              <ShellMotionIcon name="modules" />
             </span>
             <span>{t("shell.modules.more", "Mais")}</span>
           </button>

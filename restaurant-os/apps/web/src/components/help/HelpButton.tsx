@@ -1,4 +1,4 @@
-import { CircleHelp } from "lucide-react";
+import { ShellMotionIcon } from "../layout/ShellMotionIcon";
 import { useTranslation } from "react-i18next";
 
 // O gatilho vive no shell, mas seus estilos moravam so no chunk lazy da
@@ -27,7 +27,7 @@ export function HelpButton({
       aria-label={t("help.openAria")}
       title={t("help.openAria")}
     >
-      <CircleHelp size={18} aria-hidden="true" />
+      <ShellMotionIcon name="help" />
       {!compact ? <span>{t("help.open")}</span> : null}
     </button>
   );
